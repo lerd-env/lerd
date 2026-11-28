@@ -273,9 +273,6 @@ func StopUnitSet(skip ...string) []string {
 	})
 }
 
-// ActivePHPVersions returns the set of PHP versions actually in use by
-// non-ignored, non-paused sites and their worktrees, using live disk detection (.php-version file)
-// with the stored registry value as fallback.
 // detectWorktrees is a seam so a test needs no git checkout.
 var detectWorktrees = gitpkg.DetectWorktrees
 
@@ -302,6 +299,9 @@ func FrankenPHPWorktreeVersions() []string {
 	return out
 }
 
+// ActivePHPVersions returns the set of PHP versions actually in use by
+// non-ignored, non-paused sites and their worktrees, using live disk detection (.php-version file)
+// with the stored registry value as fallback.
 func ActivePHPVersions() map[string]bool {
 	reg, err := config.LoadSites()
 	if err != nil {
