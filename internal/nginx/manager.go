@@ -1732,10 +1732,9 @@ func EnsureDefaultVhost() error {
 	return WriteFileAtomic(sentinelPath, []byte(canonicalHash), 0644)
 }
 
-// keepEditForHost rewrites a preserved hand edit in the host's form, or the
-// host's nginx refuses to start on its container paths. The original is kept
-// beside it and put back when nginx returns to its container; an edit made on
-// the host has host paths the container cannot load, so it is set aside.
+// keepEditForHost rewrites a preserved hand edit in the host's form, keeping the
+// original to put back when nginx returns to its container. An edit made on the
+// host has paths the container cannot load, so it is set aside as <file>.host.
 func keepEditForHost(path string, onDisk []byte) error {
 	original := path + ".container"
 	if !OnHost() {

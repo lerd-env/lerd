@@ -27,6 +27,7 @@ import (
 	"github.com/geodro/lerd/internal/servicewake"
 	"github.com/geodro/lerd/internal/sitedoctor"
 	"github.com/geodro/lerd/internal/sitetpl"
+	"github.com/geodro/lerd/internal/webserver"
 	"github.com/spf13/cobra"
 )
 
@@ -40,6 +41,12 @@ const hostProxyLoopback = "127.0.0.1"
 // published host ports instead of container DNS names.
 func usesLoopbackServices(site *config.Site) bool {
 	return site.IsHostProxy() || site.IsNative()
+}
+
+// envUsesLoopback is usesLoopbackServices for an env run, where a FrankenPHP
+// site's worktree counts too: on the host's nginx native PHP serves it.
+func envUsesLoopback(site *config.Site, worktree bool) bool {
+	return usesLoopbackServices(site) || (worktree && site.IsFrankenPHP() && webserver.OnHost())
 }
 
 // usesLoopbackServicesIn is usesLoopbackServices against a runtime mode given to
@@ -1108,6 +1115,10 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		if !fromYAML && (site.DeclinesService(svc.Name) || !customServiceDetected(svc, cwd, envMap)) {
 			continue
 		}
+		// A database picked in .lerd.yaml wins over the one the env still names.
+		if !fromYAML && userPickedDB && config.IsDBServiceName(svc.Name) {
+			continue
+		}
 		customFromYAML[svc.Name] = fromYAML
 		pickedCustoms = append(pickedCustoms, svc)
 	}
@@ -1397,7 +1408,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	// 4d. Apps whose PHP runs on the host reach services over loopback and the
 	// published host ports instead of container DNS names.
 	// A drop-in this run wired is there too, listed in .lerd.yaml or not.
-	if usesLoopbackServices(site) {
+	if envUsesLoopback(site, branch != "") {
 		declared := maps.Clone(lerdYAMLServices)
 		maps.Copy(declared, wired)
 		rewriteEnvForHostProxy(updates, loopbackServiceNames(declared, knownServices()))

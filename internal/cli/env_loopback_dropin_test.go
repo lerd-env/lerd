@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -46,5 +48,44 @@ func TestRunEnv_AutomaticRunKeepsTheDatabaseName(t *testing.T) {
 		if got := envOf(t, dir); !strings.Contains(got, want) {
 			t.Errorf("keep=%v: want %q in\n%s", keep, want, got)
 		}
+	}
+}
+
+// A database picked in .lerd.yaml wins over the one the env still names, or
+// db:use onto another server would end on the old one.
+func TestRunEnv_APickedDatabaseWinsOverTheOneTheEnvNames(t *testing.T) {
+	dir, calls := foreignDBSite(t, "APP_KEY=base64:x\nDB_CONNECTION=mysql\nDB_HOST=lerd-mariadb-10-11\nDB_PORT=3306\nDB_DATABASE=shop\nDB_USERNAME=root\nDB_PASSWORD=lerd\n")
+	if err := config.SaveCustomService(&config.CustomService{
+		Name: "mariadb-10-11", Image: "docker.io/library/mariadb:10.11", Family: "mariadb", EnvRole: "mysql",
+		Ports:   []string{"3307:3306"},
+		EnvVars: []string{"DB_CONNECTION=mysql", "DB_HOST=lerd-mariadb-10-11", "DB_PORT=3306", "DB_DATABASE=lerd", "DB_USERNAME=root", "DB_PASSWORD=lerd"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("services:\n  - mysql\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runEnv(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(calls.started, "mariadb-10-11") || !slices.Contains(calls.started, "mysql") {
+		t.Errorf("did not follow the pick:\n%s\n%+v", envOf(t, dir), calls)
+	}
+}
+
+// A FrankenPHP site stays in its container, but on the host's nginx native PHP
+// serves its worktrees, which reach services over loopback like any native site.
+func TestEnvUsesLoopback_FrankenPHPWorktreeOnTheHost(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	fp := &config.Site{Name: "fp", Runtime: "frankenphp"}
+	if err := config.SetNginxOnHost(true); err != nil {
+		t.Fatal(err)
+	}
+	if envUsesLoopback(fp, false) || !envUsesLoopback(fp, true) {
+		t.Errorf("on the host: site %v, worktree %v; want false, true", envUsesLoopback(fp, false), envUsesLoopback(fp, true))
+	}
+	_ = config.SetNginxOnHost(false)
+	if envUsesLoopback(fp, true) {
+		t.Error("a FrankenPHP worktree used loopback with nginx in its container")
 	}
 }

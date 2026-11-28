@@ -105,9 +105,19 @@ func rewriteUnmovedConfigs(sites []config.Site) {
 			// The switch's own sweep reaches only the sites it moves to native PHP.
 			if s.IsFrankenPHP() {
 				regenerateWorktreeVhosts(s)
+				rerunWorktreeEnvs(s)
 			}
 		}
 		rewriteUnmovedWorktrees(*s)
+	}
+}
+
+// rerunWorktreeEnvs points a FrankenPHP site's worktrees at services from where
+// PHP-FPM serves them now: native PHP on the host, the shared container otherwise.
+func rerunWorktreeEnvs(s *config.Site) {
+	wts, _ := switchWorktreesFor(s.Path, s.PrimaryDomain())
+	for _, wt := range wts {
+		rerunSiteEnv(wt.Path)
 	}
 }
 
