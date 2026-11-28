@@ -176,3 +176,19 @@ func TestRewriteHostNginxForLAN(t *testing.T) {
 		}
 	}
 }
+
+// An idle host-proxy site keeps its waking page through the sweep, or the next
+// visitor gets a 502 from the stopped dev server instead of the page that wakes it.
+func TestRewriteUnmovedConfigs_keepsAnIdleSitesWakingPage(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	var woke []string
+	prev := unmovedWakingFn
+	t.Cleanup(func() { unmovedWakingFn = prev })
+	unmovedWakingFn = func(s *config.Site) error { woke = append(woke, s.Name); return nil }
+	idle := config.Site{Name: "vite", Domains: []string{"vite.test"}, Path: t.TempDir(), HostPort: 5173, IdleSuspendedWorkers: []string{hostProxyWorkerName}}
+	rewriteUnmovedConfigs([]config.Site{idle})
+	if strings.Join(woke, ",") != "vite" {
+		t.Errorf("waking pages written for %v, want vite", woke)
+	}
+}

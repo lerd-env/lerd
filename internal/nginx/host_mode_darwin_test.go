@@ -338,6 +338,17 @@ func TestHostMode_FrankenPHPProxiesToItsLoopbackPort(t *testing.T) {
 	}
 }
 
+// A FrankenPHP site's worktree is served by PHP-FPM, the shared container's in
+// its container. On the host that container is stopped, so native PHP serves it.
+func TestWorktreeVhost_FrankenPHPWorktreeOnTheHostUsesNativePHP(t *testing.T) {
+	franken := config.Site{Name: "franken", Domains: []string{"franken.test"}, Path: "/srv/franken", Runtime: "frankenphp", PHPVersion: "8.4"}
+	hostModeLegs(t, franken)
+	_, fpm, _, _, _ := worktreeVhostConfig("feat.franken.test", "/srv/franken-feat", "8.4", "franken")
+	if strings.HasPrefix(fpm, "lerd-") {
+		t.Errorf("worktree upstream = %q, a container host nginx cannot reach", fpm)
+	}
+}
+
 // In its container nginx still reaches FrankenPHP by name, and claims no port.
 func TestContainerNginx_FrankenPHPKeepsTheContainerName(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
@@ -393,6 +404,40 @@ func TestEnsureDefaultVhost_onHostTranslatesAHandEdit(t *testing.T) {
 	}
 	if _, err := os.Stat(path + ".container"); !os.IsNotExist(err) {
 		t.Errorf("the saved original was left behind: %v", err)
+	}
+}
+
+// An edit made while nginx ran on the host is in the host's paths, which the
+// container cannot load, so the original goes back and the edit is kept beside it.
+func TestEnsureDefaultVhost_backInItsContainerKeepsAHostEditAside(t *testing.T) {
+	hostModeLegs(t)
+	path := filepath.Join(config.NginxConfD(), "_default.conf")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	edit := "server {\n    listen 443 default_server ssl;\n    ssl_certificate /etc/nginx/certs/app.test.crt;\n}\n"
+	if err := os.WriteFile(path, []byte(edit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureDefaultVhost(); err != nil {
+		t.Fatal(err)
+	}
+	onHost, _ := os.ReadFile(path)
+	later := append(onHost, []byte("# edited on the host\n")...)
+	if err := os.WriteFile(path, later, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SetNginxOnHost(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureDefaultVhost(); err != nil {
+		t.Fatal(err)
+	}
+	if back, _ := os.ReadFile(path); string(back) != edit {
+		t.Errorf("the container got the host's paths:\n%s", back)
+	}
+	if aside, _ := os.ReadFile(path + ".host"); string(aside) != string(later) {
+		t.Errorf("the edit made on the host was lost:\n%s", aside)
 	}
 }
 

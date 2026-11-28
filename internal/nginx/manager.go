@@ -917,6 +917,10 @@ func worktreeSite(domain, path, siteName string) config.Site {
 		site.Path = path
 		site.Domains = []string{domain}
 	}
+	// A FrankenPHP site's worktrees run on PHP-FPM, which on the host is native.
+	if site.IsFrankenPHP() && OnHost() {
+		site.Runtime = ""
+	}
 	return site
 }
 
@@ -1730,7 +1734,8 @@ func EnsureDefaultVhost() error {
 
 // keepEditForHost rewrites a preserved hand edit in the host's form, or the
 // host's nginx refuses to start on its container paths. The original is kept
-// beside it and put back when nginx returns to its container, unless edited since.
+// beside it and put back when nginx returns to its container; an edit made on
+// the host has host paths the container cannot load, so it is set aside.
 func keepEditForHost(path string, onDisk []byte) error {
 	original := path + ".container"
 	if !OnHost() {
@@ -1738,10 +1743,14 @@ func keepEditForHost(path string, onDisk []byte) error {
 		if err != nil {
 			return nil
 		}
-		if bytes.Equal(hostForm(saved), onDisk) {
-			if err := WriteFileAtomic(path, saved, 0644); err != nil {
+		if !bytes.Equal(hostForm(saved), onDisk) {
+			if err := WriteFileAtomic(path+".host", onDisk, 0644); err != nil {
 				return err
 			}
+			fmt.Printf("  [INFO] %s was edited while nginx ran on the host; restored your earlier version and kept that edit in %s.host\n", path, path)
+		}
+		if err := WriteFileAtomic(path, saved, 0644); err != nil {
+			return err
 		}
 		return os.Remove(original)
 	}

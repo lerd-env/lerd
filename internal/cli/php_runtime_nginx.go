@@ -91,6 +91,10 @@ func rewriteUnmovedConfigs(sites []config.Site) {
 			if err := webserver.ApplyPausedSite(*s); err != nil {
 				feedback.Warn("rewriting the paused page for %s: %v", s.Name, err)
 			}
+		case hostProxyVhostSwapApplies(s.IsHostProxy(), s.IdleSuspendedWorkers):
+			if err := unmovedWakingFn(s); err != nil {
+				feedback.Warn("rewriting the waking page for %s: %v", s.Name, err)
+			}
 		default:
 			if s.IsFrankenPHP() && moveOnHostFn() {
 				publishFrankenPHP(*s)
@@ -149,6 +153,7 @@ func publishFrankenPHP(s config.Site) bool {
 }
 
 var (
+	unmovedWakingFn            = swapSiteToWaking
 	unmovedWorktreesFn         = gitpkg.DetectWorktrees
 	unmovedPausedWorktreeFn    = webserver.ApplyPausedWorktree
 	unmovedHostProxyWorktreeFn = func(s config.Site, path, domain string, secured bool) error {
@@ -206,6 +211,10 @@ func rewriteHostNginxForLAN() error {
 		}
 	}
 	followNginxMove(reg.Sites)
+	// The profiler's vhost belongs to no site, so no sweep above reaches it.
+	if err := webserver.EnsureProfiler(); err != nil {
+		feedback.Warn("rewriting the profiler vhost: %v", err)
+	}
 	return lanReloadFn()
 }
 

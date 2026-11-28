@@ -332,10 +332,15 @@ func nativeVersionsWanted() []string {
 	}
 	for i := range sites.Sites {
 		s := &sites.Sites[i]
-		if !switchableToNative(s) {
-			continue
+		var versions []string
+		switch {
+		case switchableToNative(s):
+			versions = siteAndWorktreePHPVersions(s)
+		case s.IsFrankenPHP() && !s.Paused && !s.Ignored:
+			// FrankenPHP serves the site; native PHP serves its worktrees.
+			versions = worktreePHPVersions(s)
 		}
-		for _, v := range siteAndWorktreePHPVersions(s) {
+		for _, v := range versions {
 			if nativephp.Supported(v) && !slices.Contains(out, v) {
 				out = append(out, v)
 			}
@@ -348,10 +353,16 @@ func nativeVersionsWanted() []string {
 // siteAndWorktreePHPVersions is the site's PHP version plus any a worktree of it
 // pins in its own .lerd.yaml, since each worktree vhost is written for its own.
 func siteAndWorktreePHPVersions(s *config.Site) []string {
-	var out []string
-	if s.PHPVersion != "" {
-		out = append(out, s.PHPVersion)
+	out := worktreePHPVersions(s)
+	if s.PHPVersion != "" && !slices.Contains(out, s.PHPVersion) {
+		out = append([]string{s.PHPVersion}, out...)
 	}
+	return out
+}
+
+// worktreePHPVersions is the PHP version each of a site's worktrees runs on.
+func worktreePHPVersions(s *config.Site) []string {
+	var out []string
 	wts, _ := switchWorktreesFor(s.Path, s.PrimaryDomain())
 	for _, wt := range wts {
 		if v := config.WorktreePHPVersion(wt.Path, s.PHPVersion); v != "" && !slices.Contains(out, v) {
