@@ -338,14 +338,16 @@ func TestHostMode_FrankenPHPProxiesToItsLoopbackPort(t *testing.T) {
 	}
 }
 
-// A FrankenPHP site's worktree is served by PHP-FPM, the shared container's in
-// its container. On the host that container is stopped, so native PHP serves it.
-func TestWorktreeVhost_FrankenPHPWorktreeOnTheHostUsesNativePHP(t *testing.T) {
+// A FrankenPHP site's worktrees run on PHP-FPM, which on the host would be
+// native PHP while their commands run in the site's container, so they keep nginx there.
+func TestHostMode_FrankenPHPWorktreesKeepNginxInItsContainer(t *testing.T) {
 	franken := config.Site{Name: "franken", Domains: []string{"franken.test"}, Path: "/srv/franken", Runtime: "frankenphp", PHPVersion: "8.4"}
+	prev := siteHasWorktrees
+	t.Cleanup(func() { siteHasWorktrees = prev })
+	siteHasWorktrees = func(s config.Site) bool { return s.Name == "franken" }
 	hostModeLegs(t, franken)
-	_, fpm, _, _, _ := worktreeVhostConfig("feat.franken.test", "/srv/franken-feat", "8.4", "franken")
-	if strings.HasPrefix(fpm, "lerd-") {
-		t.Errorf("worktree upstream = %q, a container host nginx cannot reach", fpm)
+	if why := HostModeBlocker(); !strings.Contains(why, "franken has worktrees") {
+		t.Errorf("HostModeBlocker() = %q, want the FrankenPHP worktrees named", why)
 	}
 }
 

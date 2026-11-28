@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/hostbin"
 	"github.com/geodro/lerd/internal/portforward"
 )
@@ -40,8 +41,11 @@ func HostModeBlocker() string {
 		return fmt.Sprintf("reading the sites: %v", err)
 	}
 	for _, s := range reg.Sites {
-		if needsContainerNginx(s) {
+		switch {
+		case s.IsCustomContainer() || s.IsCustomFPM():
 			return fmt.Sprintf("%s runs in its own container, which only container nginx can reach", s.Name)
+		case frankenPHPWithWorktrees(s):
+			return fmt.Sprintf("%s has worktrees, which FrankenPHP serves only beside container nginx", s.Name)
 		}
 	}
 	return ""
@@ -63,7 +67,19 @@ func HeldInContainer() string {
 // needsContainerNginx: a FrankenPHP container is published on a loopback port the
 // host's nginx proxies to, which custom containers and custom FPM are not yet.
 func needsContainerNginx(s config.Site) bool {
-	return s.IsCustomContainer() || s.IsCustomFPM()
+	return s.IsCustomContainer() || s.IsCustomFPM() || frankenPHPWithWorktrees(s)
+}
+
+// siteHasWorktrees is a seam so a test needs no git checkout.
+var siteHasWorktrees = func(s config.Site) bool {
+	wts, _ := gitpkg.DetectWorktrees(s.Path, s.PrimaryDomain())
+	return len(wts) > 0
+}
+
+// frankenPHPWithWorktrees: a worktree runs on PHP-FPM while its commands run in
+// the site's FrankenPHP container, and only in containers do both reach services.
+func frankenPHPWithWorktrees(s config.Site) bool {
+	return s.IsFrankenPHP() && siteHasWorktrees(s)
 }
 
 // OnHost reports where nginx runs now, as Place last recorded it, not where it

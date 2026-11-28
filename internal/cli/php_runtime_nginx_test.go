@@ -115,14 +115,10 @@ func TestFollowNginxMove_rewritesActiveWorktrees(t *testing.T) {
 func TestRewriteUnmovedConfigs_rewritesFrankenPHPWorktrees(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	var got, envs []string
-	prevList, prevWrite, prevOnHost, prevEnv := switchWorktreesFor, switchWriteWorktreeVhost, moveOnHostFn, rerunSiteEnv
-	t.Cleanup(func() {
-		switchWorktreesFor, switchWriteWorktreeVhost, moveOnHostFn, rerunSiteEnv = prevList, prevWrite, prevOnHost, prevEnv
-	})
+	var got []string
+	prevList, prevWrite, prevOnHost := switchWorktreesFor, switchWriteWorktreeVhost, moveOnHostFn
+	t.Cleanup(func() { switchWorktreesFor, switchWriteWorktreeVhost, moveOnHostFn = prevList, prevWrite, prevOnHost })
 	moveOnHostFn = func() bool { return false }
-	// Its worktrees run on PHP-FPM, native on the host, so their env follows too.
-	rerunSiteEnv = func(dir string) { envs = append(envs, filepath.Base(dir)) }
 	switchWorktreesFor = func(path, domain string) ([]gitpkg.Worktree, error) {
 		return []gitpkg.Worktree{{Path: path + "/wt", Domain: "feat." + domain}}, nil
 	}
@@ -133,9 +129,6 @@ func TestRewriteUnmovedConfigs_rewritesFrankenPHPWorktrees(t *testing.T) {
 	rewriteUnmovedConfigs([]config.Site{{Name: "fp", Domains: []string{"fp.test"}, Path: t.TempDir(), Runtime: "frankenphp"}})
 	if want := "feat.fp.test"; strings.Join(got, ",") != want {
 		t.Errorf("rewrote %v, want %s", got, want)
-	}
-	if strings.Join(envs, ",") != "wt" {
-		t.Errorf("worktree envs rerun = %v, want wt", envs)
 	}
 }
 

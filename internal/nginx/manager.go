@@ -917,10 +917,6 @@ func worktreeSite(domain, path, siteName string) config.Site {
 		site.Path = path
 		site.Domains = []string{domain}
 	}
-	// A FrankenPHP site's worktrees run on PHP-FPM, which on the host is native.
-	if site.IsFrankenPHP() && OnHost() {
-		site.Runtime = ""
-	}
 	return site
 }
 

@@ -72,20 +72,3 @@ func TestRunEnv_APickedDatabaseWinsOverTheOneTheEnvNames(t *testing.T) {
 		t.Errorf("did not follow the pick:\n%s\n%+v", envOf(t, dir), calls)
 	}
 }
-
-// A FrankenPHP site stays in its container, but on the host's nginx native PHP
-// serves its worktrees, which reach services over loopback like any native site.
-func TestEnvUsesLoopback_FrankenPHPWorktreeOnTheHost(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	fp := &config.Site{Name: "fp", Runtime: "frankenphp"}
-	if err := config.SetNginxOnHost(true); err != nil {
-		t.Fatal(err)
-	}
-	if envUsesLoopback(fp, false) || !envUsesLoopback(fp, true) {
-		t.Errorf("on the host: site %v, worktree %v; want false, true", envUsesLoopback(fp, false), envUsesLoopback(fp, true))
-	}
-	_ = config.SetNginxOnHost(false)
-	if envUsesLoopback(fp, true) {
-		t.Error("a FrankenPHP worktree used loopback with nginx in its container")
-	}
-}
