@@ -40,6 +40,9 @@ func CoreUnits() []string {
 	// teardown the runtime switch performed. nginx still serves every site and
 	// stays either way.
 	if !FPMContainersWanted() {
+		for _, v := range FrankenPHPWorktreeVersions() {
+			units = append(units, podman.FPMUnitName(v))
+		}
 		return units
 	}
 	active := ActivePHPVersions()
@@ -273,6 +276,32 @@ func StopUnitSet(skip ...string) []string {
 // ActivePHPVersions returns the set of PHP versions actually in use by
 // non-ignored, non-paused sites and their worktrees, using live disk detection (.php-version file)
 // with the stored registry value as fallback.
+// detectWorktrees is a seam so a test needs no git checkout.
+var detectWorktrees = gitpkg.DetectWorktrees
+
+// FrankenPHPWorktreeVersions lists the PHP versions a FrankenPHP site's worktrees
+// run on. They are served by the shared FPM containers on either runtime, since
+// FrankenPHP serves only the site itself.
+func FrankenPHPWorktreeVersions() []string {
+	reg, err := config.LoadSites()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, s := range reg.Sites {
+		if !s.IsFrankenPHP() || s.Ignored || s.Paused {
+			continue
+		}
+		worktrees, _ := detectWorktrees(s.Path, s.PrimaryDomain())
+		for _, wt := range worktrees {
+			if v := config.WorktreePHPVersion(wt.Path, s.PHPVersion); v != "" && !slices.Contains(out, v) {
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
 func ActivePHPVersions() map[string]bool {
 	reg, err := config.LoadSites()
 	if err != nil {

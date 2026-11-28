@@ -15,6 +15,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
 	gitpkg "github.com/geodro/lerd/internal/git"
+	"github.com/geodro/lerd/internal/lifecycle"
 	"github.com/geodro/lerd/internal/nativephp"
 	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/platform"
@@ -137,6 +138,16 @@ func switchableToNative(s *config.Site) bool {
 		return false
 	}
 	return s.ServedNatively(config.PHPRuntimeNative)
+}
+
+// frankenPHPWorktreeVersionsFn is a seam so a test needs no git checkout.
+var frankenPHPWorktreeVersionsFn = lifecycle.FrankenPHPWorktreeVersions
+
+// idleFPMVersions drops the versions FrankenPHP worktrees still need from the
+// shared FPM containers native PHP leaves idle.
+func idleFPMVersions(versions []string) []string {
+	keep := frankenPHPWorktreeVersionsFn()
+	return slices.DeleteFunc(slices.Clone(versions), func(v string) bool { return slices.Contains(keep, v) })
 }
 
 // fpmUnitsFor maps PHP versions to the shared FPM container units serving them.
@@ -286,7 +297,7 @@ func ApplyPHPRuntime(mode string) error {
 	// left every vhost pointing at something that had just gone away, so the
 	// whole install answered 502 for the length of the switch.
 	if mode == config.PHPRuntimeNative {
-		for _, unit := range fpmUnitsFor(versions) {
+		for _, unit := range fpmUnitsFor(idleFPMVersions(versions)) {
 			if err := podman.StopUnit(unit); err != nil {
 				feedback.Warn("stopping %s: %v", unit, err)
 			}

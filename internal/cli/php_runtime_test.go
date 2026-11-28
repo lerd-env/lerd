@@ -117,3 +117,13 @@ func TestNativeVersionsWantedCoversWorktreeVersions(t *testing.T) {
 		t.Errorf("in use = %v, want [8.3 8.4]", got)
 	}
 }
+
+// The native switch leaves running the FPM containers FrankenPHP worktrees use.
+func TestIdleFPMVersionsKeepsFrankenPHPWorktrees(t *testing.T) {
+	prev := frankenPHPWorktreeVersionsFn
+	t.Cleanup(func() { frankenPHPWorktreeVersionsFn = prev })
+	frankenPHPWorktreeVersionsFn = func() []string { return []string{"8.3"} }
+	if got := idleFPMVersions([]string{"8.2", "8.3", "8.4"}); !slices.Equal(got, []string{"8.2", "8.4"}) {
+		t.Errorf("idle = %v, want [8.2 8.4]", got)
+	}
+}

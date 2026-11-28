@@ -1396,7 +1396,8 @@ skipped rather than quietly passing it.
       container publishes `127.0.0.1:<port>` (`podman port lerd-fp-<site> 8000`)
       and answers **https → 200**, also after its quadlet changed before the move,
       after pausing and resuming it on the host; once it has a worktree, `lerd install`
-      keeps nginx in its container and `lerd status` names the site as the reason
+      keeps nginx in its container and `lerd status` names the site as the reason,
+      and the worktree still answers after `lerd php:runtime native` and `lerd start`
 - [ ] With nginx on the host, `lerd lan:expose` and `lerd lan:unexpose` leave
       `lerd status` on `nginx (host)` with no `lerd-nginx` container restarting,
       and `http://lerd.localhost` opens the dashboard in both states
