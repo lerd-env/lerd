@@ -1408,6 +1408,8 @@ skipped rather than quietly passing it.
 - [ ] With nginx on the host and `nginx.http_port: 8080`, `lerd lan:unexpose`
       leaves `lsof -nP -iTCP:8080 -sTCP:LISTEN` on 127.0.0.1 only, and
       `lerd lan:expose` puts it back on every interface
+- [ ] A site on `mariadb-10-11` with a `DB_DATABASE` other than its own name keeps
+      both `DB_PORT` and `DB_DATABASE` through `lerd php:runtime native` and back
 
 ## Phase 15 — plugins
 

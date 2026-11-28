@@ -458,7 +458,13 @@ func replacedFrameworkRoles(fw *config.Framework, picked []*config.CustomService
 // customServiceDetected reports whether a service's own env_detect rule matches the
 // project's env file or composer.json.
 func customServiceDetected(svc *config.CustomService, cwd string, envMap map[string]string) bool {
-	if svc == nil || svc.EnvDetect == nil {
+	if svc == nil {
+		return false
+	}
+	if hostNamesService(svc, envMap) {
+		return true
+	}
+	if svc.EnvDetect == nil {
 		return false
 	}
 	if svc.EnvDetect.Key != "" {
@@ -469,6 +475,42 @@ func customServiceDetected(svc *config.CustomService, cwd string, envMap map[str
 		}
 	}
 	return svc.EnvDetect.Composer != "" && config.ComposerHasPackage(cwd, svc.EnvDetect.Composer)
+}
+
+// hostNamesService reports whether the env points at the service the way its
+// own env_vars do: by container name, or, from PHP on the host, on 127.0.0.1 at
+// the port it publishes. A preset declares no env_detect, so this is all it has.
+func hostNamesService(svc *config.CustomService, envMap map[string]string) bool {
+	for _, kv := range svc.EnvVars {
+		k, v, _ := strings.Cut(kv, "=")
+		if !strings.HasSuffix(k, "_HOST") || v != "lerd-"+svc.Name {
+			continue
+		}
+		got := strings.Trim(envMap[k], `"'`)
+		loopback := got == "127.0.0.1" || got == "localhost"
+		if got == v || (loopback && onPublishedPort(svc, envMap)) {
+			return true
+		}
+	}
+	return false
+}
+
+// onPublishedPort reports whether the env's port keys hold the host port the
+// service publishes for the container port its env_vars name.
+func onPublishedPort(svc *config.CustomService, envMap map[string]string) bool {
+	published := map[string]string{}
+	for _, m := range servicePortMappings(svc.Name) {
+		if hostPort, container, ok := splitHostContainerPort(m); ok {
+			published[container] = hostPort
+		}
+	}
+	for _, kv := range svc.EnvVars {
+		k, container, _ := strings.Cut(kv, "=")
+		if isPortKey(k) && published[container] != "" && strings.Trim(envMap[k], `"'`) == published[container] {
+			return true
+		}
+	}
+	return false
 }
 
 // frameworkKnownKeys is every env key a framework's definition names, in a service's
@@ -925,8 +967,12 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	// 3. Detect services and build the set of key→value updates to apply
 	updates := map[string]string{}
 	dbName, domain := projectDBName(cwd), site.PrimaryDomain()
+	bucket := s3BucketName(dbName)
 	if branch != "" {
 		dbName, domain = worktreeEnvTarget(site, branch)
+		bucket = s3BucketName(dbName)
+	} else {
+		dbName = keptDBName(cwd, dbName, envKeepForeignDB)
 	}
 
 	scheme := "http"
@@ -935,7 +981,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	}
 	tplCtx := siteTemplateCtx{
 		site:   dbName,
-		bucket: s3BucketName(dbName),
+		bucket: bucket,
 		domain: domain,
 		scheme: scheme,
 	}
@@ -1350,8 +1396,11 @@ func runEnv(_ *cobra.Command, _ []string) error {
 
 	// 4d. Apps whose PHP runs on the host reach services over loopback and the
 	// published host ports instead of container DNS names.
+	// A drop-in this run wired is there too, listed in .lerd.yaml or not.
 	if usesLoopbackServices(site) {
-		rewriteEnvForHostProxy(updates, loopbackServiceNames(lerdYAMLServices, knownServices()))
+		declared := maps.Clone(lerdYAMLServices)
+		maps.Copy(declared, wired)
+		rewriteEnvForHostProxy(updates, loopbackServiceNames(declared, knownServices()))
 	}
 
 	// 4d-bis. A service served on its own domain is reachable at that name from
