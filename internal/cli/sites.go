@@ -6,8 +6,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/geodro/lerd/internal/feedback"
-	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/siteinfo"
+	"github.com/geodro/lerd/internal/webserver"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -101,7 +101,7 @@ type orderedSite struct {
 func pausedTag() string { return feedback.Amber("paused") }
 
 // sitesNginxRunningFn reports whether nginx is up; a seam so tests need no podman.
-var sitesNginxRunningFn = func() bool { return podman.Cache.Running(podman.WebServerUnit) }
+var sitesNginxRunningFn = webserver.Up
 
 // staticSite reports a site nginx serves on its own, with no PHP, container or
 // dev server behind it, so its state is nginx's rather than a PHP pool's.
