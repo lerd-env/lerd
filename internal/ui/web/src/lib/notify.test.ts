@@ -122,9 +122,10 @@ describe('notify dispatcher', () => {
 
     initNotify();
     window.dispatchEvent(new Event('focus'));
-    await vi.waitFor(() => expect(clearAppBadge).toHaveBeenCalled());
-
-    for (const close of closes) expect(close).toHaveBeenCalled();
+    await vi.waitFor(() => {
+      for (const close of closes) expect(close).toHaveBeenCalled();
+    });
+    expect(clearAppBadge).toHaveBeenCalled();
     delivered.length = 0;
     delete (globalThis.navigator as unknown as { clearAppBadge?: unknown }).clearAppBadge;
   });
@@ -140,9 +141,8 @@ describe('notify dispatcher', () => {
     const { initNotify } = await import('./notify');
 
     initNotify();
-    await vi.waitFor(() => expect(clearAppBadge).toHaveBeenCalled());
-
-    expect(close).toHaveBeenCalled();
+    await vi.waitFor(() => expect(close).toHaveBeenCalled());
+    expect(clearAppBadge).toHaveBeenCalled();
     delivered.length = 0;
     delete (globalThis.navigator as unknown as { clearAppBadge?: unknown }).clearAppBadge;
     hasFocus.mockRestore();
@@ -991,5 +991,88 @@ describe('notifyLocalInfo', () => {
     expect(inApp[0].failed).toBe(false);
 
     expect(get(notificationHistory)).toHaveLength(0);
+  });
+});
+
+describe('app badge', () => {
+  let setAppBadge: ReturnType<typeof vi.fn>;
+  let clearAppBadge: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    localStorage.clear();
+    vi.resetModules();
+    setAppBadge = vi.fn(async () => {});
+    clearAppBadge = vi.fn(async () => {});
+    Object.defineProperty(globalThis.navigator, 'setAppBadge', { configurable: true, value: setAppBadge });
+    Object.defineProperty(globalThis.navigator, 'clearAppBadge', { configurable: true, value: clearAppBadge });
+  });
+  afterEach(() => {
+    delete (globalThis.navigator as unknown as { setAppBadge?: unknown }).setAppBadge;
+    delete (globalThis.navigator as unknown as { clearAppBadge?: unknown }).clearAppBadge;
+  });
+
+  // The dock shows lerd's unread count, the bell's, and nothing else.
+  it('follows the unread notifications', async () => {
+    const { initNotify, notificationHistory, markNotificationsRead } = await import('./notify');
+    initNotify();
+    notificationHistory.set([
+      { id: 'a', read: false },
+      { id: 'b', read: false }
+    ] as never);
+    expect(setAppBadge).toHaveBeenLastCalledWith(2);
+    markNotificationsRead();
+    expect(clearAppBadge).toHaveBeenCalled();
+  });
+
+  // Every dashboard window keeps its own copy of the history, so one that read
+  // them must not leave another putting the old count back on the shared badge.
+  // Only reads travel: copying the history over would record an event twice.
+  it('takes reads from another window without copying its history', async () => {
+    const { initNotify, notificationHistory } = await import('./notify');
+    initNotify();
+    notificationHistory.set([{ id: 1, title: 'Linked shop', url: '#sites', read: false, at: Date.now() - 1000 }] as never);
+    expect(setAppBadge).toHaveBeenLastCalledWith(1);
+    const theirs = JSON.stringify([{ id: 1, title: 'From the other window', url: '#sites', read: false, at: 1 }]);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'lerd:notify:history', newValue: theirs }));
+    expect(get(notificationHistory)).toHaveLength(1);
+    const read = JSON.stringify({ url: '', at: Date.now() });
+    window.dispatchEvent(new StorageEvent('storage', { key: 'lerd:notify:read', newValue: read }));
+    expect(get(notificationHistory)[0].read).toBe(true);
+    expect(clearAppBadge).toHaveBeenCalled();
+  });
+
+  // A window that cleared its list must not have another save the entries back.
+  it('takes a clear from another window', async () => {
+    const { initNotify, notificationHistory } = await import('./notify');
+    initNotify();
+    notificationHistory.set([{ id: 1, title: 'Linked shop', url: '#sites', read: true, at: Date.now() - 1000 }] as never);
+    const cleared = JSON.stringify({ url: '', cleared: true, at: Date.now() });
+    window.dispatchEvent(new StorageEvent('storage', { key: 'lerd:notify:read', newValue: cleared }));
+    expect(get(notificationHistory)).toHaveLength(0);
+  });
+
+  // A click on an OS notification brings the dashboard to its route, from the
+  // service worker, or from the desktop app and native popups as a fresh load.
+  it('marks a notification read when its click opens the dashboard at its route', async () => {
+    const { markReadAt, notificationHistory } = await import('./notify');
+    notificationHistory.set([
+      { id: 1, url: '#services/mysql', read: false },
+      { id: 2, url: '#sites', read: false }
+    ] as never);
+    markReadAt('#services/mysql');
+    expect(get(notificationHistory).map((r) => r.read)).toEqual([true, false]);
+  });
+
+  // An embedded dashboard such as Mailpit badges the app with its own unread
+  // mail and raises its own popups; lerd's count wins and lerd tells of new mail.
+  it('mutes an embedded dashboard and puts lerd’s count back', async () => {
+    const { muteEmbeddedNotices, notificationHistory } = await import('./notify');
+    notificationHistory.set([{ id: 'a', read: false }] as never);
+    const embeddedSet = vi.fn();
+    const win = { navigator: { setAppBadge: embeddedSet, clearAppBadge: vi.fn() }, Notification: MockNotification } as unknown as Window;
+    muteEmbeddedNotices(win);
+    await (win.navigator as unknown as { setAppBadge(n: number): Promise<void> }).setAppBadge(9);
+    expect(embeddedSet).not.toHaveBeenCalled();
+    expect((win as unknown as { Notification?: unknown }).Notification).toBeUndefined();
+    expect(setAppBadge).toHaveBeenLastCalledWith(1);
   });
 });

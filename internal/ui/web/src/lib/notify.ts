@@ -253,11 +253,54 @@ export const unreadNotifications = derived(notificationHistory, (list) =>
 );
 
 export function markNotificationsRead() {
-  notificationHistory.update((list) => list.map((r) => (r.read ? r : { ...r, read: true })));
+  readUpTo(Date.now());
+  shareRead('');
+}
+
+function readUpTo(at: number) {
+  notificationHistory.update((list) => list.map((r) => (r.read || r.at > at ? r : { ...r, read: true })));
+}
+
+// markReadAt marks read the notifications about a route: a click on an OS popup,
+// whether the service worker's, the desktop app's or the daemon's, opens it.
+export function markReadAt(url: string) {
+  if (!url) return;
+  readAbout(url);
+  shareRead(url);
+}
+
+function readAbout(url: string) {
+  const about = (r: NotificationRecord) => !r.read && r.url === url;
+  notificationHistory.update((list) => (list.some(about) ? list.map((r) => (about(r) ? { ...r, read: true } : r)) : list));
+}
+
+// Every dashboard window keeps its own history, recorded from its own socket, so
+// only what one read travels to the others: copying the list would count twice.
+const READ_KEY = 'lerd:notify:read';
+
+function shareRead(url: string, cleared = false) {
+  try {
+    localStorage.setItem(READ_KEY, JSON.stringify({ url, cleared, at: Date.now() }));
+  } catch {
+    /* storage may be unavailable (private mode, quota) */
+  }
+}
+
+function applySharedRead(raw: string | null) {
+  try {
+    const { url, cleared, at } = JSON.parse(raw ?? '') as { url?: string; cleared?: boolean; at?: number };
+    if (url) readAbout(url);
+    else if (typeof at !== 'number') return;
+    else if (cleared) notificationHistory.update((list) => list.filter((r) => r.at > at));
+    else readUpTo(at);
+  } catch {
+    /* not a read another window shared */
+  }
 }
 
 export function clearNotificationHistory() {
   notificationHistory.set([]);
+  shareRead('', true);
 }
 
 // inAppLimit keeps a burst of events from filling the viewport; the oldest
@@ -399,6 +442,11 @@ async function fireNotification(evt: NotificationEvent) {
   const n = new Notification(title, opts);
   pagePopups.add(n);
   n.onclose = () => pagePopups.delete(n);
+  n.onclick = () => {
+    window.focus();
+    markReadAt(evt.url ?? '');
+    if (evt.url) openOverlayUrl(evt.url);
+  };
 }
 
 // notifyDelivery mirrors the server's notification sink (browser | native) so
@@ -480,7 +528,30 @@ async function retireDelivered() {
       /* no registration to ask */
     }
   }
-  await navigator.clearAppBadge?.().catch(() => {});
+  syncAppBadge();
+}
+
+// syncAppBadge shows lerd's unread count on the app icon, the bell's, so a count
+// something else left there gives way to it.
+function syncAppBadge(unread = get(unreadNotifications)) {
+  const done = unread > 0 ? navigator.setAppBadge?.(unread) : navigator.clearAppBadge?.();
+  void done?.catch(() => {});
+}
+
+// muteEmbeddedNotices stops a dashboard the overlay embeds, such as Mailpit, from
+// badging the app with its own count or raising its own popups: lerd's count has
+// priority on the icon, and lerd already says when mail arrives.
+export function muteEmbeddedNotices(win: Window | null) {
+  if (!win) return;
+  const nav = win.navigator;
+  nav.setAppBadge = () => Promise.resolve();
+  nav.clearAppBadge = () => Promise.resolve();
+  try {
+    Object.defineProperty(win, 'Notification', { configurable: true, value: undefined });
+  } catch {
+    /* a frame that locks it down keeps it */
+  }
+  syncAppBadge();
 }
 
 export function initNotify() {
@@ -497,12 +568,20 @@ export function initNotify() {
     if (!msg?.notification) return;
     void fireNotification(msg.notification);
   });
+  unreadNotifications.subscribe((n) => syncAppBadge(n));
+  // Each window holds its own copy of the history, and the badge is the app's.
+  window.addEventListener('storage', (e) => {
+    if (e.key === READ_KEY) applySharedRead(e.newValue);
+  });
+  // The desktop app and the daemon's popups open the dashboard at their route.
+  markReadAt(location.hash);
   window.addEventListener('focus', () => void retireDelivered());
   if (document.hasFocus()) void retireDelivered();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
       const data = e.data as { kind?: string; url?: string } | undefined;
       if (data?.kind === 'lerd-open' && data.url) {
+        markReadAt(data.url);
         openOverlayUrl(data.url);
       }
     });
