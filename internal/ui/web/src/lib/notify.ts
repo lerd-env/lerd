@@ -256,6 +256,14 @@ export function markNotificationsRead() {
   notificationHistory.update((list) => list.map((r) => (r.read ? r : { ...r, read: true })));
 }
 
+// markReadAt marks read the notifications about a route: a click on an OS popup,
+// whether the service worker's, the desktop app's or the daemon's, opens it.
+export function markReadAt(url: string) {
+  if (!url) return;
+  const about = (r: NotificationRecord) => !r.read && r.url === url;
+  notificationHistory.update((list) => (list.some(about) ? list.map((r) => (about(r) ? { ...r, read: true } : r)) : list));
+}
+
 export function clearNotificationHistory() {
   notificationHistory.set([]);
 }
@@ -399,6 +407,11 @@ async function fireNotification(evt: NotificationEvent) {
   const n = new Notification(title, opts);
   pagePopups.add(n);
   n.onclose = () => pagePopups.delete(n);
+  n.onclick = () => {
+    window.focus();
+    markReadAt(evt.url ?? '');
+    if (evt.url) openOverlayUrl(evt.url);
+  };
 }
 
 // notifyDelivery mirrors the server's notification sink (browser | native) so
@@ -521,12 +534,19 @@ export function initNotify() {
     void fireNotification(msg.notification);
   });
   unreadNotifications.subscribe((n) => syncAppBadge(n));
+  // Each window holds its own copy of the history, and the badge is the app's.
+  window.addEventListener('storage', (e) => {
+    if (e.key === HISTORY_KEY) notificationHistory.set(loadHistory());
+  });
+  // The desktop app and the daemon's popups open the dashboard at their route.
+  markReadAt(location.hash);
   window.addEventListener('focus', () => void retireDelivered());
   if (document.hasFocus()) void retireDelivered();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
       const data = e.data as { kind?: string; url?: string } | undefined;
       if (data?.kind === 'lerd-open' && data.url) {
+        markReadAt(data.url);
         openOverlayUrl(data.url);
       }
     });

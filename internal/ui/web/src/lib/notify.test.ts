@@ -1023,6 +1023,32 @@ describe('app badge', () => {
     expect(clearAppBadge).toHaveBeenCalled();
   });
 
+  // Every dashboard window keeps its own copy of the history, so one that read
+  // them must not leave another putting the old count back on the shared badge.
+  it('takes read state from another window', async () => {
+    const { initNotify, notificationHistory } = await import('./notify');
+    initNotify();
+    notificationHistory.set([{ id: 1, title: 'Linked shop', url: '#sites', read: false }] as never);
+    expect(setAppBadge).toHaveBeenLastCalledWith(1);
+    const read = JSON.stringify([{ id: 1, title: 'Linked shop', url: '#sites', read: true }]);
+    localStorage.setItem('lerd:notify:history', read);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'lerd:notify:history', newValue: read }));
+    expect(get(notificationHistory)[0].read).toBe(true);
+    expect(clearAppBadge).toHaveBeenCalled();
+  });
+
+  // A click on an OS notification brings the dashboard to its route, from the
+  // service worker, or from the desktop app and native popups as a fresh load.
+  it('marks a notification read when its click opens the dashboard at its route', async () => {
+    const { markReadAt, notificationHistory } = await import('./notify');
+    notificationHistory.set([
+      { id: 1, url: '#services/mysql', read: false },
+      { id: 2, url: '#sites', read: false }
+    ] as never);
+    markReadAt('#services/mysql');
+    expect(get(notificationHistory).map((r) => r.read)).toEqual([true, false]);
+  });
+
   // An embedded dashboard such as Mailpit badges the app with its own unread
   // mail and raises its own popups; lerd's count wins and lerd tells of new mail.
   it('mutes an embedded dashboard and puts lerd’s count back', async () => {

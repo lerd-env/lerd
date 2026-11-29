@@ -1153,6 +1153,10 @@ Other surfaces:
       on the open dashboard within a few seconds, not after a minute
 - [ ] Left open and idle for a minute, the dashboard does not refresh itself
       every second and `lerd-ui` stays near idle in `top`
+- [ ] The app's dock or launcher badge shows the bell's unread count in full,
+      past 9, and clears once they are read, also in a second open window; Mailpit
+      opened inside the dashboard neither changes it nor raises popups of its own,
+      and clicking a desktop notification marks it read in the bell
 
 ---
 
