@@ -111,14 +111,17 @@ func TestMarkReadURLOnlyTouchesThatRoute(t *testing.T) {
 	now := time.Now()
 	add(t, s, "op_done", "", "#services", now)
 	add(t, s, "mail", "", "#mail", now)
-	if err := s.MarkReadURL("#services"); err != nil {
-		t.Fatal(err)
+	if changed, err := s.MarkReadURL("#services"); err != nil || !changed {
+		t.Fatalf("changed=%v err=%v", changed, err)
 	}
 	got := list(t, s)
 	if got[0].Read || !got[1].Read {
 		t.Fatalf("got %+v, want only #services read", got)
 	}
-	if err := s.MarkReadURL(""); err == nil {
+	if changed, err := s.MarkReadURL("#services"); err != nil || changed {
+		t.Fatalf("a second read reported a change: changed=%v err=%v", changed, err)
+	}
+	if _, err := s.MarkReadURL(""); err == nil {
 		t.Error("an empty url would mark every route-less entry read; want an error")
 	}
 }

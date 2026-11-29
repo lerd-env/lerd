@@ -278,13 +278,13 @@ export function markNotificationsRead() {
   void postHistory('/api/notifications/read', { id });
 }
 
-// markReadAt marks read the notifications about a route: a click on an OS popup,
-// whether the service worker's, the desktop app's or the daemon's, opens it.
+// markReadAt marks read the notifications about the route an OS popup's click
+// opened. It reaches the server even with no local row yet, since the click can
+// open a page whose list has not loaded.
 export function markReadAt(url: string) {
   if (!url) return;
   const about = (r: NotificationRecord) => !r.read && r.url === url;
-  if (!get(notificationHistory).some(about)) return;
-  notificationHistory.update((list) => list.map((r) => (about(r) ? { ...r, read: true } : r)));
+  notificationHistory.update((list) => (list.some(about) ? list.map((r) => (about(r) ? { ...r, read: true } : r)) : list));
   void postHistory('/api/notifications/read', { url });
 }
 
@@ -335,9 +335,21 @@ export function dismissInApp(id: number) {
 // modal is closed. Failures never auto-dismiss.
 export function notifyLocalFailure(kind: string, title: string, body: string) {
   pushInApp({ kind, title, body, url: '', failed: true });
-  void postHistory('/api/notifications', { kind, title, body, data: { result: 'failed' } }).then(() =>
-    loadNotificationHistory()
-  );
+  unsavedFailures.push({ kind, title, body, data: { result: 'failed' } });
+  void saveFailures();
+}
+
+// A failure found while lerd-ui is unreachable is held here and saved once the
+// websocket is back, so dismissing its toast does not lose it.
+const unsavedFailures: object[] = [];
+
+async function saveFailures() {
+  while (unsavedFailures.length) {
+    const r = await postHistory('/api/notifications', unsavedFailures[0]);
+    if (!r?.ok) return;
+    unsavedFailures.shift();
+  }
+  await loadNotificationHistory();
 }
 
 // notifyLocalInfo reports the outcome of something the user just asked for on
@@ -565,7 +577,7 @@ export function initNotify() {
   // A page that loaded while lerd-ui was down learns the sink and the list once
   // it is back. The sink comes first, since it decides which kinds the bell keeps.
   wsConnected.subscribe((up) => {
-    if (up) void loadNotifyDelivery().then(() => loadNotificationHistory());
+    if (up) void loadNotifyDelivery().then(() => (unsavedFailures.length ? saveFailures() : loadNotificationHistory()));
   });
   wsMessage.subscribe((msg) => {
     if (msg?.type === 'notify_target') void loadNotifyDelivery().then(() => loadNotificationHistory());
@@ -574,12 +586,9 @@ export function initNotify() {
     void fireNotification(msg.notification);
   });
   unreadNotifications.subscribe((n) => syncAppBadge(n));
-  // The desktop app and the daemon's popups open the dashboard at their route,
-  // which marks read what they announced once the list is in.
-  const launchedAt = location.hash;
-  void loadNotifyDelivery()
-    .then(() => loadNotificationHistory())
-    .then(() => markReadAt(launchedAt));
+  // The desktop app and the daemon's popups open the dashboard at their route.
+  markReadAt(location.hash);
+  void loadNotifyDelivery().then(() => loadNotificationHistory());
   window.addEventListener('focus', () => void retireDelivered());
   if (document.hasFocus()) void retireDelivered();
   if ('serviceWorker' in navigator) {

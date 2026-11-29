@@ -112,7 +112,11 @@ func handleNotificationRead(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch {
 	case req.URL != "":
-		err = notifyHistory.MarkReadURL(req.URL)
+		var changed bool
+		if changed, err = notifyHistory.MarkReadURL(req.URL); err == nil && !changed {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 	case req.ID > 0:
 		err = notifyHistory.MarkRead(req.ID)
 	default:

@@ -897,6 +897,40 @@ describe('notification centre', () => {
     server.restore();
   });
 
+  // A popup's click can open a page whose list has not loaded yet; the server
+  // holds the row either way, so the read must reach it regardless.
+  it('sends a clicked route read before the list has loaded', async () => {
+    const server = stubHistoryServer([]);
+    const notify = await import('./notify');
+    notify.markReadAt('#services/mysql');
+    await vi.waitFor(() => expect(server.posts).toContainEqual({ path: '/api/notifications/read', body: { url: '#services/mysql' } }));
+    server.restore();
+  });
+
+  // A failure found while lerd-ui is unreachable is exactly the one to keep.
+  it('saves a page failure once lerd-ui is back when the first save failed', async () => {
+    let down = true;
+    const server = stubHistoryServer([]);
+    const inner = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (down) throw new TypeError('lerd-ui is down');
+      return inner(input, init);
+    });
+    const notify = await import('./notify');
+    const { wsConnected } = await import('./ws');
+    notify.notifyDelivery.set('browser');
+    notify.initNotify();
+    notify.notifyLocalFailure('service_update', 'Update failed', 'connection lost');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(server.posts).toHaveLength(0);
+    down = false;
+    wsConnected.set(false);
+    wsConnected.set(true);
+    await vi.waitFor(() => expect(get(notify.notificationHistory)[0]?.title).toBe('Update failed'));
+    expect(server.posts.filter((p) => p.path === '/api/notifications')).toHaveLength(1);
+    server.restore();
+  });
+
   it('reloads the list when another window reads or clears it', async () => {
     const server = stubHistoryServer([]);
     const notify = await import('./notify');

@@ -133,13 +133,21 @@ func (s *Store) MarkRead(id int64) error {
 	return s.exec(`UPDATE notifications SET read = 1 WHERE id <= ?`, id)
 }
 
-// MarkReadURL marks read the entries about one route, the one an OS popup's
-// click opened.
-func (s *Store) MarkReadURL(url string) error {
+// MarkReadURL marks read the entries about the route an OS popup's click
+// opened. changed is false when none was unread, so callers can skip telling
+// the other windows; every dashboard load sends its route here.
+func (s *Store) MarkReadURL(url string) (changed bool, err error) {
 	if url == "" {
-		return errors.New("url is required")
+		return false, errors.New("url is required")
 	}
-	return s.exec(`UPDATE notifications SET read = 1 WHERE url = ?`, url)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	res, err := s.db.Exec(`UPDATE notifications SET read = 1 WHERE url = ? AND read = 0`, url)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // Clear deletes every entry up to and including id.
