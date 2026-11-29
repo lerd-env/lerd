@@ -33,6 +33,14 @@ describe('NotificationCenter', () => {
     expect(get(unreadNotifications)).toBe(0);
   });
 
+  // The app icon's badge carries this same count, so the bell shows it in full
+  // rather than 9+, or the two would not read as one number.
+  it('shows the full unread count, the one the app badge carries', () => {
+    notificationHistory.set(Array.from({ length: 12 }, (_, i) => rec({ id: i + 1 })));
+    const { getByText } = render(NotificationCenter);
+    expect(getByText('12')).toBeInTheDocument();
+  });
+
   it('marks which entries arrived since the panel was last opened', async () => {
     notificationHistory.set([
       rec({ id: 2, title: 'Update finished: mysql', failed: false }),

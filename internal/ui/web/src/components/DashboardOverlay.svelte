@@ -25,6 +25,7 @@
   } from '$lib/spxControls';
   import { m } from '../paraglide/messages.js';
   import { syncEmbeddedTheme } from '$lib/embeddedTheme';
+  import { muteEmbeddedNotices } from '$lib/notify';
   import { joinDashboardPath } from '$lib/dashboardPath';
   import { rememberMailpitTheme, themeMailpitDocument } from '$lib/mailpitTheme';
   import {
@@ -180,6 +181,7 @@
 
   function onIframeLoad() {
     const w = iframeWindow();
+    muteEmbeddedNotices(w);
     applyTheme();
     const href = w?.location.href ?? '';
     if (href === '' || !w) {

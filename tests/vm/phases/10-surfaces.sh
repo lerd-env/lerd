@@ -330,3 +330,4 @@ external_stop_shows() {
 	return $rc
 }
 check "10.94 a service stopped and started outside lerd shows within seconds" external_stop_shows
+todo "10.96 the app badge follows the bell" "needs a desktop session showing the dock or launcher badge"
