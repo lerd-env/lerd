@@ -159,6 +159,8 @@ The endpoint is loopback only, the same gate that protects the env reader and `t
 
 Running `lerd env` on a project that already has a `.env` is safe; it only updates connection-related keys and leaves everything else untouched.
 
+The updated file is written beside the old one and swapped in whole, so two writes at once, such as adding a service from the dashboard while lerd wires the same service from `.lerd.yaml`, never read a half-written file, so neither can wipe the rest of your env. A symlinked `.env` stays a link. An env file lerd creates is written in place and gets your umask.
+
 ---
 
 ## Services added by a pull
