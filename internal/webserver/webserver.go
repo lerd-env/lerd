@@ -120,6 +120,9 @@ func HeldInContainer() string { return nginx.HeldInContainer() }
 // Place moves nginx's recorded home to where it can run, reporting a move.
 func Place() (bool, error) { return nginx.Place() }
 
+// HostLayoutBlocker is why the paths or sites keep the web server in its container.
+func HostLayoutBlocker() string { return nginx.HostLayoutBlocker() }
+
 // RewriteNativeUpstreams rewrites the shared native PHP upstreams for nginx's home.
 func RewriteNativeUpstreams() error { return nginx.RewriteNativeUpstreams() }
 

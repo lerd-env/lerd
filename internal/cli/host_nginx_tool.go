@@ -15,8 +15,9 @@ import (
 
 // Seams for Homebrew, so a test never installs or upgrades anything.
 var (
-	hostNginxLookFn = hostbin.Look
-	brewInstallFn   = func(brew, formula string, w io.Writer) error {
+	hostNginxLookFn     = hostbin.Look
+	hostLayoutBlockerFn = webserver.HostLayoutBlocker
+	brewInstallFn       = func(brew, formula string, w io.Writer) error {
 		cmd := exec.Command(brew, "install", formula)
 		cmd.Stdout, cmd.Stderr = w, w
 		return cmd.Run()
@@ -39,6 +40,10 @@ func ensureHostNginx(w io.Writer) {
 		return
 	}
 	if _, ok := hostNginxLookFn("nginx"); ok {
+		return
+	}
+	// The switch names the reason itself once it has placed nginx.
+	if hostLayoutBlockerFn() != "" {
 		return
 	}
 	brew, ok := hostNginxLookFn("brew")

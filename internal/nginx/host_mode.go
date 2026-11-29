@@ -30,6 +30,13 @@ func HostModeBlocker() string {
 	if !portsForwarded() {
 		return "ports 80 and 443 are not forwarded to loopback: run lerd install in a terminal, it asks for your password to forward them"
 	}
+	return HostLayoutBlocker()
+}
+
+// HostLayoutBlocker is why lerd's paths or sites keep nginx in its container,
+// whatever the host has installed, so a switch skips installing an nginx it
+// could not use.
+func HostLayoutBlocker() string {
 	// hostForm writes these paths into include and ssl lines unquoted.
 	for _, dir := range []string{config.DataDir(), config.RunDir()} {
 		if strings.ContainsAny(dir, " \t") {

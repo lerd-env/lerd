@@ -24,7 +24,7 @@ func TestUpdateOneTool_upgradesHomebrewNginx(t *testing.T) {
 	}
 }
 
-func stubHostNginxInstall(t *testing.T, haveNginx, haveBrew bool, runtime string) *[]string {
+func stubHostNginxInstall(t *testing.T, haveNginx, haveBrew bool, runtime string, blocker ...string) *[]string {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfg := &config.GlobalConfig{}
@@ -33,8 +33,9 @@ func stubHostNginxInstall(t *testing.T, haveNginx, haveBrew bool, runtime string
 		t.Fatal(err)
 	}
 	var ran []string
-	prevLook, prevRun := hostNginxLookFn, brewInstallFn
-	t.Cleanup(func() { hostNginxLookFn, brewInstallFn = prevLook, prevRun })
+	prevLook, prevRun, prevBlocker := hostNginxLookFn, brewInstallFn, hostLayoutBlockerFn
+	t.Cleanup(func() { hostNginxLookFn, brewInstallFn, hostLayoutBlockerFn = prevLook, prevRun, prevBlocker })
+	hostLayoutBlockerFn = func() string { return strings.Join(blocker, "") }
 	hostNginxLookFn = func(name string) (string, bool) {
 		if name == "nginx" {
 			return "/opt/homebrew/bin/nginx", haveNginx
@@ -70,5 +71,15 @@ func TestEnsureHostNginx_leavesItAloneWhenThereOrKeptInItsContainer(t *testing.T
 		if len(*ran) != 0 {
 			t.Errorf("%s: brew installed %v", c.name, *ran)
 		}
+	}
+}
+
+// A site or path that keeps nginx in its container anyway makes a Homebrew
+// nginx one the switch would never use, so none is installed.
+func TestEnsureHostNginx_skipsItWhenASiteKeepsNginxInItsContainer(t *testing.T) {
+	ran := stubHostNginxInstall(t, false, true, "", "app runs in its own container")
+	ensureHostNginx(&bytes.Buffer{})
+	if len(*ran) != 0 {
+		t.Errorf("brew installed %v for an nginx kept in its container", *ran)
 	}
 }
