@@ -11,7 +11,7 @@
 </script>
 
 <button
-  class="mb-4 flex items-center justify-center relative rounded-lg p-0.5 transition-colors hover:bg-gray-100 dark:hover:bg-white/5"
+  class="w-10 h-10 shrink-0 flex items-center justify-center relative rounded-xl transition-colors hover:bg-gray-100 dark:hover:bg-white/5"
   aria-label={label}
   use:tooltip={{ label, placement: 'right' }}
   onclick={() => goToTab('dashboard')}
