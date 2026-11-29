@@ -14,6 +14,7 @@ import (
 
 	"github.com/geodro/lerd/internal/certs"
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/webserver"
 )
@@ -458,6 +459,17 @@ func firstMapping(ports []string) string {
 		return ""
 	}
 	return ports[0]
+}
+
+// followPublishedPort rewrites a service's domain after its published port moved,
+// which only a host nginx proxies to; in its container nginx reaches it by name.
+func followPublishedPort(service string) {
+	if !domainOnHostFn() || config.ServiceDomain(service) == "" {
+		return
+	}
+	if err := ApplyServiceDomain(service); err != nil {
+		feedback.Warn("pointing %s's domain at its new port: %v", service, err)
+	}
 }
 
 // serviceUpstream is where a service's domain proxies to: its container on the

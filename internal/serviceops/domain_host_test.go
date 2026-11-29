@@ -2,10 +2,13 @@ package serviceops
 
 import (
 	"fmt"
+	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
 )
 
 // A host nginx cannot resolve lerd-<service> on the podman network, so a service
@@ -62,5 +65,119 @@ func TestServiceUpstream_OnHostFollowsEveryPublishedPort(t *testing.T) {
 		if err != nil || host != "127.0.0.1" || port != want {
 			t.Errorf("serviceUpstream(mailpit, %d) = %s:%d, %v; want 127.0.0.1:%d", container, host, port, err, want)
 		}
+	}
+}
+
+// onHostWithDomain puts nginx on the host and gives service a domain on port,
+// stubbing the restart a published-port move runs.
+func onHostWithDomain(t *testing.T, service string, port int) *domainCalls {
+	t.Helper()
+	rec := stubDomainSeams(t)
+	prevOnHost, prevSync := domainOnHostFn, syncLerdVhostFn
+	prevStatus, prevStop, prevStart := portsUnitStatus, portsStopUnit, portsStartUnit
+	prevWait, prevRerender, prevAvail := portsWaitReady, portsRerender, portsPortAvailable
+	t.Cleanup(func() {
+		domainOnHostFn, syncLerdVhostFn = prevOnHost, prevSync
+		portsUnitStatus, portsStopUnit, portsStartUnit = prevStatus, prevStop, prevStart
+		portsWaitReady, portsRerender, portsPortAvailable = prevWait, prevRerender, prevAvail
+	})
+	domainOnHostFn = func() bool { return true }
+	syncLerdVhostFn = func() (bool, error) { return false, nil }
+	portsPortAvailable = func(int) bool { return true }
+	portsUnitStatus = func(string) (string, error) { return "active", nil }
+	portsStopUnit = func(string) error { return nil }
+	portsStartUnit = func(string) error { return nil }
+	portsRerender = func(string) error { return nil }
+	portsWaitReady = func(string, time.Duration) error { return nil }
+
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc := cfg.Services[service]
+	sc.Domain, sc.DomainPort = service+".test", port
+	cfg.Services[service] = sc
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	return rec
+}
+
+// The host's nginx reaches a service domain at the published port, so moving
+// that port has to move the domain's proxy with it or the domain answers 502.
+func TestSetPublishedPortFor_OnHostMovesTheServiceDomain(t *testing.T) {
+	domainTestConfig(t)
+	fakeQuadletOnDisk(t, "mailpit")
+	rec := onHostWithDomain(t, "mailpit", 8025)
+
+	if _, err := SetPublishedPortFor("mailpit", 8025, 18026); err != nil {
+		t.Fatalf("SetPublishedPortFor: %v", err)
+	}
+	if len(rec.vhosts) == 0 || !strings.Contains(rec.vhosts[len(rec.vhosts)-1], "|127.0.0.1|18026|") {
+		t.Errorf("vhosts = %v, want the domain moved to 127.0.0.1:18026", rec.vhosts)
+	}
+}
+
+func TestSetPublishedPort_OnHostMovesTheServiceDomain(t *testing.T) {
+	domainTestConfig(t)
+	fakeQuadletOnDisk(t, "mailpit")
+	rec := onHostWithDomain(t, "mailpit", 1025)
+
+	if _, err := SetPublishedPort("mailpit", 11025); err != nil {
+		t.Fatalf("SetPublishedPort: %v", err)
+	}
+	if len(rec.vhosts) == 0 || !strings.Contains(rec.vhosts[len(rec.vhosts)-1], "|127.0.0.1|11025|") {
+		t.Errorf("vhosts = %v, want the domain moved to 127.0.0.1:11025", rec.vhosts)
+	}
+}
+
+// In its container nginx reaches the service by name, which a port move never changes.
+func TestSetPublishedPortFor_InContainerLeavesTheServiceDomain(t *testing.T) {
+	domainTestConfig(t)
+	fakeQuadletOnDisk(t, "mailpit")
+	rec := onHostWithDomain(t, "mailpit", 8025)
+	domainOnHostFn = func() bool { return false }
+
+	if _, err := SetPublishedPortFor("mailpit", 8025, 18026); err != nil {
+		t.Fatalf("SetPublishedPortFor: %v", err)
+	}
+	if len(rec.vhosts) != 0 {
+		t.Errorf("vhosts = %v, want none rewritten", rec.vhosts)
+	}
+}
+
+// The port guard moving a service off a busy port is a port move too.
+func TestPortGuardShift_OnHostMovesTheServiceDomain(t *testing.T) {
+	domainTestConfig(t)
+	prevReload, prevStatus := podman.DaemonReloadFn, ensureUnitStatus
+	t.Cleanup(func() { podman.DaemonReloadFn, ensureUnitStatus = prevReload, prevStatus })
+	podman.DaemonReloadFn = func() error { return nil }
+	ensureUnitStatus = func(string) (string, error) { return "inactive", nil }
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("cannot bind a loopback port: %v", err)
+	}
+	defer ln.Close()
+	busy := ln.Addr().(*net.TCPAddr).Port
+	svc := &config.CustomService{
+		Name:  "mongo-express",
+		Image: "docker.io/library/mongo-express:latest",
+		Ports: []string{fmt.Sprintf("127.0.0.1:%d:8081", busy)},
+	}
+	if err := config.SaveCustomService(svc); err != nil {
+		t.Fatal(err)
+	}
+	rec := onHostWithDomain(t, "mongo-express", 8081)
+
+	if err := EnsureCustomServiceQuadlet(svc); err != nil {
+		t.Fatalf("EnsureCustomServiceQuadlet: %v", err)
+	}
+	moved := config.ServicePublishedPort("mongo-express")
+	if moved == 0 {
+		t.Fatal("expected the guard to shift the busy port")
+	}
+	if len(rec.vhosts) == 0 || !strings.Contains(rec.vhosts[len(rec.vhosts)-1], fmt.Sprintf("|127.0.0.1|%d|", moved)) {
+		t.Errorf("vhosts = %v, want the domain moved to 127.0.0.1:%d", rec.vhosts, moved)
 	}
 }

@@ -1409,6 +1409,8 @@ skipped rather than quietly passing it.
 - [ ] With a custom container site linked, `lerd php:runtime native`, `lerd status`
       and `lerd doctor` each say why nginx stays in its container, and the host
       nginx's log has no `worker_connections exceed open file resource limit`
+- [ ] With nginx on the host, after `lerd service port mailpit 18026 --container 8025`
+      the mailpit domain still answers **200**
 - [ ] With nginx on the host and `nginx.http_port: 8080`, `lerd lan:unexpose`
       leaves `lsof -nP -iTCP:8080 -sTCP:LISTEN` on 127.0.0.1 only, and
       `lerd lan:expose` puts it back on every interface
