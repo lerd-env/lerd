@@ -1104,11 +1104,21 @@ _macos_apps() {
   grep -q "^php:runtime native$" "$d/calls"
 }
 
-@test "apply_php_runtime warns instead of failing when the switch fails" {
+@test "apply_php_runtime switches back to containers when the switch fails" {
+  local d; d="$(_fake_lerd_dir)"
+  printf '#!/usr/bin/env bash\necho "$@" >> "%s/calls"\n[ "$2" != native ]\n' "$d" > "$d/lerd"
+  INSTALL_DIR="$d"; BINARY="lerd"; PHP_RUNTIME="native"
+  run apply_php_runtime
+  [ "$status" -eq 0 ]
+  grep -q "^php:runtime container$" "$d/calls"
+  [[ "$output" == *"Retry with: lerd php:runtime native"* ]]
+}
+
+@test "apply_php_runtime names the way back when switching back fails too" {
   local d; d="$(_fake_lerd_dir)"
   printf '#!/usr/bin/env bash\nexit 1\n' > "$d/lerd"
   INSTALL_DIR="$d"; BINARY="lerd"; PHP_RUNTIME="native"
   run apply_php_runtime
   [ "$status" -eq 0 ]
-  [[ "$output" == *"lerd php:runtime native"* ]]
+  [[ "$output" == *"Run: lerd php:runtime container"* ]]
 }

@@ -183,10 +183,8 @@ ask_dns_mode() {
   fi
 }
 
-# PHP runtime chosen on a first macOS install. "native" runs PHP on the Mac
-# instead of in the Podman VM. Applied after `lerd install` through
-# `lerd php:runtime`, the same switch the dashboard runs, so install itself
-# never needs to know about it.
+# PHP runtime chosen on a first macOS install. Applied after `lerd install`
+# through `lerd php:runtime`, the same switch the dashboard runs.
 PHP_RUNTIME="container"
 
 ask_php_runtime() {
@@ -204,8 +202,8 @@ ask_php_runtime() {
 }
 
 # apply_php_runtime moves a fresh install to the runtime chosen above. A failed
-# switch leaves PHP in containers, which still serves every site, so it warns
-# rather than failing the install that already finished.
+# switch can leave native saved with nothing serving it, so it is switched back
+# to containers, and the install that already finished only warns.
 apply_php_runtime() {
   [ "$PHP_RUNTIME" = "native" ] || return 0
   header "PHP runtime"
@@ -215,8 +213,11 @@ apply_php_runtime() {
   else
     "${INSTALL_DIR}/${BINARY}" php:runtime native || rc=$?
   fi
-  if [ "$rc" -ne 0 ]; then
+  [ "$rc" -eq 0 ] && return 0
+  if "${INSTALL_DIR}/${BINARY}" php:runtime container; then
     warn "Could not switch to native PHP, sites stay on containers. Retry with: lerd php:runtime native"
+  else
+    warn "Could not switch to native PHP or back. Run: lerd php:runtime container"
   fi
 }
 
