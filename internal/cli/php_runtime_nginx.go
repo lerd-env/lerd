@@ -44,10 +44,8 @@ func noteNginxHeld() {
 }
 
 // moveWebServer takes nginx along when a runtime switch changes where it runs,
-// reporting it so the caller restarts rather than reloads. Everything else is
-// rewritten first, so the nginx that starts reads nothing meant for its old home.
-// An nginx that cannot be written or started fails the move, so the switch can
-// put the previous runtime back rather than report success with nothing serving.
+// rewriting everything else first so the new nginx reads nothing stale. A failed
+// write or start fails the move, so the switch can put the old runtime back.
 func moveWebServer(moved bool, sites []config.Site) (bool, error) {
 	if !moved {
 		return false, nil
