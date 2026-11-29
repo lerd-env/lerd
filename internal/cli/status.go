@@ -245,7 +245,7 @@ func runStatus(_ *cobra.Command, _ []string) error {
 	for _, s := range tools.StatusAll(context.Background()) {
 		switch {
 		case s.External:
-			ok2(strings.TrimSpace(s.Name + " " + s.Installed + " (your install)"))
+			ok2(strings.TrimSpace(s.Name + " " + s.Installed))
 		case !s.Present:
 			warn2(s.Name, "not installed — run: lerd install")
 		case s.UpdateAvailable:
