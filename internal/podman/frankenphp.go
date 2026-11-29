@@ -58,6 +58,17 @@ func FrankenPHPHostPort(siteName string) (int, error) {
 	})
 }
 
+// frankenPHPQuadletHostPort is the loopback port a site's quadlet publishes:
+// claimed only while nginx runs on the host, the one nginx that proxies to it.
+// A site not yet in the registry has none; it is published once it is.
+func frankenPHPQuadletHostPort(siteName string) int {
+	if !config.NginxOnHost() {
+		return 0
+	}
+	port, _ := FrankenPHPHostPort(siteName)
+	return port
+}
+
 // GenerateFrankenPHPQuadlet builds a quadlet .container file for a per-site
 // FrankenPHP container. The container mounts the project at its host path,
 // joins the lerd network, and runs the framework's declared entrypoint. Any
@@ -208,9 +219,7 @@ func WriteFrankenPHPQuadletDiff(siteName, projectPath, phpVersion string, entryp
 	if home := composer.HomeDir(); bindMountable(home) {
 		_ = os.MkdirAll(home, 0o755)
 	}
-	// A site not yet in the registry has no port to claim; it is published once it is.
-	hostPort, _ := FrankenPHPHostPort(siteName)
-	content, err := generateFrankenPHPQuadlet(siteName, projectPath, phpVersion, entrypoint, env, hostPort)
+	content, err := generateFrankenPHPQuadlet(siteName, projectPath, phpVersion, entrypoint, env, frankenPHPQuadletHostPort(siteName))
 	if err != nil {
 		return false, err
 	}

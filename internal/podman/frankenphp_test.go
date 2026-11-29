@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/composer"
+	"github.com/geodro/lerd/internal/config"
 )
 
 // Under the native runtime a FrankenPHP site's commands run in its container,
@@ -194,5 +195,26 @@ func TestGenerateFrankenPHPQuadlet_publishesTheHostPort(t *testing.T) {
 	}
 	if strings.Contains(without, "PublishPort=") {
 		t.Errorf("quadlet published a port nobody claimed:\n%s", without)
+	}
+}
+
+// Only a host nginx proxies to the loopback port, so a FrankenPHP site claims
+// one only while nginx runs there; in its container nginx reaches it by name.
+func TestFrankenPHPQuadletHostPort_onlyWhileNginxRunsOnTheHost(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	prev := claimFrankenPHPHostPortFn
+	t.Cleanup(func() { claimFrankenPHPHostPortFn = prev })
+	claims := 0
+	claimFrankenPHPHostPortFn = func(string, func(map[int]bool) int) (int, error) { claims++; return 18002, nil }
+
+	if got := frankenPHPQuadletHostPort("myapp"); got != 0 || claims != 0 {
+		t.Errorf("in its container: port %d after %d claims, want none", got, claims)
+	}
+	if err := config.SetNginxOnHost(true); err != nil {
+		t.Fatal(err)
+	}
+	if got := frankenPHPQuadletHostPort("myapp"); got != 18002 {
+		t.Errorf("on the host: port %d, want 18002", got)
 	}
 }
