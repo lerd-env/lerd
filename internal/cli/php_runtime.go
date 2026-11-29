@@ -168,13 +168,15 @@ func ApplyPHPRuntime(mode string) error {
 	if err != nil {
 		return err
 	}
-	saved, err := switchPHPRuntimeFn(mode)
+	stopped := map[string][]string{}
+	saved, err := switchPHPRuntimeFn(mode, stopped)
 	if err == nil || !saved || prev == mode {
 		return err
 	}
 	// The new runtime is on record but may serve nothing, and a retry would
-	// only report it as current, so the previous one is put back.
-	if _, back := switchPHPRuntimeFn(prev); back != nil {
+	// only report it as current, so the previous one is put back, along with
+	// the workers the failed pass stopped and never restarted.
+	if _, back := switchPHPRuntimeFn(prev, stopped); back != nil {
 		return fmt.Errorf("%w; switching back to %s also failed: %v", err, prev, back)
 	}
 	return fmt.Errorf("%w; switched back to %s", err, prev)
@@ -182,9 +184,10 @@ func ApplyPHPRuntime(mode string) error {
 
 var switchPHPRuntimeFn = switchPHPRuntime
 
-// switchPHPRuntime does the switch. saved reports whether the new runtime had
-// been written to the config when it returned.
-func switchPHPRuntime(mode string) (saved bool, err error) {
+// switchPHPRuntime does the switch. stopped carries each site's workers to
+// restart, including ones an earlier pass stopped; saved reports whether the
+// new runtime had been written to the config when it returned.
+func switchPHPRuntime(mode string, stopped map[string][]string) (saved bool, err error) {
 	cfg, err := config.LoadGlobal()
 	if err != nil {
 		return false, err
@@ -225,14 +228,13 @@ func switchPHPRuntime(mode string) (saved bool, err error) {
 	}
 	// Workers hold their env in memory and never re-read it, so they stop
 	// before the rewrite and start again after it in the new shape.
-	stopped := map[string][]string{}
 	for i := range sites.Sites {
 		s := &sites.Sites[i]
 		if !switchableToNative(s) {
 			continue // never used the shared FPM container, or is not being served
 		}
 		running := collectRunningWorkers(s)
-		stopped[s.Name] = running
+		stopped[s.Name] = mergeWorkers(stopped[s.Name], running)
 		for _, w := range running {
 			WorkerStopForSite(s.Name, s.Path, w) //nolint:errcheck
 		}
@@ -331,6 +333,16 @@ func switchPHPRuntime(mode string) (saved bool, err error) {
 		}
 	}
 	return true, nil
+}
+
+// mergeWorkers adds the running workers to those already due a restart.
+func mergeWorkers(due, running []string) []string {
+	for _, w := range running {
+		if !slices.Contains(due, w) {
+			due = append(due, w)
+		}
+	}
+	return due
 }
 
 // xdebugRefreshVersions is which versions a switch rewrites the xdebug ini for:

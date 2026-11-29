@@ -15,7 +15,7 @@ func fakeSwitch(t *testing.T, savedBeforeFail bool, fail ...string) *[]string {
 	t.Helper()
 	var calls []string
 	origSwitch, origCurrent := switchPHPRuntimeFn, currentPHPRuntimeFn
-	switchPHPRuntimeFn = func(mode string) (bool, error) {
+	switchPHPRuntimeFn = func(mode string, _ map[string][]string) (bool, error) {
 		calls = append(calls, mode)
 		if slices.Contains(fail, mode) {
 			return savedBeforeFail, errors.New("starting " + mode + " failed")
@@ -63,5 +63,31 @@ func TestApplyPHPRuntimeSwitchesOnce(t *testing.T) {
 	}
 	if want := []string{"native"}; !slices.Equal(*calls, want) {
 		t.Fatalf("calls %v, want %v", *calls, want)
+	}
+}
+
+// The failed pass stopped the workers and never restarted them, so the switch
+// back must restart them though it finds none running.
+func TestApplyPHPRuntimeHandsTheStoppedWorkersToTheSwitchBack(t *testing.T) {
+	fakeSwitch(t, true)
+	var handed []string
+	switchPHPRuntimeFn = func(mode string, stopped map[string][]string) (bool, error) {
+		if mode == config.PHPRuntimeNative {
+			stopped["shop"] = mergeWorkers(stopped["shop"], []string{"queue"})
+			return true, errors.New("starting native failed")
+		}
+		handed = stopped["shop"]
+		return true, nil
+	}
+	_ = ApplyPHPRuntime(config.PHPRuntimeNative)
+	if !slices.Equal(handed, []string{"queue"}) {
+		t.Fatalf("switch back got workers %v, want [queue]", handed)
+	}
+}
+
+func TestMergeWorkersKeepsEachOnce(t *testing.T) {
+	got := mergeWorkers([]string{"queue"}, []string{"queue", "schedule"})
+	if want := []string{"queue", "schedule"}; !slices.Equal(got, want) {
+		t.Fatalf("mergeWorkers = %v, want %v", got, want)
 	}
 }
