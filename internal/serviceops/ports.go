@@ -381,6 +381,7 @@ func updateExtraPorts(name string, mutate func(current []string) []string) error
 	if err := config.SaveGlobal(cfg); err != nil {
 		return err
 	}
+	defer followPublishedPort(name)
 	if !ServiceInstalled(name) {
 		return nil
 	}
@@ -587,6 +588,7 @@ func RestorePublishedPorts(name string, snap PublishedPortSnapshot) error {
 		_ = portsWaitReady(name, 30*time.Second)
 	}
 	firePublishedPortShiftForced(name, snap.PublishedPort)
+	followPublishedPort(name)
 	return nil
 }
 

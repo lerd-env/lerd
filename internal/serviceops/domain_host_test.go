@@ -181,3 +181,38 @@ func TestPortGuardShift_OnHostMovesTheServiceDomain(t *testing.T) {
 		t.Errorf("vhosts = %v, want the domain moved to 127.0.0.1:%d", rec.vhosts, moved)
 	}
 }
+
+// Rolling back a failed ports save moves the port back, and the domain with it.
+func TestRestorePublishedPorts_OnHostMovesTheServiceDomain(t *testing.T) {
+	domainTestConfig(t)
+	fakeQuadletOnDisk(t, "mailpit")
+	rec := onHostWithDomain(t, "mailpit", 1025)
+	snap, _ := SnapshotPublishedPorts("mailpit")
+
+	if _, err := SetPublishedPort("mailpit", 11025); err != nil {
+		t.Fatalf("SetPublishedPort: %v", err)
+	}
+	if err := RestorePublishedPorts("mailpit", snap); err != nil {
+		t.Fatalf("RestorePublishedPorts: %v", err)
+	}
+	if len(rec.vhosts) == 0 || !strings.Contains(rec.vhosts[len(rec.vhosts)-1], "|127.0.0.1|1025|") {
+		t.Errorf("vhosts = %v, want the domain back on 127.0.0.1:1025", rec.vhosts)
+	}
+}
+
+// A domain on an extra port follows that port's host side when it changes.
+func TestSetExtraPorts_OnHostMovesTheServiceDomain(t *testing.T) {
+	domainTestConfig(t)
+	fakeQuadletOnDisk(t, "mailpit")
+	if err := SetExtraPorts("mailpit", []string{"19999:9999"}); err != nil {
+		t.Fatalf("SetExtraPorts: %v", err)
+	}
+	rec := onHostWithDomain(t, "mailpit", 9999)
+
+	if err := SetExtraPorts("mailpit", []string{"29999:9999"}); err != nil {
+		t.Fatalf("SetExtraPorts: %v", err)
+	}
+	if len(rec.vhosts) == 0 || !strings.Contains(rec.vhosts[len(rec.vhosts)-1], "|127.0.0.1|29999|") {
+		t.Errorf("vhosts = %v, want the domain moved to 127.0.0.1:29999", rec.vhosts)
+	}
+}
