@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	gitpkg "github.com/geodro/lerd/internal/git"
 )
 
 func TestToolJSON_wrapsValueInContent(t *testing.T) {
@@ -555,4 +557,36 @@ func samePath(t *testing.T, a, b string) bool {
 	ra, errA := filepath.EvalSymlinks(a)
 	rb, errB := filepath.EvalSymlinks(b)
 	return errA == nil && errB == nil && ra == rb
+}
+
+// A FrankenPHP site's worktrees run on the shared PHP-FPM, which nginx on the
+// host cannot reach, so the add is refused before git creates anything.
+func TestExecWorktreeAdd_refusesAFrankenPHPWorktreeWithNginxOnTheHost(t *testing.T) {
+	repo := initRepoSite(t, "demo")
+	stubWorktreeWait(t, 0)
+	reg, err := config.LoadSites()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg.Sites[0].Runtime = "frankenphp"
+	if err := config.SaveSites(reg); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SetNginxOnHost(true); err != nil {
+		t.Fatal(err)
+	}
+
+	result, rpcErr := execWorktreeAdd(map[string]any{"site": "demo", "branch": "feature"})
+	if rpcErr != nil {
+		t.Fatal("unexpected rpc error:", rpcErr.Message)
+	}
+	if result.(map[string]any)["isError"] != true {
+		t.Fatalf("result = %v, want a refusal", result)
+	}
+	if text := fmt.Sprint(result); !strings.Contains(text, "lerd php:runtime container") {
+		t.Errorf("refusal = %s, want it to name the way out", text)
+	}
+	if gitpkg.BranchExists(repo, "feature") {
+		t.Error("git created the worktree's branch before the refusal")
+	}
 }

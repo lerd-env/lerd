@@ -35,6 +35,7 @@ import (
 	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/services"
 	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/store"
 	lerdSystemd "github.com/geodro/lerd/internal/systemd"
@@ -75,6 +76,8 @@ func main() {
 	// ui.Start reassigns this in its own process for a direct in-process
 	// publish; in the CLI/MCP processes we HTTP-POST to the dashboard.
 	podman.AfterUnitChange = notifyLerdUI
+	// The host's nginx runs as a service unit, written through the same manager.
+	webserver.UseServiceManager(services.Mgr.WriteServiceUnitIfChanged)
 	// A tool install restarts nothing, so it says so itself; no unit means every
 	// cached update answer in lerd-ui is dropped.
 	tools.OnStampWritten = func() { notifyLerdUI("") }
@@ -1053,6 +1056,12 @@ func scanWorktrees() ([]func(), bool) {
 		if len(removeStaleWorktreeVhosts(&site, worktrees)) > 0 {
 			generated = true
 		}
+		if len(worktrees) > 0 {
+			if err := webserver.RefuseWorktree(site); err != nil {
+				fmt.Printf("[WARN] worktrees of %s not served: %v\n", site.Name, err)
+				continue
+			}
+		}
 		if len(worktrees) == 0 {
 			// A plain secured site never hits the worktree reissue below, so
 			// self-heal its leaf cert here: EnsureCert reuses a still-valid one
@@ -1187,6 +1196,11 @@ func syncWorktree(sitePath, worktreeName, action string, pruneStale bool) bool {
 		return false
 	}
 	if site.Paused {
+		return false
+	}
+	// A plain git worktree add reaches here without the refusal lerd's own add gives.
+	if err := webserver.RefuseWorktree(*site); err != nil {
+		fmt.Printf("[WARN] worktree %s not served: %v\n", worktreeName, err)
 		return false
 	}
 	worktrees, err := gitpkg.ServableWorktrees(sitePath, site.PrimaryDomain())

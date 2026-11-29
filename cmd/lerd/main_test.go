@@ -911,3 +911,51 @@ func TestAnnounceSiteFilesChangedReachesLerdUI(t *testing.T) {
 		t.Error("a site file change must be posted to lerd-ui, the watcher's event bus stays in its own process")
 	}
 }
+
+// frankenWorktreeOnHost registers a FrankenPHP site with one git worktree and
+// records nginx on the host, which cannot reach the PHP-FPM its worktrees run on.
+func frankenWorktreeOnHost(t *testing.T) string {
+	t.Helper()
+	isolateConfig(t)
+	mainRepo := filepath.Join(t.TempDir(), "myapp")
+	worktree := filepath.Join(t.TempDir(), "myapp-feat")
+	wtMeta := filepath.Join(mainRepo, ".git", "worktrees", "feat")
+	for _, d := range []string{wtMeta, worktree} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(wtMeta, "HEAD"), []byte("ref: refs/heads/feat\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wtMeta, "gitdir"), []byte(filepath.Join(worktree, ".git")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{
+		Name: "myapp", Domains: []string{"myapp.test"}, Path: mainRepo, PHPVersion: "8.3", Runtime: "frankenphp",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SetNginxOnHost(true); err != nil {
+		t.Fatal(err)
+	}
+	return mainRepo
+}
+
+func TestScanWorktrees_skipsAFrankenPHPWorktreeWithNginxOnTheHost(t *testing.T) {
+	frankenWorktreeOnHost(t)
+	scanWorktrees()
+	if _, err := os.Stat(filepath.Join(config.NginxConfD(), "feat.myapp.test.conf")); !os.IsNotExist(err) {
+		t.Errorf("a worktree vhost the host's nginx cannot serve was written: %v", err)
+	}
+}
+
+func TestSyncWorktree_skipsAFrankenPHPWorktreeWithNginxOnTheHost(t *testing.T) {
+	mainRepo := frankenWorktreeOnHost(t)
+	if syncWorktree(mainRepo, "feat", "added", false) {
+		t.Error("syncWorktree served a worktree the host's nginx cannot reach")
+	}
+	if _, err := os.Stat(filepath.Join(config.NginxConfD(), "feat.myapp.test.conf")); !os.IsNotExist(err) {
+		t.Errorf("a worktree vhost the host's nginx cannot serve was written: %v", err)
+	}
+}

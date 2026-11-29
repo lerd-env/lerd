@@ -143,6 +143,7 @@ func SetPublishedPort(name string, port int) (PortChange, error) {
 	// once here with the final port, bypassing our own suppression window.
 	firePublishedPortShiftForced(name, res.Actual)
 	syncDashboardVhost()
+	followPublishedPort(name)
 	return res, nil
 }
 
@@ -278,6 +279,7 @@ func SetPublishedPortFor(name string, containerPort, hostPort int) (PortChange, 
 	res.Installed = true
 	// Same stop-before-write and start-failure rollback the primary path gets: a
 	// secondary move whose new port can't bind must not leave the unit down.
+	defer followPublishedPort(name)
 	defer syncDashboardVhost()
 	return res, applyServicePortRestart(name, &res, prevPublished,
 		func() int {
@@ -379,6 +381,7 @@ func updateExtraPorts(name string, mutate func(current []string) []string) error
 	if err := config.SaveGlobal(cfg); err != nil {
 		return err
 	}
+	defer followPublishedPort(name)
 	if !ServiceInstalled(name) {
 		return nil
 	}
@@ -585,6 +588,7 @@ func RestorePublishedPorts(name string, snap PublishedPortSnapshot) error {
 		_ = portsWaitReady(name, 30*time.Second)
 	}
 	firePublishedPortShiftForced(name, snap.PublishedPort)
+	followPublishedPort(name)
 	return nil
 }
 

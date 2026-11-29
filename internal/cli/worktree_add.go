@@ -15,6 +15,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
 	gitpkg "github.com/geodro/lerd/internal/git"
+	"github.com/geodro/lerd/internal/webserver"
 	"github.com/spf13/cobra"
 )
 
@@ -58,6 +59,9 @@ func newWorktreeAddCmd() *cobra.Command {
 			site, err := config.FindSiteByPath(cwd)
 			if err != nil {
 				return fmt.Errorf("not inside a registered lerd site (cwd=%s)", cwd)
+			}
+			if err := webserver.RefuseWorktree(*site); err != nil {
+				return err
 			}
 
 			args, err = gitpkg.DeriveWorktreeAddArgs(cwd, args)

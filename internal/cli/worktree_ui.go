@@ -11,6 +11,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/lifecycle"
+	"github.com/geodro/lerd/internal/webserver"
 )
 
 // warningCapturingWriter forwards every write to the underlying writer while
@@ -176,6 +177,9 @@ func normalizeAddRequest(sitePath string, req WorktreeAddRequest) WorktreeAddReq
 func RunWorktreeAdd(site *config.Site, req WorktreeAddRequest, log io.Writer) (string, string, []string, error) {
 	capturer := &warningCapturingWriter{w: log}
 	log = capturer
+	if err := webserver.RefuseWorktree(*site); err != nil {
+		return "", "", capturer.warnings, err
+	}
 	req = normalizeAddRequest(site.Path, req)
 	branchInput := req.NewBranch
 	if branchInput == "" {

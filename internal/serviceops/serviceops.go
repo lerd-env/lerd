@@ -1108,6 +1108,7 @@ func ensureCustomServiceQuadletDiff(svc *config.CustomService) (bool, error) {
 		// lerd's own vhost names the mount of every dashboard served at a path of
 		// its own, and a service that just moved may be one the file predates.
 		syncDashboardVhost()
+		followPublishedPort(svc.Name)
 	}
 	// Extra published ports (set via `lerd service expose` / the Web UI ports
 	// modal) apply to any bundled preset, not just default-stack ones. Appended

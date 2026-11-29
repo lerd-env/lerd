@@ -38,6 +38,18 @@ func foreignDBToKeep(dir string, keep bool) *keptDB {
 	return &keptDB{host: host, keys: connectionKeys(config.DBEnvBindingFor(dir))}
 }
 
+// keptDBName is the database an automatic run leaves the project on. Such a run
+// only follows where lerd's server is reached, so it renames no database.
+func keptDBName(dir, fallback string, keep bool) string {
+	if !keep {
+		return fallback
+	}
+	if name := strings.Trim(config.DBEndpointFor(dir).Database, `"'`); name != "" {
+		return name
+	}
+	return fallback
+}
+
 // connectionKeys are the env keys naming the server a project's database is on.
 func connectionKeys(b config.DBEnvBinding) []string {
 	return slices.DeleteFunc([]string{b.HostKey, b.URLKey}, func(k string) bool { return k == "" })

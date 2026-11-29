@@ -15,6 +15,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
 	gitpkg "github.com/geodro/lerd/internal/git"
+	"github.com/geodro/lerd/internal/lifecycle"
 	"github.com/geodro/lerd/internal/nativephp"
 	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/platform"
@@ -83,6 +84,7 @@ never used the shared FPM container.`,
 			feedback.Begin()
 			if prev == mode {
 				feedback.Line("PHP runtime already " + mode)
+				noteNginxHeld()
 				if removeImages {
 					versions, _ := installedPHPVersionsFn()
 					offerFPMImageRemoval(mode, versions, true)
@@ -138,6 +140,16 @@ func switchableToNative(s *config.Site) bool {
 	return s.ServedNatively(config.PHPRuntimeNative)
 }
 
+// frankenPHPWorktreeVersionsFn is a seam so a test needs no git checkout.
+var frankenPHPWorktreeVersionsFn = lifecycle.FrankenPHPWorktreeVersions
+
+// idleFPMVersions drops the versions FrankenPHP worktrees still need from the
+// shared FPM containers native PHP leaves idle.
+func idleFPMVersions(versions []string) []string {
+	keep := frankenPHPWorktreeVersionsFn()
+	return slices.DeleteFunc(slices.Clone(versions), func(v string) bool { return slices.Contains(keep, v) })
+}
+
 // fpmUnitsFor maps PHP versions to the shared FPM container units serving them.
 func fpmUnitsFor(versions []string) []string {
 	units := make([]string, 0, len(versions))
@@ -152,9 +164,33 @@ func fpmUnitsFor(versions []string) []string {
 // touches every site's .env, vhost, framework cache and workers, and two
 // implementations of that would drift.
 func ApplyPHPRuntime(mode string) error {
-	cfg, err := config.LoadGlobal()
+	prev, err := currentPHPRuntimeFn()
 	if err != nil {
 		return err
+	}
+	stopped := map[string][]string{}
+	saved, err := switchPHPRuntimeFn(mode, stopped)
+	if err == nil || !saved || prev == mode {
+		return err
+	}
+	// The new runtime is on record but may serve nothing, and a retry would
+	// only report it as current, so the previous one is put back, along with
+	// the workers the failed pass stopped and never restarted.
+	if _, back := switchPHPRuntimeFn(prev, stopped); back != nil {
+		return fmt.Errorf("%w; switching back to %s also failed: %v", err, prev, back)
+	}
+	return fmt.Errorf("%w; switched back to %s", err, prev)
+}
+
+var switchPHPRuntimeFn = switchPHPRuntime
+
+// switchPHPRuntime does the switch. stopped carries each site's workers to
+// restart, including ones an earlier pass stopped; saved reports whether the
+// new runtime had been written to the config when it returned.
+func switchPHPRuntime(mode string, stopped map[string][]string) (saved bool, err error) {
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		return false, err
 	}
 	// Containers stop, env is rewritten and the other runtime starts, so for a
 	// few seconds nginx, the pools and every site are legitimately down. The
@@ -168,37 +204,37 @@ func ApplyPHPRuntime(mode string) error {
 	if mode == config.PHPRuntimeNative {
 		if reg, err := config.LoadSites(); err == nil && reg != nil {
 			if msg := unsupportedSitesMessage(reg.Sites); msg != "" {
-				return errors.New(msg)
+				return false, errors.New(msg)
 			}
 		}
+		ensureHostNginx(os.Stdout)
 		pins := &pinnedTools{}
 		for _, v := range nativeVersionsWanted() {
 			if err := ensureNativePHPInstalled(pins, v, os.Stdout); err != nil {
-				return err
+				return false, err
 			}
 			if err := nativephp.EnsureInstalled(v, nativephp.FPMBinaryPath(v)); err != nil {
-				return err
+				return false, err
 			}
 			if err := nativephp.EnsureInstalled(v, nativephp.BinaryPath(v)); err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
 
 	sites, err := config.LoadSites()
 	if err != nil {
-		return err
+		return false, err
 	}
 	// Workers hold their env in memory and never re-read it, so they stop
 	// before the rewrite and start again after it in the new shape.
-	stopped := map[string][]string{}
 	for i := range sites.Sites {
 		s := &sites.Sites[i]
 		if !switchableToNative(s) {
 			continue // never used the shared FPM container, or is not being served
 		}
 		running := collectRunningWorkers(s)
-		stopped[s.Name] = running
+		stopped[s.Name] = mergeWorkers(stopped[s.Name], running)
 		for _, w := range running {
 			WorkerStopForSite(s.Name, s.Path, w) //nolint:errcheck
 		}
@@ -206,7 +242,15 @@ func ApplyPHPRuntime(mode string) error {
 
 	cfg.PHP.Runtime = mode
 	if err := config.SaveGlobal(cfg); err != nil {
-		return err
+		return false, err
+	}
+	// nginx's new home is decided before any vhost is rewritten for it.
+	moved, err := webserver.Place()
+	if err != nil {
+		return true, fmt.Errorf("placing nginx: %w", err)
+	}
+	if !moved {
+		noteNginxHeld()
 	}
 
 	// The xdebug ini belongs to the runtime that wrote it, and only a switch
@@ -224,10 +268,10 @@ func ApplyPHPRuntime(mode string) error {
 		}
 		for _, v := range nativeVersionsWanted() {
 			if err := nativephp.Ensure(v); err != nil {
-				return fmt.Errorf("starting native php-fpm %s: %w", v, err)
+				return true, fmt.Errorf("starting native php-fpm %s: %w", v, err)
 			}
 			if _, err := nativephp.EnsureShim(v, nativephp.BinaryPath(v)); err != nil {
-				return fmt.Errorf("linking the native php %s: %w", v, err)
+				return true, fmt.Errorf("linking the native php %s: %w", v, err)
 			}
 		}
 	} else {
@@ -235,7 +279,7 @@ func ApplyPHPRuntime(mode string) error {
 		// to remove them, and a version with no image has nothing to start, so
 		// coming back would leave every site it serves answering 502. Build or
 		// pull whatever is missing before anything is asked to start.
-		ensureFPMQuadlets(versionsInUse(versions))
+		ensureFPMQuadlets(worktreeVersionsInUse(versions))
 		for _, unit := range fpmUnitsFor(versions) {
 			if err := podman.StartUnit(unit); err != nil {
 				feedback.Warn("starting %s: %v", unit, err)
@@ -263,19 +307,24 @@ func ApplyPHPRuntime(mode string) error {
 		startWorkersForSite(s, stopped[s.Name], s.PHPVersion)
 	}
 	regenerateProfilerVhost()
-	// A refused reload leaves nginx serving the runtime it had before, so every
-	// site answers 502 while the switch reports success. One unloadable
-	// certificate anywhere is enough to cause it, so say so rather than
-	// swallowing it.
-	if err := webserver.Reload(); err != nil {
-		feedback.Warn("nginx did not reload (%v); it is still serving the previous runtime, so sites will answer 502 until 'nginx -t' passes", err)
+	// nginx that moved with PHP started on the new config. Otherwise a refused reload
+	// leaves it on the old runtime, every site 502 while the switch reports success,
+	// and one unloadable certificate anywhere causes it, so it is said, not swallowed.
+	movedNginx, err := moveWebServer(moved, sites.Sites)
+	if err != nil {
+		return true, fmt.Errorf("moving nginx: %w", err)
+	}
+	if !movedNginx {
+		if err := webserver.Reload(); err != nil {
+			feedback.Warn("nginx did not reload (%v); it is still serving the previous runtime, so sites will answer 502 until 'nginx -t' passes", err)
+		}
 	}
 
 	// Only now is the old runtime idle. Stopping it before nginx was reloaded
 	// left every vhost pointing at something that had just gone away, so the
 	// whole install answered 502 for the length of the switch.
 	if mode == config.PHPRuntimeNative {
-		for _, unit := range fpmUnitsFor(versions) {
+		for _, unit := range fpmUnitsFor(idleFPMVersions(versions)) {
 			if err := podman.StopUnit(unit); err != nil {
 				feedback.Warn("stopping %s: %v", unit, err)
 			}
@@ -287,7 +336,17 @@ func ApplyPHPRuntime(mode string) error {
 			}
 		}
 	}
-	return nil
+	return true, nil
+}
+
+// mergeWorkers adds the running workers to those already due a restart.
+func mergeWorkers(due, running []string) []string {
+	for _, w := range running {
+		if !slices.Contains(due, w) {
+			due = append(due, w)
+		}
+	}
+	return due
 }
 
 // xdebugRefreshVersions is which versions a switch rewrites the xdebug ini for:
@@ -321,18 +380,49 @@ func nativeVersionsWanted() []string {
 	}
 	for i := range sites.Sites {
 		s := &sites.Sites[i]
-		if switchableToNative(s) && s.PHPVersion != "" && !slices.Contains(out, s.PHPVersion) {
-			out = append(out, s.PHPVersion)
+		if !switchableToNative(s) {
+			continue
+		}
+		for _, v := range siteAndWorktreePHPVersions(s) {
+			if nativephp.Supported(v) && !slices.Contains(out, v) {
+				out = append(out, v)
+			}
 		}
 	}
 	slices.Sort(out)
 	return out
 }
 
+// siteAndWorktreePHPVersions is the site's PHP version plus any a worktree of it
+// pins in its own .lerd.yaml, since each worktree vhost is written for its own.
+func siteAndWorktreePHPVersions(s *config.Site) []string {
+	var out []string
+	if s.PHPVersion != "" {
+		out = append(out, s.PHPVersion)
+	}
+	wts, _ := switchWorktreesFor(s.Path, s.PrimaryDomain())
+	for _, wt := range wts {
+		if v := config.WorktreePHPVersion(wt.Path, s.PHPVersion); v != "" && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // versionsInUse narrows the installed PHP versions to those a site the shared
-// FPM container serves actually runs on, so the native runtime is only started
-// for versions that need it.
+// FPM container serves runs on. Sites only: lerd status and lerd doctor call it,
+// and asking git for every site's worktrees there grows with the site count.
 func versionsInUse(installed []string) []string {
+	return usedVersions(installed, func(s *config.Site) []string { return []string{s.PHPVersion} })
+}
+
+// worktreeVersionsInUse counts the sites' worktrees too, for the switch back to
+// containers, which has to start every version a worktree runs on.
+func worktreeVersionsInUse(installed []string) []string {
+	return usedVersions(installed, siteAndWorktreePHPVersions)
+}
+
+func usedVersions(installed []string, versionsOf func(*config.Site) []string) []string {
 	sites, err := config.LoadSites()
 	if err != nil {
 		return installed
@@ -340,8 +430,11 @@ func versionsInUse(installed []string) []string {
 	used := map[string]bool{}
 	for i := range sites.Sites {
 		s := &sites.Sites[i]
-		if switchableToNative(s) && s.PHPVersion != "" {
-			used[s.PHPVersion] = true
+		if !switchableToNative(s) {
+			continue
+		}
+		for _, v := range versionsOf(s) {
+			used[v] = true
 		}
 	}
 	out := make([]string, 0, len(used))
@@ -371,7 +464,8 @@ func regenerateWorktreeVhosts(s *config.Site) {
 		return
 	}
 	for _, wt := range wts {
-		if err := switchWriteWorktreeVhost(wt.Domain, wt.Path, s.PHPVersion, s.PrimaryDomain(), s.Name, wt.Branch, s.Secured); err != nil {
+		php := config.WorktreePHPVersion(wt.Path, s.PHPVersion)
+		if err := switchWriteWorktreeVhost(wt.Domain, wt.Path, php, s.PrimaryDomain(), s.Name, wt.Branch, s.Secured); err != nil {
 			feedback.Warn("regenerating the vhost for %s: %v", wt.Domain, err)
 		}
 	}
@@ -414,23 +508,33 @@ var rerunSiteEnv = func(dir string) {
 	})
 }
 
-// unsupportedSitesMessage lists the sites whose PHP has no native runtime, or
+// unsupportedSitesMessage lists the sites and worktrees whose PHP has no native runtime, or
 // "" when every site could move. The switch is install-wide, so naming them all
 // at once turns a run of failed attempts into one decision.
 func unsupportedSitesMessage(sites []config.Site) string {
 	var blocked []string
 	seen := map[string]bool{}
+	add := func(entry string) {
+		if !seen[entry] {
+			seen[entry] = true
+			blocked = append(blocked, entry)
+		}
+	}
 	for i := range sites {
 		s := &sites[i]
-		if !switchableToNative(s) || nativephp.Supported(s.PHPVersion) {
+		if !switchableToNative(s) {
 			continue
 		}
-		entry := s.Name + " (php " + s.PHPVersion + ")"
-		if seen[entry] {
-			continue
+		if !nativephp.Supported(s.PHPVersion) {
+			add(s.Name + " (php " + s.PHPVersion + ")")
 		}
-		seen[entry] = true
-		blocked = append(blocked, entry)
+		// A worktree pinning an older PHP would get a vhost with no listener behind it.
+		wts, _ := switchWorktreesFor(s.Path, s.PrimaryDomain())
+		for _, wt := range wts {
+			if v := config.WorktreePHPVersion(wt.Path, s.PHPVersion); v != s.PHPVersion && !nativephp.Supported(v) {
+				add(wt.Domain + " (php " + v + ")")
+			}
+		}
 	}
 	if len(blocked) == 0 {
 		return ""

@@ -100,7 +100,7 @@ func offerFPMImageRemoval(mode string, versions []string, remove bool) {
 	if mode != config.PHPRuntimeNative {
 		return
 	}
-	left := leftoverFPMImages(versions)
+	left := leftoverFPMImages(idleFPMVersions(versions))
 	if len(left) == 0 {
 		return
 	}

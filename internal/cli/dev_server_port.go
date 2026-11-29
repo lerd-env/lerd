@@ -35,7 +35,7 @@ var (
 		if err := siteops.RegenerateSiteVhost(site, site.PrimaryDomain()); err != nil {
 			return err
 		}
-		if up, _ := podman.ContainerRunning(podman.WebServerUnit); up {
+		if webserver.Running() {
 			return webserver.Reload()
 		}
 		return nil

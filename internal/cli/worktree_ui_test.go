@@ -269,3 +269,49 @@ func TestRemoveWorktreeAndCleanup_stopsWorkersBeforeGitRemovesTheTree(t *testing
 		t.Error("the worktree's workers were not stopped while its checkout still existed")
 	}
 }
+
+// The dashboard's add refuses a FrankenPHP worktree while nginx runs on the host,
+// before git creates anything.
+func TestRunWorktreeAdd_refusesAFrankenPHPWorktreeWithNginxOnTheHost(t *testing.T) {
+	repo := gitInitRepo(t)
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	if err := config.SetNginxOnHost(true); err != nil {
+		t.Fatal(err)
+	}
+	site := &config.Site{Name: "franken", Domains: []string{"franken.test"}, Path: repo, Runtime: "frankenphp"}
+
+	_, _, _, err := RunWorktreeAdd(site, WorktreeAddRequest{NewBranch: "feature", Build: "skip"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "lerd php:runtime container") {
+		t.Fatalf("RunWorktreeAdd = %v, want a refusal naming the way out", err)
+	}
+	if out, _ := exec.Command("git", "-C", repo, "branch", "--list", "feature").Output(); len(out) > 0 {
+		t.Error("git created the worktree's branch before the refusal")
+	}
+}
+
+func TestWorktreeAddCmd_refusesAFrankenPHPWorktreeWithNginxOnTheHost(t *testing.T) {
+	repo := gitInitRepo(t)
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	if err := config.AddSite(config.Site{Name: "franken", Domains: []string{"franken.test"}, Path: repo, Runtime: "frankenphp"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SetNginxOnHost(true); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(repo)
+
+	cmd := newWorktreeAddCmd()
+	cmd.SetArgs([]string{"-b", "feature", filepath.Join(repo, "feature")})
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "lerd php:runtime container") {
+		t.Fatalf("lerd worktree add = %v, want a refusal naming the way out", err)
+	}
+	if out, _ := exec.Command("git", "-C", repo, "branch", "--list", "feature").Output(); len(out) > 0 {
+		t.Error("git created the worktree's branch before the refusal")
+	}
+}

@@ -1345,6 +1345,9 @@ skipped rather than quietly passing it.
       whose configuration is a PHP array with dotted keys
 - [ ] With a site pinned to 8.0 or 7.4, the switch refuses up front and names
       every site standing in the way
+- [ ] A switch to native whose php-fpm cannot start (stop its launchd job from
+      loading, for example) ends on container again, `lerd php:runtime` says
+      container, and the error says it switched back
 - [ ] `lerd php:ext` and `lerd php:pkg` refuse under this runtime, and
       `lerd shell` says there is no container to enter rather than starting one
 - [ ] Xdebug, `dump()` and the profiler all still work, **200 with each**
@@ -1398,6 +1401,33 @@ skipped rather than quietly passing it.
 - [ ] With the debug bridge on, `go run ./tools/bench` finishes all three runs
       on the native runtime with no 502 or 504, and the Mac's TIME_WAIT count
       (`netstat -an -p tcp | grep -c TIME_WAIT`) stays in the hundreds during it
+- [ ] `lerd php:runtime native` prints that nginx moved to the host, `lerd status`
+      shows `nginx (host)`, every site including a paused one answers, and
+      `lerd php:runtime container` brings the nginx container back the same way
+- [ ] With a FrankenPHP site linked, nginx still moves to the host, the site's
+      container publishes `127.0.0.1:<port>` (`podman port lerd-fp-<site> 8000`)
+      and answers **https → 200**, also after its quadlet changed before the move,
+      after pausing and resuming it on the host; once it has a worktree, `lerd install`
+      keeps nginx in its container and `lerd status` names the site as the reason,
+      and the worktree still answers after `lerd php:runtime native` and `lerd start`
+- [ ] With nginx on the host, `lerd lan:expose` and `lerd lan:unexpose` leave
+      `lerd status` on `nginx (host)` with no `lerd-nginx` container restarting,
+      and `http://lerd.localhost` opens the dashboard in both states
+- [ ] A hand-edited `_default.conf` naming `/etc/nginx/certs` lets the host's
+      nginx start after the move, and is back as written after
+      `lerd php:runtime container`
+- [ ] With a custom container site linked, `lerd php:runtime native`, `lerd status`
+      and `lerd doctor` each say why nginx stays in its container, and the host
+      nginx's log has no `worker_connections exceed open file resource limit`
+- [ ] With nginx on the host, `lerd worktree add` on a FrankenPHP site is refused
+      naming `lerd php:runtime container`
+- [ ] With nginx on the host, after `lerd service port mailpit 18026 --container 8025`
+      the mailpit domain still answers **200**
+- [ ] With nginx on the host and `nginx.http_port: 8080`, `lerd lan:unexpose`
+      leaves `lsof -nP -iTCP:8080 -sTCP:LISTEN` on 127.0.0.1 only, and
+      `lerd lan:expose` puts it back on every interface
+- [ ] A site on `mariadb-10-11` with a `DB_DATABASE` other than its own name keeps
+      both `DB_PORT` and `DB_DATABASE` through `lerd php:runtime native` and back
 
 ## Phase 15 — plugins
 

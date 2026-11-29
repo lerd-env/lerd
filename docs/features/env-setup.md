@@ -173,6 +173,10 @@ Some changes make lerd run `lerd env` for you: `lerd php:runtime`, moving one si
 
 A host other than `lerd-*` counts as someone else's server. On `127.0.0.1` the login decides: the user and password lerd writes mean lerd's own service, whatever port it was on, and any other login means another server on your machine, such as DBngin. A login you set in [`.env.lerd_override`](#personal-overrides-envlerd_override) counts as lerd's too, unless that file also names the host or marks the database external.
 
+On lerd's own servers these runs only move the address. The database keeps the name the env gives it, and a site on `127.0.0.1` stays on the lerd service whose published port it names, such as `mariadb-10-11` on 3307, rather than falling back to the framework's default database.
+
+A database you pick in `.lerd.yaml` still wins over the one the env names, so `lerd db:use` onto another server ends there.
+
 Running `lerd env` yourself still points the site at lerd. To keep another server for good, add it with [`lerd service external`](../usage/services.md#adding-an-external-database-server) or use [`LERD_EXTERNAL_SERVICES`](#using-your-own-service-instead-of-lerd-s-container).
 
 ## Checking for drift

@@ -136,3 +136,34 @@ func TestRegenNginxVhost_RewritesFrankenPHPContainerVhost(t *testing.T) {
 		t.Errorf("vhost is not the FrankenPHP container render:\n%s", got)
 	}
 }
+
+// A FrankenPHP site's loopback port and a host proxy's port are held too, so a
+// worker never lands on one.
+func TestPinnedWorkerPort_AvoidsEveryPortASiteHolds(t *testing.T) {
+	stageSites(t,
+		config.Site{Name: "franken", Path: t.TempDir(), Runtime: "frankenphp", FrankenPHPHostPort: 5173},
+		config.Site{Name: "proxy", Path: t.TempDir(), HostPort: 5174},
+		config.Site{Name: "app", Path: t.TempDir()},
+	)
+
+	if got := pinnedWorkerPort("app", "vite", 5173); got == 5173 || got == 5174 {
+		t.Errorf("port = %d, want one no other site holds", got)
+	}
+}
+
+// A host proxy's port is picked clear of the ports a site holds for a stopped
+// dev server or worker as well, apart from its own.
+func TestSiteHostPorts_CountsEveryPortASiteHolds(t *testing.T) {
+	stageSites(t,
+		config.Site{Name: "vite", Path: t.TempDir(), DevServerPort: 5174, WorkerPorts: map[string]int{"reverb": 8080}},
+		config.Site{Name: "app", Path: t.TempDir(), HostPort: 3000},
+	)
+
+	ports, own := siteHostPorts("app")
+	if !ports[5174] || !ports[8080] {
+		t.Errorf("ports = %v, want the dev server's 5174 and the worker's 8080", ports)
+	}
+	if ports[3000] || own != 3000 {
+		t.Errorf("ports = %v, own = %d; want app's 3000 as its own, not taken", ports, own)
+	}
+}

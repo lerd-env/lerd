@@ -12,6 +12,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/lifecycle"
+	"github.com/geodro/lerd/internal/webserver"
 )
 
 // worktreeTool returns the MCP tool descriptor for the worktree dispatcher.
@@ -143,6 +144,9 @@ func execWorktreeAdd(args map[string]any) (any, *rpcError) {
 	site, errResp := resolveSiteForWorktree(args)
 	if errResp != nil {
 		return errResp, nil
+	}
+	if err := webserver.RefuseWorktree(*site); err != nil {
+		return toolErr(err.Error()), nil
 	}
 	var addArgs []string
 	extra, _ := args["git_args"].([]any)
