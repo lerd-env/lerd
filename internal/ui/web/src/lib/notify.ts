@@ -253,15 +253,47 @@ export const unreadNotifications = derived(notificationHistory, (list) =>
 );
 
 export function markNotificationsRead() {
-  notificationHistory.update((list) => list.map((r) => (r.read ? r : { ...r, read: true })));
+  readUpTo(Date.now());
+  shareRead('');
+}
+
+function readUpTo(at: number) {
+  notificationHistory.update((list) => list.map((r) => (r.read || r.at > at ? r : { ...r, read: true })));
 }
 
 // markReadAt marks read the notifications about a route: a click on an OS popup,
 // whether the service worker's, the desktop app's or the daemon's, opens it.
 export function markReadAt(url: string) {
   if (!url) return;
+  readAbout(url);
+  shareRead(url);
+}
+
+function readAbout(url: string) {
   const about = (r: NotificationRecord) => !r.read && r.url === url;
   notificationHistory.update((list) => (list.some(about) ? list.map((r) => (about(r) ? { ...r, read: true } : r)) : list));
+}
+
+// Every dashboard window keeps its own history, recorded from its own socket, so
+// only what one read travels to the others: copying the list would count twice.
+const READ_KEY = 'lerd:notify:read';
+
+function shareRead(url: string) {
+  try {
+    localStorage.setItem(READ_KEY, JSON.stringify({ url, at: Date.now() }));
+  } catch {
+    /* storage may be unavailable (private mode, quota) */
+  }
+}
+
+function applySharedRead(raw: string | null) {
+  try {
+    const { url, at } = JSON.parse(raw ?? '') as { url?: string; at?: number };
+    if (url) readAbout(url);
+    else if (typeof at === 'number') readUpTo(at);
+  } catch {
+    /* not a read another window shared */
+  }
 }
 
 export function clearNotificationHistory() {
@@ -536,7 +568,7 @@ export function initNotify() {
   unreadNotifications.subscribe((n) => syncAppBadge(n));
   // Each window holds its own copy of the history, and the badge is the app's.
   window.addEventListener('storage', (e) => {
-    if (e.key === HISTORY_KEY) notificationHistory.set(loadHistory());
+    if (e.key === READ_KEY) applySharedRead(e.newValue);
   });
   // The desktop app and the daemon's popups open the dashboard at their route.
   markReadAt(location.hash);

@@ -1025,14 +1025,17 @@ describe('app badge', () => {
 
   // Every dashboard window keeps its own copy of the history, so one that read
   // them must not leave another putting the old count back on the shared badge.
-  it('takes read state from another window', async () => {
+  // Only reads travel: copying the history over would record an event twice.
+  it('takes reads from another window without copying its history', async () => {
     const { initNotify, notificationHistory } = await import('./notify');
     initNotify();
-    notificationHistory.set([{ id: 1, title: 'Linked shop', url: '#sites', read: false }] as never);
+    notificationHistory.set([{ id: 1, title: 'Linked shop', url: '#sites', read: false, at: Date.now() - 1000 }] as never);
     expect(setAppBadge).toHaveBeenLastCalledWith(1);
-    const read = JSON.stringify([{ id: 1, title: 'Linked shop', url: '#sites', read: true }]);
-    localStorage.setItem('lerd:notify:history', read);
-    window.dispatchEvent(new StorageEvent('storage', { key: 'lerd:notify:history', newValue: read }));
+    const theirs = JSON.stringify([{ id: 1, title: 'From the other window', url: '#sites', read: false, at: 1 }]);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'lerd:notify:history', newValue: theirs }));
+    expect(get(notificationHistory)).toHaveLength(1);
+    const read = JSON.stringify({ url: '', at: Date.now() });
+    window.dispatchEvent(new StorageEvent('storage', { key: 'lerd:notify:read', newValue: read }));
     expect(get(notificationHistory)[0].read).toBe(true);
     expect(clearAppBadge).toHaveBeenCalled();
   });
