@@ -65,6 +65,12 @@ nginx:
                         # sites and proxy_read_timeout/proxy_send_timeout for
                         # proxy and custom-container sites. A project's
                         # .lerd.yaml request_timeout overrides it per site.
+  runtime: host         # optional, macOS only. host (the default) lets nginx move
+                        # to the host beside the native PHP runtime; container
+                        # keeps it in the lerd-nginx container whatever PHP does.
+                        # Applied on the next lerd php:runtime or lerd install.
+                        # See the native runtime page for what else keeps it
+                        # in its container.
 dns:
   enabled: true          # whether lerd manages DNS (lerd-dns, .test, HTTPS). Asked
                          # once at first install, then flipped with lerd dns:enable
