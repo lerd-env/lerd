@@ -54,7 +54,7 @@
 </script>
 
 <aside
-  class="hidden md:flex flex-col items-center w-14 shrink-0 min-h-0 bg-lerd-header-light dark:bg-lerd-header py-3 gap-3 z-20"
+  class="hidden md:flex flex-col items-center w-14 shrink-0 min-h-0 bg-lerd-header-light dark:bg-lerd-header py-2 gap-3 z-20"
 >
   <RailLogo />
 
