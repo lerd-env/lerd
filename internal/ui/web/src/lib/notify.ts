@@ -278,9 +278,9 @@ function readAbout(url: string) {
 // only what one read travels to the others: copying the list would count twice.
 const READ_KEY = 'lerd:notify:read';
 
-function shareRead(url: string) {
+function shareRead(url: string, cleared = false) {
   try {
-    localStorage.setItem(READ_KEY, JSON.stringify({ url, at: Date.now() }));
+    localStorage.setItem(READ_KEY, JSON.stringify({ url, cleared, at: Date.now() }));
   } catch {
     /* storage may be unavailable (private mode, quota) */
   }
@@ -288,9 +288,11 @@ function shareRead(url: string) {
 
 function applySharedRead(raw: string | null) {
   try {
-    const { url, at } = JSON.parse(raw ?? '') as { url?: string; at?: number };
+    const { url, cleared, at } = JSON.parse(raw ?? '') as { url?: string; cleared?: boolean; at?: number };
     if (url) readAbout(url);
-    else if (typeof at === 'number') readUpTo(at);
+    else if (typeof at !== 'number') return;
+    else if (cleared) notificationHistory.update((list) => list.filter((r) => r.at > at));
+    else readUpTo(at);
   } catch {
     /* not a read another window shared */
   }
@@ -298,6 +300,7 @@ function applySharedRead(raw: string | null) {
 
 export function clearNotificationHistory() {
   notificationHistory.set([]);
+  shareRead('', true);
 }
 
 // inAppLimit keeps a burst of events from filling the viewport; the oldest

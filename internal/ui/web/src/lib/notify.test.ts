@@ -1040,6 +1040,16 @@ describe('app badge', () => {
     expect(clearAppBadge).toHaveBeenCalled();
   });
 
+  // A window that cleared its list must not have another save the entries back.
+  it('takes a clear from another window', async () => {
+    const { initNotify, notificationHistory } = await import('./notify');
+    initNotify();
+    notificationHistory.set([{ id: 1, title: 'Linked shop', url: '#sites', read: true, at: Date.now() - 1000 }] as never);
+    const cleared = JSON.stringify({ url: '', cleared: true, at: Date.now() });
+    window.dispatchEvent(new StorageEvent('storage', { key: 'lerd:notify:read', newValue: cleared }));
+    expect(get(notificationHistory)).toHaveLength(0);
+  });
+
   // A click on an OS notification brings the dashboard to its route, from the
   // service worker, or from the desktop app and native popups as a fresh load.
   it('marks a notification read when its click opens the dashboard at its route', async () => {
