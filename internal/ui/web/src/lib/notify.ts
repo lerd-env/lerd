@@ -335,21 +335,27 @@ export function dismissInApp(id: number) {
 // modal is closed. Failures never auto-dismiss.
 export function notifyLocalFailure(kind: string, title: string, body: string) {
   pushInApp({ kind, title, body, url: '', failed: true });
-  unsavedFailures.push({ kind, title, body, data: { result: 'failed' } });
-  void saveFailures();
+  void saveFailure({ kind, title, body, data: { result: 'failed' } });
 }
 
-// A failure found while lerd-ui is unreachable is held here and saved once the
-// websocket is back, so dismissing its toast does not lose it.
-const unsavedFailures: object[] = [];
-
-async function saveFailures() {
-  while (unsavedFailures.length) {
-    const r = await postHistory('/api/notifications', unsavedFailures[0]);
-    if (!r?.ok) return;
-    unsavedFailures.shift();
-  }
+// Each failure saves itself, retrying after the next reconnect when lerd-ui did
+// not take it, so dismissing its toast while the server is down loses nothing.
+async function saveFailure(entry: object) {
+  while (!(await postHistory('/api/notifications', entry))?.ok) await nextReconnect();
   await loadNotificationHistory();
+}
+
+function nextReconnect(): Promise<void> {
+  return new Promise((resolve) => {
+    let wasDown = false;
+    const stop = wsConnected.subscribe((up) => {
+      if (!up) wasDown = true;
+      else if (wasDown) {
+        queueMicrotask(() => stop());
+        resolve();
+      }
+    });
+  });
 }
 
 // notifyLocalInfo reports the outcome of something the user just asked for on
@@ -577,7 +583,7 @@ export function initNotify() {
   // A page that loaded while lerd-ui was down learns the sink and the list once
   // it is back. The sink comes first, since it decides which kinds the bell keeps.
   wsConnected.subscribe((up) => {
-    if (up) void loadNotifyDelivery().then(() => (unsavedFailures.length ? saveFailures() : loadNotificationHistory()));
+    if (up) void loadNotifyDelivery().then(() => loadNotificationHistory());
   });
   wsMessage.subscribe((msg) => {
     if (msg?.type === 'notify_target') void loadNotifyDelivery().then(() => loadNotificationHistory());

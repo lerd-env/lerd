@@ -907,6 +907,18 @@ describe('notification centre', () => {
     server.restore();
   });
 
+  it('saves each of several failures reported at once exactly once', async () => {
+    const server = stubHistoryServer([]);
+    const notify = await import('./notify');
+    notify.notifyDelivery.set('browser');
+    notify.notifyLocalFailure('php_update', 'PHP 8.3 failed', 'x');
+    notify.notifyLocalFailure('php_update', 'PHP 8.4 failed', 'x');
+    await vi.waitFor(() => expect(get(notify.notificationHistory)).toHaveLength(2));
+    const saved = server.posts.filter((p) => p.path === '/api/notifications').map((p) => (p.body as { title: string }).title);
+    expect(saved.sort()).toEqual(['PHP 8.3 failed', 'PHP 8.4 failed']);
+    server.restore();
+  });
+
   // A failure found while lerd-ui is unreachable is exactly the one to keep.
   it('saves a page failure once lerd-ui is back when the first save failed', async () => {
     let down = true;
@@ -920,14 +932,17 @@ describe('notification centre', () => {
     const { wsConnected } = await import('./ws');
     notify.notifyDelivery.set('browser');
     notify.initNotify();
-    notify.notifyLocalFailure('service_update', 'Update failed', 'connection lost');
+    // The update dialogs report one failure per item, all at once.
+    notify.notifyLocalFailure('php_update', 'PHP 8.3 failed', 'connection lost');
+    notify.notifyLocalFailure('php_update', 'PHP 8.4 failed', 'connection lost');
     await new Promise((r) => setTimeout(r, 0));
     expect(server.posts).toHaveLength(0);
     down = false;
     wsConnected.set(false);
     wsConnected.set(true);
-    await vi.waitFor(() => expect(get(notify.notificationHistory)[0]?.title).toBe('Update failed'));
-    expect(server.posts.filter((p) => p.path === '/api/notifications')).toHaveLength(1);
+    await vi.waitFor(() => expect(get(notify.notificationHistory)).toHaveLength(2));
+    const saved = server.posts.filter((p) => p.path === '/api/notifications').map((p) => (p.body as { title: string }).title);
+    expect(saved.sort()).toEqual(['PHP 8.3 failed', 'PHP 8.4 failed']);
     server.restore();
   });
 
