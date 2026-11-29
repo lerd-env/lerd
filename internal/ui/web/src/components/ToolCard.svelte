@@ -32,8 +32,9 @@
     <span class="font-mono text-xs font-semibold text-gray-700 dark:text-gray-300">{tool.name}</span>
   {/snippet}
   {#snippet pill()}
+    <!-- A tool lerd uses but never updates shows its version and nothing else. -->
     {#if tool.external}
-      <StatusPill tone="muted" label={m.system_tools_external()} />
+      <!-- no pill -->
     {:else if !tool.present}
       <StatusPill tone="muted" label={m.system_tools_notInstalled()} />
     {:else if tool.update_available}
@@ -56,9 +57,6 @@
         title={m.system_tools_updateTooltip({ name: tool.name, version: tool.pinned })}
       >{m.services_update()}</DetailButton>
     {/if}
-  {/if}
-  {#if tool.external}
-    <span class="text-xs text-gray-500 dark:text-gray-400">{m.system_tools_externalHint()}</span>
   {/if}
   {#if error}
     <p class="text-xs text-red-500 break-words" use:tooltip={error}>{error}</p>

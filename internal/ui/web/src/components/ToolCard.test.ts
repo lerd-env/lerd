@@ -46,22 +46,20 @@ describe('ToolCard', () => {
     expect(version.className).toContain('text-gray-400');
   });
 
-  it('shows a tool the user installed as theirs, with no way to update it', () => {
-    render(ToolCard, {
-      props: { tool: tool({ name: 'mise', installed: '2026.9.12', pinned: '', external: true }) }
+  it('shows only the version of a tool lerd never updates', () => {
+    const { container } = render(ToolCard, {
+      props: { tool: tool({ name: 'podman', installed: '6.2.1', pinned: '', external: true }) }
     });
-    expect(screen.getByText('2026.9.12')).toBeInTheDocument();
-    expect(screen.getByText('your install')).toBeInTheDocument();
-    expect(screen.queryByText('current')).not.toBeInTheDocument();
+    expect(screen.getByText('6.2.1')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/current|your install|update/i);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('keeps a user tool of unknown version marked as theirs', () => {
+  it('leaves an unknown version of such a tool unlabelled', () => {
     render(ToolCard, {
       props: { tool: tool({ name: 'nvm', installed: '', pinned: '', external: true }) }
     });
     expect(screen.getByText('?')).toBeInTheDocument();
-    expect(screen.getByText('your install')).toBeInTheDocument();
     expect(screen.queryByText('version unknown')).not.toBeInTheDocument();
   });
 

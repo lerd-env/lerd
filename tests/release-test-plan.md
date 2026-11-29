@@ -1244,6 +1244,8 @@ Other surfaces:
       does not offer `docker.io/stripe/stripe-cli` for removal
 - [ ] After the reboot a site's `env_provider` values are served again once
       `lerd start` has run, though tmpfs came back empty
+- [ ] `lerd status` lists podman by name and version only, and its card under
+      System > Tools shows the version with no pill, hint or update button
 
 ---
 
