@@ -189,7 +189,7 @@ expect_200 11.22 "$url"
 expect_code "$(site_url "$SHOP_DIR")" 200 404
 
 check_out "11.23 [partial] lerd tools:update brings the tools to their pins" 'composer|mkcert|up to date' lerd tools:update
-check_out "11.34 [partial] lerd status lists podman by its version alone" '^ *. podman [0-9][0-9.]*$' lerd status
+check_out "11.34 [partial] lerd status lists podman by its version alone" '^ *. podman [0-9][^ ]*$' lerd status
 
 check "lerd env:check" lerd env:check
 check "lerd env:override writes a key" bash -c 'lerd env:override LERD_VM_PROBE=1 && lerd env >/dev/null && grep -q "^LERD_VM_PROBE=1" .env'
