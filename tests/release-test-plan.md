@@ -1323,6 +1323,9 @@ through a synced home cannot point Linux vhosts at a listener that does not
 exist. Run this on a Mac against a real site, or record the whole phase as
 skipped rather than quietly passing it.
 
+- [ ] A fresh `install.sh` asks the PHP runtime question after the DNS one;
+      answering yes ends the install on native (`lerd php:runtime` says so),
+      the default answer stays on containers, and a re-run does not ask
 - [ ] `lerd php:runtime` reports the current runtime, and the dashboard's
       System, Runtime card agrees with it
 - [ ] Switching to native rewrites each site's env for the addresses the new

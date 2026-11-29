@@ -1073,3 +1073,42 @@ _macos_apps() {
   [ ! -f "$d/calls" ]
   [ ! -e "$MACOS_APPS_DIR/Lerd.app" ]
 }
+
+# ── ask_php_runtime / apply_php_runtime ───────────────────────────────────────
+
+@test "ask_php_runtime picks native on yes" {
+  ask() { return 0; }
+  ask_php_runtime >/dev/null
+  [ "$PHP_RUNTIME" = "native" ]
+}
+
+@test "ask_php_runtime keeps containers on the default answer" {
+  ask() { return 1; }
+  ask_php_runtime >/dev/null
+  [ "$PHP_RUNTIME" = "container" ]
+}
+
+@test "apply_php_runtime leaves a container install alone" {
+  local d; d="$(_fake_lerd_dir)"
+  INSTALL_DIR="$d"; BINARY="lerd"; PHP_RUNTIME="container"
+  run apply_php_runtime
+  [ "$status" -eq 0 ]
+  [ ! -f "$d/calls" ]
+}
+
+@test "apply_php_runtime switches a native choice" {
+  local d; d="$(_fake_lerd_dir)"
+  INSTALL_DIR="$d"; BINARY="lerd"; PHP_RUNTIME="native"
+  run apply_php_runtime
+  [ "$status" -eq 0 ]
+  grep -q "^php:runtime native$" "$d/calls"
+}
+
+@test "apply_php_runtime warns instead of failing when the switch fails" {
+  local d; d="$(_fake_lerd_dir)"
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$d/lerd"
+  INSTALL_DIR="$d"; BINARY="lerd"; PHP_RUNTIME="native"
+  run apply_php_runtime
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"lerd php:runtime native"* ]]
+}

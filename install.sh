@@ -183,6 +183,43 @@ ask_dns_mode() {
   fi
 }
 
+# PHP runtime chosen on a first macOS install. "native" runs PHP on the Mac
+# instead of in the Podman VM. Applied after `lerd install` through
+# `lerd php:runtime`, the same switch the dashboard runs, so install itself
+# never needs to know about it.
+PHP_RUNTIME="container"
+
+ask_php_runtime() {
+  header "PHP runtime"
+  echo "  PHP can run in containers inside the Podman VM, the default, or"
+  echo "  natively on your Mac, which skips the VM's file sharing and is"
+  echo "  markedly faster under load. Native needs PHP 8.1 or newer. Switch"
+  echo "  any time with 'lerd php:runtime'."
+  echo ""
+  if ask "Run PHP natively on your Mac instead of in containers?"; then
+    PHP_RUNTIME="native"
+  else
+    PHP_RUNTIME="container"
+  fi
+}
+
+# apply_php_runtime moves a fresh install to the runtime chosen above. A failed
+# switch leaves PHP in containers, which still serves every site, so it warns
+# rather than failing the install that already finished.
+apply_php_runtime() {
+  [ "$PHP_RUNTIME" = "native" ] || return 0
+  header "PHP runtime"
+  local rc=0
+  if have_tty; then
+    "${INSTALL_DIR}/${BINARY}" php:runtime native </dev/tty || rc=$?
+  else
+    "${INSTALL_DIR}/${BINARY}" php:runtime native || rc=$?
+  fi
+  if [ "$rc" -ne 0 ]; then
+    warn "Could not switch to native PHP, sites stay on containers. Retry with: lerd php:runtime native"
+  fi
+}
+
 check_cmd() {
   local cmd="$1" pkg="${2:-$1}" desc="${3:-}"
   if command -v "$cmd" &>/dev/null; then
@@ -650,6 +687,9 @@ cmd_install() {
   local saved_mode; saved_mode="$(saved_dns_mode)"
   if should_pass_dns_mode "$was_installed" "$saved_mode"; then
     ask_dns_mode
+    if [ "$(uname -s)" = "Darwin" ]; then
+      ask_php_runtime
+    fi
   else
     DNS_MODE="${saved_mode:-managed}"
   fi
@@ -725,6 +765,8 @@ cmd_install() {
   else
     "${INSTALL_DIR}/${BINARY}" install ${dns_args[@]+"${dns_args[@]}"}
   fi
+
+  apply_php_runtime
 
   # Only a fresh install, so an update never re-adds a plugin the user removed.
   if [ -z "$was_installed" ] && [ "$(uname -s)" = "Linux" ]; then
