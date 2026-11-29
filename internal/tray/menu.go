@@ -47,7 +47,7 @@ type menuState struct {
 	mQuit          *systray.MenuItem
 }
 
-func buildMenu(mono bool) *menuState {
+func buildMenu() *menuState {
 	m := &menuState{}
 
 	m.mStatus = systray.AddMenuItem("⏳ Checking...", "")
@@ -84,11 +84,7 @@ func buildMenu(mono bool) *menuState {
 	m.mLANServices = m.mSettings.AddSubMenuItem("Managed service LAN access: Off", "Allow remote access to managed service ports on trusted networks")
 	m.mDumps = m.mSettings.AddSubMenuItem("Debug bridge: Off", "Capture dump() / dd() into the lerd dashboard")
 	m.mNotifications = m.mSettings.AddSubMenuItem("Notifications: On", "Globally enable or disable lerd notifications")
-	// The high-contrast icon toggle only makes sense for the colour icon; in
-	// mono mode the OS recolors the template icon to match the panel itself.
-	if !mono {
-		m.mIconStyle = m.mSettings.AddSubMenuItem("High-contrast icon: Off", "Show green while running and red while stopped, visible on any panel")
-	}
+	m.mIconStyle = m.mSettings.AddSubMenuItem("High-contrast icon: Off", "Show green while running and red while stopped, visible on any panel")
 	// One-way on purpose: once the applet is gone there is no menu left to
 	// toggle it back from, so `lerd tray on` and the dashboard own the return.
 	m.mTrayOff = m.mSettings.AddSubMenuItem("Turn off system tray", "Quit the tray applet and stop lerd from launching it again")
@@ -337,9 +333,7 @@ func (m *menuState) apply(snap *Snapshot) {
 	m.mLANServices.SetTitle(managedServiceLANTitle(snap))
 	m.mDumps.SetTitle(toggleTitle("Debug bridge", snap.DumpsEnabled))
 	m.mNotifications.SetTitle(toggleTitle("Notifications", snap.NotificationsEnabled))
-	if m.mIconStyle != nil {
-		m.mIconStyle.SetTitle(toggleTitle("High-contrast icon", snap.HighContrastIcon))
-	}
+	m.mIconStyle.SetTitle(toggleTitle("High-contrast icon", snap.HighContrastIcon))
 
 	if snap.LatestVersion != "" {
 		m.mUpdate.SetTitle(fmt.Sprintf("⬆ Update to %s", snap.LatestVersion))

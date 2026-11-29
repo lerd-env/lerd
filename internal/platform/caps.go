@@ -19,6 +19,9 @@ type Caps struct {
 	WorkerModes bool
 	// TrayHost: the desktop can show lerd's own tray applet.
 	TrayHost bool
+	// TemplateTrayIcon: the menu bar recolours a template icon, and the colour
+	// icon has no light/dark signal to follow, so default draws the template one.
+	TemplateTrayIcon bool
 	// WindowsSide: Linux inside WSL, with lerd.exe, its agent and the desktop app
 	// on the Windows side to keep in step and to serve.
 	WindowsSide bool

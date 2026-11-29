@@ -23,7 +23,7 @@ func NewTrayCmd() *cobra.Command {
 			return tray.Run(mono)
 		},
 	}
-	cmd.Flags().BoolVar(&mono, "mono", false, "Use a monochrome template icon (the macOS menu bar recolours it; Linux panels show it white); default is the colour icon, slashed while lerd is stopped")
+	cmd.Flags().BoolVar(&mono, "mono", false, "Draw a plain white single-colour icon in place of the default (kept for existing launch agents)")
 	cmd.AddCommand(newTrayIconCmd(), newTrayOnCmd(), newTrayOffCmd())
 	return cmd
 }
@@ -139,7 +139,8 @@ func newTrayIconCmd() *cobra.Command {
 		Short: "Choose the tray icon style",
 		Long: `Choose how the tray icon is drawn.
 
-default        light on dark panels and dark on light ones, slashed while stopped
+default        the platform's own look, slashed while stopped: a template icon the macOS
+               menu bar recolours, light on dark panels and dark on light ones elsewhere
 high-contrast  green while running and red while stopped, visible on any panel,
                including mixed themes like KDE Breeze Twilight where detection guesses wrong
 

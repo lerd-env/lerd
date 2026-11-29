@@ -7,7 +7,19 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/platform"
 )
+
+// The icon tests assume a platform without template icons, so the default icon
+// is the colour one; the tests that want the macOS behaviour set it themselves.
+func init() { platform.Current.TemplateTrayIcon = false }
+
+func withTemplateTrayIcon(t *testing.T, on bool) {
+	t.Helper()
+	prev := platform.Current.TemplateTrayIcon
+	platform.Current.TemplateTrayIcon = on
+	t.Cleanup(func() { platform.Current.TemplateTrayIcon = prev })
+}
 
 func TestPickColorIcon(t *testing.T) {
 	tests := []struct {
@@ -58,14 +70,77 @@ func TestTrayIconsAreDistinct(t *testing.T) {
 	}
 }
 
-// The mono template icon is the only status cue in mono mode, so it must follow
-// the running state too.
-func TestMonoIconFollowsRunning(t *testing.T) {
-	if !bytes.Equal(pickMonoIcon(true), iconMonoPNG) {
-		t.Error("running should show the plain mono icon")
+// Where the menu bar recolours template icons the default is one, since the
+// colour icon has no light/dark signal to follow; elsewhere it is the colour
+// icon that follows the panel.
+func TestPickIconDefaultFollowsThePlatform(t *testing.T) {
+	withTemplateTrayIcon(t, true)
+	for _, light := range []bool{false, true} {
+		kind, icon, template := pickIcon(true, light, false, false)
+		if kind != iconKindMonoRunning || !bytes.Equal(icon, iconMonoPNG) || !template {
+			t.Errorf("running default with template icons (light=%v) = %d, template=%v", light, kind, template)
+		}
+		kind, icon, template = pickIcon(false, light, false, false)
+		if kind != iconKindMonoStopped || !bytes.Equal(icon, iconMonoOffPNG) || !template {
+			t.Errorf("stopped default with template icons (light=%v) = %d, template=%v", light, kind, template)
+		}
 	}
-	if !bytes.Equal(pickMonoIcon(false), iconMonoOffPNG) {
-		t.Error("stopped should show the slashed mono icon")
+	withTemplateTrayIcon(t, false)
+	if _, icon, template := pickIcon(true, true, false, false); template || !bytes.Equal(icon, iconDarkPNG) {
+		t.Error("default without template icons should follow the panel with a colour icon")
+	}
+}
+
+// --mono is the plain white icon on every platform, never a template, and it
+// still follows the running state since the slash is its only status cue.
+func TestPickIconMonoIsWhiteEverywhere(t *testing.T) {
+	for _, native := range []bool{true, false} {
+		withTemplateTrayIcon(t, native)
+		kind, icon, template := pickIcon(true, true, false, true)
+		if kind != iconKindMonoRunning || !bytes.Equal(icon, iconMonoPNG) || template {
+			t.Errorf("running mono (native=%v) = %d, template=%v", native, kind, template)
+		}
+		kind, icon, template = pickIcon(false, true, false, true)
+		if kind != iconKindMonoStopped || !bytes.Equal(icon, iconMonoOffPNG) || template {
+			t.Errorf("stopped mono (native=%v) = %d, template=%v", native, kind, template)
+		}
+	}
+}
+
+// High contrast is a saved choice, so it beats both the platform default and
+// --mono, and it is never a template icon.
+func TestPickIconHighContrastWins(t *testing.T) {
+	for _, native := range []bool{true, false} {
+		for _, mono := range []bool{true, false} {
+			withTemplateTrayIcon(t, native)
+			kind, icon, template := pickIcon(true, false, true, mono)
+			if kind != iconKindRunningHiC || !bytes.Equal(icon, iconGreenPNG) || template {
+				t.Errorf("high contrast (native=%v, mono=%v) = %d, template=%v", native, mono, kind, template)
+			}
+		}
+	}
+}
+
+// Going from the template icon back to a colour one has to say so, or macOS
+// keeps recolouring the colour icon.
+func TestIconStateSwapsBetweenTemplateAndColour(t *testing.T) {
+	withTemplateTrayIcon(t, true)
+	var templates []bool
+	s := newIconState(false)
+	s.apply = func(_ []byte, template bool) { templates = append(templates, template) }
+
+	s.setRunning(true)
+	s.setHighContrast(true)
+	s.setHighContrast(false)
+
+	want := []bool{true, false, true}
+	if len(templates) != len(want) {
+		t.Fatalf("applied %v, want %v", templates, want)
+	}
+	for i := range want {
+		if templates[i] != want[i] {
+			t.Fatalf("applied %v, want %v", templates, want)
+		}
 	}
 }
 
@@ -73,8 +148,8 @@ func TestMonoIconFollowsRunning(t *testing.T) {
 // tinted slash rather than a red L that read everywhere.
 func TestIconStateStoppedFollowsPanel(t *testing.T) {
 	var applied [][]byte
-	s := newIconState()
-	s.apply = func(icon []byte) { applied = append(applied, icon) }
+	s := newIconState(false)
+	s.apply = func(icon []byte, _ bool) { applied = append(applied, icon) }
 
 	s.setLight(true)
 	if s.last != iconKindStoppedLight || !bytes.Equal(applied[len(applied)-1], iconOffDarkPNG) {
@@ -87,8 +162,8 @@ func TestIconStateStoppedFollowsPanel(t *testing.T) {
 // icon, proving the opt-in takes effect live.
 func TestIconStateHighContrastSwitch(t *testing.T) {
 	var applied [][]byte
-	s := newIconState()
-	s.apply = func(icon []byte) { applied = append(applied, icon) }
+	s := newIconState(false)
+	s.apply = func(icon []byte, _ bool) { applied = append(applied, icon) }
 
 	s.setRunning(true)
 	s.setLight(true)
@@ -106,8 +181,8 @@ func TestIconStateHighContrastSwitch(t *testing.T) {
 // without a running-state change, proving live theme switches take effect.
 func TestIconStateLightSwitch(t *testing.T) {
 	var applied [][]byte
-	s := newIconState()
-	s.apply = func(icon []byte) { applied = append(applied, icon) }
+	s := newIconState(false)
+	s.apply = func(icon []byte, _ bool) { applied = append(applied, icon) }
 
 	s.setRunning(true)
 	if !bytes.Equal(applied[len(applied)-1], iconWhitePNG) {
@@ -127,8 +202,8 @@ func TestIconStateLightSwitch(t *testing.T) {
 // every 5s poll tick.
 func TestIconStateSkipsRedundant(t *testing.T) {
 	var calls int
-	s := newIconState()
-	s.apply = func([]byte) { calls++ }
+	s := newIconState(false)
+	s.apply = func([]byte, bool) { calls++ }
 
 	s.setRunning(true)
 	s.setRunning(true)
@@ -142,8 +217,8 @@ func TestIconStateSkipsRedundant(t *testing.T) {
 // icons, whatever lerd's state is, and settles on the real state afterwards.
 func TestIconStatePulseAlternatesThenSettles(t *testing.T) {
 	var applied [][]byte
-	s := newIconState()
-	s.apply = func(icon []byte) { applied = append(applied, icon) }
+	s := newIconState(false)
+	s.apply = func(icon []byte, _ bool) { applied = append(applied, icon) }
 
 	s.setPulsing(true)
 	s.pulseStep()
@@ -176,8 +251,8 @@ func TestHighContrastSurvivesUnreachableUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	var applied [][]byte
-	s := newIconState()
-	s.apply = func(icon []byte) { applied = append(applied, icon) }
+	s := newIconState(false)
+	s.apply = func(icon []byte, _ bool) { applied = append(applied, icon) }
 
 	applyIcon(s, &Snapshot{})
 

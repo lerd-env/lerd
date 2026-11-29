@@ -1061,6 +1061,8 @@ Tray:
 
 - [ ] `lerd tray` appears in the system tray, menu actions work
 - [ ] `lerd tray icon high-contrast` changes the running icon
+- [ ] On macOS the default tray icon stays visible on a light and a dark menu bar,
+      and switching to high-contrast and back applies without restarting the tray
 - [ ] The tray can be turned off, and everything else keeps working with no
       tray unit running and nothing reporting it as broken
 - [ ] With the tray off, `systemctl --user enable lerd-tray` then `lerd start`
