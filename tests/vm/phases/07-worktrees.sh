@@ -106,9 +106,10 @@ git branch -q -D "$x" "$y" "$i" "vmm$tag" "vmw$tag" 2>/dev/null
 expect_200 7.27 "$parent_url"
 # A branch requiring a newer installed PHP than the site runs: the switch moves
 # the site onto it before composer install. Phase 4 leaves 8.3 and 8.5 built.
+# --force: the demo's lock can already need more than 8.3 (Symfony 8.2 wants 8.4.1).
 api() { curl -s -X "$1" -H 'X-Lerd-CSRF: 1' "http://127.0.0.1:7073$2"; }
 home=$(git symbolic-ref --short HEAD) was=$(cat .php-version 2>/dev/null)
-lerd isolate 8.3 </dev/null >/dev/null 2>&1
+check_out "the site starts on 8.3" 'PHP +8\.3' bash -c 'lerd isolate 8.3 --force </dev/null >/dev/null 2>&1; lerd which'
 git switch -q -c "vmphp$tag" && python3 -c 'import json; f="composer.json"; d=json.load(open(f)); d.setdefault("require", {})["php"]=">=8.5"; json.dump(d, open(f, "w"), indent=4)' && git -c user.email=t@t -c user.name=t commit -qm "require php 8.5" composer.json && git switch -q "$home"
 check_out "7.28 a branch switch moves the site onto the PHP the branch requires before composer" 'PHP switched to 8\.5' api POST "/api/sites/branch-switch?domain=$(site_host "$DEMO_DIR")&branch=vmphp$tag&composer=1"
 check_out "the site now runs 8.5" 'PHP +8\.5' lerd which
