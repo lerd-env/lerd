@@ -279,7 +279,7 @@ func switchPHPRuntime(mode string, stopped map[string][]string) (saved bool, err
 		// to remove them, and a version with no image has nothing to start, so
 		// coming back would leave every site it serves answering 502. Build or
 		// pull whatever is missing before anything is asked to start.
-		ensureFPMQuadlets(versionsInUse(versions))
+		ensureFPMQuadlets(worktreeVersionsInUse(versions))
 		for _, unit := range fpmUnitsFor(versions) {
 			if err := podman.StartUnit(unit); err != nil {
 				feedback.Warn("starting %s: %v", unit, err)
@@ -406,9 +406,19 @@ func siteAndWorktreePHPVersions(s *config.Site) []string {
 }
 
 // versionsInUse narrows the installed PHP versions to those a site the shared
-// FPM container serves actually runs on, so the native runtime is only started
-// for versions that need it.
+// FPM container serves runs on. Sites only: lerd status and lerd doctor call it,
+// and asking git for every site's worktrees there grows with the site count.
 func versionsInUse(installed []string) []string {
+	return usedVersions(installed, func(s *config.Site) []string { return []string{s.PHPVersion} })
+}
+
+// worktreeVersionsInUse counts the sites' worktrees too, for the switch back to
+// containers, which has to start every version a worktree runs on.
+func worktreeVersionsInUse(installed []string) []string {
+	return usedVersions(installed, siteAndWorktreePHPVersions)
+}
+
+func usedVersions(installed []string, versionsOf func(*config.Site) []string) []string {
 	sites, err := config.LoadSites()
 	if err != nil {
 		return installed
@@ -419,7 +429,7 @@ func versionsInUse(installed []string) []string {
 		if !switchableToNative(s) {
 			continue
 		}
-		for _, v := range siteAndWorktreePHPVersions(s) {
+		for _, v := range versionsOf(s) {
 			used[v] = true
 		}
 	}

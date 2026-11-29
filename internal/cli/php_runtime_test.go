@@ -113,7 +113,7 @@ func TestNativeVersionsWantedCoversWorktreeVersions(t *testing.T) {
 	if got := nativeVersionsWanted(); !slices.Contains(got, "8.3") || !slices.Contains(got, "8.4") {
 		t.Errorf("wanted = %v, want the worktree's 8.3 beside 8.4", got)
 	}
-	if got := versionsInUse([]string{"8.2", "8.3", "8.4"}); !slices.Equal(got, []string{"8.3", "8.4"}) {
+	if got := worktreeVersionsInUse([]string{"8.2", "8.3", "8.4"}); !slices.Equal(got, []string{"8.3", "8.4"}) {
 		t.Errorf("in use = %v, want [8.3 8.4]", got)
 	}
 }
