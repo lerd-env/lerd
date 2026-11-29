@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -108,21 +109,72 @@ func TestApplyUpdates_aConcurrentWriterNeverSeesAnEmptyFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	done := make(chan struct{})
+	errs := make(chan error, 2)
 	for w := 0; w < 2; w++ {
 		go func(w int) {
-			defer func() { done <- struct{}{} }()
+			var first error
 			for i := 0; i < 300; i++ {
-				_ = ApplyUpdates(path, map[string]string{"WRITER_" + string(rune('A'+w)): strings.Repeat("v", i%7+1)})
+				if err := ApplyUpdates(path, map[string]string{"WRITER_" + string(rune('A'+w)): strings.Repeat("v", i%7+1)}); err != nil && first == nil {
+					first = err
+				}
 			}
+			errs <- first
 		}(w)
 	}
-	<-done
-	<-done
+	for w := 0; w < 2; w++ {
+		if err := <-errs; err != nil {
+			t.Fatalf("a concurrent write failed: %v", err)
+		}
+	}
 
 	out, _ := os.ReadFile(path)
 	if !strings.Contains(string(out), "APP_KEY=base64:keepme") {
 		t.Fatalf("APP_KEY was lost by concurrent writers:\n%s", out)
+	}
+	if !strings.Contains(string(out), "WRITER_") {
+		t.Fatalf("no write landed:\n%s", out)
+	}
+}
+
+// A settings file lerd creates is only as readable as the user's umask allows:
+// it can hold database passwords.
+func TestApplyPhpVarsUpdates_aNewFileKeepsTheUmask(t *testing.T) {
+	old := syscall.Umask(0o077)
+	t.Cleanup(func() { syscall.Umask(old) })
+	path := filepath.Join(t.TempDir(), "settings.php")
+
+	if err := ApplyPhpVarsUpdates(path, map[string]string{"databases.default.default.driver": "mysql"}); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v, want 600 under umask 077", info.Mode().Perm())
+	}
+}
+
+// A link to a settings file that does not exist yet stays a link, and the file
+// appears where it points.
+func TestApplyPhpVarsUpdates_keepsALinkToAFileNotThereYet(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "shared.php")
+	link := filepath.Join(dir, "settings.php")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ApplyPhpVarsUpdates(link, map[string]string{"databases.default.default.driver": "mysql"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("settings.php is no longer a symlink (%v)", err)
+	}
+	if out, _ := os.ReadFile(real); !strings.Contains(string(out), "'mysql'") {
+		t.Errorf("the linked file was not written:\n%s", out)
 	}
 }
 

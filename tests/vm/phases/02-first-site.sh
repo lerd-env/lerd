@@ -82,6 +82,7 @@ api POST "/api/sites/$host/service:remove?name=meilisearch" >/dev/null 2>&1
 check_out "2.11 [partial] the linked site suggests Meilisearch, naming the package" 'meilisearch.*meilisearch-php' site_json "$host" suggested_services
 check_out "dashboard Add wires the suggestion into .env" '"ok": ?true' api POST "/api/sites/$host/service:add?name=meilisearch"
 check_out "the Meilisearch key is in .env" '^MEILISEARCH_HOST=' grep ^MEILISEARCH_HOST= .env
+check_out "2.11 and Add keeps the keys .env already had" '^APP_KEY=base64:' grep ^APP_KEY= .env
 skip "2.12 a suggested card is drawn dashed and faded" "dashboard styling, phase 10's browser pass"
 
 # Local overrides: the local key wins and never reaches the committed file.

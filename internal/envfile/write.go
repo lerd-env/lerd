@@ -17,9 +17,13 @@ import (
 // The mode is restored even when the write fails, so a file lerd could not
 // update is left exactly as hardened as it was found.
 func writeFile(path string, data []byte, perm os.FileMode) error {
-	if info, err := os.Stat(path); err == nil {
-		perm = info.Mode().Perm()
+	// A new file has nothing to lose, and created in place it gets the umask
+	// and follows a link that points at nothing yet.
+	info, err := os.Stat(path)
+	if err != nil {
+		return writeInPlace(path, data, perm)
 	}
+	perm = info.Mode().Perm()
 	// The dashboard and the watcher can write the same .env at once; a write in
 	// place truncates first, and the other reads it empty and writes back only
 	// its own keys. A rename swaps the whole file, so a reader never sees less.
@@ -29,12 +33,13 @@ func writeFile(path string, data []byte, perm os.FileMode) error {
 	return writeInPlace(path, data, perm)
 }
 
-// replaceFile writes data beside path and renames it over the file a symlink
-// points at, so the link survives. It fails in a directory lerd cannot write.
+// replaceFile writes data beside the existing file path resolves to and renames
+// it over that file, so a symlink survives. It fails in a directory lerd
+// cannot write.
 func replaceFile(path string, data []byte, perm os.FileMode) error {
-	target := path
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		target = resolved
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".lerd-*")
 	if err != nil {

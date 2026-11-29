@@ -352,7 +352,8 @@ lerd setup --all --skip-open
 - [ ] On a project whose packages want a service (Redis, Meilisearch), the setup
       wizard suggests one, naming the package, and puts forward the one this
       machine already runs. A linked site shows the same as a Suggested card on
-      its Overview; Add wires it into `.env`, dismiss keeps it gone for good
+      its Overview; Add wires it into `.env` and keeps every key already there
+      (`APP_KEY` included), dismiss keeps it gone for good
 
 A `.lerd.yaml` is committed, so the answers that belong to this machine alone
 live beside it and have to win without ever being written back to the repo:
