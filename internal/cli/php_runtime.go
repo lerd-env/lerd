@@ -310,7 +310,11 @@ func switchPHPRuntime(mode string, stopped map[string][]string) (saved bool, err
 	// nginx that moved with PHP started on the new config. Otherwise a refused reload
 	// leaves it on the old runtime, every site 502 while the switch reports success,
 	// and one unloadable certificate anywhere causes it, so it is said, not swallowed.
-	if !moveWebServer(moved, sites.Sites) {
+	movedNginx, err := moveWebServer(moved, sites.Sites)
+	if err != nil {
+		return true, fmt.Errorf("moving nginx: %w", err)
+	}
+	if !movedNginx {
 		if err := webserver.Reload(); err != nil {
 			feedback.Warn("nginx did not reload (%v); it is still serving the previous runtime, so sites will answer 502 until 'nginx -t' passes", err)
 		}

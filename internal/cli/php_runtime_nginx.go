@@ -46,9 +46,11 @@ func noteNginxHeld() {
 // moveWebServer takes nginx along when a runtime switch changes where it runs,
 // reporting it so the caller restarts rather than reloads. Everything else is
 // rewritten first, so the nginx that starts reads nothing meant for its old home.
-func moveWebServer(moved bool, sites []config.Site) bool {
+// An nginx that cannot be written or started fails the move, so the switch can
+// put the previous runtime back rather than report success with nothing serving.
+func moveWebServer(moved bool, sites []config.Site) (bool, error) {
 	if !moved {
-		return false
+		return false, nil
 	}
 	if moveOnHostFn() {
 		fmt.Println(" → moving nginx to the host, beside native PHP")
@@ -60,17 +62,16 @@ func moveWebServer(moved bool, sites []config.Site) bool {
 		moveEnsureImageFn()
 	}
 	if _, err := moveRewriteUnitFn(); err != nil {
-		feedback.Warn("writing the nginx unit: %v", err)
-		return true
+		return true, fmt.Errorf("writing the nginx unit: %w", err)
 	}
 	if err := moveRestartUnitFn(); err != nil {
-		feedback.Warn("starting nginx: %v", err)
+		return true, fmt.Errorf("starting nginx: %w", err)
 	}
 	// After the restart, so the address containers get for .test is the new home's.
 	if err := moveContainerHostsFn(); err != nil {
 		feedback.Warn("pointing containers at nginx: %v", err)
 	}
-	return true
+	return true, nil
 }
 
 // rewriteUnmovedConfigs writes the nginx configs a runtime switch does not:

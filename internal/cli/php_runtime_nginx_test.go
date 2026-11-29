@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +33,7 @@ func stubWebServerMove(t *testing.T, nowOnHost bool) *[]string {
 // the host, the unit swapped, and nginx restarted on it rather than reloaded.
 func TestMoveWebServer_followsPHPToTheHost(t *testing.T) {
 	calls := stubWebServerMove(t, true)
-	if !moveWebServer(true, nil) {
+	if moved, err := moveWebServer(true, nil); !moved || err != nil {
 		t.Fatal("nginx did not move with PHP")
 	}
 	if got := strings.Join(*calls, ","); got != "configs,unit,restart,hosts" {
@@ -44,7 +45,7 @@ func TestMoveWebServer_followsPHPToTheHost(t *testing.T) {
 // the host offers to remove images, and nginx's may be among them.
 func TestMoveWebServer_bringsTheContainerBack(t *testing.T) {
 	calls := stubWebServerMove(t, false)
-	if !moveWebServer(true, nil) {
+	if moved, err := moveWebServer(true, nil); !moved || err != nil {
 		t.Fatal("nginx did not move back")
 	}
 	if got := strings.Join(*calls, ","); got != "configs,image,unit,restart,hosts" {
@@ -52,9 +53,22 @@ func TestMoveWebServer_bringsTheContainerBack(t *testing.T) {
 	}
 }
 
+// An nginx that cannot start fails the move, so the switch puts the previous
+// runtime back instead of reporting success with every site down.
+func TestMoveWebServer_failsWhenNginxCannotStart(t *testing.T) {
+	calls := stubWebServerMove(t, true)
+	moveRestartUnitFn = func() error { *calls = append(*calls, "restart"); return errors.New("launchd refused it") }
+	if _, err := moveWebServer(true, nil); err == nil || !strings.Contains(err.Error(), "launchd refused it") {
+		t.Fatalf("move error = %v, want the failed start", err)
+	}
+	if got := strings.Join(*calls, ","); got != "configs,unit,restart" {
+		t.Errorf("move = %s, want it to stop at the failed restart", got)
+	}
+}
+
 func TestMoveWebServer_staysPutWhenItsHomeDidNotChange(t *testing.T) {
 	calls := stubWebServerMove(t, true)
-	if moveWebServer(false, nil) || len(*calls) != 0 {
+	if moved, _ := moveWebServer(false, nil); moved || len(*calls) != 0 {
 		t.Errorf("moved without a change of home: %v", *calls)
 	}
 }
