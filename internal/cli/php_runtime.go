@@ -164,9 +164,30 @@ func fpmUnitsFor(versions []string) []string {
 // touches every site's .env, vhost, framework cache and workers, and two
 // implementations of that would drift.
 func ApplyPHPRuntime(mode string) error {
-	cfg, err := config.LoadGlobal()
+	prev, err := currentPHPRuntimeFn()
 	if err != nil {
 		return err
+	}
+	saved, err := switchPHPRuntimeFn(mode)
+	if err == nil || !saved || prev == mode {
+		return err
+	}
+	// The new runtime is on record but may serve nothing, and a retry would
+	// only report it as current, so the previous one is put back.
+	if _, back := switchPHPRuntimeFn(prev); back != nil {
+		return fmt.Errorf("%w; switching back to %s also failed: %v", err, prev, back)
+	}
+	return fmt.Errorf("%w; switched back to %s", err, prev)
+}
+
+var switchPHPRuntimeFn = switchPHPRuntime
+
+// switchPHPRuntime does the switch. saved reports whether the new runtime had
+// been written to the config when it returned.
+func switchPHPRuntime(mode string) (saved bool, err error) {
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		return false, err
 	}
 	// Containers stop, env is rewritten and the other runtime starts, so for a
 	// few seconds nginx, the pools and every site are legitimately down. The
@@ -180,27 +201,27 @@ func ApplyPHPRuntime(mode string) error {
 	if mode == config.PHPRuntimeNative {
 		if reg, err := config.LoadSites(); err == nil && reg != nil {
 			if msg := unsupportedSitesMessage(reg.Sites); msg != "" {
-				return errors.New(msg)
+				return false, errors.New(msg)
 			}
 		}
 		ensureHostNginx(os.Stdout)
 		pins := &pinnedTools{}
 		for _, v := range nativeVersionsWanted() {
 			if err := ensureNativePHPInstalled(pins, v, os.Stdout); err != nil {
-				return err
+				return false, err
 			}
 			if err := nativephp.EnsureInstalled(v, nativephp.FPMBinaryPath(v)); err != nil {
-				return err
+				return false, err
 			}
 			if err := nativephp.EnsureInstalled(v, nativephp.BinaryPath(v)); err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
 
 	sites, err := config.LoadSites()
 	if err != nil {
-		return err
+		return false, err
 	}
 	// Workers hold their env in memory and never re-read it, so they stop
 	// before the rewrite and start again after it in the new shape.
@@ -219,12 +240,12 @@ func ApplyPHPRuntime(mode string) error {
 
 	cfg.PHP.Runtime = mode
 	if err := config.SaveGlobal(cfg); err != nil {
-		return err
+		return false, err
 	}
 	// nginx's new home is decided before any vhost is rewritten for it.
 	moved, err := webserver.Place()
 	if err != nil {
-		return fmt.Errorf("placing nginx: %w", err)
+		return true, fmt.Errorf("placing nginx: %w", err)
 	}
 	if !moved {
 		noteNginxHeld()
@@ -245,10 +266,10 @@ func ApplyPHPRuntime(mode string) error {
 		}
 		for _, v := range nativeVersionsWanted() {
 			if err := nativephp.Ensure(v); err != nil {
-				return fmt.Errorf("starting native php-fpm %s: %w", v, err)
+				return true, fmt.Errorf("starting native php-fpm %s: %w", v, err)
 			}
 			if _, err := nativephp.EnsureShim(v, nativephp.BinaryPath(v)); err != nil {
-				return fmt.Errorf("linking the native php %s: %w", v, err)
+				return true, fmt.Errorf("linking the native php %s: %w", v, err)
 			}
 		}
 	} else {
@@ -309,7 +330,7 @@ func ApplyPHPRuntime(mode string) error {
 			}
 		}
 	}
-	return nil
+	return true, nil
 }
 
 // xdebugRefreshVersions is which versions a switch rewrites the xdebug ini for:

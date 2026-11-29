@@ -1338,6 +1338,9 @@ skipped rather than quietly passing it.
       whose configuration is a PHP array with dotted keys
 - [ ] With a site pinned to 8.0 or 7.4, the switch refuses up front and names
       every site standing in the way
+- [ ] A switch to native whose php-fpm cannot start (stop its launchd job from
+      loading, for example) ends on container again, `lerd php:runtime` says
+      container, and the error says it switched back
 - [ ] `lerd php:ext` and `lerd php:pkg` refuse under this runtime, and
       `lerd shell` says there is no container to enter rather than starting one
 - [ ] Xdebug, `dump()` and the profiler all still work, **200 with each**

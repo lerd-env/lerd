@@ -31,6 +31,8 @@ The setting is install-wide, not per site. The FPM container is shared by every 
 
 Switching rewrites each site's `.env` so its services point at the loopback addresses and published ports a host process can reach, regenerates the vhosts, drops the framework config caches so they re-read those files, and restarts the workers. Going native also stops the shared FPM containers, which have nothing left to serve. Going back reverses all of it. The sites about to be rewritten are named first, and a site whose database is [not one of lerd's](env-setup.md#runs-lerd-starts-itself) keeps that connection.
 
+A switch that fails once the new runtime is already saved, for example when a native PHP-FPM will not start, switches back to the runtime you had and says so in its error, rather than leaving the install pointed at a runtime nothing serves. If switching back fails as well, the error names both, and `lerd php:runtime` with the old mode finishes the job.
+
 Each PHP version gets one native listener, the same way the FPM container is shared. It is supervised by launchd as `lerd-native-php<version>` and writes to `~/Library/Logs/lerd/`.
 
 When a listener's definition changes, on an upgrade or a reinstall, lerd waits for launchd to let go of the old job before loading the new one, since loading it while the old one is still exiting leaves the version with no listener and its sites on 502. `lerd uninstall` stops every listener before it removes their launchd files, so none is left running with nothing to manage it.
