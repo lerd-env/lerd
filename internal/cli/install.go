@@ -581,7 +581,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 
 	// 6. Nginx
 	// Before any nginx file is written, so each is written for the nginx that runs it.
-	nginxMoved, err := webserver.Place()
+	nginxMoved, err := placeNginxForInstall()
 	if err != nil {
 		return fmt.Errorf("placing nginx: %w", err)
 	}
@@ -1226,6 +1226,24 @@ var loopbackRedirectAdded bool
 // nginxRestartOwed is set when this run stopped a running nginx or moved its
 // publish, so it starts again even with autostart off.
 var nginxRestartOwed bool
+
+// Seams so a test places nginx without touching the developer's own.
+var (
+	installNginxRunningFn = webserver.Running
+	installPlaceNginxFn   = webserver.Place
+)
+
+// placeNginxForInstall decides where nginx runs. A move removes the nginx that
+// was serving, so one that was up is owed its start on the new home even with
+// autostart off, or every site stays down until it is started by hand.
+func placeNginxForInstall() (bool, error) {
+	wasRunning := installNginxRunningFn()
+	moved, err := installPlaceNginxFn()
+	if err == nil && moved && wasRunning {
+		nginxRestartOwed = true
+	}
+	return moved, err
+}
 
 // webServerPullPlan is the disclosure for install's nginx pull. The pull still
 // runs to refresh a local image, but that moves few or no bytes, so only a
