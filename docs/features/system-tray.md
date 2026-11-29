@@ -4,7 +4,7 @@
 
 ```bash
 lerd tray              # launch (detaches from terminal automatically)
-lerd tray --mono       # monochrome template icon, recoloured by the macOS menu bar
+lerd tray --mono       # plain white icon in place of the default, for existing launch agents
 ```
 
 The tray detaches from the terminal immediately, your shell prompt returns straight away.
@@ -106,6 +106,8 @@ The icon is the Lerd logo's stack of containers, and it doubles as a status ligh
 
 The preference comes from the cross-desktop XDG desktop portal (`org.freedesktop.appearance` `color-scheme`), so it works the same on GNOME, KDE Plasma, and anything else that implements the portal. On a setup without a portal the tray keeps the light icon, which is the right default for the common dark panel.
 
+macOS has no portal, and its menu bar tint follows the wallpaper and what sits under the bar, not only the light/dark theme, so no preference could tell the tray which colour to draw. There the default icon is a template icon: the system recolours it to match the menu bar, so it stays visible on a light, a dark and a wallpaper-tinted bar, and the icon follows the running state through the slash alone.
+
 ### High-contrast icon
 
 The light/dark switch relies on the portal reporting a preference that matches the panel. On mixed themes that pairing breaks: KDE's Breeze Twilight uses light application colours with a dark Plasma panel, so the portal reports "light", the tray hands over the dark icon, and it vanishes against the dark panel. There is no portable way to read the panel's real colour, so no amount of detection fixes this case.
@@ -118,9 +120,9 @@ lerd tray icon default         # back to the theme-adaptive light/dark icon
 lerd tray icon                 # print the current style
 ```
 
-You can also toggle it from the **High-contrast icon** item in the tray menu. It is off by default and persisted to `config.yaml`.
+You can also toggle it from the **High-contrast icon** item in the tray menu, which is shown on every platform. It is off by default and persisted to `config.yaml`. Switching between it and the default applies live, without restarting the tray.
 
-On macOS you can let the menu bar own the colouring with `lerd tray --mono`, which registers a template icon that macOS recolours to match the menu bar. On Linux the panel shows that same icon in white rather than recolouring it, so the default colour mode, which follows the panel, is the better choice there. The mono icon draws the containers in a single colour, with the side faces and windows let through at lower opacity so the shape keeps its depth, and slashes them while lerd is stopped.
+`lerd tray --mono` (and `lerd-tray --mono`) draws a plain white single-colour icon on every platform instead of the default, with the same slash while lerd is stopped. It was the default before the colour icon and is kept for launch agents and units that already pass it. The high-contrast icon, being a saved choice, takes precedence over it.
 
 ---
 

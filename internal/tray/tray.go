@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/platform"
 	lerdSystemd "github.com/geodro/lerd/internal/systemd"
 	"github.com/geodro/lerd/internal/traymenu"
 	lerdUpdate "github.com/geodro/lerd/internal/update"
@@ -157,18 +158,16 @@ func detach(mono bool) error {
 }
 
 func onReady(mono bool) {
-	// In mono mode we register a template icon so the OS panel recolors
-	// it to match the theme. Both modes start on the stopped icon and the
-	// applyLoop swaps it on every state change.
-	if mono {
-		systray.SetTemplateIcon(iconMonoOffPNG, iconMonoOffPNG)
-	} else {
-		systray.SetIcon(iconOffWhitePNG)
+	// The icon is drawn from the saved style, re-read on every poll, so switching
+	// it needs no restart. --mono only stands in for the default style.
+	icons := newIconState(mono)
+	if highContrast, ok := savedHighContrast(); ok {
+		icons.setHighContrast(highContrast)
 	}
 	// SetTitle would show text next to the icon in the macOS menu bar — skip it.
 	systray.SetTooltip("Lerd — local dev environment")
 
-	menu := buildMenu(mono)
+	menu := buildMenu()
 
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -185,17 +184,13 @@ func onReady(mono bool) {
 		}()
 	}
 
-	// In color mode the running icon is white, which vanishes on a light
-	// panel. Watch the desktop light/dark preference and swap to a dark icon
-	// when the panel is light, reacting live when the user toggles their theme.
-	var icons *iconState
-	if !mono {
-		icons = newIconState()
-		go watchAppearance(ctx, icons.setLight)
-	}
+	// The colour icon is white, which vanishes on a light panel. Watch the
+	// desktop light/dark preference and swap to a dark icon when the panel is
+	// light, reacting live when the user toggles their theme.
+	go watchAppearance(ctx, icons.setLight)
 
 	go runPoller(ctx, updateCh)
-	go applyLoop(menu, updateCh, mono, icons)
+	go applyLoop(menu, updateCh, icons)
 	go handleDash(menu.mDash, refresh)
 	go handleToggle(menu, icons, refresh)
 	menu.svcs.watch(refresh)
@@ -208,9 +203,7 @@ func onReady(mono bool) {
 	go handleDumps(menu.mDumps, refresh)
 	go handleNotifications(menu.mNotifications, refresh)
 	go handleTrayOff(menu.mTrayOff)
-	if menu.mIconStyle != nil {
-		go handleIconStyle(menu.mIconStyle, refresh)
-	}
+	go handleIconStyle(menu.mIconStyle, refresh)
 	go handleUpdate(menu.mUpdate)
 	go handleQuit(menu.mQuit, cancel)
 }
@@ -266,7 +259,12 @@ const (
 	iconKindRunningDark                  // light containers, dark panel
 	iconKindRunningLight                 // dark containers, light panel
 	iconKindRunningHiC                   // green containers, any panel (high-contrast opt-in)
+	iconKindMonoStopped                  // slashed single-colour icon
+	iconKindMonoRunning                  // plain single-colour icon
 )
+
+// iconKindNone is the state before any icon was applied.
+const iconKindNone iconKind = -1
 
 // pickColorIcon matches the panel, light on dark and dark on light, slashed while
 // stopped. High contrast is green running and red stopped, readable on any panel,
@@ -288,15 +286,31 @@ func pickColorIcon(running, light, highContrast bool) (iconKind, []byte) {
 	}
 }
 
-// iconState owns the color-mode tray icon and recomputes it whenever the lerd
-// running state or the desktop light/dark preference changes. It serializes the
-// two input goroutines (poller and appearance watcher) and skips redundant
-// SetIcon calls.
+// pickIcon resolves the icon. High contrast wins; the default is a template icon
+// where the menu bar recolours them, and mono is the plain white one everywhere.
+// The template flag must be false for a colour icon: macOS keeps it otherwise.
+func pickIcon(running, light, highContrast, mono bool) (kind iconKind, icon []byte, template bool) {
+	if !highContrast && (mono || platform.Current.TemplateTrayIcon) {
+		kind, icon = iconKindMonoStopped, iconMonoOffPNG
+		if running {
+			kind, icon = iconKindMonoRunning, iconMonoPNG
+		}
+		return kind, icon, !mono
+	}
+	kind, icon = pickColorIcon(running, light, highContrast)
+	return kind, icon, false
+}
+
+// iconState owns the tray icon and recomputes it when the running state, the
+// high-contrast choice or the light/dark preference changes, skipping redundant
+// swaps and serializing the poller and appearance watcher.
 type iconState struct {
 	mu           sync.Mutex
 	running      bool
 	light        bool
 	highContrast bool
+	// mono is the --mono launch flag: a plain white icon in place of the default.
+	mono bool
 	// pulsing blinks the icon while a start or stop runs; lit is which half of
 	// the blink is showing.
 	pulsing bool
@@ -304,12 +318,19 @@ type iconState struct {
 	last    iconKind
 	// apply performs the actual icon swap; overridable in tests so the logic
 	// can be exercised without a live systray.
-	apply func([]byte)
+	apply func(icon []byte, template bool)
 }
 
-func newIconState() *iconState {
-	// last defaults to iconKindStoppedDark, matching the icon onReady sets.
-	return &iconState{last: iconKindStoppedDark, apply: systray.SetIcon}
+func newIconState(mono bool) *iconState {
+	return &iconState{last: iconKindNone, mono: mono, apply: setSystrayIcon}
+}
+
+func setSystrayIcon(icon []byte, template bool) {
+	if template {
+		systray.SetTemplateIcon(icon, icon)
+		return
+	}
+	systray.SetIcon(icon)
 }
 
 func (s *iconState) setRunning(running bool) {
@@ -380,50 +401,37 @@ func (s *iconState) refresh() {
 	if s.pulsing {
 		running = s.lit
 	}
-	kind, icon := pickColorIcon(running, s.light, s.highContrast)
+	kind, icon, template := pickIcon(running, s.light, s.highContrast, s.mono)
 	if kind == s.last {
 		return
 	}
 	s.last = kind
-	s.apply(icon)
+	s.apply(icon, template)
 }
 
-// pickMonoIcon chooses the template icon; the OS recolors it, so the slash is
-// the only status cue mono mode has.
-func pickMonoIcon(running bool) []byte {
-	if running {
-		return iconMonoPNG
-	}
-	return iconMonoOffPNG
-}
-
-func applyLoop(menu *menuState, updateCh <-chan *Snapshot, mono bool, icons *iconState) {
-	monoRunning := false // matches the stopped template icon onReady sets
+func applyLoop(menu *menuState, updateCh <-chan *Snapshot, icons *iconState) {
 	for snap := range updateCh {
 		menu.apply(snap)
-		running := snap != nil && snap.Running
-		if mono {
-			if running != monoRunning {
-				monoRunning = running
-				icon := pickMonoIcon(running)
-				systray.SetTemplateIcon(icon, icon)
-			}
-			continue
-		}
-		if icons != nil {
-			applyIcon(icons, snap)
-		}
+		applyIcon(icons, snap)
 	}
 }
 
-// applyIcon sets the colour icon from a poll. High contrast is read from the
-// saved config, not the snapshot, which comes back empty while lerd-ui is down.
-func applyIcon(icons *iconState, snap *Snapshot) {
-	highContrast := false
-	if cfg, err := config.LoadGlobal(); err == nil && cfg != nil {
-		highContrast = cfg.IsHighContrastTrayIcon()
+// savedHighContrast reads the choice from the saved config, not the snapshot,
+// which comes back empty while lerd-ui is down. ok is false when the config
+// cannot be read, so the icon on screen is left alone.
+func savedHighContrast() (highContrast, ok bool) {
+	cfg, err := config.LoadGlobal()
+	if err != nil || cfg == nil {
+		return false, false
 	}
-	icons.setHighContrast(highContrast)
+	return cfg.IsHighContrastTrayIcon(), true
+}
+
+// applyIcon sets the icon from a poll.
+func applyIcon(icons *iconState, snap *Snapshot) {
+	if highContrast, ok := savedHighContrast(); ok {
+		icons.setHighContrast(highContrast)
+	}
 	icons.setRunning(snap != nil && snap.Running)
 }
 

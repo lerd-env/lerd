@@ -9,6 +9,7 @@ var Current = Caps{
 	NativePHPRuntime:       true,
 	WorkerModes:            true,
 	TrayHost:               true,
+	TemplateTrayIcon:       true,
 }
 
 // OpenCommand hands target to the default app through open(1).
