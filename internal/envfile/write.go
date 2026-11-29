@@ -1,6 +1,9 @@
 package envfile
 
-import "os"
+import (
+	"os"
+	"path/filepath"
+)
 
 // writeFile writes an env file, restoring write permission for the duration
 // when the file has none and putting the mode back exactly as it was.
@@ -16,7 +19,44 @@ import "os"
 func writeFile(path string, data []byte, perm os.FileMode) error {
 	if info, err := os.Stat(path); err == nil {
 		perm = info.Mode().Perm()
-		if perm&0o200 == 0 {
+	}
+	// The dashboard and the watcher can write the same .env at once; a write in
+	// place truncates first, and the other reads it empty and writes back only
+	// its own keys. A rename swaps the whole file, so a reader never sees less.
+	if err := replaceFile(path, data, perm); err == nil {
+		return nil
+	}
+	return writeInPlace(path, data, perm)
+}
+
+// replaceFile writes data beside path and renames it over the file a symlink
+// points at, so the link survives. It fails in a directory lerd cannot write.
+func replaceFile(path string, data []byte, perm os.FileMode) error {
+	target := path
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		target = resolved
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".lerd-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), perm); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), target)
+}
+
+func writeInPlace(path string, data []byte, perm os.FileMode) error {
+	if perm&0o200 == 0 {
+		if _, err := os.Stat(path); err == nil {
 			if err := os.Chmod(path, perm|0o200); err != nil {
 				return err
 			}
