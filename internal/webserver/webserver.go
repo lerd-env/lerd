@@ -126,6 +126,9 @@ func RewriteNativeUpstreams() error { return nginx.RewriteNativeUpstreams() }
 // RefuseContainerSite refuses a site host nginx cannot reach while it runs there.
 func RefuseContainerSite(s config.Site) error { return nginx.RefuseContainerSite(s) }
 
+// RefuseWorktree refuses a new worktree the web server where it runs cannot serve.
+func RefuseWorktree(s config.Site) error { return nginx.RefuseWorktree(s) }
+
 // Running reports whether the web server is up, wherever it runs.
 func Running() bool { return nginx.Running() }
 

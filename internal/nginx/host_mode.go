@@ -105,3 +105,12 @@ func RefuseContainerSite(s config.Site) error {
 	}
 	return fmt.Errorf("%s needs nginx in its container, and it runs on the host beside native PHP: run lerd php:runtime container first", s.Name)
 }
+
+// RefuseWorktree refuses a new worktree host nginx cannot serve: a FrankenPHP
+// site's worktrees run on the shared PHP-FPM, reachable only from container nginx.
+func RefuseWorktree(s config.Site) error {
+	if !OnHost() || !s.IsFrankenPHP() {
+		return nil
+	}
+	return fmt.Errorf("%s runs on FrankenPHP, whose worktrees need nginx in its container, and it runs on the host beside native PHP: run lerd php:runtime container first", s.Name)
+}

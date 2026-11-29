@@ -1056,6 +1056,12 @@ func scanWorktrees() ([]func(), bool) {
 		if len(removeStaleWorktreeVhosts(&site, worktrees)) > 0 {
 			generated = true
 		}
+		if len(worktrees) > 0 {
+			if err := webserver.RefuseWorktree(site); err != nil {
+				fmt.Printf("[WARN] worktrees of %s not served: %v\n", site.Name, err)
+				continue
+			}
+		}
 		if len(worktrees) == 0 {
 			// A plain secured site never hits the worktree reissue below, so
 			// self-heal its leaf cert here: EnsureCert reuses a still-valid one
@@ -1190,6 +1196,11 @@ func syncWorktree(sitePath, worktreeName, action string, pruneStale bool) bool {
 		return false
 	}
 	if site.Paused {
+		return false
+	}
+	// A plain git worktree add reaches here without the refusal lerd's own add gives.
+	if err := webserver.RefuseWorktree(*site); err != nil {
+		fmt.Printf("[WARN] worktree %s not served: %v\n", worktreeName, err)
 		return false
 	}
 	worktrees, err := gitpkg.ServableWorktrees(sitePath, site.PrimaryDomain())
