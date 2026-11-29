@@ -480,7 +480,30 @@ async function retireDelivered() {
       /* no registration to ask */
     }
   }
-  await navigator.clearAppBadge?.().catch(() => {});
+  syncAppBadge();
+}
+
+// syncAppBadge shows lerd's unread count on the app icon, the bell's, so a count
+// something else left there gives way to it.
+function syncAppBadge(unread = get(unreadNotifications)) {
+  const done = unread > 0 ? navigator.setAppBadge?.(unread) : navigator.clearAppBadge?.();
+  void done?.catch(() => {});
+}
+
+// muteEmbeddedNotices stops a dashboard the overlay embeds, such as Mailpit, from
+// badging the app with its own count or raising its own popups: lerd's count has
+// priority on the icon, and lerd already says when mail arrives.
+export function muteEmbeddedNotices(win: Window | null) {
+  if (!win) return;
+  const nav = win.navigator;
+  nav.setAppBadge = () => Promise.resolve();
+  nav.clearAppBadge = () => Promise.resolve();
+  try {
+    Object.defineProperty(win, 'Notification', { configurable: true, value: undefined });
+  } catch {
+    /* a frame that locks it down keeps it */
+  }
+  syncAppBadge();
 }
 
 export function initNotify() {
@@ -497,6 +520,7 @@ export function initNotify() {
     if (!msg?.notification) return;
     void fireNotification(msg.notification);
   });
+  unreadNotifications.subscribe((n) => syncAppBadge(n));
   window.addEventListener('focus', () => void retireDelivered());
   if (document.hasFocus()) void retireDelivered();
   if ('serviceWorker' in navigator) {
