@@ -554,14 +554,11 @@ func siteHostPorts(exceptSite string) (ports map[int]bool, exceptPort int) {
 	for _, s := range reg.Sites {
 		if s.Name == exceptSite {
 			exceptPort = s.HostPort
-		} else if s.HostPort != 0 {
-			ports[s.HostPort] = true
 		}
-		for _, p := range s.WorktreeHostPorts {
-			ports[p] = true
-		}
-		if s.FrankenPHPHostPort > 0 {
-			ports[s.FrankenPHPHostPort] = true
+		for _, p := range s.HeldHostPorts() {
+			if s.Name != exceptSite || p != s.HostPort {
+				ports[p] = true
+			}
 		}
 		if !s.IsHostProxy() {
 			continue

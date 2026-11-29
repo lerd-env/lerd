@@ -113,16 +113,8 @@ func pinnedWorkerPort(siteName, workerName string, defaultPort int) int {
 				return p
 			}
 		}
-		for name, p := range s.WorkerPorts {
-			if s.Name == siteName && name == workerName {
-				continue
-			}
-			used[p] = true
-		}
-		if s.DevServerPort != 0 {
-			used[s.DevServerPort] = true
-		}
-		for _, p := range s.WorktreeDevPorts {
+		// The worker's own port is unset here, or it was returned above.
+		for _, p := range s.HeldHostPorts() {
 			used[p] = true
 		}
 	}
