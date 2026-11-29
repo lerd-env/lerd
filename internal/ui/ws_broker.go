@@ -141,6 +141,12 @@ func (b *wsBroker) broadcastStreamingOn() {
 	b.broadcast(wsMessage{Kinds: []string{"streaming_on"}})
 }
 
+// broadcastNotificationHistory tells every open dashboard the bell's list
+// changed (read, cleared, or a page recorded a failure), so it loads it again.
+func (b *wsBroker) broadcastNotificationHistory() {
+	b.broadcast(wsMessage{Kinds: []string{"notification_history"}})
+}
+
 // broadcastNotifyTarget tells every open dashboard the notification sink may
 // have changed, so it asks again rather than keep raising popups of its own
 // beside a desktop app that now raises them.

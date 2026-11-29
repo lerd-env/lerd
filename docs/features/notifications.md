@@ -73,7 +73,7 @@ Nothing is lost when the desktop is skipped: the dashboard shows the event in th
 
 Under the native sink the page has no browser preferences of its own to consult, since that pane is hidden, so what reaches the bell follows the daemon's resolved per-kind `notifications.kinds` settings. A category the daemon posted to the desktop is recorded in the notification centre; one it filtered out is not.
 
-Toasts are the passing surface; the bell in the sidebar is the permanent one. It keeps the last 50 notifications with an unread count, survives a reload, and each entry links to whatever it was about, so a migration that fails while you are on another page, or a popup you dismissed without reading, is still there to be found. Opening the panel marks the list read, and Clear empties it.
+Toasts are the passing surface; the bell in the sidebar is the permanent one. It keeps the last 50 notifications with an unread count, and each entry links to whatever it was about, so a migration that fails while you are on another page, or a popup you dismissed without reading, is still there to be found. lerd-ui records each notification as it sends it, in `~/.local/share/lerd/notifications.db`, so one raised while no dashboard was open, a mail caught overnight or a worker that went down with the browser closed, is waiting in the bell when you open one, and a restart keeps the list. Every window, the browser and the desktop app alike, shows the same list: opening the panel marks it read and Clear empties it everywhere. Which categories the bell lists still follows your preferences, so a category you turned off stays out of it.
 
 With the **browser** sink (the default), two delivery paths run in parallel:
 
@@ -115,6 +115,10 @@ Subscriptions that the push service retires (HTTP 410 Gone, 404 Not Found) are p
 | `POST` | `/api/push/unsubscribe` | Removes a subscription by endpoint. |
 | `GET` | `/api/push/devices` | Lists subscribed devices (sanitised; never returns the p256dh/auth secrets). |
 | `POST` | `/api/push/test` | Dispatches a hard-coded test notification through the central notifier. |
+| `GET` | `/api/notifications` | Lists the bell's notifications, newest first, each with its id, time, read state and the payload as it was sent. |
+| `POST` | `/api/notifications` | Records a failure the page itself detected (`{kind, title, body}`), so it joins the bell in every window. |
+| `POST` | `/api/notifications/read` | Marks read every notification up to `{id}`, or those about one route with `{url}`. |
+| `POST` | `/api/notifications/clear` | Deletes every notification up to `{id}`, so one that arrived meanwhile stays. |
 | `GET` | `/api/notifications/target` | Returns the delivery sink, whether native is supported on this host, and the resolved native category prefs. |
 | `POST` | `/api/notifications/target` | Sets the delivery sink to `browser` or `native`. |
 | `POST` | `/api/notifications/kinds` | Toggles one native category (`{kind, enabled}`). |

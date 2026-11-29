@@ -16,6 +16,9 @@ export interface NotificationEvent {
   url?: string;
   icon?: string;
   data?: Record<string, string>;
+  // Set when lerd-ui stored the event in the bell's history.
+  history_id?: number;
+  at?: number;
 }
 
 export interface WsMessage {

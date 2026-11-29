@@ -202,10 +202,11 @@ export function notificationSeverity(kind: string, failed: boolean): NotifySever
   return WARNING_KINDS.has(kind) ? 'warning' : 'info';
 }
 
-// HISTORY_KEY holds the notification centre's list. It is persisted because the
-// point of the centre is catching up on what happened while the user was
-// elsewhere, including before a reload.
-const HISTORY_KEY = 'lerd:notify:history';
+// lerd-ui records every notification it dispatches, so the bell holds what
+// happened while no dashboard was open. This store is the page's copy,
+// reloaded on connect and whenever another window reads or clears it.
+const LEGACY_HISTORY_KEY = 'lerd:notify:history';
+// The server keeps more than this, since kinds the prefs hide still take rows.
 const historyLimit = 50;
 
 export interface NotificationRecord extends InAppNotification {
@@ -213,94 +214,86 @@ export interface NotificationRecord extends InAppNotification {
   read: boolean;
 }
 
-// Debug notifications used to open the global bridge view, which says nothing
-// about the event that was clicked. Stored entries outlive the build that wrote
-// them, so an old one is retargeted at the sites list on load.
-function retargetStoredURL(url: string): string {
-  return url === '#system/dump-bridge' ? '#sites' : (url ?? '');
+interface HistoryEntry {
+  id: number;
+  at: number;
+  read: boolean;
+  notification: NotificationEvent;
 }
 
-// Stored ids are renumbered on the way in. The list outlives the code that
-// wrote it, so a payload from an older build (or a hand-edited one) can carry
-// repeats, and two entries under one key throw out of the keyed list and take
-// the dashboard down with them.
-function loadHistory(): NotificationRecord[] {
-  try {
-    const raw = localStorage.getItem(HISTORY_KEY);
-    const list = raw ? (JSON.parse(raw) as NotificationRecord[]) : [];
-    if (!Array.isArray(list)) return [];
-    return list
-      .filter((r) => r && typeof r === 'object' && typeof r.title === 'string')
-      .slice(0, historyLimit)
-      .map((r, i) => ({ ...r, id: i + 1, url: retargetStoredURL(r.url) }));
-  } catch {
-    return [];
-  }
-}
-
-export const notificationHistory = writable<NotificationRecord[]>(loadHistory());
-
-notificationHistory.subscribe((list) => {
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, historyLimit)));
-  } catch {
-    /* storage may be unavailable (private mode, quota) */
-  }
-});
+export const notificationHistory = writable<NotificationRecord[]>([]);
 
 export const unreadNotifications = derived(notificationHistory, (list) =>
   list.reduce((n, r) => n + (r.read ? 0 : 1), 0)
 );
 
+// toRecord turns a stored notification into a bell row, or null when the
+// user's prefs drop its kind: the same gate a live event goes through.
+function toRecord(id: number, at: number, read: boolean, evt: NotificationEvent): NotificationRecord | null {
+  if (!delivered(evt)) return null;
+  const { title, body } = localized(evt);
+  return { id, at, read, kind: evt.kind, title, body, url: evt.url ?? '', failed: isFailure(evt) };
+}
+
+// Loads overlap (a connect and another window's read), and only the latest
+// one asked for may land, or an older answer puts read rows back to unread.
+let historyLoads = 0;
+
+export async function loadNotificationHistory() {
+  const seq = ++historyLoads;
+  const before = newestId();
+  try {
+    const r = await apiFetch('/api/notifications');
+    if (!r.ok) return;
+    const list = (await r.json()) as HistoryEntry[];
+    if (seq !== historyLoads) return;
+    const loaded = list
+      .map((e) => toRecord(e.id, e.at, e.read, e.notification))
+      .filter((r): r is NotificationRecord => r !== null);
+    // Only a live event that arrived during the request and is newer than its
+    // answer survives; anything older is the server's to keep or drop.
+    const floor = Math.max(before, ...list.map((e) => e.id));
+    notificationHistory.update((cur) => [...cur.filter((r) => r.id > floor), ...loaded].slice(0, historyLimit));
+  } catch {
+    /* lerd-ui unreachable; the list loads again on reconnect */
+  }
+}
+
+function postHistory(path: string, body: object) {
+  return apiFetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).catch(() => undefined);
+}
+
+function newestId(): number {
+  return get(notificationHistory).reduce((max, r) => Math.max(max, r.id), 0);
+}
+
 export function markNotificationsRead() {
-  readUpTo(Date.now());
-  shareRead('');
+  if (!get(notificationHistory).some((r) => !r.read)) return;
+  const id = newestId();
+  notificationHistory.update((list) => list.map((r) => (r.id <= id ? { ...r, read: true } : r)));
+  void postHistory('/api/notifications/read', { id });
 }
 
-function readUpTo(at: number) {
-  notificationHistory.update((list) => list.map((r) => (r.read || r.at > at ? r : { ...r, read: true })));
-}
-
-// markReadAt marks read the notifications about a route: a click on an OS popup,
-// whether the service worker's, the desktop app's or the daemon's, opens it.
+// markReadAt marks read the notifications about the route an OS popup's click
+// opened. It reaches the server even with no local row yet, since the click can
+// open a page whose list has not loaded.
 export function markReadAt(url: string) {
   if (!url) return;
-  readAbout(url);
-  shareRead(url);
-}
-
-function readAbout(url: string) {
   const about = (r: NotificationRecord) => !r.read && r.url === url;
   notificationHistory.update((list) => (list.some(about) ? list.map((r) => (about(r) ? { ...r, read: true } : r)) : list));
+  void postHistory('/api/notifications/read', { url });
 }
 
-// Every dashboard window keeps its own history, recorded from its own socket, so
-// only what one read travels to the others: copying the list would count twice.
-const READ_KEY = 'lerd:notify:read';
-
-function shareRead(url: string, cleared = false) {
-  try {
-    localStorage.setItem(READ_KEY, JSON.stringify({ url, cleared, at: Date.now() }));
-  } catch {
-    /* storage may be unavailable (private mode, quota) */
-  }
-}
-
-function applySharedRead(raw: string | null) {
-  try {
-    const { url, cleared, at } = JSON.parse(raw ?? '') as { url?: string; cleared?: boolean; at?: number };
-    if (url) readAbout(url);
-    else if (typeof at !== 'number') return;
-    else if (cleared) notificationHistory.update((list) => list.filter((r) => r.at > at));
-    else readUpTo(at);
-  } catch {
-    /* not a read another window shared */
-  }
-}
-
+// Clearing stops at the newest row this window shows, so one that arrived
+// meanwhile is still there.
 export function clearNotificationHistory() {
+  const id = newestId();
   notificationHistory.set([]);
-  shareRead('', true);
+  if (id) void postHistory('/api/notifications/clear', { id });
 }
 
 // inAppLimit keeps a burst of events from filling the viewport; the oldest
@@ -319,12 +312,17 @@ function pushInApp(n: Omit<InAppNotification, 'id'>) {
   inAppNotifications.update((list) => [...list, { ...n, id: nextId(list) }].slice(-inAppLimit));
 }
 
-// record keeps every delivered notification in the centre, whichever surface
-// showed it, so a desktop popup the user missed is still there to be read.
-function record(n: Omit<InAppNotification, 'id'>) {
-  notificationHistory.update((list) =>
-    [{ ...n, id: nextId(list), at: Date.now(), read: false }, ...list].slice(0, historyLimit)
-  );
+// record adds a live event to the bell under the id lerd-ui stored it with. An
+// event the server did not store (a deduped repeat) has no row to add, and one
+// the list already holds from a load that raced it is not added twice.
+function record(evt: NotificationEvent) {
+  const id = evt.history_id;
+  if (!id) return;
+  notificationHistory.update((list) => {
+    if (list.some((r) => r.id === id)) return list;
+    const r = toRecord(id, evt.at ?? Date.now(), false, evt);
+    return r ? [r, ...list].slice(0, historyLimit) : list;
+  });
 }
 
 export function dismissInApp(id: number) {
@@ -336,9 +334,28 @@ export function dismissInApp(id: number) {
 // event, so a container that will not come back up is still on screen after the
 // modal is closed. Failures never auto-dismiss.
 export function notifyLocalFailure(kind: string, title: string, body: string) {
-  const entry = { kind, title, body, url: '', failed: true };
-  record(entry);
-  pushInApp(entry);
+  pushInApp({ kind, title, body, url: '', failed: true });
+  void saveFailure({ kind, title, body, data: { result: 'failed' } });
+}
+
+// Each failure saves itself, retrying after the next reconnect when lerd-ui did
+// not take it, so dismissing its toast while the server is down loses nothing.
+async function saveFailure(entry: object) {
+  while (!(await postHistory('/api/notifications', entry))?.ok) await nextReconnect();
+  await loadNotificationHistory();
+}
+
+function nextReconnect(): Promise<void> {
+  return new Promise((resolve) => {
+    let wasDown = false;
+    const stop = wsConnected.subscribe((up) => {
+      if (!up) wasDown = true;
+      else if (wasDown) {
+        queueMicrotask(() => stop());
+        resolve();
+      }
+    });
+  });
 }
 
 // notifyLocalInfo reports the outcome of something the user just asked for on
@@ -368,22 +385,26 @@ function isFailure(evt: NotificationEvent): boolean {
   return evt.kind.endsWith('_failed') || evt.data?.result === 'failed';
 }
 
-async function fireNotification(evt: NotificationEvent) {
+// delivered applies the user's prefs; a failure always passes. Under native the
+// daemon's per-kind prefs decide, since the browser prefs have no UI there and
+// would silently empty the bell while the desktop popup still fires.
+function delivered(evt: NotificationEvent): boolean {
+  if (isFailure(evt)) return true;
+  if (get(notifyDelivery) === 'native') return get(notifyNativeKinds)[evt.kind] !== false;
   const prefs = get(notifyPrefs);
-  const native = get(notifyDelivery) === 'native';
+  return prefs.enabled && prefs.kinds[evt.kind as NotifyKind] !== false;
+}
+
+function localized(evt: NotificationEvent): { title: string; body: string } {
+  return {
+    title: localize(evt.title_key, evt.title, evt.params) || '(notification)',
+    body: localize(evt.body_key, evt.body, evt.params) || ''
+  };
+}
+
+async function fireNotification(evt: NotificationEvent) {
   const failed = isFailure(evt);
-  // A failure is always delivered. Otherwise the gate follows the active sink:
-  // under native the daemon's resolved per-kind prefs decide, and the browser
-  // prefs (which have no UI in native mode) must not act as a phantom filter
-  // that keeps the desktop popup but silently empties the bell.
-  if (!failed) {
-    if (native) {
-      if (get(notifyNativeKinds)[evt.kind] === false) return;
-    } else {
-      if (!prefs.enabled) return;
-      if (prefs.kinds[evt.kind as NotifyKind] === false) return;
-    }
-  }
+  if (!delivered(evt)) return;
   if (evt.tag) {
     const key = evt.kind + ' ' + evt.tag;
     const now = Date.now();
@@ -397,8 +418,7 @@ async function fireNotification(evt: NotificationEvent) {
     }
   }
 
-  const title = localize(evt.title_key, evt.title, evt.params) || '(notification)';
-  const body = localize(evt.body_key, evt.body, evt.params) || '';
+  const { title, body } = localized(evt);
 
   // In-app first: it is the only surface while the window has focus, and a
   // failure is recorded even when the desktop popup also fires, so it is still
@@ -408,7 +428,7 @@ async function fireNotification(evt: NotificationEvent) {
   const isTest = evt.kind === 'test';
   if (!isTest) {
     const entry = { kind: evt.kind, title, body, url: evt.url ?? '', failed };
-    record(entry);
+    record(evt);
     // A downed worker already has a surface of its own, the health banner, which
     // outlives this event and carries the actions. A toast beside it is the same
     // sentence twice, so the toast stack sits this kind out.
@@ -558,23 +578,23 @@ export function initNotify() {
   if (initialized) return;
   initialized = true;
   handleProtocolLaunch();
-  void loadNotifyDelivery();
-  // A page that loaded while lerd-ui was down learns the sink once it is back.
+  // The list used to live in each window's storage; the server holds it now.
+  if (typeof localStorage !== 'undefined') localStorage.removeItem(LEGACY_HISTORY_KEY);
+  // A page that loaded while lerd-ui was down learns the sink and the list once
+  // it is back. The sink comes first, since it decides which kinds the bell keeps.
   wsConnected.subscribe((up) => {
-    if (up) void loadNotifyDelivery();
+    if (up) void loadNotifyDelivery().then(() => loadNotificationHistory());
   });
   wsMessage.subscribe((msg) => {
-    if (msg?.type === 'notify_target') void loadNotifyDelivery();
+    if (msg?.type === 'notify_target') void loadNotifyDelivery().then(() => loadNotificationHistory());
+    if (msg?.type === 'notification_history') void loadNotificationHistory();
     if (!msg?.notification) return;
     void fireNotification(msg.notification);
   });
   unreadNotifications.subscribe((n) => syncAppBadge(n));
-  // Each window holds its own copy of the history, and the badge is the app's.
-  window.addEventListener('storage', (e) => {
-    if (e.key === READ_KEY) applySharedRead(e.newValue);
-  });
   // The desktop app and the daemon's popups open the dashboard at their route.
   markReadAt(location.hash);
+  void loadNotifyDelivery().then(() => loadNotificationHistory());
   window.addEventListener('focus', () => void retireDelivered());
   if (document.hasFocus()) void retireDelivered();
   if ('serviceWorker' in navigator) {

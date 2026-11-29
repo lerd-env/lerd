@@ -225,6 +225,7 @@ func Start(currentVersion string) error {
 	// because the listener is essentially free and lets the dashboard
 	// pick up dumps the moment `lerd dump on` runs without a UI restart.
 	startDumpsServer()
+	openNotifyHistory()
 
 	// systemd transitions a worker to "failed" without telling lerd-ui (e.g.
 	// after start-limit-hit on a crash loop). The health watcher closes
@@ -256,6 +257,9 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/push/unsubscribe", withCORS(handlePushUnsubscribe))
 	mux.HandleFunc("/api/push/devices", withCORS(handlePushDevices))
 	mux.HandleFunc("/api/push/test", withCORS(handlePushTest))
+	mux.HandleFunc("/api/notifications", withCORS(handleNotificationHistory))
+	mux.HandleFunc("/api/notifications/read", withCORS(handleNotificationRead))
+	mux.HandleFunc("/api/notifications/clear", withCORS(handleNotificationClear))
 	mux.HandleFunc("/api/notifications/target", withCORS(handleNotifyTarget))
 	mux.HandleFunc("/api/notifications/kinds", withCORS(handleNotifyKinds))
 	mux.HandleFunc("/api/notifications/plugin", handlePluginMessage)
