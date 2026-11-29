@@ -66,3 +66,25 @@ func TestClaimFrankenPHPHostPort_skipsPortsOtherSitesHold(t *testing.T) {
 		t.Errorf("claim = %d, %v; want 18003, past the ports the proxy holds", got, err)
 	}
 }
+
+// A site moved off FrankenPHP gives its loopback port back, so no other site
+// treats it as taken for good.
+func TestAddSite_dropsTheFrankenPHPPortOffFrankenPHP(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	a := Site{Name: "a", Domains: []string{"a.test"}, Path: "/srv/a", Runtime: "frankenphp"}
+	if err := AddSite(a); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ClaimFrankenPHPHostPort("a", func(map[int]bool) int { return 18000 }); err != nil {
+		t.Fatal(err)
+	}
+	moved, _ := FindSite("a")
+	moved.Runtime = "fpm"
+	if err := AddSite(*moved); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := FindSite("a"); s == nil || s.FrankenPHPHostPort != 0 {
+		t.Errorf("a site off FrankenPHP kept its port: %+v", s)
+	}
+}

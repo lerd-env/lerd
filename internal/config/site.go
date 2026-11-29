@@ -675,7 +675,11 @@ func AddSite(site Site) error {
 	for i, s := range reg.Sites {
 		if s.Name == site.Name {
 			// Claimed after the caller loaded the site, so its copy may predate it.
-			if site.FrankenPHPHostPort == 0 {
+			// Off FrankenPHP the port is given back, or it stays taken for good.
+			switch {
+			case !site.IsFrankenPHP():
+				site.FrankenPHPHostPort = 0
+			case site.FrankenPHPHostPort == 0:
 				site.FrankenPHPHostPort = s.FrankenPHPHostPort
 			}
 			reg.Sites[i] = site
