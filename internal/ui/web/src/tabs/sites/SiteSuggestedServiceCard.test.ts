@@ -81,7 +81,8 @@ describe('SiteSuggestedServiceCard', () => {
     await fireEvent.click(getByLabelText(/add/i));
     await new Promise((r) => setTimeout(r, 0));
     expect(confirmDownload).not.toHaveBeenCalled();
-    expect(apiFetch).not.toHaveBeenCalled();
+    // The failure joins the bell; nothing touches the site or the service.
+    expect(vi.mocked(apiFetch).mock.calls.filter(([path]) => path !== '/api/notifications')).toEqual([]);
   });
 
   it('says why the service is suggested', () => {

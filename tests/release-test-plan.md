@@ -635,6 +635,8 @@ Removing a service and what it leaves behind:
       in its log
 - [ ] `lerd service remove` on a stopped service, or on an external server,
       does not print "stopping lerd-<name>", since there is nothing to stop
+- [ ] A mail caught while no dashboard is open is in the bell when one opens,
+      still unread, and a restart of lerd-ui keeps it there
 
 ---
 

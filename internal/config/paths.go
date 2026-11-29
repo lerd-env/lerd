@@ -619,6 +619,12 @@ func RequestStatsFile() string {
 	return filepath.Join(RunDir(), "request-stats.json")
 }
 
+// NotificationsDB keeps the dashboard bell's list, so what lerd raised while no
+// dashboard was open is still there when one opens.
+func NotificationsDB() string {
+	return filepath.Join(DataDir(), "notifications.db")
+}
+
 // RequestStatsDB is the durable SQLite store of individual requests the watcher
 // writes and lerd-ui reads to build the request-timing analytics view over any
 // window. Unlike the ephemeral snapshot it lives in DataDir so history survives

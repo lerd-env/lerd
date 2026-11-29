@@ -122,6 +122,12 @@ wait_for 15 view_msg
 msg=$(view_msg)
 check_out "5.11 a Laravel mail carries X-Lerd-View naming its Blade view" 'X-Lerd-View.*welcome' bash -c "curl -s 'http://$(mailpit_web)/api/v1/message/$msg/headers' | tr -d '\n'"
 lerd dump off </dev/null >/dev/null 2>&1
+# The guest has no dashboard open, so only lerd-ui itself can have kept the mail.
+in_bell() { api GET /api/notifications | python3 -c 'import json,sys; print(" ".join(("read" if e["read"] else "unread")+":"+e["notification"].get("title","") for e in json.load(sys.stdin)))'; }
+wait_for 15 bash -c "$(declare -f api in_bell); in_bell | grep -q '$view_subject'"
+systemctl --user restart lerd-ui
+wait_for 30 curl -sf http://127.0.0.1:7073/api/notifications
+check_out "5.47 a mail caught with no dashboard open waits in the bell, unread, across a lerd-ui restart" "unread:New email: $view_subject" in_bell
 
 check_out "5.12 lerd service list shows status, version and the Update column" 'Version.*Status.*Update' lerd service list
 check "lerd service port mysql 3397" lerd service port mysql 3397

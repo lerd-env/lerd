@@ -97,16 +97,22 @@ func dispatchNotification(n push.Notification) {
 	// A desktop app listening can raise a notification even where lerd has no
 	// emitter of its own.
 	nativeSupported := func() bool { return desktopApps.listening() || desktopSupported() }
-	switch notifySink(cfg, nativeSupported) {
-	case sinkOff:
+	sink := notifySink(cfg, nativeSupported)
+	if sink == sinkOff {
 		return
+	}
+	// Recorded before any page hears it, so the bell holds it whether or not a
+	// dashboard is open.
+	payload, err := recordNotification(n)
+	if err != nil {
+		return
+	}
+	switch sink {
 	case sinkNative:
 		// Every open page gets the event either way, so the notification centre
 		// holds what the desktop showed while the user was away as well as what
 		// it was asked not to show.
-		if payload, err := n.Payload(); err == nil {
-			broker.broadcastNotification(payload)
-		}
+		broker.broadcastNotification(payload)
 		if focused {
 			return
 		}
@@ -123,10 +129,6 @@ func dispatchNotification(n push.Notification) {
 			fmt.Printf("[notifier] native notify failed: %v\n", err)
 		}
 	default:
-		payload, err := n.Payload()
-		if err != nil {
-			return
-		}
 		broker.broadcastNotification(payload)
 		if focused {
 			// Web Push exists to reach a page that isn't there to listen; a
