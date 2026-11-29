@@ -299,9 +299,11 @@ check "10.95 an idle open dashboard is not rebuilt every second" idle_dashboard_
 # service_status_within <service> <status> <seconds>: waits for /api/services to
 # report the status, printing how long it took.
 service_status_within() {
-	local t=0
+	local t=0 body
 	while [ "$t" -lt "$3" ]; do
-		curl -s http://127.0.0.1:7073/api/services | python3 -c "import json,sys; sys.exit(0 if any(s['name']=='$1' and s['status']=='$2' for s in json.load(sys.stdin)) else 1)" && { echo "$1 $2 after ${t}s"; return 0; }
+		# Not piped: Scorecard reads curl|python3 as an unpinned download-then-run.
+		body=$(curl -s http://127.0.0.1:7073/api/services)
+		python3 -c "import json,sys; sys.exit(0 if any(s['name']=='$1' and s['status']=='$2' for s in json.load(sys.stdin)) else 1)" <<<"$body" && { echo "$1 $2 after ${t}s"; return 0; }
 		sleep 1
 		t=$((t + 1))
 	done
