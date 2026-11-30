@@ -206,7 +206,13 @@ func hostProxyResumeWaitPort(site *config.Site) int {
 // timeout elapses, polling cheaply. Gates the host-proxy proxy-vhost restore on
 // the dev server actually accepting connections again.
 func waitForHostPort(port int, timeout time.Duration) {
-	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	// Dial where the dev server was told to bind: Linux gives it the gateway
+	// address, which loopback never reaches.
+	host := hostProxyBindAddr()
+	if host == "0.0.0.0" {
+		host = "127.0.0.1"
+	}
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		if conn, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
@@ -256,24 +262,41 @@ func ResumeWorktreeWorkersForIdle(site *config.Site, wtPath string, workers []st
 	}
 }
 
-// IdleSuspendStateIsStale reports whether a site's persisted idle-suspended set
-// has drifted from reality: a worker it claims to have suspended is actually
-// running. That happens when the workers were (re)started outside the idle engine
-// by an install or relink with an older lerd that didn't reconcile the list. Left
-// uncorrected it wedges the engine into believing the site is asleep forever, so
-// its idle workers never get re-suspended. The engine calls this at startup to
-// discard a stale list rather than seed itself from it.
+// IdleSuspendStateIsStale reports whether a site's idle-suspended set has drifted:
+// a listed worker runs, or one suspend would stop runs unlisted. Trusting it would
+// leave the engine believing the site asleep while those workers run for good.
 func IdleSuspendStateIsStale(site *config.Site) bool {
 	if len(site.IdleSuspendedWorkers) == 0 {
 		return false
 	}
-	running := collectRunningWorkers(site)
-	for _, w := range site.IdleSuspendedWorkers {
-		if containsString(running, w) {
+	for _, w := range collectRunningWorkers(site) {
+		if containsString(site.IdleSuspendedWorkers, w) {
+			return true
+		}
+		// One started since the site went to sleep, a dev command added to
+		// .lerd.yaml say, means it is awake. Suspend leaves vite without a build
+		// and orphaned units running on purpose, so those are not drift.
+		if w == "vite" && !viteManifestExists(site.Path, sitePublicDir(site)) {
+			continue
+		}
+		if idleWorkerResumable(site, w) {
 			return true
 		}
 	}
 	return false
+}
+
+// IdleWorkersStillAsleep is the part of a site's idle-suspended set that is
+// not running, the workers a stale set must not forget.
+func IdleWorkersStillAsleep(site *config.Site) []string {
+	running := collectRunningWorkers(site)
+	var asleep []string
+	for _, w := range site.IdleSuspendedWorkers {
+		if !containsString(running, w) {
+			asleep = append(asleep, w)
+		}
+	}
+	return asleep
 }
 
 // WorktreeIdleSuspendStateIsStale is IdleSuspendStateIsStale for a single git

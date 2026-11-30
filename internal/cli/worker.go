@@ -337,6 +337,8 @@ func prepareWorkerStart(siteName, sitePath, phpVersion, workerName string, w con
 	conflictRemoved := false
 	for _, conflict := range w.ConflictsWith {
 		conflictRemoved = tearDownWorker(siteName, sitePath, conflict) || conflictRemoved
+		// Replaced rather than put to sleep, so waking the site must not bring it back.
+		ClearIdleSuspendOnStart(siteName, sitePath, conflict)
 	}
 
 	// Handle proxy port assignment and command augmentation.

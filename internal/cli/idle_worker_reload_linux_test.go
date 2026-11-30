@@ -97,6 +97,10 @@ func installUnitTimeline(t *testing.T) (*unitTimeline, *config.Site) {
 	services.Mgr = u
 	podman.DaemonReloadFn = func() error { u.log("reload"); return nil }
 	unitStatesOKFn = func() (map[string]string, bool) { return map[string]string{}, true }
+	// No dev server listens in a test, so waking one must not wait on its port.
+	prevWait := waitForDevServerFn
+	t.Cleanup(func() { waitForDevServerFn = prevWait })
+	waitForDevServerFn = func(*config.Site) {}
 	t.Cleanup(func() { unitStatesOKFn = siteinfo.AllUnitStatesOK })
 	return u, site
 }
@@ -205,5 +209,50 @@ func TestResumeWorkersForIdle_hostProxySharesTheBatchReload(t *testing.T) {
 	}
 	if proj, _ := config.LoadProjectConfig(site.Path); slices.Contains(proj.Workers, hostProxyWorkerName) {
 		t.Fatalf("the dev server must not be written into the project's workers: %v", proj.Workers)
+	}
+}
+
+// Workers such as a Stripe listener talk to the app, so a waking host-proxy
+// site starts its dev server first and starts the rest once it listens.
+func TestResumeWorkersForIdle_startsTheDevServerFirst(t *testing.T) {
+	u, site := installUnitTimeline(t)
+	u.active = map[string]bool{}
+	proj, err := config.LoadProjectConfig(site.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj.Proxy = &config.ProxyConfig{Command: "npm run dev", Port: 3000}
+	if err := config.SaveProjectConfig(site.Path, proj); err != nil {
+		t.Fatal(err)
+	}
+	site.HostCommand = "npm run dev"
+	waitForDevServerFn = func(*config.Site) { u.log("wait") }
+
+	ResumeWorkersForIdle(site, []string{"queue", hostProxyWorkerName})
+	app := slices.Index(u.events, "start "+hostProxyWorkerUnit(site.Name))
+	wait := slices.Index(u.events, "wait")
+	queue := slices.Index(u.events, "start lerd-queue-site")
+	if app < 0 || wait < app || queue < wait {
+		t.Fatalf("want the dev server, then the wait, then the queue: %v", u.events)
+	}
+}
+
+// A worker removed because a conflicting one starts was replaced, not put to
+// sleep, so it leaves the sleep record rather than wake beside its replacement.
+func TestPrepareWorkerStart_dropsAReplacedWorkerFromTheSleepRecord(t *testing.T) {
+	_, site := installUnitTimeline(t)
+	if err := config.SetSiteIdleSuspendedWorkers(site.Name, []string{"queue", "stripe"}); err != nil {
+		t.Fatal(err)
+	}
+	horizon := config.FrameworkWorker{Command: "php artisan horizon", ConflictsWith: []string{"queue"}}
+	if _, err := prepareWorkerStart(site.Name, site.Path, site.PHPVersion, "horizon", horizon); err != nil {
+		t.Fatal(err)
+	}
+	got, err := config.FindSite(site.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.IdleSuspendedWorkers, []string{"stripe"}) {
+		t.Errorf("sleep record = %v, want only stripe left asleep", got.IdleSuspendedWorkers)
 	}
 }

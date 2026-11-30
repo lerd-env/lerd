@@ -149,11 +149,9 @@ func newIdleEngine(t *idle.Tracker) *idleEngine {
 		for i := range reg.Sites {
 			s := reg.Sites[i]
 			if len(s.IdleSuspendedWorkers) > 0 {
-				// Verify the claim against reality. If a supposedly-suspended worker is
-				// actually running (an install/relink restarted it without clearing the
-				// list), the list is stale: drop it so the engine re-evaluates from
-				// scratch instead of believing the site is asleep and never re-suspending.
-				if cli.IdleSuspendStateIsStale(&s) {
+				// A stale list is dropped so the engine re-evaluates the site, unless
+				// workers on it are still asleep: the tick wakes those instead.
+				if cli.IdleSuspendStateIsStale(&s) && len(cli.IdleWorkersStillAsleep(&s)) == 0 {
 					_ = config.SetSiteIdleSuspendedWorkers(s.Name, nil)
 				} else {
 					e.suspended[s.Name] = true
@@ -252,9 +250,16 @@ func (e *idleEngine) tick() {
 			// subprocess critical path; we re-lock to store and re-check inFlight so a
 			// suspend/resume goroutine that started meanwhile isn't second-guessed.
 			believed := len(s.IdleSuspendedWorkers) > 0
+			wake := false
 			if believed && cli.IdleSuspendStateIsStale(&s) {
-				_ = config.SetSiteIdleSuspendedWorkers(s.Name, nil)
-				believed = false
+				// Workers still asleep, a dev server kept only on this list say, would
+				// be stranded by clearing it; wake them so all sleep again together.
+				if len(cli.IdleWorkersStillAsleep(&s)) > 0 {
+					wake = true
+				} else {
+					_ = config.SetSiteIdleSuspendedWorkers(s.Name, nil)
+					believed = false
+				}
 			}
 			e.mu.Lock()
 			if !e.inFlight[s.Name] {
@@ -262,6 +267,9 @@ func (e *idleEngine) tick() {
 			}
 			suspended = e.suspended[s.Name]
 			e.mu.Unlock()
+			if wake {
+				e.resume(s.Name)
+			}
 		}
 		if neverIdles(&s) {
 			// Exempt sites never go idle. If one was pinned while already

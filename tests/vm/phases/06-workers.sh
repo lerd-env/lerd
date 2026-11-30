@@ -104,6 +104,18 @@ check "lerd idle unpin" lerd idle unpin "$name"
 check "lerd idle off" lerd idle off
 check "6.10 lerd idle off resumes everything" wait_for 30 unit_active "lerd-queue-$name"
 
+# A worker started while the site sleeps is not on its suspended list, and
+# used to keep running for good because the engine believed the site asleep.
+lerd schedule:stop </dev/null >/dev/null 2>&1
+check "lerd idle on" lerd idle on
+t=$(journal_now)
+check "the queue alone goes to sleep" wait_for 150 idle_logged "$t" suspended "$name"
+t=$(journal_now)
+lerd schedule:start </dev/null >/dev/null 2>&1
+check "6.43 a worker started while the site sleeps is put to sleep too" wait_for 150 idle_logged "$t" suspended "$name"
+check_not "the schedule is down" '^active$' systemctl --user is-active "lerd-schedule-$name"
+check "lerd idle off" lerd idle off
+
 # Sleeping services. The plan wants a mysql site on https; demo is moved to
 # mysql here as phase 5 does, in case this phase runs without it.
 api() { curl -s -X "$1" -H 'X-Lerd-CSRF: 1' "http://127.0.0.1:7073$2"; }
