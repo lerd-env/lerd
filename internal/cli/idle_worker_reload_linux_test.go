@@ -236,3 +236,23 @@ func TestResumeWorkersForIdle_startsTheDevServerFirst(t *testing.T) {
 		t.Fatalf("want the dev server, then the wait, then the queue: %v", u.events)
 	}
 }
+
+// A worker removed because a conflicting one starts was replaced, not put to
+// sleep, so it leaves the sleep record rather than wake beside its replacement.
+func TestPrepareWorkerStart_dropsAReplacedWorkerFromTheSleepRecord(t *testing.T) {
+	_, site := installUnitTimeline(t)
+	if err := config.SetSiteIdleSuspendedWorkers(site.Name, []string{"queue", "stripe"}); err != nil {
+		t.Fatal(err)
+	}
+	horizon := config.FrameworkWorker{Command: "php artisan horizon", ConflictsWith: []string{"queue"}}
+	if _, err := prepareWorkerStart(site.Name, site.Path, site.PHPVersion, "horizon", horizon); err != nil {
+		t.Fatal(err)
+	}
+	got, err := config.FindSite(site.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.IdleSuspendedWorkers, []string{"stripe"}) {
+		t.Errorf("sleep record = %v, want only stripe left asleep", got.IdleSuspendedWorkers)
+	}
+}
