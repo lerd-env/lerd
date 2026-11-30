@@ -165,7 +165,7 @@ To point a project at it, run this inside the project:
 lerd db:use dbngin
 ```
 
-That saves the choice in `.lerd.yaml` and runs `lerd env`, which writes the connection into your env file under the keys your framework reads. The password goes there too, since the app needs it, and never into `.lerd.yaml`. A database the env file already names is kept and created if it is missing. Worktrees then isolate on that server the way they do on a lerd service, with `lerd db:isolate` or the **Isolated DB** toggle.
+That saves the choice in `.lerd.yaml` and runs `lerd env`, which writes the connection into your env file under the keys your framework reads. The password goes there too, since the app needs it, and never into `.lerd.yaml`. With PHP on the host the connection is `127.0.0.1` on the port you added the server with, even when that is the port lerd's own MySQL or PostgreSQL listens on inside its container. A database the env file already names is kept and created if it is missing. Worktrees then isolate on that server the way they do on a lerd service, with `lerd db:isolate` or the **Isolated DB** toggle.
 
 On the dashboard, use the **+** beside the sites count in the server's header, or the site's suggested **MySQL** or **PostgreSQL** card, which lists added servers of that engine next to the presets. Either way only the site's env changes: its data stays where it is, so move it across with `lerd db:export` and `lerd db:import` if it should come along.
 
