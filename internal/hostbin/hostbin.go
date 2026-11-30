@@ -21,7 +21,12 @@ import (
 var ExtraDirs = func() []string {
 	// lerd's own bin dir comes first: a tool dropped in there is on the user's
 	// PATH only through `lerd path:enable`, which a daemon never inherits.
-	return append([]string{config.BinDir()}, osDirs...)
+	dirs := []string{config.BinDir()}
+	// ~/.local/bin is where per-user installers put a CLI by default.
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".local", "bin"))
+	}
+	return append(dirs, osDirs...)
 }
 
 // Look resolves name to an absolute path: PATH first, then the extra dirs.

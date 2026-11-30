@@ -1525,6 +1525,14 @@ prove what it draws through the API it reads.
 - [ ] A plugin's `pty: true` endpoint opens as a websocket: keystrokes reach
       its shell in the site's folder, closing the terminal stops the shell, and
       a plain GET lists the site's terminals
+- [ ] A plugin's share tool is listed in the share menu as `<plugin>:<name>`,
+      starts from the dashboard with the site's proxy port, reports the URL it
+      announced, stops together with what it started, and
+      `lerd share:tool <plugin>:<name>` takes it as the default; started with
+      `lerd share --tool` it shows as a CLI share, and stopping it from the
+      dashboard ends the share and what the plugin started; its declared
+      settings save from `lerd share:option` and the dashboard, a secret is
+      never sent back, and the run file gets them as `LERD_OPTION_<KEY>`
 
 ## Phase 16 — two users on one machine (Linux)
 

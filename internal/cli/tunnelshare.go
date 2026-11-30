@@ -14,6 +14,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/hostbin"
+	"github.com/geodro/lerd/internal/plugins"
 )
 
 // Public tunnels started from the UI. Unlike LAN share proxies these are
@@ -64,6 +65,8 @@ type ShareToolStatus struct {
 	// install page the user does not have to visit.
 	NeedsToken bool   `json:"needs_token,omitempty"`
 	InstallURL string `json:"install_url,omitempty"`
+	// Options are the settings a plugin's tool declares, for the menu's cog.
+	Options []plugins.OptionState `json:"options,omitempty"`
 }
 
 // ShareToolsInfo is the response for GET /api/share-tools.
@@ -130,6 +133,11 @@ func ShareTools() ShareToolsInfo {
 			InstallURL:    meta.installURL,
 		})
 	}
+	// A plugin tool is there whenever its plugin is; the plugin's name stands
+	// where a built-in shows the binary it runs.
+	for _, t := range plugins.ShareTools() {
+		info.Tools = append(info.Tools, ShareToolStatus{Name: t.ID(), Label: t.Label, Binary: t.Plugin.Name, Installed: true, Options: t.OptionStatus()})
+	}
 	return info
 }
 
@@ -143,6 +151,9 @@ func autoShareToolName(defaultTool, ngrokToken string) string {
 	}
 	if defaultTool == "ngrok" && ngrokToken != "" {
 		return "ngrok"
+	}
+	if plugins.ShareToolByID(defaultTool) != nil {
+		return defaultTool
 	}
 	for _, name := range []string{"ngrok", "cloudflare", "expose"} {
 		bin, _ := shareToolBinary(name)
@@ -180,6 +191,9 @@ func resolveTunnelTool(name, defaultTool, ngrokToken, pinggyToken string) (*shar
 	case "pinggy":
 		pinggy = true
 	default:
+		if t := plugins.ShareToolByID(name); t != nil {
+			return &shareTool{mode: shareModePlugin, plugin: t}, nil
+		}
 		return nil, fmt.Errorf("unknown tunnel tool %q: use %s, or auto", name, strings.Join(shareToolNames(), ", "))
 	}
 	if name != "" && name != "auto" {
@@ -198,6 +212,8 @@ func shareToolCanonicalName(t *shareTool) string {
 		return "expose"
 	case shareModeSSH:
 		return t.ssh.name
+	case shareModePlugin:
+		return t.plugin.ID()
 	}
 	return ""
 }
@@ -221,6 +237,11 @@ var tunnelURLPatterns = map[string][]*regexp.Regexp{
 
 // parseTunnelURL extracts the public URL from one line of tool output.
 func parseTunnelURL(tool, line string) (string, bool) {
+	// Only a plugin tool's name carries a colon, and a plugin announces its
+	// URL in one agreed line rather than in output lerd has to learn.
+	if strings.Contains(tool, ":") {
+		return plugins.ParseShareURL(line)
+	}
 	for _, re := range tunnelURLPatterns[tool] {
 		if m := re.FindStringSubmatch(line); m != nil {
 			return m[1], true

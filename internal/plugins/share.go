@@ -1,0 +1,231 @@
+package plugins
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/geodro/lerd/internal/config"
+)
+
+// SurfaceShare is the surface a share tool's executable runs under.
+const SurfaceShare = "share"
+
+// ShareTool is a public tunnel a plugin adds to lerd share and the dashboard's
+// share menu. Lerd starts its run file in the foreground for as long as the
+// tunnel lives, and stops it with SIGTERM to its process group.
+type ShareTool struct {
+	Name  string `yaml:"name" json:"name"`
+	Label string `yaml:"label" json:"label"`
+	Run   string `yaml:"run" json:"run"`
+	// Options are settings the user fills in from the share menu's cog or
+	// lerd share:option, handed to run as LERD_OPTION_<KEY>.
+	Options []ShareOption `yaml:"options,omitempty" json:"options,omitempty"`
+}
+
+// ShareOption is one setting of a share tool.
+type ShareOption struct {
+	Key         string `yaml:"key" json:"key"`
+	Label       string `yaml:"label" json:"label"`
+	Type        string `yaml:"type" json:"type"`
+	Description string `yaml:"description,omitempty" json:"description,omitempty"`
+}
+
+// The option types. Like events, the list only grows: an older lerd refuses a
+// type it does not know rather than showing the wrong field.
+const (
+	OptionText   = "text"
+	OptionSecret = "secret"
+)
+
+var (
+	optionTypes = map[string]bool{OptionText: true, OptionSecret: true}
+	optionKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+)
+
+// PluginShareTool is a share tool together with the plugin that declares it.
+type PluginShareTool struct {
+	ShareTool
+	Plugin *Plugin
+}
+
+// ID names the tool everywhere a built-in tool's name goes. The plugin's name
+// in front means it can never clash with a built-in or another plugin's tool.
+func (t PluginShareTool) ID() string { return t.Plugin.Name + ":" + t.Name }
+
+// ShareTools lists every installed plugin's share tools.
+func ShareTools() []PluginShareTool {
+	loaded, _ := Load()
+	var out []PluginShareTool
+	for _, p := range loaded {
+		for _, t := range p.ShareTools {
+			out = append(out, PluginShareTool{ShareTool: t, Plugin: p})
+		}
+	}
+	return out
+}
+
+// ShareToolByID returns the installed tool called id, or nil.
+func ShareToolByID(id string) *PluginShareTool {
+	for _, t := range ShareTools() {
+		if t.ID() == id {
+			return &t
+		}
+	}
+	return nil
+}
+
+// ParseShareURL reads the one line a share tool prints to announce its public
+// URL, {"url":"https://..."}. Every other line is the tool's own output.
+func ParseShareURL(line string) (string, bool) {
+	line = strings.TrimSpace(line)
+	if !strings.HasPrefix(line, "{") {
+		return "", false
+	}
+	var answer struct {
+		URL string `json:"url"`
+	}
+	dec := json.NewDecoder(bytes.NewReader([]byte(line)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&answer); err != nil {
+		return "", false
+	}
+	u, err := url.Parse(answer.URL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return "", false
+	}
+	return answer.URL, true
+}
+
+func (p *Plugin) validateShareTools() error {
+	seen := map[string]bool{}
+	for _, t := range p.ShareTools {
+		if err := p.checkNamed("share tool", t.Name, t.Run, seen); err != nil {
+			return err
+		}
+		if t.Label == "" {
+			return fmt.Errorf("share tool %q needs a label", t.Name)
+		}
+		if err := validateOptions(t); err != nil {
+			return fmt.Errorf("share tool %q: %w", t.Name, err)
+		}
+	}
+	return nil
+}
+
+func validateOptions(t ShareTool) error {
+	seen := map[string]bool{}
+	for _, o := range t.Options {
+		if !optionKeyRe.MatchString(o.Key) {
+			return fmt.Errorf("option key %q must be lowercase letters, digits and underscores", o.Key)
+		}
+		if seen[o.Key] {
+			return fmt.Errorf("option %q is declared twice", o.Key)
+		}
+		seen[o.Key] = true
+		if o.Label == "" {
+			return fmt.Errorf("option %q needs a label", o.Key)
+		}
+		if !optionTypes[o.Type] {
+			return fmt.Errorf("option %q has unknown type %q", o.Key, o.Type)
+		}
+	}
+	return nil
+}
+
+// OptionState is an option as the share menu draws it. A secret's value never
+// leaves the machine through it, only whether one is stored.
+type OptionState struct {
+	ShareOption
+	Value string `json:"value,omitempty"`
+	Set   bool   `json:"set"`
+}
+
+// optionsFile is where lerd keeps the tool's settings: lerd's own data rather
+// than the plugin's folder, readable only by the user since secrets live there.
+func (t PluginShareTool) optionsFile() string {
+	return filepath.Join(config.DataDir(), "share-options", t.Plugin.Name, t.Name+".json")
+}
+
+func (t PluginShareTool) readOptions() (map[string]string, error) {
+	data, err := os.ReadFile(t.optionsFile())
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]string{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	values := map[string]string{}
+	if err := json.Unmarshal(data, &values); err != nil {
+		return nil, fmt.Errorf("%s: %w", t.optionsFile(), err)
+	}
+	return values, nil
+}
+
+// SetOptions stores the given values; a key left out keeps its value and an
+// empty one clears it. A key the tool does not declare is refused by name.
+func (t PluginShareTool) SetOptions(changes map[string]string) error {
+	values, err := t.readOptions()
+	if err != nil {
+		return err
+	}
+	for k, v := range changes {
+		if !slices.ContainsFunc(t.Options, func(o ShareOption) bool { return o.Key == k }) {
+			return fmt.Errorf("share tool %s has no option %q", t.ID(), k)
+		}
+		if v == "" {
+			delete(values, k)
+		} else {
+			values[k] = v
+		}
+	}
+	data, err := json.Marshal(values)
+	if err != nil {
+		return err
+	}
+	path := t.optionsFile()
+	config.GuardRealWrite(path)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
+}
+
+// OptionStatus lists the declared options with what is stored for each.
+func (t PluginShareTool) OptionStatus() []OptionState {
+	values, _ := t.readOptions()
+	out := make([]OptionState, 0, len(t.Options))
+	for _, o := range t.Options {
+		v, set := values[o.Key]
+		st := OptionState{ShareOption: o, Set: set}
+		if o.Type != OptionSecret {
+			st.Value = v
+		}
+		out = append(out, st)
+	}
+	return out
+}
+
+// OptionEnv is the stored options as the variables the run file gets. Values
+// for keys the tool no longer declares are left out.
+func (t PluginShareTool) OptionEnv() (map[string]string, error) {
+	values, err := t.readOptions()
+	if err != nil {
+		return nil, err
+	}
+	env := map[string]string{}
+	for _, o := range t.Options {
+		if v, ok := values[o.Key]; ok {
+			env["LERD_OPTION_"+strings.ToUpper(o.Key)] = v
+		}
+	}
+	return env, nil
+}

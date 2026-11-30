@@ -221,6 +221,36 @@ The executable runs as `bin/db create` or `bin/db drop`, with the request as JSO
 
 When `create` fails, the worktree keeps sharing the parent's database and the error carries what the plugin wrote to stderr. Lerd never falls back to a full copy on its own. When `drop` fails, the worktree stays on its own database and lerd keeps the record of it, so nothing is left behind unaccounted for. A database kept from a removed worktree is reconnected to only through the plugin that made it: with that plugin removed or no longer in charge, reusing it is refused and the record stays, rather than an empty database taking its place. Lerd's database tools, such as snapshots and the database shell, still work only on databases a lerd service holds.
 
+## Adding a share tool
+
+A plugin can add public tunnel services to `lerd share` and the dashboard's share menu, next to ngrok, Cloudflare Tunnel and the others lerd ships. Each tool is listed as `<plugin>:<name>`, so it never clashes with a built-in tool or another plugin's. It is used only when picked: from the menu, with `lerd share --tool relay:tunnel`, or as the default set with `lerd share:tool relay:tunnel`. Auto-detection never picks a plugin's tool.
+
+```yaml
+lerd: ">=1.41"
+share_tools:
+  - {name: tunnel, label: Relay, run: bin/share}
+```
+
+Lerd starts a local proxy in front of the site, as it does for its own tunnels, and runs the executable with `LERD_PORT` (the proxy's port on 127.0.0.1), `LERD_SITE` and `LERD_DOMAIN`. The executable stays in the foreground for as long as the tunnel lives and prints one line announcing the public URL:
+
+```
+{"url":"https://abc123.relay.example"}
+```
+
+A tool can declare settings the user fills in, from a cog beside it in the share menu or with `lerd share:option`. Each has a `key` (lowercase letters, digits and underscores), a `label`, an optional `description`, and a `type`: `text`, shown as it is stored, or `secret`, which is stored readable only by the user and never shown again, only replaced or cleared. The executable gets each stored value as `LERD_OPTION_<KEY>`. A type lerd does not know refuses the plugin and names the type.
+
+```yaml
+share_tools:
+  - name: tunnel
+    label: Relay
+    run: bin/share
+    options:
+      - {key: region, label: Region, type: text, description: Where the relay runs}
+      - {key: token, label: Auth token, type: secret}
+```
+
+Every other line is the tool's own output, and a field lerd does not know makes the line count as output rather than the URL. Lerd waits 45 seconds for it; if the executable exits first, the share fails with the last lines it printed. Stopping the share sends SIGTERM to the executable's whole process group, so a tool it started as a child stops with it. A tool that keeps its tunnels in a background service of its own should trap SIGTERM and remove the tunnel there. A lerd older than 1.41 ignores `share_tools`, so declare the release in `lerd:`.
+
 ---
 
 ## What a plugin's executable receives
@@ -232,7 +262,7 @@ Every surface runs the file the same way. Context arrives in environment variabl
 | `LERD_PLUGIN_NAME` | The plugin's name |
 | `LERD_PLUGIN_DIR` | The plugin's folder |
 | `LERD_PLUGIN_DATA` | A writable folder of its own, kept when the plugin is removed or reinstalled |
-| `LERD_SURFACE` | Who ran it: `cli`, `site_command`, `hook`, `mcp`, `api` or `schedule` |
+| `LERD_SURFACE` | Who ran it: `cli`, `site_command`, `hook`, `mcp`, `api`, `schedule` or `share` |
 | `LERD_BIN` | The lerd binary, for calling lerd commands |
 | `LERD_API_URL`, `LERD_API_TOKEN` | Access to lerd's API, see below |
 | `LERD_SITE`, `LERD_SITE_PATH`, `LERD_DOMAIN` | The site, when the surface has one |

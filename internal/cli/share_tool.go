@@ -7,6 +7,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/hostbin"
+	"github.com/geodro/lerd/internal/plugins"
 	"github.com/spf13/cobra"
 )
 
@@ -26,6 +27,9 @@ func shareToolNames() []string {
 	names := make([]string, 0, len(shareTools))
 	for _, t := range shareTools {
 		names = append(names, t.name)
+	}
+	for _, t := range plugins.ShareTools() {
+		names = append(names, t.ID())
 	}
 	return names
 }
@@ -88,13 +92,19 @@ func runShareTool(_ *cobra.Command, args []string) error {
 	}
 
 	bin, ok := shareToolBinary(tool)
+	if !ok && plugins.ShareToolByID(tool) != nil {
+		return saveDefaultShareTool(cfg, tool)
+	}
 	if !ok {
 		return fmt.Errorf("unknown tool %q: use %s, or auto", tool, strings.Join(shareToolNames(), ", "))
 	}
 	if _, ok := hostbin.Look(bin); !ok {
 		return fmt.Errorf("%s requires %q which is not installed", tool, bin)
 	}
+	return saveDefaultShareTool(cfg, tool)
+}
 
+func saveDefaultShareTool(cfg *config.GlobalConfig, tool string) error {
 	cfg.Share.DefaultTool = tool
 	if err := config.SaveGlobal(cfg); err != nil {
 		return err

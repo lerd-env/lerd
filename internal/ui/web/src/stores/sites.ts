@@ -765,6 +765,16 @@ export interface ShareToolStatus {
   // The image is the only route left, and it needs a token before it can run.
   needs_token?: boolean;
   install_url?: string;
+  // Settings a plugin's tool declares. A secret's value is never sent, only set.
+  options?: ShareOptionState[];
+}
+export interface ShareOptionState {
+  key: string;
+  label: string;
+  type: 'text' | 'secret';
+  description?: string;
+  value?: string;
+  set: boolean;
 }
 export interface ShareToolsInfo {
   tools: ShareToolStatus[];
@@ -809,6 +819,10 @@ export async function saveShareNgrok(p: {
     ...(p.args !== undefined ? { ngrok_args: p.args } : {})
   });
 }
+// Stores settings of a plugin's share tool. A key left out keeps its value and
+// an empty one clears it.
+export const saveShareToolOptions = (tool: string, options: Record<string, string>) =>
+  postAction('/api/share-tools', { tool, options });
 export const stopTunnel = (s: Site, branch: string = '') =>
   postAction(site(s.domain, 'tunnel:stop') + (branch ? `?branch=${encodeURIComponent(branch)}` : ''));
 // Starts or stops the public (reverse-proxy) share for the site or a worktree.

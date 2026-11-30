@@ -116,6 +116,12 @@ Naming a site explicitly (`lerd share myapp`) always means the site itself, neve
 
 Auto-detection picks the first installed tool, which may not be the one you want. `lerd share:tool cloudflare` pins the default; from then on a bare `lerd share` uses Cloudflare Tunnel even with ngrok installed. A tool flag still overrides the default per run, and `lerd share:tool auto` restores auto-detection.
 
+## Tunnel services from plugins
+
+A [plugin](../features/plugins.md#adding-a-share-tool) can add tunnel services lerd does not ship. Once installed, they appear in the dashboard's share menu under their own label, and `lerd share:tool` lists them by a name like `relay:tunnel`. Pick one for a single run with `lerd share --tool relay:tunnel`, or make it the default with `lerd share:tool relay:tunnel`. Auto-detection only ever picks lerd's own tools.
+
+A plugin's tool that has settings, such as a route name or a token, shows a cog beside it in the share menu. From the terminal, `lerd share:option relay:tunnel` lists them, `lerd share:option relay:tunnel region eu` sets one, and `none` as the value clears it. A secret is only ever shown as set.
+
 ## Sharing on your own domain
 
 Quick tunnels hand out a fresh random `trycloudflare.com` URL on every run. When you need a stable URL (sending a client the same link twice, webhook or OAuth callback targets), pass `--domain` with a hostname whose DNS is managed by Cloudflare:

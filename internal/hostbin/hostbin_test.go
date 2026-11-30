@@ -109,3 +109,21 @@ func TestLookFindsLerdBinDir(t *testing.T) {
 		t.Fatalf("Look() = %q, %v; want %s", got, ok, filepath.Join(binDir, "expose"))
 	}
 }
+
+// ~/.local/bin is where per-user installers put a CLI by default, and a
+// daemon's PATH never has it.
+func TestLookFindsTheUsersLocalBin(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	local := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(local, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeExe(t, filepath.Join(local, "opentunnel"))
+	t.Setenv("PATH", "/usr/bin:/bin")
+
+	if got, ok := Look("opentunnel"); !ok || got != filepath.Join(local, "opentunnel") {
+		t.Fatalf("Look() = %q, %v", got, ok)
+	}
+}

@@ -95,6 +95,23 @@ describe('ShareMenu', () => {
     );
   });
 
+  it('offers a plugin tool under its plugin name and starts it by id', async () => {
+    mockFetch({
+      ...toolsPayload,
+      tools: [...toolsPayload.tools, { name: 'relay:tunnel', label: 'Relay', binary: 'relay', installed: true }]
+    });
+    const { container } = render(Harness, { props: { site } });
+    await openMenu(container);
+    await waitFor(() => expect(screen.getByText('Relay')).toBeInTheDocument());
+    const row = screen.getByText('Relay').closest('button')!;
+    expect(row).not.toBeDisabled();
+    expect(row).toHaveTextContent('relay');
+    await fireEvent.click(row);
+    await waitFor(() =>
+      expect(fetchCalls.some((u) => u.includes('/api/sites/app.test/tunnel:start?tool=relay%3Atunnel'))).toBe(true)
+    );
+  });
+
   it('shows the running tunnel with its URL and a stop action', async () => {
     const running = { ...site, tunnel_url: 'https://x.trycloudflare.com', tunnel_tool: 'cloudflare' } as unknown as Site;
     const { container } = render(Harness, { props: { site: running } });
@@ -509,5 +526,71 @@ describe('ShareMenu ngrok without a binary or a token', () => {
 
     expect(screen.getByTestId('share-token-input')).toBeInTheDocument();
     expect(fetchCalls.some((u) => u.includes('tunnel:start'))).toBe(false);
+  });
+});
+
+describe('ShareMenu plugin tool settings', () => {
+  const withOptions = {
+    ...toolsPayload,
+    tools: [
+      ...toolsPayload.tools,
+      {
+        name: 'relay:tunnel',
+        label: 'Relay',
+        binary: 'relay',
+        installed: true,
+        options: [
+          { key: 'region', label: 'Region', type: 'text', description: 'Where the relay runs', value: 'eu', set: true },
+          { key: 'token', label: 'Token', type: 'secret', set: true }
+        ]
+      },
+      { name: 'plain:tunnel', label: 'Plain', binary: 'plain', installed: true }
+    ]
+  };
+
+  async function openSettings(container: HTMLElement) {
+    await openMenu(container);
+    await waitFor(() => expect(screen.getByTestId('share-options-cog-relay:tunnel')).toBeInTheDocument());
+    await fireEvent.click(screen.getByTestId('share-options-cog-relay:tunnel'));
+  }
+
+  it('offers a cog only on a plugin tool that declares settings', async () => {
+    mockShareFetch(withOptions);
+    const { container } = render(Harness, { props: { site } });
+    await openMenu(container);
+    await waitFor(() => expect(screen.getByText('Plain')).toBeInTheDocument());
+    expect(screen.getByTestId('share-options-cog-relay:tunnel')).toBeInTheDocument();
+    expect(screen.queryByTestId('share-options-cog-plain:tunnel')).not.toBeInTheDocument();
+  });
+
+  it('shows text values, keeps secrets masked and empty, and saves only what changed', async () => {
+    const bodies = mockShareFetch(withOptions);
+    const { container } = render(Harness, { props: { site } });
+    await openSettings(container);
+
+    const region = screen.getByTestId('share-option-region') as HTMLInputElement;
+    const token = screen.getByTestId('share-option-token') as HTMLInputElement;
+    expect(region.value).toBe('eu');
+    expect(screen.getByText('Where the relay runs')).toBeInTheDocument();
+    expect(token.type).toBe('password');
+    expect(token.value).toBe('');
+
+    await fireEvent.input(region, { target: { value: 'us' } });
+    await fireEvent.click(screen.getByText('Save'));
+    await waitFor(() =>
+      expect(bodies.map((b) => JSON.parse(b))).toContainEqual({ tool: 'relay:tunnel', options: { region: 'us' } })
+    );
+    expect(fetchCalls.some((u) => u.includes('tunnel:start'))).toBe(false);
+  });
+
+  it('clears a stored secret', async () => {
+    const bodies = mockShareFetch(withOptions);
+    const { container } = render(Harness, { props: { site } });
+    await openSettings(container);
+    await fireEvent.click(screen.getByTestId('share-option-clear-token'));
+    await fireEvent.click(screen.getByText('Save'));
+    await waitFor(() =>
+      expect(bodies.map((b) => JSON.parse(b))).toContainEqual({ tool: 'relay:tunnel', options: { token: '' } })
+    );
   });
 });
