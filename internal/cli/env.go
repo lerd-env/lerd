@@ -307,9 +307,11 @@ func applyHostProxyEnvWithPorts(updates, containerToHost, serviceContainerPort m
 			continue
 		}
 		// No host token to anchor on: a standalone port key (DB_PORT=3306, or
-		// TYPO3's DB.Connections.Default.port) still needs remapping.
+		// TYPO3's DB.Connections.Default.port) still needs remapping, unless the
+		// host beside it is someone else's server, whose port is its own.
 		if isPortKey(k) {
-			if mapped, ok := hostPort(siblingHostService(k, original), v); ok {
+			svc, foreign := siblingHostService(k, original)
+			if mapped, ok := hostPort(svc, v); ok && !foreign {
 				updates[k] = mapped
 			}
 		}
@@ -317,21 +319,25 @@ func applyHostProxyEnvWithPorts(updates, containerToHost, serviceContainerPort m
 }
 
 // siblingHostService names the lerd service the host key beside a port key
-// points at (DB_HOST for DB_PORT, the dotted host beside a dotted port), or ""
-// when there is none.
-func siblingHostService(portKey string, env map[string]string) string {
+// points at (DB_HOST for DB_PORT, the dotted host beside a dotted port). foreign
+// is true when that host is set to anything other than a lerd container.
+func siblingHostService(portKey string, env map[string]string) (name string, foreign bool) {
 	hostKey := ""
 	if base, ok := strings.CutSuffix(portKey, "_PORT"); ok {
 		hostKey = base + "_HOST"
 	} else if idx := strings.LastIndex(portKey, "."); idx >= 0 {
 		hostKey = portKey[:idx+1] + "host"
 	}
-	m := lerdContainerHostRe.FindString(env[hostKey])
-	if m == "" || m != strings.TrimSpace(env[hostKey]) {
-		return ""
+	host := strings.Trim(strings.TrimSpace(env[hostKey]), `"'`)
+	if host == "" {
+		return "", false
 	}
-	name, _, _ := strings.Cut(m, ":")
-	return strings.TrimPrefix(name, "lerd-")
+	m := lerdContainerHostRe.FindString(host)
+	if m == "" || m != host {
+		return "", true
+	}
+	name, _, _ = strings.Cut(m, ":")
+	return strings.TrimPrefix(name, "lerd-"), false
 }
 
 // isPortKey reports whether a key holds a bare port number, in either the
