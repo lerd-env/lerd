@@ -295,3 +295,19 @@ func TestExcludeLocalOverride_ReachesAWorktreesSharedExclude(t *testing.T) {
 		t.Errorf("git status in the worktree still lists the local file:\n%s", out)
 	}
 }
+
+// An env file a framework keeps in a subfolder is backed up beside it, so the
+// pattern is anchored at the project root rather than matching any folder.
+func TestExcludeFile_AnchorsANestedPath(t *testing.T) {
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := ExcludeFile(repo, "app/etc/env.php.before_lerd"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(filepath.Join(repo, ".git", "info", "exclude"))
+	if string(got) != "/app/etc/env.php.before_lerd\n" {
+		t.Errorf("exclude file = %q", got)
+	}
+}

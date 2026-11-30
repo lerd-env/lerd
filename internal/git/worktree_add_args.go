@@ -135,19 +135,27 @@ func EnsureNestedWorktreeExclude(sitePath string) error {
 // ExcludeLocalOverride keeps .lerd.local.yaml, which lerd writes, out of git
 // status. A project that isn't a git checkout is left alone.
 func ExcludeLocalOverride(sitePath string) error {
+	return ExcludeFile(sitePath, config.LocalOverrideFile)
+}
+
+// ExcludeFile keeps a file lerd writes at rel inside the project out of git
+// status through .git/info/exclude, so no file the repository tracks changes.
+// A project that isn't a git checkout is left alone.
+func ExcludeFile(sitePath, rel string) error {
+	pattern := "/" + filepath.ToSlash(rel)
 	info, err := os.Stat(filepath.Join(sitePath, ".git"))
 	if err != nil {
 		return nil
 	}
 	if info.IsDir() {
-		return AppendExclude(sitePath, "/"+config.LocalOverrideFile)
+		return AppendExclude(sitePath, pattern)
 	}
 	// A worktree's .git is a file; its excludes live in the shared git dir.
 	common, err := Output(sitePath, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return err
 	}
-	return AppendExclude(filepath.Dir(strings.TrimSpace(common)), "/"+config.LocalOverrideFile)
+	return AppendExclude(filepath.Dir(strings.TrimSpace(common)), pattern)
 }
 
 // AppendExclude adds pattern to the site's .git/info/exclude once.

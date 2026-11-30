@@ -80,3 +80,24 @@ func TestRestoreEnvBackup_PlainDotenvUnchanged(t *testing.T) {
 		t.Errorf("restored .env = %q", got)
 	}
 }
+
+// The first backup of an env file stays out of git without an edit to the
+// project's .gitignore, which the repository tracks.
+func TestRunEnv_KeepsTheBackupOutOfGit(t *testing.T) {
+	dir, _ := foreignDBSite(t, dbnginEnv)
+	gitOut(t, dir, "init", "-q")
+	gitOut(t, dir, "config", "core.excludesFile", os.DevNull)
+	writeFile(t, dir, ".gitignore", "/vendor\n")
+	if err := runEnv(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".env.before_lerd")); err != nil {
+		t.Fatalf("no backup taken: %v", err)
+	}
+	if gi, _ := os.ReadFile(filepath.Join(dir, ".gitignore")); string(gi) != "/vendor\n" {
+		t.Errorf("the project's .gitignore changed:\n%s", gi)
+	}
+	if status := gitOut(t, dir, "status", "--porcelain"); strings.Contains(status, ".env.before_lerd") {
+		t.Errorf("git status still lists the backup:\n%s", status)
+	}
+}
