@@ -229,6 +229,46 @@ func TestIdleSuspendStateIsStale(t *testing.T) {
 	}
 }
 
+// A worker started after the site went to sleep, such as a dev command added to
+// .lerd.yaml, is missing from the list; the site is awake, not asleep. A vite
+// kept running for want of a build is left out, since suspend keeps it on purpose.
+func TestIdleSuspendStateIsStale_unlistedWorkerRunning(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	dir := filepath.Join(tmp, "site")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("framework: laravel\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	proj, err := config.LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj.CustomWorkers = map[string]config.FrameworkWorker{
+		"queue":   {Command: "php artisan queue:work"},
+		"horizon": {Command: "php artisan horizon"},
+		"vite":    {Command: "npm run dev"},
+	}
+	if err := config.SaveProjectConfig(dir, proj); err != nil {
+		t.Fatal(err)
+	}
+	site := &config.Site{Name: "site", Framework: "laravel", Path: dir, IdleSuspendedWorkers: []string{"queue"}}
+	t.Cleanup(func() { podman.UnitLifecycle = nil })
+
+	podman.UnitLifecycle = stubUnitStatus{active: map[string]bool{"lerd-horizon-site": true}}
+	if !IdleSuspendStateIsStale(site) {
+		t.Error("expected stale: horizon runs though the site is marked asleep")
+	}
+
+	podman.UnitLifecycle = stubUnitStatus{active: map[string]bool{"lerd-vite-site": true}}
+	if IdleSuspendStateIsStale(site) {
+		t.Error("expected not stale: a vite kept running by suspend is not drift")
+	}
+}
+
 // appendLostSuspended must re-mark declared workers whose unit was removed
 // entirely (idle-suspend's signature, so their marking was lost while asleep),
 // while never touching a worker whose unit still exists (running, crashed, or

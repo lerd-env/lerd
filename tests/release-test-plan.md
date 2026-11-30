@@ -740,6 +740,9 @@ The store's package layer sits under the definitions:
       user overlay and the project's `.lerd.yaml` still sit above both
 - [ ] With the network down, a version never fetched falls back to the newest
       cached file below it rather than losing the worker
+- [ ] A worker started while its site sleeps under idle-suspend, one not on
+      the suspended list, is put to sleep at the next sweep rather than left
+      running with the site still reported idle
 
 ---
 
