@@ -36,6 +36,43 @@ func TestRunEnv_LoopbackSiteStaysOnItsDropIn(t *testing.T) {
 	}
 }
 
+// An external server on 3306 shares lerd mysql's container port, so a loopback
+// site picking it must keep that port rather than take mysql's published one.
+func TestRunEnv_LoopbackSiteKeepsTheExternalServersPort(t *testing.T) {
+	dir, _ := foreignDBSite(t, "APP_KEY=base64:x\nDB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=3307\nDB_DATABASE=shop\nDB_USERNAME=root\nDB_PASSWORD=lerd\n")
+	svc := &config.CustomService{
+		Name: "dbngin80", Family: "mysql",
+		EnvVars:  []string{"DB_CONNECTION=mysql", "DB_HOST=lerd-mysql", "DB_PORT=3306", "DB_DATABASE=lerd", "DB_USERNAME=root", "DB_PASSWORD=lerd"},
+		External: &config.ExternalDB{Host: "host.containers.internal", Port: 3306, User: "root"},
+	}
+	if err := config.SaveCustomService(svc); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(config.ExternalDBPasswordFile("dbngin80")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.ExternalDBPasswordFile("dbngin80"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Services["mysql"] = config.ServiceConfig{PublishedPort: 3307}
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.ReplaceProjectDBService(dir, "dbngin80"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runEnv(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := envOf(t, dir); !strings.Contains(got, "DB_HOST=127.0.0.1\n") || !strings.Contains(got, "DB_PORT=3306\n") {
+		t.Errorf("not on the external server's port:\n%s", got)
+	}
+}
+
 // A run lerd starts on its own only moves the address, so a database named
 // other than the site keeps its name; one the user asks for still renames it.
 func TestRunEnv_AutomaticRunKeepsTheDatabaseName(t *testing.T) {

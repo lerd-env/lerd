@@ -158,3 +158,22 @@ func TestSameContainerPortResolvesPerService(t *testing.T) {
 		}
 	}
 }
+
+// A port beside a host that is not a lerd container belongs to that host, such
+// as an external server on 3306, so it must not take a lerd service's port.
+func TestPortBesideAForeignHostIsKept(t *testing.T) {
+	updates := map[string]string{
+		"DB_HOST":                     "127.0.0.1",
+		"DB_PORT":                     "3306",
+		"DB.Connections.Default.host": "db.example.test",
+		"DB.Connections.Default.port": "3306",
+		"CACHE_PORT":                  "3306",
+	}
+	applyHostProxyEnvWithPorts(updates, map[string]string{"3306": "3307"}, map[string]string{"mysql": "3306"}, nil)
+	want := map[string]string{"DB_PORT": "3306", "DB.Connections.Default.port": "3306", "CACHE_PORT": "3307"}
+	for k, v := range want {
+		if updates[k] != v {
+			t.Errorf("%s = %q, want %q", k, updates[k], v)
+		}
+	}
+}
