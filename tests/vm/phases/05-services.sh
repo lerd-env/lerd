@@ -133,6 +133,36 @@ check_out "5.12 lerd service list shows status, version and the Update column" '
 check "lerd service port mysql 3397" lerd service port mysql 3397
 check_out "5.13 [partial] the published port moves and .env follows" '^DB_PORT=3397|DB_HOST=lerd-mysql' bash -c 'grep -E "^DB_(PORT|HOST)=" .env'
 expect_200 "$url/vm-dbcheck"
+
+# An external server on 3306 shares lerd mysql's container port, so a site whose
+# PHP runs on the host keeps 3306 rather than taking mysql's published 3397.
+ext=$PROJECTS/vmextdb
+ext_client() { command -v mariadb || command -v mysql; }
+ext_client >/dev/null || {
+	if have apt-get; then sudo -n apt-get install -y -qq mariadb-client
+	elif have dnf; then sudo -n dnf install -y -q mariadb
+	elif have pacman; then sudo -n pacman -S --noconfirm --needed mariadb-clients; fi
+} >/dev/null 2>&1
+if ! ext_client >/dev/null; then
+	skip "5.48 db:use keeps an external server's port" "no MariaDB or MySQL client on this guest"
+elif hub_limited; then
+	skip "5.48 db:use keeps an external server's port" "Docker Hub is rate-limiting this network (HTTP 429)"
+else
+	podman run -d --replace --name vmextdb -p 127.0.0.1:3306:3306 -e MARIADB_ROOT_PASSWORD=vmext docker.io/library/mariadb:11 >/dev/null 2>&1
+	check "the external server answers on 3306" wait_for 120 podman exec vmextdb mariadb -uroot -pvmext -e 'SELECT 1'
+	mkdir -p "$ext"
+	printf '#!/usr/bin/env php\n' >"$ext/artisan"
+	echo '{"require":{"laravel/framework":"^13.0"}}' >"$ext/composer.json"
+	printf 'APP_KEY=base64:dm1leHRkYnZtZXh0ZGJ2bWV4dGRidm1leHRkYnZtZXg=\nDB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=3397\nDB_DATABASE=vmextdb\nDB_USERNAME=root\nDB_PASSWORD=lerd\n' >"$ext/.env"
+	printf 'proxy:\n  command: python3 -m http.server 43620\n  port: 43620\n' >"$ext/.lerd.yaml"
+	check "a Laravel project links as a host-proxy site" bash -c "cd '$ext' && lerd link --yes"
+	check "lerd service external adds the server on 3306" bash -c "printf vmext | lerd service external vmextdb --engine mariadb --host 127.0.0.1 --port 3306 --user root --password-stdin --tools '$(dirname "$(ext_client)")'"
+	check_out "5.48 db:use onto an external server on 3306 keeps that port on a host-proxy site" '^DB_HOST=127\.0\.0\.1 DB_PORT=3306$' bash -c "cd '$ext' && lerd db:use vmextdb >/dev/null 2>&1; echo \$(grep -E '^DB_(HOST|PORT)=' .env)"
+	(cd "$ext" && lerd unlink) </dev/null >/dev/null 2>&1
+	lerd service remove vmextdb </dev/null >/dev/null 2>&1
+	podman rm -f vmextdb >/dev/null 2>&1
+	rm -rf "${PROJECTS:?}/vmextdb"
+fi
 lerd service port mysql 3306 </dev/null >/dev/null 2>&1
 check_out "5.14 lerd service expose publishes an extra port" '33061' bash -c 'lerd service expose mysql 33061:3306 >/dev/null 2>&1; podman port lerd-mysql'
 lerd service expose mysql 33061:3306 --remove </dev/null >/dev/null 2>&1

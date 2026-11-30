@@ -637,6 +637,9 @@ Removing a service and what it leaves behind:
       does not print "stopping lerd-<name>", since there is nothing to stop
 - [ ] A mail caught while no dashboard is open is in the bell when one opens,
       still unread, and a restart of lerd-ui keeps it there
+- [ ] `lerd db:use` onto an external server on 3306, for a site whose PHP runs
+      on the host while lerd's MySQL is published elsewhere, keeps
+      `DB_PORT=3306` rather than taking MySQL's published port
 
 ---
 
