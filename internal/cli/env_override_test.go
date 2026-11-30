@@ -45,9 +45,8 @@ LERD_EXTERNAL_SERVICES = postgres, Redis  mysql
 	}
 }
 
-func TestApplyEnvOverrideFile_CreatesTemplateAndGitignores(t *testing.T) {
-	dir := t.TempDir()
-	writeFile(t, dir, ".gitignore", "/vendor\n")
+func TestApplyEnvOverrideFile_CreatesTemplateAndKeepsItOutOfGit(t *testing.T) {
+	dir := gitRepo(t, "/vendor\n")
 
 	created, err := applyEnvOverrideFile(dir, nil)
 	if err != nil {
@@ -65,12 +64,7 @@ func TestApplyEnvOverrideFile_CreatesTemplateAndGitignores(t *testing.T) {
 		t.Error("template should document the reserved external-services key")
 	}
 
-	gi, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
-	if !strings.Contains(string(gi), envOverrideFile) {
-		t.Errorf(".gitignore should list %s; got:\n%s", envOverrideFile, gi)
-	}
-
-	// Second run is not a create, and must not duplicate the gitignore entry.
+	// Second run is not a create, and must not exclude the file twice.
 	created, err = applyEnvOverrideFile(dir, nil)
 	if err != nil {
 		t.Fatalf("second applyEnvOverrideFile: %v", err)
@@ -78,23 +72,27 @@ func TestApplyEnvOverrideFile_CreatesTemplateAndGitignores(t *testing.T) {
 	if created {
 		t.Error("expected created=false when file already exists")
 	}
-	gi2, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
-	if strings.Count(string(gi2), envOverrideFile) != 1 {
-		t.Errorf("gitignore entry duplicated:\n%s", gi2)
+	if gi, _ := os.ReadFile(filepath.Join(dir, ".gitignore")); string(gi) != "/vendor\n" {
+		t.Errorf("the project's .gitignore changed:\n%s", gi)
+	}
+	exclude, _ := os.ReadFile(filepath.Join(dir, ".git", "info", "exclude"))
+	if strings.Count(string(exclude), "/"+envOverrideFile+"\n") != 1 {
+		t.Errorf("info/exclude should list /%s once:\n%s", envOverrideFile, exclude)
+	}
+	if status := gitOut(t, dir, "status", "--porcelain"); strings.Contains(status, envOverrideFile) {
+		t.Errorf("git status still lists %s:\n%s", envOverrideFile, status)
 	}
 }
 
-func TestApplyEnvOverrideFile_CreatesGitignoreWhenAbsent(t *testing.T) {
+func TestApplyEnvOverrideFile_LeavesAFolderOutsideGitAlone(t *testing.T) {
 	dir := t.TempDir()
 	if _, err := applyEnvOverrideFile(dir, nil); err != nil {
 		t.Fatalf("applyEnvOverrideFile: %v", err)
 	}
-	gi, err := os.ReadFile(filepath.Join(dir, ".gitignore"))
-	if err != nil {
-		t.Fatalf(".gitignore not created: %v", err)
-	}
-	if strings.TrimSpace(string(gi)) != envOverrideFile {
-		t.Errorf("new .gitignore = %q, want %q", strings.TrimSpace(string(gi)), envOverrideFile)
+	for _, name := range []string{".gitignore", ".git"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Errorf("%s was created outside git: %v", name, err)
+		}
 	}
 }
 

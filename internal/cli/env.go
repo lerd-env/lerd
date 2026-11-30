@@ -943,7 +943,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 					feedback.Warn("could not back up %s: %v", envRelPath, err)
 				} else {
 					envInfo("  Backed up original %s → %s\n", envRelPath, backupRelPath)
-					addToGitignore(cwd, backupRelPath)
+					_ = gitpkg.ExcludeFile(cwd, backupRelPath)
 				}
 			}
 		}
@@ -1022,7 +1022,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		envOverrides, extServices = worktreeExternalDB(site, branch, cwd)
 	}
 	if _, statErr := os.Stat(filepath.Join(cwd, envOverrideFile)); statErr == nil {
-		ensureOverrideGitignored(cwd)
+		_ = gitpkg.ExcludeFile(cwd, envOverrideFile)
 	}
 
 	// Laravel ships .env / .env.example with DB_CONNECTION=sqlite. If the user
@@ -2135,27 +2135,6 @@ func runEnvRestore(_ *cobra.Command, _ []string) error {
 	fmt.Printf("Restored %s from %s\n", envRelPath, envBackupPath(envRelPath))
 	fmt.Println("Run 'lerd env' again to re-apply lerd connection settings.")
 	return nil
-}
-
-// addToGitignore appends entry to dir/.gitignore if the file exists and the
-// entry is not already present. Failures are silently ignored.
-func addToGitignore(dir, entry string) {
-	gitignorePath := filepath.Join(dir, ".gitignore")
-	data, err := os.ReadFile(gitignorePath)
-	if err != nil {
-		return // file doesn't exist or can't be read — skip
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		if strings.TrimSpace(line) == entry {
-			return // already present
-		}
-	}
-	content := string(data)
-	if len(content) > 0 && !strings.HasSuffix(content, "\n") {
-		content += "\n"
-	}
-	content += entry + "\n"
-	_ = os.WriteFile(gitignorePath, []byte(content), 0644)
 }
 
 // envFileHasLerd reports whether path already contains lerd-written values.

@@ -42,7 +42,7 @@ Services prefixed with `From .lerd.yaml` were not referenced in the env file but
 
 Lerd edits your project's env file: linking a site, the setup wizard and `lerd env` write the connection values of Lerd's services and the site URL into it, so values from Herd, Valet or another tool are replaced. Your original is saved first.
 
-The first time `lerd env` modifies an existing env file that has not yet been touched by lerd, it saves a copy next to that file and adds the copy to `.gitignore` (if one exists). Once lerd has written its connection values, subsequent runs skip the backup entirely, so deleting it is safe and it will never be recreated. An env file that already contains the word `lerd` anywhere counts as touched and gets no copy.
+The first time `lerd env` modifies an existing env file that has not yet been touched by lerd, it saves a copy next to that file and adds the copy to the repository's `.git/info/exclude`, so it stays out of `git status` without lerd touching your `.gitignore`. Once lerd has written its connection values, subsequent runs skip the backup entirely, so deleting it is safe and it will never be recreated. An env file that already contains the word `lerd` anywhere counts as touched and gets no copy.
 
 The backup is named after the file it copies, so it sits beside the configuration it belongs to whatever the framework reads:
 
@@ -89,14 +89,14 @@ A key the backup has goes back to its old value even if you changed it yourself 
 
 ## Personal overrides (`.env.lerd_override`)
 
-`lerd env` writes lerd's own defaults into `.env` (for example `DB_USERNAME=lerd`). When you want different values on your machine without hand-editing `.env` after every run, drop them into a personal `.env.lerd_override` file in the project root. It is plain dotenv syntax, it is never committed (lerd adds it to `.gitignore`), and every `KEY=VALUE` in it is layered on **last** when you run `lerd env`, winning over lerd's defaults and every computed value (`DB_DATABASE`, `APP_URL`, and so on).
+`lerd env` writes lerd's own defaults into `.env` (for example `DB_USERNAME=lerd`). When you want different values on your machine without hand-editing `.env` after every run, drop them into a personal `.env.lerd_override` file in the project root. It is plain dotenv syntax, it is never committed (lerd adds it to the repository's `.git/info/exclude`, never to your `.gitignore`), and every `KEY=VALUE` in it is layered on **last** when you run `lerd env`, winning over lerd's defaults and every computed value (`DB_DATABASE`, `APP_URL`, and so on).
 
 ```bash
 lerd env:override DB_USERNAME=postgres DB_PASSWORD=secret
 lerd env
 ```
 
-`lerd env:override` creates the file from a commented template (and gitignores it) on first run, and seeds any `KEY=VALUE` arguments you pass. Run it with no arguments to just scaffold the file, then edit it by hand. The file is the source of truth, so you can also create or edit `.env.lerd_override` directly (or in the dashboard's Env tab); whenever it is present, `lerd env` keeps it listed in `.gitignore`. Values are written into `.env` verbatim, so quote any value that needs it (spaces, `#`), e.g. `DB_PASSWORD="p@ss word"`. Because it is a partial overlay rather than a full env file, `lerd env:check` skips it.
+`lerd env:override` creates the file from a commented template (and excludes it from git) on first run, and seeds any `KEY=VALUE` arguments you pass. Run it with no arguments to just scaffold the file, then edit it by hand. The file is the source of truth, so you can also create or edit `.env.lerd_override` directly (or in the dashboard's Env tab); whenever it is present, `lerd env` keeps it listed in `.git/info/exclude`. A project that isn't a git checkout has nothing to exclude it from, so lerd leaves it alone. Values are written into `.env` verbatim, so quote any value that needs it (spaces, `#`), e.g. `DB_PASSWORD="p@ss word"`. Because it is a partial overlay rather than a full env file, `lerd env:check` skips it.
 
 ### Using your own service instead of lerd's container
 

@@ -192,7 +192,10 @@ check_out "11.23 [partial] lerd tools:update brings the tools to their pins" 'co
 check_out "11.34 [partial] lerd status lists podman by its version alone" '^ *. podman [0-9][^ ]*$' lerd status
 
 check "lerd env:check" lerd env:check
+ignore_before=$(cat .gitignore 2>/dev/null)
 check "lerd env:override writes a key" bash -c 'lerd env:override LERD_VM_PROBE=1 && lerd env >/dev/null && grep -q "^LERD_VM_PROBE=1" .env'
+check "11.24 [partial] the override file is kept out of git" git check-ignore -q .env.lerd_override
+check "11.24 [partial] without touching the project's .gitignore" test "$ignore_before" = "$(cat .gitignore 2>/dev/null)"
 # env:restore puts back a pre-lerd .env, so make one: the example file, which
 # lerd has never written to, then lerd env over it to take the backup.
 cp .env /tmp/lerd-vm-env

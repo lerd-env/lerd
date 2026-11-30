@@ -115,10 +115,7 @@ func TestBuildWorktreeAddGitArgs(t *testing.T) {
 }
 
 func TestEnsureLocalOverrideExcluded(t *testing.T) {
-	sitePath := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(sitePath, ".git", "info"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	sitePath := gitRepo(t, "")
 	for i := 0; i < 2; i++ {
 		if err := ensureLocalOverrideExcluded(sitePath); err != nil {
 			t.Fatal(err)

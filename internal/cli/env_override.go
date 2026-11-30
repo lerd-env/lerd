@@ -10,6 +10,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/envfile"
 	"github.com/geodro/lerd/internal/feedback"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/spf13/cobra"
 )
 
@@ -102,9 +103,10 @@ func NewEnvOverrideCmd() *cobra.Command {
 		Short: "Create/edit a personal, gitignored per-project .env override file",
 		Long: `Create (and optionally seed) .env.lerd_override for this project.
 
-This file is personal and never committed: lerd adds it to .gitignore. Every
-KEY=VALUE in it is layered on top of what 'lerd env' writes, winning over
-lerd's defaults. Keep your own credentials there, e.g.:
+This file is personal and never committed: lerd adds it to .git/info/exclude,
+leaving your .gitignore alone. Every KEY=VALUE in it is layered on top of what
+'lerd env' writes, winning over lerd's defaults. Keep your own credentials
+there, e.g.:
 
   lerd env:override DB_USERNAME=postgres DB_PASSWORD=secret
 
@@ -170,17 +172,6 @@ func applyEnvOverrideFile(cwd string, args []string) (created bool, err error) {
 		}
 	}
 
-	ensureOverrideGitignored(cwd)
+	_ = gitpkg.ExcludeFile(cwd, envOverrideFile)
 	return created, nil
-}
-
-// ensureOverrideGitignored makes sure .gitignore lists the override file,
-// creating .gitignore when the project has none.
-func ensureOverrideGitignored(cwd string) {
-	gitignore := filepath.Join(cwd, ".gitignore")
-	if _, err := os.Stat(gitignore); os.IsNotExist(err) {
-		_ = os.WriteFile(gitignore, []byte(envOverrideFile+"\n"), 0644)
-		return
-	}
-	addToGitignore(cwd, envOverrideFile)
 }

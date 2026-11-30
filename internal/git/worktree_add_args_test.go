@@ -250,10 +250,7 @@ func TestExcludeLocalOverride_OnlyTouchesAGitCheckout(t *testing.T) {
 		t.Errorf("a plain folder got a .git: %v", err)
 	}
 
-	repo := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	repo := excludeRepo(t)
 	for range 2 {
 		if err := ExcludeLocalOverride(repo); err != nil {
 			t.Fatal(err)
@@ -293,5 +290,80 @@ func TestExcludeLocalOverride_ReachesAWorktreesSharedExclude(t *testing.T) {
 	}
 	if strings.Contains(string(out), ".lerd.local.yaml") {
 		t.Errorf("git status in the worktree still lists the local file:\n%s", out)
+	}
+}
+
+// An env file a framework keeps in a subfolder is backed up beside it, so the
+// pattern is anchored at the project root rather than matching any folder.
+func TestExcludeFile_AnchorsANestedPath(t *testing.T) {
+	repo := excludeRepo(t)
+	if err := ExcludeFile(repo, "app/etc/env.php.before_lerd"); err != nil {
+		t.Fatal(err)
+	}
+	if got := excludeLines(t, filepath.Join(repo, ".git")); got != "/app/etc/env.php.before_lerd" {
+		t.Errorf("exclude lines = %q", got)
+	}
+}
+
+// A project inside a larger repository has no .git of its own; the entry goes
+// to that repository's exclude, anchored at the project's place in it.
+func TestExcludeFile_ReachesTheRepositoryAProjectSitsIn(t *testing.T) {
+	root := excludeRepo(t)
+	project := filepath.Join(root, "apps", "shop")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := ExcludeFile(project, ".env.lerd_override"); err != nil {
+		t.Fatal(err)
+	}
+	if got := excludeLines(t, filepath.Join(root, ".git")); got != "/apps/shop/.env.lerd_override" {
+		t.Errorf("exclude lines = %q", got)
+	}
+	ignored(t, project, ".env.lerd_override")
+}
+
+// A checkout made with --separate-git-dir keeps its repository under another
+// name, and only that repository's exclude is one git reads.
+func TestExcludeFile_FollowsASeparateGitDir(t *testing.T) {
+	base := t.TempDir()
+	work, store := filepath.Join(base, "shop"), filepath.Join(base, "store.git")
+	if out, err := exec.Command("git", "init", "-q", "--separate-git-dir="+store, work).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	if err := ExcludeFile(work, ".env.before_lerd"); err != nil {
+		t.Fatal(err)
+	}
+	ignored(t, work, ".env.before_lerd")
+	if _, err := os.Stat(filepath.Join(base, ".git")); !os.IsNotExist(err) {
+		t.Errorf("wrote beside the repository instead of into it: %v", err)
+	}
+}
+
+// excludeRepo is a fresh repository blind to the developer's own excludes.
+func excludeRepo(t *testing.T) string {
+	t.Helper()
+	dir, _ := initRepo(t)
+	mustRun(t, dir, "config", "core.excludesFile", os.DevNull)
+	return dir
+}
+
+// excludeLines is the repository's info/exclude without git's comment header.
+func excludeLines(t *testing.T, gitDir string) string {
+	t.Helper()
+	b, _ := os.ReadFile(filepath.Join(gitDir, "info", "exclude"))
+	var lines []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if l != "" && !strings.HasPrefix(l, "#") {
+			lines = append(lines, l)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// ignored fails the test unless git in dir ignores name.
+func ignored(t *testing.T, dir, name string) {
+	t.Helper()
+	if err := exec.Command("git", "-C", dir, "check-ignore", "-q", name).Run(); err != nil {
+		t.Errorf("git does not ignore %s in %s: %v", name, dir, err)
 	}
 }
