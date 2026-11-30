@@ -1227,7 +1227,8 @@ Other surfaces:
       changes nothing takes no slot, and `lerd sites:restore` lists them and
       puts one back with every site serving **200** afterwards
 - [ ] `lerd tools:update` brings Composer, the Node manager and mkcert to the current pins
-- [ ] `lerd env:check`, `lerd env:override`, `lerd env:restore` round trip
+- [ ] `lerd env:check`, `lerd env:override`, `lerd env:restore` round trip,
+      and the override file stays out of git without an edit to `.gitignore`
 - [ ] `lerd auth ssh` loads a key and `lerd composer` reaches a private repo
 - [ ] With no `~/.config/composer` and a global `auth.json` in `~/.composer`,
       `lerd composer` reads it, the way composer itself would
@@ -1536,7 +1537,8 @@ plain uninstall is answered on a terminal. Other projects' env files are put
 back at the end, and lerd is left installed.
 
 - [ ] Linking and `lerd env` save the original beside it, byte for byte, as
-      `.env.before_lerd`, and list it in `.gitignore`
+      `.env.before_lerd`, and keep it out of git through `.git/info/exclude`
+      without editing the project's `.gitignore`
 - [ ] The database values now point at lerd, and the project's own keys are
       untouched
 - [ ] The site answers **http → 200**

@@ -43,7 +43,9 @@ done
 echo "--- setup: herdshop, with Herd's env"
 cp -a "$DEMO_DIR" "$DIR"
 rm -f "$DIR/.lerd.yaml" "$DIR/.lerd.local.yaml" "$DIR/.env.before_lerd"
-[ -f "$DIR/.gitignore" ] && grep -v before_lerd "$DIR/.gitignore" >"$DIR/.gitignore.new" && mv "$DIR/.gitignore.new" "$DIR/.gitignore"
+for f in "$DIR/.gitignore" "$DIR/.git/info/exclude"; do
+	[ -f "$f" ] && grep -v before_lerd "$f" >"$f.new" && mv "$f.new" "$f"
+done
 cat >"$ORIG" <<ENV
 # moved from Herd
 APP_NAME="Herd Shop"
@@ -85,10 +87,12 @@ if [ "$(uname)" = Darwin ]; then
 	check_out "17.9 [partial] install warns the resolver belongs to another tool" 'belongs to another tool' echo "$out"
 fi
 
+ignore_before=$(cat "$DIR/.gitignore" 2>/dev/null)
 check "setup: lerd link" bash -c "cd '$DIR' && lerd link"
 put_on_lerd
 check "17.1 the original is saved byte for byte" cmp "$ORIG" "$DIR/.env.before_lerd"
-check "17.1 and gitignored" grep -qxF .env.before_lerd "$DIR/.gitignore"
+check "17.1 and kept out of git" bash -c "cd '$DIR' && git check-ignore -q .env.before_lerd"
+check "17.1 without touching the project's .gitignore" test "$ignore_before" = "$(cat "$DIR/.gitignore" 2>/dev/null)"
 check "17.2 the database points at lerd" on_lerd
 check "17.2 the project's own keys are untouched" bash -c "grep -Fx 'STRIPE_KEY=pk_test_123' '$DIR/.env' && grep -F 'SHOP_MOTTO=' '$DIR/.env' | grep -Fxf <(grep SHOP_MOTTO '$ORIG')"
 expect_200 17.3 "http://$(site_host "$DIR")"
