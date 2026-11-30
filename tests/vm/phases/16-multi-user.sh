@@ -68,6 +68,9 @@ cleanup() {
 		as_u2 lerd multi-user disable </dev/null >/dev/null 2>&1
 		as_u2 lerd quit </dev/null >/dev/null 2>&1
 	fi
+	# Lingering, the second user's lerd starts at the guest's next boot and takes
+	# 80 and 443 before ours; setup turns it back on.
+	id "$U2" >/dev/null 2>&1 && sudo loginctl disable-linger "$U2" 2>/dev/null
 	sudo systemctl stop lerdvm-seat-self lerdvm-seat-other 2>/dev/null
 	sudo chvt "$ORIG_VT" 2>/dev/null
 }
