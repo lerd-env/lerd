@@ -264,6 +264,57 @@ func TestTick_reconcilesStaleSuspendedListAgainstReality(t *testing.T) {
 	}
 }
 
+// A worker started while its site sleeps leaves the rest still asleep, such as a
+// dev server kept nowhere but on the record. Clearing the record would strand
+// them, so the tick wakes them instead and the timer puts all to sleep together.
+func TestTick_wakesTheRestWhenAWorkerStartsWhileAsleep(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	dir := filepath.Join(tmp, "site")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("framework: laravel\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	proj, err := config.LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj.CustomWorkers = map[string]config.FrameworkWorker{
+		"queue":   {Command: "php artisan queue:work"},
+		"horizon": {Command: "php artisan horizon"},
+	}
+	if err := config.SaveProjectConfig(dir, proj); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{
+		Name: "myapp", Path: dir, PHPVersion: "8.4", Domains: []string{"myapp.test"},
+		Framework: "laravel", IdleSuspendedWorkers: []string{"queue"},
+	}); err != nil {
+		t.Fatalf("seed site: %v", err)
+	}
+	prev := detectWorktrees
+	detectWorktrees = func(string, string) ([]gitpkg.Worktree, error) { return nil, nil }
+	t.Cleanup(func() { detectWorktrees = prev })
+	podman.UnitLifecycle = stubUnitStatus{active: map[string]bool{"lerd-horizon-myapp": true}}
+	t.Cleanup(func() { podman.UnitLifecycle = nil })
+	var woke []string
+	prevResume := resumeWorkers
+	t.Cleanup(func() { resumeWorkers = prevResume })
+	resumeWorkers = func(_ *config.Site, workers []string) { woke = workers }
+
+	e := newIdleEngine(idle.NewTracker(nil))
+	e.suspended["myapp"] = true
+	e.tick()
+	e.wait()
+
+	if len(woke) != 1 || woke[0] != "queue" {
+		t.Errorf("woke %v, want the queue still asleep brought back", woke)
+	}
+}
+
 // The reconcile must be skipped while a suspend/resume goroutine is mid-flight, so
 // a slow build isn't second-guessed before it has persisted its result.
 func TestTick_reconcileSkippedWhileInFlight(t *testing.T) {

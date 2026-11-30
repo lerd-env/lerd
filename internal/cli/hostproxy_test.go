@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/siteops"
@@ -362,5 +364,24 @@ func TestBuildHostProxyCommandPort_substitutesCustomPortKey(t *testing.T) {
 	got := buildHostProxyCommandPort(&config.ProxyConfig{Command: "serve -p ${APP_PORT:-3000} $PORT", Port: 3000, PortEnvKey: "APP_PORT", InjectHost: &injectHost}, 3001)
 	if want := "env APP_PORT=3001 serve -p 3001 $PORT"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// On Linux the dev server binds the gateway address, not loopback, so the wait
+// for it must dial that address or it runs out its full timeout every wake.
+func TestWaitForHostPort_dialsTheBindAddress(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("macOS binds all interfaces, which loopback reaches")
+	}
+	pinHostGatewayBindIP(t, "127.0.0.2")
+	ln, err := net.Listen("tcp", "127.0.0.2:0")
+	if err != nil {
+		t.Skipf("no 127.0.0.2 to listen on: %v", err)
+	}
+	defer ln.Close()
+	start := time.Now()
+	waitForHostPort(ln.Addr().(*net.TCPAddr).Port, 3*time.Second)
+	if waited := time.Since(start); waited > 2*time.Second {
+		t.Errorf("waited %s for a dev server already listening on the bind address", waited)
 	}
 }

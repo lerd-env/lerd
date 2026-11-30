@@ -206,7 +206,13 @@ func hostProxyResumeWaitPort(site *config.Site) int {
 // timeout elapses, polling cheaply. Gates the host-proxy proxy-vhost restore on
 // the dev server actually accepting connections again.
 func waitForHostPort(port int, timeout time.Duration) {
-	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	// Dial where the dev server was told to bind: Linux gives it the gateway
+	// address, which loopback never reaches.
+	host := hostProxyBindAddr()
+	if host == "0.0.0.0" {
+		host = "127.0.0.1"
+	}
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		if conn, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
@@ -275,11 +281,27 @@ func IdleSuspendStateIsStale(site *config.Site) bool {
 		// One started since the site went to sleep, a dev command added to
 		// .lerd.yaml say, means it is awake. Suspend leaves vite without a build
 		// and orphaned units running on purpose, so those are not drift.
-		if w != "vite" && idleWorkerResumable(site, w) {
+		if w == "vite" && !viteManifestExists(site.Path, sitePublicDir(site)) {
+			continue
+		}
+		if idleWorkerResumable(site, w) {
 			return true
 		}
 	}
 	return false
+}
+
+// IdleWorkersStillAsleep is the part of a site's idle-suspended set that is
+// not running, the workers a stale set must not forget.
+func IdleWorkersStillAsleep(site *config.Site) []string {
+	running := collectRunningWorkers(site)
+	var asleep []string
+	for _, w := range site.IdleSuspendedWorkers {
+		if !containsString(running, w) {
+			asleep = append(asleep, w)
+		}
+	}
+	return asleep
 }
 
 // WorktreeIdleSuspendStateIsStale is IdleSuspendStateIsStale for a single git

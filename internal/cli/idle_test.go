@@ -231,7 +231,7 @@ func TestIdleSuspendStateIsStale(t *testing.T) {
 
 // A worker started after the site went to sleep, such as a dev command added to
 // .lerd.yaml, is missing from the list; the site is awake, not asleep. A vite
-// kept running for want of a build is left out, since suspend keeps it on purpose.
+// with no build to fall back to is left out, since suspend keeps it on purpose.
 func TestIdleSuspendStateIsStale_unlistedWorkerRunning(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", tmp)
@@ -266,6 +266,18 @@ func TestIdleSuspendStateIsStale_unlistedWorkerRunning(t *testing.T) {
 	podman.UnitLifecycle = stubUnitStatus{active: map[string]bool{"lerd-vite-site": true}}
 	if IdleSuspendStateIsStale(site) {
 		t.Error("expected not stale: a vite kept running by suspend is not drift")
+	}
+
+	// With a build to fall back to, vite can sleep, so a running one is drift.
+	build := filepath.Join(dir, sitePublicDir(site), "build")
+	if err := os.MkdirAll(build, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(build, "manifest.json"), []byte("{}"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if !IdleSuspendStateIsStale(site) {
+		t.Error("expected stale: vite runs though a build lets it sleep")
 	}
 }
 
