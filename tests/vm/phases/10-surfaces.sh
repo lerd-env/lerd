@@ -289,7 +289,12 @@ PY
 }
 # The snapshot sent on connect proves the socket works; past five, it is looping.
 idle_dashboard_quiet() {
-	local n
+	local n i
+	# The steps above still land as frames for a while; count only once a 5s
+	# window carries nothing past the connect snapshot. A loop never gets there.
+	for i in $(seq 12); do
+		[ "$(dashboard_frames 5)" = 1 ] && break
+	done
 	n=$(dashboard_frames 20) || return 1
 	echo "$n frames in 20s"
 	[ "$n" -ge 1 ] && [ "$n" -le 5 ]
