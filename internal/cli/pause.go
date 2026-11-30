@@ -567,11 +567,9 @@ var waitForDevServerFn = func(site *config.Site) {
 	}
 }
 
-// resumeWorkersByName writes every unit, reloads once, then starts them. It
-// gates on idleWorkerResumable, the set idle-suspend may stop, so a worker can
-// never be suspended but unresumable; a new resumable kind must be taught there.
-// The dev server starts first and the rest once it listens, since workers such
-// as a Stripe listener call the app.
+// resumeWorkersByName writes every unit, reloads once, then starts the dev server
+// and, once it listens, the rest, since a Stripe listener calls the app. A new
+// resumable kind must be taught to idleWorkerResumable too.
 func resumeWorkersByName(site *config.Site, workers []string, phpVersion string) {
 	var batch []func() error
 	var devServer func() error

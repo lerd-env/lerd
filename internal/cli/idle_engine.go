@@ -262,14 +262,9 @@ func ResumeWorktreeWorkersForIdle(site *config.Site, wtPath string, workers []st
 	}
 }
 
-// IdleSuspendStateIsStale reports whether a site's persisted idle-suspended set
-// has drifted from reality: a worker it claims to have suspended is actually
-// running, or one it would suspend runs unlisted. That happens when workers are
-// (re)started outside the idle engine, by an install, a relink or an older lerd
-// that didn't reconcile the list. Left
-// uncorrected it wedges the engine into believing the site is asleep forever, so
-// its idle workers never get re-suspended. The engine calls this at startup to
-// discard a stale list rather than seed itself from it.
+// IdleSuspendStateIsStale reports whether a site's idle-suspended set has drifted:
+// a listed worker runs, or one suspend would stop runs unlisted. Trusting it would
+// leave the engine believing the site asleep while those workers run for good.
 func IdleSuspendStateIsStale(site *config.Site) bool {
 	if len(site.IdleSuspendedWorkers) == 0 {
 		return false

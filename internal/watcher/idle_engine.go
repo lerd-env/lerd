@@ -149,11 +149,8 @@ func newIdleEngine(t *idle.Tracker) *idleEngine {
 		for i := range reg.Sites {
 			s := reg.Sites[i]
 			if len(s.IdleSuspendedWorkers) > 0 {
-				// Verify the claim against reality. If a supposedly-suspended worker is
-				// actually running (an install/relink restarted it without clearing the
-				// list), the list is stale: drop it so the engine re-evaluates from
-				// scratch instead of believing the site is asleep and never re-suspending.
-				// A stale list with workers still asleep stays; the tick wakes them.
+				// A stale list is dropped so the engine re-evaluates the site, unless
+				// workers on it are still asleep: the tick wakes those instead.
 				if cli.IdleSuspendStateIsStale(&s) && len(cli.IdleWorkersStillAsleep(&s)) == 0 {
 					_ = config.SetSiteIdleSuspendedWorkers(s.Name, nil)
 				} else {
