@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/envfile"
@@ -558,11 +559,22 @@ func stopWorkersByName(site *config.Site, workers []string) {
 	}
 }
 
+// waitForDevServerFn blocks until a host-proxy site's dev server listens; a
+// seam so a test records the wait rather than dialling a port.
+var waitForDevServerFn = func(site *config.Site) {
+	if port := hostProxyResumeWaitPort(site); port > 0 {
+		waitForHostPort(port, 60*time.Second)
+	}
+}
+
 // resumeWorkersByName writes every unit, reloads once, then starts them. It
 // gates on idleWorkerResumable, the set idle-suspend may stop, so a worker can
 // never be suspended but unresumable; a new resumable kind must be taught there.
+// The dev server starts first and the rest once it listens, since workers such
+// as a Stripe listener call the app.
 func resumeWorkersByName(site *config.Site, workers []string, phpVersion string) {
 	var batch []func() error
+	var devServer func() error
 	reload := false
 	for _, name := range workers {
 		if !idleWorkerResumable(site, name) {
@@ -598,11 +610,17 @@ func resumeWorkersByName(site *config.Site, workers []string, phpVersion string)
 		}
 		reload = reload || l.reload
 		// The dev server comes from the proxy block, not the project's worker list.
-		persist := name != hostProxyWorkerName
-		batch = append(batch, func() error { return launchWorker(l, persist) })
+		if name == hostProxyWorkerName {
+			devServer = func() error { return launchWorker(l, false) }
+			continue
+		}
+		batch = append(batch, func() error { return launchWorker(l, true) })
 	}
 	if err := podman.DaemonReloadIfNeeded(reload); err != nil {
 		feedback.Warn("daemon-reload: %v", err)
+	}
+	if devServer != nil && devServer() == nil {
+		waitForDevServerFn(site)
 	}
 	for _, start := range batch {
 		start() //nolint:errcheck
