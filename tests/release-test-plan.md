@@ -643,6 +643,8 @@ Removing a service and what it leaves behind:
       `DB_PORT=3306` rather than taking MySQL's published port
 - [ ] A site on `DB_CONNECTION=mariadb` keeps that driver through the env
       runs `lerd service domain mysql` starts, setting and removing it
+- [ ] `lerd service remove` and `lerd service stop` on a name lerd never
+      installed fail with `unknown service`, and neither records the name
 
 ---
 

@@ -77,6 +77,18 @@ func mkTestDataDir(t *testing.T, name string, contents string) string {
 	return dir
 }
 
+// mkTestQuadlet installs a service the way lerd sees one: its quadlet on disk.
+func mkTestQuadlet(t *testing.T, name string) {
+	t.Helper()
+	if err := os.MkdirAll(config.QuadletDir(), 0o755); err != nil {
+		t.Fatalf("mkdir quadlet dir: %v", err)
+	}
+	path := filepath.Join(config.QuadletDir(), "lerd-"+name+".container")
+	if err := os.WriteFile(path, []byte("[Container]\n"), 0o644); err != nil {
+		t.Fatalf("write quadlet: %v", err)
+	}
+}
+
 // mkTestServiceFiles seeds a service's rendered preset files the way
 // MaterializeServiceFilesChanged would, hash sidecar included.
 func mkTestServiceFiles(t *testing.T, name string) string {
@@ -132,6 +144,7 @@ func TestRemoveService_WithData_RenamesAside(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", tmp)
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	stubPodmanRemove(t)
+	mkTestQuadlet(t, "mariadb")
 
 	dir := mkTestDataDir(t, "mariadb", "user-data")
 
@@ -169,6 +182,7 @@ func TestRemoveService_WithData_DeletesTuningOverride(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", tmp)
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	stubPodmanRemove(t)
+	mkTestQuadlet(t, "mariadb")
 
 	mkTestDataDir(t, "mariadb", "user-data")
 	// Seed a tuning override the way MaterializeServiceTuning would.
@@ -194,6 +208,7 @@ func TestRemoveService_WithoutData_KeepsTuningOverride(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", tmp)
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	stubPodmanRemove(t)
+	mkTestQuadlet(t, "mariadb")
 
 	mkTestDataDir(t, "mariadb", "user-data")
 	tuningPath := config.ServiceTuningFile("mariadb")
@@ -225,6 +240,7 @@ func TestRemoveService_ClearsRenderedPresetFiles(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", tmp)
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	stubPodmanRemove(t)
+	mkTestQuadlet(t, "pgadmin")
 
 	filesDir := mkTestServiceFiles(t, "pgadmin")
 
@@ -382,6 +398,7 @@ func TestRemoveService_PhaseOrder(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", tmp)
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	stubPodmanRemove(t)
+	mkTestQuadlet(t, "mariadb")
 	mkTestDataDir(t, "mariadb", "x")
 
 	var events []PhaseEvent

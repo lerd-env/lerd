@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -90,5 +91,23 @@ func TestMigrateServiceUnits_SkipsUninstalledDefaultPresets(t *testing.T) {
 		if _, err := os.Stat(path); err == nil {
 			t.Errorf("quadlet for uninstalled default preset %q was recreated at %s", svc, path)
 		}
+	}
+}
+
+// A mistyped name is refused before the --purge warning, which would otherwise
+// announce wiping data for a service that is not there.
+func TestServiceRemoveCmd_refusesAnUnknownNameBeforeThePurgeWarning(t *testing.T) {
+	isolateUnitDir(t)
+	cmd := newServiceRemoveCmd()
+	cmd.SetArgs([]string{"msyql", "--purge"})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+
+	var err error
+	out := captureStdout(t, func() { err = cmd.Execute() })
+	if err == nil || !strings.Contains(err.Error(), `unknown service "msyql"`) {
+		t.Fatalf("err = %v, want unknown service", err)
+	}
+	if strings.Contains(out, "ALL its data") {
+		t.Errorf("warned about wiping an unknown service's data:\n%s", out)
 	}
 }
