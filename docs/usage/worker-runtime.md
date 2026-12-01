@@ -8,10 +8,10 @@ On Linux lerd always uses the exec shape, because systemd is a dependable superv
 
 ### `exec` (default)
 
-One `podman exec` process per worker, supervised by launchd. All workers for a site share the project's PHP-FPM container, so they reuse OPcache, the loaded `vendor/` tree, and the parent PHP process's memory pages.
+One `podman exec` process per worker, supervised by lerd's watcher. All workers for a site share the project's PHP-FPM container, so they reuse OPcache, the loaded `vendor/` tree, and the parent PHP process's memory pages.
 
 - **Memory**: near-zero extra per worker. Shared with the FPM pool.
-- **Supervision**: launchd watches the outer `podman exec`. Brief podman-machine SSH bridge hiccups can make launchd think the exec died when the inner worker is still running. To prevent duplicates, lerd wraps each worker in a pid-file guard script. If a previous process is still alive when launchd relaunches, the new invocation exits cleanly and launchd waits for the real process to exit before trying again.
+- **Supervision**: the watcher runs the outer `podman exec` through a guard script (see [How workers are supervised](#how-workers-are-supervised)). Brief podman-machine SSH bridge hiccups can make the exec look dead while the inner worker is still running, so the guard keeps a pid file: if a previous process is still alive when the worker is restarted, the new invocation exits cleanly and waits for the real process to exit before trying again.
 - **Matches Linux**: same architecture and memory profile as Linux under systemd.
 
 ### `container`
@@ -19,7 +19,18 @@ One `podman exec` process per worker, supervised by launchd. All workers for a s
 One detached container per worker, spawned from the shared FPM image. Every worker has its own container name (e.g. `lerd-horizon-astrolov`), its own process namespace, and its own PHP interpreter.
 
 - **Memory**: one full PHP process per worker. Horizon is especially costly because it supervises its own pool of PHP workers. A site with queue + schedule + horizon + reverb + a couple of custom framework workers can add 5-7 extra containers.
-- **Supervision**: 1:1 between podman's `--restart=always` and the worker. No launchd-level race, no SSH bridge ambiguity.
+- **Supervision**: 1:1 between podman's `--restart=always` and the worker. No host-side supervisor in the way, no SSH bridge ambiguity.
+
+## How workers are supervised
+
+Every exec-mode worker, and every host worker (Vite and other dev servers, and all workers of a [native site](../features/native-runtime.md)), runs under the lerd watcher rather than as its own launchd job. Only `lerd-ui`, `lerd-watcher`, `lerd-tray` and lerd's other daemons are launchd jobs now, along with container-mode workers, which podman restarts itself.
+
+- **Units**: each worker has a unit file in `~/.local/share/lerd/runner/`. The file means "this worker should run": `lerd worker stop` and pausing a site remove it, and the watcher starts every unit it finds when it boots, unless lerd is stopped.
+- **Restarts**: a worker that exits is started again with backoff, following its `restart:` policy. `always` restarts on any exit, `on-failure` leaves a clean exit alone (closing a NativePHP window keeps it closed), and a worker that keeps crashing waits 15 seconds between bursts of retries and shows as failed in the meantime.
+- **Process groups**: each worker runs in its own process group, so stopping it also stops what it spawned (`npm` to `vite` to `esbuild`, or `npm` to `electron-vite` to Electron). If the worker's own process dies, whatever is left of its group is killed before the restart, so a dev server can't keep holding the port the new one needs.
+- **Watcher crashes**: the watcher records each worker's pid in `~/.local/share/lerd/run/runner/`, with the kernel's start time for that pid. If the watcher crashes, its workers keep running, and the watcher that comes back adopts them instead of starting a second copy. A reused pid never matches its recorded start time, so an unrelated process is never adopted or killed. A clean watcher restart (`lerd install`, `lerd update`) stops its workers and starts them again.
+- **Logs**: unchanged, `~/Library/Logs/lerd/<unit>.log`.
+- **Upgrading**: workers left as launchd jobs by an older lerd move to the watcher the first time it starts after the upgrade, keeping their restart policy. Their plists are removed.
 
 ## Switching modes
 

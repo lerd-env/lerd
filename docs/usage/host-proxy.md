@@ -127,7 +127,7 @@ journalctl --user -u lerd-app-<site> -f
 
 ## Trust and consent
 
-A host-proxy dev server runs your project's command directly on the host (as a systemd `--user` unit on Linux, launchd on macOS), outside any container. Because the command can come from a project's committed `.lerd.yaml`, lerd will not silently supervise a command you have not agreed to run. Three gates enforce this:
+A host-proxy dev server runs your project's command directly on the host (as a systemd `--user` unit on Linux, under the lerd watcher on macOS), outside any container. Because the command can come from a project's committed `.lerd.yaml`, lerd will not silently supervise a command you have not agreed to run. Three gates enforce this:
 
 - **Explicit setup only.** A dev-server unit is only ever created by an explicit action: `lerd init`, `lerd link`, or clicking Link in the dashboard. Nothing is installed just because a folder appears in a parked directory.
 - **Command confirmation.** When you `lerd link` a project whose `.lerd.yaml` already carries a `proxy:` block you did not author through the wizard, lerd prints the exact command and asks before installing and starting it. Re-linking with the same approved command, choosing it in the `lerd init` wizard, clicking Link in the dashboard, or passing `lerd link --yes` all count as consent and skip the prompt. A non-interactive `lerd link` with an unapproved command is refused rather than run blindly.

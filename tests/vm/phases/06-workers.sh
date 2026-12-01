@@ -294,6 +294,10 @@ check_not "6.35 a value equal to the default is not stored" 'tries' bash -c "sed
 check_out "6.36 a value carrying whitespace is refused" 'whitespace|space|invalid' lerd queue:start --queue "a b"
 todo "6.37 the dashboard gear offers one field per option" "dashboard; the API route for worker options is not wired into this script yet"
 skip "6.38 lerd workers mode" "macOS only"
+skip "6.45 workers run under the watcher, not launchd" "macOS only"
+skip "6.46 a watcher killed outright adopts its running workers" "macOS only"
+skip "6.47 an on-failure worker stays down after a clean exit" "macOS only"
+skip "6.48 an upgrade moves launchd worker plists to the watcher" "macOS only"
 check_out "6.39 [partial] lerd framework list prints the store's packages" 'horizon' bash -c "cd '$wk' && lerd framework list"
 
 mkdir -p "$HOME/.config/lerd/frameworks"

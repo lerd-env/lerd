@@ -754,6 +754,16 @@ The store's package layer sits under the definitions:
 - [ ] With services sleeping, `lerd idle pin <site>` shows on the open
       dashboard within seconds, its services naming the site that keeps them
       awake, and `lerd idle unpin` takes that away as quickly
+- [ ] macOS: a started queue worker and a vite worker run under the watcher, not
+      launchd: `launchctl list | grep -E 'queue|vite'` is empty and each has a unit
+      in `~/.local/share/lerd/runner`. `kill -9` the worker's process and it comes
+      back with a new pid and nothing left of its old process group
+- [ ] macOS: `kill -9` the watcher while a queue worker runs; launchd brings the
+      watcher back and the worker keeps its pid, with one `queue:work` process
+- [ ] macOS: closing a NativePHP window (an `on-failure` worker) leaves it closed,
+      while a worker that crashes is started again
+- [ ] macOS: upgrading from a release whose workers were launchd jobs moves them
+      to the watcher on its first start: their plists are gone and they still run
 
 ---
 
