@@ -641,6 +641,8 @@ Removing a service and what it leaves behind:
 - [ ] `lerd db:use` onto an external server on 3306, for a site whose PHP runs
       on the host while lerd's MySQL is published elsewhere, keeps
       `DB_PORT=3306` rather than taking MySQL's published port
+- [ ] `lerd service remove` and `lerd service stop` on a name lerd never
+      installed fail with `unknown service`, and neither records the name
 
 ---
 

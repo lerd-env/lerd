@@ -1074,6 +1074,9 @@ func newServiceRemoveCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			name := args[0]
+			if err := serviceops.RequireKnownService(name); err != nil {
+				return err
+			}
 			existing, _ := config.LoadCustomService(name)
 			external := existing != nil && existing.External != nil
 
