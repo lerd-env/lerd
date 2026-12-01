@@ -1,0 +1,60 @@
+//go:build darwin
+
+package watcher
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/runner"
+	"github.com/geodro/lerd/internal/services"
+)
+
+// StartRunner hosts the worker runner for this watcher's lifetime: it answers
+// the runner socket and brings up every runner unit on disk. The returned
+// channel closes once ctx is cancelled and every worker has stopped.
+func StartRunner(ctx context.Context) <-chan struct{} {
+	r := runner.New()
+	done := r.ServeBackground(ctx)
+
+	l, err := runner.Listen(config.RunnerSocketPath())
+	if err != nil {
+		logger.Error("runner socket", "err", err)
+	} else {
+		go runner.Serve(l, r, services.RunnerCommand)
+		go func() {
+			<-ctx.Done()
+			l.Close()
+		}()
+	}
+
+	bootRunnerUnits(config.RunnerUnitDir(), config.IsStopped(), func(name string) error {
+		argv, logPath, err := services.RunnerCommand(name)
+		if err != nil {
+			return err
+		}
+		return r.Start(name, argv, logPath)
+	})
+	return done
+}
+
+// bootRunnerUnits starts every unit file in dir, the runner's equivalent of
+// launchd loading each RunAtLoad plist at login. Nothing starts while lerd is stopped.
+func bootRunnerUnits(dir string, stopped bool, start func(name string) error) {
+	if stopped {
+		return
+	}
+	matches, _ := filepath.Glob(filepath.Join(dir, "*.service"))
+	sort.Strings(matches)
+	for _, m := range matches {
+		name := strings.TrimSuffix(filepath.Base(m), ".service")
+		if err := start(name); err != nil {
+			logger.Error("runner boot start", "unit", name, "err", err)
+		}
+	}
+	_ = os.MkdirAll(dir, 0o755)
+}

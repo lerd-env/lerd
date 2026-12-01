@@ -523,6 +523,14 @@ func newWatchCmd() *cobra.Command {
 
 			fmt.Println("Lerd watcher started, monitoring:", cfg.ParkedDirectories)
 
+			// Workers on macOS run under this process, not launchd. Wait for them
+			// to stop on the way out so none outlive the watcher.
+			runnerDone := watcher.StartRunner(ctx)
+			defer func() {
+				cancel()
+				<-runnerDone
+			}()
+
 			go func() {
 				if err := watcher.ServePprof(); err != nil {
 					fmt.Printf("[WARN] watcher pprof socket: %v\n", err)
