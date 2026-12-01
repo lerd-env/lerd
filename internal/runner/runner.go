@@ -88,7 +88,6 @@ type Command struct {
 // Start runs c under name, replacing any process already running under it.
 func (r *Runner) Start(name string, c Command) error {
 	defer r.lock(name)()
-	r.reg.unfinish(name)
 	return r.add(name, c, 0)
 }
 
@@ -127,6 +126,8 @@ func (r *Runner) add(name string, c Command, adopt int) error {
 	if err := r.stop(name); err != nil && !errors.Is(err, errUnknown) {
 		return err
 	}
+	// Only once the old worker is gone, or its clean exit could mark the new one finished.
+	r.reg.unfinish(name)
 	p := &proc{name: name, cmd: c, stopTimeout: r.stopTimeout, reg: r.reg, adopt: adopt, gate: r.gate, detached: r.detached.Load}
 	p.finished = func() {
 		r.mu.Lock()

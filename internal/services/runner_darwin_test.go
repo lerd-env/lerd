@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -320,5 +321,42 @@ func TestRestartWatcherMarksARestart(t *testing.T) {
 	_ = Mgr.Restart(podman.WatcherUnit)
 	if !config.ConsumeWatcherRestart() {
 		t.Fatal("restarting the watcher must mark the restart")
+	}
+}
+
+// install enables the watcher before restarting it, and Start replaces a running
+// job, so that first replace has to count as a restart too. Starting a watcher
+// that isn't running must leave no marker for a later lerd stop to find.
+func TestStartWatcherMarksARestartOnlyWhenReplacingIt(t *testing.T) {
+	useTempHome(t)
+	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(plistPath(podman.WatcherUnit), []byte("<plist/>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	running := false
+	prev := launchctl
+	launchctl = func(args ...string) ([]byte, error) {
+		switch args[0] {
+		case "print":
+			if !running {
+				return nil, errors.New("not in domain")
+			}
+		case "bootout":
+			running = false
+		}
+		return nil, nil
+	}
+	t.Cleanup(func() { launchctl = prev })
+
+	_ = Mgr.Start(podman.WatcherUnit)
+	if config.ConsumeWatcherRestart() {
+		t.Fatal("starting a stopped watcher is not a restart")
+	}
+	running = true
+	_ = Mgr.Enable(podman.WatcherUnit)
+	if !config.ConsumeWatcherRestart() {
+		t.Fatal("replacing a running watcher must mark the restart")
 	}
 }
