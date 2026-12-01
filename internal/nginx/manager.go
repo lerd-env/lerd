@@ -1361,6 +1361,8 @@ var (
 	}
 	configTestFn   = Test
 	restartNginxFn = func() error { return podman.RestartUnit(podman.WebServerUnit) }
+	// restartReadyTimeout is how long a restarted lerd-nginx gets to answer a reload.
+	restartReadyTimeout = 20 * time.Second
 )
 
 // Reload signals nginx to reload its configuration. A failed signal is
@@ -1392,14 +1394,6 @@ func Reload() error {
 		time.Sleep(time.Second)
 		err = reloadOnce()
 	}
-	// A container started before nginx.conf was replaced by a rename has lost
-	// the file its mount was tied to, and only a restart mounts it again.
-	if err != nil && !OnHost() && strings.Contains(err.Error(), `open() "/etc/nginx/nginx.conf" failed`) {
-		if restartErr := restartNginxFn(); restartErr == nil {
-			markReloaded()
-			return nil
-		}
-	}
 	return withConfigDiagnostics(err)
 }
 
@@ -1414,7 +1408,31 @@ func reloadOnce() error {
 	if running, known := containerRunningFn(podman.WebServerUnit); known && !running {
 		return ErrNotRunning
 	}
+	if !OnHost() && strings.Contains(err.Error(), `open() "/etc/nginx/nginx.conf" failed`) {
+		return restartForLostConf()
+	}
 	return err
+}
+
+// restartForLostConf restarts a lerd-nginx started before nginx.conf was replaced
+// by a rename, which its mount lost. A restart only counts once the new nginx
+// answers a reload, which it cannot do down or on a config it rejects.
+func restartForLostConf() error {
+	if err := restartNginxFn(); err != nil {
+		return fmt.Errorf("restarting lerd-nginx, which lost nginx.conf: %w", err)
+	}
+	deadline := time.Now().Add(restartReadyTimeout)
+	for {
+		err := reloadExecFn()
+		if err == nil {
+			markReloaded()
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("lerd-nginx did not come back after a restart: %w", err)
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 // withConfigDiagnostics appends nginx -t output to a reload that failed for a

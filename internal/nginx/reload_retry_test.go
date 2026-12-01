@@ -2,6 +2,7 @@ package nginx
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -258,19 +259,63 @@ func TestReload_RetriesAMissingFileOnce(t *testing.T) {
 }
 
 // A lerd-nginx that lost nginx.conf to a rename (#2816) fails every reload
-// until it restarts, so a reload that finds it gone restarts it instead.
-func TestReload_RestartsAnNginxThatLostItsConfig(t *testing.T) {
+// until it restarts. Linking reloads through ReloadWithRetry, so the restart
+// has to happen there, and counts once the restarted nginx answers a reload.
+func TestReloadWithRetry_RestartsAnNginxThatLostItsConfig(t *testing.T) {
 	setupConfD(t)
-	stubReload(t, errors.New(`podman exec lerd-nginx nginx -s reload: exit status 1
-nginx: [emerg] open() "/etc/nginx/nginx.conf" failed (2: No such file or directory)`), true)
+	calls := stubReloadSequence(t,
+		errors.New(`nginx: [emerg] open() "/etc/nginx/nginx.conf" failed (2: No such file or directory)`),
+		errors.New("container is starting"),
+		nil,
+	)
 	restarted := stubRestartNginx(t)
 
-	if err := Reload(); err != nil {
-		t.Fatalf("Reload after the restart: %v", err)
+	if err := ReloadWithRetry(time.Second); err != nil {
+		t.Fatalf("ReloadWithRetry after the restart: %v", err)
 	}
-	if *restarted != 1 {
-		t.Fatalf("nginx was restarted %d times, want once", *restarted)
+	if *restarted != 1 || *calls != 3 {
+		t.Fatalf("restarts = %d, reloads = %d, want one restart and a reload that answered", *restarted, *calls)
 	}
+	if _, err := os.Stat(reloadedMarker()); err != nil {
+		t.Error("a reload that came back after the restart was not marked served")
+	}
+}
+
+// A restart that brings up an nginx rejecting its config is not a reload.
+func TestReload_FailsWhenTheRestartedNginxRejectsItsConfig(t *testing.T) {
+	setupConfD(t)
+	stubReloadSequence(t,
+		errors.New(`nginx: [emerg] open() "/etc/nginx/nginx.conf" failed (2: No such file or directory)`),
+		errors.New(`nginx: [emerg] unknown directive "brotli" in /etc/nginx/conf.d/shop.test.conf:4`),
+	)
+	stubRestartNginx(t)
+	origWait := restartReadyTimeout
+	restartReadyTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { restartReadyTimeout = origWait })
+
+	err := Reload()
+	if err == nil || !strings.Contains(err.Error(), "did not come back") {
+		t.Fatalf("Reload = %v, want the restarted nginx's failure", err)
+	}
+	if _, statErr := os.Stat(reloadedMarker()); statErr == nil {
+		t.Error("an nginx that rejected its config was marked served")
+	}
+}
+
+// stubReloadSequence answers each reload with the next error, repeating the
+// last, and returns how many reloads were tried.
+func stubReloadSequence(t *testing.T, errs ...error) *int {
+	t.Helper()
+	calls := 0
+	origExec, origRunning, origPIDs := reloadExecFn, containerRunningFn, nginxWorkerPIDs
+	reloadExecFn = func() error {
+		calls++
+		return errs[min(calls, len(errs))-1]
+	}
+	containerRunningFn = func(string) (bool, bool) { return true, true }
+	nginxWorkerPIDs = func() ([]string, error) { return nil, nil }
+	t.Cleanup(func() { reloadExecFn, containerRunningFn, nginxWorkerPIDs = origExec, origRunning, origPIDs })
+	return &calls
 }
 
 // Any other missing file is a config problem a restart would not fix.
