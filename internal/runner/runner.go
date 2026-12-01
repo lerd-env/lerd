@@ -36,7 +36,7 @@ type Runner struct {
 // New returns a runner that records each running worker in stateDir, so a
 // watcher restarted after a crash adopts them instead of starting duplicates.
 func New(stateDir string) *Runner {
-	r := &Runner{stopTimeout: 10 * time.Second, procs: map[string]*proc{}, locks: map[string]*sync.Mutex{}, reg: registry{dir: stateDir}, open: make(chan struct{})}
+	r := &Runner{stopTimeout: StopTimeout, procs: map[string]*proc{}, locks: map[string]*sync.Mutex{}, reg: registry{dir: stateDir}, open: make(chan struct{})}
 	close(r.open)
 	// The root only holds one supervisor per worker, so its own stop must outlast theirs.
 	r.sup = suture.New("lerd-runner", suture.Spec{Timeout: r.stopTimeout + 10*time.Second})
@@ -159,6 +159,9 @@ func (r *Runner) add(name string, c Command, adopt int) error {
 }
 
 var errUnknown = errors.New("not running")
+
+// StopTimeout is how long a worker gets to exit on TERM before it is KILLed.
+const StopTimeout = 10 * time.Second
 
 // Hold stops workers from starting or restarting until Release, leaving the
 // running ones alone. Waking from sleep, a worker that died with the VM would

@@ -235,6 +235,10 @@ const (
 // elsewhere, with room to spare.
 const watcherExitTimeout = 180
 
+// supervisorExitTimeout outlasts the runner's TERM to KILL window, or launchd
+// kills the supervisor mid-stop and a worker ignoring TERM outlives it.
+const supervisorExitTimeout = 30
+
 func buildPlist(lbl string, args []string, runAtLoad bool, keepAlive keepAlivePolicy, stdoutPath, stderrPath string) string {
 	var sb strings.Builder
 	sb.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
@@ -276,6 +280,9 @@ func buildPlist(lbl string, args []string, runAtLoad bool, keepAlive keepAlivePo
 	// a longer timeout there would only slow down a hung unit.
 	if lbl == plistLabel(podman.WatcherUnit) {
 		sb.WriteString(fmt.Sprintf("\t<key>ExitTimeOut</key>\n\t<integer>%d</integer>\n", watcherExitTimeout))
+	}
+	if lbl == plistLabel(SupervisorUnit) {
+		sb.WriteString(fmt.Sprintf("\t<key>ExitTimeOut</key>\n\t<integer>%d</integer>\n", supervisorExitTimeout))
 	}
 	if ownsPodmanMachine(lbl) {
 		sb.WriteString("\t<key>AbandonProcessGroup</key>\n\t<true/>\n")

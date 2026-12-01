@@ -152,7 +152,7 @@ func TestDetachedShutdownLeavesWorkersForTheNextRunner(t *testing.T) {
 	if err := r.Start("w", Command{Argv: markerCmd(dir), Log: filepath.Join(dir, "w.log")}); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "pid", func() bool { return alive(r.PID("w")) })
+	waitUntil(t, "pid and its marker", func() bool { return alive(r.PID("w")) && spawned(dir) })
 	pid := r.PID("w")
 	t.Cleanup(func() { _ = syscall.Kill(-pid, syscall.SIGKILL) })
 	r.Detach()

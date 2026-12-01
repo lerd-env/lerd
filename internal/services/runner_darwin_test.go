@@ -2,10 +2,12 @@ package services
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/runner"
@@ -357,5 +359,17 @@ func TestStartSupervisorMarksARestartOnlyWhenReplacingIt(t *testing.T) {
 	_ = Mgr.Enable(SupervisorUnit)
 	if !config.ConsumeSupervisorRestart() {
 		t.Fatal("replacing a running supervisor must mark the restart")
+	}
+}
+
+// launchd's default grace is shorter than a worker's TERM to KILL window, so a
+// supervisor booted out mid-stop would leave a TERM-ignoring worker behind.
+func TestSupervisorExitTimeoutOutlastsWorkerStops(t *testing.T) {
+	if time.Duration(supervisorExitTimeout)*time.Second <= runner.StopTimeout+5*time.Second {
+		t.Errorf("exit grace %ds leaves no room after the runner's %v stop window", supervisorExitTimeout, runner.StopTimeout)
+	}
+	plist := buildPlist(plistLabel(SupervisorUnit), []string{"/bin/true"}, true, keepAliveOnFailure, "", "")
+	if !strings.Contains(plist, fmt.Sprintf("<key>ExitTimeOut</key>\n\t<integer>%d</integer>", supervisorExitTimeout)) {
+		t.Errorf("supervisor plist does not carry the %ds grace:\n%s", supervisorExitTimeout, plist)
 	}
 }
