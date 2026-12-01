@@ -411,6 +411,22 @@ if mkdir "$delpark" && made+=("$delpark") && mkdir "$holder" && made+=("$holder"
 else
 	check "8.29 the run's own test folders could be created" false
 fi
+
+# A hand-written .lerd.local.yaml in a monorepo's subfolder has no .git of its
+# own beside it, and still stays out of git status once the project is linked.
+mono=$HOME/lerd-vm-mono-$run_id
+if mkdir "$mono" && made+=("$mono") && git -C "$mono" init -q; then
+	mkdeletable "$mono/apps/api"
+	echo 'db_isolated: false' >"$mono/apps/api/.lerd.local.yaml"
+	# git status is captured first, so a git that fails cannot read as the file being hidden.
+	local_status="out=\$(git -C '$mono/apps/api' status --porcelain --untracked-files=all) || exit 2; grep -q lerd.local.yaml <<<\"\$out\""
+	check "8.35 the local file shows in git status before the link" bash -c "$local_status"
+	check "lerd link in the subfolder project" bash -c "cd '$mono/apps/api' && lerd link </dev/null"
+	check "8.35 [partial] a subfolder project's .lerd.local.yaml stays out of git status" bash -c "$local_status; test \$? -eq 1"
+	lerd unlink "$(site_name "$mono/apps/api")" </dev/null >/dev/null 2>&1
+else
+	check "8.35 the run's monorepo folder could be created" false
+fi
 for dir in ${made[@]+"${made[@]}"}; do rm -rf "$dir"; done
 
 # lerd-nginx mounts nginx.conf as one file, and the mount stays on the file it

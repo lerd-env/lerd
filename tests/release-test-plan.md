@@ -899,6 +899,8 @@ lerd worktree add -b feat-x
       replacing the file, and `nginx -s reload` in lerd-nginx still succeeds;
       on a Mac, by hand, a lerd-nginx that already lost nginx.conf (rename a
       copy over it) is restarted by the next `lerd link` and serves **200**
+- [ ] A hand-written `.lerd.local.yaml` in a project inside a repository's
+      subfolder, or in a worktree checkout, stays out of `git status` once linked
 
 ---
 

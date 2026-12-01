@@ -120,7 +120,7 @@ func Apply(plan *Plan, p Policy, d Deps, r Reporter) (*Result, error) {
 	if p.ProjectWrites {
 		cfg, _ := config.LoadGlobal()
 		syncDomains(plan, site, p, cfg.DNS.TLD)
-		excludeLocalOverride(plan.Dir)
+		ExcludeLocalOverride(plan.Dir)
 		// A custom-FPM site takes its version from the Containerfile and a
 		// proxied site has none, so neither has a version the file should pin.
 		if !site.IsCustomContainer() && !site.IsHostProxy() {
@@ -349,17 +349,14 @@ func syncDomains(plan *Plan, site config.Site, p Policy, tld string) {
 	_ = config.SyncProjectDomains(plan.Dir, site.Domains, tld)
 }
 
-// excludeLocalOverride keeps a hand-written .lerd.local.yaml out of git status,
+// ExcludeLocalOverride keeps a hand-written .lerd.local.yaml out of git status,
 // as lerd's own writes of it already do. A missing file or a directory outside
 // a repository is left alone.
-func excludeLocalOverride(dir string) {
+func ExcludeLocalOverride(dir string) {
 	if _, err := os.Stat(filepath.Join(dir, config.LocalOverrideFile)); err != nil {
 		return
 	}
-	if info, err := os.Stat(filepath.Join(dir, ".git")); err != nil || !info.IsDir() {
-		return
-	}
-	_ = gitpkg.AppendExclude(dir, "/"+config.LocalOverrideFile)
+	_ = gitpkg.ExcludeLocalOverride(dir)
 }
 
 // pinProjectPHPVersion writes the served version into .php-version unless the
