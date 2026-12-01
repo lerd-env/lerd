@@ -4075,6 +4075,8 @@ func phpSwitchWarning(res siteops.PHPVersionResult) string {
 		parts = append(parts, fmt.Sprintf("FrankenPHP has no image for PHP %s, so the site was switched to FPM.", res.Version))
 	}
 	switch {
+	case res.NotInstalled && res.Native:
+		parts = append(parts, fmt.Sprintf("PHP %s has no native build yet. Install it from System → PHP.", res.Version))
 	case res.NotInstalled:
 		parts = append(parts, fmt.Sprintf("PHP %s has no image yet. Run 'lerd php:rebuild %s' to build it.", res.Version, res.Version))
 	case res.Stale:

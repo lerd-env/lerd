@@ -724,6 +724,7 @@ func writePackageChanges(w io.Writer, before, after map[string]string) {
 // result afterward.
 var extApkDeps = map[string][]string{
 	"imap": {"imap-dev", "krb5-dev", "openssl-dev", "c-client"},
+	"amqp": {"rabbitmq-c-dev"},
 }
 
 // validApkPkgName matches Alpine package names; used to reject anything that

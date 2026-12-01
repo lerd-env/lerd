@@ -380,6 +380,68 @@ func TestImageGap(t *testing.T) {
 	}
 }
 
+// The native runtime serves from a host build and normally has no FPM image, so
+// asking podman called every version uninstalled. The host build is the question.
+func TestSetSitePHPVersion_nativeSiteAsksForTheHostBuild(t *testing.T) {
+	site := phpVersionTestSite(t, asFPM)
+	stubPHPVersionDeps(t, "", "")
+	stubNativeRuntime(t)
+	imageGapFn = func(string) imageGapResult { return imageGapResult{notInstalled: true} }
+
+	res, err := SetSitePHPVersion(site, "8.4", PHPVersionOpts{})
+	if err != nil {
+		t.Fatalf("SetSitePHPVersion: %v", err)
+	}
+	if !res.NotInstalled || !res.Native {
+		t.Errorf("a version with no host build should read as a missing native build, got %+v", res)
+	}
+
+	stageNativeBuild(t, "8.4")
+	if res, _ = SetSitePHPVersion(site, "8.4", PHPVersionOpts{}); res.NotInstalled || !res.Native {
+		t.Errorf("a version with a host build should have no gap, got %+v", res)
+	}
+}
+
+// FrankenPHP runs its own container whatever the runtime, so its switch keeps
+// the image check rather than asking for a host build it never uses.
+func TestSetSitePHPVersion_frankenPHPSiteUnderNativeKeepsTheImageCheck(t *testing.T) {
+	site := phpVersionTestSite(t, asFrankenPHP)
+	stubPHPVersionDeps(t, "", "")
+	stubNativeRuntime(t)
+	imageGapFn = func(string) imageGapResult { return imageGapResult{stale: true} }
+	origFinish := finishFrankenPHPFn
+	t.Cleanup(func() { finishFrankenPHPFn = origFinish })
+	finishFrankenPHPFn = func(config.Site) error { return nil }
+
+	res, err := SetSitePHPVersion(site, "8.4", PHPVersionOpts{})
+	if err != nil {
+		t.Fatalf("SetSitePHPVersion: %v", err)
+	}
+	if res.Native || !res.Stale {
+		t.Errorf("a FrankenPHP site should keep the image check, got %+v", res)
+	}
+}
+
+// stubNativeRuntime puts the install on the native runtime for the test.
+func stubNativeRuntime(t *testing.T) {
+	t.Helper()
+	orig := nativeRuntimeFn
+	nativeRuntimeFn = func(s *config.Site) bool { return s.ServedNatively(config.PHPRuntimeNative) }
+	t.Cleanup(func() { nativeRuntimeFn = orig })
+}
+
+func stageNativeBuild(t *testing.T, version string) {
+	t.Helper()
+	if err := os.MkdirAll(config.BinDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"php-native-" + version, "php-native-fpm-" + version} {
+		if err := os.WriteFile(filepath.Join(config.BinDir(), name), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A FrankenPHP site staying on a supported version keeps its runtime.
 func TestSetSitePHPVersion_keepsFrankenPHPOnSupportedVersion(t *testing.T) {
 	site := phpVersionTestSite(t, asFrankenPHP)

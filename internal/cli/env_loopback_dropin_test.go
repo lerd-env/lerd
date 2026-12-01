@@ -109,3 +109,46 @@ func TestRunEnv_APickedDatabaseWinsOverTheOneTheEnvNames(t *testing.T) {
 		t.Errorf("did not follow the pick:\n%s\n%+v", envOf(t, dir), calls)
 	}
 }
+
+// A run lerd starts on its own only moves the address, so the driver a site
+// picked stays, on lerd's mysql and on a drop-in alike, in both runtimes.
+func TestRunEnv_AutomaticRunKeepsTheDriver(t *testing.T) {
+	for _, host := range []string{"DB_HOST=lerd-mysql\nDB_PORT=3306", "DB_HOST=lerd-mariadb-10-11\nDB_PORT=3306", "DB_HOST=127.0.0.1\nDB_PORT=3307"} {
+		dir, _ := foreignDBSite(t, "APP_KEY=base64:x\nDB_CONNECTION=mariadb\n"+host+"\nDB_DATABASE=shop\nDB_USERNAME=root\nDB_PASSWORD=lerd\n")
+		if err := config.SaveCustomService(&config.CustomService{
+			Name: "mariadb-10-11", Image: "docker.io/library/mariadb:10.11", Family: "mariadb", EnvRole: "mysql",
+			Ports:   []string{"3307:3306"},
+			EnvVars: []string{"DB_CONNECTION=mysql", "DB_HOST=lerd-mariadb-10-11", "DB_PORT=3306", "DB_DATABASE=lerd", "DB_USERNAME=root", "DB_PASSWORD=lerd"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		envKeepForeignDB = true
+		if err := runEnv(nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := envOf(t, dir); !strings.Contains(got, "DB_CONNECTION=mariadb\n") {
+			t.Errorf("%s: driver changed:\n%s", host, got)
+		}
+	}
+}
+
+// A connection URL holds the address as well as the driver, so it still moves.
+func TestKeepPickedDrivers_LeavesAConnectionURLToMove(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "symfony.lock"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "shop", Domains: []string{"shop.test"}, Path: dir, Framework: "symfony"}); err != nil {
+		t.Fatal(err)
+	}
+	fw := &config.Framework{Env: config.FrameworkEnvConf{Services: map[string]config.FrameworkServiceDef{
+		"mysql": {Detect: []config.FrameworkServiceDetect{{Key: "DATABASE_URL", ValuePrefix: "mysql"}}},
+	}}}
+	updates := map[string]string{"DATABASE_URL": "mysql://root:lerd@127.0.0.1:3306/shop"}
+	keepPickedDrivers(fw, dir, map[string]string{"DATABASE_URL": "mysql://root:lerd@lerd-mysql:3306/shop"}, updates)
+	if got := updates["DATABASE_URL"]; !strings.Contains(got, "@127.0.0.1:") {
+		t.Errorf("DATABASE_URL = %q", got)
+	}
+}

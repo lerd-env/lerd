@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/siteops"
 )
 
 // execSitePHP must reject an unsupported version before it writes .php-version
@@ -35,5 +36,17 @@ func TestExecSitePHP_RejectsUnsupportedVersion(t *testing.T) {
 	}
 	if site.PHPVersion != "8.4" {
 		t.Errorf("site PHPVersion = %q, want 8.4 (unchanged)", site.PHPVersion)
+	}
+}
+
+// Under the native runtime php_rebuild cannot add a version: it is a host
+// build, which isolate fetches.
+func TestSitePHPGapNote_nativeBuildMissingNamesNoRebuild(t *testing.T) {
+	note := sitePHPGapNote(siteops.PHPVersionResult{Version: "8.4", NotInstalled: true, Native: true})
+	if !strings.Contains(note, "native build") || !strings.Contains(note, "lerd isolate 8.4") || strings.Contains(note, "php_rebuild") {
+		t.Errorf("note %q should say the host build is missing and how to fetch it", note)
+	}
+	if note := sitePHPGapNote(siteops.PHPVersionResult{Version: "8.4", NotInstalled: true}); !strings.Contains(note, "php_rebuild") {
+		t.Errorf("the container runtime still builds an image: %q", note)
 	}
 }

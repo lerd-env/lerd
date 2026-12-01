@@ -10,6 +10,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
+	"github.com/geodro/lerd/internal/nativephp"
 	"github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
@@ -29,6 +30,7 @@ var (
 	ensureFPMReadyFn   = podman.EnsureFPMReady
 	imageStaleFn       = podman.FPMImageStale
 	imageExistsFn      = podman.FPMImageExists
+	nativeRuntimeFn    = (*config.Site).IsNative
 	detectWorktreesFn  = gitpkg.DetectWorktrees
 
 	// phpConstraintsFor is everything the site has to satisfy at once. The
@@ -129,6 +131,9 @@ type PHPVersionResult struct {
 	Stale bool
 	// NotInstalled reports that lerd has never built this version at all.
 	NotInstalled bool
+	// Native reports that the version runs from a host build, which lerd
+	// fetches rather than builds, so php:rebuild is the wrong advice.
+	Native bool
 }
 
 // PHPRangeError reports a version the site is not allowed to run, and what it
@@ -196,8 +201,14 @@ func SetSitePHPVersion(site *config.Site, version string, opts PHPVersionOpts) (
 			Best:        php.BestInstalledFor(constraints...),
 		}
 	}
-	gap := imageGapFn(version)
-	res.Missing, res.Stale, res.NotInstalled = gap.missing, gap.stale, gap.notInstalled
+	// A site served natively runs on a host build, with no image to be missing,
+	// stale or short of the declared set; every other site keeps its image.
+	if nativeRuntimeFn(site) {
+		res.Native, res.NotInstalled = true, !nativephp.Installed(version)
+	} else {
+		gap := imageGapFn(version)
+		res.Missing, res.Stale, res.NotInstalled = gap.missing, gap.stale, gap.notInstalled
+	}
 
 	if opts.Branch != "" {
 		return res, setWorktreePHPVersion(site, opts.Branch, version)

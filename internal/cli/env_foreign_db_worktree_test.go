@@ -193,3 +193,10 @@ func TestWorktree_URLWithAQuoteInThePasswordFollows(t *testing.T) {
 		t.Errorf("env = %s\nwant %s", got["raw"], want)
 	}
 }
+
+// A runtime switch moves the checkout with its parent and leaves both on mariadb.
+func TestWorktree_KeepsItsDriverWhenItsParentMoves(t *testing.T) {
+	parent := strings.ReplaceAll(lerdEnv, "=mysql", "=mariadb")
+	got := alignedWorktree(t, "laravel", "artisan", ".env", strings.ReplaceAll(parent, "shop_feat", "shop"), parent, "", "", 3100)
+	wantValues(t, got, "DB_CONNECTION=mariadb DB_HOST=127.0.0.1 DB_DATABASE=shop_feat")
+}

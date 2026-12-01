@@ -529,6 +529,7 @@ left there is where resolved fails over after one dropped upstream query:
       and `lerd php:rebuild`, then trusted, and gone again after `off` and a rebuild
 - [ ] Changing `.php-version` on a **secured** site rewrites the HTTPS vhost it is
       served from (no `<domain>-ssl.conf` left beside it) and answers on the new version
+- [ ] `lerd php:ext add amqp` with no `--apk-deps` rebuilds and amqp is loaded
 
 ---
 
@@ -640,6 +641,8 @@ Removing a service and what it leaves behind:
 - [ ] `lerd db:use` onto an external server on 3306, for a site whose PHP runs
       on the host while lerd's MySQL is published elsewhere, keeps
       `DB_PORT=3306` rather than taking MySQL's published port
+- [ ] A site on `DB_CONNECTION=mariadb` keeps that driver through the env
+      runs `lerd service domain mysql` starts, setting and removing it
 
 ---
 
@@ -1372,6 +1375,8 @@ skipped rather than quietly passing it.
       whose configuration is a PHP array with dotted keys
 - [ ] `lerd db:use` onto an external server on 3306 writes `DB_PORT=3306`, not
       the port lerd's MySQL is published on
+- [ ] A site and its worktree on `mariadb-10-11` with `DB_CONNECTION=mariadb`
+      keep that service, driver and database name across a switch each way
 - [ ] With a site pinned to 8.0 or 7.4, the switch refuses up front and names
       every site standing in the way
 - [ ] A switch to native whose php-fpm cannot start (stop its launchd job from
@@ -1390,6 +1395,10 @@ skipped rather than quietly passing it.
 - [ ] `lerd status` lists the host builds and says whether each pool is
       accepting connections, hinting at `lerd start` when one is down, instead
       of failing every version with a rebuild hint that refuses here
+- [ ] `lerd isolate` onto a version with a host build prints no note about an
+      image, and the dashboard's PHP switch shows no warning; with no host build
+      the note names the missing native build and how to fetch it, never
+      `php:rebuild`
 - [ ] `lerd doctor` walks the host builds: no build missing for a version that
       exists only as an image, no unbuildable for a prerelease, and a site
       pinning a version with no native build is still caught per site

@@ -61,6 +61,9 @@ expect_200 4.8 "$url"
 check "lerd php:ext add ds" lerd php:ext add ds
 check_out "4.9 ds is loaded, and adding redis is refused" '(^| )ds .*already ships' bash -c 'podman exec lerd-php83-fpm php -m | grep -x ds; lerd php:ext add redis 2>&1'
 check_not "4.10 lerd php:ext remove ds rebuilds cleanly" '^ds$' bash -c 'lerd php:ext remove ds >/dev/null && podman exec lerd-php83-fpm php -m'
+# amqp links librabbitmq, which lerd has to add itself since no --apk-deps is passed.
+check_out "4.36 lerd php:ext add amqp needs no --apk-deps and loads" '^amqp$' bash -c 'lerd php:ext add amqp >/dev/null && podman exec lerd-php83-fpm php -m'
+lerd php:ext remove amqp </dev/null >/dev/null 2>&1
 
 # php:ini opens in $EDITOR; an editor that appends a line stands in for a person.
 printf '#!/bin/sh\necho "memory_limit = 321M" >>"$1"\n' >/tmp/lerd-vm-editor.sh
