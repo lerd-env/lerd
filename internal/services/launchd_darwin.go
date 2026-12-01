@@ -1303,7 +1303,14 @@ func listedStatus(name, plist string, jobs map[string]launchdJob, snapshot map[s
 	}
 	job, loaded := jobs[plistLabel(name)]
 	if !loaded {
-		// list only shows the caller's domain (an SSH shell is not gui/<uid>), so print decides.
+		// A list showing lerd's own jobs is of their domain, so a unit missing
+		// from it with no plist is not there; elsewhere (an SSH shell) print decides.
+		if _, err := os.Stat(plist); err != nil && listsLerdJobs(jobs) {
+			if containerRunning(name, snapshot) {
+				return "active", true
+			}
+			return "unknown", true
+		}
 		return "", false
 	}
 	switch {
@@ -1316,6 +1323,15 @@ func listedStatus(name, plist string, jobs map[string]launchdJob, snapshot map[s
 		return "", false
 	}
 	return "inactive", true
+}
+
+func listsLerdJobs(jobs map[string]launchdJob) bool {
+	for label := range jobs {
+		if strings.HasPrefix(label, "com.lerd.") {
+			return true
+		}
+	}
+	return false
 }
 
 // ensureStarted kicks a job that bootstrap left loaded but idle, and leaves a

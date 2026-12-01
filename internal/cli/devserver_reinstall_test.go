@@ -244,3 +244,35 @@ func TestDevServerInstallsRestartsADevServerTheNewBranchDropped(t *testing.T) {
 		t.Errorf("config not written back for the dropped dev server: %v", err)
 	}
 }
+
+// The watcher checks every site every ten seconds, but a checkout's framework
+// only changes when the files it is detected from do (composer update, a branch
+// switch, an edit to .lerd.yaml), so it is detected again only then.
+func TestDevServerInstallsDetectsAFrameworkOnlyWhenItsFilesChange(t *testing.T) {
+	dir, site, _, _ := reinstallSite(t)
+	detections := 0
+	prev := detectFramework
+	detectFramework = func(name, dir string) (*config.Framework, bool) { detections++; return prev(name, dir) }
+	t.Cleanup(func() { detectFramework = prev })
+	installs := NewDevServerInstalls()
+
+	for range 3 {
+		if err := installs.Check(site); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if detections != 1 {
+		t.Fatalf("detected %d times with nothing changed, want once", detections)
+	}
+	lock := filepath.Join(dir, "composer.lock")
+	if err := os.WriteFile(lock, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	touchLater(t, lock)
+	if err := installs.Check(site); err != nil {
+		t.Fatal(err)
+	}
+	if detections != 2 {
+		t.Fatalf("detected %d times, want again after composer.lock changed", detections)
+	}
+}
