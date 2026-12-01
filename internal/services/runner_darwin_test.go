@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
-	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/runner"
 )
 
@@ -313,26 +312,26 @@ func TestEnableOnlyArmsRunnerUnit(t *testing.T) {
 	}
 }
 
-// install and update restart the watcher through here; its workers must ride
-// the restart, so the restart is marked as one.
-func TestRestartWatcherMarksARestart(t *testing.T) {
+// install and update restart the supervisor through here; its workers must
+// ride the restart, so the restart is marked as one.
+func TestRestartSupervisorMarksARestart(t *testing.T) {
 	useTempHome(t)
 	useFakeLaunchctl(t)
-	_ = Mgr.Restart(podman.WatcherUnit)
-	if !config.ConsumeWatcherRestart() {
-		t.Fatal("restarting the watcher must mark the restart")
+	_ = Mgr.Restart(SupervisorUnit)
+	if !config.ConsumeSupervisorRestart() {
+		t.Fatal("restarting the supervisor must mark the restart")
 	}
 }
 
-// install enables the watcher before restarting it, and Start replaces a running
-// job, so that first replace has to count as a restart too. Starting a watcher
+// install enables the supervisor before restarting it, and Start replaces a
+// running job, so that first replace counts as a restart too. Starting one
 // that isn't running must leave no marker for a later lerd stop to find.
-func TestStartWatcherMarksARestartOnlyWhenReplacingIt(t *testing.T) {
+func TestStartSupervisorMarksARestartOnlyWhenReplacingIt(t *testing.T) {
 	useTempHome(t)
 	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(plistPath(podman.WatcherUnit), []byte("<plist/>"), 0o644); err != nil {
+	if err := os.WriteFile(plistPath(SupervisorUnit), []byte("<plist/>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	running := false
@@ -350,13 +349,13 @@ func TestStartWatcherMarksARestartOnlyWhenReplacingIt(t *testing.T) {
 	}
 	t.Cleanup(func() { launchctl = prev })
 
-	_ = Mgr.Start(podman.WatcherUnit)
-	if config.ConsumeWatcherRestart() {
-		t.Fatal("starting a stopped watcher is not a restart")
+	_ = Mgr.Start(SupervisorUnit)
+	if config.ConsumeSupervisorRestart() {
+		t.Fatal("starting a stopped supervisor is not a restart")
 	}
 	running = true
-	_ = Mgr.Enable(podman.WatcherUnit)
-	if !config.ConsumeWatcherRestart() {
-		t.Fatal("replacing a running watcher must mark the restart")
+	_ = Mgr.Enable(SupervisorUnit)
+	if !config.ConsumeSupervisorRestart() {
+		t.Fatal("replacing a running supervisor must mark the restart")
 	}
 }

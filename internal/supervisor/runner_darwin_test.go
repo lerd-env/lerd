@@ -1,6 +1,6 @@
 //go:build darwin
 
-package watcher
+package supervisor
 
 import (
 	"os"

@@ -730,6 +730,7 @@ var lerdInfraUnits = map[string]struct{}{
 	podman.WebServerUnit: {},
 	"lerd-ui":            {},
 	"lerd-watcher":       {},
+	"lerd-supervisor":    {},
 	"lerd-dns":           {},
 	"lerd-tray":          {},
 	"lerd-autostart":     {},

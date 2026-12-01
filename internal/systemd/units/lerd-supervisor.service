@@ -1,0 +1,11 @@
+[Unit]
+Description=Lerd Worker Supervisor
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/lerd supervise
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

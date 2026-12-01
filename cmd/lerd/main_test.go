@@ -959,33 +959,3 @@ func TestSyncWorktree_skipsAFrankenPHPWorktreeWithNginxOnTheHost(t *testing.T) {
 		t.Errorf("a worktree vhost the host's nginx cannot serve was written: %v", err)
 	}
 }
-
-// A restart (install, update) leaves workers for the next watcher to adopt; a
-// managed stop that is not one still takes them down.
-func TestShutdownOnSignal_ManagedRestartKeepsWorkers(t *testing.T) {
-	isolateConfig(t)
-	kept := false
-	prev := keepWorkers
-	keepWorkers = func() { kept = true }
-	t.Cleanup(func() { keepWorkers = prev })
-
-	run := func() {
-		_, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		sigs := make(chan os.Signal, 1)
-		sigs <- syscall.SIGTERM
-		shutdownOnSignal(sigs, func() error { return nil }, cancel)
-	}
-
-	_ = config.MarkWatcherManagedStop()
-	run()
-	if kept {
-		t.Fatal("a managed stop must stop the workers")
-	}
-	_ = config.MarkWatcherManagedStop()
-	_ = config.MarkWatcherRestart()
-	run()
-	if !kept {
-		t.Fatal("a managed restart must leave the workers running")
-	}
-}

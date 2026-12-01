@@ -740,26 +740,26 @@ func ConsumeWatcherManagedStop() bool {
 	return err == nil && time.Since(st.ModTime()) < watcherManagedStopTTL
 }
 
-func watcherRestartMarkerPath() string {
-	return filepath.Join(RunDir(), "watcher-restart")
+func supervisorRestartMarkerPath() string {
+	return filepath.Join(RunDir(), "supervisor-restart")
 }
 
-// MarkWatcherRestart records that the coming managed stop is a restart, so the
-// watcher leaves its workers running for the next one to adopt.
-func MarkWatcherRestart() error {
+// MarkSupervisorRestart records that lerd-supervisor is about to be restarted
+// rather than stopped, so it leaves its workers running for the next one.
+func MarkSupervisorRestart() error {
 	if err := os.MkdirAll(RunDir(), 0755); err != nil {
 		return err
 	}
-	guardRealWrite(watcherRestartMarkerPath())
-	return os.WriteFile(watcherRestartMarkerPath(), []byte("restart\n"), 0644)
+	guardRealWrite(supervisorRestartMarkerPath())
+	return os.WriteFile(supervisorRestartMarkerPath(), []byte("restart\n"), 0644)
 }
 
-// ConsumeWatcherRestart reports whether the watcher is being restarted rather
-// than stopped, clearing the marker either way, with the managed stop's TTL.
-func ConsumeWatcherRestart() bool {
-	st, err := os.Stat(watcherRestartMarkerPath())
-	guardRealWrite(watcherRestartMarkerPath())
-	_ = os.Remove(watcherRestartMarkerPath())
+// ConsumeSupervisorRestart reports whether lerd-supervisor is being restarted
+// rather than stopped, clearing the marker either way, with the managed stop's TTL.
+func ConsumeSupervisorRestart() bool {
+	st, err := os.Stat(supervisorRestartMarkerPath())
+	guardRealWrite(supervisorRestartMarkerPath())
+	_ = os.Remove(supervisorRestartMarkerPath())
 	return err == nil && time.Since(st.ModTime()) < watcherManagedStopTTL
 }
 

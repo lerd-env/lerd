@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/podman"
 )
 
@@ -39,5 +40,18 @@ func TestQuitProcessUnits_DefaultKeepsEverything(t *testing.T) {
 		if !slices.Contains(units, want) {
 			t.Errorf("QuitProcessUnits() missing %s", want)
 		}
+	}
+}
+
+// quit stops lerd-supervisor on macOS, after Stop has asked it to stop the
+// workers and before the daemons, so no worker outlives the teardown.
+func TestQuitProcessUnits_StopsTheSupervisorOnMacOS(t *testing.T) {
+	units := QuitProcessUnits()
+	has := slices.Contains(units, "lerd-supervisor")
+	if platform.Current.WorkerSupervisor && (!has || units[0] != "lerd-supervisor") {
+		t.Errorf("QuitProcessUnits() = %v, want lerd-supervisor first on macOS", units)
+	}
+	if !platform.Current.WorkerSupervisor && has {
+		t.Errorf("QuitProcessUnits() = %v, lerd-supervisor exists on macOS only", units)
 	}
 }

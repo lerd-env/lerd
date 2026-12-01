@@ -16,6 +16,7 @@ import (
 	"github.com/geodro/lerd/internal/lifecycle"
 	"github.com/geodro/lerd/internal/nativephp"
 	phpPkg "github.com/geodro/lerd/internal/php"
+	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
 	"github.com/geodro/lerd/internal/tools"
@@ -238,6 +239,13 @@ func runStatus(_ *cobra.Command, _ []string) error {
 		ok2("lerd-watcher")
 	} else {
 		fail2("lerd-watcher", "not running", serviceStartHint("lerd-watcher"))
+	}
+	if platform.Current.WorkerSupervisor {
+		if services.Mgr.IsActive(services.SupervisorUnit) {
+			ok2(services.SupervisorUnit)
+		} else {
+			fail2(services.SupervisorUnit, "not running, workers are down", serviceStartHint(services.SupervisorUnit))
+		}
 	}
 
 	// Tools — the host binaries lerd manages, against their pinned versions.

@@ -125,13 +125,13 @@ The `command` is wrapped in `/bin/sh -c` so shell features (`&&`, `|`, env-var e
 
 Host workers auto-start in three places:
 
-- when a worktree is created, with per-worktree units (`lerd-vite-<site>-<branch>`, supervised by systemd on Linux and lerd's watcher on macOS) so multiple Vite instances can run simultaneously with auto-incremented ports.
+- when a worktree is created, with per-worktree units (`lerd-vite-<site>-<branch>`, supervised by systemd on Linux and lerd-supervisor on macOS) so multiple Vite instances can run simultaneously with auto-incremented ports.
 - at daemon boot, so worktree units recover after a host reboot or `lerd stop && lerd start` even when fsnotify hasn't fired.
 - on `lerd worktree remove`, the matching unit is stopped and its file removed; without this the unit would restart-loop against the deleted `WorkingDirectory`.
 
 Host workers run with lerd's bin dir prepended to `PATH`, so subprocesses spawned by `npm run dev` (for example Inertia's wayfinder Vite plugin shelling out to `php artisan`) reach lerd's `php`, `composer` and `laravel` shims and route into the containerised runtime. Stopping a host worker via the UI or `lerd worker stop` is now sticky: a HEAD-write event (commit, checkout, rebase, branch rename) inside a worktree no longer resurrects it.
 
-On macOS the unit is a runner unit (`~/.local/share/lerd/runner/lerd-<worker>-<site>[-<branch>].service`) that the lerd watcher supervises, backed by a guard script under `~/.local/share/lerd/run/workers/` that `cd`s into the site/worktree and runs the command through the Node version manager. The worker runs in its own process group and stopping it signals that whole group, so a worker that hands off to a launcher (`npm` to `electron-vite` to Electron) doesn't leave the app running with nothing left to stop it. See [how workers are supervised](worker-runtime.md#how-workers-are-supervised). Scheduled workers (`schedule != ""`) still aren't supported on macOS; launchd's `StartCalendarInterval` isn't wired through the unit translator yet.
+On macOS the unit is a runner unit (`~/.local/share/lerd/runner/lerd-<worker>-<site>[-<branch>].service`) that lerd-supervisor runs, backed by a guard script under `~/.local/share/lerd/run/workers/` that `cd`s into the site/worktree and runs the command through the Node version manager. The worker runs in its own process group and stopping it signals that whole group, so a worker that hands off to a launcher (`npm` to `electron-vite` to Electron) doesn't leave the app running with nothing left to stop it. See [how workers are supervised](worker-runtime.md#how-workers-are-supervised). Scheduled workers (`schedule != ""`) still aren't supported on macOS; launchd's `StartCalendarInterval` isn't wired through the unit translator yet.
 
 **Declaring the dev server a worker starts**: lerd recognises a dev server by reading the worker's command, following one level of `npm run`. A framework that starts the same tool through its own console command is invisible to that, so the worker can say so instead:
 

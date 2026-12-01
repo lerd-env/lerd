@@ -945,6 +945,12 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		ok()
 	}
 
+	if platform.Current.WorkerSupervisor {
+		if err := installSupervisor(autostartOn); err != nil {
+			return err
+		}
+	}
+
 	step("Writing UI service")
 	if content, err := lerdSystemd.GetUnit("lerd-ui"); err == nil {
 		if err := writeUserServiceWithReload("lerd-ui", content); err != nil {
@@ -1264,6 +1270,51 @@ func withoutKeptImages(plan imagepull.Plan, kept func(string) bool) imagepull.Pl
 		out = append(out, it)
 	}
 	return out
+}
+
+// installSupervisor writes lerd-supervisor, the macOS job workers run under,
+// and restarts it onto the new binary; its workers ride the restart.
+func installSupervisor(autostartOn bool) error {
+	step("Writing supervisor service")
+	if content, err := lerdSystemd.GetUnit(services.SupervisorUnit); err == nil {
+		if err := writeUserServiceWithReload(services.SupervisorUnit, content); err != nil {
+			return err
+		}
+		if autostartOn {
+			if err := services.Mgr.Enable(services.SupervisorUnit); err != nil {
+				fmt.Printf("    WARN: %v\n", err)
+			}
+		}
+	}
+	ok()
+	if shouldRestartDaemon(services.SupervisorUnit, autostartOn) {
+		step("Restarting supervisor service")
+		if err := services.Mgr.Restart(services.SupervisorUnit); err != nil {
+			fmt.Printf("    WARN: %v\n", err)
+		}
+		ok()
+	}
+	return nil
+}
+
+// EnsureSupervisor installs and starts lerd-supervisor when it is missing or
+// down, for the watcher's boot on macOS: an upgrade that only swaps the binary
+// (make install, brew) never runs install, and workers would have no supervisor.
+func EnsureSupervisor() error {
+	content, err := lerdSystemd.GetUnit(services.SupervisorUnit)
+	if err != nil {
+		return err
+	}
+	if err := writeUserServiceWithReload(services.SupervisorUnit, content); err != nil {
+		return err
+	}
+	if config.IsStopped() || services.Mgr.IsActive(services.SupervisorUnit) {
+		return nil
+	}
+	if lerdSystemd.IsAutostartEnabled() {
+		return services.Mgr.Enable(services.SupervisorUnit)
+	}
+	return services.Mgr.Start(services.SupervisorUnit)
 }
 
 // shouldRestartDaemon reports whether install has to bounce one of the

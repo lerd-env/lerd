@@ -34,7 +34,7 @@ func LogHint(unit string) string {
 // when neither artifact is on disk.
 func IsContainerUnit(unit string) bool {
 	switch unit {
-	case "lerd-dns", "lerd-watcher", "lerd-ui":
+	case "lerd-dns", "lerd-watcher", "lerd-supervisor", "lerd-ui":
 		return false
 	}
 	home, _ := os.UserHomeDir()

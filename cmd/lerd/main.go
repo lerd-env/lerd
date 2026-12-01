@@ -33,11 +33,13 @@ import (
 	"github.com/geodro/lerd/internal/lifecycle"
 	nodeDet "github.com/geodro/lerd/internal/node"
 	phpDet "github.com/geodro/lerd/internal/php"
+	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
 	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/store"
+	"github.com/geodro/lerd/internal/supervisor"
 	lerdSystemd "github.com/geodro/lerd/internal/systemd"
 	"github.com/geodro/lerd/internal/tools"
 	"github.com/geodro/lerd/internal/ui"
@@ -292,6 +294,7 @@ func main() {
 	root.AddCommand(cli.NewRemoteControlStatusCmd())
 	root.AddCommand(cli.NewRemoteControlFullAccessCmd())
 	root.AddCommand(newWatchCmd())
+	root.AddCommand(newSuperviseCmd())
 	root.AddCommand(newServeUICmd())
 	root.AddCommand(cli.NewPluginCmd())
 
@@ -442,9 +445,6 @@ func printDNSDiagnostic(w io.Writer, diag dns.Diagnostic) {
 	}
 }
 
-// keepWorkers is a seam for tests.
-var keepWorkers = watcher.KeepWorkers
-
 // shutdownOnSignal blocks until a termination signal arrives, runs the teardown,
 // then cancels the watch loop so the process exits normally rather than being
 // killed with containers still writing. Signals after the first are ignored;
@@ -480,11 +480,6 @@ func shutdownOnSignal(sigs <-chan os.Signal, quit func() error, cancel context.C
 	}
 	if config.ConsumeWatcherManagedStop() {
 		fmt.Printf("lerd watcher: received %s from lerd itself, exiting without teardown\n", sig)
-		// A restart (install, update) must not bounce every worker; the next
-		// watcher adopts them. A stop still takes them down.
-		if config.ConsumeWatcherRestart() {
-			keepWorkers()
-		}
 		cancel()
 		return
 	}
@@ -493,6 +488,26 @@ func shutdownOnSignal(sigs <-chan os.Signal, quit func() error, cancel context.C
 		feedback.Warn("shutdown: %v", err)
 	}
 	cancel()
+}
+
+// newSuperviseCmd returns the command lerd-supervisor runs on macOS: it keeps
+// every worker running until launchd or lerd stops it.
+func newSuperviseCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:    "supervise",
+		Short:  "Supervise workers (macOS daemon)",
+		Hidden: true,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			if !platform.Current.WorkerSupervisor {
+				return fmt.Errorf("lerd supervise runs on macOS only; systemd supervises workers here")
+			}
+			sigs := make(chan os.Signal, 1)
+			signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
+			defer signal.Stop(sigs)
+			supervisor.Run(sigs)
+			return nil
+		},
+	}
 }
 
 // newWatchCmd returns the watch command (used by the watcher systemd service).
@@ -531,13 +546,13 @@ func newWatchCmd() *cobra.Command {
 
 			fmt.Println("Lerd watcher started, monitoring:", cfg.ParkedDirectories)
 
-			// Workers on macOS run under this process, not launchd. Wait for them
-			// to stop on the way out so none outlive the watcher.
-			runnerDone := watcher.StartRunner(ctx)
-			defer func() {
-				cancel()
-				<-runnerDone
-			}()
+			if platform.Current.WorkerSupervisor {
+				go func() {
+					if err := cli.EnsureSupervisor(); err != nil {
+						fmt.Printf("[WARN] lerd-supervisor: %v\n", err)
+					}
+				}()
+			}
 
 			go func() {
 				if err := watcher.ServePprof(); err != nil {

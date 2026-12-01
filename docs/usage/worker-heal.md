@@ -1,6 +1,6 @@
 # Healing failed workers
 
-Framework workers (queue, schedule, horizon, reverb, custom) run as systemd user units on Linux and under the lerd watcher on macOS. Both restart a worker that crashes. systemd stops trying after enough rapid failures and parks the unit in `failed` until something resets it; the macOS watcher keeps retrying with a 15 second backoff and reports the worker `failed` while it waits.
+Framework workers (queue, schedule, horizon, reverb, custom) run as systemd user units on Linux and under lerd-supervisor on macOS. Both restart a worker that crashes. systemd stops trying after enough rapid failures and parks the unit in `failed` until something resets it; lerd-supervisor keeps retrying with a 15 second backoff and reports the worker `failed` while it waits.
 
 `lerd worker heal` is the recovery primitive: it reset-clears the failed state and starts the unit again, on every surface (CLI, dashboard, TUI, MCP).
 

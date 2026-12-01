@@ -754,22 +754,22 @@ The store's package layer sits under the definitions:
 - [ ] With services sleeping, `lerd idle pin <site>` shows on the open
       dashboard within seconds, its services naming the site that keeps them
       awake, and `lerd idle unpin` takes that away as quickly
-- [ ] macOS: a started queue worker and a vite worker run under the watcher, not
+- [ ] macOS: a started queue worker and a vite worker run under lerd-supervisor, not
       launchd: `launchctl list | grep -E 'queue|vite'` is empty and each has a unit
       in `~/.local/share/lerd/runner`. `kill -9` the worker's process and it comes
       back with a new pid and nothing left of its old process group
-- [ ] macOS: `kill -9` the watcher while a queue worker runs; launchd brings the
-      watcher back and the worker keeps its pid, with one `queue:work` process
+- [ ] macOS: `kill -9` lerd-supervisor while a queue worker runs; launchd brings
+      it back and the worker keeps its pid, with one `queue:work` process
 - [ ] macOS: closing a NativePHP window (an `on-failure` worker) leaves it closed,
       while a worker that crashes is started again
 - [ ] macOS: upgrading from a release whose workers were launchd jobs moves them
-      to the watcher on its first start: their plists are gone and they still run
+      to lerd-supervisor on its first start: their plists are gone and they still run
 - [ ] macOS: with a queue worker running, sleep the Mac for a few minutes and wake
-      it; the watcher log says it is holding workers, the queue comes back once
+      it; the lerd-supervisor log says it is holding workers, the queue comes back once
       its database answers, and its log shows no burst of connection failures
-- [ ] macOS: with a vite and a queue worker running, `make install` (or `lerd
-      update`) restarts the watcher and both keep their pids; `lerd stop` then
-      stops them
+- [ ] macOS: with a vite and a queue worker running, `make install` restarts
+      lerd-supervisor and lerd-watcher and both workers keep their pids; `lerd
+      stop` then stops them
 - [ ] macOS: `lerd service stop mysql`, sleep and wake the Mac; mysql stays
       stopped while the site's other services come back
 

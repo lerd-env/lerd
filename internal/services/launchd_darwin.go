@@ -844,7 +844,7 @@ func (m *darwinServiceManager) Start(name string) error {
 	alreadyInDomain := false
 	if _, err := launchctl("print", domain+"/"+label); err == nil {
 		alreadyInDomain = true
-		markWatcherRestart(name)
+		markSupervisorRestart(name)
 		bootout(name, domain, label) //nolint:errcheck
 		// Bootstrapping a job still exiting fails, and the kickstart fallback
 		// below then lands on the dying job, which launchd drops moments later.
@@ -888,7 +888,7 @@ func (m *darwinServiceManager) Start(name string) error {
 			// out on this path (print said it wasn't in the domain), so the
 			// mark has to happen here or a start tears the environment down.
 			podman.MarkManagedWatcherStop(name)
-			markWatcherRestart(name)
+			markSupervisorRestart(name)
 			if kout, kerr := launchctl("kickstart", "-k", domain+"/"+label); kerr != nil {
 				if strings.Contains(string(kout), "already running") {
 					return nil
@@ -1009,19 +1009,19 @@ func (m *darwinServiceManager) Restart(name string) error {
 	// Bootout so the subsequent Start (bootstrap) picks up the current
 	// plist on disk. kickstart -k would use launchd's cached copy.
 	if _, err := launchctl("print", domain+"/"+label); err == nil {
-		markWatcherRestart(name)
+		markSupervisorRestart(name)
 		bootout(name, domain, label) //nolint:errcheck
 		time.Sleep(200 * time.Millisecond)
 	}
 	return m.Start(name)
 }
 
-// markWatcherRestart tells a running watcher being replaced, not stopped, to
-// leave its workers for the next one. Only on replace: a stale marker would
-// make a later lerd stop leave them running.
-func markWatcherRestart(name string) {
-	if name == podman.WatcherUnit {
-		_ = config.MarkWatcherRestart()
+// markSupervisorRestart tells a running lerd-supervisor being replaced, not
+// stopped, to leave its workers for the next one. Only on replace: a stale
+// marker would make a later lerd stop leave them running.
+func markSupervisorRestart(name string) {
+	if name == SupervisorUnit {
+		_ = config.MarkSupervisorRestart()
 	}
 }
 

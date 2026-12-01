@@ -10,6 +10,7 @@ var Current = Caps{
 	WorkerModes:            true,
 	TrayHost:               true,
 	TemplateTrayIcon:       true,
+	WorkerSupervisor:       true,
 }
 
 // OpenCommand hands target to the default app through open(1).
