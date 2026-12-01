@@ -33,12 +33,8 @@ type Runner struct {
 // watcher restarted after a crash adopts them instead of starting duplicates.
 func New(stateDir string) *Runner {
 	r := &Runner{stopTimeout: 10 * time.Second, procs: map[string]*proc{}, reg: registry{dir: stateDir}}
-	r.sup = suture.New("lerd-runner", suture.Spec{
-		FailureThreshold: 5,
-		FailureBackoff:   15 * time.Second,
-		// Must outlive a process's own TERM→KILL window, or suture abandons it mid-stop.
-		Timeout: r.stopTimeout + 5*time.Second,
-	})
+	// The root only holds one supervisor per worker, so its own stop must outlast theirs.
+	r.sup = suture.New("lerd-runner", suture.Spec{Timeout: r.stopTimeout + 10*time.Second})
 	return r
 }
 
@@ -109,11 +105,24 @@ func (r *Runner) add(name string, c Command, adopt int) error {
 		if r.procs[name] == p {
 			delete(r.procs, name)
 		}
+		token := p.token
 		r.mu.Unlock()
+		// Called from inside the worker's own supervisor, which can't wait on itself.
+		go func() { _ = r.sup.Remove(token) }()
 	}
-	p.token = r.sup.Add(p)
+	// A supervisor per worker keeps backoff per worker: suture counts failures
+	// per supervisor, so one crash loop would otherwise stall every restart.
+	sup := suture.New(name, suture.Spec{
+		FailureThreshold: 5,
+		FailureBackoff:   15 * time.Second,
+		// Must outlive a process's own TERM→KILL window, or suture abandons it mid-stop.
+		Timeout: r.stopTimeout + 5*time.Second,
+	})
+	sup.Add(p)
+	// Under the lock, so a worker that exits at once finds itself registered.
 	r.mu.Lock()
 	r.procs[name] = p
+	p.token = r.sup.Add(sup)
 	r.mu.Unlock()
 	return nil
 }
@@ -129,7 +138,7 @@ func (r *Runner) Stop(name string) error {
 	if !ok {
 		return fmt.Errorf("runner: %s: %w", name, errUnknown)
 	}
-	return r.sup.RemoveAndWait(p.token, r.stopTimeout+5*time.Second)
+	return r.sup.RemoveAndWait(p.token, r.stopTimeout+10*time.Second)
 }
 
 // PID returns the running process's pid, or 0 when it is not running.

@@ -215,3 +215,24 @@ func TestParseRestart(t *testing.T) {
 		t.Errorf("an unknown policy must be refused by name, got %v", err)
 	}
 }
+
+// launchd throttled per job: one worker crash-looping must not hold back the
+// restart of another.
+func TestCrashLoopDoesNotDelayOtherWorkers(t *testing.T) {
+	r := startRunner(t)
+	dir := t.TempDir()
+	if err := r.Start("loop", Command{Argv: []string{"sh", "-c", "exit 1"}, Log: filepath.Join(dir, "loop.log")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Start("ok", Command{Argv: []string{"sleep", "60"}, Log: filepath.Join(dir, "ok.log")}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "ok to run", func() bool { return alive(r.PID("ok")) })
+	time.Sleep(time.Second) // let "loop" burn through its failure threshold
+	first := r.PID("ok")
+	_ = syscall.Kill(-first, syscall.SIGKILL)
+	waitUntil(t, "ok to come back without waiting out loop's backoff", func() bool {
+		p := r.PID("ok")
+		return alive(p) && p != first
+	})
+}
