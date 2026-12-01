@@ -15,18 +15,30 @@ func runnerUnitPath(name string) string {
 	return filepath.Join(config.RunnerUnitDir(), name+".service")
 }
 
-// RunnerCommand resolves a runner unit to the command the watcher runs and the
-// log file it writes, the same one the unit's plist used to log to.
-func RunnerCommand(name string) (argv []string, logPath string, err error) {
+// RunnerCommand resolves a runner unit to what the watcher runs: its command,
+// the log the unit's plist used to write, and its Restart= policy.
+func RunnerCommand(name string) (runner.Command, error) {
 	content, err := os.ReadFile(runnerUnitPath(name))
 	if err != nil {
-		return nil, "", fmt.Errorf("runner unit %s: %w", name, err)
+		return runner.Command{}, fmt.Errorf("runner unit %s: %w", name, err)
 	}
-	argv, _, err = parseServiceUnit(name, string(content))
+	return runnerCommand(name, string(content))
+}
+
+func runnerCommand(name, content string) (runner.Command, error) {
+	argv, _, err := parseServiceUnit(name, content)
 	if err != nil {
-		return nil, "", err
+		return runner.Command{}, err
 	}
-	return argv, filepath.Join(lerdLogsDir(), name+".log"), nil
+	var restart string
+	if v := parseSection(content, "Service")["Restart"]; len(v) > 0 {
+		restart = v[0]
+	}
+	policy, err := runner.ParseRestart(restart)
+	if err != nil {
+		return runner.Command{}, fmt.Errorf("runner unit %s: %w", name, err)
+	}
+	return runner.Command{Argv: argv, Log: filepath.Join(lerdLogsDir(), name+".log"), Restart: policy}, nil
 }
 
 // runnerAsk and runnerStatus reach the watcher's runner, vars so tests can
@@ -46,7 +58,7 @@ func IsRunnerUnit(name string) bool {
 // WriteRunnerUnit hands a worker to the watcher's runner. A launchd job left
 // from before is booted out and its plist deleted, or both would run it.
 func WriteRunnerUnit(name, content string) error {
-	if _, _, err := parseServiceUnit(name, content); err != nil {
+	if _, err := runnerCommand(name, content); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(config.RunnerUnitDir(), 0o755); err != nil {

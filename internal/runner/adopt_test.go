@@ -43,7 +43,7 @@ func TestAdoptTakesOverRecordedLiveProcess(t *testing.T) {
 	if err := r.reg.record("w", pid); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Adopt("w", markerCmd(dir), filepath.Join(dir, "w.log")); err != nil {
+	if err := r.Adopt("w", Command{Argv: markerCmd(dir), Log: filepath.Join(dir, "w.log")}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "adoption", func() bool { return r.PID("w") == pid })
@@ -62,7 +62,7 @@ func TestAdoptStartsFreshWhenRecordedProcessIsGone(t *testing.T) {
 	}
 	_ = syscall.Kill(-pid, syscall.SIGKILL)
 	waitUntil(t, "orphan to die", func() bool { return !alive(pid) })
-	if err := r.Adopt("w", markerCmd(dir), filepath.Join(dir, "w.log")); err != nil {
+	if err := r.Adopt("w", Command{Argv: markerCmd(dir), Log: filepath.Join(dir, "w.log")}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "fresh start", func() bool { return spawned(dir) && alive(r.PID("w")) })
@@ -76,7 +76,7 @@ func TestAdoptIgnoresReusedPID(t *testing.T) {
 	if err := r.reg.write("w", entry{PID: pid, Start: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Adopt("w", markerCmd(dir), filepath.Join(dir, "w.log")); err != nil {
+	if err := r.Adopt("w", Command{Argv: markerCmd(dir), Log: filepath.Join(dir, "w.log")}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "fresh start", func() bool { return spawned(dir) && alive(r.PID("w")) })
@@ -92,7 +92,7 @@ func TestAdoptedProcessIsRestartedWhenItDies(t *testing.T) {
 	if err := r.reg.record("w", pid); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Adopt("w", markerCmd(dir), filepath.Join(dir, "w.log")); err != nil {
+	if err := r.Adopt("w", Command{Argv: markerCmd(dir), Log: filepath.Join(dir, "w.log")}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "adoption", func() bool { return r.PID("w") == pid })
@@ -109,7 +109,7 @@ func TestStopEndsAdoptedProcess(t *testing.T) {
 	if err := r.reg.record("w", pid); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Adopt("w", markerCmd(dir), filepath.Join(dir, "w.log")); err != nil {
+	if err := r.Adopt("w", Command{Argv: markerCmd(dir), Log: filepath.Join(dir, "w.log")}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "adoption", func() bool { return r.PID("w") == pid })
@@ -129,7 +129,7 @@ func TestRegistryTracksRunningWorkersAndClearsOnShutdown(t *testing.T) {
 	r := New(stateDir)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := r.ServeBackground(ctx)
-	if err := r.Start("w", []string{"sleep", "60"}, filepath.Join(t.TempDir(), "w.log")); err != nil {
+	if err := r.Start("w", Command{Argv: []string{"sleep", "60"}, Log: filepath.Join(t.TempDir(), "w.log")}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "registry entry", func() bool {

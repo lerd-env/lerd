@@ -54,27 +54,63 @@ func (r *Runner) ServeBackground(ctx context.Context) <-chan struct{} {
 	return done
 }
 
-// Start runs argv under name, replacing any process already running under it.
-// stdout and stderr are appended to logPath.
-func (r *Runner) Start(name string, argv []string, logPath string) error {
-	return r.add(name, argv, logPath, 0)
+// Restart is a unit's Restart= policy, the same three launchd's KeepAlive knew.
+type Restart int
+
+const (
+	RestartAlways    Restart = iota // any exit restarts
+	RestartOnFailure                // a clean exit is left alone
+	RestartNever                    // runs once
+)
+
+// ParseRestart reads a unit's Restart= value, refusing one it doesn't know.
+func ParseRestart(v string) (Restart, error) {
+	switch v {
+	case "always":
+		return RestartAlways, nil
+	case "on-failure":
+		return RestartOnFailure, nil
+	case "", "no":
+		return RestartNever, nil
+	}
+	return 0, fmt.Errorf("unsupported Restart=%q", v)
+}
+
+// Command is what a worker runs: argv, the log its stdout and stderr are
+// appended to, and when to bring it back after it exits.
+type Command struct {
+	Argv    []string
+	Log     string
+	Restart Restart
+}
+
+// Start runs c under name, replacing any process already running under it.
+func (r *Runner) Start(name string, c Command) error {
+	return r.add(name, c, 0)
 }
 
 // Adopt is Start for a watcher coming back up: a worker the registry shows still
 // running under name, left by a crash, is supervised as it is rather than started again.
-func (r *Runner) Adopt(name string, argv []string, logPath string) error {
+func (r *Runner) Adopt(name string, c Command) error {
 	pid, _ := r.reg.live(name)
-	return r.add(name, argv, logPath, pid)
+	return r.add(name, c, pid)
 }
 
-func (r *Runner) add(name string, argv []string, logPath string, adopt int) error {
-	if len(argv) == 0 {
+func (r *Runner) add(name string, c Command, adopt int) error {
+	if len(c.Argv) == 0 {
 		return fmt.Errorf("runner: empty command for %s", name)
 	}
 	if err := r.Stop(name); err != nil && !errors.Is(err, errUnknown) {
 		return err
 	}
-	p := &proc{name: name, argv: argv, logPath: logPath, stopTimeout: r.stopTimeout, reg: r.reg, adopt: adopt}
+	p := &proc{name: name, cmd: c, stopTimeout: r.stopTimeout, reg: r.reg, adopt: adopt}
+	p.finished = func() {
+		r.mu.Lock()
+		if r.procs[name] == p {
+			delete(r.procs, name)
+		}
+		r.mu.Unlock()
+	}
 	p.token = r.sup.Add(p)
 	r.mu.Lock()
 	r.procs[name] = p
@@ -121,9 +157,9 @@ func (r *Runner) Names() []string {
 
 type proc struct {
 	name        string
-	argv        []string
-	logPath     string
+	cmd         Command
 	stopTimeout time.Duration
+	finished    func() // drops the proc once its policy says it stays down
 	token       suture.ServiceToken
 	reg         registry
 
@@ -162,6 +198,10 @@ func (p *proc) Serve(ctx context.Context) error {
 		// The leader is gone but its children may not be, and they would hold
 		// the port or queue the restart needs. They lost their supervisor, so kill.
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		if p.cmd.Restart == RestartNever || (p.cmd.Restart == RestartOnFailure && err == nil) {
+			p.finished()
+			return suture.ErrDoNotRestart
+		}
 		return fmt.Errorf("%s exited: %v", p.name, err)
 	case <-ctx.Done():
 		return p.stop(pid, exited)
@@ -181,11 +221,11 @@ func (p *proc) launch() (int, <-chan error, error) {
 		}
 	}
 
-	logf, err := os.OpenFile(p.logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	logf, err := os.OpenFile(p.cmd.Log, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		return 0, nil, err
 	}
-	cmd := exec.Command(p.argv[0], p.argv[1:]...)
+	cmd := exec.Command(p.cmd.Argv[0], p.cmd.Argv[1:]...)
 	cmd.Stdout, cmd.Stderr = logf, logf
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {

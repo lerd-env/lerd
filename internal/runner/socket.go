@@ -27,9 +27,9 @@ const (
 // ErrNoRunner means nothing answers on the socket: the watcher is not running.
 var ErrNoRunner = errors.New("lerd-watcher is not running, run `lerd start`")
 
-// Resolver turns a unit name into the command and log file to run it with.
-// Only names cross the socket, so a caller can never hand the watcher a command.
-type Resolver func(name string) (argv []string, logPath string, err error)
+// Resolver turns a unit name into the command to run it with. Only names cross
+// the socket, so a caller can never hand the watcher a command.
+type Resolver func(name string) (Command, error)
 
 // askWait bounds one request; a stop may wait out the TERM→KILL window.
 var askWait = 30 * time.Second
@@ -140,11 +140,11 @@ func handle(line string, r *Runner, resolve Resolver) (string, error) {
 	}
 	switch verb {
 	case "start":
-		argv, logPath, err := resolve(name)
+		c, err := resolve(name)
 		if err != nil {
 			return "", err
 		}
-		return "", r.Start(name, argv, logPath)
+		return "", r.Start(name, c)
 	case "stop":
 		if err := r.Stop(name); err != nil && !errors.Is(err, errUnknown) {
 			return "", err

@@ -43,7 +43,7 @@ func alive(pid int) bool { return pid > 0 && syscall.Kill(pid, 0) == nil }
 func TestStartRunsProcessAndLogsOutput(t *testing.T) {
 	r := startRunner(t)
 	log := filepath.Join(t.TempDir(), "w.log")
-	if err := r.Start("w", []string{"sh", "-c", "echo hello; exec sleep 60"}, log); err != nil {
+	if err := r.Start("w", Command{Argv: []string{"sh", "-c", "echo hello; exec sleep 60"}, Log: log}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "pid", func() bool { return alive(r.PID("w")) })
@@ -58,7 +58,7 @@ func TestStopKillsWholeProcessGroup(t *testing.T) {
 	dir := t.TempDir()
 	childPid := filepath.Join(dir, "child.pid")
 	script := "sleep 60 & echo $! > " + childPid + "; wait"
-	if err := r.Start("w", []string{"sh", "-c", script}, filepath.Join(dir, "w.log")); err != nil {
+	if err := r.Start("w", Command{Argv: []string{"sh", "-c", script}, Log: filepath.Join(dir, "w.log")}); err != nil {
 		t.Fatal(err)
 	}
 	var child int
@@ -79,7 +79,7 @@ func TestStopKillsWholeProcessGroup(t *testing.T) {
 func TestStopEscalatesToKillWhenTermIgnored(t *testing.T) {
 	r := startRunner(t)
 	r.stopTimeout = 200 * time.Millisecond
-	if err := r.Start("w", []string{"sh", "-c", "trap '' TERM; while :; do sleep 1; done"}, filepath.Join(t.TempDir(), "w.log")); err != nil {
+	if err := r.Start("w", Command{Argv: []string{"sh", "-c", "trap '' TERM; while :; do sleep 1; done"}, Log: filepath.Join(t.TempDir(), "w.log")}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "pid", func() bool { return alive(r.PID("w")) })
@@ -94,7 +94,7 @@ func TestCrashedProcessIsRestarted(t *testing.T) {
 	r := startRunner(t)
 	dir := t.TempDir()
 	runs := filepath.Join(dir, "runs")
-	if err := r.Start("w", []string{"sh", "-c", "echo x >> " + runs + "; exit 1"}, filepath.Join(dir, "w.log")); err != nil {
+	if err := r.Start("w", Command{Argv: []string{"sh", "-c", "echo x >> " + runs + "; exit 1"}, Log: filepath.Join(dir, "w.log")}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "a restart", func() bool {
@@ -110,7 +110,7 @@ func TestLeaderExitTakesItsGroupDown(t *testing.T) {
 	dir := t.TempDir()
 	childPid := filepath.Join(dir, "child.pid")
 	script := "if [ ! -f " + childPid + " ]; then sleep 60 & echo $! > " + childPid + "; exit 1; fi; exec sleep 60"
-	if err := r.Start("w", []string{"sh", "-c", script}, filepath.Join(dir, "w.log")); err != nil {
+	if err := r.Start("w", Command{Argv: []string{"sh", "-c", script}, Log: filepath.Join(dir, "w.log")}); err != nil {
 		t.Fatal(err)
 	}
 	var child int
@@ -125,12 +125,12 @@ func TestLeaderExitTakesItsGroupDown(t *testing.T) {
 func TestStartReplacesRunningProcess(t *testing.T) {
 	r := startRunner(t)
 	log := filepath.Join(t.TempDir(), "w.log")
-	if err := r.Start("w", []string{"sleep", "60"}, log); err != nil {
+	if err := r.Start("w", Command{Argv: []string{"sleep", "60"}, Log: log}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "first pid", func() bool { return alive(r.PID("w")) })
 	first := r.PID("w")
-	if err := r.Start("w", []string{"sleep", "61"}, log); err != nil {
+	if err := r.Start("w", Command{Argv: []string{"sleep", "61"}, Log: log}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "first to die", func() bool { return !alive(first) })
@@ -152,7 +152,7 @@ func TestShutdownStopsEverything(t *testing.T) {
 	r.stopTimeout = 2 * time.Second
 	ctx, cancel := context.WithCancel(context.Background())
 	done := r.ServeBackground(ctx)
-	if err := r.Start("w", []string{"sleep", "60"}, filepath.Join(t.TempDir(), "w.log")); err != nil {
+	if err := r.Start("w", Command{Argv: []string{"sleep", "60"}, Log: filepath.Join(t.TempDir(), "w.log")}); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "pid", func() bool { return alive(r.PID("w")) })
@@ -160,4 +160,58 @@ func TestShutdownStopsEverything(t *testing.T) {
 	cancel()
 	<-done
 	waitUntil(t, "process to die on shutdown", func() bool { return !alive(pid) })
+}
+
+// on-failure is launchd's KeepAlive SuccessfulExit=false: a clean exit (the user
+// closed a NativePHP app) is respected, a crash is not.
+func TestOnFailureRespectsCleanExit(t *testing.T) {
+	r := startRunner(t)
+	dir := t.TempDir()
+	runs := filepath.Join(dir, "runs")
+	if err := r.Start("w", Command{Argv: []string{"sh", "-c", "echo x >> " + runs + "; exit 0"}, Log: filepath.Join(dir, "w.log"), Restart: RestartOnFailure}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the worker to finish", func() bool { return len(r.Names()) == 0 })
+	time.Sleep(300 * time.Millisecond)
+	if b, _ := os.ReadFile(runs); strings.Count(string(b), "x") != 1 {
+		t.Fatalf("ran %d times, want once", strings.Count(string(b), "x"))
+	}
+}
+
+func TestOnFailureRestartsACrash(t *testing.T) {
+	r := startRunner(t)
+	dir := t.TempDir()
+	runs := filepath.Join(dir, "runs")
+	if err := r.Start("w", Command{Argv: []string{"sh", "-c", "echo x >> " + runs + "; exit 3"}, Log: filepath.Join(dir, "w.log"), Restart: RestartOnFailure}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "a restart", func() bool {
+		b, _ := os.ReadFile(runs)
+		return strings.Count(string(b), "x") >= 2
+	})
+}
+
+func TestNeverRunsOnce(t *testing.T) {
+	r := startRunner(t)
+	dir := t.TempDir()
+	runs := filepath.Join(dir, "runs")
+	if err := r.Start("w", Command{Argv: []string{"sh", "-c", "echo x >> " + runs + "; exit 3"}, Log: filepath.Join(dir, "w.log"), Restart: RestartNever}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the worker to finish", func() bool { return len(r.Names()) == 0 })
+	time.Sleep(300 * time.Millisecond)
+	if b, _ := os.ReadFile(runs); strings.Count(string(b), "x") != 1 {
+		t.Fatalf("ran %d times, want once", strings.Count(string(b), "x"))
+	}
+}
+
+func TestParseRestart(t *testing.T) {
+	for in, want := range map[string]Restart{"always": RestartAlways, "on-failure": RestartOnFailure, "no": RestartNever, "": RestartNever} {
+		if got, err := ParseRestart(in); err != nil || got != want {
+			t.Errorf("ParseRestart(%q) = %v, %v; want %v", in, got, err, want)
+		}
+	}
+	if _, err := ParseRestart("on-abort"); err == nil || !strings.Contains(err.Error(), "on-abort") {
+		t.Errorf("an unknown policy must be refused by name, got %v", err)
+	}
 }

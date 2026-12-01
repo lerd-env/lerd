@@ -34,11 +34,11 @@ func StartRunner(ctx context.Context) <-chan struct{} {
 
 	sweepOrphanWorkerArtifacts()
 	bootRunnerUnits(config.RunnerUnitDir(), config.IsStopped(), func(name string) error {
-		argv, logPath, err := services.RunnerCommand(name)
+		c, err := services.RunnerCommand(name)
 		if err != nil {
 			return err
 		}
-		return r.Adopt(name, argv, logPath)
+		return r.Adopt(name, c)
 	})
 	return done
 }

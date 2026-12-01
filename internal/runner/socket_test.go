@@ -31,11 +31,11 @@ func serveSocket(t *testing.T, resolve Resolver) (string, *Runner) {
 }
 
 func sleepUnit(log string) Resolver {
-	return func(name string) ([]string, string, error) {
+	return func(name string) (Command, error) {
 		if name != "w" {
-			return nil, "", errors.New("no unit " + name)
+			return Command{}, errors.New("no unit " + name)
 		}
-		return []string{"sleep", "60"}, log, nil
+		return Command{Argv: []string{"sleep", "60"}, Log: log}, nil
 	}
 }
 

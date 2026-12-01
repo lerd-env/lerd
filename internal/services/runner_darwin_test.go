@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/runner"
 )
 
 func useTempHome(t *testing.T) string {
@@ -28,22 +29,25 @@ func TestRunnerCommandReadsUnitFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	argv, logPath, err := RunnerCommand("lerd-vite-acme")
+	cmd, err := RunnerCommand("lerd-vite-acme")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(argv) != 2 || argv[0] != "/bin/sh" || argv[1] != "/path/to/guard.sh" {
-		t.Errorf("argv = %v", argv)
+	if len(cmd.Argv) != 2 || cmd.Argv[0] != "/bin/sh" || cmd.Argv[1] != "/path/to/guard.sh" {
+		t.Errorf("argv = %v", cmd.Argv)
 	}
 	// Same file the plist wrote to, so the log readers keep working.
-	if want := filepath.Join(home, "Library", "Logs", "lerd", "lerd-vite-acme.log"); logPath != want {
-		t.Errorf("logPath = %q, want %q", logPath, want)
+	if want := filepath.Join(home, "Library", "Logs", "lerd", "lerd-vite-acme.log"); cmd.Log != want {
+		t.Errorf("log = %q, want %q", cmd.Log, want)
+	}
+	if cmd.Restart != runner.RestartAlways {
+		t.Errorf("restart = %v, want always", cmd.Restart)
 	}
 }
 
 func TestRunnerCommandWithoutUnitFails(t *testing.T) {
 	useTempHome(t)
-	if _, _, err := RunnerCommand("lerd-vite-missing"); err == nil {
+	if _, err := RunnerCommand("lerd-vite-missing"); err == nil {
 		t.Fatal("want an error for a unit with no file")
 	}
 }
@@ -211,5 +215,30 @@ func TestRunnerUnitBackingOffIsFailed(t *testing.T) {
 	f.pids["lerd-vite-acme"] = 0
 	if st, _ := Mgr.UnitStatus("lerd-vite-acme"); st != "failed" {
 		t.Errorf("UnitStatus = %q, want failed", st)
+	}
+}
+
+// launchd mapped an unknown Restart= to "never"; the runner refuses it instead.
+func TestRunnerCommandRefusesUnknownRestart(t *testing.T) {
+	useTempHome(t)
+	if err := os.MkdirAll(config.RunnerUnitDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unit := "[Service]\nExecStart=/bin/sh /guard.sh\nRestart=on-abort\n"
+	if err := os.WriteFile(filepath.Join(config.RunnerUnitDir(), "lerd-vite-acme.service"), []byte(unit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RunnerCommand("lerd-vite-acme"); err == nil {
+		t.Fatal("want an error naming the unknown policy")
+	}
+}
+
+func TestWriteRunnerUnitRefusesUnknownRestart(t *testing.T) {
+	useTempHome(t)
+	if err := WriteRunnerUnit("lerd-vite-acme", "[Service]\nExecStart=/bin/sh /guard.sh\nRestart=on-abort\n"); err == nil {
+		t.Fatal("an unknown Restart= must be refused when the unit is written")
+	}
+	if IsRunnerUnit("lerd-vite-acme") {
+		t.Fatal("a refused unit must not be left on disk")
 	}
 }
