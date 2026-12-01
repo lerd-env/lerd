@@ -412,3 +412,11 @@ else
 	check "8.29 the run's own test folders could be created" false
 fi
 for dir in ${made[@]+"${made[@]}"}; do rm -rf "$dir"; done
+
+# lerd-nginx mounts nginx.conf as one file, and the mount stays on the file it
+# started with, so a start that rewrites it with nginx up must keep that file.
+nginx_conf=$HOME/.local/share/lerd/nginx/nginx.conf
+nginx_conf_inode=$(stat -c %i "$nginx_conf")
+check "lerd start" lerd start
+check "8.34 [partial] lerd start rewrites nginx.conf without replacing it" test "$(stat -c %i "$nginx_conf")" = "$nginx_conf_inode"
+check "8.34 [partial] and nginx still reloads" podman exec lerd-nginx nginx -s reload
