@@ -130,10 +130,13 @@ wait_for 30 curl -sf http://127.0.0.1:7073/api/notifications
 check_out "5.47 a mail caught with no dashboard open waits in the bell, unread, across a lerd-ui restart" "unread:New email: $view_subject" in_bell
 
 check_out "5.12 lerd service list shows status, version and the Update column" 'Version.*Status.*Update' lerd service list
-sed -i 's/^DB_CONNECTION=.*/DB_CONNECTION=mariadb/' .env
 check "lerd service port mysql 3397" lerd service port mysql 3397
 check_out "5.13 [partial] the published port moves and .env follows" '^DB_PORT=3397|DB_HOST=lerd-mysql' bash -c 'grep -E "^DB_(PORT|HOST)=" .env'
-check_out "5.49 the env run behind a port move keeps the site's mariadb driver" '^DB_CONNECTION=mariadb$' grep '^DB_CONNECTION=' .env
+# A port move reruns env only for loopback sites; a service domain reruns it for every site on mysql.
+sed -i 's/^DB_CONNECTION=.*/DB_CONNECTION=mariadb/' .env
+check "lerd service domain mysql vmdriver" lerd service domain mysql vmdriver
+check "lerd service domain mysql --remove" lerd service domain mysql --remove
+check_out "5.49 the env runs behind a service domain keep the site's mariadb driver" '^DB_CONNECTION=mariadb$' grep '^DB_CONNECTION=' .env
 sed -i 's/^DB_CONNECTION=.*/DB_CONNECTION=mysql/' .env
 expect_200 "$url/vm-dbcheck"
 
