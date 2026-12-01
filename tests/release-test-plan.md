@@ -640,6 +640,8 @@ Removing a service and what it leaves behind:
 - [ ] `lerd db:use` onto an external server on 3306, for a site whose PHP runs
       on the host while lerd's MySQL is published elsewhere, keeps
       `DB_PORT=3306` rather than taking MySQL's published port
+- [ ] A site on `DB_CONNECTION=mariadb` keeps that driver through the env
+      run `lerd service port mysql` starts
 
 ---
 

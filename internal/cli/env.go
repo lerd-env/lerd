@@ -1421,7 +1421,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	}
 
 	if envKeepForeignDB {
-		keepPickedDrivers(fw, envMap, updates)
+		keepPickedDrivers(fw, cwd, envMap, updates)
 	}
 
 	// 4e. Apply personal .env.lerd_override values last so they win over lerd's

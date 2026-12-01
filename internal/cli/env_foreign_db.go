@@ -223,12 +223,13 @@ func announceKeptDBs(sites []config.Site) {
 
 // keepPickedDrivers puts back a value a service was detected by when the run would
 // swap it for another the same service accepts: mariadb for mysql moves no server,
-// it only undoes the site's pick. A rule naming no value marks an address, which moves.
-func keepPickedDrivers(fw *config.Framework, envMap, updates map[string]string) {
+// it only undoes the site's pick. A connection URL carries the address, which moves.
+func keepPickedDrivers(fw *config.Framework, dir string, envMap, updates map[string]string) {
+	address := connectionKeys(config.DBEnvBindingFor(dir))
 	for _, def := range fw.Env.Services {
 		for _, rule := range def.Detect {
 			was, now := envMap[rule.Key], updates[rule.Key]
-			if rule.ValuePrefix == "" || rule.Absent || now == "" || now == was {
+			if rule.ValuePrefix == "" || rule.Absent || now == "" || now == was || slices.Contains(address, rule.Key) {
 				continue
 			}
 			if detectedBy(def.Detect, rule.Key, was) && detectedBy(def.Detect, rule.Key, now) {
