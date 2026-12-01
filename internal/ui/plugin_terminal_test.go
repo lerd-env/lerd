@@ -437,6 +437,9 @@ func TestTermClient_WaitForAnswersAPing(t *testing.T) {
 	client, server := net.Pipe()
 	defer client.Close()
 	defer server.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	_ = client.SetDeadline(deadline)
+	_ = server.SetDeadline(deadline)
 	pong := make(chan byte, 1)
 	go func() {
 		_, _ = server.Write([]byte{0x89, 0x00})
