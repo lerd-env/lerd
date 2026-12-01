@@ -676,6 +676,18 @@ func ServiceWakeSocketPath() string {
 	return filepath.Join(RunDir(), "lerd-service-wake.sock")
 }
 
+// RunnerSocketPath is the unix socket the lerd-watcher's worker runner answers
+// on for start, stop and status of the units it supervises.
+func RunnerSocketPath() string {
+	return filepath.Join(RunDir(), "lerd-runner.sock")
+}
+
+// RunnerUnitDir holds one unit file per worker the runner supervises; a file
+// there is the user's wish for that worker to run.
+func RunnerUnitDir() string {
+	return filepath.Join(DataDir(), "runner")
+}
+
 // stoppedMarkerPath is the sentinel `lerd stop` writes and `lerd start` clears.
 // It lets long-running loops (the worker health watcher, heal notifications)
 // tell an intentional shutdown from worker drift.
