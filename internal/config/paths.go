@@ -740,6 +740,29 @@ func ConsumeWatcherManagedStop() bool {
 	return err == nil && time.Since(st.ModTime()) < watcherManagedStopTTL
 }
 
+func watcherRestartMarkerPath() string {
+	return filepath.Join(RunDir(), "watcher-restart")
+}
+
+// MarkWatcherRestart records that the coming managed stop is a restart, so the
+// watcher leaves its workers running for the next one to adopt.
+func MarkWatcherRestart() error {
+	if err := os.MkdirAll(RunDir(), 0755); err != nil {
+		return err
+	}
+	guardRealWrite(watcherRestartMarkerPath())
+	return os.WriteFile(watcherRestartMarkerPath(), []byte("restart\n"), 0644)
+}
+
+// ConsumeWatcherRestart reports whether the watcher is being restarted rather
+// than stopped, clearing the marker either way, with the managed stop's TTL.
+func ConsumeWatcherRestart() bool {
+	st, err := os.Stat(watcherRestartMarkerPath())
+	guardRealWrite(watcherRestartMarkerPath())
+	_ = os.Remove(watcherRestartMarkerPath())
+	return err == nil && time.Since(st.ModTime()) < watcherManagedStopTTL
+}
+
 // runtimeSwitchMarkerPath is the sentinel lerd writes while it moves the install
 // between the container and native PHP runtimes. The switch stops containers,
 // rewrites every site's env and starts the other runtime, so for a few seconds

@@ -442,6 +442,9 @@ func printDNSDiagnostic(w io.Writer, diag dns.Diagnostic) {
 	}
 }
 
+// keepWorkers is a seam for tests.
+var keepWorkers = watcher.KeepWorkers
+
 // shutdownOnSignal blocks until a termination signal arrives, runs the teardown,
 // then cancels the watch loop so the process exits normally rather than being
 // killed with containers still writing. Signals after the first are ignored;
@@ -477,6 +480,11 @@ func shutdownOnSignal(sigs <-chan os.Signal, quit func() error, cancel context.C
 	}
 	if config.ConsumeWatcherManagedStop() {
 		fmt.Printf("lerd watcher: received %s from lerd itself, exiting without teardown\n", sig)
+		// A restart (install, update) must not bounce every worker; the next
+		// watcher adopts them. A stop still takes them down.
+		if config.ConsumeWatcherRestart() {
+			keepWorkers()
+		}
 		cancel()
 		return
 	}

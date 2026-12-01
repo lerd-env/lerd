@@ -44,6 +44,23 @@ func (g registry) record(name string, pid int) error {
 
 func (g registry) forget(name string) { _ = os.Remove(g.path(name)) }
 
+// A marker for a worker that stopped under its own policy (a NativePHP window
+// the user closed), so the next watcher doesn't bring it back.
+func (g registry) donePath(name string) string { return filepath.Join(g.dir, name+".done") }
+
+func (g registry) finish(name string) {
+	if os.MkdirAll(g.dir, 0o755) == nil {
+		_ = os.WriteFile(g.donePath(name), nil, 0o644)
+	}
+}
+
+func (g registry) unfinish(name string) { _ = os.Remove(g.donePath(name)) }
+
+func (g registry) finished(name string) bool {
+	_, err := os.Stat(g.donePath(name))
+	return err == nil
+}
+
 // live returns the recorded pid when that same process is still running.
 func (g registry) live(name string) (int, bool) {
 	b, err := os.ReadFile(g.path(name))
@@ -78,14 +95,15 @@ func processStart(pid int) (int64, error) {
 }
 
 // watchExit reports on the channel once the adopted process is gone. It is not
-// our child, so there is no Wait; it polls whether that same process still runs.
+// our child, so there is no Wait and no exit status; it reports a clean exit, so
+// on-failure leaves a closed app closed rather than reopening it.
 func watchExit(pid int, start int64) <-chan error {
 	exited := make(chan error, 1)
 	go func() {
 		for {
 			time.Sleep(250 * time.Millisecond)
 			if s, err := processStart(pid); err != nil || s != start {
-				exited <- errors.New("adopted process exited")
+				exited <- nil
 				return
 			}
 		}

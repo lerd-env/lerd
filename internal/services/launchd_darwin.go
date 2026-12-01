@@ -993,6 +993,9 @@ func (m *darwinServiceManager) Restart(name string) error {
 	if IsRunnerUnit(name) {
 		return runnerAsk("start", name)
 	}
+	if name == podman.WatcherUnit {
+		_ = config.MarkWatcherRestart()
+	}
 	// For container units, the detached podman container runs independently
 	// of launchd. Stop it explicitly so the restart is clean even if
 	// --replace is ever removed from the podman run args.

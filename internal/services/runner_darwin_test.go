@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/runner"
 )
 
@@ -308,5 +309,16 @@ func TestEnableOnlyArmsRunnerUnit(t *testing.T) {
 	}
 	if !Mgr.IsEnabled("lerd-vite-acme") {
 		t.Error("an enabled runner unit reports enabled")
+	}
+}
+
+// install and update restart the watcher through here; its workers must ride
+// the restart, so the restart is marked as one.
+func TestRestartWatcherMarksARestart(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	_ = Mgr.Restart(podman.WatcherUnit)
+	if !config.ConsumeWatcherRestart() {
+		t.Fatal("restarting the watcher must mark the restart")
 	}
 }

@@ -236,3 +236,50 @@ func TestCrashLoopDoesNotDelayOtherWorkers(t *testing.T) {
 		return alive(p) && p != first
 	})
 }
+
+// The socket serves each request on its own goroutine, so starts can overlap.
+func TestConcurrentStartsLeaveOneWorker(t *testing.T) {
+	r := startRunner(t)
+	dir := t.TempDir()
+	runs := filepath.Join(dir, "runs")
+	c := Command{Argv: []string{"sh", "-c", "echo $$ >> " + runs + "; exec sleep 60"}, Log: filepath.Join(dir, "w.log")}
+	done := make(chan struct{})
+	for range 4 {
+		go func() { _ = r.Start("w", c); done <- struct{}{} }()
+	}
+	for range 4 {
+		<-done
+	}
+	time.Sleep(300 * time.Millisecond)
+	b, _ := os.ReadFile(runs)
+	var live int
+	for _, f := range strings.Fields(string(b)) {
+		if pid, _ := strconv.Atoi(f); alive(pid) {
+			live++
+		}
+	}
+	if live != 1 {
+		t.Fatalf("%d workers running after overlapping starts, want 1", live)
+	}
+}
+
+func TestStopKillsChildThatIgnoresTerm(t *testing.T) {
+	r := startRunner(t)
+	r.stopTimeout = 300 * time.Millisecond
+	dir := t.TempDir()
+	childPid := filepath.Join(dir, "child.pid")
+	script := "sh -c \"trap '' TERM; while :; do sleep 1; done\" & echo $! > " + childPid + "; wait"
+	if err := r.Start("w", Command{Argv: []string{"sh", "-c", script}, Log: filepath.Join(dir, "w.log")}); err != nil {
+		t.Fatal(err)
+	}
+	var child int
+	waitUntil(t, "child pid file", func() bool {
+		b, err := os.ReadFile(childPid)
+		child, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+		return err == nil && child > 0
+	})
+	if err := r.Stop("w"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the child ignoring TERM to be killed", func() bool { return !alive(child) })
+}

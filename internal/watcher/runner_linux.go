@@ -8,3 +8,6 @@ func StartRunner(_ context.Context) <-chan struct{} {
 	close(done)
 	return done
 }
+
+// KeepWorkers is a no-op on Linux, where systemd owns the workers.
+func KeepWorkers() {}

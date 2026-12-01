@@ -63,3 +63,20 @@ func TestConsumeWatcherManagedStop_StaleMarkerIsIgnored(t *testing.T) {
 		t.Error("a stale marker must still be cleared")
 	}
 }
+
+// A restart marker is a one-shot too: a later plain stop must take workers down.
+func TestConsumeWatcherRestart_TrueOnceThenFalse(t *testing.T) {
+	isolateRunDir(t)
+	if ConsumeWatcherRestart() {
+		t.Fatal("an unmarked stop is not a restart")
+	}
+	if err := MarkWatcherRestart(); err != nil {
+		t.Fatalf("MarkWatcherRestart: %v", err)
+	}
+	if !ConsumeWatcherRestart() {
+		t.Fatal("a marked restart must read as one")
+	}
+	if ConsumeWatcherRestart() {
+		t.Error("the marker must not survive being consumed")
+	}
+}

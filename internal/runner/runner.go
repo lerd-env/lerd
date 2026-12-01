@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -25,15 +26,17 @@ type Runner struct {
 	stopTimeout time.Duration
 	reg         registry
 
-	mu    sync.Mutex
-	procs map[string]*proc
-	open  chan struct{} // closed while workers may (re)start; see Hold
+	mu       sync.Mutex
+	procs    map[string]*proc
+	locks    map[string]*sync.Mutex // one per name, so a replace is never interleaved
+	open     chan struct{}          // closed while workers may (re)start; see Hold
+	detached atomic.Bool
 }
 
 // New returns a runner that records each running worker in stateDir, so a
 // watcher restarted after a crash adopts them instead of starting duplicates.
 func New(stateDir string) *Runner {
-	r := &Runner{stopTimeout: 10 * time.Second, procs: map[string]*proc{}, reg: registry{dir: stateDir}, open: make(chan struct{})}
+	r := &Runner{stopTimeout: 10 * time.Second, procs: map[string]*proc{}, locks: map[string]*sync.Mutex{}, reg: registry{dir: stateDir}, open: make(chan struct{})}
 	close(r.open)
 	// The root only holds one supervisor per worker, so its own stop must outlast theirs.
 	r.sup = suture.New("lerd-runner", suture.Spec{Timeout: r.stopTimeout + 10*time.Second})
@@ -84,28 +87,53 @@ type Command struct {
 
 // Start runs c under name, replacing any process already running under it.
 func (r *Runner) Start(name string, c Command) error {
+	defer r.lock(name)()
+	r.reg.unfinish(name)
 	return r.add(name, c, 0)
 }
 
 // Adopt is Start for a watcher coming back up: a worker the registry shows still
-// running under name, left by a crash, is supervised as it is rather than started again.
+// running under name, left by a crash or a planned restart, is supervised as it
+// is rather than started again. One that finished under its own policy stays down.
 func (r *Runner) Adopt(name string, c Command) error {
+	defer r.lock(name)()
+	if r.reg.finished(name) {
+		return nil
+	}
 	pid, _ := r.reg.live(name)
 	return r.add(name, c, pid)
+}
+
+// Detach makes the coming shutdown leave every worker running and recorded, for
+// a planned watcher restart whose successor adopts them.
+func (r *Runner) Detach() { r.detached.Store(true) }
+
+func (r *Runner) lock(name string) func() {
+	r.mu.Lock()
+	l, ok := r.locks[name]
+	if !ok {
+		l = &sync.Mutex{}
+		r.locks[name] = l
+	}
+	r.mu.Unlock()
+	l.Lock()
+	return l.Unlock
 }
 
 func (r *Runner) add(name string, c Command, adopt int) error {
 	if len(c.Argv) == 0 {
 		return fmt.Errorf("runner: empty command for %s", name)
 	}
-	if err := r.Stop(name); err != nil && !errors.Is(err, errUnknown) {
+	if err := r.stop(name); err != nil && !errors.Is(err, errUnknown) {
 		return err
 	}
-	p := &proc{name: name, cmd: c, stopTimeout: r.stopTimeout, reg: r.reg, adopt: adopt, gate: r.gate}
+	p := &proc{name: name, cmd: c, stopTimeout: r.stopTimeout, reg: r.reg, adopt: adopt, gate: r.gate, detached: r.detached.Load}
 	p.finished = func() {
 		r.mu.Lock()
+		// A replacement already running under name must not inherit the marker.
 		if r.procs[name] == p {
 			delete(r.procs, name)
+			r.reg.finish(name)
 		}
 		token := p.token
 		r.mu.Unlock()
@@ -163,6 +191,11 @@ func (r *Runner) gate() <-chan struct{} {
 
 // Stop terminates the process group under name and waits for it to exit.
 func (r *Runner) Stop(name string) error {
+	defer r.lock(name)()
+	return r.stop(name)
+}
+
+func (r *Runner) stop(name string) error {
 	r.mu.Lock()
 	p, ok := r.procs[name]
 	delete(r.procs, name)
@@ -202,6 +235,7 @@ type proc struct {
 	stopTimeout time.Duration
 	finished    func() // drops the proc once its policy says it stays down
 	gate        func() <-chan struct{}
+	detached    func() bool
 	token       suture.ServiceToken
 	reg         registry
 
@@ -238,10 +272,10 @@ func (p *proc) Serve(ctx context.Context) error {
 	}
 	p.setPID(pid)
 	defer p.setPID(0)
-	defer p.reg.forget(p.name)
 
 	select {
 	case err := <-exited:
+		p.reg.forget(p.name)
 		// The leader is gone but its children may not be, and they would hold
 		// the port or queue the restart needs. They lost their supervisor, so kill.
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
@@ -251,6 +285,10 @@ func (p *proc) Serve(ctx context.Context) error {
 		}
 		return fmt.Errorf("%s exited: %v", p.name, err)
 	case <-ctx.Done():
+		if p.detached() {
+			return suture.ErrDoNotRestart
+		}
+		defer p.reg.forget(p.name)
 		return p.stop(pid, exited)
 	}
 }
@@ -289,13 +327,25 @@ func (p *proc) launch() (int, <-chan error, error) {
 	return cmd.Process.Pid, exited, nil
 }
 
+// stop gives the whole group stopTimeout to exit on TERM, then KILLs what is
+// left. A leader that exits promptly can leave a child holding the port.
 func (p *proc) stop(pid int, exited <-chan error) error {
 	_ = syscall.Kill(-pid, syscall.SIGTERM)
+	deadline := time.After(p.stopTimeout)
 	select {
 	case <-exited:
-	case <-time.After(p.stopTimeout):
+	case <-deadline:
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
 		<-exited
+		return suture.ErrDoNotRestart
+	}
+	for syscall.Kill(-pid, 0) == nil {
+		select {
+		case <-deadline:
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
+			return suture.ErrDoNotRestart
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
 	return suture.ErrDoNotRestart
 }

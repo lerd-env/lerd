@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"html"
 	"io"
@@ -378,20 +379,31 @@ func startServicesForSite(sitePath string) {
 	startServicesForSiteNoticed(sitePath, "")
 }
 
-// EnsureSiteServices starts every lerd service the site's .env references and
-// waits until each is ready, for the watcher bringing workers back after a wake.
-func EnsureSiteServices(sitePath string) {
-	startServicesForSite(sitePath)
+// EnsureSiteServices brings back the services the site's .env references and
+// waits until each is ready, for the watcher after a wake. A service the user
+// stopped or the idle engine put to sleep stays down; it gives up once ctx ends.
+func EnsureSiteServices(ctx context.Context, sitePath string) {
+	for _, name := range siteServiceNames(sitePath) {
+		if ctx.Err() != nil || config.IsStopped() {
+			return
+		}
+		if config.ServiceIsPaused(name) || config.ServiceIsIdleSuspended(name) {
+			continue
+		}
+		if err := ensureServiceRunningFn(name); err != nil {
+			feedback.WarnOn(os.Stderr, "could not start %s: %v", name, err)
+		}
+	}
 }
 
-// startServicesForSiteNoticed is like startServicesForSite but prints a header
-// notice (using siteName) only when at least one service actually needs starting.
-// Pass an empty siteName to suppress the header.
-func startServicesForSiteNoticed(sitePath, siteName string) {
+// siteServiceNames lists the lerd services the site's .env references.
+// A service the user removed stays removed: the dashboard offers it back,
+// and warning about it on every php or composer run is only noise.
+func siteServiceNames(sitePath string) []string {
 	envFile, _ := config.EnvFileFor(sitePath)
 	envData, err := os.ReadFile(filepath.Join(sitePath, envFile))
 	if err != nil {
-		return
+		return nil
 	}
 	envContent := string(envData)
 
@@ -401,14 +413,21 @@ func startServicesForSiteNoticed(sitePath, siteName string) {
 			candidates = append(candidates, c.Name)
 		}
 	}
-
-	headerPrinted := false
+	var names []string
 	for _, name := range candidates {
-		// A service the user removed stays removed: the dashboard offers it back,
-		// and warning about it on every php or composer run is only noise.
-		if !envfile.ReferencesContainer(envContent, name) || config.ServiceIsRemoved(name) {
-			continue
+		if envfile.ReferencesContainer(envContent, name) && !config.ServiceIsRemoved(name) {
+			names = append(names, name)
 		}
+	}
+	return names
+}
+
+// startServicesForSiteNoticed is like startServicesForSite but prints a header
+// notice (using siteName) only when at least one service actually needs starting.
+// Pass an empty siteName to suppress the header.
+func startServicesForSiteNoticed(sitePath, siteName string) {
+	headerPrinted := false
+	for _, name := range siteServiceNames(sitePath) {
 		if siteName != "" && !headerPrinted {
 			if status, _ := podman.UnitStatus("lerd-" + name); status != "active" {
 				fmt.Fprintf(os.Stderr, "[lerd] site %q is paused — starting required services...\n", siteName)

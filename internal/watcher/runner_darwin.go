@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/runner"
@@ -19,6 +20,7 @@ import (
 // channel closes once ctx is cancelled and every worker has stopped.
 func StartRunner(ctx context.Context) <-chan struct{} {
 	r := runner.New(config.RunnerStateDir())
+	current.Store(r)
 	done := r.ServeBackground(ctx)
 
 	l, err := runner.Listen(config.RunnerSocketPath())
@@ -44,6 +46,16 @@ func StartRunner(ctx context.Context) <-chan struct{} {
 		return r.Adopt(name, c)
 	})
 	return done
+}
+
+var current atomic.Pointer[runner.Runner]
+
+// KeepWorkers makes the watcher's exit leave its workers running and recorded,
+// for a restart whose next watcher adopts them.
+func KeepWorkers() {
+	if r := current.Load(); r != nil {
+		r.Detach()
+	}
 }
 
 // bootRunnerUnits starts every unit file in dir, the runner's equivalent of

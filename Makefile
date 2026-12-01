@@ -64,7 +64,7 @@ install: build build-tray
 	@# The watcher tears the whole environment down when it reads a SIGTERM as a
 	@# logout. Restarting it here is not one, so mark it the way lerd's own
 	@# restart paths do, or `make install` stops every container and the VM.
-	@mkdir -p $(LERD_RUN_DIR) && touch $(LERD_RUN_DIR)/watcher-managed-stop
+	@mkdir -p $(LERD_RUN_DIR) && touch $(LERD_RUN_DIR)/watcher-managed-stop $(LERD_RUN_DIR)/watcher-restart
 	@if [ "$$(uname)" = "Darwin" ]; then \
 		launchctl kickstart -k gui/$$(id -u)/com.lerd.lerd-ui 2>/dev/null && echo "Restarted lerd-ui" || true; \
 		launchctl kickstart -k gui/$$(id -u)/com.lerd.lerd-watcher 2>/dev/null && echo "Restarted lerd-watcher" || true; \
