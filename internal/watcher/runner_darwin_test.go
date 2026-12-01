@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 func TestBootRunnerUnitsStartsEveryUnitFile(t *testing.T) {
@@ -44,4 +46,27 @@ func TestBootRunnerUnitsWithoutDirIsQuiet(t *testing.T) {
 		t.Fatalf("started %s from a missing dir", name)
 		return nil
 	})
+}
+
+// A runner worker has no plist, so the sweep must not take its guard script.
+func TestSweepOrphanWorkerArtifactsKeepsRunnerUnits(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+	workersDir := filepath.Join(config.RunDir(), "workers")
+	for _, d := range []string{workersDir, config.RunnerUnitDir()} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sh := filepath.Join(workersDir, "lerd-vite-acme.sh")
+	for _, p := range []string{sh, filepath.Join(config.RunnerUnitDir(), "lerd-vite-acme.service")} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweepOrphanWorkerArtifacts(map[string]bool{})
+	if _, err := os.Stat(sh); err != nil {
+		t.Fatalf("guard script of a runner worker was swept: %v", err)
+	}
 }

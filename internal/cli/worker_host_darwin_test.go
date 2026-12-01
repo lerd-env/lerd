@@ -35,11 +35,27 @@ func (m *trackingHostMgr) WriteServiceUnit(name, content string) error {
 	return nil
 }
 
-// withTempXDGAndBin redirects XDG_DATA_HOME so config.RunDir /
-// config.BinDir resolve under a throwaway tempdir, and seeds empty `fnm`
-// and `node` binaries at config.BinDir() so resolveNodeVersionForHostWorker
-// can find fnm and lerdManagesNode() reports true (the host worker only
-// pins via fnm when lerd manages Node). Returns the tempdir for assertions.
+// trackingRunnerWrite captures what writeWorkerHostUnit hands the runner.
+type trackingRunnerWrite struct {
+	unitName, unitBody string
+	called             bool
+}
+
+func swapRunnerWrite(t *testing.T, err error) *trackingRunnerWrite {
+	t.Helper()
+	tr := &trackingRunnerWrite{}
+	prev := writeRunnerUnit
+	writeRunnerUnit = func(name, content string) error {
+		tr.unitName, tr.unitBody, tr.called = name, content, true
+		return err
+	}
+	t.Cleanup(func() { writeRunnerUnit = prev })
+	return tr
+}
+
+// withTempXDGAndBin points HOME and XDG dirs at a tempdir and seeds empty fnm
+// and node binaries in BinDir, so lerdManagesNode() is true and the guard
+// pins Node via fnm. Returns the tempdir.
 func withTempXDGAndBin(t *testing.T) string {
 	t.Helper()
 	tmp := t.TempDir()
@@ -59,8 +75,8 @@ func withTempXDGAndBin(t *testing.T) string {
 // systemd-style service body; DaemonReloadFn fires once.
 func TestWriteWorkerHostUnit_writesGuardAndServiceUnit(t *testing.T) {
 	tmp := withTempXDGAndBin(t)
-	mgr := &trackingHostMgr{}
-	swapMgr(t, mgr)
+	swapMgr(t, &trackingHostMgr{})
+	mgr := swapRunnerWrite(t, nil)
 	reloadCalls := swapDaemonReload(t)
 
 	// Fake a node version pin so resolveNodeVersionForHostWorker is
@@ -110,10 +126,10 @@ func TestWriteWorkerHostUnit_writesGuardAndServiceUnit(t *testing.T) {
 		t.Errorf("guard script not executable: %v", info.Mode())
 	}
 
-	// services.Mgr.WriteServiceUnit was invoked with the unit name and a
-	// systemd-style body whose ExecStart points at our guard script.
+	// The runner got the unit name and a systemd-style body whose ExecStart
+	// points at our guard script.
 	if !mgr.called {
-		t.Fatalf("services.Mgr.WriteServiceUnit was not called")
+		t.Fatalf("writeRunnerUnit was not called")
 	}
 	if mgr.unitName != "lerd-vite-mysite" {
 		t.Errorf("unit name = %q, want lerd-vite-mysite", mgr.unitName)
@@ -130,19 +146,17 @@ func TestWriteWorkerHostUnit_writesGuardAndServiceUnit(t *testing.T) {
 	}
 }
 
-// TestWriteWorkerHostUnit_servicesMgrErrorPropagates pins that a
-// WriteServiceUnit failure surfaces — without this, the caller would
-// think the unit is in place but launchd has nothing to start, and
-// the watcher would heal-loop the missing plist forever.
+// A failed runner unit write must surface, or the caller believes the worker
+// is in place while nothing will ever start it.
 func TestWriteWorkerHostUnit_servicesMgrErrorPropagates(t *testing.T) {
 	withTempXDGAndBin(t)
-	mgr := &errorMgr{writeErr: errFake}
-	swapMgr(t, mgr)
+	swapMgr(t, &trackingHostMgr{})
+	swapRunnerWrite(t, errFake)
 	swapDaemonReload(t)
 
 	_, err := writeWorkerHostUnit("lerd-vite-mysite", "/site", "npm run dev", "always", "")
 	if err == nil {
-		t.Fatalf("expected error from services.Mgr.WriteServiceUnit; got nil")
+		t.Fatalf("expected error from writeRunnerUnit; got nil")
 	}
 }
 

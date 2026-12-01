@@ -53,3 +53,26 @@ func TestLaunchdRowsSkipsUnknownPID(t *testing.T) {
 		t.Fatalf("rows = %+v, want none for a pid ps does not list", rows)
 	}
 }
+
+// Runner workers are the watcher's children: each gets its own row, and the
+// watcher's row stops where a worker's begins so nothing is counted twice.
+func TestLaunchdRowsSplitsRunnerWorkersFromWatcher(t *testing.T) {
+	list := "200\t0\tcom.lerd.lerd-watcher\n" + runnerListLines(map[string]int{"lerd-vite-acme": 300})
+	ps := "200 1 1000 1.0\n300 200 2000 2.0\n301 300 4000 4.0\n"
+	got := map[string]ContainerStat{}
+	for _, r := range launchdRows(list, ps, gb(1)) {
+		got[r.Name] = r
+	}
+	if got["lerd-watcher"].MemBytes != 1000*1024 {
+		t.Errorf("watcher mem = %d, want only its own", got["lerd-watcher"].MemBytes)
+	}
+	if got["lerd-vite-acme"].MemBytes != 6000*1024 || got["lerd-vite-acme"].CPUPercent != 6.0 {
+		t.Errorf("vite row = %+v, want worker plus its child", got["lerd-vite-acme"])
+	}
+}
+
+func TestRunnerListLinesSkipsWorkersWithoutPID(t *testing.T) {
+	if got := runnerListLines(map[string]int{"lerd-queue-a": 0}); got != "" {
+		t.Errorf("got %q, want nothing for a worker between restarts", got)
+	}
+}

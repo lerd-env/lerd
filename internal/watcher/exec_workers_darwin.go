@@ -12,6 +12,7 @@ import (
 	"github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
+	"github.com/geodro/lerd/internal/services"
 )
 
 // WatchExecWorkers self-heals macOS framework workers when the configured
@@ -341,7 +342,7 @@ func sweepOrphanWorkerArtifacts(expected map[string]bool) {
 		default:
 			continue
 		}
-		if expected[unit] {
+		if expected[unit] || services.IsRunnerUnit(unit) {
 			continue
 		}
 		// Also keep artifacts whose plist still exists — sweeping those

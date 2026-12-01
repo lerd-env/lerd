@@ -7,6 +7,9 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/runner"
 )
 
 // readHostProcesses reports lerd's launchd jobs, measured from `ps` since launchd
@@ -16,6 +19,9 @@ func readHostProcesses() ([]ContainerStat, error) {
 	list, err := hostOutput("launchctl", "list")
 	if err != nil {
 		return nil, nil
+	}
+	if pids, err := runner.Status(config.RunnerSocketPath()); err == nil {
+		list += runnerListLines(pids)
 	}
 	procs, err := hostOutput("ps", "-axo", "pid=,ppid=,rss=,%cpu=")
 	if err != nil {

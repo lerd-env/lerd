@@ -3,6 +3,7 @@ package services
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -44,5 +45,171 @@ func TestRunnerCommandWithoutUnitFails(t *testing.T) {
 	useTempHome(t)
 	if _, _, err := RunnerCommand("lerd-vite-missing"); err == nil {
 		t.Fatal("want an error for a unit with no file")
+	}
+}
+
+// fakeRunner stands in for the watcher's socket: it records requests and
+// answers status from pids.
+type fakeRunner struct {
+	asks []string
+	pids map[string]int
+}
+
+func useFakeRunner(t *testing.T) *fakeRunner {
+	t.Helper()
+	f := &fakeRunner{pids: map[string]int{}}
+	prevAsk, prevStatus := runnerAsk, runnerStatus
+	runnerAsk = func(verb, name string) error {
+		f.asks = append(f.asks, verb+" "+name)
+		switch verb {
+		case "start":
+			f.pids[name] = 4242
+		case "stop":
+			delete(f.pids, name)
+		}
+		return nil
+	}
+	runnerStatus = func() (map[string]int, error) { return f.pids, nil }
+	t.Cleanup(func() { runnerAsk, runnerStatus = prevAsk, prevStatus })
+	return f
+}
+
+func useFakeLaunchctl(t *testing.T) *[]string {
+	t.Helper()
+	var calls []string
+	prev := launchctl
+	launchctl = func(args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(args, " "))
+		return nil, nil
+	}
+	t.Cleanup(func() { launchctl = prev })
+	return &calls
+}
+
+const viteUnit = "[Service]\nExecStart=/bin/sh /guard.sh\nRestart=always\n"
+
+func TestWriteRunnerUnitWritesFileAndRetiresPlist(t *testing.T) {
+	useTempHome(t)
+	calls := useFakeLaunchctl(t)
+	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(plistPath("lerd-vite-acme"), []byte("<plist/>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WriteRunnerUnit("lerd-vite-acme", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(runnerUnitPath("lerd-vite-acme")); string(got) != viteUnit {
+		t.Errorf("runner unit = %q", got)
+	}
+	if _, err := os.Stat(plistPath("lerd-vite-acme")); !os.IsNotExist(err) {
+		t.Error("old plist must be removed so launchd stops running the worker too")
+	}
+	if !strings.Contains(strings.Join(*calls, "\n"), "bootout gui/") {
+		t.Errorf("old job must be booted out, launchctl calls: %v", *calls)
+	}
+}
+
+func TestWriteRunnerUnitRefusesBadUnit(t *testing.T) {
+	useTempHome(t)
+	if err := WriteRunnerUnit("lerd-vite-acme", "[Service]\n"); err == nil {
+		t.Fatal("want an error for a unit without ExecStart")
+	}
+}
+
+// A worker moving back to launchd (e.g. a native site switched to containers)
+// must not leave a runner unit behind that would keep winning the route.
+func TestWriteServiceUnitRetiresRunnerUnit(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	f := useFakeRunner(t)
+	if err := WriteRunnerUnit("lerd-queue-acme", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mgr.WriteServiceUnit("lerd-queue-acme", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(runnerUnitPath("lerd-queue-acme")); !os.IsNotExist(err) {
+		t.Error("runner unit must be removed")
+	}
+	if len(f.asks) == 0 || f.asks[len(f.asks)-1] != "stop lerd-queue-acme" {
+		t.Errorf("runner must stop the worker, asks: %v", f.asks)
+	}
+}
+
+func TestManagerRoutesRunnerUnits(t *testing.T) {
+	useTempHome(t)
+	calls := useFakeLaunchctl(t)
+	f := useFakeRunner(t)
+	if err := WriteRunnerUnit("lerd-vite-acme", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	*calls = nil
+
+	if !Mgr.IsEnabled("lerd-vite-acme") {
+		t.Error("IsEnabled: runner unit file exists")
+	}
+	if st, _ := Mgr.UnitStatus("lerd-vite-acme"); st != "inactive" {
+		t.Errorf("UnitStatus before start = %q, want inactive", st)
+	}
+	if err := Mgr.Start("lerd-vite-acme"); err != nil {
+		t.Fatal(err)
+	}
+	if !Mgr.IsActive("lerd-vite-acme") {
+		t.Error("IsActive after start")
+	}
+	if st, _ := Mgr.UnitStatus("lerd-vite-acme"); st != "active" {
+		t.Errorf("UnitStatus = %q, want active", st)
+	}
+	states := Mgr.(*darwinServiceManager).AllUnitStates()
+	if states["lerd-vite-acme"] != "active" || states["lerd-vite-acme.service"] != "active" {
+		t.Errorf("AllUnitStates = %v", states)
+	}
+	if got := Mgr.ListServiceUnits("lerd-vite-*"); len(got) != 1 || got[0] != "lerd-vite-acme" {
+		t.Errorf("ListServiceUnits = %v", got)
+	}
+	if err := Mgr.Restart("lerd-vite-acme"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mgr.Stop("lerd-vite-acme"); err != nil {
+		t.Fatal(err)
+	}
+	if Mgr.IsActive("lerd-vite-acme") {
+		t.Error("IsActive after stop")
+	}
+	if err := Mgr.RemoveServiceUnit("lerd-vite-acme"); err != nil {
+		t.Fatal(err)
+	}
+	if Mgr.IsEnabled("lerd-vite-acme") {
+		t.Error("IsEnabled after remove")
+	}
+
+	want := []string{"start lerd-vite-acme", "start lerd-vite-acme", "stop lerd-vite-acme", "stop lerd-vite-acme"}
+	if strings.Join(f.asks, ",") != strings.Join(want, ",") {
+		t.Errorf("runner asks = %v, want %v", f.asks, want)
+	}
+	for _, c := range *calls {
+		if verb, _, _ := strings.Cut(c, " "); launchctlMutates[verb] {
+			t.Errorf("runner units must not change launchd, got %q", c)
+		}
+	}
+}
+
+// A worker the runner keeps restarting has no pid between tries.
+func TestRunnerUnitBackingOffIsFailed(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	f := useFakeRunner(t)
+	if err := WriteRunnerUnit("lerd-vite-acme", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	f.pids["lerd-vite-acme"] = 0
+	if st, _ := Mgr.UnitStatus("lerd-vite-acme"); st != "failed" {
+		t.Errorf("UnitStatus = %q, want failed", st)
 	}
 }
