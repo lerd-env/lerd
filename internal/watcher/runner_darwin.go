@@ -32,6 +32,7 @@ func StartRunner(ctx context.Context) <-chan struct{} {
 		}()
 	}
 
+	services.MigrateWorkerPlists()
 	sweepOrphanWorkerArtifacts()
 	bootRunnerUnits(config.RunnerUnitDir(), config.IsStopped(), func(name string) error {
 		c, err := services.RunnerCommand(name)

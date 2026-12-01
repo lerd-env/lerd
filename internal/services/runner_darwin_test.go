@@ -242,3 +242,51 @@ func TestWriteRunnerUnitRefusesUnknownRestart(t *testing.T) {
 		t.Fatal("a refused unit must not be left on disk")
 	}
 }
+
+// An install from before the runner has its workers as launchd jobs running a
+// guard script; the watcher moves those, and only those, to the runner once.
+func TestMigrateWorkerPlists(t *testing.T) {
+	useTempHome(t)
+	calls := useFakeLaunchctl(t)
+	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	guard := func(unit string) string { return filepath.Join(config.RunDir(), "workers", unit+".sh") }
+	plists := map[string]string{
+		"lerd-queue-acme":  buildPlist(plistLabel("lerd-queue-acme"), []string{"/bin/sh", guard("lerd-queue-acme")}, true, keepAliveAlways, "/l", "/l"),
+		"lerd-native-acme": buildPlist(plistLabel("lerd-native-acme"), []string{"/bin/sh", guard("lerd-native-acme")}, true, keepAliveOnFailure, "/l", "/l"),
+		"lerd-redis":       buildPlist(plistLabel("lerd-redis"), []string{"/opt/podman/bin/podman", "run", "-d"}, false, keepAliveNever, "/dev/null", "/l"),
+		"lerd-ui":          buildPlist(plistLabel("lerd-ui"), []string{"/Users/x/.local/bin/lerd", "serve-ui"}, true, keepAliveAlways, "/l", "/l"),
+	}
+	for name, body := range plists {
+		if err := os.WriteFile(plistPath(name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	MigrateWorkerPlists()
+
+	for name, want := range map[string]runner.Restart{"lerd-queue-acme": runner.RestartAlways, "lerd-native-acme": runner.RestartOnFailure} {
+		cmd, err := RunnerCommand(name)
+		if err != nil {
+			t.Fatalf("%s not migrated: %v", name, err)
+		}
+		if cmd.Restart != want || len(cmd.Argv) != 2 || cmd.Argv[1] != guard(name) {
+			t.Errorf("%s = %+v", name, cmd)
+		}
+		if _, err := os.Stat(plistPath(name)); !os.IsNotExist(err) {
+			t.Errorf("%s plist must be gone", name)
+		}
+	}
+	for _, name := range []string{"lerd-redis", "lerd-ui"} {
+		if IsRunnerUnit(name) {
+			t.Errorf("%s is not a guard-script worker and must stay on launchd", name)
+		}
+		if _, err := os.Stat(plistPath(name)); err != nil {
+			t.Errorf("%s plist must be left alone", name)
+		}
+	}
+	if n := strings.Count(strings.Join(*calls, "\n"), "bootout"); n != 2 {
+		t.Errorf("bootouts = %d, want one per migrated worker: %v", n, *calls)
+	}
+}

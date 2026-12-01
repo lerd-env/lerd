@@ -112,3 +112,34 @@ func runnerUnitNames(nameGlob string) []string {
 	}
 	return names
 }
+
+// MigrateWorkerPlists moves workers an install from before the runner left as
+// launchd jobs over to the runner. Only jobs running a guard script from
+// run/workers are workers; services, containers and lerd's own daemons stay.
+func MigrateWorkerPlists() {
+	matches, _ := filepath.Glob(filepath.Join(launchAgentsDir(), "lerd-*.plist"))
+	workersDir := filepath.Join(config.RunDir(), "workers")
+	for _, p := range matches {
+		name := strings.TrimSuffix(filepath.Base(p), ".plist")
+		args, err := plistArgs(p)
+		if err != nil || len(args) != 2 || args[0] != "/bin/sh" || filepath.Dir(args[1]) != workersDir {
+			continue
+		}
+		data, _ := os.ReadFile(p)
+		unit := "[Service]\nRestart=" + plistRestart(string(data)) + "\nExecStart=/bin/sh '" + args[1] + "'\n"
+		if err := WriteRunnerUnit(name, unit); err != nil {
+			fmt.Printf("[WARN] moving %s to the runner: %v\n", name, err)
+		}
+	}
+}
+
+// plistRestart reads back the Restart= policy buildPlist turned into KeepAlive.
+func plistRestart(plist string) string {
+	switch {
+	case strings.Contains(plist, "<key>SuccessfulExit</key>"):
+		return "on-failure"
+	case strings.Contains(plist, "<key>KeepAlive</key>\n\t<true/>"):
+		return "always"
+	}
+	return "no"
+}
