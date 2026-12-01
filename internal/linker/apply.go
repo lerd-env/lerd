@@ -356,10 +356,7 @@ func excludeLocalOverride(dir string) {
 	if _, err := os.Stat(filepath.Join(dir, config.LocalOverrideFile)); err != nil {
 		return
 	}
-	if info, err := os.Stat(filepath.Join(dir, ".git")); err != nil || !info.IsDir() {
-		return
-	}
-	_ = gitpkg.AppendExclude(dir, "/"+config.LocalOverrideFile)
+	_ = gitpkg.ExcludeLocalOverride(dir)
 }
 
 // pinProjectPHPVersion writes the served version into .php-version unless the

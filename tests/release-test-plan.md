@@ -893,6 +893,8 @@ lerd worktree add -b feat-x
       refuses, naming the inner site, and leaves both folders in place
 - [ ] On a public `lerd share` of a site that keeps its files in RustFS, a
       bucket file linked from a page points at the tunnel and loads from it
+- [ ] A hand-written `.lerd.local.yaml` in a project inside a repository's
+      subfolder, or in a worktree checkout, stays out of `git status` once linked
 
 ---
 
