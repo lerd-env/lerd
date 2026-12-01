@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -429,6 +430,11 @@ func ListInstalled() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// Installed reports whether a version has a usable native runtime on disk.
+func Installed(version string) bool {
+	return slices.Contains(ListInstalled(), version)
 }
 
 // poolJobLoaded is the launchd lookup behind Loaded, injectable for tests.

@@ -1386,6 +1386,10 @@ skipped rather than quietly passing it.
 - [ ] `lerd status` lists the host builds and says whether each pool is
       accepting connections, hinting at `lerd start` when one is down, instead
       of failing every version with a rebuild hint that refuses here
+- [ ] `lerd isolate` onto a version with a host build prints no note about an
+      image, and the dashboard's PHP switch shows no warning; with no host build
+      the note names the missing native build and how to fetch it, never
+      `php:rebuild`
 - [ ] `lerd doctor` walks the host builds: no build missing for a version that
       exists only as an image, no unbuildable for a prerelease, and a site
       pinning a version with no native build is still caught per site
