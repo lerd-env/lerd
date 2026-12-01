@@ -47,6 +47,22 @@ To be listed, a plugin meets the registry's [approval terms](https://github.com/
 
 lerd reads the catalog at most once a day from the command line and every hour while the dashboard runs, and keeps the last copy, so browsing and installed plugins work offline. To try another index, such as a registry pull request's, set `LERD_PLUGIN_CATALOG` to its `index.json` URL for the command: `LERD_PLUGIN_CATALOG=http://127.0.0.1:8000/index.json lerd plugin search`. That index is cached on its own, so the real catalog is never mixed in. Plugins installed from a folder or a repository of your own show as not listed and are never updated from the catalog.
 
+#### Plugins suggested for a site
+
+A plugin can be suggested on the sites it does something specific for. When one in the catalog fits a site, the puzzle-piece button in the site's header carries a count, and opening it says how many fit with a **Browse plugins for this site** link. That opens Browse narrowed to those plugins, with a chip to show the whole catalog again. Nothing names a plugin outside Browse, and nothing is installed until you choose it there. **Dismiss**, or following the link, drops the count for that site until another plugin starts to fit; the choice is kept in the browser. A plugin already installed, one that needs a newer lerd or one that does not run on this platform is never suggested.
+
+What a plugin is suggested for is set in its registry entry at review, under `suggest_for`, not by the plugin itself:
+
+```yaml
+suggest_for:
+  frameworks: [axum, laravel-rust]   # the site's framework
+  services: [postgres]               # a service the site uses, by name or family
+  packages: [laravel/sail]           # a composer package the project requires
+  site: [database]                   # database (any database, SQLite included) or worktrees
+```
+
+Any one match is enough. A package match ranks first, then the catalog's star count. A plugin that fits every site, such as one that lists a site's services, gets no `suggest_for` and stays in Browse only. Values are matched by name, so a new framework or service needs no lerd release, and a `site` fact this lerd does not know matches nothing.
+
 #### When a plugin is pulled
 
 A plugin removed from the catalog is simply no longer offered: what you installed keeps running, and gets no more updates. A plugin pulled for a security problem is **revoked** instead, with a reason. On its next catalog check, lerd stops a revoked plugin you have installed: its commands, hooks, pages, tabs, tools and endpoints stop running, it shows as broken on the Plugins page with the reason, and the dashboard shows a banner on every page until you answer, plus one notification. **Remove** uninstalls it; **Keep using it**, or `lerd plugin keep <name>`, runs it again if you trust it, until a later revocation asks again. A revocation can name the commits it covers, so once a fixed commit is approved, an install at an older one is stopped and offered the update.

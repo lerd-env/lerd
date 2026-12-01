@@ -2019,5 +2019,12 @@
   "externalDb_saved": "Enregistré",
   "externalDb_toolsFound": "Outils clients de {tools}",
   "externalDb_keepPassword": "Laissez vide pour garder le mot de passe actuel",
-  "externalDb_useTitle": "Utiliser sur un site"
+  "externalDb_useTitle": "Utiliser sur un site",
+  "sites_pluginSuggest_badge": "{count} suggestions de plugins",
+  "sites_pluginSuggest_one": "1 plugin du catalogue convient à ce site.",
+  "sites_pluginSuggest_many": "{count} plugins du catalogue conviennent à ce site.",
+  "sites_pluginSuggest_browse": "Parcourir les plugins pour ce site",
+  "sites_pluginSuggest_dismiss": "Ignorer",
+  "system_plugins_forSite": "Pour {site}",
+  "system_plugins_forSiteClear": "Afficher tous les plugins"
 }

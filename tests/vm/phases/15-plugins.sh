@@ -17,6 +17,10 @@ cleanup() {
 	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
 	lerd service remove vmplugcache </dev/null >/dev/null 2>&1
 	pkill -f "http.server $CATPORT" 2>/dev/null
+	if [ -f "$HOME/.config/systemd/user/lerd-ui.service.d/vm-catalog.conf" ]; then
+		rm -f "$HOME/.config/systemd/user/lerd-ui.service.d/vm-catalog.conf"
+		systemctl --user daemon-reload && systemctl --user restart lerd-ui
+	fi
 }
 cleanup
 rm -rf "$HOME/lerd-vm/plugins-work"
@@ -180,6 +184,23 @@ touch -d '2 days ago' "$HOME"/.local/share/lerd/plugin-catalog-*.json
 check "15.17 [partial] lerd plugin update moves to the newly approved commit" lerd plugin update vmcat
 check "15.17 the update brought the new commit's files" test -f "$PDIR/vmcat/LATER"
 lerd plugin remove vmcat </dev/null >/dev/null 2>&1
+
+# Suggestions: the dashboard points at a catalog plugin whose suggest_for names a
+# package the site requires, and stops once the project no longer requires it.
+printf '{"plugins":[{"name":"vmcat","repo":"file://%s","commit":"%s","suggest_for":{"packages":["vmlane/suggested"]}}]}\n' "$W/catrepo" "$second" >"$W/catindex/index.json"
+dropin=$HOME/.config/systemd/user/lerd-ui.service.d/vm-catalog.conf
+mkdir -p "$(dirname "$dropin")"
+printf '[Service]\nEnvironment=LERD_PLUGIN_CATALOG=%s\n' "$LERD_PLUGIN_CATALOG" >"$dropin"
+touch -d '2 days ago' "$HOME"/.local/share/lerd/plugin-catalog-*.json
+systemctl --user daemon-reload && systemctl --user restart lerd-ui
+wait_for 30 curl -fsS "$UI/api/sites" >/dev/null
+printf '{"require":{"vmlane/suggested":"*"}}\n' >"$SITE_DIR/composer.json"
+check_out "15.22 a catalog plugin suggested for a package the site requires is offered" '"vmcat"' curl -fsS "$UI/api/plugin-suggestions?site=$name"
+rm -f "$SITE_DIR/composer.json"
+check_not "15.22 and not once the project stops requiring it" '"vmcat"' curl -fsS "$UI/api/plugin-suggestions?site=$name"
+rm -f "$dropin"
+systemctl --user daemon-reload && systemctl --user restart lerd-ui
+wait_for 30 curl -fsS "$UI/api/sites" >/dev/null
 unset LERD_PLUGIN_CATALOG
 pkill -f "http.server $CATPORT" 2>/dev/null
 

@@ -2019,5 +2019,12 @@
   "externalDb_saved": "Opgeslagen",
   "externalDb_toolsFound": "Clienttools uit {tools}",
   "externalDb_keepPassword": "Laat leeg om het huidige wachtwoord te behouden",
-  "externalDb_useTitle": "Gebruiken op een site"
+  "externalDb_useTitle": "Gebruiken op een site",
+  "sites_pluginSuggest_badge": "{count} plugin-suggesties",
+  "sites_pluginSuggest_one": "1 plugin in de catalogus past bij deze site.",
+  "sites_pluginSuggest_many": "{count} plugins in de catalogus passen bij deze site.",
+  "sites_pluginSuggest_browse": "Plugins voor deze site bekijken",
+  "sites_pluginSuggest_dismiss": "Verbergen",
+  "system_plugins_forSite": "Voor {site}",
+  "system_plugins_forSiteClear": "Alle plugins tonen"
 }

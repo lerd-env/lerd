@@ -1515,6 +1515,9 @@ prove what it draws through the API it reads.
 - [ ] With `LERD_PLUGIN_CATALOG` on a local index, `lerd plugin search` lists
       its plugin, `lerd plugin install` puts in the approved commit and nothing
       newer, and `lerd plugin update` moves to a newly approved one
+- [ ] A catalog plugin whose `suggest_for` names a composer package the site
+      requires is offered for the site by the dashboard, and is no longer
+      offered once the project stops requiring it
 - [ ] `lerd plugin remove` keeps the plugin's data folder
 - [ ] `lerd plugin search` against plugins.lerd.sh answers without an error,
       and the site still answers **http → 200** at the end

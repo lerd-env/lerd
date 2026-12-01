@@ -137,3 +137,32 @@ it('gives each checkbox the plugin description for keyboard and screen reader us
   await fireEvent.focusIn(card);
   expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('Request numbers');
 });
+
+function serveSuggestions(suggested: object[]) {
+  localStorage.removeItem('lerd-dismissed-plugin-suggestions');
+  globalThis.fetch = vi.fn(async (url: string) =>
+    new Response(JSON.stringify(String(url).includes('/api/plugin-suggestions') ? suggested : []))
+  ) as unknown as typeof fetch;
+}
+
+// A catalog plugin that fits the site shows as a count on the icon, even with
+// no plugin installed, and the menu points at Browse rather than naming it.
+it('counts suggested plugins on the icon and links to Browse for the site', async () => {
+  serveSuggestions([{ name: 'rust', repo: 'r', commit: 'c', installed: false, compatible: true }]);
+  const { findByLabelText, getByText } = render(PagePluginsMenu, { props: { site: 'shop' } });
+  expect((await findByLabelText('1 plugin suggestions')).textContent).toBe('1');
+  await fireEvent.click(await findByLabelText('Plugins on this site'));
+  getByText('1 plugin in the catalog fits this site.');
+  await fireEvent.click(getByText('Browse plugins for this site'));
+  expect(location.hash).toBe('#plugins/browse/for/shop');
+});
+
+// Dismissing keeps the icon, so Browse stays one click away, but drops the count.
+it('drops the count once dismissed', async () => {
+  serveSuggestions([{ name: 'rust', repo: 'r', commit: 'c', installed: false, compatible: true }]);
+  const { findByLabelText, getByText, queryByLabelText } = render(PagePluginsMenu, { props: { site: 'cart' } });
+  await fireEvent.click(await findByLabelText('Plugins on this site'));
+  await fireEvent.click(getByText('Dismiss'));
+  await waitFor(() => expect(queryByLabelText('1 plugin suggestions')).toBeNull());
+  expect(queryByLabelText('Plugins on this site')).not.toBeNull();
+});

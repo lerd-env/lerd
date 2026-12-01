@@ -2019,5 +2019,12 @@
   "externalDb_saved": "Saved",
   "externalDb_toolsFound": "Client tools from {tools}",
   "externalDb_keepPassword": "Leave empty to keep the current password",
-  "externalDb_useTitle": "Use on a site"
+  "externalDb_useTitle": "Use on a site",
+  "sites_pluginSuggest_badge": "{count} plugin suggestions",
+  "sites_pluginSuggest_one": "1 plugin in the catalog fits this site.",
+  "sites_pluginSuggest_many": "{count} plugins in the catalog fit this site.",
+  "sites_pluginSuggest_browse": "Browse plugins for this site",
+  "sites_pluginSuggest_dismiss": "Dismiss",
+  "system_plugins_forSite": "For {site}",
+  "system_plugins_forSiteClear": "Show all plugins"
 }

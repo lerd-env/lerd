@@ -12,6 +12,8 @@
   import CatalogEmpty from './CatalogEmpty.svelte';
   import PluginDetailModal from './PluginDetailModal.svelte';
   import { loadCatalog, installListedPlugin, type CatalogEntry } from '$stores/plugins';
+  import { loadPluginSuggestions } from '$stores/pluginSuggestions';
+  import { goToTab } from '$stores/route';
   import { notifyLocalFailure, notifyLocalInfo } from '$lib/notify';
   import { m } from '../../paraglide/messages.js';
 
@@ -22,8 +24,11 @@
   interface Props {
     // A plugin to bring into view, from a plugins.lerd.sh "Install in Lerd" link.
     focus?: string;
+    // A site whose suggested plugins are the only ones shown.
+    forSite?: string;
   }
-  let { focus = '' }: Props = $props();
+  let { focus = '', forSite = '' }: Props = $props();
+  let suggestedNames = $state<string[] | null>(null);
 
   let entries = $state<CatalogEntry[]>([]);
   let loadError = $state('');
@@ -41,7 +46,9 @@
   // A page fills a few rows of the grid at any width; search, category and sort
   // start again from the first.
   const PAGE_SIZE = 12;
-  const categories = $derived([...new Set(entries.map((e) => e.category).filter((c): c is string => !!c))].sort());
+  // Narrowed to one site's suggestions, only the categories those fall in.
+  const pool = $derived(suggestedNames ? entries.filter((e) => suggestedNames!.includes(e.name)) : entries);
+  const categories = $derived([...new Set(pool.map((e) => e.category).filter((c): c is string => !!c))].sort());
 
   // The same orders plugins.lerd.sh offers, newest or most first, by name on a tie.
   const byName = (a: CatalogEntry, b: CatalogEntry) => a.name.localeCompare(b.name);
@@ -60,7 +67,7 @@
 
   const shown = $derived.by(() => {
     const q = query.trim().toLowerCase();
-    return entries
+    return pool
       .filter((e) => !category || e.category === category)
       .filter((e) => !q || [e.name, e.description, e.author, ...(e.tags ?? [])].join(' ').toLowerCase().includes(q))
       .sort(SORTS[sort] ?? SORTS.updated);
@@ -87,6 +94,7 @@
 
   onMount(async () => {
     await load(true);
+    if (forSite) suggestedNames = (await loadPluginSuggestions(forSite).catch(() => [])).map((e) => e.name);
     // A plugins.lerd.sh "Install in Lerd" link lands on the plugin's own page.
     const i = shown.findIndex((e) => e.name === focus);
     if (i < 0) return;
@@ -125,7 +133,12 @@
       placeholder={m.system_plugins_search()}
       groupLabel={m.system_plugins_category()}
     >
-      {#snippet trailing()}<Dropdown value={sort} options={sortOptions} onchange={(v) => (sort = v)} align="right" />{/snippet}
+      {#snippet trailing()}{#if forSite}<button
+          type="button"
+          onclick={() => goToTab('plugins', 'browse')}
+          aria-label={m.system_plugins_forSiteClear()}
+          class="shrink-0 inline-flex items-center gap-1 h-8 px-2.5 rounded-md text-xs font-medium bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-500/20"
+        >{m.system_plugins_forSite({ site: forSite })}<span aria-hidden="true">×</span></button>{/if}<Dropdown value={sort} options={sortOptions} onchange={(v) => (sort = v)} align="right" />{/snippet}
     </CatalogFilter>
   {/if}
 

@@ -187,3 +187,20 @@ it('asks for a fresh catalog when it opens', async () => {
   render(PluginBrowse);
   await waitFor(() => expect(calls.some((u) => u.endsWith('/api/plugin-manager/catalog?fresh=1'))).toBe(true));
 });
+
+// Opened from a site's suggestion, Browse shows only what was suggested for it,
+// with only those plugins' categories, and one click back to the whole catalog.
+it('narrows to the plugins suggested for a site', async () => {
+  const fetchCatalog = globalThis.fetch;
+  globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) =>
+    String(url).includes('/api/plugin-suggestions?site=shop')
+      ? new Response(JSON.stringify([catalog[1]]))
+      : fetchCatalog(url, init)
+  ) as unknown as typeof fetch;
+  const { container, findByText, queryByRole, getByLabelText } = render(PluginBrowse, { props: { forSite: 'shop' } });
+  await findByText('For shop');
+  await waitFor(() => expect(names(container)).toEqual(['fresh']));
+  expect(queryByRole('button', { name: 'Tools' })).toBeNull();
+  await fireEvent.click(getByLabelText('Show all plugins'));
+  expect(location.hash).toBe('#plugins/browse');
+});

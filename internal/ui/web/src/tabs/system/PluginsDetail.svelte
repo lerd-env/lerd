@@ -55,10 +55,12 @@
   }
 
   // #plugins is the installed list; #plugins/browse[/<name>] the catalog, which
-  // plugins.lerd.sh links straight into.
+  // plugins.lerd.sh links straight into, and #plugins/browse/for/<site> the
+  // catalog narrowed to what is suggested for one site.
   const parts = $derived($routeRest.split('/'));
   const browsing = $derived(parts[0] === 'browse');
-  const focus = $derived(browsing ? decodeURIComponent(parts[1] ?? '') : '');
+  const forSite = $derived(browsing && parts[1] === 'for' ? decodeURIComponent(parts[2] ?? '') : '');
+  const focus = $derived(browsing && !forSite ? decodeURIComponent(parts[1] ?? '') : '');
 
   async function update(name: string) {
     updating = name;
@@ -134,7 +136,7 @@
     <p class="text-xs text-gray-500 dark:text-gray-400">{m.system_plugins_description()}</p>
 
     {#if browsing}
-      {#key focus}<PluginBrowse {focus} />{/key}
+      {#key focus + '|' + forSite}<PluginBrowse {focus} {forSite} />{/key}
     {:else}
       <section class="flex-1 flex flex-col gap-2.5">
         <div class="flex items-center justify-between gap-3">
