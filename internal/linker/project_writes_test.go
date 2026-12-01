@@ -75,6 +75,8 @@ func gitRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	runGit(t, dir, "init", "-q")
+	// The developer's own global ignores could hide the file whatever lerd does.
+	runGit(t, dir, "config", "core.excludesFile", os.DevNull)
 	return dir
 }
 
@@ -112,8 +114,11 @@ func TestExcludeLocalOverride_reachesAProjectInASubfolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeLocalFile(t, app)
+	if !untrackedLocalFile(t, app) {
+		t.Fatal("precondition: git status should list the local file before it is excluded")
+	}
 
-	excludeLocalOverride(app)
+	ExcludeLocalOverride(app)
 
 	if untrackedLocalFile(t, app) {
 		t.Error("git status in the subfolder project still lists the local file")
@@ -127,8 +132,11 @@ func TestExcludeLocalOverride_reachesAWorktreeCheckout(t *testing.T) {
 	wt := filepath.Join(t.TempDir(), "shop-feature")
 	runGit(t, repo, "worktree", "add", "-q", "-b", "feature", wt)
 	writeLocalFile(t, wt)
+	if !untrackedLocalFile(t, wt) {
+		t.Fatal("precondition: git status should list the local file before it is excluded")
+	}
 
-	excludeLocalOverride(wt)
+	ExcludeLocalOverride(wt)
 
 	if untrackedLocalFile(t, wt) {
 		t.Error("git status in the worktree still lists the local file")
@@ -143,8 +151,8 @@ func TestExcludeLocalOverride_excludesAnExistingLocalFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	excludeLocalOverride(dir)
-	excludeLocalOverride(dir)
+	ExcludeLocalOverride(dir)
+	ExcludeLocalOverride(dir)
 
 	got := readFile(t, filepath.Join(dir, ".git", "info", "exclude"))
 	if strings.Count(got, "/"+config.LocalOverrideFile) != 1 {
@@ -155,7 +163,7 @@ func TestExcludeLocalOverride_excludesAnExistingLocalFile(t *testing.T) {
 func TestExcludeLocalOverride_leavesARepoWithoutALocalFileAlone(t *testing.T) {
 	dir := gitRepo(t)
 
-	excludeLocalOverride(dir)
+	ExcludeLocalOverride(dir)
 
 	if got := readFile(t, filepath.Join(dir, ".git", "info", "exclude")); strings.Contains(got, config.LocalOverrideFile) {
 		t.Errorf("exclude = %q, want the local file left out", got)
@@ -168,7 +176,7 @@ func TestExcludeLocalOverride_ignoresADirectoryOutsideGit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	excludeLocalOverride(dir)
+	ExcludeLocalOverride(dir)
 
 	if _, err := os.Stat(filepath.Join(dir, ".git")); !os.IsNotExist(err) {
 		t.Errorf("a .git directory was created outside a repository: %v", err)

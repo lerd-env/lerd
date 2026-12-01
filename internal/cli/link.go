@@ -163,6 +163,7 @@ func runLink(args []string) error {
 		return err
 	}
 	if plan.Skip == linker.SkipWorktree {
+		linker.ExcludeLocalOverride(cwd)
 		fmt.Printf("This directory is the %q worktree of site %q.\n", plan.WorktreeBranch, plan.WorktreeParent.Name)
 		fmt.Printf("Worktrees inherit the parent's registration; not linking %s as a separate site.\n", cwd)
 		fmt.Printf("Manage it from the parent (%s) or via `lerd worktree`.\n", plan.WorktreeParent.Path)
