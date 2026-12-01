@@ -79,11 +79,12 @@ An extension that genuinely cannot build on that version is reported differently
 
 One that loaded on **no version at all** is reported differently again. A version boundary shows up on some versions and not others, so an extension missing from every one of them is usually the build failing rather than the versions refusing it, and `lerd php:ext list` says so instead of reading it as a capability gap.
 
-Some extensions need extra Alpine packages to compile. lerd already knows the ones for `imap` (`imap-dev krb5-dev openssl-dev c-client`); for anything else, pass them with `--apk-deps`:
+Some extensions need extra Alpine packages to compile. lerd already knows the ones for `imap` (`imap-dev krb5-dev openssl-dev c-client`) and `amqp` (`rabbitmq-c-dev`, for Symfony Messenger's AMQP transport); for anything else, pass them with `--apk-deps`:
 
 ```bash
 lerd php:ext add ssh2 --apk-deps "libssh2-dev"
 lerd php:ext add imap                                  # deps known to lerd, no flag needed
+lerd php:ext add amqp                                  # same
 ```
 
 The packages are saved alongside the extension in `~/.config/lerd/config.yaml` (under `php.ext_apk_deps`), so they reapply on every `lerd php:rebuild`.

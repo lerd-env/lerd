@@ -529,6 +529,7 @@ left there is where resolved fails over after one dropped upstream query:
       and `lerd php:rebuild`, then trusted, and gone again after `off` and a rebuild
 - [ ] Changing `.php-version` on a **secured** site rewrites the HTTPS vhost it is
       served from (no `<domain>-ssl.conf` left beside it) and answers on the new version
+- [ ] `lerd php:ext add amqp` with no `--apk-deps` rebuilds and amqp is loaded
 
 ---
 
