@@ -311,6 +311,18 @@ func RequireKnownService(name string) error {
 	return notInstalledError(name)
 }
 
+// RequireRemovable is RequireKnownService for a remove. One that wipes data also
+// takes a service lerd removed whose data it kept, which is what --purge is for.
+func RequireRemovable(name string, removeData bool) error {
+	err := RequireKnownService(name)
+	if err != nil && removeData && config.ServiceIsRemoved(name) {
+		if info, statErr := os.Stat(config.DataSubDir(name)); statErr == nil && info.IsDir() {
+			return nil
+		}
+	}
+	return err
+}
+
 // notInstalledError names how to install a store preset, or calls the name unknown.
 func notInstalledError(name string) error {
 	if config.PresetExists(name) {

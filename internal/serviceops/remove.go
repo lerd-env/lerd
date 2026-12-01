@@ -98,7 +98,7 @@ func presetStillReferenced(preset string) bool {
 // and UI alike. emit may be nil; stopping_unit only fires when the unit is
 // running, so an external or stopped service never claims a stop.
 func RemoveService(name string, opts RemoveOptions, emit func(PhaseEvent)) error {
-	if err := RequireKnownService(name); err != nil {
+	if err := RequireRemovable(name, opts.RemoveData); err != nil {
 		return err
 	}
 	if emit == nil {

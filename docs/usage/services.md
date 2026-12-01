@@ -22,7 +22,7 @@
 | `lerd service port <name> <port> --container <cport>` | Move a specific mapping of a multi-port service (e.g. Mailpit's 8025 UI) |
 | `lerd service port <name> --reset` | Reset a service to its preset default published port |
 
-`stop` and `remove` refuse a name lerd has nothing installed under, with the same `unknown service` error `start` gives, so a mistyped name is never reported as stopped or removed.
+`stop` and `remove` refuse a name lerd has nothing installed under, with the same `unknown service` error `start` gives, so a mistyped name is never reported as stopped or removed. `remove --purge` still reaches a service you removed without it, to wipe the data that remove kept.
 
 Available services: `mysql` (8.4 LTS canonical, 9.7 LTS / 5.7 alternates), `redis` (7-alpine), `postgres` (16 canonical with PostGIS, 17 / 18 alternates), `meilisearch` (v1.42), `rustfs` (S3-compatible), `mailpit` (SMTP catcher).
 
