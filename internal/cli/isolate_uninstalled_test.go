@@ -52,14 +52,7 @@ func TestPHPVersionNotInstalledNote_nativeRuntimeNamesTheHostBuild(t *testing.T)
 	if !strings.Contains(note, "native build") || !strings.Contains(note, "lerd link") || strings.Contains(note, "php:rebuild") {
 		t.Errorf("note %q should name the missing host build and how link fetches it", note)
 	}
-	if err := os.MkdirAll(config.BinDir(), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"php-native-8.4", "php-native-fpm-8.4"} {
-		if err := os.WriteFile(filepath.Join(config.BinDir(), name), nil, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
+	stageNativeBuildFor(t, "8.4")
 	if note := phpVersionNotInstalledNote("8.4"); note != "" {
 		t.Errorf("note for a version with a host build: %q", note)
 	}
@@ -73,5 +66,17 @@ func TestReportImageGap_nativeBuildMissingSaysToFetchIt(t *testing.T) {
 	})
 	if !strings.Contains(out, "native build") || !strings.Contains(out, "lerd isolate 8.4") || strings.Contains(out, "php:rebuild") {
 		t.Errorf("output %q should say the host build is missing and how to fetch it", out)
+	}
+}
+
+func stageNativeBuildFor(t *testing.T, version string) {
+	t.Helper()
+	if err := os.MkdirAll(config.BinDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"php-native-" + version, "php-native-fpm-" + version} {
+		if err := os.WriteFile(filepath.Join(config.BinDir(), name), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

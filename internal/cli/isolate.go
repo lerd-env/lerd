@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
@@ -42,11 +41,22 @@ var (
 // repointed at it. The switch rewrites the vhost and reloads nginx, so a
 // version with no image left the site 502ing behind a command that had reported
 // success and only suggested php:rebuild afterwards.
-func ensureIsolateImage(version string) {
-	if isolateImageExistsFn(version) {
+func ensureIsolateImage(version string, native bool) {
+	if native {
+		// A native site runs on a host build; an image kept for switching back
+		// says nothing about whether that build is there.
+		if nativephp.Installed(version) {
+			return
+		}
+	} else if isolateImageExistsFn(version) {
 		return
 	}
 	isolateProvisionFn(version)
+}
+
+// isolateServedNatively reports whether the switch lands the site on a host build.
+func isolateServedNatively(site *config.Site) bool {
+	return isolateNativeFn() && site.ServedNatively(config.PHPRuntimeNative)
 }
 
 // pinRefusal turns a refused pin into the command's own answer, naming the flag
@@ -82,7 +92,7 @@ func runIsolate(_ *cobra.Command, args []string) error {
 	// Worktree path: the override travels with the branch, so the parent site's
 	// own version is left alone.
 	if site, branch, ok := FindParentSiteForWorktree(cwd); ok {
-		ensureIsolateImage(version)
+		ensureIsolateImage(version, isolateServedNatively(site))
 		res, err := siteops.SetSitePHPVersion(site, version, siteops.PHPVersionOpts{Branch: branch, Force: isolateForce})
 		if err != nil {
 			return pinRefusal(err, args[0])
@@ -109,7 +119,7 @@ func runIsolate(_ *cobra.Command, args []string) error {
 		return nil
 	}
 
-	ensureIsolateImage(version)
+	ensureIsolateImage(version, isolateServedNatively(site))
 	res, err := siteops.SetSitePHPVersion(site, version, siteops.PHPVersionOpts{Force: isolateForce})
 	if err != nil {
 		return pinRefusal(err, args[0])
@@ -136,7 +146,7 @@ func runIsolate(_ *cobra.Command, args []string) error {
 // the user was never told was missing.
 func phpVersionNotInstalledNote(version string) string {
 	if isolateNativeFn() {
-		if slices.Contains(nativephp.ListInstalled(), version) {
+		if nativephp.Installed(version) {
 			return ""
 		}
 		return "PHP " + version + " has no native build yet; 'lerd link' fetches it here"

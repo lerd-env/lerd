@@ -10,7 +10,6 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
-	"github.com/geodro/lerd/internal/lifecycle"
 	"github.com/geodro/lerd/internal/nativephp"
 	"github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/plugins"
@@ -31,7 +30,7 @@ var (
 	ensureFPMReadyFn   = podman.EnsureFPMReady
 	imageStaleFn       = podman.FPMImageStale
 	imageExistsFn      = podman.FPMImageExists
-	nativeRuntimeFn    = func() bool { return !lifecycle.FPMContainersWanted() }
+	nativeRuntimeFn    = (*config.Site).IsNative
 	detectWorktreesFn  = gitpkg.DetectWorktrees
 
 	// phpConstraintsFor is everything the site has to satisfy at once. The
@@ -202,8 +201,14 @@ func SetSitePHPVersion(site *config.Site, version string, opts PHPVersionOpts) (
 			Best:        php.BestInstalledFor(constraints...),
 		}
 	}
-	gap := imageGapFn(version)
-	res.Missing, res.Stale, res.NotInstalled, res.Native = gap.missing, gap.stale, gap.notInstalled, gap.native
+	// A site served natively runs on a host build, with no image to be missing,
+	// stale or short of the declared set; every other site keeps its image.
+	if nativeRuntimeFn(site) {
+		res.Native, res.NotInstalled = true, !nativephp.Installed(version)
+	} else {
+		gap := imageGapFn(version)
+		res.Missing, res.Stale, res.NotInstalled = gap.missing, gap.stale, gap.notInstalled
+	}
 
 	if opts.Branch != "" {
 		return res, setWorktreePHPVersion(site, opts.Branch, version)
@@ -274,11 +279,6 @@ func SetSitePHPVersion(site *config.Site, version string, opts PHPVersionOpts) (
 // for each: no image at all, an image predating the set (rebuild fixes it), and
 // an image that genuinely could not build part of it (rebuild will not).
 func imageGap(version string) (gap imageGapResult) {
-	// The native runtime serves from a host build and has no image to be
-	// missing, stale or short of the declared set.
-	if nativeRuntimeFn() {
-		return imageGapResult{native: true, notInstalled: !slices.Contains(nativephp.ListInstalled(), version)}
-	}
 	// Whether an image exists has nothing to do with the declared set, so this
 	// is checked first: most users declare nothing, and moving one of their
 	// sites onto an unbuilt version is exactly when they need to be told. The
@@ -311,7 +311,6 @@ type imageGapResult struct {
 	missing      []string
 	stale        bool
 	notInstalled bool
-	native       bool
 }
 
 // regenerateSiteVhost rewrites the site's vhost with the given PHP version,

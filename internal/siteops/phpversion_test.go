@@ -382,43 +382,63 @@ func TestImageGap(t *testing.T) {
 
 // The native runtime serves from a host build and normally has no FPM image, so
 // asking podman called every version uninstalled. The host build is the question.
-func TestImageGap_NativeRuntimeAsksForTheHostBuild(t *testing.T) {
-	tmp := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmp)
-	t.Setenv("XDG_DATA_HOME", tmp)
-	origNative, origStale, origExists := nativeRuntimeFn, imageStaleFn, imageExistsFn
-	t.Cleanup(func() { nativeRuntimeFn, imageStaleFn, imageExistsFn = origNative, origStale, origExists })
-	nativeRuntimeFn = func() bool { return true }
-	imageExistsFn = func(string) bool { return false }
-	imageStaleFn = func(string) bool { return true }
-	if err := os.MkdirAll(config.BinDir(), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"php-native-8.5", "php-native-fpm-8.5"} {
-		if err := os.WriteFile(filepath.Join(config.BinDir(), name), nil, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if gap := imageGap("8.5"); gap.notInstalled || gap.stale || !gap.native {
-		t.Errorf("a version with a host build should have no gap, got %+v", gap)
-	}
-	if gap := imageGap("8.4"); !gap.notInstalled || !gap.native {
-		t.Errorf("a version with no host build was not reported as a native one, got %+v", gap)
-	}
-}
-
-func TestSetSitePHPVersion_saysAMissingVersionIsANativeBuild(t *testing.T) {
+func TestSetSitePHPVersion_nativeSiteAsksForTheHostBuild(t *testing.T) {
 	site := phpVersionTestSite(t, asFPM)
 	stubPHPVersionDeps(t, "", "")
-	imageGapFn = func(string) imageGapResult { return imageGapResult{notInstalled: true, native: true} }
+	stubNativeRuntime(t)
+	imageGapFn = func(string) imageGapResult { return imageGapResult{notInstalled: true} }
 
 	res, err := SetSitePHPVersion(site, "8.4", PHPVersionOpts{})
 	if err != nil {
 		t.Fatalf("SetSitePHPVersion: %v", err)
 	}
 	if !res.NotInstalled || !res.Native {
-		t.Errorf("result should say the native build is missing, got %+v", res)
+		t.Errorf("a version with no host build should read as a missing native build, got %+v", res)
+	}
+
+	stageNativeBuild(t, "8.4")
+	if res, _ = SetSitePHPVersion(site, "8.4", PHPVersionOpts{}); res.NotInstalled || !res.Native {
+		t.Errorf("a version with a host build should have no gap, got %+v", res)
+	}
+}
+
+// FrankenPHP runs its own container whatever the runtime, so its switch keeps
+// the image check rather than asking for a host build it never uses.
+func TestSetSitePHPVersion_frankenPHPSiteUnderNativeKeepsTheImageCheck(t *testing.T) {
+	site := phpVersionTestSite(t, asFrankenPHP)
+	stubPHPVersionDeps(t, "", "")
+	stubNativeRuntime(t)
+	imageGapFn = func(string) imageGapResult { return imageGapResult{stale: true} }
+	origFinish := finishFrankenPHPFn
+	t.Cleanup(func() { finishFrankenPHPFn = origFinish })
+	finishFrankenPHPFn = func(config.Site) error { return nil }
+
+	res, err := SetSitePHPVersion(site, "8.4", PHPVersionOpts{})
+	if err != nil {
+		t.Fatalf("SetSitePHPVersion: %v", err)
+	}
+	if res.Native || !res.Stale {
+		t.Errorf("a FrankenPHP site should keep the image check, got %+v", res)
+	}
+}
+
+// stubNativeRuntime puts the install on the native runtime for the test.
+func stubNativeRuntime(t *testing.T) {
+	t.Helper()
+	orig := nativeRuntimeFn
+	nativeRuntimeFn = func(s *config.Site) bool { return s.ServedNatively(config.PHPRuntimeNative) }
+	t.Cleanup(func() { nativeRuntimeFn = orig })
+}
+
+func stageNativeBuild(t *testing.T, version string) {
+	t.Helper()
+	if err := os.MkdirAll(config.BinDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"php-native-" + version, "php-native-fpm-" + version} {
+		if err := os.WriteFile(filepath.Join(config.BinDir(), name), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
