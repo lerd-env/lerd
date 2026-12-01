@@ -43,7 +43,7 @@ func SetStreamingMode(on bool) error {
 	if err := config.SetStreamingMode(on); err != nil {
 		return err
 	}
-	notifyWorkspaceChange()
+	notifyDashboard()
 	return nil
 }
 
@@ -68,7 +68,7 @@ func setStreamingEnabled(on bool) error {
 	if err := config.SetStreamingEnabled(on); err != nil {
 		return err
 	}
-	notifyWorkspaceChange()
+	notifyDashboard()
 	feedback.Begin()
 	msg := "streaming mode disabled"
 	if on {

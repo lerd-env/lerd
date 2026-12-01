@@ -746,6 +746,9 @@ The store's package layer sits under the definitions:
 - [ ] A worker started while its site sleeps under idle-suspend, one not on
       the suspended list, is put to sleep at the next sweep rather than left
       running with the site still reported idle
+- [ ] With services sleeping, `lerd idle pin <site>` shows on the open
+      dashboard within seconds, its services naming the site that keeps them
+      awake, and `lerd idle unpin` takes that away as quickly
 
 ---
 

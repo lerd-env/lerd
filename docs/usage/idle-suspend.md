@@ -74,6 +74,8 @@ A connection straight to a service's published host port, from a desktop databas
 
 A pinned site is excluded from idle-suspend: its workers stay running even while the feature is on. Pin from the CLI (`lerd idle pin <site>`) or from a site's overflow menu in the dashboard (the Pin item only appears while idle-suspend is enabled). Pinning a site that's currently asleep wakes it immediately. In the dashboard and the TUI a pinned site or service carries a coffee cup where a sleeping one carries the moon, green on a running service and gray on a stopped one. A service that a pinned site keeps awake carries the cup too, and its tooltip names the site. A pinned site's own page shows the cup among its toolbar switches, and clicking it unpins the site.
 
+A pin or unpin from the CLI or the TUI shows on an open dashboard within seconds, the same as one made there, including which services the site now keeps awake.
+
 ## Proxy-only sites
 
 A [proxy-only site](/usage/host-proxy), one where nginx forwards to a dev server you start yourself, with no command for lerd to supervise, is excluded too. There is no process lerd could stop, so suspending it would only put the waking page in front of an app that is still serving. Such a site never shows as sleeping in the dashboard. A host-proxy site whose command lerd does supervise sleeps like any other.

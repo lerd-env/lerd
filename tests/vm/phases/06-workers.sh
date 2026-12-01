@@ -224,6 +224,16 @@ sleep 5
 check "6.23 a sleeping service stopped by hand stays stopped" bash -c '! systemctl --user is-active --quiet lerd-mysql'
 lerd service start mysql </dev/null >/dev/null 2>&1
 
+# A pin from the CLI reaches the dashboard's services list at once, rather than
+# when its cached copy runs out minutes later. The first read fills that cache.
+kept_awake() { api GET /api/services | python3 -c 'import json,sys; sys.exit(0 if sys.argv[2] in next((s.get("kept_awake_by") or [] for s in json.load(sys.stdin) if s["name"]==sys.argv[1]), []) else 1)' "$1" "$2"; }
+api GET /api/services >/dev/null
+check "lerd idle pin" lerd idle pin "$name"
+check "6.44 the services list names the pinned site keeping mysql awake" wait_for 10 kept_awake mysql "$name"
+check "lerd idle unpin" lerd idle unpin "$name"
+not_kept_awake() { ! kept_awake "$@"; }
+check "6.44 and drops it once unpinned" wait_for 10 not_kept_awake mysql "$name"
+
 wait_for 240 asleep mysql
 check "lerd idle services off" lerd idle services off
 check "6.24 idle services off wakes mysql" wait_for 60 unit_active lerd-mysql
