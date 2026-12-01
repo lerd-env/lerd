@@ -1359,7 +1359,8 @@ var (
 		_, err := podman.Run("exec", podman.WebServerUnit, "nginx", "-s", "reload")
 		return err
 	}
-	configTestFn = Test
+	configTestFn   = Test
+	restartNginxFn = func() error { return podman.RestartUnit(podman.WebServerUnit) }
 )
 
 // Reload signals nginx to reload its configuration. A failed signal is
@@ -1390,6 +1391,14 @@ func Reload() error {
 	if err != nil && strings.Contains(err.Error(), "No such file or directory") {
 		time.Sleep(time.Second)
 		err = reloadOnce()
+	}
+	// A container started before nginx.conf was replaced by a rename has lost
+	// the file its mount was tied to, and only a restart mounts it again.
+	if err != nil && !OnHost() && strings.Contains(err.Error(), `open() "/etc/nginx/nginx.conf" failed`) {
+		if restartErr := restartNginxFn(); restartErr == nil {
+			markReloaded()
+			return nil
+		}
 	}
 	return withConfigDiagnostics(err)
 }
@@ -2232,7 +2241,13 @@ func EnsureNginxConfig() error {
 	}
 	// After the host defaults, so a user's http.d override of one replaces it.
 	rendered = dropOverriddenDefaults(rendered, httpOverrideNames())
-	return writeConf(destPath, []byte(rendered))
+	if OnHost() {
+		return writeConf(destPath, []byte(rendered))
+	}
+	// lerd-nginx mounts this one file on its own, and the mount stays on the file
+	// it started with, so replacing the file would lose it inside the container.
+	config.GuardRealWrite(destPath)
+	return os.WriteFile(destPath, []byte(rendered), 0644)
 }
 
 // forwardedConf declares $real_forwarded_host / $real_forwarded_proto /

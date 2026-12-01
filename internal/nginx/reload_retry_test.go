@@ -256,3 +256,43 @@ func TestReload_RetriesAMissingFileOnce(t *testing.T) {
 		t.Fatalf("expected 2 attempts, got %d", n)
 	}
 }
+
+// A lerd-nginx that lost nginx.conf to a rename (#2816) fails every reload
+// until it restarts, so a reload that finds it gone restarts it instead.
+func TestReload_RestartsAnNginxThatLostItsConfig(t *testing.T) {
+	setupConfD(t)
+	stubReload(t, errors.New(`podman exec lerd-nginx nginx -s reload: exit status 1
+nginx: [emerg] open() "/etc/nginx/nginx.conf" failed (2: No such file or directory)`), true)
+	restarted := stubRestartNginx(t)
+
+	if err := Reload(); err != nil {
+		t.Fatalf("Reload after the restart: %v", err)
+	}
+	if *restarted != 1 {
+		t.Fatalf("nginx was restarted %d times, want once", *restarted)
+	}
+}
+
+// Any other missing file is a config problem a restart would not fix.
+func TestReload_LeavesNginxRunningForAnotherMissingFile(t *testing.T) {
+	setupConfD(t)
+	stubReload(t, errors.New(`nginx: [emerg] open() "/etc/nginx/conf.d/shop.test.conf" failed (2: No such file or directory)`), true)
+	restarted := stubRestartNginx(t)
+
+	if err := Reload(); err == nil {
+		t.Fatal("a reload missing a vhost should still fail")
+	}
+	if *restarted != 0 {
+		t.Fatal("nginx was restarted for a file a restart cannot bring back")
+	}
+}
+
+func stubRestartNginx(t *testing.T) *int {
+	t.Helper()
+	restarts := 0
+	origRestart, origTest := restartNginxFn, configTestFn
+	restartNginxFn = func() error { restarts++; return nil }
+	configTestFn = func() (string, error) { return "", nil }
+	t.Cleanup(func() { restartNginxFn, configTestFn = origRestart, origTest })
+	return &restarts
+}
