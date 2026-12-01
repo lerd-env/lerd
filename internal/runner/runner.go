@@ -154,6 +154,9 @@ func (p *proc) Serve(ctx context.Context) error {
 
 	select {
 	case err := <-exited:
+		// The leader is gone but its children may not be, and they would hold
+		// the port or queue the restart needs. They lost their supervisor, so kill.
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		return fmt.Errorf("%s exited: %v", p.name, err)
 	case <-ctx.Done():
 		return p.stop(cmd.Process.Pid, exited)

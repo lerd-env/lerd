@@ -103,6 +103,25 @@ func TestCrashedProcessIsRestarted(t *testing.T) {
 	})
 }
 
+// A leader that dies on its own (crash, kill -9) must not leave its children
+// holding the port the restart needs.
+func TestLeaderExitTakesItsGroupDown(t *testing.T) {
+	r := startRunner(t)
+	dir := t.TempDir()
+	childPid := filepath.Join(dir, "child.pid")
+	script := "if [ ! -f " + childPid + " ]; then sleep 60 & echo $! > " + childPid + "; exit 1; fi; exec sleep 60"
+	if err := r.Start("w", []string{"sh", "-c", script}, filepath.Join(dir, "w.log")); err != nil {
+		t.Fatal(err)
+	}
+	var child int
+	waitUntil(t, "child pid file", func() bool {
+		b, err := os.ReadFile(childPid)
+		child, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+		return err == nil && child > 0
+	})
+	waitUntil(t, "orphaned child to die", func() bool { return !alive(child) })
+}
+
 func TestStartReplacesRunningProcess(t *testing.T) {
 	r := startRunner(t)
 	log := filepath.Join(t.TempDir(), "w.log")
