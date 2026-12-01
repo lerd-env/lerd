@@ -726,6 +726,10 @@ func parseServiceUnit(name, content string) (args []string, keepAlive keepAliveP
 }
 
 func (m *darwinServiceManager) WriteServiceUnit(name, content string) error {
+	if !launchdUnits[name] {
+		_, err := writeSupervisedUnit(name, content)
+		return err
+	}
 	if err := retireRunnerUnit(name); err != nil {
 		return err
 	}
@@ -742,6 +746,9 @@ func (m *darwinServiceManager) WriteServiceUnit(name, content string) error {
 }
 
 func (m *darwinServiceManager) WriteServiceUnitIfChanged(name, content string) (bool, error) {
+	if !launchdUnits[name] {
+		return writeSupervisedUnit(name, content)
+	}
 	if err := retireRunnerUnit(name); err != nil {
 		return false, err
 	}

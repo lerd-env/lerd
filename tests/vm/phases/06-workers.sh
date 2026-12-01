@@ -303,6 +303,7 @@ skip "6.50 a supervisor restart keeps its workers running" "macOS only"
 skip "6.51 a wake leaves a hand-stopped service down" "macOS only"
 skip "6.52 services run straight through podman, not launchd" "macOS only"
 skip "6.53 native PHP pools run under lerd-supervisor" "macOS only"
+skip "6.54 only lerd's daemons are launchd jobs" "macOS only"
 check_out "6.39 [partial] lerd framework list prints the store's packages" 'horizon' bash -c "cd '$wk' && lerd framework list"
 
 mkdir -p "$HOME/.config/lerd/frameworks"

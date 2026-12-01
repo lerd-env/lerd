@@ -97,14 +97,32 @@ func WriteRunnerUnit(name, content string) error {
 	return retirePlist(name)
 }
 
-// WriteRunnerArgv writes a runner unit that keeps argv running, for a caller
-// with no unit text of its own, reporting whether the unit changed.
-func WriteRunnerArgv(name string, argv []string) (bool, error) {
+// writeSupervisedUnit hands a service unit that is not one of lerd's daemons to
+// lerd-supervisor, dropping a container unit of the same name (host nginx
+// replaces the nginx container), and reports whether it changed.
+func writeSupervisedUnit(name, content string) (bool, error) {
+	if err := os.Remove(containerUnitPath(name)); err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	if b, err := os.ReadFile(runnerUnitPath(name)); err == nil && string(b) == content {
+		return false, nil
+	}
+	return true, WriteRunnerUnit(name, content)
+}
+
+// runnerUnitContent is the unit that runs argv under restart.
+func runnerUnitContent(argv []string, restart string) string {
 	quoted := make([]string, len(argv))
 	for i, a := range argv {
 		quoted[i] = podman.ShellQuote(a)
 	}
-	content := "[Service]\nRestart=always\nExecStart=" + strings.Join(quoted, " ") + "\n"
+	return "[Service]\nRestart=" + restart + "\nExecStart=" + strings.Join(quoted, " ") + "\n"
+}
+
+// WriteRunnerArgv writes a runner unit that keeps argv running, for a caller
+// with no unit text of its own, reporting whether the unit changed.
+func WriteRunnerArgv(name string, argv []string) (bool, error) {
+	content := runnerUnitContent(argv, "always")
 	if b, err := os.ReadFile(runnerUnitPath(name)); err == nil && string(b) == content {
 		return false, nil
 	}
@@ -150,22 +168,39 @@ func runnerUnitNames(nameGlob string) []string {
 	return names
 }
 
-// MigrateWorkerPlists moves workers an install from before the runner left as
-// launchd jobs over to the runner. Only jobs running a guard script from
-// run/workers are workers; services, containers and lerd's own daemons stay.
-func MigrateWorkerPlists() {
+// launchdUnits are lerd's own daemons, the only units that stay launchd jobs on
+// macOS; every other unit runs under lerd-supervisor or straight through podman.
+var launchdUnits = map[string]bool{
+	"lerd-ui": true, "lerd-watcher": true, SupervisorUnit: true, "lerd-tray": true,
+	"lerd-autostart": true, "lerd-dns": true, "lerd-dns-forwarder": true,
+}
+
+// MigrateLaunchdJobs moves every job an older lerd left in launchd, bar its own
+// daemons, off it: a detached podman run to a container unit, anything else to
+// a runner unit, each keeping its argv and restart policy.
+func MigrateLaunchdJobs() {
 	matches, _ := filepath.Glob(filepath.Join(launchAgentsDir(), "lerd-*.plist"))
-	workersDir := filepath.Join(config.RunDir(), "workers")
 	for _, p := range matches {
 		name := strings.TrimSuffix(filepath.Base(p), ".plist")
-		args, err := plistArgs(p)
-		if err != nil || len(args) != 2 || args[0] != "/bin/sh" || filepath.Dir(args[1]) != workersDir {
+		// A native pool's plist carries env its argv lacks; nativephp moves it.
+		if launchdUnits[name] || strings.HasPrefix(name, "lerd-native-php") {
 			continue
 		}
-		data, _ := os.ReadFile(p)
-		unit := "[Service]\nRestart=" + plistRestart(string(data)) + "\nExecStart=/bin/sh '" + args[1] + "'\n"
-		if err := WriteRunnerUnit(name, unit); err != nil {
-			fmt.Printf("[WARN] moving %s to the runner: %v\n", name, err)
+		args, err := plistArgs(p)
+		if err != nil || len(args) == 0 {
+			continue
+		}
+		if isDetachedPodmanRun(args) {
+			err = writeContainerArgs(name, args)
+			if err == nil {
+				err = retirePlist(name)
+			}
+		} else {
+			data, _ := os.ReadFile(p)
+			err = WriteRunnerUnit(name, runnerUnitContent(args, plistRestart(string(data))))
+		}
+		if err != nil {
+			fmt.Printf("[WARN] moving %s off launchd: %v\n", name, err)
 		}
 	}
 }

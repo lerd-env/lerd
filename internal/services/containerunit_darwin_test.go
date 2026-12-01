@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/runner"
 )
 
 const redisUnit = "[Container]\nContainerName=lerd-redis\nImage=redis:7\nPublishPort=127.0.0.1:6379:6379\n"
@@ -155,20 +156,25 @@ func TestRemoveContainerUnitDropsTheFile(t *testing.T) {
 	}
 }
 
-// An upgrade moves every podman run plist an older lerd left (services and
-// container-mode workers alike) to a container unit with the same argv, and
-// leaves lerd's own daemons on launchd.
-func TestMigrateContainerPlists(t *testing.T) {
+// An upgrade moves every job an older lerd left in launchd, bar its daemons:
+// a detached podman run to a container unit, anything else (a worker, the
+// attached Stripe listener, host nginx) to a runner unit, argv kept.
+func TestMigrateLaunchdJobs(t *testing.T) {
 	useTempHome(t)
-	useFakeLaunchctl(t)
+	calls := useFakeLaunchctl(t)
 	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	guard := filepath.Join(config.RunDir(), "workers", "lerd-queue-acme.sh")
 	redis := []string{"/opt/podman/bin/podman", "run", "-d", "--name", "lerd-redis", "redis:7"}
+	stripe := []string{"/opt/podman/bin/podman", "run", "--rm", "--name", "lerd-stripe-acme", "stripe/stripe-cli", "listen"}
 	plists := map[string]string{
-		"lerd-redis":       buildPlist(plistLabel("lerd-redis"), redis, false, keepAliveNever, "/dev/null", "/l"),
-		"lerd-ui":          buildPlist(plistLabel("lerd-ui"), []string{"/Users/x/.local/bin/lerd", "serve-ui"}, true, keepAliveAlways, "/l", "/l"),
-		"lerd-stripe-acme": buildPlist(plistLabel("lerd-stripe-acme"), []string{"/opt/podman/bin/podman", "run", "--rm", "stripe/stripe-cli", "listen"}, true, keepAliveAlways, "/l", "/l"),
+		"lerd-queue-acme":   buildPlist(plistLabel("lerd-queue-acme"), []string{"/bin/sh", guard}, true, keepAliveAlways, "/l", "/l"),
+		"lerd-native-acme":  buildPlist(plistLabel("lerd-native-acme"), []string{"/bin/sh", "/w/native.sh"}, true, keepAliveOnFailure, "/l", "/l"),
+		"lerd-redis":        buildPlist(plistLabel("lerd-redis"), redis, false, keepAliveNever, "/dev/null", "/l"),
+		"lerd-stripe-acme":  buildPlist(plistLabel("lerd-stripe-acme"), stripe, true, keepAliveOnFailure, "/l", "/l"),
+		"lerd-ui":           buildPlist(plistLabel("lerd-ui"), []string{"/x/lerd", "serve-ui"}, true, keepAliveAlways, "/l", "/l"),
+		"lerd-native-php84": buildPlist("lerd-native-php84", []string{"/x/php-fpm"}, true, keepAliveAlways, "/l", "/l"),
 	}
 	for name, body := range plists {
 		if err := os.WriteFile(plistPath(name), []byte(body), 0o644); err != nil {
@@ -176,21 +182,76 @@ func TestMigrateContainerPlists(t *testing.T) {
 		}
 	}
 
-	MigrateContainerPlists()
+	MigrateLaunchdJobs()
 
 	if got, err := containerArgs("lerd-redis"); err != nil || !reflect.DeepEqual(got, redis) {
 		t.Errorf("lerd-redis args = %v, %v; want %v", got, err, redis)
 	}
-	if _, err := os.Stat(plistPath("lerd-redis")); !os.IsNotExist(err) {
-		t.Error("lerd-redis plist must be gone")
+	for name, want := range map[string]struct {
+		argv    []string
+		restart runner.Restart
+	}{
+		"lerd-queue-acme":  {[]string{"/bin/sh", guard}, runner.RestartAlways},
+		"lerd-native-acme": {[]string{"/bin/sh", "/w/native.sh"}, runner.RestartOnFailure},
+		"lerd-stripe-acme": {stripe, runner.RestartOnFailure},
+	} {
+		cmd, err := RunnerCommand(name)
+		if err != nil {
+			t.Fatalf("%s not migrated: %v", name, err)
+		}
+		// The unit parser points a podman argv[0] at the podman lerd resolves.
+		if !reflect.DeepEqual(cmd.Argv[1:], want.argv[1:]) || cmd.Restart != want.restart {
+			t.Errorf("%s = %+v, want %+v", name, cmd, want)
+		}
 	}
-	for _, name := range []string{"lerd-ui", "lerd-stripe-acme"} {
-		if IsContainerUnitFile(name) {
-			t.Errorf("%s is not a detached container and stays on launchd", name)
+	for _, name := range []string{"lerd-queue-acme", "lerd-native-acme", "lerd-redis", "lerd-stripe-acme"} {
+		if _, err := os.Stat(plistPath(name)); !os.IsNotExist(err) {
+			t.Errorf("%s plist must be gone", name)
+		}
+	}
+	// lerd's own daemons stay, and a native pool's plist carries env its argv
+	// lacks, so nativephp moves those itself.
+	for _, name := range []string{"lerd-ui", "lerd-native-php84"} {
+		if IsRunnerUnit(name) || IsContainerUnitFile(name) {
+			t.Errorf("%s must stay on launchd here", name)
 		}
 		if _, err := os.Stat(plistPath(name)); err != nil {
 			t.Errorf("%s plist must be left alone", name)
 		}
+	}
+	if n := strings.Count(strings.Join(*calls, "\n"), "bootout"); n != 4 {
+		t.Errorf("bootouts = %d, want one per migrated job: %v", n, *calls)
+	}
+}
+
+// On macOS only lerd's own daemons are launchd jobs; any other service unit
+// written through the manager (the Stripe listener, host nginx) goes to the
+// supervisor, replacing a container unit of the same name.
+func TestWriteServiceUnitRoutesNonDaemonsToTheSupervisor(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	useFakePodman(t, map[string]bool{})
+	unit := "[Service]\nRestart=always\nExecStart=/opt/homebrew/bin/nginx -c /n/nginx.conf\n"
+	if err := Mgr.WriteContainerUnit("lerd-nginx", redisUnit); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := Mgr.WriteServiceUnitIfChanged("lerd-nginx", unit); err != nil || !changed {
+		t.Fatalf("WriteServiceUnitIfChanged = %v, %v", changed, err)
+	}
+	if !IsRunnerUnit("lerd-nginx") || IsContainerUnitFile("lerd-nginx") {
+		t.Error("host nginx must run under the supervisor, replacing the container unit")
+	}
+	if _, err := os.Stat(plistPath("lerd-nginx")); err == nil {
+		t.Error("host nginx must not get a plist")
+	}
+	if changed, _ := Mgr.WriteServiceUnitIfChanged("lerd-nginx", unit); changed {
+		t.Error("rewriting the same unit must not read as a change")
+	}
+	if err := Mgr.WriteServiceUnit("lerd-ui", "[Service]\nExecStart=/x/lerd serve-ui\n"); err != nil {
+		t.Fatal(err)
+	}
+	if IsRunnerUnit("lerd-ui") {
+		t.Error("lerd's own daemons stay launchd jobs")
 	}
 }
 

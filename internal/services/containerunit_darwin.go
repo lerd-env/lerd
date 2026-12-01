@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -107,33 +108,26 @@ func containerUnitNames(nameGlob string) []string {
 	return names
 }
 
-// retirePlist takes a job an older lerd left in launchd out of it. A container
-// it launched is not launchd's, so it keeps running.
+// retirePlist takes a job an older lerd left in launchd out of it, by the label
+// in its plist: native pools went without the com.lerd. prefix. A container it
+// launched is not launchd's, so it keeps running.
 func retirePlist(name string) error {
-	if _, err := os.Stat(plistPath(name)); err != nil {
+	data, err := os.ReadFile(plistPath(name))
+	if err != nil {
 		return nil
 	}
-	bootout(name, uidDomain(), plistLabel(name)) //nolint:errcheck
+	label := plistLabel(name)
+	if m := plistLabelRe.FindStringSubmatch(string(data)); m != nil {
+		label = m[1]
+	}
+	bootout(name, uidDomain(), label) //nolint:errcheck
 	return removePlist(name)
 }
 
-// MigrateContainerPlists moves podman run -d plists an older lerd left to
-// container units with the same argv. An attached run (the Stripe listener)
-// is a host process launchd keeps alive, so it stays.
-func MigrateContainerPlists() {
-	matches, _ := filepath.Glob(filepath.Join(launchAgentsDir(), "lerd-*.plist"))
-	for _, p := range matches {
-		name := strings.TrimSuffix(filepath.Base(p), ".plist")
-		args, err := plistArgs(p)
-		if err != nil || len(args) < 3 || filepath.Base(args[0]) != "podman" || args[1] != "run" || !slices.Contains(args, "-d") {
-			continue
-		}
-		if err := writeContainerArgs(name, args); err != nil {
-			fmt.Printf("[WARN] moving %s off launchd: %v\n", name, err)
-			continue
-		}
-		if err := retirePlist(name); err != nil {
-			fmt.Printf("[WARN] removing %s plist: %v\n", name, err)
-		}
-	}
+var plistLabelRe = regexp.MustCompile(`<key>Label</key>\s*<string>([^<]+)</string>`)
+
+// isDetachedPodmanRun reports whether argv is a `podman run -d`, a container
+// podman keeps running on its own, unlike an attached run (the Stripe listener).
+func isDetachedPodmanRun(argv []string) bool {
+	return len(argv) > 2 && filepath.Base(argv[0]) == "podman" && argv[1] == "run" && slices.Contains(argv, "-d")
 }

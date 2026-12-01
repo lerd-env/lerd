@@ -36,8 +36,7 @@ func start(ctx context.Context) <-chan struct{} {
 
 	go watchWake(ctx, r)
 
-	services.MigrateWorkerPlists()
-	services.MigrateContainerPlists()
+	services.MigrateLaunchdJobs()
 	sweepOrphanWorkerArtifacts()
 	with := func(adopt func(string, runner.Command) error) func(string) error {
 		return func(name string) error {
