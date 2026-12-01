@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/svelte';
+import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import SitesPopover from './SitesPopover.svelte';
 import { sites } from '$stores/sites';
@@ -67,8 +67,24 @@ describe('SitesPopover', () => {
     const { container } = render(SitesPopover, { props: { domains: ['pinned.test', 'plain.test'], showPinned: true } });
     expect(container.querySelector('[data-testid="sites-coffee"]')).toBeTruthy();
     await fireEvent.click(screen.getByLabelText('2 sites'));
-    expect(screen.getAllByTitle('Pinned, never idle-suspended')).toHaveLength(1);
-    expect(screen.getByText('pinned.test').parentElement!.querySelector('[title="Pinned, never idle-suspended"]')).toBeTruthy();
+    const cups = screen.getAllByRole('img', { name: 'Pinned, never idle-suspended' });
+    expect(cups).toHaveLength(1);
+    expect(screen.getByText('pinned.test').parentElement).toContainElement(cups[0]);
+  });
+
+  // The same cup the site's own page shows: green, gray once paused, and
+  // explained by lerd's tooltip on hover.
+  it('draws the pinned cup the way the site page does', async () => {
+    sites.set([{ domain: 'pinned.test', pinned: true }, { domain: 'asleep.test', pinned: true, paused: true }]);
+    render(SitesPopover, { props: { domains: ['pinned.test', 'asleep.test'], showPinned: true } });
+    await fireEvent.click(screen.getByLabelText('2 sites'));
+    const cup = (domain: string) => within(screen.getByText(domain).parentElement!).getByRole('img');
+    expect(cup('pinned.test')).not.toHaveAttribute('title');
+    expect(cup('pinned.test')).toHaveClass('text-emerald-500');
+    expect(cup('asleep.test')).toHaveClass('text-gray-400');
+    cup('pinned.test').dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Pinned, never idle-suspended');
+    cup('pinned.test').dispatchEvent(new MouseEvent('mouseleave'));
   });
 
   it('leaves pins unmarked by default', () => {

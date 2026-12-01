@@ -116,18 +116,41 @@ describe('SiteIndicators for screen readers', () => {
 });
 
 describe('SiteIndicators pinned coffee', () => {
+  const PINNED = 'Pinned, never idle-suspended';
+
   it('shows the coffee for a pinned site and not for others', () => {
     idleEnabled.set(true);
     const pinned = render(SiteIndicators, { props: { site: site({ pinned: true, queue_running: true }) } });
-    expect(pinned.getByTitle('Pinned, never idle-suspended')).toBeTruthy();
+    expect(pinned.getByRole('img', { name: PINNED })).toBeInTheDocument();
     const plain = render(SiteIndicators, { props: { site: site({ queue_running: true }) } });
-    expect(within(plain.container).queryByTitle('Pinned, never idle-suspended')).toBeNull();
+    expect(within(plain.container).queryByRole('img', { name: PINNED })).toBeNull();
+  });
+
+  // The same cup the site page shows: green, explained by lerd's tooltip on hover.
+  it('explains the coffee on hover the way the site page does', () => {
+    idleEnabled.set(true);
+    const { getByRole } = render(SiteIndicators, { props: { site: site({ pinned: true }) } });
+    const cup = getByRole('img', { name: PINNED });
+    expect(cup).not.toHaveAttribute('title');
+    expect(cup).toHaveClass('text-emerald-500');
+    cup.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(PINNED);
+    cup.dispatchEvent(new MouseEvent('mouseleave'));
+  });
+
+  // Like a stopped service's cup, a paused site's goes gray.
+  it('grays the coffee on a paused site', () => {
+    idleEnabled.set(true);
+    const { getByRole } = render(SiteIndicators, { props: { site: site({ pinned: true, paused: true }) } });
+    const cup = getByRole('img', { name: PINNED });
+    expect(cup).toHaveClass('text-gray-400');
+    expect(cup).not.toHaveClass('text-emerald-500');
   });
 
   it('hides the coffee while idle-suspend is off', () => {
     idleEnabled.set(false);
-    const { queryByTitle } = render(SiteIndicators, { props: { site: site({ pinned: true }) } });
-    expect(queryByTitle('Pinned, never idle-suspended')).toBeNull();
+    const { queryByRole } = render(SiteIndicators, { props: { site: site({ pinned: true }) } });
+    expect(queryByRole('img', { name: PINNED })).toBeNull();
   });
 });
 

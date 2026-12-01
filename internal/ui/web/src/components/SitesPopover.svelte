@@ -7,6 +7,7 @@
   import CoffeeMark from '$components/CoffeeMark.svelte';
   import { sites, siteDotColor } from '$stores/sites';
   import { goToTab } from '$stores/route';
+  import { tooltip } from '$lib/tooltip';
   import { m } from '../paraglide/messages.js';
 
   interface Props {
@@ -24,7 +25,7 @@
   const rows = $derived(
     domains.map((d) => {
       const site = $sites.find((s) => s.domain === d);
-      return { domain: d, color: siteDotColor(site), framework: site?.framework, pinned: showPinned && !!site?.pinned };
+      return { domain: d, color: siteDotColor(site), framework: site?.framework, pinned: showPinned && !!site?.pinned, paused: !!site?.paused };
     })
   );
   const anyPinned = $derived(rows.some((r) => r.pinned));
@@ -73,7 +74,7 @@
             >
               <StatusDot color={row.color} size="xs" />
               <span class="flex-1 truncate text-left">{row.domain}</span>
-              {#if row.pinned}<span class="inline-flex shrink-0 text-gray-400" title={m.sites_pinned()}><CoffeeMark class="w-3 h-3" /></span>{/if}
+              {#if row.pinned}<span class="inline-flex shrink-0 {row.paused ? 'text-gray-400' : 'text-emerald-500 dark:text-emerald-400'}" use:tooltip={m.sites_pinned()} role="img" aria-label={m.sites_pinned()}><CoffeeMark class="w-3 h-3" /></span>{/if}
               <FrameworkMark name={row.framework} />
             </button>
           </li>
