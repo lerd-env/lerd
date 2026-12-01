@@ -1379,6 +1379,10 @@ func suspendedWorkerUnitSet() map[string]bool {
 	return out
 }
 
+// IdleSuspendedWorkerUnits names the worker units the idle engine has put to
+// sleep, for lerd-supervisor's boot to leave asleep as lerd start does.
+func IdleSuspendedWorkerUnits() map[string]bool { return suspendedWorkerUnitSet() }
+
 // dropIdleSuspendedUnits removes idle-suspended worker units from a start list,
 // matching on the unit name with any .timer suffix stripped so a suspended
 // scheduled worker's timer is dropped too.

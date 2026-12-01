@@ -124,22 +124,25 @@ func TestSweepOrphanWorkerArtifactsKeepsPlistUnitsAndClearsOrphans(t *testing.T)
 	}
 }
 
-// lerd-autostart runs `lerd start`, which belongs to a login, not to every
-// supervisor restart (make install, lerd install) that hands workers over.
-func TestRunOnceDaemonsSkipAHandedOverBoot(t *testing.T) {
+// How each unit boots: run-once daemons only at a login, workers the idle
+// engine put to sleep only taken over if still running, the rest started.
+func TestBootActionFor(t *testing.T) {
 	autostart := runner.Command{Daemon: true, Restart: runner.RestartNever}
+	worker := runner.Command{Restart: runner.RestartAlways}
 	for _, c := range []struct {
-		cmd      runner.Command
-		handover bool
-		skip     bool
+		name            string
+		cmd             runner.Command
+		handover, sleep bool
+		want            bootAction
 	}{
-		{autostart, true, true},
-		{autostart, false, false},
-		{runner.Command{Daemon: true, Restart: runner.RestartOnFailure}, true, false},
-		{runner.Command{Restart: runner.RestartNever}, true, false},
+		{"autostart on a handover", autostart, true, false, bootSkip},
+		{"autostart at login", autostart, false, false, bootStart},
+		{"a restarting daemon", runner.Command{Daemon: true, Restart: runner.RestartOnFailure}, true, false, bootStart},
+		{"a worker", worker, true, false, bootStart},
+		{"an idle-suspended worker", worker, false, true, bootAdoptRunning},
 	} {
-		if got := skipAtBoot(c.cmd, c.handover); got != c.skip {
-			t.Errorf("skipAtBoot(%+v, handover=%v) = %v, want %v", c.cmd, c.handover, got, c.skip)
+		if got := bootActionFor(c.cmd, c.handover, c.sleep); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
 }

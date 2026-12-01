@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/runner"
 	"github.com/geodro/lerd/internal/services"
@@ -39,11 +40,18 @@ func start(ctx context.Context) <-chan struct{} {
 	services.MigrateLaunchdJobs()
 	sweepOrphanWorkerArtifacts()
 	handover := config.ConsumeSupervisorRestart()
+	asleep := cli.IdleSuspendedWorkerUnits()
 	with := func(adopt func(string, runner.Command) error) func(string) error {
 		return func(name string) error {
 			c, err := services.RunnerCommand(name)
-			if err != nil || skipAtBoot(c, handover) {
+			if err != nil {
 				return err
+			}
+			switch bootActionFor(c, handover, asleep[name]) {
+			case bootSkip:
+				return nil
+			case bootAdoptRunning:
+				return r.AdoptRunning(name, c)
 			}
 			return adopt(name, c)
 		}
@@ -69,10 +77,25 @@ func KeepWorkers() {
 	}
 }
 
-// skipAtBoot holds back a run-once daemon (lerd-autostart, which runs `lerd
-// start`) on a boot a restarting supervisor handed over: it belongs to a login.
-func skipAtBoot(c runner.Command, handover bool) bool {
-	return handover && c.Daemon && c.Restart == runner.RestartNever
+type bootAction int
+
+const (
+	bootStart bootAction = iota
+	bootSkip
+	bootAdoptRunning
+)
+
+// bootActionFor holds back a run-once daemon (lerd-autostart, which runs `lerd
+// start`) on a boot a restarting supervisor handed over, since it belongs to a
+// login, and leaves a worker the idle engine put to sleep asleep, as lerd start does.
+func bootActionFor(c runner.Command, handover, asleep bool) bootAction {
+	switch {
+	case handover && c.Daemon && c.Restart == runner.RestartNever:
+		return bootSkip
+	case asleep && !c.Daemon:
+		return bootAdoptRunning
+	}
+	return bootStart
 }
 
 // bootRunnerUnits starts every unit file in dir, the runner's equivalent of
