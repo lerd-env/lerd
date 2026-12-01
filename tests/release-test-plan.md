@@ -641,6 +641,8 @@ Removing a service and what it leaves behind:
 - [ ] `lerd db:use` onto an external server on 3306, for a site whose PHP runs
       on the host while lerd's MySQL is published elsewhere, keeps
       `DB_PORT=3306` rather than taking MySQL's published port
+- [ ] A site on `DB_CONNECTION=mariadb` keeps that driver through the env
+      runs `lerd service domain mysql` starts, setting and removing it
 - [ ] `lerd service remove` and `lerd service stop` on a name lerd never
       installed fail with `unknown service`, and neither records the name
 
@@ -1371,6 +1373,8 @@ skipped rather than quietly passing it.
       whose configuration is a PHP array with dotted keys
 - [ ] `lerd db:use` onto an external server on 3306 writes `DB_PORT=3306`, not
       the port lerd's MySQL is published on
+- [ ] A site and its worktree on `mariadb-10-11` with `DB_CONNECTION=mariadb`
+      keep that service, driver and database name across a switch each way
 - [ ] With a site pinned to 8.0 or 7.4, the switch refuses up front and names
       every site standing in the way
 - [ ] A switch to native whose php-fpm cannot start (stop its launchd job from

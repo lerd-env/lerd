@@ -132,6 +132,12 @@ check_out "5.47 a mail caught with no dashboard open waits in the bell, unread, 
 check_out "5.12 lerd service list shows status, version and the Update column" 'Version.*Status.*Update' lerd service list
 check "lerd service port mysql 3397" lerd service port mysql 3397
 check_out "5.13 [partial] the published port moves and .env follows" '^DB_PORT=3397|DB_HOST=lerd-mysql' bash -c 'grep -E "^DB_(PORT|HOST)=" .env'
+# A port move reruns env only for loopback sites; a service domain reruns it for every site on mysql.
+sed -i 's/^DB_CONNECTION=.*/DB_CONNECTION=mariadb/' .env
+check "lerd service domain mysql vmdriver" lerd service domain mysql vmdriver
+check "lerd service domain mysql --remove" lerd service domain mysql --remove
+check_out "5.49 the env runs behind a service domain keep the site's mariadb driver" '^DB_CONNECTION=mariadb$' grep '^DB_CONNECTION=' .env
+sed -i 's/^DB_CONNECTION=.*/DB_CONNECTION=mysql/' .env
 expect_200 "$url/vm-dbcheck"
 
 # An external server on 3306 shares lerd mysql's container port, so a site whose
@@ -306,7 +312,7 @@ lerd db:create "$db" </dev/null >/dev/null 2>&1
 check "the site's schema is back for the next phase" lerd artisan migrate --force
 expect_200 "$url"
 # A mistyped name is refused, not reported as done or remembered as removed.
-check_out "5.49 service remove refuses a name lerd never installed" 'unknown service "msyql"' bash -c '! lerd service remove msyql'
-check_out "5.49 and so does service stop" 'unknown service "msyql"' bash -c '! lerd service stop msyql'
-check "5.49 neither records the name" bash -c '! grep -qx -- "- msyql" ~/.local/share/lerd/removed-services.yaml ~/.local/share/lerd/paused-services.yaml 2>/dev/null'
+check_out "5.50 service remove refuses a name lerd never installed" 'unknown service "msyql"' bash -c '! lerd service remove msyql'
+check_out "5.50 and so does service stop" 'unknown service "msyql"' bash -c '! lerd service stop msyql'
+check "5.50 neither records the name" bash -c '! grep -qx -- "- msyql" ~/.local/share/lerd/removed-services.yaml ~/.local/share/lerd/paused-services.yaml 2>/dev/null'
 reclaim
