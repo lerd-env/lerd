@@ -1,0 +1,170 @@
+// Package runner supervises lerd's long-running host processes (workers) in
+// process, replacing one launchd job per worker on macOS.
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"sort"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/thejerf/suture/v4"
+)
+
+// Runner keeps a named set of processes running, restarting them with backoff
+// when they exit, until they are stopped or the runner shuts down.
+type Runner struct {
+	sup         *suture.Supervisor
+	stopTimeout time.Duration
+
+	mu    sync.Mutex
+	procs map[string]*proc
+}
+
+func New() *Runner {
+	r := &Runner{stopTimeout: 10 * time.Second, procs: map[string]*proc{}}
+	r.sup = suture.New("lerd-runner", suture.Spec{
+		FailureThreshold: 5,
+		FailureBackoff:   15 * time.Second,
+		// Must outlive a process's own TERM→KILL window, or suture abandons it mid-stop.
+		Timeout: r.stopTimeout + 5*time.Second,
+	})
+	return r
+}
+
+// ServeBackground runs the supervisor until ctx is cancelled. The returned
+// channel closes once every process has been stopped.
+func (r *Runner) ServeBackground(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
+	errs := r.sup.ServeBackground(ctx)
+	go func() {
+		<-errs
+		close(done)
+	}()
+	return done
+}
+
+// Start runs argv under name, replacing any process already running under it.
+// stdout and stderr are appended to logPath.
+func (r *Runner) Start(name string, argv []string, logPath string) error {
+	if len(argv) == 0 {
+		return fmt.Errorf("runner: empty command for %s", name)
+	}
+	if err := r.Stop(name); err != nil && !errors.Is(err, errUnknown) {
+		return err
+	}
+	p := &proc{name: name, argv: argv, logPath: logPath, stopTimeout: r.stopTimeout}
+	p.token = r.sup.Add(p)
+	r.mu.Lock()
+	r.procs[name] = p
+	r.mu.Unlock()
+	return nil
+}
+
+var errUnknown = errors.New("not running")
+
+// Stop terminates the process group under name and waits for it to exit.
+func (r *Runner) Stop(name string) error {
+	r.mu.Lock()
+	p, ok := r.procs[name]
+	delete(r.procs, name)
+	r.mu.Unlock()
+	if !ok {
+		return fmt.Errorf("runner: %s: %w", name, errUnknown)
+	}
+	return r.sup.RemoveAndWait(p.token, r.stopTimeout+5*time.Second)
+}
+
+// PID returns the running process's pid, or 0 when it is not running.
+func (r *Runner) PID(name string) int {
+	r.mu.Lock()
+	p, ok := r.procs[name]
+	r.mu.Unlock()
+	if !ok {
+		return 0
+	}
+	return p.currentPID()
+}
+
+// Names returns the started process names, sorted.
+func (r *Runner) Names() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	names := make([]string, 0, len(r.procs))
+	for n := range r.procs {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+type proc struct {
+	name        string
+	argv        []string
+	logPath     string
+	stopTimeout time.Duration
+	token       suture.ServiceToken
+
+	mu  sync.Mutex
+	pid int
+}
+
+func (p *proc) String() string { return p.name }
+
+func (p *proc) currentPID() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pid
+}
+
+func (p *proc) setPID(pid int) {
+	p.mu.Lock()
+	p.pid = pid
+	p.mu.Unlock()
+}
+
+// Serve runs one lifetime of the process. Any return makes suture restart it,
+// so an exit, clean or not, is reported as an error to count toward backoff.
+func (p *proc) Serve(ctx context.Context) error {
+	logf, err := os.OpenFile(p.logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	defer logf.Close()
+
+	cmd := exec.Command(p.argv[0], p.argv[1:]...)
+	cmd.Stdout, cmd.Stderr = logf, logf
+	// Own process group, so a stop takes the worker's children (php, node) with it.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	p.setPID(cmd.Process.Pid)
+	defer p.setPID(0)
+
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+
+	select {
+	case err := <-exited:
+		return fmt.Errorf("%s exited: %v", p.name, err)
+	case <-ctx.Done():
+		return p.stop(cmd.Process.Pid, exited)
+	}
+}
+
+func (p *proc) stop(pid int, exited <-chan error) error {
+	_ = syscall.Kill(-pid, syscall.SIGTERM)
+	select {
+	case <-exited:
+	case <-time.After(p.stopTimeout):
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		<-exited
+	}
+	return suture.ErrDoNotRestart
+}
