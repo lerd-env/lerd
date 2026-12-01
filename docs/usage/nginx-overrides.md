@@ -35,6 +35,8 @@ include /etc/nginx/custom.d/{your-domain}.location.conf*;
 
 The trailing `*` makes each include a glob, so nginx treats a missing override file as empty (no 500). The directory is bind-mounted read-only into the `lerd-nginx` container and is never touched by lerd after creation.
 
+The main `nginx.conf` is mounted on its own rather than with a directory, and a single-file mount stays on the file the container started with, so lerd rewrites that file in place. A container that has already lost it, which a 1.40 beta could cause by replacing the file, fails every reload with `open() "/etc/nginx/nginx.conf" failed`. The next reload restarts `lerd-nginx` instead, and the change only counts as applied once the restarted nginx accepts its configuration. If it does not come back, the command fails with nginx's own error; fix what it names, then restart it yourself with `podman restart lerd-nginx`.
+
 ## Request timeouts
 
 By default nginx waits 60 seconds for a request to complete before returning `504 Gateway Timeout`. Apps with deliberately long-running requests (heavy reports, slow third-party calls, hardware that answers on its own schedule) need that raised, and this does not need a `custom.d` snippet.

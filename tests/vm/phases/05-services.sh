@@ -311,4 +311,8 @@ lerd service start mysql </dev/null >/dev/null 2>&1
 lerd db:create "$db" </dev/null >/dev/null 2>&1
 check "the site's schema is back for the next phase" lerd artisan migrate --force
 expect_200 "$url"
+# A mistyped name is refused, not reported as done or remembered as removed.
+check_out "5.50 service remove refuses a name lerd never installed" 'unknown service "msyql"' bash -c '! lerd service remove msyql'
+check_out "5.50 and so does service stop" 'unknown service "msyql"' bash -c '! lerd service stop msyql'
+check "5.50 neither records the name" bash -c '! grep -qx -- "- msyql" ~/.local/share/lerd/removed-services.yaml ~/.local/share/lerd/paused-services.yaml 2>/dev/null'
 reclaim

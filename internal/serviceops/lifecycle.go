@@ -36,10 +36,7 @@ func StartService(name string) error {
 	} else {
 		svc, err := config.LoadCustomService(name)
 		if err != nil {
-			if config.PresetExists(name) {
-				return fmt.Errorf("service %q is not installed; install it with 'lerd service preset %s'", name, name)
-			}
-			return fmt.Errorf("unknown service %q", name)
+			return notInstalledError(name)
 		}
 		// Someone else runs an external server; there is nothing here to start.
 		if svc.External != nil {
@@ -305,10 +302,42 @@ func WakeSiteServices(path string) error {
 // wakeStartUnit is the seam WakeService starts a unit through.
 var wakeStartUnit = startUnitRetry
 
+// RequireKnownService refuses a name lerd has nothing installed under, so a
+// typo is never reported as stopped or removed. A leftover quadlet still counts.
+func RequireKnownService(name string) error {
+	if IsBuiltin(name) || config.CustomServiceExists(name) || podman.QuadletInstalled("lerd-"+name) {
+		return nil
+	}
+	return notInstalledError(name)
+}
+
+// RequireRemovable is RequireKnownService for a remove. One that wipes data also
+// takes a service lerd removed whose data it kept, which is what --purge is for.
+func RequireRemovable(name string, removeData bool) error {
+	err := RequireKnownService(name)
+	if err != nil && removeData && config.ServiceIsRemoved(name) {
+		if info, statErr := os.Stat(config.DataSubDir(name)); statErr == nil && info.IsDir() {
+			return nil
+		}
+	}
+	return err
+}
+
+// notInstalledError names how to install a store preset, or calls the name unknown.
+func notInstalledError(name string) error {
+	if config.PresetExists(name) {
+		return fmt.Errorf("service %q is not installed; install it with 'lerd service preset %s'", name, name)
+	}
+	return fmt.Errorf("unknown service %q", name)
+}
+
 // StopService is the shared stop path for CLI, UI, TUI (via CLI), and MCP:
 // cascade-stop dependents when no other running satisfier remains, stop name,
 // mark it paused, and regenerate dynamic_env consumers.
 func StopService(name string) error {
+	if err := RequireKnownService(name); err != nil {
+		return err
+	}
 	if err := StopWithDependents(name); err != nil {
 		return err
 	}

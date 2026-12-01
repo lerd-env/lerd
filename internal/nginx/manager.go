@@ -1359,7 +1359,10 @@ var (
 		_, err := podman.Run("exec", podman.WebServerUnit, "nginx", "-s", "reload")
 		return err
 	}
-	configTestFn = Test
+	configTestFn   = Test
+	restartNginxFn = func() error { return podman.RestartUnit(podman.WebServerUnit) }
+	// restartReadyTimeout is how long a restarted lerd-nginx gets to answer a reload.
+	restartReadyTimeout = 20 * time.Second
 )
 
 // Reload signals nginx to reload its configuration. A failed signal is
@@ -1405,7 +1408,31 @@ func reloadOnce() error {
 	if running, known := containerRunningFn(podman.WebServerUnit); known && !running {
 		return ErrNotRunning
 	}
+	if !OnHost() && strings.Contains(err.Error(), `open() "/etc/nginx/nginx.conf" failed (2: No such file or directory)`) {
+		return restartForLostConf()
+	}
 	return err
+}
+
+// restartForLostConf restarts a lerd-nginx started before nginx.conf was replaced
+// by a rename, which its mount lost. A restart only counts once the new nginx
+// answers a reload, which it cannot do down or on a config it rejects.
+func restartForLostConf() error {
+	if err := restartNginxFn(); err != nil {
+		return fmt.Errorf("restarting lerd-nginx, which lost nginx.conf: %w", err)
+	}
+	deadline := time.Now().Add(restartReadyTimeout)
+	for {
+		err := reloadExecFn()
+		if err == nil {
+			markReloaded()
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("lerd-nginx did not come back after a restart: %w", err)
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 // withConfigDiagnostics appends nginx -t output to a reload that failed for a
@@ -2232,7 +2259,13 @@ func EnsureNginxConfig() error {
 	}
 	// After the host defaults, so a user's http.d override of one replaces it.
 	rendered = dropOverriddenDefaults(rendered, httpOverrideNames())
-	return writeConf(destPath, []byte(rendered))
+	if OnHost() {
+		return writeConf(destPath, []byte(rendered))
+	}
+	// lerd-nginx mounts this one file on its own, and the mount stays on the file
+	// it started with, so replacing the file would lose it inside the container.
+	config.GuardRealWrite(destPath)
+	return os.WriteFile(destPath, []byte(rendered), 0644)
 }
 
 // forwardedConf declares $real_forwarded_host / $real_forwarded_proto /

@@ -420,11 +420,19 @@ if mkdir "$mono" && made+=("$mono") && git -C "$mono" init -q; then
 	echo 'db_isolated: false' >"$mono/apps/api/.lerd.local.yaml"
 	# git status is captured first, so a git that fails cannot read as the file being hidden.
 	local_status="out=\$(git -C '$mono/apps/api' status --porcelain --untracked-files=all) || exit 2; grep -q lerd.local.yaml <<<\"\$out\""
-	check "8.34 the local file shows in git status before the link" bash -c "$local_status"
+	check "8.35 the local file shows in git status before the link" bash -c "$local_status"
 	check "lerd link in the subfolder project" bash -c "cd '$mono/apps/api' && lerd link </dev/null"
-	check "8.34 [partial] a subfolder project's .lerd.local.yaml stays out of git status" bash -c "$local_status; test \$? -eq 1"
+	check "8.35 [partial] a subfolder project's .lerd.local.yaml stays out of git status" bash -c "$local_status; test \$? -eq 1"
 	lerd unlink "$(site_name "$mono/apps/api")" </dev/null >/dev/null 2>&1
 else
-	check "8.34 the run's monorepo folder could be created" false
+	check "8.35 the run's monorepo folder could be created" false
 fi
 for dir in ${made[@]+"${made[@]}"}; do rm -rf "$dir"; done
+
+# lerd-nginx mounts nginx.conf as one file, and the mount stays on the file it
+# started with, so a start that rewrites it with nginx up must keep that file.
+nginx_conf=$HOME/.local/share/lerd/nginx/nginx.conf
+nginx_conf_inode=$(stat -c %i "$nginx_conf")
+check "lerd start" lerd start
+check "8.34 [partial] lerd start rewrites nginx.conf without replacing it" test "$(stat -c %i "$nginx_conf")" = "$nginx_conf_inode"
+check "8.34 [partial] and nginx still reloads" podman exec lerd-nginx nginx -s reload
