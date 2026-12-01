@@ -1420,6 +1420,10 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		applyServiceDomainEnv(updates, domains, serviceDomainPorts(domains), servedDomainPorts(domains))
 	}
 
+	if envKeepForeignDB {
+		keepPickedDrivers(fw, cwd, envMap, updates)
+	}
+
 	// 4e. Apply personal .env.lerd_override values last so they win over lerd's
 	// defaults and every computed value (DB_DATABASE, APP_URL, reverb, …).
 	if len(envOverrides) > 0 {
