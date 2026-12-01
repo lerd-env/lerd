@@ -39,3 +39,9 @@ func RunnerSocketPath() string {
 func RunnerUnitDir() string {
 	return filepath.Join(DataDir(), "runner")
 }
+
+// RunnerStateDir holds the runner's record of each running worker's pid, read
+// back to adopt the workers a crashed watcher left running.
+func RunnerStateDir() string {
+	return filepath.Join(RunDir(), "runner")
+}

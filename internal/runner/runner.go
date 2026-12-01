@@ -23,13 +23,16 @@ import (
 type Runner struct {
 	sup         *suture.Supervisor
 	stopTimeout time.Duration
+	reg         registry
 
 	mu    sync.Mutex
 	procs map[string]*proc
 }
 
-func New() *Runner {
-	r := &Runner{stopTimeout: 10 * time.Second, procs: map[string]*proc{}}
+// New returns a runner that records each running worker in stateDir, so a
+// watcher restarted after a crash adopts them instead of starting duplicates.
+func New(stateDir string) *Runner {
+	r := &Runner{stopTimeout: 10 * time.Second, procs: map[string]*proc{}, reg: registry{dir: stateDir}}
 	r.sup = suture.New("lerd-runner", suture.Spec{
 		FailureThreshold: 5,
 		FailureBackoff:   15 * time.Second,
@@ -54,13 +57,24 @@ func (r *Runner) ServeBackground(ctx context.Context) <-chan struct{} {
 // Start runs argv under name, replacing any process already running under it.
 // stdout and stderr are appended to logPath.
 func (r *Runner) Start(name string, argv []string, logPath string) error {
+	return r.add(name, argv, logPath, 0)
+}
+
+// Adopt is Start for a watcher coming back up: a worker the registry shows still
+// running under name, left by a crash, is supervised as it is rather than started again.
+func (r *Runner) Adopt(name string, argv []string, logPath string) error {
+	pid, _ := r.reg.live(name)
+	return r.add(name, argv, logPath, pid)
+}
+
+func (r *Runner) add(name string, argv []string, logPath string, adopt int) error {
 	if len(argv) == 0 {
 		return fmt.Errorf("runner: empty command for %s", name)
 	}
 	if err := r.Stop(name); err != nil && !errors.Is(err, errUnknown) {
 		return err
 	}
-	p := &proc{name: name, argv: argv, logPath: logPath, stopTimeout: r.stopTimeout}
+	p := &proc{name: name, argv: argv, logPath: logPath, stopTimeout: r.stopTimeout, reg: r.reg, adopt: adopt}
 	p.token = r.sup.Add(p)
 	r.mu.Lock()
 	r.procs[name] = p
@@ -111,9 +125,11 @@ type proc struct {
 	logPath     string
 	stopTimeout time.Duration
 	token       suture.ServiceToken
+	reg         registry
 
-	mu  sync.Mutex
-	pid int
+	mu    sync.Mutex
+	pid   int
+	adopt int // pid to take over on the first Serve instead of spawning
 }
 
 func (p *proc) String() string { return p.name }
@@ -133,34 +149,57 @@ func (p *proc) setPID(pid int) {
 // Serve runs one lifetime of the process. Any return makes suture restart it,
 // so an exit, clean or not, is reported as an error to count toward backoff.
 func (p *proc) Serve(ctx context.Context) error {
-	logf, err := os.OpenFile(p.logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	pid, exited, err := p.launch()
 	if err != nil {
 		return err
 	}
-	defer logf.Close()
-
-	cmd := exec.Command(p.argv[0], p.argv[1:]...)
-	cmd.Stdout, cmd.Stderr = logf, logf
-	// Own process group, so a stop takes the worker's children (php, node) with it.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	p.setPID(cmd.Process.Pid)
+	p.setPID(pid)
 	defer p.setPID(0)
-
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
+	defer p.reg.forget(p.name)
 
 	select {
 	case err := <-exited:
 		// The leader is gone but its children may not be, and they would hold
 		// the port or queue the restart needs. They lost their supervisor, so kill.
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
 		return fmt.Errorf("%s exited: %v", p.name, err)
 	case <-ctx.Done():
-		return p.stop(cmd.Process.Pid, exited)
+		return p.stop(pid, exited)
 	}
+}
+
+// launch takes over the process to adopt, once, or spawns a fresh one in its
+// own process group so a stop takes the worker's children (php, node) with it.
+func (p *proc) launch() (int, <-chan error, error) {
+	p.mu.Lock()
+	pid := p.adopt
+	p.adopt = 0
+	p.mu.Unlock()
+	if pid > 0 {
+		if start, err := processStart(pid); err == nil {
+			return pid, watchExit(pid, start), nil
+		}
+	}
+
+	logf, err := os.OpenFile(p.logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return 0, nil, err
+	}
+	cmd := exec.Command(p.argv[0], p.argv[1:]...)
+	cmd.Stdout, cmd.Stderr = logf, logf
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		logf.Close()
+		return 0, nil, err
+	}
+	// Best effort: without the entry a crash costs a duplicate, not the worker.
+	_ = p.reg.record(p.name, cmd.Process.Pid)
+	exited := make(chan error, 1)
+	go func() {
+		exited <- cmd.Wait()
+		logf.Close()
+	}()
+	return cmd.Process.Pid, exited, nil
 }
 
 func (p *proc) stop(pid int, exited <-chan error) error {

@@ -15,7 +15,7 @@ import (
 
 func startRunner(t *testing.T) *Runner {
 	t.Helper()
-	r := New()
+	r := New(t.TempDir())
 	r.stopTimeout = 2 * time.Second
 	ctx, cancel := context.WithCancel(context.Background())
 	done := r.ServeBackground(ctx)
@@ -148,7 +148,7 @@ func TestStopUnknownNameFails(t *testing.T) {
 }
 
 func TestShutdownStopsEverything(t *testing.T) {
-	r := New()
+	r := New(t.TempDir())
 	r.stopTimeout = 2 * time.Second
 	ctx, cancel := context.WithCancel(context.Background())
 	done := r.ServeBackground(ctx)

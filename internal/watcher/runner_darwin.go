@@ -14,11 +14,11 @@ import (
 	"github.com/geodro/lerd/internal/services"
 )
 
-// StartRunner hosts the worker runner for this watcher's lifetime: it answers
-// the runner socket and brings up every runner unit on disk. The returned
+// StartRunner hosts the worker runner: it answers the runner socket and brings
+// up every runner unit, adopting workers a crashed watcher left running. The
 // channel closes once ctx is cancelled and every worker has stopped.
 func StartRunner(ctx context.Context) <-chan struct{} {
-	r := runner.New()
+	r := runner.New(config.RunnerStateDir())
 	done := r.ServeBackground(ctx)
 
 	l, err := runner.Listen(config.RunnerSocketPath())
@@ -38,7 +38,7 @@ func StartRunner(ctx context.Context) <-chan struct{} {
 		if err != nil {
 			return err
 		}
-		return r.Start(name, argv, logPath)
+		return r.Adopt(name, argv, logPath)
 	})
 	return done
 }
