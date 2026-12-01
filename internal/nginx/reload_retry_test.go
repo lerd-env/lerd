@@ -341,3 +341,19 @@ func stubRestartNginx(t *testing.T) *int {
 	t.Cleanup(func() { restartNginxFn, configTestFn = origRestart, origTest })
 	return &restarts
 }
+
+// A config nginx cannot read is not one its mount lost: restarting would take
+// every site down on a file it still cannot open, where a failed reload keeps
+// the old config serving.
+func TestReload_LeavesNginxRunningWhenItCannotReadItsConfig(t *testing.T) {
+	setupConfD(t)
+	stubReload(t, errors.New(`nginx: [emerg] open() "/etc/nginx/nginx.conf" failed (13: Permission denied)`), true)
+	restarted := stubRestartNginx(t)
+
+	if err := Reload(); err == nil {
+		t.Fatal("a reload that cannot read nginx.conf should still fail")
+	}
+	if *restarted != 0 {
+		t.Fatal("nginx was restarted for a config it cannot read")
+	}
+}

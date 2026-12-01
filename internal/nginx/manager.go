@@ -1408,7 +1408,7 @@ func reloadOnce() error {
 	if running, known := containerRunningFn(podman.WebServerUnit); known && !running {
 		return ErrNotRunning
 	}
-	if !OnHost() && strings.Contains(err.Error(), `open() "/etc/nginx/nginx.conf" failed`) {
+	if !OnHost() && strings.Contains(err.Error(), `open() "/etc/nginx/nginx.conf" failed (2: No such file or directory)`) {
 		return restartForLostConf()
 	}
 	return err
