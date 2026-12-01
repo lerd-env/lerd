@@ -24,8 +24,8 @@ const (
 	replyError = "error"
 )
 
-// ErrNoRunner means nothing answers on the socket: the watcher is not running.
-var ErrNoRunner = errors.New("lerd-watcher is not running, run `lerd start`")
+// ErrNoRunner means nothing answers on the socket: the supervisor is not running.
+var ErrNoRunner = errors.New("lerd-supervisor is not running, run `lerd start`")
 
 // Resolver turns a unit name into the command to run it with. Only names cross
 // the socket, so a caller can never hand the watcher a command.

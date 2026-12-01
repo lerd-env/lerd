@@ -88,10 +88,11 @@ func TestSocketRefusesBadRequests(t *testing.T) {
 	}
 }
 
-func TestAskWithoutWatcherSaysSo(t *testing.T) {
+// The runner lives in lerd-supervisor, so that is the job the error names.
+func TestAskWithoutSupervisorSaysSo(t *testing.T) {
 	err := Ask(filepath.Join(t.TempDir(), "none.sock"), "start", "w")
-	if !errors.Is(err, ErrNoRunner) {
-		t.Fatalf("err = %v, want ErrNoRunner", err)
+	if !errors.Is(err, ErrNoRunner) || !strings.Contains(err.Error(), "lerd-supervisor") {
+		t.Fatalf("err = %v, want ErrNoRunner naming lerd-supervisor", err)
 	}
 	if _, err := Status(filepath.Join(t.TempDir(), "none.sock")); !errors.Is(err, ErrNoRunner) {
 		t.Fatalf("Status err = %v, want ErrNoRunner", err)
