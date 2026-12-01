@@ -22,6 +22,8 @@ type fakeServices struct {
 	deps    map[string][]string
 	pinned  map[string]bool
 	calls   []string
+	// usageLoads counts readings of every site's usage.
+	usageLoads int
 }
 
 func (f *fakeServices) log(s string) {
@@ -42,12 +44,12 @@ func installFakeServices(t *testing.T) *fakeServices {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := &fakeServices{running: map[string]bool{}, users: map[string][]config.Site{}, deps: map[string][]string{}, pinned: map[string]bool{}}
 
-	prevRunning, prevUsers, prevSuspend, prevWake := runningServices, serviceUsers, suspendServices, wakeServices
+	prevRunning, prevUsers, prevSuspend, prevWake := runningServices, serviceUsersFor, suspendServices, wakeServices
 	prevStale, prevPinned, prevIndex, prevDetect := serviceStale, servicePinned, wtIndex, detectWorktrees
 	prevResume, prevRestore := resumeWorkers, restoreServiceSites
 	prevFamily, prevRefresh := serviceFamily, refreshFamily
 	t.Cleanup(func() {
-		runningServices, serviceUsers, suspendServices, wakeServices = prevRunning, prevUsers, prevSuspend, prevWake
+		runningServices, serviceUsersFor, suspendServices, wakeServices = prevRunning, prevUsers, prevSuspend, prevWake
 		serviceStale, servicePinned, wtIndex, detectWorktrees = prevStale, prevPinned, prevIndex, prevDetect
 		resumeWorkers, restoreServiceSites = prevResume, prevRestore
 		serviceFamily, refreshFamily = prevFamily, prevRefresh
@@ -68,7 +70,12 @@ func installFakeServices(t *testing.T) *fakeServices {
 		}
 		return out
 	}
-	serviceUsers = func(name string) ([]config.Site, []string) { return f.users[name], f.deps[name] }
+	serviceUsersFor = func() func(string) ([]config.Site, []string) {
+		f.mu.Lock()
+		f.usageLoads++
+		f.mu.Unlock()
+		return func(name string) ([]config.Site, []string) { return f.users[name], f.deps[name] }
+	}
 	servicePinned = func(name string) bool { return f.pinned[name] }
 	suspendServices = func(names []string) ([]string, error) {
 		f.log("suspend " + strings.Join(names, ","))
@@ -531,5 +538,21 @@ func waitUntil(t *testing.T, ok func() bool) {
 			t.Fatal("condition never met")
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+// Who uses each service comes from every site's project and env files. One
+// reading per tick serves every service; reading them again per service made
+// the watcher redo it for each running service every tick.
+func TestTickServices_readsSiteUsageOncePerTick(t *testing.T) {
+	f := installFakeServices(t)
+	for _, n := range []string{"mysql", "redis", "mailpit"} {
+		f.running[n] = true
+	}
+	now := time.Now()
+	e := newIdleEngine(idleTracker(now, map[string]time.Duration{}))
+	e.tickServices(true, svcTimeout, now)
+	if f.usageLoads != 1 {
+		t.Fatalf("site usage read %d times in one tick, want once", f.usageLoads)
 	}
 }

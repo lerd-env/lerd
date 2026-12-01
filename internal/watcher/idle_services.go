@@ -20,7 +20,10 @@ func svcKey(name string) string { return svcKeyPrefix + name }
 // containers and nginx.
 var (
 	runningServices = cli.RunningServicesForIdle
-	serviceUsers    = cli.IdleServiceUsers
+	serviceUsersFor = func() func(string) ([]config.Site, []string) {
+		usage := config.LoadServiceUsage()
+		return func(name string) ([]config.Site, []string) { return cli.IdleServiceUsersIn(usage, name) }
+	}
 	suspendServices = cli.SuspendServicesForIdle
 	wakeServices    = cli.WakeServicesForIdle
 	serviceStale    = cli.IdleServiceStateIsStale
@@ -54,9 +57,11 @@ func (e *idleEngine) tickServices(on bool, timeout time.Duration, now time.Time)
 	for _, name := range e.sleepingNames() {
 		candidates[name] = true
 	}
+	// One reading of every site's files serves every service this tick.
+	users := serviceUsersFor()
 	var wake, sleep []string
 	for name := range candidates {
-		keys, exempt := e.serviceKeys(name)
+		keys, exempt := e.serviceKeys(name, users)
 		e.mu.Lock()
 		e.svcKeys[name] = keys
 		asleep := e.sleeping[name]
@@ -93,20 +98,20 @@ func (e *idleEngine) tickServices(on bool, timeout time.Duration, now time.Time)
 // it is exempt because it is pinned or a site using it never idles. A service
 // others rely on inherits their keys, all the way down the chain, so
 // spamassassin stays up exactly as long as the sites sending mail to mailpit.
-func (e *idleEngine) serviceKeys(name string) (keys []string, exempt bool) {
-	return e.collectServiceKeys(name, map[string]bool{})
+func (e *idleEngine) serviceKeys(name string, users func(string) ([]config.Site, []string)) (keys []string, exempt bool) {
+	return e.collectServiceKeys(name, users, map[string]bool{})
 }
 
-func (e *idleEngine) collectServiceKeys(name string, seen map[string]bool) (keys []string, exempt bool) {
+func (e *idleEngine) collectServiceKeys(name string, users func(string) ([]config.Site, []string), seen map[string]bool) (keys []string, exempt bool) {
 	if seen[name] {
 		return nil, false
 	}
 	seen[name] = true
-	sites, consumers := serviceUsers(name)
+	sites, consumers := users(name)
 	keys = []string{svcKey(name)}
 	exempt = servicePinned(name)
 	for _, c := range consumers {
-		k, ex := e.collectServiceKeys(c, seen)
+		k, ex := e.collectServiceKeys(c, users, seen)
 		keys = append(keys, k...)
 		exempt = exempt || ex
 	}
