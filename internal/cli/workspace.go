@@ -83,9 +83,9 @@ func newWorkspaceListCmd() *cobra.Command {
 	}
 }
 
-// notifyWorkspaceChange nudges a running dashboard to re-read the config.
-// Best-effort: with no daemon running there is nothing to refresh.
-func notifyWorkspaceChange() {
+// notifyDashboard nudges a running dashboard to rebuild its sites, services and
+// status. Best-effort: with no daemon running there is nothing to refresh.
+var notifyDashboard = func() {
 	_, _, _ = postUnix("/api/internal/notify", nil)
 }
 
@@ -93,7 +93,7 @@ func runWorkspaceAdd(_ *cobra.Command, args []string) error {
 	if err := config.AddWorkspace(args[0]); err != nil {
 		return err
 	}
-	notifyWorkspaceChange()
+	notifyDashboard()
 	feedback.Begin()
 	feedback.Done("created workspace " + feedback.Val(strings.TrimSpace(args[0])))
 	return nil
@@ -103,7 +103,7 @@ func runWorkspaceRename(_ *cobra.Command, args []string) error {
 	if err := config.RenameWorkspace(args[0], args[1]); err != nil {
 		return err
 	}
-	notifyWorkspaceChange()
+	notifyDashboard()
 	feedback.Begin()
 	feedback.Done("renamed workspace to " + feedback.Val(strings.TrimSpace(args[1])))
 	return nil
@@ -113,7 +113,7 @@ func runWorkspaceRemove(_ *cobra.Command, args []string) error {
 	if err := config.DeleteWorkspace(args[0]); err != nil {
 		return err
 	}
-	notifyWorkspaceChange()
+	notifyDashboard()
 	feedback.Begin()
 	feedback.Done("deleted workspace " + feedback.Val(args[0]))
 	feedback.Note("its sites are now ungrouped")
@@ -135,7 +135,7 @@ func runWorkspaceAssign(_ *cobra.Command, args []string) error {
 	if err := config.AssignSiteWorkspace([]string{site.Name}, workspace, false); err != nil {
 		return err
 	}
-	notifyWorkspaceChange()
+	notifyDashboard()
 	feedback.Begin()
 	if workspace == "" {
 		feedback.Done("ungrouped " + site.Name)
@@ -153,7 +153,7 @@ func runWorkspaceMove(_ *cobra.Command, args []string) error {
 	if err := config.MoveWorkspace(args[0], pos); err != nil {
 		return err
 	}
-	notifyWorkspaceChange()
+	notifyDashboard()
 	feedback.Begin()
 	feedback.Done("moved workspace " + feedback.Val(args[0]))
 	return nil

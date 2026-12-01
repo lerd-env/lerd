@@ -47,6 +47,7 @@ func newIdlePinCmd(verb string, pinned bool) *cobra.Command {
 			if err := SetSitePinned(args[0], pinned); err != nil {
 				return err
 			}
+			notifyDashboard()
 			verbed := "pinned"
 			if !pinned {
 				verbed = "unpinned"
