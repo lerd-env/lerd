@@ -226,13 +226,13 @@ lerd service start mysql </dev/null >/dev/null 2>&1
 
 # A pin from the CLI reaches the dashboard's services list at once, rather than
 # when its cached copy runs out minutes later. The first read fills that cache.
-kept_awake() { api GET /api/services | python3 -c 'import json,sys; sys.exit(0 if sys.argv[2] in next((s.get("kept_awake_by") or [] for s in json.load(sys.stdin) if s["name"]==sys.argv[1]), []) else 1)' "$1" "$2"; }
+# A bad response or a missing service fails either way, never passing as unpinned.
+kept_awake_is() { api GET /api/services | python3 -c 'import json,sys; s=next(s for s in json.load(sys.stdin) if s["name"]==sys.argv[1]); sys.exit(0 if (sys.argv[2] in (s.get("kept_awake_by") or [])) == (sys.argv[3]=="yes") else 1)' "$1" "$2" "$3"; }
 api GET /api/services >/dev/null
 check "lerd idle pin" lerd idle pin "$name"
-check "6.44 the services list names the pinned site keeping mysql awake" wait_for 10 kept_awake mysql "$name"
+check "6.44 the services list names the pinned site keeping mysql awake" wait_for 10 kept_awake_is mysql "$name" yes
 check "lerd idle unpin" lerd idle unpin "$name"
-not_kept_awake() { ! kept_awake "$@"; }
-check "6.44 and drops it once unpinned" wait_for 10 not_kept_awake mysql "$name"
+check "6.44 and drops it once unpinned" wait_for 10 kept_awake_is mysql "$name" no
 
 wait_for 240 asleep mysql
 check "lerd idle services off" lerd idle services off
