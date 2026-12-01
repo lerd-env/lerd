@@ -27,12 +27,14 @@ type Runner struct {
 
 	mu    sync.Mutex
 	procs map[string]*proc
+	open  chan struct{} // closed while workers may (re)start; see Hold
 }
 
 // New returns a runner that records each running worker in stateDir, so a
 // watcher restarted after a crash adopts them instead of starting duplicates.
 func New(stateDir string) *Runner {
-	r := &Runner{stopTimeout: 10 * time.Second, procs: map[string]*proc{}, reg: registry{dir: stateDir}}
+	r := &Runner{stopTimeout: 10 * time.Second, procs: map[string]*proc{}, reg: registry{dir: stateDir}, open: make(chan struct{})}
+	close(r.open)
 	// The root only holds one supervisor per worker, so its own stop must outlast theirs.
 	r.sup = suture.New("lerd-runner", suture.Spec{Timeout: r.stopTimeout + 10*time.Second})
 	return r
@@ -99,7 +101,7 @@ func (r *Runner) add(name string, c Command, adopt int) error {
 	if err := r.Stop(name); err != nil && !errors.Is(err, errUnknown) {
 		return err
 	}
-	p := &proc{name: name, cmd: c, stopTimeout: r.stopTimeout, reg: r.reg, adopt: adopt}
+	p := &proc{name: name, cmd: c, stopTimeout: r.stopTimeout, reg: r.reg, adopt: adopt, gate: r.gate}
 	p.finished = func() {
 		r.mu.Lock()
 		if r.procs[name] == p {
@@ -128,6 +130,36 @@ func (r *Runner) add(name string, c Command, adopt int) error {
 }
 
 var errUnknown = errors.New("not running")
+
+// Hold stops workers from starting or restarting until Release, leaving the
+// running ones alone. Waking from sleep, a worker that died with the VM would
+// otherwise burn its restarts before the VM and its databases are back.
+func (r *Runner) Hold() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	select {
+	case <-r.open:
+		r.open = make(chan struct{})
+	default:
+	}
+}
+
+// Release lets held workers start again.
+func (r *Runner) Release() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	select {
+	case <-r.open:
+	default:
+		close(r.open)
+	}
+}
+
+func (r *Runner) gate() <-chan struct{} {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.open
+}
 
 // Stop terminates the process group under name and waits for it to exit.
 func (r *Runner) Stop(name string) error {
@@ -169,6 +201,7 @@ type proc struct {
 	cmd         Command
 	stopTimeout time.Duration
 	finished    func() // drops the proc once its policy says it stays down
+	gate        func() <-chan struct{}
 	token       suture.ServiceToken
 	reg         registry
 
@@ -194,6 +227,11 @@ func (p *proc) setPID(pid int) {
 // Serve runs one lifetime of the process. Any return makes suture restart it,
 // so an exit, clean or not, is reported as an error to count toward backoff.
 func (p *proc) Serve(ctx context.Context) error {
+	select {
+	case <-p.gate():
+	case <-ctx.Done():
+		return suture.ErrDoNotRestart
+	}
 	pid, exited, err := p.launch()
 	if err != nil {
 		return err

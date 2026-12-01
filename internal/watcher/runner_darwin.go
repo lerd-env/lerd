@@ -32,6 +32,8 @@ func StartRunner(ctx context.Context) <-chan struct{} {
 		}()
 	}
 
+	go watchWake(ctx, r)
+
 	services.MigrateWorkerPlists()
 	sweepOrphanWorkerArtifacts()
 	bootRunnerUnits(config.RunnerUnitDir(), config.IsStopped(), func(name string) error {

@@ -298,6 +298,7 @@ skip "6.45 workers run under the watcher, not launchd" "macOS only"
 skip "6.46 a watcher killed outright adopts its running workers" "macOS only"
 skip "6.47 an on-failure worker stays down after a clean exit" "macOS only"
 skip "6.48 an upgrade moves launchd worker plists to the watcher" "macOS only"
+skip "6.49 workers wait for their services after a wake from sleep" "macOS only"
 check_out "6.39 [partial] lerd framework list prints the store's packages" 'horizon' bash -c "cd '$wk' && lerd framework list"
 
 mkdir -p "$HOME/.config/lerd/frameworks"

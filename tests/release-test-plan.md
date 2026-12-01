@@ -764,6 +764,9 @@ The store's package layer sits under the definitions:
       while a worker that crashes is started again
 - [ ] macOS: upgrading from a release whose workers were launchd jobs moves them
       to the watcher on its first start: their plists are gone and they still run
+- [ ] macOS: with a queue worker running, sleep the Mac for a few minutes and wake
+      it; the watcher log says it is holding workers, the queue comes back once
+      its database answers, and its log shows no burst of connection failures
 
 ---
 

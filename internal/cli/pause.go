@@ -378,6 +378,12 @@ func startServicesForSite(sitePath string) {
 	startServicesForSiteNoticed(sitePath, "")
 }
 
+// EnsureSiteServices starts every lerd service the site's .env references and
+// waits until each is ready, for the watcher bringing workers back after a wake.
+func EnsureSiteServices(sitePath string) {
+	startServicesForSite(sitePath)
+}
+
 // startServicesForSiteNoticed is like startServicesForSite but prints a header
 // notice (using siteName) only when at least one service actually needs starting.
 // Pass an empty siteName to suppress the header.
