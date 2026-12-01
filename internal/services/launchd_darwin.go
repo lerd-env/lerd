@@ -1015,8 +1015,9 @@ func (m *darwinServiceManager) Restart(name string) error {
 
 // Enable marks the service as enabled (persists across logins) and bootstraps it.
 func (m *darwinServiceManager) Enable(name string) error {
+	// A runner unit is armed by its file; the caller's Start runs it.
 	if IsRunnerUnit(name) {
-		return runnerAsk("start", name)
+		return nil
 	}
 	domain := uidDomain()
 	label := plistLabel(name)

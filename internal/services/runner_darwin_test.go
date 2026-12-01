@@ -290,3 +290,23 @@ func TestMigrateWorkerPlists(t *testing.T) {
 		t.Errorf("bootouts = %d, want one per migrated worker: %v", n, *calls)
 	}
 }
+
+// The unit file already arms a runner worker, and every worker caller follows
+// Enable with a Start or Restart, so Enable starting it too would launch it twice.
+func TestEnableOnlyArmsRunnerUnit(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	f := useFakeRunner(t)
+	if err := WriteRunnerUnit("lerd-vite-acme", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mgr.Enable("lerd-vite-acme"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.asks) != 0 {
+		t.Errorf("asks = %v, want none", f.asks)
+	}
+	if !Mgr.IsEnabled("lerd-vite-acme") {
+		t.Error("an enabled runner unit reports enabled")
+	}
+}
