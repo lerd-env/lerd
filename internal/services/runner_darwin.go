@@ -67,11 +67,7 @@ func WriteRunnerUnit(name, content string) error {
 	if err := os.WriteFile(runnerUnitPath(name), []byte(content), 0o644); err != nil {
 		return err
 	}
-	if _, err := os.Stat(plistPath(name)); err == nil {
-		bootout(name, uidDomain(), plistLabel(name)) //nolint:errcheck
-		return removePlist(name)
-	}
-	return nil
+	return retirePlist(name)
 }
 
 // retireRunnerUnit stops and forgets a runner unit when name is going back to

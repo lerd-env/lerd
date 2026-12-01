@@ -772,6 +772,10 @@ The store's package layer sits under the definitions:
       stop` then stops them
 - [ ] macOS: `lerd service stop mysql`, sleep and wake the Mac; mysql stays
       stopped while the site's other services come back
+- [ ] macOS: services are not launchd jobs: `launchctl list | grep -E
+      'redis|mysql'` is empty and each has a file in `~/.local/share/lerd/containers`;
+      `lerd service stop/start redis` and `lerd stop` / `lerd start` work, and an
+      upgrade from a release with service plists removes them, containers kept running
 
 ---
 

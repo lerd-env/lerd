@@ -551,40 +551,6 @@ func TestWriteServiceUnitIfChangedNoChange(t *testing.T) {
 	}
 }
 
-func TestWriteContainerUnit(t *testing.T) {
-	tmp := t.TempDir()
-	t.Setenv("HOME", tmp)
-	os.MkdirAll(filepath.Join(tmp, "Library", "LaunchAgents"), 0755)
-	os.MkdirAll(filepath.Join(tmp, "Library", "Logs", "lerd"), 0755)
-
-	mgr := &darwinServiceManager{}
-	content := "[Container]\nContainerName=lerd-nginx\nImage=nginx:latest\nPublishPort=80:80\n"
-
-	if err := mgr.WriteContainerUnit("lerd-nginx", content); err != nil {
-		t.Fatalf("WriteContainerUnit: %v", err)
-	}
-
-	path := filepath.Join(tmp, "Library", "LaunchAgents", "lerd-nginx.plist")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("plist not written: %v", err)
-	}
-	plist := string(data)
-	if !strings.Contains(plist, "podman") {
-		t.Error("container plist should contain podman command")
-	}
-	if !strings.Contains(plist, "nginx:latest") {
-		t.Error("container plist should contain image name")
-	}
-
-	if !mgr.ContainerUnitInstalled("lerd-nginx") {
-		t.Error("ContainerUnitInstalled should return true")
-	}
-	if mgr.ContainerUnitInstalled("lerd-nonexistent") {
-		t.Error("ContainerUnitInstalled should return false for missing unit")
-	}
-}
-
 func TestIsEnabledBasedOnPlistExistence(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("HOME", tmp)

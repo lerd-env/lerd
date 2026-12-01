@@ -762,7 +762,8 @@ func (m *darwinServiceManager) ListServiceUnits(nameGlob string) []string {
 	for _, e := range entries {
 		names = append(names, strings.TrimSuffix(filepath.Base(e), ".plist"))
 	}
-	return append(names, runnerUnitNames(nameGlob)...)
+	names = append(names, runnerUnitNames(nameGlob)...)
+	return append(names, containerUnitNames(nameGlob)...)
 }
 
 // --- Container unit files ---
@@ -791,20 +792,18 @@ func (m *darwinServiceManager) WriteContainerUnit(name, content string) error {
 
 	precreateBindMountDirs(c["Volume"])
 
-	if err := ensurePlistDirs(name); err != nil {
+	// Started by `lerd start` (via lerd-autostart), which first ensures the
+	// Podman Machine is up; nothing runs it at login on its own.
+	if err := writeContainerArgs(name, args); err != nil {
 		return err
 	}
-	logPath := filepath.Join(lerdLogsDir(), name+".log")
-	// RunAtLoad=false: container units are started by `lerd start` (via lerd-autostart),
-	// which first ensures Podman Machine is running. Firing podman run at login before
-	// the machine is up causes silent failures, so we let lerd-autostart sequence it.
-	// Stdout is suppressed (/dev/null) because `podman run -d` only prints the container
-	// ID there; real container output is accessible via `podman logs <name>`.
-	plist := buildPlist(plistLabel(name), args, false, keepAliveNever, "/dev/null", logPath)
-	return writePlist(name, plist)
+	return retirePlist(name)
 }
 
 func (m *darwinServiceManager) ContainerUnitInstalled(name string) bool {
+	if IsContainerUnitFile(name) {
+		return true
+	}
 	_, err := os.Stat(plistPath(name))
 	return err == nil
 }
@@ -816,6 +815,9 @@ func (m *darwinServiceManager) ContainerUnitInstalled(name string) bool {
 // funnel that already refuses to reach a real launchd from a test.
 func (m *darwinServiceManager) RemoveContainerUnit(name string) error {
 	_ = podman.StopUnit(name)
+	if err := os.Remove(containerUnitPath(name)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	return removePlist(name)
 }
 
@@ -836,6 +838,9 @@ func (m *darwinServiceManager) DaemonReload() error { return nil }
 func (m *darwinServiceManager) Start(name string) error {
 	if IsRunnerUnit(name) {
 		return runnerAsk("start", name)
+	}
+	if IsContainerUnitFile(name) {
+		return startContainerUnit(name)
 	}
 	p := plistPath(name)
 	if _, err := os.Stat(p); err != nil {
@@ -974,6 +979,10 @@ func (m *darwinServiceManager) Stop(name string) error {
 	if IsRunnerUnit(name) {
 		return runnerAsk("stop", name)
 	}
+	if IsContainerUnitFile(name) {
+		stopContainerUnit(name)
+		return nil
+	}
 	// Remove the container whenever it exists, running or left in Created by a
 	// stop that beat its start. Skipping absent ones avoids flooding the Podman
 	// Machine SSH socket with N parallel no-op requests during lerd stop.
@@ -1001,6 +1010,10 @@ func (m *darwinServiceManager) Stop(name string) error {
 func (m *darwinServiceManager) Restart(name string) error {
 	if IsRunnerUnit(name) {
 		return runnerAsk("start", name)
+	}
+	if IsContainerUnitFile(name) {
+		stopContainerUnit(name)
+		return startContainerUnit(name)
 	}
 	// For container units, the detached podman container runs independently
 	// of launchd. Stop it explicitly so the restart is clean even if
@@ -1038,6 +1051,10 @@ func (m *darwinServiceManager) Enable(name string) error {
 	if IsRunnerUnit(name) {
 		return nil
 	}
+	// Enabling a container has always started it.
+	if IsContainerUnitFile(name) {
+		return startContainerUnit(name)
+	}
 	domain := uidDomain()
 	label := plistLabel(name)
 
@@ -1050,6 +1067,10 @@ func (m *darwinServiceManager) Enable(name string) error {
 func (m *darwinServiceManager) Disable(name string) error {
 	if IsRunnerUnit(name) {
 		return runnerAsk("stop", name)
+	}
+	if IsContainerUnitFile(name) {
+		stopContainerUnit(name)
+		return nil
 	}
 	domain := uidDomain()
 	label := plistLabel(name)
@@ -1064,6 +1085,9 @@ func (m *darwinServiceManager) Disable(name string) error {
 func (m *darwinServiceManager) IsActive(name string) bool {
 	if IsRunnerUnit(name) {
 		return runnerUnitStatus(name) == "active"
+	}
+	if IsContainerUnitFile(name) {
+		return containerRunningFn(name)
 	}
 	if podman.Cache.Running(name) {
 		return true
@@ -1080,7 +1104,7 @@ func (m *darwinServiceManager) IsActive(name string) bool {
 // IsEnabled returns true if the plist exists in LaunchAgents.
 // On macOS, placing a plist in ~/Library/LaunchAgents is the equivalent of "enabled".
 func (m *darwinServiceManager) IsEnabled(name string) bool {
-	if IsRunnerUnit(name) {
+	if IsRunnerUnit(name) || IsContainerUnitFile(name) {
 		return true
 	}
 	_, err := os.Stat(plistPath(name))
@@ -1094,6 +1118,9 @@ func (m *darwinServiceManager) IsEnabled(name string) bool {
 func (m *darwinServiceManager) UnitStatus(name string) (string, error) {
 	if IsRunnerUnit(name) {
 		return runnerUnitStatus(name), nil
+	}
+	if IsContainerUnitFile(name) {
+		return containerUnitState(name, nil), nil
 	}
 	if state, ok := listedStatus(name, plistPath(name), cachedLaunchdJobs(), nil); ok {
 		return state, nil
@@ -1226,6 +1253,11 @@ func (m *darwinServiceManager) AllUnitStates() map[string]string {
 		if state == "" || state == "unknown" {
 			continue
 		}
+		out[name] = state
+		out[name+".service"] = state
+	}
+	for _, name := range containerUnitNames("lerd-*") {
+		state := containerUnitState(name, snapshot)
 		out[name] = state
 		out[name+".service"] = state
 	}

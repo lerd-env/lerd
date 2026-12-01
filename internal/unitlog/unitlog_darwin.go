@@ -37,6 +37,9 @@ func IsContainerUnit(unit string) bool {
 	case "lerd-dns", "lerd-watcher", "lerd-supervisor", "lerd-ui":
 		return false
 	}
+	if _, err := os.Stat(filepath.Join(config.ContainerUnitDir(), unit+".json")); err == nil {
+		return true
+	}
 	home, _ := os.UserHomeDir()
 	if plist, err := os.ReadFile(filepath.Join(home, "Library", "LaunchAgents", unit+".plist")); err == nil {
 		return !strings.Contains(string(plist), "<key>RunAtLoad</key>")
