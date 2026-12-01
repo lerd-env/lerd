@@ -141,8 +141,16 @@ func TestBootActionFor(t *testing.T) {
 		{"a worker", worker, true, false, bootStart},
 		{"an idle-suspended worker", worker, false, true, bootAdoptRunning},
 	} {
-		if got := bootActionFor(c.cmd, c.handover, c.sleep); got != c.want {
+		if got := bootActionFor(c.cmd, c.handover, c.sleep, false); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// A unit the user disabled (`lerd tray off`) is never started at boot, but
+// one still running is taken over rather than left unsupervised.
+func TestBootOnlyAdoptsADisabledUnit(t *testing.T) {
+	if got := bootActionFor(runner.Command{Daemon: true, Restart: runner.RestartOnFailure}, false, false, true); got != bootAdoptRunning {
+		t.Errorf("got %v, want bootAdoptRunning", got)
 	}
 }

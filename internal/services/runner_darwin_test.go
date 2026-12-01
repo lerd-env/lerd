@@ -475,3 +475,39 @@ func TestInstalledUnitBinaryReadsRunnerUnits(t *testing.T) {
 		t.Errorf("InstalledUnitBinary = %q, want /old/bin/lerd", got)
 	}
 }
+
+// launchd kept a disable across logins; the runner unit has to as well, or
+// `lerd tray off` lasts only until the next supervisor boot.
+func TestDisabledRunnerUnitStaysDisabled(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	useFakeRunner(t)
+	if err := Mgr.WriteServiceUnit("lerd-tray", "[Service]\nExecStart=/x/lerd-tray\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mgr.Disable("lerd-tray"); err != nil {
+		t.Fatal(err)
+	}
+	if !IsRunnerUnitDisabled("lerd-tray") || Mgr.IsEnabled("lerd-tray") {
+		t.Fatal("a disabled runner unit must read as disabled")
+	}
+	if err := Mgr.WriteServiceUnit("lerd-tray", "[Service]\nExecStart=/x/lerd-tray\n"); err != nil {
+		t.Fatal(err)
+	}
+	if !IsRunnerUnitDisabled("lerd-tray") {
+		t.Fatal("rewriting the unit (an install) must not undo the disable")
+	}
+	if err := Mgr.Enable("lerd-tray"); err != nil {
+		t.Fatal(err)
+	}
+	if IsRunnerUnitDisabled("lerd-tray") || !Mgr.IsEnabled("lerd-tray") {
+		t.Fatal("Enable must clear the disable")
+	}
+	_ = Mgr.Disable("lerd-tray")
+	if err := Mgr.RemoveServiceUnit("lerd-tray"); err != nil {
+		t.Fatal(err)
+	}
+	if IsRunnerUnitDisabled("lerd-tray") {
+		t.Fatal("removing the unit must not leave its disable behind")
+	}
+}

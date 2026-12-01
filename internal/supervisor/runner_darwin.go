@@ -47,7 +47,7 @@ func start(ctx context.Context) <-chan struct{} {
 			if err != nil {
 				return err
 			}
-			switch bootActionFor(c, handover, asleep[name]) {
+			switch bootActionFor(c, handover, asleep[name], services.IsRunnerUnitDisabled(name)) {
 			case bootSkip:
 				return nil
 			case bootAdoptRunning:
@@ -85,14 +85,14 @@ const (
 	bootAdoptRunning
 )
 
-// bootActionFor holds back a run-once daemon (lerd-autostart, which runs `lerd
-// start`) on a boot a restarting supervisor handed over, since it belongs to a
-// login, and leaves a worker the idle engine put to sleep asleep, as lerd start does.
-func bootActionFor(c runner.Command, handover, asleep bool) bootAction {
+// bootActionFor holds back lerd-autostart on a handed-over boot (it belongs to
+// a login), and starts no unit the user disabled or idle engine put to sleep,
+// only taking one over if it still runs.
+func bootActionFor(c runner.Command, handover, asleep, disabled bool) bootAction {
 	switch {
 	case handover && c.Daemon && c.Restart == runner.RestartNever:
 		return bootSkip
-	case asleep && !c.Daemon:
+	case disabled, asleep && !c.Daemon:
 		return bootAdoptRunning
 	}
 	return bootStart

@@ -1119,7 +1119,7 @@ func markSupervisorRestart(name string) {
 func (m *darwinServiceManager) Enable(name string) error {
 	// A runner unit is armed by its file; the caller's Start runs it.
 	if IsRunnerUnit(name) {
-		return nil
+		return setRunnerUnitDisabled(name, false)
 	}
 	// Enabling a container has always started it.
 	if IsContainerUnitFile(name) {
@@ -1136,6 +1136,9 @@ func (m *darwinServiceManager) Enable(name string) error {
 // Disable stops the service and marks it disabled so it won't start at login.
 func (m *darwinServiceManager) Disable(name string) error {
 	if IsRunnerUnit(name) {
+		if err := setRunnerUnitDisabled(name, true); err != nil {
+			return err
+		}
 		return runnerStop(name)
 	}
 	if IsContainerUnitFile(name) {
@@ -1174,7 +1177,10 @@ func (m *darwinServiceManager) IsActive(name string) bool {
 // IsEnabled returns true if the plist exists in LaunchAgents.
 // On macOS, placing a plist in ~/Library/LaunchAgents is the equivalent of "enabled".
 func (m *darwinServiceManager) IsEnabled(name string) bool {
-	if IsRunnerUnit(name) || IsContainerUnitFile(name) {
+	if IsRunnerUnit(name) {
+		return !IsRunnerUnitDisabled(name)
+	}
+	if IsContainerUnitFile(name) {
 		return true
 	}
 	_, err := os.Stat(plistPath(name))

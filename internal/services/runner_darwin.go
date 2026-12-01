@@ -86,6 +86,29 @@ func runnerStart(name string) error {
 	return err
 }
 
+// A disabled marker beside a runner unit keeps it from starting at a
+// supervisor boot, as launchd's disable kept a job from loading at login.
+func runnerDisabledPath(name string) string {
+	return filepath.Join(config.RunnerUnitDir(), name+".disabled")
+}
+
+// IsRunnerUnitDisabled reports whether name was disabled, so its unit stays
+// down at boot until it is enabled again.
+func IsRunnerUnitDisabled(name string) bool {
+	_, err := os.Stat(runnerDisabledPath(name))
+	return err == nil
+}
+
+func setRunnerUnitDisabled(name string, disabled bool) error {
+	if !disabled {
+		if err := os.Remove(runnerDisabledPath(name)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	return os.WriteFile(runnerDisabledPath(name), nil, 0o644)
+}
+
 // IsRunnerUnit reports whether name is supervised by the runner rather than
 // launchd. The unit file is the route, so no caller has to know which.
 func IsRunnerUnit(name string) bool {
@@ -154,6 +177,9 @@ func retireRunnerUnit(name string) error {
 		return nil
 	}
 	if err := runnerStop(name); err != nil && !errors.Is(err, runner.ErrNoRunner) {
+		return err
+	}
+	if err := setRunnerUnitDisabled(name, false); err != nil {
 		return err
 	}
 	return os.Remove(runnerUnitPath(name))
