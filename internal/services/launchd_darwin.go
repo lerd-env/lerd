@@ -752,6 +752,10 @@ func (m *darwinServiceManager) RemoveServiceUnit(name string) error {
 	if err := retireRunnerUnit(name); err != nil {
 		return err
 	}
+	// A container-mode worker's unit was this same plist; it is a container file now.
+	if err := os.Remove(containerUnitPath(name)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	return removePlist(name)
 }
 

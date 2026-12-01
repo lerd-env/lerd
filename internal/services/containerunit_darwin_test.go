@@ -193,3 +193,22 @@ func TestMigrateContainerPlists(t *testing.T) {
 		}
 	}
 }
+
+// A worker stop removes its unit through RemoveServiceUnit whatever its mode.
+// A container-mode worker's unit is a container file now, not the shared
+// plist, so it must go there too or the stopped worker still reads installed.
+func TestRemoveServiceUnitDropsAContainerWorker(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	useFakePodman(t, map[string]bool{})
+	unit := "[Container]\nContainerName=lerd-horizon-acme\nImage=lerd-php84-fpm\n"
+	if err := Mgr.WriteContainerUnit("lerd-horizon-acme", unit); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mgr.RemoveServiceUnit("lerd-horizon-acme"); err != nil {
+		t.Fatal(err)
+	}
+	if Mgr.ContainerUnitInstalled("lerd-horizon-acme") || len(Mgr.ListServiceUnits("lerd-horizon-*")) != 0 {
+		t.Error("a stopped container-mode worker must leave no unit behind")
+	}
+}
