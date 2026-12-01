@@ -276,3 +276,42 @@ func TestDevServerInstallsDetectsAFrameworkOnlyWhenItsFilesChange(t *testing.T) 
 		t.Fatalf("detected %d times, want again after composer.lock changed", detections)
 	}
 }
+
+// Everything the framework is resolved from moves the cache: the project's
+// local overrides, the user's framework overlay, and the site's framework.
+func TestDevServerInstallsRedetectsOnEveryFrameworkSource(t *testing.T) {
+	dir, site, _, _ := reinstallSite(t)
+	detections := 0
+	prev := detectFramework
+	detectFramework = func(name, dir string) (*config.Framework, bool) { detections++; return prev(name, dir) }
+	t.Cleanup(func() { detectFramework = prev })
+	installs := NewDevServerInstalls()
+	check := func(want int, what string) {
+		t.Helper()
+		if err := installs.Check(site); err != nil {
+			t.Fatal(err)
+		}
+		if detections != want {
+			t.Fatalf("after %s: detected %d times, want %d", what, detections, want)
+		}
+	}
+	check(1, "the first check")
+
+	local := filepath.Join(dir, ".lerd.local.yaml")
+	if err := os.WriteFile(local, []byte("custom_workers: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check(2, "adding .lerd.local.yaml")
+
+	overlay := filepath.Join(config.FrameworksDir(), site.Framework+".yaml")
+	if err := os.MkdirAll(filepath.Dir(overlay), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlay, []byte("name: "+site.Framework+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check(3, "adding a user framework overlay")
+
+	site.Framework = "other"
+	check(4, "changing the site's framework")
+}

@@ -57,6 +57,9 @@ func (e *idleEngine) tickServices(on bool, timeout time.Duration, now time.Time)
 	for _, name := range e.sleepingNames() {
 		candidates[name] = true
 	}
+	if len(candidates) == 0 {
+		return
+	}
 	// One reading of every site's files serves every service this tick.
 	users := serviceUsersFor()
 	var wake, sleep []string

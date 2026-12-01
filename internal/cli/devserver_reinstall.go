@@ -47,9 +47,9 @@ type detectedFramework struct {
 	files string
 }
 
-// frameworkFiles are what a checkout's framework and version are detected
-// from; it is detected again only when one of them changes.
-var frameworkFiles = []string{"composer.lock", "composer.json", "package.json", ".lerd.yaml"}
+// frameworkFiles are the checkout's files its framework and version are
+// detected from; it is detected again only when one of them changes.
+var frameworkFiles = []string{"composer.lock", "composer.json", "package.json", ".lerd.yaml", ".lerd.local.yaml"}
 
 // detectFramework is a seam for tests.
 var detectFramework = config.GetFrameworkForDir
@@ -58,24 +58,39 @@ func NewDevServerInstalls() *DevServerInstalls {
 	return &DevServerInstalls{seen: map[string]*checkoutState{}, fws: map[string]detectedFramework{}}
 }
 
-// framework returns the checkout's framework, detected again only when the
-// files it comes from changed, a stat each instead of a full detection.
+// framework returns the checkout's framework, detected again only when what it
+// is resolved from changed, a stat each instead of a full detection.
 func (d *DevServerInstalls) framework(site *config.Site, path string) *config.Framework {
-	var files strings.Builder
-	for _, f := range frameworkFiles {
-		if info, err := os.Stat(filepath.Join(path, f)); err == nil {
-			fmt.Fprintf(&files, "%s:%d:%d;", f, info.Size(), info.ModTime().UnixNano())
-		}
-	}
-	if f, ok := d.fws[path]; ok && f.files == files.String() {
+	key := frameworkKey(site.Framework, path)
+	if f, ok := d.fws[path]; ok && f.files == key {
 		return f.fw
 	}
 	fw, ok := detectFramework(site.Framework, path)
 	if !ok {
 		fw = nil
 	}
-	d.fws[path] = detectedFramework{fw: fw, files: files.String()}
+	d.fws[path] = detectedFramework{fw: fw, files: key}
 	return fw
+}
+
+// frameworkKey fingerprints everything a framework is resolved from: the
+// site's framework, the checkout's files, the user's overlay of that framework,
+// and the store's definitions.
+func frameworkKey(name, path string) string {
+	var key strings.Builder
+	key.WriteString(name + ";")
+	stat := func(p string) {
+		if info, err := os.Stat(p); err == nil {
+			fmt.Fprintf(&key, "%s:%d:%d;", p, info.Size(), info.ModTime().UnixNano())
+		}
+	}
+	for _, f := range frameworkFiles {
+		stat(filepath.Join(path, f))
+	}
+	stat(filepath.Join(config.FrameworksDir(), name+".yaml"))
+	stat(config.StoreFrameworksDir())
+	stat(config.StorePackagesDir())
+	return key.String()
 }
 
 // Check restarts the running dev servers of the site's checkouts, its own and

@@ -556,3 +556,15 @@ func TestTickServices_readsSiteUsageOncePerTick(t *testing.T) {
 		t.Fatalf("site usage read %d times in one tick, want once", f.usageLoads)
 	}
 }
+
+// With no service running or asleep there is nothing to decide, so a tick must
+// not read every site's files to find out who uses none of them.
+func TestTickServices_readsNoSiteUsageWithNoServices(t *testing.T) {
+	f := installFakeServices(t)
+	now := time.Now()
+	e := newIdleEngine(idleTracker(now, map[string]time.Duration{}))
+	e.tickServices(true, svcTimeout, now)
+	if f.usageLoads != 0 {
+		t.Fatalf("site usage read %d times with no services, want none", f.usageLoads)
+	}
+}
