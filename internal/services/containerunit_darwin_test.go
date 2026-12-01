@@ -156,9 +156,9 @@ func TestRemoveContainerUnitDropsTheFile(t *testing.T) {
 	}
 }
 
-// An upgrade moves every job an older lerd left in launchd, bar its daemons:
-// a detached podman run to a container unit, anything else (a worker, the
-// attached Stripe listener, host nginx) to a runner unit, argv kept.
+// An upgrade moves every job an older lerd left in launchd but the supervisor:
+// a detached podman run to a container unit, anything else (workers, Stripe,
+// lerd's daemons, native pools) to a runner unit, argv and env kept.
 func TestMigrateLaunchdJobs(t *testing.T) {
 	useTempHome(t)
 	calls := useFakeLaunchctl(t)
@@ -169,12 +169,14 @@ func TestMigrateLaunchdJobs(t *testing.T) {
 	redis := []string{"/opt/podman/bin/podman", "run", "-d", "--name", "lerd-redis", "redis:7"}
 	stripe := []string{"/opt/podman/bin/podman", "run", "--rm", "--name", "lerd-stripe-acme", "stripe/stripe-cli", "listen"}
 	plists := map[string]string{
-		"lerd-queue-acme":   buildPlist(plistLabel("lerd-queue-acme"), []string{"/bin/sh", guard}, true, keepAliveAlways, "/l", "/l"),
-		"lerd-native-acme":  buildPlist(plistLabel("lerd-native-acme"), []string{"/bin/sh", "/w/native.sh"}, true, keepAliveOnFailure, "/l", "/l"),
-		"lerd-redis":        buildPlist(plistLabel("lerd-redis"), redis, false, keepAliveNever, "/dev/null", "/l"),
-		"lerd-stripe-acme":  buildPlist(plistLabel("lerd-stripe-acme"), stripe, true, keepAliveOnFailure, "/l", "/l"),
-		"lerd-ui":           buildPlist(plistLabel("lerd-ui"), []string{"/x/lerd", "serve-ui"}, true, keepAliveAlways, "/l", "/l"),
-		"lerd-native-php84": buildPlist("lerd-native-php84", []string{"/x/php-fpm"}, true, keepAliveAlways, "/l", "/l"),
+		"lerd-queue-acme":  buildPlist(plistLabel("lerd-queue-acme"), []string{"/bin/sh", guard}, true, keepAliveAlways, "/l", "/l"),
+		"lerd-native-acme": buildPlist(plistLabel("lerd-native-acme"), []string{"/bin/sh", "/w/native.sh"}, true, keepAliveOnFailure, "/l", "/l"),
+		"lerd-redis":       buildPlist(plistLabel("lerd-redis"), redis, false, keepAliveNever, "/dev/null", "/l"),
+		"lerd-stripe-acme": buildPlist(plistLabel("lerd-stripe-acme"), stripe, true, keepAliveOnFailure, "/l", "/l"),
+		"lerd-ui":          buildPlist(plistLabel("lerd-ui"), []string{"/x/lerd", "serve-ui"}, true, keepAliveAlways, "/l", "/l"),
+		"lerd-native-php84": strings.Replace(buildPlist("lerd-native-php84", []string{"/x/php-fpm"}, true, keepAliveAlways, "/l", "/l"),
+			"<key>RunAtLoad</key>", "<key>EnvironmentVariables</key>\n\t<dict>\n\t\t<key>PHP_INI_SCAN_DIR</key>\n\t\t<string>/a&amp;b</string>\n\t</dict>\n\t<key>RunAtLoad</key>", 1),
+		SupervisorUnit: buildPlist(plistLabel(SupervisorUnit), []string{"/x/lerd", "supervise"}, true, keepAliveOnFailure, "/l", "/l"),
 	}
 	for name, body := range plists {
 		if err := os.WriteFile(plistPath(name), []byte(body), 0o644); err != nil {
@@ -194,6 +196,7 @@ func TestMigrateLaunchdJobs(t *testing.T) {
 		"lerd-queue-acme":  {[]string{"/bin/sh", guard}, runner.RestartAlways},
 		"lerd-native-acme": {[]string{"/bin/sh", "/w/native.sh"}, runner.RestartOnFailure},
 		"lerd-stripe-acme": {stripe, runner.RestartOnFailure},
+		"lerd-ui":          {[]string{"/x/lerd", "serve-ui"}, runner.RestartAlways},
 	} {
 		cmd, err := RunnerCommand(name)
 		if err != nil {
@@ -204,29 +207,30 @@ func TestMigrateLaunchdJobs(t *testing.T) {
 			t.Errorf("%s = %+v, want %+v", name, cmd, want)
 		}
 	}
-	for _, name := range []string{"lerd-queue-acme", "lerd-native-acme", "lerd-redis", "lerd-stripe-acme"} {
+	if pool, err := RunnerCommand("lerd-native-php84"); err != nil || !reflect.DeepEqual(pool.Env, []string{"PHP_INI_SCAN_DIR=/a&b"}) {
+		t.Errorf("native pool = %+v, %v; want its env carried over", pool, err)
+	}
+	for _, name := range []string{"lerd-queue-acme", "lerd-native-acme", "lerd-redis", "lerd-stripe-acme", "lerd-ui", "lerd-native-php84"} {
 		if _, err := os.Stat(plistPath(name)); !os.IsNotExist(err) {
 			t.Errorf("%s plist must be gone", name)
 		}
 	}
-	// lerd's own daemons stay, and a native pool's plist carries env its argv
-	// lacks, so nativephp moves those itself.
-	for _, name := range []string{"lerd-ui", "lerd-native-php84"} {
-		if IsRunnerUnit(name) || IsContainerUnitFile(name) {
-			t.Errorf("%s must stay on launchd here", name)
-		}
-		if _, err := os.Stat(plistPath(name)); err != nil {
-			t.Errorf("%s plist must be left alone", name)
-		}
+	if IsRunnerUnit(SupervisorUnit) {
+		t.Error("the supervisor stays a launchd job")
 	}
-	if n := strings.Count(strings.Join(*calls, "\n"), "bootout"); n != 4 {
+	if _, err := os.Stat(plistPath(SupervisorUnit)); err != nil {
+		t.Error("the supervisor plist must be left alone")
+	}
+	if !strings.Contains(strings.Join(*calls, "\n"), "bootout gui/501/lerd-native-php84") && !strings.Contains(strings.Join(*calls, "\n"), "/lerd-native-php84") {
+		t.Errorf("a native pool is booted out by its own label: %v", *calls)
+	}
+	if n := strings.Count(strings.Join(*calls, "\n"), "bootout"); n != 6 {
 		t.Errorf("bootouts = %d, want one per migrated job: %v", n, *calls)
 	}
 }
 
-// On macOS only lerd's own daemons are launchd jobs; any other service unit
-// written through the manager (the Stripe listener, host nginx) goes to the
-// supervisor, replacing a container unit of the same name.
+// On macOS only the supervisor is a launchd job; any other service unit (host
+// nginx here) goes to it, replacing a container unit of the same name.
 func TestWriteServiceUnitRoutesNonDaemonsToTheSupervisor(t *testing.T) {
 	useTempHome(t)
 	useFakeLaunchctl(t)
@@ -247,11 +251,11 @@ func TestWriteServiceUnitRoutesNonDaemonsToTheSupervisor(t *testing.T) {
 	if changed, _ := Mgr.WriteServiceUnitIfChanged("lerd-nginx", unit); changed {
 		t.Error("rewriting the same unit must not read as a change")
 	}
-	if err := Mgr.WriteServiceUnit("lerd-ui", "[Service]\nExecStart=/x/lerd serve-ui\n"); err != nil {
+	if err := Mgr.WriteServiceUnit(SupervisorUnit, "[Service]\nExecStart=/x/lerd supervise\n"); err != nil {
 		t.Fatal(err)
 	}
-	if IsRunnerUnit("lerd-ui") {
-		t.Error("lerd's own daemons stay launchd jobs")
+	if IsRunnerUnit(SupervisorUnit) {
+		t.Error("the supervisor stays a launchd job")
 	}
 }
 

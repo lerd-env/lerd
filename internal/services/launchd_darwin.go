@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
@@ -264,9 +265,13 @@ const (
 // elsewhere, with room to spare.
 const watcherExitTimeout = 180
 
-// supervisorExitTimeout outlasts the runner's TERM to KILL window, or launchd
-// kills the supervisor mid-stop and a worker ignoring TERM outlives it.
-const supervisorExitTimeout = 30
+// supervisorExitTimeout outlasts the watcher's logout teardown, which runs as
+// the supervisor's child, or launchd kills both partway through.
+const supervisorExitTimeout = watcherExitTimeout + 60
+
+// lerdAppIDs are the apps macOS shows the supervisor's Login Item under: the
+// signed desktop app, and the launcher lerd builds.
+var lerdAppIDs = []string{"sh.lerd.Desktop", "sh.lerd.launcher"}
 
 func buildPlist(lbl string, args []string, runAtLoad bool, keepAlive keepAlivePolicy, stdoutPath, stderrPath string) string {
 	var sb strings.Builder
@@ -312,6 +317,11 @@ func buildPlist(lbl string, args []string, runAtLoad bool, keepAlive keepAlivePo
 	}
 	if lbl == plistLabel(SupervisorUnit) {
 		sb.WriteString(fmt.Sprintf("\t<key>ExitTimeOut</key>\n\t<integer>%d</integer>\n", supervisorExitTimeout))
+		sb.WriteString("\t<key>AssociatedBundleIdentifiers</key>\n\t<array>\n")
+		for _, id := range lerdAppIDs {
+			sb.WriteString("\t\t<string>" + id + "</string>\n")
+		}
+		sb.WriteString("\t</array>\n")
 	}
 	if ownsPodmanMachine(lbl) {
 		sb.WriteString("\t<key>AbandonProcessGroup</key>\n\t<true/>\n")
@@ -1017,7 +1027,7 @@ func runPodmanWithError(args []string) error {
 // container keeps running independently of launchd after the plist is booted out.
 func (m *darwinServiceManager) Stop(name string) error {
 	if IsRunnerUnit(name) {
-		return runnerAsk("stop", name)
+		return runnerStop(name)
 	}
 	if IsContainerUnitFile(name) {
 		stopContainerUnit(name)
@@ -1051,6 +1061,11 @@ func (m *darwinServiceManager) Restart(name string) error {
 	if IsRunnerUnit(name) {
 		return runnerStart(name)
 	}
+	if name == SupervisorUnit {
+		markSupervisorRestart(name)
+		domain := uidDomain()
+		return reloadSupervisorFn(domain+"/"+plistLabel(name), domain, plistPath(name))
+	}
 	if IsContainerUnitFile(name) {
 		stopContainerUnit(name)
 		return startContainerUnit(name)
@@ -1074,6 +1089,21 @@ func (m *darwinServiceManager) Restart(name string) error {
 		time.Sleep(200 * time.Millisecond)
 	}
 	return m.Start(name)
+}
+
+// reloadSupervisorFn boots the supervisor out and back in from a shell in its
+// own session. A caller running under the supervisor (the watcher) stops with
+// it, so the bootstrap that follows the bootout can't be left to the caller.
+var reloadSupervisorFn = func(target, domain, plist string) error {
+	config.GuardRealLaunchd("reload " + target)
+	script := `launchctl bootout "$1" 2>/dev/null; while launchctl print "$1" >/dev/null 2>&1; do sleep 0.2; done; launchctl enable "$1"; launchctl bootstrap "$2" "$3"`
+	cmd := exec.Command("/bin/sh", "-c", script, "sh", target, domain, plist)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait() //nolint:errcheck
+	return nil
 }
 
 // markSupervisorRestart tells a running lerd-supervisor being replaced, not
@@ -1106,7 +1136,7 @@ func (m *darwinServiceManager) Enable(name string) error {
 // Disable stops the service and marks it disabled so it won't start at login.
 func (m *darwinServiceManager) Disable(name string) error {
 	if IsRunnerUnit(name) {
-		return runnerAsk("stop", name)
+		return runnerStop(name)
 	}
 	if IsContainerUnitFile(name) {
 		stopContainerUnit(name)

@@ -3,7 +3,7 @@
 All containers join the rootless Podman network `lerd`. Communication between Nginx and PHP-FPM uses container names as hostnames.
 
 ::: info Platform requirement
-On Linux, lerd requires systemd. Every container runs as a Podman Quadlet (systemd unit), every worker as a systemd user service, and the autostart flow uses systemd user linger. Non-systemd distros (OpenRC, runit, s6, sysvinit) are not supported. On macOS lerd's own daemons are launchd jobs, which lerd manages automatically. Containers (services, PHP-FPM, container-mode workers) are started straight through podman, which restarts them inside the VM, with their `podman run` arguments kept in `~/.local/share/lerd/containers/`. Workers run under lerd-supervisor, a single launchd job that supervises them in process.
+On Linux, lerd requires systemd. Every container runs as a Podman Quadlet (systemd unit), every worker as a systemd user service, and the autostart flow uses systemd user linger. Non-systemd distros (OpenRC, runit, s6, sysvinit) are not supported. On macOS lerd has a single launchd job, lerd-supervisor, which runs lerd's daemons, workers, native PHP and host nginx in process. Containers (services, PHP-FPM, container-mode workers) are started straight through podman, which restarts them inside the VM, with their `podman run` arguments kept in `~/.local/share/lerd/containers/`. 
 :::
 
 ## Request flow

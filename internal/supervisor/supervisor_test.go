@@ -41,4 +41,7 @@ func TestRunKeepsWorkersOnARestart(t *testing.T) {
 	if kept, stopped := runOnce(t); !kept || !stopped {
 		t.Fatalf("kept=%v stopped=%v, a restart must leave workers for the next supervisor", kept, stopped)
 	}
+	if !config.ConsumeSupervisorRestart() {
+		t.Fatal("a restart must hand the next supervisor its marker, so its boot skips autostart")
+	}
 }

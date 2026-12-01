@@ -500,16 +500,16 @@ func TestWriteAndRemoveServiceUnit(t *testing.T) {
 	mgr := &darwinServiceManager{}
 	content := "[Service]\nExecStart=/bin/sh --flag\n"
 
-	if err := mgr.WriteServiceUnit("lerd-watcher", content); err != nil {
+	if err := mgr.WriteServiceUnit(SupervisorUnit, content); err != nil {
 		t.Fatalf("WriteServiceUnit: %v", err)
 	}
 
-	path := filepath.Join(tmp, "Library", "LaunchAgents", "lerd-watcher.plist")
+	path := filepath.Join(tmp, "Library", "LaunchAgents", SupervisorUnit+".plist")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("plist not written: %v", err)
 	}
-	if !strings.Contains(string(data), "com.lerd.lerd-watcher") {
+	if !strings.Contains(string(data), "com.lerd."+SupervisorUnit) {
 		t.Error("plist missing expected label")
 	}
 	if !strings.Contains(string(data), "/bin/sh") {
@@ -518,12 +518,12 @@ func TestWriteAndRemoveServiceUnit(t *testing.T) {
 
 	// ListServiceUnits should find it
 	units := mgr.ListServiceUnits("lerd-*")
-	if len(units) != 1 || units[0] != "lerd-watcher" {
-		t.Errorf("ListServiceUnits = %v, want [lerd-watcher]", units)
+	if len(units) != 1 || units[0] != SupervisorUnit {
+		t.Errorf("ListServiceUnits = %v, want [%s]", units, SupervisorUnit)
 	}
 
 	// Remove
-	if err := mgr.RemoveServiceUnit("lerd-watcher"); err != nil {
+	if err := mgr.RemoveServiceUnit(SupervisorUnit); err != nil {
 		t.Fatalf("RemoveServiceUnit: %v", err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {

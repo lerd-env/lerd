@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/geodro/lerd/internal/nativephp"
+	"github.com/geodro/lerd/internal/podman"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -250,9 +251,18 @@ func TestEnableOnlyArmsRunnerUnit(t *testing.T) {
 func TestRestartSupervisorMarksARestart(t *testing.T) {
 	useTempHome(t)
 	useFakeLaunchctl(t)
+	var reloaded string
+	prev := reloadSupervisorFn
+	reloadSupervisorFn = func(target, domain, plist string) error { reloaded = target; return nil }
+	t.Cleanup(func() { reloadSupervisorFn = prev })
 	_ = Mgr.Restart(SupervisorUnit)
 	if !config.ConsumeSupervisorRestart() {
 		t.Fatal("restarting the supervisor must mark the restart")
+	}
+	// The caller may run under the supervisor (the watcher) and die with it, so
+	// the reload is handed to a process that outlives the bootout.
+	if !strings.HasSuffix(reloaded, "/com.lerd."+SupervisorUnit) {
+		t.Fatalf("restart must go through the detached reload, got %q", reloaded)
 	}
 }
 
@@ -296,8 +306,8 @@ func TestStartSupervisorMarksARestartOnlyWhenReplacingIt(t *testing.T) {
 // launchd's default grace is shorter than a worker's TERM to KILL window, so a
 // supervisor booted out mid-stop would leave a TERM-ignoring worker behind.
 func TestSupervisorExitTimeoutOutlastsWorkerStops(t *testing.T) {
-	if time.Duration(supervisorExitTimeout)*time.Second <= runner.StopTimeout+5*time.Second {
-		t.Errorf("exit grace %ds leaves no room after the runner's %v stop window", supervisorExitTimeout, runner.StopTimeout)
+	if supervisorExitTimeout <= watcherExitTimeout {
+		t.Errorf("exit grace %ds cannot fit the watcher's %ds logout teardown, which now runs under it", supervisorExitTimeout, watcherExitTimeout)
 	}
 	plist := buildPlist(plistLabel(SupervisorUnit), []string{"/bin/true"}, true, keepAliveOnFailure, "", "")
 	if !strings.Contains(plist, fmt.Sprintf("<key>ExitTimeOut</key>\n\t<integer>%d</integer>", supervisorExitTimeout)) {
@@ -383,5 +393,85 @@ func TestNativePoolRetiresItsUnprefixedLaunchdJob(t *testing.T) {
 	}
 	if loaded {
 		t.Fatalf("the old job must be booted out by its own label, calls = %v", calls)
+	}
+}
+
+// lerd's own daemons run under the supervisor too: the tray keeps its env,
+// each daemon is flagged so its VM processes outlive a stop, and the watcher
+// gets the time its logout teardown needs.
+func TestRunnerCommandForDaemons(t *testing.T) {
+	tray, err := runnerCommand("lerd-tray", "[Service]\nExecStart=/x/lerd-tray\nEnvironment=LERD_TRAY_DAEMON=1\nEnvironment=\"A=b c\"\nRestart=on-failure\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(tray.Env, []string{"LERD_TRAY_DAEMON=1", "A=b c"}) || !tray.Daemon {
+		t.Errorf("tray = %+v", tray)
+	}
+	watcher, _ := runnerCommand("lerd-watcher", "[Service]\nExecStart=/x/lerd watch\nRestart=on-failure\n")
+	if !watcher.Daemon || watcher.StopTimeout < time.Duration(watcherExitTimeout)*time.Second {
+		t.Errorf("watcher = %+v, want a daemon with the teardown's time", watcher)
+	}
+	worker, _ := runnerCommand("lerd-queue-acme", viteUnit)
+	if worker.Daemon {
+		t.Error("a worker is not a daemon")
+	}
+}
+
+func TestOnlyTheSupervisorIsALaunchdJob(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	for _, name := range []string{"lerd-ui", "lerd-watcher", "lerd-tray", "lerd-dns", "lerd-autostart"} {
+		if err := Mgr.WriteServiceUnit(name, "[Service]\nExecStart=/x/lerd "+name+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		if !IsRunnerUnit(name) {
+			t.Errorf("%s must run under the supervisor", name)
+		}
+	}
+	if err := Mgr.WriteServiceUnit(SupervisorUnit, "[Service]\nExecStart=/x/lerd supervise\n"); err != nil {
+		t.Fatal(err)
+	}
+	if IsRunnerUnit(SupervisorUnit) {
+		t.Error("the supervisor itself stays a launchd job")
+	}
+}
+
+// The supervisor is lerd's one Login Item; naming lerd's apps lets macOS show
+// it under Lerd's name and icon rather than as "lerd" with a blank one.
+func TestSupervisorPlistNamesLerdsApps(t *testing.T) {
+	plist := buildPlist(plistLabel(SupervisorUnit), []string{"/bin/true"}, true, keepAliveOnFailure, "", "")
+	if !strings.Contains(plist, "<key>AssociatedBundleIdentifiers</key>") || !strings.Contains(plist, "<string>sh.lerd.Desktop</string>") {
+		t.Errorf("supervisor plist does not name lerd's app:\n%s", plist)
+	}
+}
+
+// The watcher reads a plain SIGTERM as a logout and tears lerd down, so every
+// stop or replace of it through the runner has to be marked as lerd's own.
+func TestRunnerStopOfTheWatcherIsMarkedManaged(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	useFakeRunner(t)
+	if err := Mgr.WriteServiceUnit(podman.WatcherUnit, "[Service]\nExecStart=/x/lerd watch\n"); err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []func(string) error{Mgr.Stop, Mgr.Restart, Mgr.Start, Mgr.Disable} {
+		_ = config.ConsumeWatcherManagedStop()
+		_ = op(podman.WatcherUnit)
+		if !config.ConsumeWatcherManagedStop() {
+			t.Fatal("a runner stop or replace of the watcher must mark it managed")
+		}
+	}
+}
+
+// A moved lerd binary is found by reading what each daemon's unit runs; the
+// daemons are runner units now, so the heal must read those too.
+func TestInstalledUnitBinaryReadsRunnerUnits(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	if err := Mgr.WriteServiceUnit("lerd-ui", "[Service]\nExecStart=/old/bin/lerd serve-ui\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := InstalledUnitBinary("lerd-ui"); got != "/old/bin/lerd" {
+		t.Errorf("InstalledUnitBinary = %q, want /old/bin/lerd", got)
 	}
 }

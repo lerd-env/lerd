@@ -38,16 +38,24 @@ func start(ctx context.Context) <-chan struct{} {
 
 	services.MigrateLaunchdJobs()
 	sweepOrphanWorkerArtifacts()
+	handover := config.ConsumeSupervisorRestart()
 	with := func(adopt func(string, runner.Command) error) func(string) error {
 		return func(name string) error {
 			c, err := services.RunnerCommand(name)
-			if err != nil {
+			if err != nil || skipAtBoot(c, handover) {
 				return err
 			}
 			return adopt(name, c)
 		}
 	}
-	bootRunnerUnits(config.RunnerUnitDir(), config.IsStopped(), with(r.Adopt), with(r.AdoptRunning))
+	// lerd's daemons start even while lerd is stopped, as launchd ran them at login.
+	whileStopped := func(name string, c runner.Command) error {
+		if c.Daemon {
+			return r.Adopt(name, c)
+		}
+		return r.AdoptRunning(name, c)
+	}
+	bootRunnerUnits(config.RunnerUnitDir(), config.IsStopped(), with(r.Adopt), with(whileStopped))
 	return done
 }
 
@@ -59,6 +67,12 @@ func KeepWorkers() {
 	if r := current.Load(); r != nil {
 		r.Detach()
 	}
+}
+
+// skipAtBoot holds back a run-once daemon (lerd-autostart, which runs `lerd
+// start`) on a boot a restarting supervisor handed over: it belongs to a login.
+func skipAtBoot(c runner.Command, handover bool) bool {
+	return handover && c.Daemon && c.Restart == runner.RestartNever
 }
 
 // bootRunnerUnits starts every unit file in dir, the runner's equivalent of

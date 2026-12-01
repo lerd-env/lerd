@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/runner"
 )
 
 func TestBootRunnerUnitsStartsEveryUnitFile(t *testing.T) {
@@ -119,6 +120,26 @@ func TestSweepOrphanWorkerArtifactsKeepsPlistUnitsAndClearsOrphans(t *testing.T)
 	for _, p := range arts {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Fatalf("%s survived with nothing owning it", filepath.Base(p))
+		}
+	}
+}
+
+// lerd-autostart runs `lerd start`, which belongs to a login, not to every
+// supervisor restart (make install, lerd install) that hands workers over.
+func TestRunOnceDaemonsSkipAHandedOverBoot(t *testing.T) {
+	autostart := runner.Command{Daemon: true, Restart: runner.RestartNever}
+	for _, c := range []struct {
+		cmd      runner.Command
+		handover bool
+		skip     bool
+	}{
+		{autostart, true, true},
+		{autostart, false, false},
+		{runner.Command{Daemon: true, Restart: runner.RestartOnFailure}, true, false},
+		{runner.Command{Restart: runner.RestartNever}, true, false},
+	} {
+		if got := skipAtBoot(c.cmd, c.handover); got != c.skip {
+			t.Errorf("skipAtBoot(%+v, handover=%v) = %v, want %v", c.cmd, c.handover, got, c.skip)
 		}
 	}
 }

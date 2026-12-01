@@ -6,6 +6,8 @@ import (
 	"github.com/geodro/lerd/internal/podman"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,7 +42,15 @@ func runnerCommand(name, content string) (runner.Command, error) {
 	if err != nil {
 		return runner.Command{}, fmt.Errorf("runner unit %s: %w", name, err)
 	}
-	return runner.Command{Argv: argv, Log: filepath.Join(lerdLogsDir(), name+".log"), Restart: policy}, nil
+	var env []string
+	for _, e := range parseSection(content, "Service")["Environment"] {
+		env = append(env, unquoteSystemdValue(e))
+	}
+	c := runner.Command{Argv: argv, Env: env, Log: filepath.Join(lerdLogsDir(), name+".log"), Restart: policy, Daemon: daemonUnits[name]}
+	if name == podman.WatcherUnit {
+		c.StopTimeout = time.Duration(watcherExitTimeout) * time.Second
+	}
+	return c, nil
 }
 
 // runnerAsk and runnerStatus reach the watcher's runner, vars so tests can
@@ -59,6 +69,7 @@ var (
 // runnerStart asks the supervisor to start name, bringing lerd-supervisor up
 // first when it isn't running: lerd start reaches native PHP before it.
 func runnerStart(name string) error {
+	podman.MarkManagedWatcherStop(name)
 	err := runnerAsk("start", name)
 	if !errors.Is(err, runner.ErrNoRunner) {
 		return err
@@ -110,6 +121,13 @@ func writeSupervisedUnit(name, content string) (bool, error) {
 	return true, WriteRunnerUnit(name, content)
 }
 
+// runnerStop asks the supervisor to stop name, marking the watcher's stop as
+// lerd's own so it doesn't run the logout teardown.
+func runnerStop(name string) error {
+	podman.MarkManagedWatcherStop(name)
+	return runnerAsk("stop", name)
+}
+
 // runnerUnitContent is the unit that runs argv under restart.
 func runnerUnitContent(argv []string, restart string) string {
 	quoted := make([]string, len(argv))
@@ -135,7 +153,7 @@ func retireRunnerUnit(name string) error {
 	if !IsRunnerUnit(name) {
 		return nil
 	}
-	if err := runnerAsk("stop", name); err != nil && !errors.Is(err, runner.ErrNoRunner) {
+	if err := runnerStop(name); err != nil && !errors.Is(err, runner.ErrNoRunner) {
 		return err
 	}
 	return os.Remove(runnerUnitPath(name))
@@ -168,10 +186,13 @@ func runnerUnitNames(nameGlob string) []string {
 	return names
 }
 
-// launchdUnits are lerd's own daemons, the only units that stay launchd jobs on
-// macOS; every other unit runs under lerd-supervisor or straight through podman.
-var launchdUnits = map[string]bool{
-	"lerd-ui": true, "lerd-watcher": true, SupervisorUnit: true, "lerd-tray": true,
+// launchdUnits are the only units left as launchd jobs on macOS: the supervisor,
+// which runs every other unit, lerd's daemons included.
+var launchdUnits = map[string]bool{SupervisorUnit: true}
+
+// daemonUnits are lerd's own processes; see runner.Command.Daemon.
+var daemonUnits = map[string]bool{
+	"lerd-ui": true, podman.WatcherUnit: true, "lerd-tray": true,
 	"lerd-autostart": true, "lerd-dns": true, "lerd-dns-forwarder": true,
 }
 
@@ -182,8 +203,7 @@ func MigrateLaunchdJobs() {
 	matches, _ := filepath.Glob(filepath.Join(launchAgentsDir(), "lerd-*.plist"))
 	for _, p := range matches {
 		name := strings.TrimSuffix(filepath.Base(p), ".plist")
-		// A native pool's plist carries env its argv lacks; nativephp moves it.
-		if launchdUnits[name] || strings.HasPrefix(name, "lerd-native-php") {
+		if launchdUnits[name] {
 			continue
 		}
 		args, err := plistArgs(p)
@@ -197,13 +217,36 @@ func MigrateLaunchdJobs() {
 			}
 		} else {
 			data, _ := os.ReadFile(p)
-			err = WriteRunnerUnit(name, runnerUnitContent(args, plistRestart(string(data))))
+			content := runnerUnitContent(args, plistRestart(string(data)))
+			for _, e := range plistEnv(string(data)) {
+				content += "Environment=" + strconv.Quote(e) + "\n"
+			}
+			err = WriteRunnerUnit(name, content)
 		}
 		if err != nil {
 			fmt.Printf("[WARN] moving %s off launchd: %v\n", name, err)
 		}
 	}
 }
+
+// plistEnv reads back a plist's EnvironmentVariables as KEY=value pairs.
+func plistEnv(plist string) []string {
+	i := strings.Index(plist, "<key>EnvironmentVariables</key>")
+	if i < 0 {
+		return nil
+	}
+	block := plist[i:]
+	if j := strings.Index(block, "</dict>"); j >= 0 {
+		block = block[:j]
+	}
+	var env []string
+	for _, m := range plistEnvRe.FindAllStringSubmatch(block, -1) {
+		env = append(env, xmlUnescStr(m[1])+"="+xmlUnescStr(m[2]))
+	}
+	return env
+}
+
+var plistEnvRe = regexp.MustCompile(`<key>([^<]+)</key>\s*<string>([^<]*)</string>`)
 
 // plistRestart reads back the Restart= policy buildPlist turned into KeepAlive.
 func plistRestart(plist string) string {

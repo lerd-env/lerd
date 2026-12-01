@@ -779,9 +779,10 @@ The store's package layer sits under the definitions:
 - [ ] macOS native runtime: each PHP version runs under lerd-supervisor, not
       launchd (`launchctl list | grep native-php` is empty), sites answer, `kill -9`
       the pool's php-fpm and it comes back, and a php.ini edit reloads it
-- [ ] macOS: the only lerd launchd jobs are its daemons (ui, watcher, supervisor,
-      tray, autostart, dns); a Stripe listener and host nginx (native runtime) run
-      under lerd-supervisor, and an upgrade moves their plists over
+- [ ] macOS: lerd-supervisor is lerd's only launchd job and its one Login Item;
+      ui, watcher, tray, dns, autostart, a Stripe listener and host nginx (native
+      runtime) run under it, an upgrade moves their plists over, and logging out
+      and back in brings everything up again
 
 ---
 
