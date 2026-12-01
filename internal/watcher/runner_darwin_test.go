@@ -65,8 +65,49 @@ func TestSweepOrphanWorkerArtifactsKeepsRunnerUnits(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	sweepOrphanWorkerArtifacts(map[string]bool{})
+	sweepOrphanWorkerArtifacts()
 	if _, err := os.Stat(sh); err != nil {
 		t.Fatalf("guard script of a runner worker was swept: %v", err)
+	}
+}
+
+// A container-mode or legacy worker still has its plist; its artifacts stay.
+// Once nothing owns the unit, the sweep clears them.
+func TestSweepOrphanWorkerArtifactsKeepsPlistUnitsAndClearsOrphans(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+	workersDir := filepath.Join(config.RunDir(), "workers")
+	laDir := filepath.Join(tmp, "Library", "LaunchAgents")
+	for _, d := range []string{workersDir, laDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const unit = "lerd-horizon-acme"
+	arts := []string{
+		filepath.Join(workersDir, unit+".sh"),
+		filepath.Join(workersDir, unit+".pid"),
+		filepath.Join(workersDir, unit+".reap"),
+	}
+	for _, p := range append(arts, filepath.Join(laDir, unit+".plist")) {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweepOrphanWorkerArtifacts()
+	for _, p := range arts {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("%s swept while its plist exists", filepath.Base(p))
+		}
+	}
+	if err := os.Remove(filepath.Join(laDir, unit+".plist")); err != nil {
+		t.Fatal(err)
+	}
+	sweepOrphanWorkerArtifacts()
+	for _, p := range arts {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s survived with nothing owning it", filepath.Base(p))
+		}
 	}
 }

@@ -32,6 +32,7 @@ func StartRunner(ctx context.Context) <-chan struct{} {
 		}()
 	}
 
+	sweepOrphanWorkerArtifacts()
 	bootRunnerUnits(config.RunnerUnitDir(), config.IsStopped(), func(name string) error {
 		argv, logPath, err := services.RunnerCommand(name)
 		if err != nil {
@@ -57,4 +58,32 @@ func bootRunnerUnits(dir string, stopped bool, start func(name string) error) {
 		}
 	}
 	_ = os.MkdirAll(dir, 0o755)
+}
+
+// sweepOrphanWorkerArtifacts deletes guard scripts, pid files and reap sidecars
+// in run/workers that neither a runner unit nor a plist owns any more, left by
+// a site renamed or unlinked, or a worker dropped from its framework.
+func sweepOrphanWorkerArtifacts() {
+	dir := filepath.Join(config.RunDir(), "workers")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	home, _ := os.UserHomeDir()
+	for _, e := range entries {
+		name := e.Name()
+		unit := strings.TrimSuffix(name, filepath.Ext(name))
+		switch filepath.Ext(name) {
+		case ".sh", ".pid", ".reap":
+		default:
+			continue
+		}
+		if services.IsRunnerUnit(unit) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(home, "Library", "LaunchAgents", unit+".plist")); err == nil {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, name))
+	}
 }

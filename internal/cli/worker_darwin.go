@@ -89,8 +89,8 @@ func writeWorkerUnitFile(unitName, label, siteName, sitePath, phpVersion, comman
 	}
 }
 
-// writeRunnerUnit hands a host worker to the watcher's runner instead of launchd,
-// a var so tests can capture the unit.
+// writeRunnerUnit hands a host or exec-mode worker to the watcher's runner
+// instead of launchd, a var so tests can capture the unit.
 var writeRunnerUnit = services.WriteRunnerUnit
 
 // writeWorkerHostUnit runs a worker on the host via a guard script in run/workers,
@@ -214,7 +214,7 @@ func writeWorkerExecUnit(unitName, siteName, sitePath, phpVersion, command, rest
 	}
 
 	unit := buildDarwinExecWorkerService(scriptPath, restart)
-	if err := services.Mgr.WriteServiceUnit(unitName, unit); err != nil {
+	if err := writeRunnerUnit(unitName, unit); err != nil {
 		return false, err
 	}
 	if err := podman.DaemonReloadFn(); err != nil {

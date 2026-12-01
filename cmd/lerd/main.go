@@ -673,12 +673,6 @@ func newWatchCmd() *cobra.Command {
 			watcher.RepointStaleHostProxy = cli.RepointStaleHostProxySites
 			go watcher.WatchHostGateway(30*time.Second, nil)
 
-			// Self-heal exec-mode framework workers on macOS. Container mode
-			// uses podman --restart=always; exec mode runs guard scripts
-			// under launchd that can be left orphaned by an interrupted
-			// migration or sleep/wake bridge churn. No-op on Linux.
-			go watcher.WatchExecWorkers(60 * time.Second)
-
 			// Restart a running dev server after its packages are installed again,
 			// from the dashboard or a terminal: npm ci deletes the config it runs on.
 			go watcher.WatchDevServerInstalls(10 * time.Second)
