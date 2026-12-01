@@ -1,3 +1,5 @@
+//go:build darwin
+
 // Package runner supervises lerd's long-running host processes (workers) in
 // process, replacing one launchd job per worker on macOS.
 package runner

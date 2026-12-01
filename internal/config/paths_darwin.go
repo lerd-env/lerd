@@ -27,3 +27,15 @@ func defaultCARootDir() (string, error) {
 	}
 	return filepath.Join(home, "Library", "Application Support", "mkcert"), nil
 }
+
+// RunnerSocketPath is the unix socket the lerd-watcher's worker runner answers
+// on for start, stop and status of the units it supervises.
+func RunnerSocketPath() string {
+	return filepath.Join(RunDir(), "lerd-runner.sock")
+}
+
+// RunnerUnitDir holds one unit file per worker the runner supervises; a file
+// there is the user's wish for that worker to run.
+func RunnerUnitDir() string {
+	return filepath.Join(DataDir(), "runner")
+}
