@@ -126,6 +126,8 @@ func (c *termClient) waitFor(want string) {
 			}
 		case 0x2:
 			c.seen.Write(payload)
+		case 0x9:
+			c.send(0xA, string(payload))
 		default:
 			c.t.Fatalf("waiting for %q, got opcode %#x after %q", want, op, c.seen.String())
 		}
@@ -427,6 +429,30 @@ func TestPluginTerminal_ASilentPageIsLetGo(t *testing.T) {
 	_, c := dialTerminal(t, srv, "/api/plugins/shell/term", "")
 	c.waitFor("size")
 	waitGone(t, pidOf(t, data), "after its page stopped answering pings")
+}
+
+// A ping can beat a slow-starting plugin's first output. The client answers
+// it as a browser does, so the server keeps the page until the test goes silent.
+func TestTermClient_WaitForAnswersAPing(t *testing.T) {
+	client, server := net.Pipe()
+	defer client.Close()
+	defer server.Close()
+	deadline := time.Now().Add(2 * time.Second)
+	_ = client.SetDeadline(deadline)
+	_ = server.SetDeadline(deadline)
+	pong := make(chan byte, 1)
+	go func() {
+		_, _ = server.Write([]byte{0x89, 0x00})
+		reply := make([]byte, 6)
+		_, _ = io.ReadFull(server, reply)
+		pong <- reply[0]
+		_, _ = server.Write(append([]byte{0x82, 10}, "size 24 80"...))
+	}()
+	c := &termClient{t: t, conn: client, br: bufio.NewReader(client)}
+	c.waitFor("size")
+	if got := <-pong; got != 0x8A {
+		t.Errorf("answered a ping with frame %#x, want a pong", got)
+	}
 }
 
 // A terminal belongs to its plugin: one the user kept ends once the plugin is
