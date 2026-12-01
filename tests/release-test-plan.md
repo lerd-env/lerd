@@ -1368,6 +1368,8 @@ skipped rather than quietly passing it.
       whose configuration is a PHP array with dotted keys
 - [ ] `lerd db:use` onto an external server on 3306 writes `DB_PORT=3306`, not
       the port lerd's MySQL is published on
+- [ ] A site and its worktree on `mariadb-10-11` with `DB_CONNECTION=mariadb`
+      keep that service, driver and database name across a switch each way
 - [ ] With a site pinned to 8.0 or 7.4, the switch refuses up front and names
       every site standing in the way
 - [ ] A switch to native whose php-fpm cannot start (stop its launchd job from

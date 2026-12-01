@@ -220,3 +220,26 @@ func announceKeptDBs(sites []config.Site) {
 		feedback.Note("keeping the database connection of " + strings.Join(kept, ", ") + ", it is not one of lerd's. Run `lerd env` in a site to move it to lerd")
 	}
 }
+
+// keepPickedDrivers puts back a value a service was detected by when the run would
+// swap it for another the same service accepts: mariadb for mysql moves no server,
+// it only undoes the site's pick. A rule naming no value marks an address, which moves.
+func keepPickedDrivers(fw *config.Framework, envMap, updates map[string]string) {
+	for _, def := range fw.Env.Services {
+		for _, rule := range def.Detect {
+			was, now := envMap[rule.Key], updates[rule.Key]
+			if rule.ValuePrefix == "" || rule.Absent || now == "" || now == was {
+				continue
+			}
+			if detectedBy(def.Detect, rule.Key, was) && detectedBy(def.Detect, rule.Key, now) {
+				updates[rule.Key] = was
+			}
+		}
+	}
+}
+
+func detectedBy(rules []config.FrameworkServiceDetect, key, value string) bool {
+	return slices.ContainsFunc(rules, func(r config.FrameworkServiceDetect) bool {
+		return r.Key == key && r.ValuePrefix != "" && strings.HasPrefix(value, r.ValuePrefix)
+	})
+}

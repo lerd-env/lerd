@@ -109,3 +109,25 @@ func TestRunEnv_APickedDatabaseWinsOverTheOneTheEnvNames(t *testing.T) {
 		t.Errorf("did not follow the pick:\n%s\n%+v", envOf(t, dir), calls)
 	}
 }
+
+// A run lerd starts on its own only moves the address, so the driver a site
+// picked stays, on lerd's mysql and on a drop-in alike, in both runtimes.
+func TestRunEnv_AutomaticRunKeepsTheDriver(t *testing.T) {
+	for _, host := range []string{"DB_HOST=lerd-mysql\nDB_PORT=3306", "DB_HOST=lerd-mariadb-10-11\nDB_PORT=3306", "DB_HOST=127.0.0.1\nDB_PORT=3307"} {
+		dir, _ := foreignDBSite(t, "APP_KEY=base64:x\nDB_CONNECTION=mariadb\n"+host+"\nDB_DATABASE=shop\nDB_USERNAME=root\nDB_PASSWORD=lerd\n")
+		if err := config.SaveCustomService(&config.CustomService{
+			Name: "mariadb-10-11", Image: "docker.io/library/mariadb:10.11", Family: "mariadb", EnvRole: "mysql",
+			Ports:   []string{"3307:3306"},
+			EnvVars: []string{"DB_CONNECTION=mysql", "DB_HOST=lerd-mariadb-10-11", "DB_PORT=3306", "DB_DATABASE=lerd", "DB_USERNAME=root", "DB_PASSWORD=lerd"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		envKeepForeignDB = true
+		if err := runEnv(nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := envOf(t, dir); !strings.Contains(got, "DB_CONNECTION=mariadb\n") {
+			t.Errorf("%s: driver changed:\n%s", host, got)
+		}
+	}
+}
