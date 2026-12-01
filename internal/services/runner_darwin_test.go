@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -509,5 +510,57 @@ func TestDisabledRunnerUnitStaysDisabled(t *testing.T) {
 	}
 	if IsRunnerUnitDisabled("lerd-tray") {
 		t.Fatal("removing the unit must not leave its disable behind")
+	}
+}
+
+// lerd start brings lerd-ui and lerd-watcher up in parallel; with no supervisor
+// both find no socket, and a second start of the supervisor would replace the
+// one the first just started.
+func TestParallelRunnerStartsBringUpOneSupervisor(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	for _, n := range []string{"lerd-ui", "lerd-watcher"} {
+		if err := WriteRunnerUnit(n, viteUnit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var mu sync.Mutex
+	up, starts := false, 0
+	prevAsk, prevStatus, prevStart, prevTick := runnerAsk, runnerStatus, startSupervisorFn, runnerWaitTick
+	runnerAsk = func(verb, name string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if !up {
+			return runner.ErrNoRunner
+		}
+		return nil
+	}
+	runnerStatus = func() (map[string]int, error) {
+		if runnerAsk("status", "") != nil {
+			return nil, runner.ErrNoRunner
+		}
+		return map[string]int{}, nil
+	}
+	startSupervisorFn = func() error {
+		time.Sleep(20 * time.Millisecond)
+		mu.Lock()
+		starts++
+		up = true
+		mu.Unlock()
+		return nil
+	}
+	runnerWaitTick = time.Millisecond
+	t.Cleanup(func() {
+		runnerAsk, runnerStatus, startSupervisorFn, runnerWaitTick = prevAsk, prevStatus, prevStart, prevTick
+	})
+
+	var wg sync.WaitGroup
+	for _, n := range []string{"lerd-ui", "lerd-watcher"} {
+		wg.Add(1)
+		go func() { defer wg.Done(); _ = runnerStart(n) }()
+	}
+	wg.Wait()
+	if starts != 1 {
+		t.Fatalf("supervisor started %d times, want once", starts)
 	}
 }

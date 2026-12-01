@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
@@ -66,6 +67,19 @@ var (
 	runnerWaitTick    = 200 * time.Millisecond
 )
 
+var supervisorStartMu sync.Mutex
+
+// bringUpSupervisor starts lerd-supervisor once for callers that found it down
+// together (lerd start's parallel units): a second start would replace it.
+func bringUpSupervisor() error {
+	supervisorStartMu.Lock()
+	defer supervisorStartMu.Unlock()
+	if _, err := runnerStatus(); err == nil {
+		return nil
+	}
+	return startSupervisorFn()
+}
+
 // runnerStart asks the supervisor to start name, bringing lerd-supervisor up
 // first when it isn't running: lerd start reaches native PHP before it.
 func runnerStart(name string) error {
@@ -74,7 +88,7 @@ func runnerStart(name string) error {
 	if !errors.Is(err, runner.ErrNoRunner) {
 		return err
 	}
-	if err := startSupervisorFn(); err != nil {
+	if err := bringUpSupervisor(); err != nil {
 		return fmt.Errorf("starting %s for %s: %w", SupervisorUnit, name, err)
 	}
 	for waited := time.Duration(0); waited < 10*time.Second; waited += runnerWaitTick {
