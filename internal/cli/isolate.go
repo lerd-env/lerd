@@ -4,10 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
+	"github.com/geodro/lerd/internal/lifecycle"
+	"github.com/geodro/lerd/internal/nativephp"
 	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/siteops"
@@ -32,6 +35,7 @@ var isolateForce bool
 var (
 	isolateImageExistsFn = podman.FPMImageExists
 	isolateProvisionFn   = func(version string) { ensureFPMQuadlets([]string{version}) }
+	isolateNativeFn      = func() bool { return !lifecycle.FPMContainersWanted() }
 )
 
 // ensureIsolateImage builds the target version's image before the site is
@@ -131,6 +135,12 @@ func runIsolate(_ *cobra.Command, args []string) error {
 // saying only "pinned" left every command run there next failing on a version
 // the user was never told was missing.
 func phpVersionNotInstalledNote(version string) string {
+	if isolateNativeFn() {
+		if slices.Contains(nativephp.ListInstalled(), version) {
+			return ""
+		}
+		return "PHP " + version + " has no native build yet; 'lerd link' fetches it here"
+	}
 	if phpDet.IsInstalled(version) {
 		return ""
 	}
@@ -142,6 +152,8 @@ func phpVersionNotInstalledNote(version string) string {
 // the target image holds, so staying quiet is the bug.
 func reportImageGap(res siteops.PHPVersionResult) {
 	switch {
+	case res.NotInstalled && res.Native:
+		feedback.Note("PHP " + res.Version + " has no native build yet; run 'lerd isolate " + res.Version + "' again to fetch it")
 	case res.NotInstalled:
 		feedback.Note("PHP " + res.Version + " has no image yet; run 'lerd php:rebuild " + res.Version + "' to build it")
 	case res.Stale:

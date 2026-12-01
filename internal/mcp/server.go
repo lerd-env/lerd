@@ -4036,25 +4036,35 @@ func execSitePHP(args map[string]any) (any, *rpcError) {
 		return toolErr(err.Error()), nil
 	}
 
-	msg := fmt.Sprintf("PHP version for %s set to %s.", siteName, res.Version)
 	// The image gap is the whole reason a version switch loses an extension, so
 	// it is reported before the runtime-specific tail.
-	switch {
-	case res.NotInstalled:
-		msg += fmt.Sprintf(" PHP %s has no image yet — run php_rebuild(version: \"%s\") to build it.", res.Version, res.Version)
-	case res.Stale:
-		msg += fmt.Sprintf(" Its image predates your custom extensions and packages — run php_rebuild(version: \"%s\") to bring it up to date.", res.Version)
-	case len(res.Missing) > 0:
-		msg += fmt.Sprintf(" It cannot load: %s. They did not build on this version, and a rebuild will not change that.",
-			strings.Join(res.Missing, ", "))
-	}
+	msg := fmt.Sprintf("PHP version for %s set to %s.", siteName, res.Version) + sitePHPGapNote(res)
 	if res.Demoted {
 		return toolOK(msg + " FrankenPHP has no image for it, so the site was switched to FPM."), nil
 	}
 	if site.IsFrankenPHP() {
 		return toolOK(msg + " (FrankenPHP image updated)"), nil
 	}
+	if res.Native {
+		return toolOK(msg), nil
+	}
 	return toolOK(msg + fmt.Sprintf(" The FPM container for PHP %s must be running — use service_start(name: \"php%s\") if it isn't.", res.Version, res.Version)), nil
+}
+
+// sitePHPGapNote says what the version switched to is missing, if anything.
+func sitePHPGapNote(res siteops.PHPVersionResult) string {
+	switch {
+	case res.NotInstalled && res.Native:
+		return fmt.Sprintf(" PHP %s has no native build yet; run `lerd isolate %s` in the site's directory to fetch it.", res.Version, res.Version)
+	case res.NotInstalled:
+		return fmt.Sprintf(" PHP %s has no image yet — run php_rebuild(version: \"%s\") to build it.", res.Version, res.Version)
+	case res.Stale:
+		return fmt.Sprintf(" Its image predates your custom extensions and packages — run php_rebuild(version: \"%s\") to bring it up to date.", res.Version)
+	case len(res.Missing) > 0:
+		return fmt.Sprintf(" It cannot load: %s. They did not build on this version, and a rebuild will not change that.",
+			strings.Join(res.Missing, ", "))
+	}
+	return ""
 }
 
 func execSiteNode(args map[string]any) (any, *rpcError) {
