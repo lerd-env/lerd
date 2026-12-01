@@ -39,13 +39,16 @@ func start(ctx context.Context) <-chan struct{} {
 	services.MigrateWorkerPlists()
 	services.MigrateContainerPlists()
 	sweepOrphanWorkerArtifacts()
-	bootRunnerUnits(config.RunnerUnitDir(), config.IsStopped(), func(name string) error {
-		c, err := services.RunnerCommand(name)
-		if err != nil {
-			return err
+	with := func(adopt func(string, runner.Command) error) func(string) error {
+		return func(name string) error {
+			c, err := services.RunnerCommand(name)
+			if err != nil {
+				return err
+			}
+			return adopt(name, c)
 		}
-		return r.Adopt(name, c)
-	})
+	}
+	bootRunnerUnits(config.RunnerUnitDir(), config.IsStopped(), with(r.Adopt), with(r.AdoptRunning))
 	return done
 }
 
@@ -60,10 +63,11 @@ func KeepWorkers() {
 }
 
 // bootRunnerUnits starts every unit file in dir, the runner's equivalent of
-// launchd loading each RunAtLoad plist at login. Nothing starts while lerd is stopped.
-func bootRunnerUnits(dir string, stopped bool, start func(name string) error) {
+// launchd loading each RunAtLoad plist at login. While lerd is stopped it only
+// takes over what is still running (lerd stop leaves native PHP pools up).
+func bootRunnerUnits(dir string, stopped bool, start, adoptRunning func(name string) error) {
 	if stopped {
-		return
+		start = adoptRunning
 	}
 	matches, _ := filepath.Glob(filepath.Join(dir, "*.service"))
 	sort.Strings(matches)

@@ -3,8 +3,10 @@ package services
 import (
 	"errors"
 	"fmt"
+	"github.com/geodro/lerd/internal/nativephp"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -371,5 +373,86 @@ func TestSupervisorExitTimeoutOutlastsWorkerStops(t *testing.T) {
 	plist := buildPlist(plistLabel(SupervisorUnit), []string{"/bin/true"}, true, keepAliveOnFailure, "", "")
 	if !strings.Contains(plist, fmt.Sprintf("<key>ExitTimeOut</key>\n\t<integer>%d</integer>", supervisorExitTimeout)) {
 		t.Errorf("supervisor plist does not carry the %ds grace:\n%s", supervisorExitTimeout, plist)
+	}
+}
+
+// lerd start brings native PHP up before it starts lerd-supervisor, so a runner
+// start that finds no supervisor has to bring it up rather than fail.
+func TestRunnerStartBringsUpAMissingSupervisor(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	if err := WriteRunnerUnit("lerd-native-php84", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	up, misses := false, 0
+	prevAsk, prevStart, prevTick := runnerAsk, startSupervisorFn, runnerWaitTick
+	runnerAsk = func(verb, name string) error {
+		if !up {
+			misses++
+			return runner.ErrNoRunner
+		}
+		return nil
+	}
+	startSupervisorFn = func() error { up = true; return nil }
+	runnerWaitTick = time.Millisecond
+	t.Cleanup(func() { runnerAsk, startSupervisorFn, runnerWaitTick = prevAsk, prevStart, prevTick })
+
+	if err := Mgr.Start("lerd-native-php84"); err != nil {
+		t.Fatalf("Start = %v, want the supervisor brought up and the start retried", err)
+	}
+	if misses == 0 || !up {
+		t.Fatal("a missing supervisor must be started")
+	}
+}
+
+// A caller with argv and no unit text (a native PHP pool) gets a runner unit
+// that runs exactly that argv, paths with spaces and quotes included.
+func TestWriteRunnerArgvRoundTrips(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	argv := []string{"/usr/bin/env", "PHP_INI_SCAN_DIR=/a b:/c", "/x/php-fpm", "-y", "/it's/php-fpm.conf"}
+	changed, err := WriteRunnerArgv("lerd-native-php84", argv)
+	if err != nil || !changed {
+		t.Fatalf("first write = %v, %v; want a change", changed, err)
+	}
+	cmd, err := RunnerCommand("lerd-native-php84")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cmd.Argv, argv) || cmd.Restart != runner.RestartAlways {
+		t.Errorf("command = %+v, want argv %v kept running", cmd, argv)
+	}
+	if changed, _ := WriteRunnerArgv("lerd-native-php84", argv); changed {
+		t.Error("rewriting the same argv must not read as a change, or every start restarts the pool")
+	}
+}
+
+// An older lerd ran each native pool as launchd job "lerd-native-php84", with
+// no com.lerd. prefix. Moving it to the supervisor has to boot out that exact
+// label, or the old pool keeps the port and the new one can't bind.
+func TestNativePoolRetiresItsUnprefixedLaunchdJob(t *testing.T) {
+	useTempHome(t)
+	loaded := true
+	var calls []string
+	prev := launchctl
+	launchctl = func(args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(args, " "))
+		switch args[0] {
+		case "print":
+			if !loaded || !strings.HasSuffix(args[1], "/lerd-native-php84") {
+				return nil, errors.New("not loaded")
+			}
+		case "bootout":
+			loaded = false
+		}
+		return nil, nil
+	}
+	t.Cleanup(func() { launchctl = prev })
+
+	if _, err := nativephp.WriteUnitFn("lerd-native-php84", []string{"/x/php-fpm"}); err != nil {
+		t.Fatal(err)
+	}
+	if loaded {
+		t.Fatalf("the old job must be booted out by its own label, calls = %v", calls)
 	}
 }

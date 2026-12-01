@@ -220,3 +220,24 @@ func TestAdoptedOnFailureExitStaysDown(t *testing.T) {
 		t.Fatal("an adopted on-failure worker that exits must stay down")
 	}
 }
+
+// While lerd is stopped the supervisor starts nothing, but a process still
+// running (a native PHP pool lerd stop leaves up) must not go unsupervised.
+func TestAdoptRunningTakesOverOnlyALiveProcess(t *testing.T) {
+	r := startRunner(t)
+	dir := t.TempDir()
+	pid := orphan(t)
+	if err := r.reg.record("live", pid); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"live", "gone"} {
+		if err := r.AdoptRunning(name, Command{Argv: markerCmd(dir), Log: filepath.Join(dir, name+".log")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitUntil(t, "adoption", func() bool { return r.PID("live") == pid })
+	time.Sleep(300 * time.Millisecond)
+	if spawned(dir) || r.PID("gone") != 0 {
+		t.Fatal("AdoptRunning must not start anything fresh")
+	}
+}

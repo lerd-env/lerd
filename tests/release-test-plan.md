@@ -776,6 +776,9 @@ The store's package layer sits under the definitions:
       'redis|mysql'` is empty and each has a file in `~/.local/share/lerd/containers`;
       `lerd service stop/start redis` and `lerd stop` / `lerd start` work, and an
       upgrade from a release with service plists removes them, containers kept running
+- [ ] macOS native runtime: each PHP version runs under lerd-supervisor, not
+      launchd (`launchctl list | grep native-php` is empty), sites answer, `kill -9`
+      the pool's php-fpm and it comes back, and a php.ini edit reloads it
 
 ---
 

@@ -3,9 +3,11 @@ package services
 import (
 	"errors"
 	"fmt"
+	"github.com/geodro/lerd/internal/podman"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/runner"
@@ -48,6 +50,31 @@ var (
 	runnerStatus = func() (map[string]int, error) { return runner.Status(config.RunnerSocketPath()) }
 )
 
+// startSupervisorFn and runnerWaitTick are seams for tests.
+var (
+	startSupervisorFn = func() error { return Mgr.Start(SupervisorUnit) }
+	runnerWaitTick    = 200 * time.Millisecond
+)
+
+// runnerStart asks the supervisor to start name, bringing lerd-supervisor up
+// first when it isn't running: lerd start reaches native PHP before it.
+func runnerStart(name string) error {
+	err := runnerAsk("start", name)
+	if !errors.Is(err, runner.ErrNoRunner) {
+		return err
+	}
+	if err := startSupervisorFn(); err != nil {
+		return fmt.Errorf("starting %s for %s: %w", SupervisorUnit, name, err)
+	}
+	for waited := time.Duration(0); waited < 10*time.Second; waited += runnerWaitTick {
+		if err = runnerAsk("start", name); !errors.Is(err, runner.ErrNoRunner) {
+			return err
+		}
+		time.Sleep(runnerWaitTick)
+	}
+	return err
+}
+
 // IsRunnerUnit reports whether name is supervised by the runner rather than
 // launchd. The unit file is the route, so no caller has to know which.
 func IsRunnerUnit(name string) bool {
@@ -68,6 +95,20 @@ func WriteRunnerUnit(name, content string) error {
 		return err
 	}
 	return retirePlist(name)
+}
+
+// WriteRunnerArgv writes a runner unit that keeps argv running, for a caller
+// with no unit text of its own, reporting whether the unit changed.
+func WriteRunnerArgv(name string, argv []string) (bool, error) {
+	quoted := make([]string, len(argv))
+	for i, a := range argv {
+		quoted[i] = podman.ShellQuote(a)
+	}
+	content := "[Service]\nRestart=always\nExecStart=" + strings.Join(quoted, " ") + "\n"
+	if b, err := os.ReadFile(runnerUnitPath(name)); err == nil && string(b) == content {
+		return false, nil
+	}
+	return true, WriteRunnerUnit(name, content)
 }
 
 // retireRunnerUnit stops and forgets a runner unit when name is going back to

@@ -22,30 +22,41 @@ func TestBootRunnerUnitsStartsEveryUnitFile(t *testing.T) {
 	bootRunnerUnits(dir, false, func(name string) error {
 		started = append(started, name)
 		return nil
+	}, func(name string) error {
+		t.Fatalf("adopt-only used for %s while lerd runs", name)
+		return nil
 	})
 	if want := []string{"lerd-queue-b", "lerd-vite-a"}; !reflect.DeepEqual(started, want) {
 		t.Fatalf("started = %v, want %v", started, want)
 	}
 }
 
-// After `lerd stop` the watcher may still come up (login, install); workers
-// must stay down until `lerd start`.
-func TestBootRunnerUnitsSkipsWhileStopped(t *testing.T) {
+// After `lerd stop` the supervisor may still come up (login, install); nothing
+// starts until `lerd start`, but what still runs is taken over.
+func TestBootRunnerUnitsOnlyAdoptsWhileStopped(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "lerd-vite-a.service"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	var adopted []string
 	bootRunnerUnits(dir, true, func(name string) error {
 		t.Fatalf("started %s while lerd is stopped", name)
 		return nil
+	}, func(name string) error {
+		adopted = append(adopted, name)
+		return nil
 	})
+	if !reflect.DeepEqual(adopted, []string{"lerd-vite-a"}) {
+		t.Fatalf("adopted = %v", adopted)
+	}
 }
 
 func TestBootRunnerUnitsWithoutDirIsQuiet(t *testing.T) {
-	bootRunnerUnits(filepath.Join(t.TempDir(), "missing"), false, func(name string) error {
+	never := func(name string) error {
 		t.Fatalf("started %s from a missing dir", name)
 		return nil
-	})
+	}
+	bootRunnerUnits(filepath.Join(t.TempDir(), "missing"), false, never, never)
 }
 
 // A runner worker has no plist, so the sweep must not take its guard script.

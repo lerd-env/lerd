@@ -103,6 +103,17 @@ func (r *Runner) Adopt(name string, c Command) error {
 	return r.add(name, c, pid)
 }
 
+// AdoptRunning is Adopt for a runner booting while lerd is stopped: it takes
+// over a worker still running under name and starts nothing fresh.
+func (r *Runner) AdoptRunning(name string, c Command) error {
+	defer r.lock(name)()
+	pid, ok := r.reg.live(name)
+	if !ok {
+		return nil
+	}
+	return r.add(name, c, pid)
+}
+
 // Detach makes the coming shutdown leave every worker running and recorded, for
 // a planned watcher restart whose successor adopts them.
 func (r *Runner) Detach() { r.detached.Store(true) }

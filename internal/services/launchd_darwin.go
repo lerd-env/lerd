@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/nativephp"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/portforward"
 )
@@ -81,6 +82,34 @@ func init() {
 	podman.AfterQuadletWriteFn = func(name, content string) error {
 		return mgr.WriteContainerUnit(name, content)
 	}
+	nativephp.WriteUnitFn = func(name string, argv []string) (bool, error) {
+		retireNativeJob(name)
+		return WriteRunnerArgv(name, argv)
+	}
+	nativephp.StartUnitFn = mgr.Start
+	nativephp.RestartUnitFn = mgr.Restart
+	nativephp.ActiveUnitFn = mgr.IsActive
+	// Stop also bootouts a pool an older lerd left as a launchd job.
+	nativephp.StopUnitFn = func(name string) error {
+		retireNativeJob(name)
+		_ = mgr.Stop(name)
+		return mgr.RemoveServiceUnit(name)
+	}
+}
+
+// retireNativeJob boots out a native pool an older lerd ran as launchd job
+// "lerd-native-php84", a label without the com.lerd. prefix every other job
+// has, and waits for it to let go of the pool's port.
+func retireNativeJob(label string) {
+	target := uidDomain() + "/" + label
+	if !inDomain(target) {
+		return
+	}
+	launchctl("bootout", target) //nolint:errcheck
+	waitFor(func() bool { return !inDomain(target) }, unloadTimeout, sleep)
+	path := filepath.Join(launchAgentsDir(), label+".plist")
+	config.GuardRealWrite(path)
+	_ = os.Remove(path)
 }
 
 // plistArgs parses the ProgramArguments array from a plist file and returns
@@ -841,7 +870,7 @@ func (m *darwinServiceManager) DaemonReload() error { return nil }
 // If already bootstrapped, it kicks (restarts) the service instead.
 func (m *darwinServiceManager) Start(name string) error {
 	if IsRunnerUnit(name) {
-		return runnerAsk("start", name)
+		return runnerStart(name)
 	}
 	if IsContainerUnitFile(name) {
 		return startContainerUnit(name)
@@ -1013,7 +1042,7 @@ func (m *darwinServiceManager) Stop(name string) error {
 // Restart kicks the service if loaded, otherwise bootstraps it fresh.
 func (m *darwinServiceManager) Restart(name string) error {
 	if IsRunnerUnit(name) {
-		return runnerAsk("start", name)
+		return runnerStart(name)
 	}
 	if IsContainerUnitFile(name) {
 		stopContainerUnit(name)

@@ -33,9 +33,9 @@ Switching rewrites each site's `.env` so its services point at the loopback addr
 
 A switch that fails once the new runtime is already saved, for example when a native PHP-FPM will not start, switches back to the runtime you had and says so in its error, rather than leaving the install pointed at a runtime nothing serves. If switching back fails as well, the error names both, and `lerd php:runtime` with the old mode finishes the job.
 
-Each PHP version gets one native listener, the same way the FPM container is shared. It is supervised by launchd as `lerd-native-php<version>` and writes to `~/Library/Logs/lerd/`.
+Each PHP version gets one native listener, the same way the FPM container is shared. It runs under `lerd-supervisor` as `lerd-native-php<version>`, which restarts it if it dies, and writes to `~/Library/Logs/lerd/`.
 
-When a listener's definition changes, on an upgrade or a reinstall, lerd waits for launchd to let go of the old job before loading the new one, since loading it while the old one is still exiting leaves the version with no listener and its sites on 502. `lerd uninstall` stops every listener before it removes their launchd files, so none is left running with nothing to manage it.
+When a listener's definition or config changes, on an upgrade or a reinstall, lerd replaces the running pool, and leaves one already serving what is on disk alone. `lerd stop` leaves listeners running; `lerd uninstall` stops every one before it removes their files, so none is left running with nothing to manage it. A listener an older lerd left as a launchd job moves to the supervisor the next time lerd starts it.
 
 The pools run on demand: a version nothing has asked for in a minute drops to zero worker processes instead of holding several resident, which matters on a laptop where sites sit untouched for hours. The first request after that pays a fork, not a warm-up, because the master process owns the opcache shared memory and keeps it across idle periods.
 
