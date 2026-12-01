@@ -1172,6 +1172,12 @@ Other surfaces:
       and clicking a desktop notification marks it read in the bell
 - [ ] On a FrankenPHP site, adding a domain, toggling a page plugin and changing
       its PHP version each keep it proxying to its own container, **200**
+- [ ] With idle-suspend on, a pinned site's cup on the dashboard, the Sites list
+      and a service's sites dropdown is green like the one on its page, gray once
+      the site is paused, and hovering it shows the "Pinned, never
+      idle-suspended" tooltip; with services sleeping too, a service's cup and
+      moon show their tooltip the same way, the cup naming the sites keeping it
+      awake
 
 ---
 

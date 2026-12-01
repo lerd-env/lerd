@@ -3,12 +3,23 @@ import { describe, it, expect } from 'vitest';
 import ServiceStatusDot from './ServiceStatusDot.svelte';
 import { idleEnabled, idleServices } from '$stores/idle';
 
+// What lerd's own tooltip says on hover; a native title would leave it empty.
+function hoverText(el: HTMLElement): string {
+  el.dispatchEvent(new MouseEvent('mouseenter'));
+  const text = document.querySelector('[role="tooltip"]')?.textContent ?? '';
+  el.dispatchEvent(new MouseEvent('mouseleave'));
+  return text;
+}
+
 describe('ServiceStatusDot', () => {
   it('shows the moon for a service idle-suspend put to sleep', () => {
     const { getByTestId, container } = render(ServiceStatusDot, {
       props: { svc: { status: 'inactive', idle_suspended: true } }
     });
-    expect(getByTestId('service-moon').getAttribute('title')).toBe('Sleeping');
+    const moon = getByTestId('service-moon');
+    expect(moon).not.toHaveAttribute('title');
+    expect(moon).toHaveAccessibleName('Sleeping');
+    expect(hoverText(moon)).toBe('Sleeping');
     expect(container.querySelector('.rounded-full')).toBeNull();
   });
 
@@ -34,8 +45,11 @@ describe('ServiceStatusDot', () => {
     idleEnabled.set(true);
     idleServices.set(true);
     const running = render(ServiceStatusDot, { props: { svc: { status: 'active', pinned: true } } });
-    expect(running.getByTestId('service-coffee').getAttribute('title')).toBe('Pinned');
-    expect(running.getByTestId('service-coffee').className).toContain('text-emerald-500');
+    const cup = running.getByTestId('service-coffee');
+    expect(cup).not.toHaveAttribute('title');
+    expect(cup).toHaveAccessibleName('Pinned');
+    expect(hoverText(cup)).toBe('Pinned');
+    expect(cup.className).toContain('text-emerald-500');
     expect(running.container.querySelector('.rounded-full')).toBeNull();
     const stopped = render(ServiceStatusDot, { props: { svc: { status: 'inactive', pinned: true } } });
     expect(within(stopped.container).getByTestId('service-coffee').className).toContain('text-gray-400');
@@ -45,7 +59,9 @@ describe('ServiceStatusDot', () => {
     idleEnabled.set(true);
     idleServices.set(true);
     const { getByTestId } = render(ServiceStatusDot, { props: { svc: { status: 'active', kept_awake_by: ['shop', 'blog'] } } });
-    expect(getByTestId('service-coffee').getAttribute('title')).toBe('Kept awake by shop, blog');
+    const cup = getByTestId('service-coffee');
+    expect(cup).toHaveAccessibleName('Kept awake by shop, blog');
+    expect(hoverText(cup)).toBe('Kept awake by shop, blog');
   });
 
   // A pin only means something while services can sleep.
