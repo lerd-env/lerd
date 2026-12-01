@@ -1513,6 +1513,7 @@
   "system_plugins_sortName": "名前",
   "system_plugins_sortNewest": "新しい順",
   "system_plugins_sortStars": "スターが多い順",
+  "system_plugins_sortFit": "一致度順",
   "system_plugins_sortUpdated": "最近更新",
   "system_plugins_tabBrowse": "探す",
   "system_plugins_tabInstalled": "インストール済み",

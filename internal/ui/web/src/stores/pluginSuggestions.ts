@@ -1,5 +1,6 @@
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import { apiJson } from '$lib/api';
+import { wsMessage } from '$lib/ws';
 import type { CatalogEntry } from './plugins';
 
 // Catalog plugins suggested for a site, keyed by site. The badge counts the ones
@@ -33,6 +34,12 @@ export async function loadPluginSuggestions(site: string): Promise<CatalogEntry[
   pluginSuggestions.update((all) => ({ ...all, [site]: entries }));
   return entries;
 }
+
+// The hourly catalog check can bring a plugin that fits a site already loaded.
+wsMessage.subscribe((msg) => {
+  if (msg?.type !== 'plugins') return;
+  for (const site of Object.keys(get(pluginSuggestions))) loadPluginSuggestions(site).catch(() => {});
+});
 
 // The suggestions the user has not dismissed for this site.
 export function unseenSuggestions(list: CatalogEntry[], dismissed: string[] = []): CatalogEntry[] {

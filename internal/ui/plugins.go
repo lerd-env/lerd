@@ -729,15 +729,12 @@ func pluginSiteFacts(s config.Site) plugins.SiteFacts {
 	e := siteinfo.Enrich(s, siteinfo.EnrichFramework|siteinfo.EnrichGit|siteinfo.EnrichServices)
 	f := plugins.SiteFacts{
 		Framework:  e.FrameworkName,
+		Database:   e.HasDatabase,
 		Worktrees:  len(e.Worktrees) > 0,
 		HasPackage: func(pkg string) bool { return config.ComposerHasPackage(s.Path, pkg) },
 	}
 	for _, name := range e.Services {
-		family := config.FamilyOfName(name)
-		f.Services = append(f.Services, name, family)
-		if name == "sqlite" || config.ExternalDBFamily(family) != "" {
-			f.Database = true
-		}
+		f.Services = append(f.Services, name, config.FamilyOfName(name))
 	}
 	return f
 }

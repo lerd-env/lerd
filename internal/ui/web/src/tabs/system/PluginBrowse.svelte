@@ -34,7 +34,8 @@
   let loadError = $state('');
   let loaded = $state(false);
   let query = $state('');
-  let sort = $state('updated');
+  // Narrowed to a site, suggestions keep the order they came in, best match first.
+  let sort = $state(forSite ? 'fit' : 'updated');
   let category = $state('');
   let page = $state(0);
   let showMore = $state(false);
@@ -56,9 +57,11 @@
     updated: (a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? '') || byName(a, b),
     stars: (a, b) => (b.stars ?? 0) - (a.stars ?? 0) || byName(a, b),
     added: (a, b) => (b.added_at ?? '').localeCompare(a.added_at ?? '') || byName(a, b),
-    name: byName
+    name: byName,
+    fit: (a, b) => (suggestedNames ? suggestedNames.indexOf(a.name) - suggestedNames.indexOf(b.name) : SORTS.updated(a, b))
   };
   const sortOptions = $derived([
+    ...(suggestedNames ? [{ value: 'fit', label: m.system_plugins_sortFit() }] : []),
     { value: 'updated', label: m.system_plugins_sortUpdated() },
     { value: 'stars', label: m.system_plugins_sortStars() },
     { value: 'added', label: m.system_plugins_sortNewest() },

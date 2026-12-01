@@ -1513,6 +1513,7 @@
   "system_plugins_sortName": "Nom",
   "system_plugins_sortNewest": "Les plus récents",
   "system_plugins_sortStars": "Les plus étoilés",
+  "system_plugins_sortFit": "Meilleure correspondance",
   "system_plugins_sortUpdated": "Mis à jour récemment",
   "system_plugins_tabBrowse": "Parcourir",
   "system_plugins_tabInstalled": "Installés",

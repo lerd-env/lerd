@@ -1513,6 +1513,7 @@
   "system_plugins_sortName": "名稱",
   "system_plugins_sortNewest": "最新",
   "system_plugins_sortStars": "最多星",
+  "system_plugins_sortFit": "最佳匹配",
   "system_plugins_sortUpdated": "最近更新",
   "system_plugins_tabBrowse": "瀏覽",
   "system_plugins_tabInstalled": "已安裝",

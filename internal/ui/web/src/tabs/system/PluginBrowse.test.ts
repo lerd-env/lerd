@@ -204,3 +204,17 @@ it('narrows to the plugins suggested for a site', async () => {
   await fireEvent.click(getByLabelText('Show all plugins'));
   expect(location.hash).toBe('#plugins/browse');
 });
+
+// Suggestions arrive best match first, and that order holds over the newest-first default.
+it('keeps the order the suggestions came in for a site', async () => {
+  const fetchCatalog = globalThis.fetch;
+  globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) =>
+    String(url).includes('/api/plugin-suggestions?site=shop')
+      ? new Response(JSON.stringify([catalog[0], catalog[1]]))
+      : fetchCatalog(url, init)
+  ) as unknown as typeof fetch;
+  const { container, findByText } = render(PluginBrowse, { props: { forSite: 'shop' } });
+  await findByText('For shop');
+  await waitFor(() => expect(names(container)).toEqual(['old', 'fresh']));
+  expect(container.textContent).toContain('Best match');
+});
