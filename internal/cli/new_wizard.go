@@ -72,12 +72,9 @@ func (c scaffoldChoice) canScaffold() bool {
 	return false
 }
 
-// scaffoldCatalogue lists the frameworks `lerd new` can scaffold. It reads the
-// definitions `lerd framework list` shows, which install seeds from the store,
-// and folds in anything the cached index publishes that this machine has not
-// installed yet, so a framework whose definition arrives on selection is still
-// offered. The list is sorted by label, so a long catalogue reads the same
-// whatever order the index publishes it in.
+// scaffoldCatalogue lists the frameworks `lerd new` can scaffold, sorted by label:
+// the installed definitions plus anything the cached index publishes that is not
+// installed yet, since its definition is fetched when picked.
 func scaffoldCatalogue() []scaffoldChoice {
 	byName := map[string]*scaffoldChoice{}
 
