@@ -33,11 +33,13 @@ import (
 	"github.com/geodro/lerd/internal/lifecycle"
 	nodeDet "github.com/geodro/lerd/internal/node"
 	phpDet "github.com/geodro/lerd/internal/php"
+	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
 	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/store"
+	"github.com/geodro/lerd/internal/supervisor"
 	lerdSystemd "github.com/geodro/lerd/internal/systemd"
 	"github.com/geodro/lerd/internal/tools"
 	"github.com/geodro/lerd/internal/ui"
@@ -292,6 +294,7 @@ func main() {
 	root.AddCommand(cli.NewRemoteControlStatusCmd())
 	root.AddCommand(cli.NewRemoteControlFullAccessCmd())
 	root.AddCommand(newWatchCmd())
+	root.AddCommand(newSuperviseCmd())
 	root.AddCommand(newServeUICmd())
 	root.AddCommand(cli.NewPluginCmd())
 
@@ -487,6 +490,26 @@ func shutdownOnSignal(sigs <-chan os.Signal, quit func() error, cancel context.C
 	cancel()
 }
 
+// newSuperviseCmd returns the command lerd-supervisor runs on macOS: it keeps
+// every worker running until launchd or lerd stops it.
+func newSuperviseCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:    "supervise",
+		Short:  "Supervise workers (macOS daemon)",
+		Hidden: true,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			if !platform.Current.WorkerSupervisor {
+				return fmt.Errorf("lerd supervise runs on macOS only; systemd supervises workers here")
+			}
+			sigs := make(chan os.Signal, 1)
+			signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
+			defer signal.Stop(sigs)
+			supervisor.Run(sigs)
+			return nil
+		},
+	}
+}
+
 // newWatchCmd returns the watch command (used by the watcher systemd service).
 func newWatchCmd() *cobra.Command {
 	return &cobra.Command{
@@ -522,6 +545,14 @@ func newWatchCmd() *cobra.Command {
 			}
 
 			fmt.Println("Lerd watcher started, monitoring:", cfg.ParkedDirectories)
+
+			if platform.Current.WorkerSupervisor {
+				go func() {
+					if err := cli.EnsureSupervisor(); err != nil {
+						fmt.Printf("[WARN] lerd-supervisor: %v\n", err)
+					}
+				}()
+			}
 
 			go func() {
 				if err := watcher.ServePprof(); err != nil {
@@ -664,12 +695,6 @@ func newWatchCmd() *cobra.Command {
 			watcher.OnGatewayIPChange = cli.RegenerateHostProxyVhostsOnGatewayChange
 			watcher.RepointStaleHostProxy = cli.RepointStaleHostProxySites
 			go watcher.WatchHostGateway(30*time.Second, nil)
-
-			// Self-heal exec-mode framework workers on macOS. Container mode
-			// uses podman --restart=always; exec mode runs guard scripts
-			// under launchd that can be left orphaned by an interrupted
-			// migration or sleep/wake bridge churn. No-op on Linux.
-			go watcher.WatchExecWorkers(60 * time.Second)
 
 			// Restart a running dev server after its packages are installed again,
 			// from the dashboard or a terminal: npm ci deletes the config it runs on.

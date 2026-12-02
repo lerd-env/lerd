@@ -52,7 +52,7 @@ Start the app:
 lerd worker start native
 ```
 
-An Electron window opens running your app. The `native` worker is a [host worker](../usage/framework-workers.md), supervised by systemd on Linux and launchd on macOS, and it appears on the site's card in the dashboard and in the TUI alongside the queue and scheduler. Stopping it closes the window:
+An Electron window opens running your app. The `native` worker is a [host worker](../usage/framework-workers.md), supervised by systemd on Linux and lerd-supervisor on macOS, and it appears on the site's card in the dashboard and in the TUI alongside the queue and scheduler. Stopping it closes the window:
 
 ```bash
 lerd worker stop native

@@ -235,6 +235,10 @@ const (
 // elsewhere, with room to spare.
 const watcherExitTimeout = 180
 
+// supervisorExitTimeout outlasts the runner's TERM to KILL window, or launchd
+// kills the supervisor mid-stop and a worker ignoring TERM outlives it.
+const supervisorExitTimeout = 30
+
 func buildPlist(lbl string, args []string, runAtLoad bool, keepAlive keepAlivePolicy, stdoutPath, stderrPath string) string {
 	var sb strings.Builder
 	sb.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
@@ -276,6 +280,9 @@ func buildPlist(lbl string, args []string, runAtLoad bool, keepAlive keepAlivePo
 	// a longer timeout there would only slow down a hung unit.
 	if lbl == plistLabel(podman.WatcherUnit) {
 		sb.WriteString(fmt.Sprintf("\t<key>ExitTimeOut</key>\n\t<integer>%d</integer>\n", watcherExitTimeout))
+	}
+	if lbl == plistLabel(SupervisorUnit) {
+		sb.WriteString(fmt.Sprintf("\t<key>ExitTimeOut</key>\n\t<integer>%d</integer>\n", supervisorExitTimeout))
 	}
 	if ownsPodmanMachine(lbl) {
 		sb.WriteString("\t<key>AbandonProcessGroup</key>\n\t<true/>\n")
@@ -690,6 +697,9 @@ func parseServiceUnit(name, content string) (args []string, keepAlive keepAliveP
 }
 
 func (m *darwinServiceManager) WriteServiceUnit(name, content string) error {
+	if err := retireRunnerUnit(name); err != nil {
+		return err
+	}
 	args, keepAlive, err := parseServiceUnit(name, content)
 	if err != nil {
 		return err
@@ -703,6 +713,9 @@ func (m *darwinServiceManager) WriteServiceUnit(name, content string) error {
 }
 
 func (m *darwinServiceManager) WriteServiceUnitIfChanged(name, content string) (bool, error) {
+	if err := retireRunnerUnit(name); err != nil {
+		return false, err
+	}
 	args, keepAlive, err := parseServiceUnit(name, content)
 	if err != nil {
 		return false, err
@@ -736,6 +749,9 @@ func (m *darwinServiceManager) RemoveTimerUnit(_ string) error { return nil }
 func (m *darwinServiceManager) ListTimerUnits(_ string) []string { return nil }
 
 func (m *darwinServiceManager) RemoveServiceUnit(name string) error {
+	if err := retireRunnerUnit(name); err != nil {
+		return err
+	}
 	return removePlist(name)
 }
 
@@ -746,12 +762,15 @@ func (m *darwinServiceManager) ListServiceUnits(nameGlob string) []string {
 	for _, e := range entries {
 		names = append(names, strings.TrimSuffix(filepath.Base(e), ".plist"))
 	}
-	return names
+	return append(names, runnerUnitNames(nameGlob)...)
 }
 
 // --- Container unit files ---
 
 func (m *darwinServiceManager) WriteContainerUnit(name, content string) error {
+	if err := retireRunnerUnit(name); err != nil {
+		return err
+	}
 	// Apply the same unit-aware LAN policy as the Linux quadlet writer.
 	lanExposed := false
 	servicesExposed := false
@@ -815,6 +834,9 @@ func (m *darwinServiceManager) DaemonReload() error { return nil }
 // bootstrap registers and starts the service plist in the user's GUI domain.
 // If already bootstrapped, it kicks (restarts) the service instead.
 func (m *darwinServiceManager) Start(name string) error {
+	if IsRunnerUnit(name) {
+		return runnerAsk("start", name)
+	}
 	p := plistPath(name)
 	if _, err := os.Stat(p); err != nil {
 		return fmt.Errorf("plist not found for %s", name)
@@ -829,6 +851,7 @@ func (m *darwinServiceManager) Start(name string) error {
 	alreadyInDomain := false
 	if _, err := launchctl("print", domain+"/"+label); err == nil {
 		alreadyInDomain = true
+		markSupervisorRestart(name)
 		bootout(name, domain, label) //nolint:errcheck
 		// Bootstrapping a job still exiting fails, and the kickstart fallback
 		// below then lands on the dying job, which launchd drops moments later.
@@ -872,6 +895,7 @@ func (m *darwinServiceManager) Start(name string) error {
 			// out on this path (print said it wasn't in the domain), so the
 			// mark has to happen here or a start tears the environment down.
 			podman.MarkManagedWatcherStop(name)
+			markSupervisorRestart(name)
 			if kout, kerr := launchctl("kickstart", "-k", domain+"/"+label); kerr != nil {
 				if strings.Contains(string(kout), "already running") {
 					return nil
@@ -947,6 +971,9 @@ func runPodmanWithError(args []string) error {
 // needed because container units use -d (detached) + --restart=always, so the
 // container keeps running independently of launchd after the plist is booted out.
 func (m *darwinServiceManager) Stop(name string) error {
+	if IsRunnerUnit(name) {
+		return runnerAsk("stop", name)
+	}
 	// Remove the container whenever it exists, running or left in Created by a
 	// stop that beat its start. Skipping absent ones avoids flooding the Podman
 	// Machine SSH socket with N parallel no-op requests during lerd stop.
@@ -972,6 +999,9 @@ func (m *darwinServiceManager) Stop(name string) error {
 
 // Restart kicks the service if loaded, otherwise bootstraps it fresh.
 func (m *darwinServiceManager) Restart(name string) error {
+	if IsRunnerUnit(name) {
+		return runnerAsk("start", name)
+	}
 	// For container units, the detached podman container runs independently
 	// of launchd. Stop it explicitly so the restart is clean even if
 	// --replace is ever removed from the podman run args.
@@ -986,14 +1016,28 @@ func (m *darwinServiceManager) Restart(name string) error {
 	// Bootout so the subsequent Start (bootstrap) picks up the current
 	// plist on disk. kickstart -k would use launchd's cached copy.
 	if _, err := launchctl("print", domain+"/"+label); err == nil {
+		markSupervisorRestart(name)
 		bootout(name, domain, label) //nolint:errcheck
 		time.Sleep(200 * time.Millisecond)
 	}
 	return m.Start(name)
 }
 
+// markSupervisorRestart tells a running lerd-supervisor being replaced, not
+// stopped, to leave its workers for the next one. Only on replace: a stale
+// marker would make a later lerd stop leave them running.
+func markSupervisorRestart(name string) {
+	if name == SupervisorUnit {
+		_ = config.MarkSupervisorRestart()
+	}
+}
+
 // Enable marks the service as enabled (persists across logins) and bootstraps it.
 func (m *darwinServiceManager) Enable(name string) error {
+	// A runner unit is armed by its file; the caller's Start runs it.
+	if IsRunnerUnit(name) {
+		return nil
+	}
 	domain := uidDomain()
 	label := plistLabel(name)
 
@@ -1004,6 +1048,9 @@ func (m *darwinServiceManager) Enable(name string) error {
 
 // Disable stops the service and marks it disabled so it won't start at login.
 func (m *darwinServiceManager) Disable(name string) error {
+	if IsRunnerUnit(name) {
+		return runnerAsk("stop", name)
+	}
 	domain := uidDomain()
 	label := plistLabel(name)
 
@@ -1015,6 +1062,9 @@ func (m *darwinServiceManager) Disable(name string) error {
 // IsActive returns true if the service is currently running.
 // For container units we also check the container directly.
 func (m *darwinServiceManager) IsActive(name string) bool {
+	if IsRunnerUnit(name) {
+		return runnerUnitStatus(name) == "active"
+	}
 	if podman.Cache.Running(name) {
 		return true
 	}
@@ -1030,6 +1080,9 @@ func (m *darwinServiceManager) IsActive(name string) bool {
 // IsEnabled returns true if the plist exists in LaunchAgents.
 // On macOS, placing a plist in ~/Library/LaunchAgents is the equivalent of "enabled".
 func (m *darwinServiceManager) IsEnabled(name string) bool {
+	if IsRunnerUnit(name) {
+		return true
+	}
 	_, err := os.Stat(plistPath(name))
 	return err == nil
 }
@@ -1039,6 +1092,9 @@ func (m *darwinServiceManager) IsEnabled(name string) bool {
 // container is detached, so we fall back to checking whether the container
 // is actually running rather than trusting launchd's "state = waiting/exited".
 func (m *darwinServiceManager) UnitStatus(name string) (string, error) {
+	if IsRunnerUnit(name) {
+		return runnerUnitStatus(name), nil
+	}
 	if state, ok := listedStatus(name, plistPath(name), cachedLaunchdJobs(), nil); ok {
 		return state, nil
 	}
@@ -1172,6 +1228,14 @@ func (m *darwinServiceManager) AllUnitStates() map[string]string {
 		}
 		out[name] = state
 		out[name+".service"] = state
+	}
+	if names := runnerUnitNames("lerd-*"); len(names) > 0 {
+		pids, _ := runnerStatus()
+		for _, name := range names {
+			state := runnerState(pids, name)
+			out[name] = state
+			out[name+".service"] = state
+		}
 	}
 	return out
 }

@@ -13,9 +13,9 @@ import (
 )
 
 // daemonUnits are the lerd services whose ExecStart names the lerd binary, so
-// they are the ones a moved binary takes down. lerd-autostart is macOS-only and
-// reads as absent elsewhere.
-var daemonUnits = []string{"lerd-ui", "lerd-watcher", "lerd-tray", "lerd-autostart", dnsUnit}
+// they are the ones a moved binary takes down. lerd-autostart and
+// lerd-supervisor are macOS-only and read as absent elsewhere.
+var daemonUnits = []string{"lerd-ui", "lerd-watcher", "lerd-supervisor", "lerd-tray", "lerd-autostart", dnsUnit}
 
 // healLerdBinaryMove repairs what a lerd binary that moved leaves behind, and
 // reports what it rewrote. A package manager can replace lerd underneath a

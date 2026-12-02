@@ -22,6 +22,9 @@ type Caps struct {
 	// TemplateTrayIcon: the menu bar recolours a template icon, and the colour
 	// icon has no light/dark signal to follow, so default draws the template one.
 	TemplateTrayIcon bool
+	// WorkerSupervisor: workers run under lerd-supervisor, lerd's own job,
+	// since the service manager has no per-worker supervision lerd can use.
+	WorkerSupervisor bool
 	// WindowsSide: Linux inside WSL, with lerd.exe, its agent and the desktop app
 	// on the Windows side to keep in step and to serve.
 	WindowsSide bool

@@ -31,7 +31,12 @@ func launchdRows(launchctlOut, psOut string, totalRAM int64) []ContainerStat {
 		children[ppid] = append(children[ppid], pid)
 	}
 
-	var rows []ContainerStat
+	type job struct {
+		name string
+		pid  int
+	}
+	var jobs []job
+	roots := map[int]bool{}
 	for _, line := range strings.Split(launchctlOut, "\n") {
 		f := strings.Fields(line)
 		if len(f) != 3 {
@@ -48,12 +53,25 @@ func launchdRows(launchctlOut, psOut string, totalRAM int64) []ContainerStat {
 		if _, ok := procs[pid]; !ok {
 			continue
 		}
-		row := ContainerStat{Name: name, MemLimit: totalRAM}
-		for stack := []int{pid}; len(stack) > 0; {
+		jobs = append(jobs, job{name, pid})
+		roots[pid] = true
+	}
+
+	var rows []ContainerStat
+	for _, j := range jobs {
+		row := ContainerStat{Name: j.name, MemLimit: totalRAM}
+		for stack := []int{j.pid}; len(stack) > 0; {
 			p := stack[len(stack)-1]
-			stack = append(stack[:len(stack)-1], children[p]...)
+			stack = stack[:len(stack)-1]
 			row.MemBytes += procs[p].rss
 			row.CPUPercent += procs[p].cpu
+			for _, c := range children[p] {
+				// A child that is a row of its own (a runner worker under the
+				// watcher) is counted there, not here.
+				if !roots[c] {
+					stack = append(stack, c)
+				}
+			}
 		}
 		if totalRAM > 0 {
 			row.MemPercent = float64(row.MemBytes) / float64(totalRAM) * 100
@@ -61,6 +79,18 @@ func launchdRows(launchctlOut, psOut string, totalRAM int64) []ContainerStat {
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// runnerListLines renders the runner's workers as `launchctl list` rows, so
+// they are measured the same way. A worker between restarts has no pid to measure.
+func runnerListLines(pids map[string]int) string {
+	var b strings.Builder
+	for name, pid := range pids {
+		if pid > 0 {
+			b.WriteString(strconv.Itoa(pid) + "\t0\tcom.lerd." + name + "\n")
+		}
+	}
+	return b.String()
 }
 
 // lerdJobName maps a launchd label to the row name the dashboard shows: daemons

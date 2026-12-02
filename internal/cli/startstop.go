@@ -20,6 +20,7 @@ import (
 	"github.com/geodro/lerd/internal/imagepull"
 	"github.com/geodro/lerd/internal/lifecycle"
 	phpPkg "github.com/geodro/lerd/internal/php"
+	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/serviceops"
@@ -704,6 +705,9 @@ func startLerd(emit func(StartEvent), skip []string) error {
 	serviceUnits := append(lifecycle.CoreUnits(), lifecycle.InstalledServiceUnits()...)
 	serviceUnits = append(serviceUnits, lifecycle.InstalledCustomContainerUnits()...)
 	serviceUnits = append(serviceUnits, "lerd-ui", "lerd-watcher")
+	if platform.Current.WorkerSupervisor {
+		serviceUnits = append(serviceUnits, services.SupervisorUnit)
+	}
 	serviceUnits = dropSkipped(serviceUnits, skip)
 	serviceUnits = dropIdleSuspendedServiceUnits(serviceUnits)
 

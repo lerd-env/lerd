@@ -740,6 +740,29 @@ func ConsumeWatcherManagedStop() bool {
 	return err == nil && time.Since(st.ModTime()) < watcherManagedStopTTL
 }
 
+func supervisorRestartMarkerPath() string {
+	return filepath.Join(RunDir(), "supervisor-restart")
+}
+
+// MarkSupervisorRestart records that lerd-supervisor is about to be restarted
+// rather than stopped, so it leaves its workers running for the next one.
+func MarkSupervisorRestart() error {
+	if err := os.MkdirAll(RunDir(), 0755); err != nil {
+		return err
+	}
+	guardRealWrite(supervisorRestartMarkerPath())
+	return os.WriteFile(supervisorRestartMarkerPath(), []byte("restart\n"), 0644)
+}
+
+// ConsumeSupervisorRestart reports whether lerd-supervisor is being restarted
+// rather than stopped, clearing the marker either way, with the managed stop's TTL.
+func ConsumeSupervisorRestart() bool {
+	st, err := os.Stat(supervisorRestartMarkerPath())
+	guardRealWrite(supervisorRestartMarkerPath())
+	_ = os.Remove(supervisorRestartMarkerPath())
+	return err == nil && time.Since(st.ModTime()) < watcherManagedStopTTL
+}
+
 // runtimeSwitchMarkerPath is the sentinel lerd writes while it moves the install
 // between the container and native PHP runtimes. The switch stops containers,
 // rewrites every site's env and starts the other runtime, so for a few seconds

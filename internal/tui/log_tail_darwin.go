@@ -11,6 +11,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/services"
 )
 
 // workerLogCmd returns the command that tails a worker's output on macOS.
@@ -40,6 +41,9 @@ func workerLogCmd(ctx context.Context, unit string) *exec.Cmd {
 //     the global config. Only apply to known framework worker prefixes so that
 //     infrastructure containers (FPM, nginx, services) are never misclassified.
 func isExecModeUnit(unit string) bool {
+	if services.IsRunnerUnit(unit) {
+		return true
+	}
 	home, _ := os.UserHomeDir()
 	plist, err := os.ReadFile(filepath.Join(home, "Library", "LaunchAgents", unit+".plist"))
 	if err == nil {

@@ -1,0 +1,113 @@
+//go:build darwin
+
+package supervisor
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/geodro/lerd/internal/config"
+)
+
+func TestBootRunnerUnitsStartsEveryUnitFile(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"lerd-vite-a.service", "lerd-queue-b.service", "notes.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var started []string
+	bootRunnerUnits(dir, false, func(name string) error {
+		started = append(started, name)
+		return nil
+	})
+	if want := []string{"lerd-queue-b", "lerd-vite-a"}; !reflect.DeepEqual(started, want) {
+		t.Fatalf("started = %v, want %v", started, want)
+	}
+}
+
+// After `lerd stop` the watcher may still come up (login, install); workers
+// must stay down until `lerd start`.
+func TestBootRunnerUnitsSkipsWhileStopped(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "lerd-vite-a.service"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bootRunnerUnits(dir, true, func(name string) error {
+		t.Fatalf("started %s while lerd is stopped", name)
+		return nil
+	})
+}
+
+func TestBootRunnerUnitsWithoutDirIsQuiet(t *testing.T) {
+	bootRunnerUnits(filepath.Join(t.TempDir(), "missing"), false, func(name string) error {
+		t.Fatalf("started %s from a missing dir", name)
+		return nil
+	})
+}
+
+// A runner worker has no plist, so the sweep must not take its guard script.
+func TestSweepOrphanWorkerArtifactsKeepsRunnerUnits(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+	workersDir := filepath.Join(config.RunDir(), "workers")
+	for _, d := range []string{workersDir, config.RunnerUnitDir()} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sh := filepath.Join(workersDir, "lerd-vite-acme.sh")
+	for _, p := range []string{sh, filepath.Join(config.RunnerUnitDir(), "lerd-vite-acme.service")} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweepOrphanWorkerArtifacts()
+	if _, err := os.Stat(sh); err != nil {
+		t.Fatalf("guard script of a runner worker was swept: %v", err)
+	}
+}
+
+// A container-mode or legacy worker still has its plist; its artifacts stay.
+// Once nothing owns the unit, the sweep clears them.
+func TestSweepOrphanWorkerArtifactsKeepsPlistUnitsAndClearsOrphans(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+	workersDir := filepath.Join(config.RunDir(), "workers")
+	laDir := filepath.Join(tmp, "Library", "LaunchAgents")
+	for _, d := range []string{workersDir, laDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const unit = "lerd-horizon-acme"
+	arts := []string{
+		filepath.Join(workersDir, unit+".sh"),
+		filepath.Join(workersDir, unit+".pid"),
+		filepath.Join(workersDir, unit+".reap"),
+	}
+	for _, p := range append(arts, filepath.Join(laDir, unit+".plist")) {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweepOrphanWorkerArtifacts()
+	for _, p := range arts {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("%s swept while its plist exists", filepath.Base(p))
+		}
+	}
+	if err := os.Remove(filepath.Join(laDir, unit+".plist")); err != nil {
+		t.Fatal(err)
+	}
+	sweepOrphanWorkerArtifacts()
+	for _, p := range arts {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s survived with nothing owning it", filepath.Base(p))
+		}
+	}
+}

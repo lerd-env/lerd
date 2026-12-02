@@ -8,6 +8,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
 	phpPkg "github.com/geodro/lerd/internal/php"
+	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
 )
@@ -241,6 +242,10 @@ func WorktreeWorkerUnits(siteName, wtBase string) []string {
 // units the caller must not stop, for a daemon quitting from inside one of them.
 func QuitProcessUnits(skip ...string) []string {
 	units := []string{"lerd-ui", "lerd-watcher", "lerd-tray", "lerd-dns"}
+	// Stop has already asked the supervisor to stop its workers.
+	if platform.Current.WorkerSupervisor {
+		units = append([]string{"lerd-supervisor"}, units...)
+	}
 	return slices.DeleteFunc(units, func(u string) bool { return slices.Contains(skip, u) })
 }
 

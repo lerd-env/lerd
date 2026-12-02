@@ -89,6 +89,10 @@ func writeWorkerUnitFile(unitName, label, siteName, sitePath, phpVersion, comman
 	}
 }
 
+// writeRunnerUnit hands a host or exec-mode worker to the watcher's runner
+// instead of launchd, a var so tests can capture the unit.
+var writeRunnerUnit = services.WriteRunnerUnit
+
 // writeWorkerHostUnit runs a worker on the host via a guard script in run/workers,
 // beside the exec-mode ones so stop cleans both. nativePHPVersion is set for a
 // native site, putting its php on PATH with lerd's ini files; empty otherwise.
@@ -150,7 +154,7 @@ func writeWorkerHostUnit(unitName, sitePath, command, restart, nativePHPVersion 
 	}
 
 	unit := buildDarwinHostWorkerService(scriptPath, restart)
-	if err := services.Mgr.WriteServiceUnit(unitName, unit); err != nil {
+	if err := writeRunnerUnit(unitName, unit); err != nil {
 		return false, err
 	}
 	if err := podman.DaemonReloadFn(); err != nil {
@@ -210,7 +214,7 @@ func writeWorkerExecUnit(unitName, siteName, sitePath, phpVersion, command, rest
 	}
 
 	unit := buildDarwinExecWorkerService(scriptPath, restart)
-	if err := services.Mgr.WriteServiceUnit(unitName, unit); err != nil {
+	if err := writeRunnerUnit(unitName, unit); err != nil {
 		return false, err
 	}
 	if err := podman.DaemonReloadFn(); err != nil {

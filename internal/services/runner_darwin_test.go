@@ -1,0 +1,375 @@
+package services
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/runner"
+)
+
+func useTempHome(t *testing.T) string {
+	t.Helper()
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+	return tmp
+}
+
+func TestRunnerCommandReadsUnitFile(t *testing.T) {
+	home := useTempHome(t)
+	if err := os.MkdirAll(config.RunnerUnitDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unit := "[Service]\nExecStart=/bin/sh /path/to/guard.sh\nRestart=always\n"
+	if err := os.WriteFile(filepath.Join(config.RunnerUnitDir(), "lerd-vite-acme.service"), []byte(unit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd, err := RunnerCommand("lerd-vite-acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.Argv) != 2 || cmd.Argv[0] != "/bin/sh" || cmd.Argv[1] != "/path/to/guard.sh" {
+		t.Errorf("argv = %v", cmd.Argv)
+	}
+	// Same file the plist wrote to, so the log readers keep working.
+	if want := filepath.Join(home, "Library", "Logs", "lerd", "lerd-vite-acme.log"); cmd.Log != want {
+		t.Errorf("log = %q, want %q", cmd.Log, want)
+	}
+	if cmd.Restart != runner.RestartAlways {
+		t.Errorf("restart = %v, want always", cmd.Restart)
+	}
+}
+
+func TestRunnerCommandWithoutUnitFails(t *testing.T) {
+	useTempHome(t)
+	if _, err := RunnerCommand("lerd-vite-missing"); err == nil {
+		t.Fatal("want an error for a unit with no file")
+	}
+}
+
+// fakeRunner stands in for the watcher's socket: it records requests and
+// answers status from pids.
+type fakeRunner struct {
+	asks []string
+	pids map[string]int
+}
+
+func useFakeRunner(t *testing.T) *fakeRunner {
+	t.Helper()
+	f := &fakeRunner{pids: map[string]int{}}
+	prevAsk, prevStatus := runnerAsk, runnerStatus
+	runnerAsk = func(verb, name string) error {
+		f.asks = append(f.asks, verb+" "+name)
+		switch verb {
+		case "start":
+			f.pids[name] = 4242
+		case "stop":
+			delete(f.pids, name)
+		}
+		return nil
+	}
+	runnerStatus = func() (map[string]int, error) { return f.pids, nil }
+	t.Cleanup(func() { runnerAsk, runnerStatus = prevAsk, prevStatus })
+	return f
+}
+
+func useFakeLaunchctl(t *testing.T) *[]string {
+	t.Helper()
+	var calls []string
+	prev := launchctl
+	launchctl = func(args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(args, " "))
+		return nil, nil
+	}
+	t.Cleanup(func() { launchctl = prev })
+	return &calls
+}
+
+const viteUnit = "[Service]\nExecStart=/bin/sh /guard.sh\nRestart=always\n"
+
+func TestWriteRunnerUnitWritesFileAndRetiresPlist(t *testing.T) {
+	useTempHome(t)
+	calls := useFakeLaunchctl(t)
+	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(plistPath("lerd-vite-acme"), []byte("<plist/>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WriteRunnerUnit("lerd-vite-acme", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(runnerUnitPath("lerd-vite-acme")); string(got) != viteUnit {
+		t.Errorf("runner unit = %q", got)
+	}
+	if _, err := os.Stat(plistPath("lerd-vite-acme")); !os.IsNotExist(err) {
+		t.Error("old plist must be removed so launchd stops running the worker too")
+	}
+	if !strings.Contains(strings.Join(*calls, "\n"), "bootout gui/") {
+		t.Errorf("old job must be booted out, launchctl calls: %v", *calls)
+	}
+}
+
+func TestWriteRunnerUnitRefusesBadUnit(t *testing.T) {
+	useTempHome(t)
+	if err := WriteRunnerUnit("lerd-vite-acme", "[Service]\n"); err == nil {
+		t.Fatal("want an error for a unit without ExecStart")
+	}
+}
+
+// A worker moving back to launchd (e.g. a native site switched to containers)
+// must not leave a runner unit behind that would keep winning the route.
+func TestWriteServiceUnitRetiresRunnerUnit(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	f := useFakeRunner(t)
+	if err := WriteRunnerUnit("lerd-queue-acme", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mgr.WriteServiceUnit("lerd-queue-acme", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(runnerUnitPath("lerd-queue-acme")); !os.IsNotExist(err) {
+		t.Error("runner unit must be removed")
+	}
+	if len(f.asks) == 0 || f.asks[len(f.asks)-1] != "stop lerd-queue-acme" {
+		t.Errorf("runner must stop the worker, asks: %v", f.asks)
+	}
+}
+
+func TestManagerRoutesRunnerUnits(t *testing.T) {
+	useTempHome(t)
+	calls := useFakeLaunchctl(t)
+	f := useFakeRunner(t)
+	if err := WriteRunnerUnit("lerd-vite-acme", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	*calls = nil
+
+	if !Mgr.IsEnabled("lerd-vite-acme") {
+		t.Error("IsEnabled: runner unit file exists")
+	}
+	if st, _ := Mgr.UnitStatus("lerd-vite-acme"); st != "inactive" {
+		t.Errorf("UnitStatus before start = %q, want inactive", st)
+	}
+	if err := Mgr.Start("lerd-vite-acme"); err != nil {
+		t.Fatal(err)
+	}
+	if !Mgr.IsActive("lerd-vite-acme") {
+		t.Error("IsActive after start")
+	}
+	if st, _ := Mgr.UnitStatus("lerd-vite-acme"); st != "active" {
+		t.Errorf("UnitStatus = %q, want active", st)
+	}
+	states := Mgr.(*darwinServiceManager).AllUnitStates()
+	if states["lerd-vite-acme"] != "active" || states["lerd-vite-acme.service"] != "active" {
+		t.Errorf("AllUnitStates = %v", states)
+	}
+	if got := Mgr.ListServiceUnits("lerd-vite-*"); len(got) != 1 || got[0] != "lerd-vite-acme" {
+		t.Errorf("ListServiceUnits = %v", got)
+	}
+	if err := Mgr.Restart("lerd-vite-acme"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mgr.Stop("lerd-vite-acme"); err != nil {
+		t.Fatal(err)
+	}
+	if Mgr.IsActive("lerd-vite-acme") {
+		t.Error("IsActive after stop")
+	}
+	if err := Mgr.RemoveServiceUnit("lerd-vite-acme"); err != nil {
+		t.Fatal(err)
+	}
+	if Mgr.IsEnabled("lerd-vite-acme") {
+		t.Error("IsEnabled after remove")
+	}
+
+	want := []string{"start lerd-vite-acme", "start lerd-vite-acme", "stop lerd-vite-acme", "stop lerd-vite-acme"}
+	if strings.Join(f.asks, ",") != strings.Join(want, ",") {
+		t.Errorf("runner asks = %v, want %v", f.asks, want)
+	}
+	for _, c := range *calls {
+		if verb, _, _ := strings.Cut(c, " "); launchctlMutates[verb] {
+			t.Errorf("runner units must not change launchd, got %q", c)
+		}
+	}
+}
+
+// A worker the runner keeps restarting has no pid between tries.
+func TestRunnerUnitBackingOffIsFailed(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	f := useFakeRunner(t)
+	if err := WriteRunnerUnit("lerd-vite-acme", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	f.pids["lerd-vite-acme"] = 0
+	if st, _ := Mgr.UnitStatus("lerd-vite-acme"); st != "failed" {
+		t.Errorf("UnitStatus = %q, want failed", st)
+	}
+}
+
+// launchd mapped an unknown Restart= to "never"; the runner refuses it instead.
+func TestRunnerCommandRefusesUnknownRestart(t *testing.T) {
+	useTempHome(t)
+	if err := os.MkdirAll(config.RunnerUnitDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unit := "[Service]\nExecStart=/bin/sh /guard.sh\nRestart=on-abort\n"
+	if err := os.WriteFile(filepath.Join(config.RunnerUnitDir(), "lerd-vite-acme.service"), []byte(unit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RunnerCommand("lerd-vite-acme"); err == nil {
+		t.Fatal("want an error naming the unknown policy")
+	}
+}
+
+func TestWriteRunnerUnitRefusesUnknownRestart(t *testing.T) {
+	useTempHome(t)
+	if err := WriteRunnerUnit("lerd-vite-acme", "[Service]\nExecStart=/bin/sh /guard.sh\nRestart=on-abort\n"); err == nil {
+		t.Fatal("an unknown Restart= must be refused when the unit is written")
+	}
+	if IsRunnerUnit("lerd-vite-acme") {
+		t.Fatal("a refused unit must not be left on disk")
+	}
+}
+
+// An install from before the runner has its workers as launchd jobs running a
+// guard script; the watcher moves those, and only those, to the runner once.
+func TestMigrateWorkerPlists(t *testing.T) {
+	useTempHome(t)
+	calls := useFakeLaunchctl(t)
+	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	guard := func(unit string) string { return filepath.Join(config.RunDir(), "workers", unit+".sh") }
+	plists := map[string]string{
+		"lerd-queue-acme":  buildPlist(plistLabel("lerd-queue-acme"), []string{"/bin/sh", guard("lerd-queue-acme")}, true, keepAliveAlways, "/l", "/l"),
+		"lerd-native-acme": buildPlist(plistLabel("lerd-native-acme"), []string{"/bin/sh", guard("lerd-native-acme")}, true, keepAliveOnFailure, "/l", "/l"),
+		"lerd-redis":       buildPlist(plistLabel("lerd-redis"), []string{"/opt/podman/bin/podman", "run", "-d"}, false, keepAliveNever, "/dev/null", "/l"),
+		"lerd-ui":          buildPlist(plistLabel("lerd-ui"), []string{"/Users/x/.local/bin/lerd", "serve-ui"}, true, keepAliveAlways, "/l", "/l"),
+	}
+	for name, body := range plists {
+		if err := os.WriteFile(plistPath(name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	MigrateWorkerPlists()
+
+	for name, want := range map[string]runner.Restart{"lerd-queue-acme": runner.RestartAlways, "lerd-native-acme": runner.RestartOnFailure} {
+		cmd, err := RunnerCommand(name)
+		if err != nil {
+			t.Fatalf("%s not migrated: %v", name, err)
+		}
+		if cmd.Restart != want || len(cmd.Argv) != 2 || cmd.Argv[1] != guard(name) {
+			t.Errorf("%s = %+v", name, cmd)
+		}
+		if _, err := os.Stat(plistPath(name)); !os.IsNotExist(err) {
+			t.Errorf("%s plist must be gone", name)
+		}
+	}
+	for _, name := range []string{"lerd-redis", "lerd-ui"} {
+		if IsRunnerUnit(name) {
+			t.Errorf("%s is not a guard-script worker and must stay on launchd", name)
+		}
+		if _, err := os.Stat(plistPath(name)); err != nil {
+			t.Errorf("%s plist must be left alone", name)
+		}
+	}
+	if n := strings.Count(strings.Join(*calls, "\n"), "bootout"); n != 2 {
+		t.Errorf("bootouts = %d, want one per migrated worker: %v", n, *calls)
+	}
+}
+
+// The unit file already arms a runner worker, and every worker caller follows
+// Enable with a Start or Restart, so Enable starting it too would launch it twice.
+func TestEnableOnlyArmsRunnerUnit(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	f := useFakeRunner(t)
+	if err := WriteRunnerUnit("lerd-vite-acme", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mgr.Enable("lerd-vite-acme"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.asks) != 0 {
+		t.Errorf("asks = %v, want none", f.asks)
+	}
+	if !Mgr.IsEnabled("lerd-vite-acme") {
+		t.Error("an enabled runner unit reports enabled")
+	}
+}
+
+// install and update restart the supervisor through here; its workers must
+// ride the restart, so the restart is marked as one.
+func TestRestartSupervisorMarksARestart(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	_ = Mgr.Restart(SupervisorUnit)
+	if !config.ConsumeSupervisorRestart() {
+		t.Fatal("restarting the supervisor must mark the restart")
+	}
+}
+
+// install enables the supervisor before restarting it, and Start replaces a
+// running job, so that first replace counts as a restart too. Starting one
+// that isn't running must leave no marker for a later lerd stop to find.
+func TestStartSupervisorMarksARestartOnlyWhenReplacingIt(t *testing.T) {
+	useTempHome(t)
+	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(plistPath(SupervisorUnit), []byte("<plist/>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	running := false
+	prev := launchctl
+	launchctl = func(args ...string) ([]byte, error) {
+		switch args[0] {
+		case "print":
+			if !running {
+				return nil, errors.New("not in domain")
+			}
+		case "bootout":
+			running = false
+		}
+		return nil, nil
+	}
+	t.Cleanup(func() { launchctl = prev })
+
+	_ = Mgr.Start(SupervisorUnit)
+	if config.ConsumeSupervisorRestart() {
+		t.Fatal("starting a stopped supervisor is not a restart")
+	}
+	running = true
+	_ = Mgr.Enable(SupervisorUnit)
+	if !config.ConsumeSupervisorRestart() {
+		t.Fatal("replacing a running supervisor must mark the restart")
+	}
+}
+
+// launchd's default grace is shorter than a worker's TERM to KILL window, so a
+// supervisor booted out mid-stop would leave a TERM-ignoring worker behind.
+func TestSupervisorExitTimeoutOutlastsWorkerStops(t *testing.T) {
+	if time.Duration(supervisorExitTimeout)*time.Second <= runner.StopTimeout+5*time.Second {
+		t.Errorf("exit grace %ds leaves no room after the runner's %v stop window", supervisorExitTimeout, runner.StopTimeout)
+	}
+	plist := buildPlist(plistLabel(SupervisorUnit), []string{"/bin/true"}, true, keepAliveOnFailure, "", "")
+	if !strings.Contains(plist, fmt.Sprintf("<key>ExitTimeOut</key>\n\t<integer>%d</integer>", supervisorExitTimeout)) {
+		t.Errorf("supervisor plist does not carry the %ds grace:\n%s", supervisorExitTimeout, plist)
+	}
+}
