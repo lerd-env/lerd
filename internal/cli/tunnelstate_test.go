@@ -9,6 +9,49 @@ import (
 func tunnelStateHome(t *testing.T) {
 	t.Helper()
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	stubNotifyDashboard(t)
+}
+
+// stubNotifyDashboard counts dashboard nudges instead of posting to a real lerd-ui.
+func stubNotifyDashboard(t *testing.T) *int {
+	t.Helper()
+	n := 0
+	orig := notifyDashboard
+	notifyDashboard = func() { n++ }
+	t.Cleanup(func() { notifyDashboard = orig })
+	return &n
+}
+
+// The dashboard serves a snapshot it rebuilds on events, so a share started in a
+// terminal has to say so, or it shows up only at the next periodic rebuild.
+func TestTunnelStateWriter_nudgesTheDashboardWhenTheShareStartsAndEnds(t *testing.T) {
+	tunnelStateHome(t)
+	notified := stubNotifyDashboard(t)
+
+	w := newTunnelStateWriter("acme", tunnelState{Site: "acme", Tool: "serveo", PID: os.Getpid()})
+	if *notified != 0 {
+		t.Fatalf("nudged %d times before a URL was known, want 0", *notified)
+	}
+	if _, err := w.Write([]byte("Forwarding HTTP traffic from https://abc.serveo.net\n")); err != nil {
+		t.Fatalf("writing: %v", err)
+	}
+	if *notified != 1 {
+		t.Errorf("nudged %d times once the URL was recorded, want 1", *notified)
+	}
+	w.clear()
+	if *notified != 2 {
+		t.Errorf("nudged %d times after the share ended, want 2", *notified)
+	}
+}
+
+func TestTunnelStateWriter_nudgesTheDashboardForAKnownURL(t *testing.T) {
+	tunnelStateHome(t)
+	notified := stubNotifyDashboard(t)
+
+	newTunnelStateWriter("acme", tunnelState{Site: "acme", Tool: "cloudflare", URL: "https://acme.example.com", PID: os.Getpid()})
+	if *notified != 1 {
+		t.Errorf("nudged %d times for a URL known up front, want 1", *notified)
+	}
 }
 
 func TestTunnelState_roundTrip(t *testing.T) {

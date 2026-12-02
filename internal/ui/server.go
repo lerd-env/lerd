@@ -1190,6 +1190,7 @@ func buildSites() ([]SiteResponse, error) {
 		return nil, fmt.Errorf("loading sites: %w", err)
 	}
 	_ = siteinfo.PersistVersionChanges(enriched)
+	cli.RefreshTunnelStates()
 
 	// Resolve the global idle policy once so each site can report whether it is
 	// currently idle (drives the dashboard sleep indicator).
