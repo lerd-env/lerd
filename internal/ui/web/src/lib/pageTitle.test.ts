@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { overlaySubject, pageSubject, pageTitle, syncDocumentTitle } from './pageTitle';
 import { tab, routeRest } from '$stores/route';
 import { dashboardOpen } from '$stores/dashboard';
+import { docsIndex, docsLocation } from '$stores/docs';
 import { definitionLabels } from '$lib/serviceLabels.svelte';
 import { flushSync } from 'svelte';
 
@@ -91,6 +92,29 @@ describe('syncDocumentTitle', () => {
     expect(document.title).toBe('Acme Search · Services · Lerd');
     stop();
     definitionLabels.services = {};
+  });
+
+  // A docs page sits under Documentation, and the title follows each page read.
+  it('names the open documentation page under Documentation', () => {
+    tab.set('dashboard');
+    routeRest.set('');
+    docsIndex.set([
+      { title: 'Site Management', section: 'usage', section_label: 'Usage', slug: 'sites', route: 'usage/sites' },
+      { title: 'Workers', section: 'usage', section_label: 'Usage', slug: 'workers', route: 'usage/workers' }
+    ]);
+    docsLocation.set({ route: 'usage/sites', anchor: '' });
+    dashboardOpen.set({ name: 'docs', label: 'Documentation', dashboard: 'https://lerd.sh' });
+    const stop = syncDocumentTitle(false);
+    expect(document.title).toBe('Site Management · Documentation · Lerd');
+
+    docsLocation.set({ route: 'usage/workers', anchor: '' });
+    expect(document.title).toBe('Workers · Documentation · Lerd');
+
+    dashboardOpen.set(null);
+    expect(document.title).toBe('Dashboard · Lerd');
+    stop();
+    docsIndex.set([]);
+    docsLocation.set(null);
   });
 
   it('leads with the product name inside an app window', () => {
