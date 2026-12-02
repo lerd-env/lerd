@@ -1564,8 +1564,10 @@ prove what it draws through the API it reads.
       starts from the dashboard with the site's proxy port, reports the URL it
       announced, stops together with what it started, and
       `lerd share:tool <plugin>:<name>` takes it as the default; started with
-      `lerd share --tool` it shows as a CLI share, and stopping it from the
-      dashboard ends the share and what the plugin started; its declared
+      `lerd share --tool` it shows as a CLI share within a few seconds,
+      stopping it from the dashboard ends the share and what the plugin
+      started, and ending it in the terminal clears it from the dashboard
+      within a few seconds; its declared
       settings save from `lerd share:option` and the dashboard, a secret is
       never sent back, and the run file gets them as `LERD_OPTION_<KEY>`
 
