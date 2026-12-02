@@ -302,7 +302,9 @@ setsid lerd share --tool vmshare:tunnel "$name" </dev/null >"$W/cli-share.log" 2
 cli_share=$!
 check "15.22 a CLI share shows on the dashboard within seconds" wait_for 5 bash -c "$cli_seen"
 kill -TERM "$cli_share" 2>/dev/null
-check "15.22 ending it in the terminal clears it from the dashboard" wait_for 5 bash -c "! { $cli_seen; }"
+# Gone means the dashboard answered without it, not that it failed to answer.
+cli_gone="s=\$(curl -fsS '$UI/api/sites') && ! grep -q '\"tunnel_url\":\"https://$name\\.vmshare\\.example\"' <<<\"\$s\""
+check "15.22 ending it in the terminal clears it from the dashboard" wait_for 5 bash -c "$cli_gone"
 lerd plugin remove vmshare </dev/null >/dev/null 2>&1
 
 check "15.18 [partial] lerd plugin remove takes the plugin away" lerd plugin remove vmplug
