@@ -47,10 +47,6 @@ type detectedFramework struct {
 	files string
 }
 
-// frameworkFiles are the checkout's files its framework and version are
-// detected from; it is detected again only when one of them changes.
-var frameworkFiles = []string{"composer.lock", "composer.json", "package.json", ".lerd.yaml", ".lerd.local.yaml"}
-
 // detectFramework is a seam for tests.
 var detectFramework = config.GetFrameworkForDir
 
@@ -84,7 +80,7 @@ func frameworkKey(name, path string) string {
 			fmt.Fprintf(&key, "%s:%d:%d;", p, info.Size(), info.ModTime().UnixNano())
 		}
 	}
-	for _, f := range frameworkFiles {
+	for _, f := range config.FrameworkSourceFiles(name) {
 		stat(filepath.Join(path, f))
 	}
 	stat(filepath.Join(config.FrameworksDir(), name+".yaml"))
