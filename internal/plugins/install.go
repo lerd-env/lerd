@@ -125,6 +125,11 @@ func Remove(name string) error {
 		return fmt.Errorf("plugin %s is not installed", name)
 	}
 	ClearFailure(name)
+	unlock, err := lockShareOptions(name)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	// A reinstall is a new decision, so the answers to what it asked for go
 	// first: a removal that fails after them leaves nothing to inherit.
 	if err := forgetAnswers(name); err != nil {

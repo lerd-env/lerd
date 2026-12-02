@@ -210,3 +210,19 @@ func TestRemove_DropsShareOptions(t *testing.T) {
 		t.Errorf("share options still there after remove, stat err = %v", err)
 	}
 }
+
+// A save that raced a remove must not write the removed plugin's settings back.
+func TestShareOptions_SaveAfterRemoveIsRefused(t *testing.T) {
+	isolate(t)
+	writePlugin(t, Dir(), "relay", optionsManifest)
+	tool := ShareToolByID("relay:tunnel")
+	if err := Remove("relay"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tool.SetOptions(map[string]string{"token": "s3cret"}); err == nil || !strings.Contains(err.Error(), "not installed") {
+		t.Fatalf("err = %v, want the save refused", err)
+	}
+	if _, err := os.Stat(tool.optionsFile()); !os.IsNotExist(err) {
+		t.Errorf("settings written back for a removed plugin, stat err = %v", err)
+	}
+}

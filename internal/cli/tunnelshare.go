@@ -644,14 +644,29 @@ func killTunnel(p *tunnelProc) {
 	}
 	pgid := -p.cmd.Process.Pid
 	_ = syscall.Kill(pgid, syscall.SIGTERM)
-	select {
-	case <-p.done:
+	if groupGone(p.done, pgid, 3*time.Second) {
 		return
-	case <-time.After(3 * time.Second):
 	}
 	_ = syscall.Kill(pgid, syscall.SIGKILL)
+	groupGone(p.done, pgid, 3*time.Second)
+}
+
+// groupGone waits for the leader to be reaped and every process of its group
+// to be gone. The leader exiting is not enough: a child it started can outlive
+// it, and once the share is forgotten nothing would stop that child.
+func groupGone(done <-chan struct{}, pgid int, timeout time.Duration) bool {
+	deadline := time.After(timeout)
 	select {
-	case <-p.done:
-	case <-time.After(3 * time.Second):
+	case <-done:
+	case <-deadline:
+		return false
 	}
+	for syscall.Kill(pgid, 0) == nil {
+		select {
+		case <-deadline:
+			return false
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return true
 }

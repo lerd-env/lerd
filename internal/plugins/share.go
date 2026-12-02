@@ -158,6 +158,27 @@ func shareOptionsDir(plugin string) string {
 	return filepath.Join(config.DataDir(), "share-options", plugin)
 }
 
+// lockShareOptions takes a plugin's settings lock, kept beside its folder
+// rather than in it, so Remove can hold it while deleting the folder.
+func lockShareOptions(plugin string) (func(), error) {
+	path := shareOptionsDir(plugin) + ".lock"
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	lock, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		lock.Close()
+		return nil, err
+	}
+	return func() {
+		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+		lock.Close()
+	}, nil
+}
+
 func (t PluginShareTool) readOptions() (map[string]string, error) {
 	data, err := os.ReadFile(t.optionsFile())
 	if errors.Is(err, fs.ErrNotExist) {
@@ -178,21 +199,22 @@ func (t PluginShareTool) readOptions() (map[string]string, error) {
 func (t PluginShareTool) SetOptions(changes map[string]string) error {
 	path := t.optionsFile()
 	config.GuardRealWrite(path)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
 	// The CLI and the dashboard can both save: the lock keeps one from
 	// dropping the other's change, and the rename keeps a tunnel start from
 	// reading half a file.
-	lock, err := os.OpenFile(path+".lock", os.O_RDWR|os.O_CREATE, 0o600)
+	unlock, err := lockShareOptions(t.Plugin.Name)
 	if err != nil {
 		return err
 	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+	defer unlock()
+	// Remove holds the same lock, so a save it raced is refused here rather
+	// than writing a removed plugin's settings back.
+	if _, err := os.Stat(filepath.Join(Dir(), t.Plugin.Name, ManifestFile)); err != nil {
+		return fmt.Errorf("plugin %s is not installed", t.Plugin.Name)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	defer func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) }()
 	values, err := t.readOptions()
 	if err != nil {
 		return err
