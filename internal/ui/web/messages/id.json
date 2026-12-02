@@ -1513,6 +1513,7 @@
   "system_plugins_sortName": "Nama",
   "system_plugins_sortNewest": "Terbaru",
   "system_plugins_sortStars": "Bintang terbanyak",
+  "system_plugins_sortFit": "Paling cocok",
   "system_plugins_sortUpdated": "Baru diperbarui",
   "system_plugins_tabBrowse": "Jelajahi",
   "system_plugins_tabInstalled": "Terpasang",
@@ -2019,5 +2020,12 @@
   "externalDb_saved": "Tersimpan",
   "externalDb_toolsFound": "Alat klien dari {tools}",
   "externalDb_keepPassword": "Biarkan kosong untuk mempertahankan kata sandi saat ini",
-  "externalDb_useTitle": "Gunakan di situs"
+  "externalDb_useTitle": "Gunakan di situs",
+  "sites_pluginSuggest_badge": "{count} saran plugin",
+  "sites_pluginSuggest_one": "1 plugin di katalog cocok untuk situs ini.",
+  "sites_pluginSuggest_many": "{count} plugin di katalog cocok untuk situs ini.",
+  "sites_pluginSuggest_browse": "Jelajahi plugin untuk situs ini",
+  "sites_pluginSuggest_dismiss": "Tutup",
+  "system_plugins_forSite": "Untuk {site}",
+  "system_plugins_forSiteClear": "Tampilkan semua plugin"
 }

@@ -256,6 +256,8 @@ export interface CatalogEntry {
   added_at?: string;
   updated_at?: string;
   stars?: number;
+  // Set by the registry: the sites the plugin is suggested on.
+  suggest_for?: { frameworks?: string[]; services?: string[]; packages?: string[]; site?: string[] };
   installed: boolean;
   compatible: boolean;
   runs_here?: boolean;

@@ -69,6 +69,9 @@ type Listing struct {
 	AddedAt   string `json:"added_at,omitempty"`
 	UpdatedAt string `json:"updated_at,omitempty"`
 	Stars     int    `json:"stars,omitempty"`
+	// SuggestFor is set by the registry at review: the sites this plugin is
+	// worth pointing out on. Absent for one that fits any site.
+	SuggestFor *SuggestFor `json:"suggest_for,omitempty"`
 }
 
 // Source records which listing and commit an installed plugin came from, kept

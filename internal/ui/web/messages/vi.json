@@ -1513,6 +1513,7 @@
   "system_plugins_sortName": "Tên",
   "system_plugins_sortNewest": "Mới nhất",
   "system_plugins_sortStars": "Nhiều sao nhất",
+  "system_plugins_sortFit": "Phù hợp nhất",
   "system_plugins_sortUpdated": "Mới cập nhật",
   "system_plugins_tabBrowse": "Duyệt",
   "system_plugins_tabInstalled": "Đã cài",
@@ -2019,5 +2020,12 @@
   "externalDb_saved": "Đã lưu",
   "externalDb_toolsFound": "Công cụ máy khách từ {tools}",
   "externalDb_keepPassword": "Để trống để giữ mật khẩu hiện tại",
-  "externalDb_useTitle": "Dùng cho một trang"
+  "externalDb_useTitle": "Dùng cho một trang",
+  "sites_pluginSuggest_badge": "{count} plugin được gợi ý",
+  "sites_pluginSuggest_one": "1 plugin trong danh mục phù hợp với trang này.",
+  "sites_pluginSuggest_many": "{count} plugin trong danh mục phù hợp với trang này.",
+  "sites_pluginSuggest_browse": "Xem plugin cho trang này",
+  "sites_pluginSuggest_dismiss": "Bỏ qua",
+  "system_plugins_forSite": "Cho {site}",
+  "system_plugins_forSiteClear": "Hiện tất cả plugin"
 }

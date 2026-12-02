@@ -187,3 +187,51 @@ it('asks for a fresh catalog when it opens', async () => {
   render(PluginBrowse);
   await waitFor(() => expect(calls.some((u) => u.endsWith('/api/plugin-manager/catalog?fresh=1'))).toBe(true));
 });
+
+// Opened from a site's suggestion, Browse shows only what was suggested for it,
+// with only those plugins' categories, and one click back to the whole catalog.
+it('narrows to the plugins suggested for a site', async () => {
+  const fetchCatalog = globalThis.fetch;
+  globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) =>
+    String(url).includes('/api/plugin-suggestions?site=shop')
+      ? new Response(JSON.stringify([catalog[1]]))
+      : fetchCatalog(url, init)
+  ) as unknown as typeof fetch;
+  const { container, findByText, queryByRole, getByLabelText } = render(PluginBrowse, { props: { forSite: 'shop' } });
+  await findByText('For shop');
+  await waitFor(() => expect(names(container)).toEqual(['fresh']));
+  expect(queryByRole('button', { name: 'Tools' })).toBeNull();
+  await fireEvent.click(getByLabelText('Show all plugins'));
+  expect(location.hash).toBe('#plugins/browse');
+});
+
+// Suggestions arrive best match first, and that order holds over the newest-first default.
+it('keeps the order the suggestions came in for a site', async () => {
+  const fetchCatalog = globalThis.fetch;
+  globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) =>
+    String(url).includes('/api/plugin-suggestions?site=shop')
+      ? new Response(JSON.stringify([catalog[0], catalog[1]]))
+      : fetchCatalog(url, init)
+  ) as unknown as typeof fetch;
+  const { container, findByText } = render(PluginBrowse, { props: { forSite: 'shop' } });
+  await findByText('For shop');
+  await waitFor(() => expect(names(container)).toEqual(['old', 'fresh']));
+  expect(container.textContent).toContain('Best match');
+});
+
+// Until the site's suggestions arrive the view shows nothing, not the whole catalog.
+it('shows no plugin under a site filter while its suggestions load', async () => {
+  const fetchCatalog = globalThis.fetch;
+  let answer: (r: Response) => void = () => {};
+  globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) =>
+    String(url).includes('/api/plugin-suggestions?site=shop')
+      ? new Promise<Response>((r) => (answer = r))
+      : fetchCatalog(url, init)
+  ) as unknown as typeof fetch;
+  const { container } = render(PluginBrowse, { props: { forSite: 'shop' } });
+  await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(names(container)).toEqual([]);
+  answer(new Response(JSON.stringify([catalog[1]])));
+  await waitFor(() => expect(names(container)).toEqual(['fresh']));
+});

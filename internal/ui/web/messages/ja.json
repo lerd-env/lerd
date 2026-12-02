@@ -1513,6 +1513,7 @@
   "system_plugins_sortName": "名前",
   "system_plugins_sortNewest": "新しい順",
   "system_plugins_sortStars": "スターが多い順",
+  "system_plugins_sortFit": "一致度順",
   "system_plugins_sortUpdated": "最近更新",
   "system_plugins_tabBrowse": "探す",
   "system_plugins_tabInstalled": "インストール済み",
@@ -2019,5 +2020,12 @@
   "externalDb_saved": "保存しました",
   "externalDb_toolsFound": "{tools} のクライアントツール",
   "externalDb_keepPassword": "現在のパスワードを維持するには空欄のままにします",
-  "externalDb_useTitle": "サイトで使用"
+  "externalDb_useTitle": "サイトで使用",
+  "sites_pluginSuggest_badge": "プラグインの提案 {count} 件",
+  "sites_pluginSuggest_one": "カタログにこのサイトに合うプラグインが 1 件あります。",
+  "sites_pluginSuggest_many": "カタログにこのサイトに合うプラグインが {count} 件あります。",
+  "sites_pluginSuggest_browse": "このサイト向けのプラグインを見る",
+  "sites_pluginSuggest_dismiss": "閉じる",
+  "system_plugins_forSite": "{site} 向け",
+  "system_plugins_forSiteClear": "すべてのプラグインを表示"
 }

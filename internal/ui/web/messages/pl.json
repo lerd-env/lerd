@@ -1513,6 +1513,7 @@
   "system_plugins_sortName": "Nazwa",
   "system_plugins_sortNewest": "Najnowsze",
   "system_plugins_sortStars": "Najwięcej gwiazdek",
+  "system_plugins_sortFit": "Najlepiej dopasowane",
   "system_plugins_sortUpdated": "Ostatnio aktualizowane",
   "system_plugins_tabBrowse": "Przeglądaj",
   "system_plugins_tabInstalled": "Zainstalowane",
@@ -2019,5 +2020,12 @@
   "externalDb_saved": "Zapisano",
   "externalDb_toolsFound": "Narzędzia klienta z {tools}",
   "externalDb_keepPassword": "Zostaw puste, aby zachować obecne hasło",
-  "externalDb_useTitle": "Użyj na stronie"
+  "externalDb_useTitle": "Użyj na stronie",
+  "sites_pluginSuggest_badge": "Sugerowane wtyczki: {count}",
+  "sites_pluginSuggest_one": "1 wtyczka z katalogu pasuje do tej strony.",
+  "sites_pluginSuggest_many": "Wtyczki z katalogu pasujące do tej strony: {count}.",
+  "sites_pluginSuggest_browse": "Przeglądaj wtyczki dla tej strony",
+  "sites_pluginSuggest_dismiss": "Ukryj",
+  "system_plugins_forSite": "Dla {site}",
+  "system_plugins_forSiteClear": "Pokaż wszystkie wtyczki"
 }

@@ -1513,6 +1513,7 @@
   "system_plugins_sortName": "Ad",
   "system_plugins_sortNewest": "En yeni",
   "system_plugins_sortStars": "En çok yıldız",
+  "system_plugins_sortFit": "En iyi eşleşme",
   "system_plugins_sortUpdated": "Son güncellenen",
   "system_plugins_tabBrowse": "Göz at",
   "system_plugins_tabInstalled": "Kurulu",
@@ -2019,5 +2020,12 @@
   "externalDb_saved": "Kaydedildi",
   "externalDb_toolsFound": "{tools} içindeki istemci araçları",
   "externalDb_keepPassword": "Mevcut parolayı korumak için boş bırakın",
-  "externalDb_useTitle": "Bir sitede kullan"
+  "externalDb_useTitle": "Bir sitede kullan",
+  "sites_pluginSuggest_badge": "{count} eklenti önerisi",
+  "sites_pluginSuggest_one": "Katalogdaki 1 eklenti bu siteye uygun.",
+  "sites_pluginSuggest_many": "Katalogdaki {count} eklenti bu siteye uygun.",
+  "sites_pluginSuggest_browse": "Bu site için eklentilere göz at",
+  "sites_pluginSuggest_dismiss": "Kapat",
+  "system_plugins_forSite": "{site} için",
+  "system_plugins_forSiteClear": "Tüm eklentileri göster"
 }

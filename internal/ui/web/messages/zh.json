@@ -1513,6 +1513,7 @@
   "system_plugins_sortName": "名称",
   "system_plugins_sortNewest": "最新",
   "system_plugins_sortStars": "星标最多",
+  "system_plugins_sortFit": "最佳匹配",
   "system_plugins_sortUpdated": "最近更新",
   "system_plugins_tabBrowse": "浏览",
   "system_plugins_tabInstalled": "已安装",
@@ -2019,5 +2020,12 @@
   "externalDb_saved": "已保存",
   "externalDb_toolsFound": "客户端工具来自 {tools}",
   "externalDb_keepPassword": "留空以保留当前密码",
-  "externalDb_useTitle": "用于站点"
+  "externalDb_useTitle": "用于站点",
+  "sites_pluginSuggest_badge": "{count} 个插件建议",
+  "sites_pluginSuggest_one": "目录中有 1 个插件适合此站点。",
+  "sites_pluginSuggest_many": "目录中有 {count} 个插件适合此站点。",
+  "sites_pluginSuggest_browse": "浏览适合此站点的插件",
+  "sites_pluginSuggest_dismiss": "忽略",
+  "system_plugins_forSite": "适用于 {site}",
+  "system_plugins_forSiteClear": "显示所有插件"
 }

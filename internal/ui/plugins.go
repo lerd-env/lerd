@@ -691,6 +691,54 @@ func catalogEntries() ([]catalogEntry, error) {
 	return out, nil
 }
 
+// handlePluginSuggestions serves GET /api/plugin-suggestions?site=: the catalog
+// plugins suggested for that site which it could install and has not.
+func handlePluginSuggestions(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	site, err := config.FindSite(resolveSiteName(r.URL.Query().Get("site")))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	entries, err := catalogEntries()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	byName := map[string]catalogEntry{}
+	var listings []plugins.Listing
+	for _, e := range entries {
+		if e.Installed || !e.Compatible || !e.RunsHere {
+			continue
+		}
+		byName[e.Name] = e
+		listings = append(listings, e.Listing)
+	}
+	out := []catalogEntry{}
+	for _, l := range plugins.Suggested(listings, pluginSiteFacts(*site)) {
+		out = append(out, byName[l.Name])
+	}
+	writeJSON(w, out)
+}
+
+// pluginSiteFacts is what a plugin's suggest_for is matched against.
+func pluginSiteFacts(s config.Site) plugins.SiteFacts {
+	e := siteinfo.Enrich(s, siteinfo.EnrichFramework|siteinfo.EnrichGit|siteinfo.EnrichServices)
+	f := plugins.SiteFacts{
+		Framework:  e.FrameworkName,
+		Database:   e.HasDatabase,
+		Worktrees:  len(e.Worktrees) > 0,
+		HasPackage: func(pkg string) bool { return config.ComposerHasPackage(s.Path, pkg) },
+	}
+	for _, name := range e.Services {
+		f.Services = append(f.Services, name, config.FamilyOfName(name))
+	}
+	return f
+}
+
 // isLoopbackOnlyPluginPath reports whether path is a plugin endpoint its
 // plugin declared loopback_only.
 func isLoopbackOnlyPluginPath(path string) bool {

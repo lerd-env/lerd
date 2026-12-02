@@ -1513,6 +1513,7 @@
   "system_plugins_sortName": "Nome",
   "system_plugins_sortNewest": "Più recenti",
   "system_plugins_sortStars": "Più stelle",
+  "system_plugins_sortFit": "Più pertinenti",
   "system_plugins_sortUpdated": "Aggiornati di recente",
   "system_plugins_tabBrowse": "Sfoglia",
   "system_plugins_tabInstalled": "Installati",
@@ -2019,5 +2020,12 @@
   "externalDb_saved": "Salvato",
   "externalDb_toolsFound": "Strumenti client da {tools}",
   "externalDb_keepPassword": "Lascia vuoto per mantenere la password attuale",
-  "externalDb_useTitle": "Usa su un sito"
+  "externalDb_useTitle": "Usa su un sito",
+  "sites_pluginSuggest_badge": "{count} plugin suggeriti",
+  "sites_pluginSuggest_one": "1 plugin del catalogo è adatto a questo sito.",
+  "sites_pluginSuggest_many": "{count} plugin del catalogo sono adatti a questo sito.",
+  "sites_pluginSuggest_browse": "Sfoglia i plugin per questo sito",
+  "sites_pluginSuggest_dismiss": "Ignora",
+  "system_plugins_forSite": "Per {site}",
+  "system_plugins_forSiteClear": "Mostra tutti i plugin"
 }

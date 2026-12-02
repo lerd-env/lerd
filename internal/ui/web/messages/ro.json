@@ -1513,6 +1513,7 @@
   "system_plugins_sortName": "Nume",
   "system_plugins_sortNewest": "Cele mai noi",
   "system_plugins_sortStars": "Cele mai multe stele",
+  "system_plugins_sortFit": "Cea mai bună potrivire",
   "system_plugins_sortUpdated": "Actualizate recent",
   "system_plugins_tabBrowse": "Explorează",
   "system_plugins_tabInstalled": "Instalate",
@@ -2019,5 +2020,12 @@
   "externalDb_saved": "Salvat",
   "externalDb_toolsFound": "Unelte client din {tools}",
   "externalDb_keepPassword": "Lasă gol pentru a păstra parola actuală",
-  "externalDb_useTitle": "Folosește pe un site"
+  "externalDb_useTitle": "Folosește pe un site",
+  "sites_pluginSuggest_badge": "{count} sugestii de pluginuri",
+  "sites_pluginSuggest_one": "1 plugin din catalog se potrivește acestui site.",
+  "sites_pluginSuggest_many": "{count} pluginuri din catalog se potrivesc acestui site.",
+  "sites_pluginSuggest_browse": "Vezi pluginurile pentru acest site",
+  "sites_pluginSuggest_dismiss": "Ascunde",
+  "system_plugins_forSite": "Pentru {site}",
+  "system_plugins_forSiteClear": "Arată toate pluginurile"
 }

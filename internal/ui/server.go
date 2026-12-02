@@ -276,6 +276,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/plugin-manager", withCORS(handlePluginManager))
 	mux.HandleFunc("/api/plugin-manager/", withCORS(handlePluginManager))
 	mux.HandleFunc("/api/page-plugins", withCORS(publishAfter(handlePagePlugins, eventbus.KindSites)))
+	mux.HandleFunc("/api/plugin-suggestions", withCORS(handlePluginSuggestions))
 
 	// Cross-process notifier for CLI/MCP. It requires dashboard-control
 	// authority. PollNow runs in a goroutine so the handler returns under the
