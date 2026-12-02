@@ -2,7 +2,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { m } from './paraglide/messages.js';
   import { announcement } from '$lib/announce';
-  import { overlaySubject, pageSubject, pageTitle } from '$lib/pageTitle';
+  import { pageHeading, syncDocumentTitle } from '$lib/pageTitle';
   import NavRail from '$components/NavRail.svelte';
   import SidePanel from '$components/SidePanel.svelte';
   import { sidePanelHidden } from '$stores/sidePanel';
@@ -28,7 +28,7 @@
   import MachineMemoryBanner from './components/MachineMemoryBanner.svelte';
   import { watchActiveRun } from '$stores/wizard';
   import { connectWs, disconnectWs } from '$lib/ws';
-  import { dashboardOpen, initDashboardRoute } from '$stores/dashboard';
+  import { initDashboardRoute } from '$stores/dashboard';
   import { autoStartOnce } from '$stores/lerdLifecycle';
   import { handOverToVhost } from '$lib/vhost';
   import '$stores/activity';
@@ -119,21 +119,8 @@
   const fullPage = $derived(onDashboard || $tab === 'plugins');
   const listHidden = $derived($sidePanelHidden && !fullPage);
 
-  const sectionLabels = $derived({
-    dashboard: m.nav_dashboard(),
-    sites: m.nav_sites(),
-    services: m.nav_services(),
-    system: m.nav_system(),
-    plugins: m.system_plugins_title()
-  });
-  // An open overlay covers the page, so it names the title on its own.
-  const overlay = $derived(overlaySubject($dashboardOpen));
-  const section = $derived(overlay ? '' : sectionLabels[$tab]);
-  const subject = $derived(overlay || pageSubject($tab, $routeRest));
   const installed = window.matchMedia('(display-mode: standalone)').matches;
-  $effect(() => {
-    document.title = pageTitle(section, subject, installed);
-  });
+  $effect(() => syncDocumentTitle(installed));
 </script>
 
 <div class="h-screen flex">
@@ -160,8 +147,8 @@
   <div class="sr-only" aria-live="polite">{$announcement}</div>
   <main id="main" tabindex="-1" class="flex-1 flex flex-col overflow-hidden outline-none">
     <!-- The Sites and Services overviews carry their own h1; an open item and System do not. -->
-    {#if subject || $tab === 'system' || $tab === 'plugins'}
-      <h1 class="sr-only">{subject || section}</h1>
+    {#if $pageHeading.subject || $tab === 'system' || $tab === 'plugins'}
+      <h1 class="sr-only">{$pageHeading.subject || $pageHeading.section}</h1>
     {/if}
     {#if !showMobileDetail}
       <MobileHeader />

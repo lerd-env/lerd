@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { overlaySubject, pageSubject, pageTitle } from './pageTitle';
+import { overlaySubject, pageSubject, pageTitle, syncDocumentTitle } from './pageTitle';
+import { tab, routeRest } from '$stores/route';
+import { dashboardOpen } from '$stores/dashboard';
 
 // An overlay covers the page beneath it, so it names the title instead.
 describe('overlaySubject', () => {
@@ -51,5 +53,35 @@ describe('pageTitle', () => {
   it('leads with the product name inside an app window', () => {
     expect(pageTitle('Sites', 'app.test', true)).toBe('Lerd · app.test · Sites');
     expect(pageTitle('Dashboard', '', true)).toBe('Lerd · Dashboard');
+  });
+});
+
+// The overlay covers the page only while it is open, so closing it has to
+// bring the page's own title back.
+describe('syncDocumentTitle', () => {
+  it('names an open overlay, then the page again once it closes', () => {
+    tab.set('sites');
+    routeRest.set('app.test');
+    dashboardOpen.set(null);
+    const stop = syncDocumentTitle(false);
+    expect(document.title).toBe('app.test · Sites · Lerd');
+
+    dashboardOpen.set({ name: 'mailpit', label: 'mailpit', dashboard: '/' });
+    expect(document.title).toBe('Mailpit · Lerd');
+
+    dashboardOpen.set(null);
+    expect(document.title).toBe('app.test · Sites · Lerd');
+    stop();
+  });
+
+  it('leads with the product name inside an app window', () => {
+    tab.set('dashboard');
+    routeRest.set('');
+    dashboardOpen.set({ name: 'profiler', label: 'Profiler', dashboard: '/_spx/' });
+    const stop = syncDocumentTitle(true);
+    expect(document.title).toBe('Lerd · Profiler');
+    dashboardOpen.set(null);
+    expect(document.title).toBe('Lerd · Dashboard');
+    stop();
   });
 });

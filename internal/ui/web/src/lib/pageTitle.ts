@@ -1,5 +1,6 @@
-import type { TabId } from '$stores/route';
-import type { DashboardRef } from '$stores/dashboard';
+import { derived } from 'svelte/store';
+import { tab, routeRest, type TabId } from '$stores/route';
+import { dashboardOpen, type DashboardRef } from '$stores/dashboard';
 import { serviceLabel } from '$stores/services';
 import { m } from '../paraglide/messages.js';
 
@@ -29,4 +30,34 @@ export function overlaySubject(ref: DashboardRef | null): string {
 export function pageTitle(section: string, subject: string, installed = false): string {
   const parts = [subject, section].filter(Boolean);
   return (installed ? ['Lerd', ...parts] : [...parts, 'Lerd']).join(' · ');
+}
+
+function sectionLabel(tab: TabId): string {
+  switch (tab) {
+    case 'dashboard':
+      return m.nav_dashboard();
+    case 'sites':
+      return m.nav_sites();
+    case 'services':
+      return m.nav_services();
+    case 'system':
+      return m.nav_system();
+    case 'plugins':
+      return m.system_plugins_title();
+  }
+}
+
+// pageHeading is what the tab title and the screen-reader heading name. An open
+// overlay covers the page beneath it, so it names them on its own.
+export const pageHeading = derived([tab, routeRest, dashboardOpen], ([$tab, $rest, $open]) => {
+  const overlay = overlaySubject($open);
+  if (overlay) return { section: '', subject: overlay };
+  return { section: sectionLabel($tab), subject: pageSubject($tab, $rest) };
+});
+
+// syncDocumentTitle keeps the browser tab's title on pageHeading until stopped.
+export function syncDocumentTitle(installed: boolean): () => void {
+  return pageHeading.subscribe((h) => {
+    document.title = pageTitle(h.section, h.subject, installed);
+  });
 }
