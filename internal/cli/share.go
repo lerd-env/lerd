@@ -19,7 +19,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"syscall"
 
 	"github.com/geodro/lerd/internal/config"
@@ -170,18 +169,7 @@ func runShare(args []string, useNgrok, useCloudflare, useExpose, useServeo, useL
 		port = 80
 	}
 
-	// The flag is for a single run, so it outranks the stored token without
-	// replacing it. It goes to Pinggy when Pinggy was picked explicitly, and
-	// keeps meaning ngrok everywhere else.
-	ngrokToken := cfg.Share.NgrokToken
-	pinggyToken := cfg.Share.PinggyToken
-	if token != "" {
-		if usePinggy {
-			pinggyToken = token
-		} else {
-			ngrokToken = token
-		}
-	}
+	ngrokToken, pinggyToken := shareTokens(cfg.Share.NgrokToken, cfg.Share.PinggyToken, token, usePinggy || toolName == "pinggy")
 
 	var tool *shareTool
 	if toolName != "" {
@@ -252,27 +240,47 @@ func runShare(args []string, useNgrok, useCloudflare, useExpose, useServeo, useL
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
-	done := make(chan struct{})
-	defer close(done)
-	var signalled atomic.Bool
-	go func() {
-		select {
-		case <-sigs:
-			signalled.Store(true)
-			switch {
-			case cmd.Process == nil:
-			case group:
-				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-			default:
-				_ = cmd.Process.Signal(syscall.SIGTERM)
-			}
-		case <-done:
-		}
-	}()
+	return runUntilStopped(cmd, group, sigs)
+}
 
-	if err := cmd.Run(); err != nil && !signalled.Load() {
+// shareTokens lays a --token over the stored ones for a single run, without
+// replacing them. It goes to Pinggy when Pinggy was picked explicitly, by
+// --pinggy or --tool pinggy, and keeps meaning ngrok everywhere else.
+func shareTokens(storedNgrok, storedPinggy, flag string, pinggy bool) (ngrok, pinggyToken string) {
+	switch {
+	case flag == "":
+		return storedNgrok, storedPinggy
+	case pinggy:
+		return storedNgrok, flag
+	default:
+		return flag, storedPinggy
+	}
+}
+
+// runUntilStopped runs cmd until it exits, or until a signal asks it to stop. A
+// group is out of Ctrl+C's reach, so it gets the dashboard's SIGTERM, then
+// SIGKILL, or a tool ignoring SIGTERM would hang the share.
+func runUntilStopped(cmd *exec.Cmd, group bool, sigs <-chan os.Signal) error {
+	if err := cmd.Start(); err != nil {
 		return err
 	}
+	exited := make(chan struct{})
+	var waitErr error
+	go func() {
+		waitErr = cmd.Wait()
+		close(exited)
+	}()
+	select {
+	case <-exited:
+		return waitErr
+	case <-sigs:
+	}
+	if group {
+		killTunnel(&tunnelProc{cmd: cmd, done: exited})
+		return nil
+	}
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	<-exited
 	return nil
 }
 

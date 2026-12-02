@@ -89,3 +89,22 @@ func TestRunShareToken_showReportsBothProviders(t *testing.T) {
 		t.Errorf("show output %q prints the stored token back", out)
 	}
 }
+
+// --tool pinggy picks Pinggy as surely as --pinggy, so the flag's token goes to it.
+func TestShareTokens_FlagGoesToTheToolPicked(t *testing.T) {
+	cases := []struct {
+		flag            string
+		pinggy          bool
+		ngrok, pinggyTk string
+	}{
+		{"", true, "ng", "pg"},
+		{"run", true, "ng", "run"},
+		{"run", false, "run", "pg"},
+	}
+	for _, c := range cases {
+		ng, pg := shareTokens("ng", "pg", c.flag, c.pinggy)
+		if ng != c.ngrok || pg != c.pinggyTk {
+			t.Errorf("shareTokens(%q, %v) = %q, %q; want %q, %q", c.flag, c.pinggy, ng, pg, c.ngrok, c.pinggyTk)
+		}
+	}
+}

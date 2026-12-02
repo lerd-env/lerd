@@ -28,7 +28,7 @@
   const changes = $derived.by(() => {
     const out: Record<string, string> = {};
     for (const o of options) {
-      const v = (values[o.key] ?? '').trim();
+      const v = values[o.key] ?? '';
       if (o.type === 'secret') {
         if (v) out[o.key] = v;
         else if (cleared[o.key]) out[o.key] = '';

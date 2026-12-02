@@ -1,7 +1,6 @@
 package plugins
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,7 +11,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 
+	"github.com/geodro/lerd/internal/atomicfile"
 	"github.com/geodro/lerd/internal/config"
 )
 
@@ -93,9 +94,7 @@ func ParseShareURL(line string) (string, bool) {
 	var answer struct {
 		URL string `json:"url"`
 	}
-	dec := json.NewDecoder(bytes.NewReader([]byte(line)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&answer); err != nil {
+	if err := json.Unmarshal([]byte(line), &answer); err != nil {
 		return "", false
 	}
 	u, err := url.Parse(answer.URL)
@@ -152,7 +151,11 @@ type OptionState struct {
 // optionsFile is where lerd keeps the tool's settings: lerd's own data rather
 // than the plugin's folder, readable only by the user since secrets live there.
 func (t PluginShareTool) optionsFile() string {
-	return filepath.Join(config.DataDir(), "share-options", t.Plugin.Name, t.Name+".json")
+	return filepath.Join(shareOptionsDir(t.Plugin.Name), t.Name+".json")
+}
+
+func shareOptionsDir(plugin string) string {
+	return filepath.Join(config.DataDir(), "share-options", plugin)
 }
 
 func (t PluginShareTool) readOptions() (map[string]string, error) {
@@ -173,6 +176,23 @@ func (t PluginShareTool) readOptions() (map[string]string, error) {
 // SetOptions stores the given values; a key left out keeps its value and an
 // empty one clears it. A key the tool does not declare is refused by name.
 func (t PluginShareTool) SetOptions(changes map[string]string) error {
+	path := t.optionsFile()
+	config.GuardRealWrite(path)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	// The CLI and the dashboard can both save: the lock keeps one from
+	// dropping the other's change, and the rename keeps a tunnel start from
+	// reading half a file.
+	lock, err := os.OpenFile(path+".lock", os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	defer func() { _ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) }()
 	values, err := t.readOptions()
 	if err != nil {
 		return err
@@ -191,12 +211,8 @@ func (t PluginShareTool) SetOptions(changes map[string]string) error {
 	if err != nil {
 		return err
 	}
-	path := t.optionsFile()
-	config.GuardRealWrite(path)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0o600)
+	_, err = atomicfile.WriteIfChanged(path, data, 0o600)
+	return err
 }
 
 // OptionStatus lists the declared options with what is stored for each.

@@ -1,9 +1,11 @@
 package plugins
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -52,9 +54,9 @@ func TestParseShareURL(t *testing.T) {
 		{`  {"url":"http://abc.relay.example:8080/"}  `, "http://abc.relay.example:8080/", true},
 		{`Added route abc → 127.0.0.1:41234`, "", false},
 		{`https://abc.relay.example`, "", false},
-		// Strict: a field lerd does not know means the plugin relies on
-		// something lerd would ignore.
-		{`{"url":"https://abc.relay.example","expires":"1h"}`, "", false},
+		// A field lerd does not know yet is skipped, so the line can grow
+		// without an older lerd waiting for a URL it refused.
+		{`{"url":"https://abc.relay.example","expires":"1h"}`, "https://abc.relay.example", true},
 		{`{"url":"ftp://abc.relay.example"}`, "", false},
 		{`{"url":"https://"}`, "", false},
 		{`{"url":""}`, "", false},
@@ -128,6 +130,34 @@ func TestShareOptions_SetReportAndEnv(t *testing.T) {
 	}
 }
 
+// The CLI and the dashboard can save different keys at once; neither may
+// drop the other's change.
+func TestShareOptions_ConcurrentSavesKeepEveryKey(t *testing.T) {
+	isolate(t)
+	writePlugin(t, Dir(), "relay", optionsManifest)
+	tool := ShareToolByID("relay:tunnel")
+	var wg sync.WaitGroup
+	for _, key := range []string{"route_name", "token"} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 50 {
+				if err := tool.SetOptions(map[string]string{key: fmt.Sprint(key, i)}); err != nil {
+					t.Error(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	env, err := tool.OptionEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env["LERD_OPTION_ROUTE_NAME"] != "route_name49" || env["LERD_OPTION_TOKEN"] != "token49" {
+		t.Fatalf("env = %v, want both keys' last values", env)
+	}
+}
+
 func TestShareOptions_SecretsAreReadableOnlyByTheUser(t *testing.T) {
 	isolate(t)
 	writePlugin(t, Dir(), "relay", optionsManifest)
@@ -161,5 +191,22 @@ func TestRequires_FoundInTheUsersLocalBin(t *testing.T) {
 	dir := writePlugin(t, t.TempDir(), "p", "api_version: 1\nname: p\nrequires: [relaycli]\n")
 	if _, err := ReadPlugin(dir); err != nil {
 		t.Fatalf("a requirement in ~/.local/bin must count as present: %v", err)
+	}
+}
+
+// Share options can hold secrets and only the tool reads them, so a removed
+// plugin takes them with it.
+func TestRemove_DropsShareOptions(t *testing.T) {
+	isolate(t)
+	writePlugin(t, Dir(), "relay", optionsManifest)
+	tool := ShareToolByID("relay:tunnel")
+	if err := tool.SetOptions(map[string]string{"token": "s3cret"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Remove("relay"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Dir(tool.optionsFile())); !os.IsNotExist(err) {
+		t.Errorf("share options still there after remove, stat err = %v", err)
 	}
 }

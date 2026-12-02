@@ -138,6 +138,9 @@ func forgetAnswers(name string) error {
 		return err
 	}
 	forgetScheduleRuns(name)
+	if err := os.RemoveAll(shareOptionsDir(name)); err != nil {
+		return err
+	}
 	return forgetPermissions(name)
 }
 
