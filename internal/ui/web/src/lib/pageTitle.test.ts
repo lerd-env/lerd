@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { overlaySubject, pageSubject, pageTitle, syncDocumentTitle } from './pageTitle';
 import { tab, routeRest } from '$stores/route';
 import { dashboardOpen } from '$stores/dashboard';
+import { definitionLabels } from '$lib/serviceLabels.svelte';
+import { flushSync } from 'svelte';
 
 // An overlay covers the page beneath it, so it names the title instead.
 describe('overlaySubject', () => {
@@ -72,6 +74,23 @@ describe('syncDocumentTitle', () => {
     dashboardOpen.set(null);
     expect(document.title).toBe('app.test · Sites · Lerd');
     stop();
+  });
+
+  // A bookmarked service page can load before the service list, so the title
+  // has to pick up the definition's label once it arrives.
+  it('renames a service once its definition label loads', () => {
+    tab.set('services');
+    routeRest.set('acme');
+    dashboardOpen.set(null);
+    definitionLabels.services = {};
+    const stop = syncDocumentTitle(false);
+    expect(document.title).toBe('Acme · Services · Lerd');
+
+    definitionLabels.services = { acme: 'Acme Search' };
+    flushSync();
+    expect(document.title).toBe('Acme Search · Services · Lerd');
+    stop();
+    definitionLabels.services = {};
   });
 
   it('leads with the product name inside an app window', () => {

@@ -1,7 +1,8 @@
-import { derived } from 'svelte/store';
+import { derived, toStore } from 'svelte/store';
 import { tab, routeRest, type TabId } from '$stores/route';
 import { dashboardOpen, type DashboardRef } from '$stores/dashboard';
 import { serviceLabel } from '$stores/services';
+import { definitionLabels } from '$lib/serviceLabels.svelte';
 import { m } from '../paraglide/messages.js';
 
 // pageSubject is the thing the open view is about, for the tab title and the
@@ -47,9 +48,13 @@ function sectionLabel(tab: TabId): string {
   }
 }
 
+// Service labels arrive with the service list, often after a bookmarked page has
+// opened, so they are an input of their own rather than read once.
+const labels = toStore(() => [definitionLabels.services, definitionLabels.presets]);
+
 // pageHeading is what the tab title and the screen-reader heading name. An open
 // overlay covers the page beneath it, so it names them on its own.
-export const pageHeading = derived([tab, routeRest, dashboardOpen], ([$tab, $rest, $open]) => {
+export const pageHeading = derived([tab, routeRest, dashboardOpen, labels], ([$tab, $rest, $open]) => {
   const overlay = overlaySubject($open);
   if (overlay) return { section: '', subject: overlay };
   return { section: sectionLabel($tab), subject: pageSubject($tab, $rest) };
