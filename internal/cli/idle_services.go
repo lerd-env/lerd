@@ -70,6 +70,16 @@ func RunningServicesForIdle() []string {
 // on it (dependents, admin tools administering it, services discovering it
 // through their env), whose own users keep it awake.
 func IdleServiceUsers(name string) (sites []config.Site, consumers []string) {
+	return idleServiceUsers(name, idleSitesUsing)
+}
+
+// IdleServiceUsersIn is IdleServiceUsers read from one reading of every site,
+// for a caller asking about many services at once.
+func IdleServiceUsersIn(usage *config.ServiceUsage, name string) (sites []config.Site, consumers []string) {
+	return idleServiceUsers(name, usage.Sites)
+}
+
+func idleServiceUsers(name string, sitesUsing func(string) []config.Site) (sites []config.Site, consumers []string) {
 	seen := map[string]bool{}
 	for _, list := range [][]string{idleDependentsOf(name), idleAdminToolsFor(name), idleDiscoveringConsumers(name)} {
 		for _, c := range list {
@@ -79,7 +89,7 @@ func IdleServiceUsers(name string) (sites []config.Site, consumers []string) {
 			}
 		}
 	}
-	return idleSitesUsing(name), consumers
+	return sitesUsing(name), consumers
 }
 
 // walkServiceUsers visits a service and every service relying on it, each once,

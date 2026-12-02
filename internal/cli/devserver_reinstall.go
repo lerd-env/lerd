@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
@@ -34,10 +35,58 @@ type checkoutState struct {
 
 // DevServerInstalls notices a JS install under a running dev server, whatever
 // ran it, by the marker the package manager writes once the install is done.
-type DevServerInstalls struct{ seen map[string]*checkoutState }
+type DevServerInstalls struct {
+	seen map[string]*checkoutState
+	fws  map[string]detectedFramework
+}
+
+// detectedFramework is a checkout's framework, with the state of the files it
+// was detected from.
+type detectedFramework struct {
+	fw    *config.Framework
+	files string
+}
+
+// detectFramework is a seam for tests.
+var detectFramework = config.GetFrameworkForDir
 
 func NewDevServerInstalls() *DevServerInstalls {
-	return &DevServerInstalls{seen: map[string]*checkoutState{}}
+	return &DevServerInstalls{seen: map[string]*checkoutState{}, fws: map[string]detectedFramework{}}
+}
+
+// framework returns the checkout's framework, detected again only when what it
+// is resolved from changed, a stat each instead of a full detection.
+func (d *DevServerInstalls) framework(site *config.Site, path string) *config.Framework {
+	key := frameworkKey(site.Framework, path)
+	if f, ok := d.fws[path]; ok && f.files == key {
+		return f.fw
+	}
+	fw, ok := detectFramework(site.Framework, path)
+	if !ok {
+		fw = nil
+	}
+	d.fws[path] = detectedFramework{fw: fw, files: key}
+	return fw
+}
+
+// frameworkKey fingerprints everything a framework is resolved from: the
+// site's framework, the checkout's files, the user's overlay of that framework,
+// and the store's definitions.
+func frameworkKey(name, path string) string {
+	var key strings.Builder
+	key.WriteString(name + ";")
+	stat := func(p string) {
+		if info, err := os.Stat(p); err == nil {
+			fmt.Fprintf(&key, "%s:%d:%d;", p, info.Size(), info.ModTime().UnixNano())
+		}
+	}
+	for _, f := range config.FrameworkSourceFiles(name) {
+		stat(filepath.Join(path, f))
+	}
+	stat(filepath.Join(config.FrameworksDir(), name+".yaml"))
+	stat(config.StoreFrameworksDir())
+	stat(config.StorePackagesDir())
+	return key.String()
 }
 
 // Check restarts the running dev servers of the site's checkouts, its own and
@@ -51,7 +100,7 @@ func (d *DevServerInstalls) Check(site *config.Site) error {
 	}
 	var errs []error
 	for _, path := range paths {
-		running := runningDevServers(site, path)
+		running := runningDevServers(site, path, d.framework(site, path))
 		st, known := d.seen[path]
 		if !known {
 			st = &checkoutState{}
@@ -88,9 +137,8 @@ func newestMarker(path string) time.Time {
 }
 
 // runningDevServers names the units of the checkout's declared dev servers that run.
-func runningDevServers(site *config.Site, path string) []string {
-	fw, ok := config.GetFrameworkForDir(site.Framework, path)
-	if !ok || fw == nil {
+func runningDevServers(site *config.Site, path string, fw *config.Framework) []string {
+	if fw == nil {
 		return nil
 	}
 	var units []string
