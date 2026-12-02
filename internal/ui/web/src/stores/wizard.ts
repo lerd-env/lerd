@@ -20,6 +20,7 @@ export interface FrameworkChoice {
   versions?: string[];
   latest?: string;
   starters?: StarterChoice[];
+  default?: boolean;
 }
 
 // startersFor lists a framework's starters that support a major, reading an

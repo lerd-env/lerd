@@ -72,12 +72,9 @@ func (c scaffoldChoice) canScaffold() bool {
 	return false
 }
 
-// scaffoldCatalogue lists the frameworks `lerd new` can scaffold. It reads the
-// definitions `lerd framework list` shows, which install seeds from the store,
-// and folds in anything the cached index publishes that this machine has not
-// installed yet, so a framework whose definition arrives on selection is still
-// offered. Order follows the index, whose sequence is the store's to choose,
-// with installed-only names after it.
+// scaffoldCatalogue lists the frameworks `lerd new` can scaffold, sorted by label:
+// the installed definitions plus anything the cached index publishes that is not
+// installed yet, since its definition is fetched when picked.
 func scaffoldCatalogue() []scaffoldChoice {
 	byName := map[string]*scaffoldChoice{}
 
@@ -93,7 +90,6 @@ func scaffoldCatalogue() []scaffoldChoice {
 		return c
 	}
 
-	var published []string
 	if idx, err := store.CachedIndex(); err == nil {
 		for _, e := range idx.Frameworks {
 			c := add(e.Name, e.Label)
@@ -101,15 +97,10 @@ func scaffoldCatalogue() []scaffoldChoice {
 			for _, v := range e.Versions {
 				c.Versions = appendVersion(c.Versions, v)
 			}
-			published = append(published, e.Name)
 		}
 	}
 
-	var localOnly []string
 	for _, info := range config.ListFrameworksDetailed() {
-		if _, known := byName[info.Name]; !known {
-			localOnly = append(localOnly, info.Name)
-		}
 		c := add(info.Name, info.Label)
 		c.Versions = appendVersion(c.Versions, info.Version)
 		c.sawDefinition = true
@@ -123,11 +114,8 @@ func scaffoldCatalogue() []scaffoldChoice {
 			}
 		}
 	}
-	sort.Strings(localOnly)
-
 	var out []scaffoldChoice
-	for _, name := range append(published, localOnly...) {
-		c := byName[name]
+	for _, c := range byName {
 		if !c.canScaffold() {
 			continue
 		}
@@ -142,6 +130,12 @@ func scaffoldCatalogue() []scaffoldChoice {
 		c.Starters = config.StoreStarters(c.Name)
 		out = append(out, *c)
 	}
+	slices.SortFunc(out, func(a, b scaffoldChoice) int {
+		if n := strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)); n != 0 {
+			return n
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
 	return out
 }
 
@@ -153,6 +147,8 @@ type FrameworkChoice struct {
 	Versions []string        `json:"versions,omitempty"`
 	Latest   string          `json:"latest,omitempty"`
 	Starters []StarterChoice `json:"starters,omitempty"`
+	// Default marks the framework the create step opens on.
+	Default bool `json:"default,omitempty"`
 }
 
 // StarterChoice is one starter the create step can offer, with the majors of
@@ -169,9 +165,10 @@ type StarterChoice struct {
 // from a list of their own.
 func FrameworkCatalogue() []FrameworkChoice {
 	catalogue := scaffoldCatalogue()
+	initial := initialScaffoldFramework(catalogue)
 	out := make([]FrameworkChoice, 0, len(catalogue))
 	for _, c := range catalogue {
-		choice := FrameworkChoice{Name: c.Name, Label: c.Label, Versions: c.Versions, Latest: c.Latest}
+		choice := FrameworkChoice{Name: c.Name, Label: c.Label, Versions: c.Versions, Latest: c.Latest, Default: c.Name == initial}
 		for _, s := range c.Starters {
 			sc := StarterChoice{Name: s.Name, Label: s.Label, Description: s.Description}
 			for _, v := range c.Versions {

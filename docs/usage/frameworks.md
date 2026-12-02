@@ -151,7 +151,8 @@ lerd new myapp -- --no-interaction      # pass extra flags to the scaffold comma
 
 On a terminal it asks which framework to scaffold rather than assuming one,
 offering the catalogue [`lerd framework list`](#available-frameworks) shows, which
-your install seeds from the store. When the framework you pick has more than one
+your install seeds from the store, sorted alphabetically with Laravel selected.
+The dashboard's site wizard lists them the same way. When the framework you pick has more than one
 major published it asks which, defaulting to the current release and pulling that
 major's definition before scaffolding. Called with no name at all it asks for
 that too. Naming a framework with `--framework` skips the question, and a run

@@ -24,32 +24,37 @@ func writeStoreIndex(t *testing.T, body string) {
 	}
 }
 
-// The wizard offers what the store publishes, in the order the store lists it,
-// with each framework's majors newest first so the default lands on the current
-// release.
-func TestScaffoldCatalogue_FollowsThePublishedOrder(t *testing.T) {
+// The wizard offers what the store publishes, sorted by label whatever order
+// the index lists it in, with each framework's majors newest first so the
+// default lands on the current release.
+func TestScaffoldCatalogue_IsAlphabeticalByLabel(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("XDG_DATA_HOME", tmp)
 
 	writeStoreIndex(t, `{"frameworks":[
 	  {"name":"laravel","label":"Laravel","versions":["13","12","11","10"],"latest":"13"},
-	  {"name":"drupal","label":"Drupal","versions":["10","11"],"latest":"11"}
+	  {"name":"typo3","label":"TYPO3","versions":["13"],"latest":"13"},
+	  {"name":"drupal","label":"Drupal","versions":["10","11"],"latest":"11"},
+	  {"name":"bedrock","label":"bedrock","versions":["1"],"latest":"1"},
+	  {"name":"cakephp","label":"CakePHP","versions":["5"],"latest":"5"}
 	]}`)
 
 	got := scaffoldCatalogue()
-	if got[0].Name != "laravel" || got[1].Name != "drupal" {
-		t.Errorf("order starts %s, %s, want laravel, drupal", got[0].Name, got[1].Name)
+	want := []string{"bedrock", "cakephp", "drupal", "laravel", "typo3"}
+	if names := namesAmong(got, want); !slices.Equal(names, want) {
+		t.Errorf("order = %v, want %v", names, want)
 	}
-	if got[0].Label != "Laravel" {
-		t.Errorf("label = %q, want Laravel", got[0].Label)
+	laravel := scaffoldChoiceByName(got, "laravel")
+	if laravel.Label != "Laravel" {
+		t.Errorf("label = %q, want Laravel", laravel.Label)
 	}
 	drupal := scaffoldChoiceByName(got, "drupal")
 	if drupal.Versions[0] != "11" {
 		t.Errorf("drupal versions = %v, want 11 first", drupal.Versions)
 	}
-	if got[0].Latest != "13" {
-		t.Errorf("laravel latest = %q, want 13", got[0].Latest)
+	if laravel.Latest != "13" {
+		t.Errorf("laravel latest = %q, want 13", laravel.Latest)
 	}
 }
 
@@ -58,6 +63,18 @@ func catalogueNames(catalogue []scaffoldChoice) []string {
 	names := make([]string, 0, len(catalogue))
 	for _, c := range catalogue {
 		names = append(names, c.Name)
+	}
+	return names
+}
+
+// namesAmong lists the entries in offered order, keeping only the given names,
+// so a definition lerd bundles does not change what a test expects.
+func namesAmong(catalogue []scaffoldChoice, keep []string) []string {
+	var names []string
+	for _, c := range catalogue {
+		if slices.Contains(keep, c.Name) {
+			names = append(names, c.Name)
+		}
 	}
 	return names
 }
@@ -193,14 +210,15 @@ func TestSortFrameworkVersionsDesc_IsNumeric(t *testing.T) {
 }
 
 // A framework installed here that the catalogue no longer lists is still
-// offered, below the published ones, so a definition someone keeps locally does
-// not vanish from the picker.
-func TestScaffoldCatalogue_KeepsInstalledOnlyFrameworksLast(t *testing.T) {
+// offered, sorted in among the published ones, so a definition someone keeps
+// locally does not vanish from the picker.
+func TestScaffoldCatalogue_SortsInstalledOnlyFrameworksAmongThePublished(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("XDG_DATA_HOME", tmp)
 
 	writeStoreIndex(t, `{"frameworks":[
+	  {"name":"slim","label":"Slim","versions":["4"],"latest":"4"},
 	  {"name":"laravel","label":"Laravel","versions":["13"],"latest":"13"}
 	]}`)
 	if err := config.SaveStoreFramework(&config.Framework{
@@ -212,8 +230,8 @@ func TestScaffoldCatalogue_KeepsInstalledOnlyFrameworksLast(t *testing.T) {
 
 	got := scaffoldCatalogue()
 	names := catalogueNames(got)
-	if got[0].Name != "laravel" {
-		t.Errorf("catalogue = %v, want the published laravel first", names)
+	if want := []string{"laravel", "mystack", "slim"}; !slices.Equal(namesAmong(got, want), want) {
+		t.Errorf("catalogue = %v, want %v", names, want)
 	}
 
 	local := scaffoldChoiceByName(got, "mystack")
@@ -222,13 +240,6 @@ func TestScaffoldCatalogue_KeepsInstalledOnlyFrameworksLast(t *testing.T) {
 	}
 	if local.Label != "My Stack" {
 		t.Errorf("label = %q, want My Stack", local.Label)
-	}
-	// Everything the index publishes sits above everything that only exists here,
-	// so the picker opens on the store's own order.
-	for i, name := range names {
-		if name == "mystack" && i == 0 {
-			t.Errorf("catalogue = %v, want mystack below the published entries", names)
-		}
 	}
 	if local.Versions[0] != "2" {
 		t.Errorf("mystack versions = %v, want its installed 2", local.Versions)
