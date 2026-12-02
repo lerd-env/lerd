@@ -48,7 +48,9 @@
   // start again from the first.
   const PAGE_SIZE = 12;
   // Narrowed to one site's suggestions, only the categories those fall in.
-  const pool = $derived(suggestedNames ? entries.filter((e) => suggestedNames!.includes(e.name)) : entries);
+  const pool = $derived(forSite ? entries.filter((e) => suggestedNames?.includes(e.name)) : entries);
+  // A site's view waits for its suggestions, or it would offer the whole catalog meanwhile.
+  const ready = $derived(loaded && (!forSite || suggestedNames !== null));
   const categories = $derived([...new Set(pool.map((e) => e.category).filter((c): c is string => !!c))].sort());
 
   // The same orders plugins.lerd.sh offers, newest or most first, by name on a tie.
@@ -128,7 +130,7 @@
 </script>
 
 <div class="flex-1 flex flex-col gap-3">
-  {#if loaded && !loadError && entries.length > 0}
+  {#if ready && !loadError && entries.length > 0}
     <CatalogFilter
       bind:query
       bind:category
@@ -149,9 +151,9 @@
     <EmptyState title={m.system_plugins_catalogFailed()} size="sm">
       {#snippet hint()}<span class="break-words">{loadError}</span>{/snippet}
     </EmptyState>
-  {:else if loaded && entries.length === 0}
+  {:else if ready && entries.length === 0}
     <div class="flex-1 flex items-center justify-center"><CatalogEmpty /></div>
-  {:else if loaded && shown.length === 0}
+  {:else if ready && shown.length === 0}
     <EmptyState title={m.system_plugins_noMatch()} size="sm" />
     <div class={GRID}><BuildPluginCard onopen={() => (showMore = true)} /></div>
   {:else}

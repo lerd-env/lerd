@@ -13,6 +13,7 @@
     dismissPluginSuggestions
   } from '$stores/pluginSuggestions';
   import { goToTab } from '$stores/route';
+  import { sites } from '$stores/sites';
   import { m } from '../paraglide/messages.js';
 
   // Switches what plugins put on one site: scripts on its pages, cards on its
@@ -55,6 +56,15 @@
 
   onMount(() => {
     loadPagePlugins(site).catch(() => {});
+  });
+
+  // What suggestions match on, so a service or worktree added while the page is open asks again.
+  const facts = $derived.by(() => {
+    const s = $sites.find((x) => x.name === site);
+    return JSON.stringify([s?.framework, s?.services, s?.has_database, s?.worktrees?.length]);
+  });
+  $effect(() => {
+    void facts;
     loadPluginSuggestions(site).catch(() => {});
   });
 
@@ -82,7 +92,8 @@
   }
 </script>
 
-{#if list.length > 0 || suggested.length > 0}
+<!-- Dismissed suggestions alone do not keep a slot, so the header goes back to how it was. -->
+{#if list.length > 0 || unseen.length > 0}
   <div class="{cls} items-center">
     <Popover label={m.sites_pagePlugins_label()} align="right" width={320}>
       {#snippet triggerButton(toggle, open)}

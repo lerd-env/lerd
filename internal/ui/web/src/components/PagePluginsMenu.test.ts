@@ -157,12 +157,26 @@ it('counts suggested plugins on the icon and links to Browse for the site', asyn
   expect(location.hash).toBe('#plugins/browse/for/shop');
 });
 
-// Dismissing keeps the icon, so Browse stays one click away, but drops the count.
-it('drops the count once dismissed', async () => {
+// With nothing installed, dismissing puts the header back the way it was.
+it('drops the icon once its only suggestions are dismissed', async () => {
   serveSuggestions([{ name: 'rust', repo: 'r', commit: 'c', installed: false, compatible: true }]);
   const { findByLabelText, getByText, queryByLabelText } = render(PagePluginsMenu, { props: { site: 'cart' } });
   await fireEvent.click(await findByLabelText('Plugins on this site'));
   await fireEvent.click(getByText('Dismiss'));
-  await waitFor(() => expect(queryByLabelText('1 plugin suggestions')).toBeNull());
-  expect(queryByLabelText('Plugins on this site')).not.toBeNull();
+  await waitFor(() => expect(queryByLabelText('Plugins on this site')).toBeNull());
+});
+
+// A service added while the page is open can make a plugin fit, so the menu asks again.
+it('asks for suggestions again when the site gains a service', async () => {
+  serveSuggestions([]);
+  const { sites } = await import('$stores/sites');
+  sites.set([{ name: 'deli', services: [] } as never]);
+  render(PagePluginsMenu, { props: { site: 'deli' } });
+  const asked = () => (globalThis.fetch as unknown as { mock: { calls: string[][] } }).mock.calls.filter(([u]) => String(u).includes('plugin-suggestions?site=deli')).length;
+  await waitFor(() => expect(asked()).toBe(1));
+  sites.set([{ name: 'deli', services: ['redis'] } as never]);
+  await waitFor(() => expect(asked()).toBe(2));
+  sites.set([{ name: 'deli', services: ['redis'] } as never]);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(asked()).toBe(2);
 });

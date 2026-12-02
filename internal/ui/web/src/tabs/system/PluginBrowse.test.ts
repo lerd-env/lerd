@@ -218,3 +218,20 @@ it('keeps the order the suggestions came in for a site', async () => {
   await waitFor(() => expect(names(container)).toEqual(['old', 'fresh']));
   expect(container.textContent).toContain('Best match');
 });
+
+// Until the site's suggestions arrive the view shows nothing, not the whole catalog.
+it('shows no plugin under a site filter while its suggestions load', async () => {
+  const fetchCatalog = globalThis.fetch;
+  let answer: (r: Response) => void = () => {};
+  globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) =>
+    String(url).includes('/api/plugin-suggestions?site=shop')
+      ? new Promise<Response>((r) => (answer = r))
+      : fetchCatalog(url, init)
+  ) as unknown as typeof fetch;
+  const { container } = render(PluginBrowse, { props: { forSite: 'shop' } });
+  await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(names(container)).toEqual([]);
+  answer(new Response(JSON.stringify([catalog[1]])));
+  await waitFor(() => expect(names(container)).toEqual(['fresh']));
+});

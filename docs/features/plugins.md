@@ -49,7 +49,7 @@ lerd reads the catalog at most once a day from the command line and every hour w
 
 #### Plugins suggested for a site
 
-A plugin can be suggested on the sites it does something specific for. When one in the catalog fits a site, the puzzle-piece button in the site's header carries a count, and opening it says how many fit with a **Browse plugins for this site** link. That opens Browse narrowed to those plugins, with a chip to show the whole catalog again. Nothing names a plugin outside Browse, and nothing is installed until you choose it there. **Dismiss**, or following the link, drops the count for that site until another plugin starts to fit; the choice is kept in the browser. A plugin already installed, one that needs a newer lerd or one that does not run on this platform is never suggested.
+A plugin can be suggested on the sites it does something specific for. When one in the catalog fits a site, the puzzle-piece button in the site's header carries a count, and opening it says how many fit with a **Browse plugins for this site** link. That opens Browse narrowed to those plugins, with a chip to show the whole catalog again. Nothing names a plugin outside Browse, and nothing is installed until you choose it there. **Dismiss**, or following the link, drops the count for that site until another plugin starts to fit, and on a site with no plugin switches the button goes away with it; the choice is kept in the browser. Browse narrowed to a site opens on **Best match**, best fit first. A plugin already installed, one that needs a newer lerd or one that does not run on this platform is never suggested.
 
 What a plugin is suggested for is set in its registry entry at review, under `suggest_for`, not by the plugin itself:
 
