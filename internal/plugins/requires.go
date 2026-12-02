@@ -6,10 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/hostbin"
 )
 
 // commandNameRe is a command looked up on PATH, never a path of its own.
@@ -58,6 +60,9 @@ func (p *Plugin) executables() []string {
 	}
 	for _, run := range p.Provides {
 		out = append(out, run)
+	}
+	for _, t := range p.ShareTools {
+		out = append(out, t.Run)
 	}
 	return out
 }
@@ -119,16 +124,23 @@ func isExecutable(path string) bool {
 }
 
 // searchPath is the PATH a plugin runs with: lerd's own bin folder first, so
-// its php and node are found even from a service started with a bare PATH.
+// its php and node are found even from a service started with a bare PATH,
+// then the user's, then where lerd looks for host tools.
 func searchPath() string {
 	path := os.Getenv("PATH")
-	bin := config.BinDir()
-	for _, dir := range filepath.SplitList(path) {
-		if dir == bin {
-			return path
+	have := filepath.SplitList(path)
+	sep := string(os.PathListSeparator)
+	if bin := config.BinDir(); !slices.Contains(have, bin) {
+		path = bin + sep + path
+	}
+	// The dashboard's service runs with a bare PATH, so a requirement is also
+	// looked for where lerd looks for its own tools, after what PATH has.
+	for _, dir := range hostbin.ExtraDirs() {
+		if !slices.Contains(have, dir) && dir != config.BinDir() {
+			path += sep + dir
 		}
 	}
-	return bin + string(os.PathListSeparator) + path
+	return path
 }
 
 func (p *Plugin) checkRequirements() error {

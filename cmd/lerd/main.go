@@ -255,6 +255,7 @@ func main() {
 	}
 	root.AddCommand(cli.NewShareCmd())
 	root.AddCommand(cli.NewShareToolCmd())
+	root.AddCommand(cli.NewShareOptionCmd())
 	root.AddCommand(cli.NewShareDomainCmd())
 	root.AddCommand(cli.NewShareTokenCmd())
 	root.AddCommand(cli.NewShareNgrokArgsCmd())

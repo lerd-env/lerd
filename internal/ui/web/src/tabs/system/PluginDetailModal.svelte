@@ -83,6 +83,7 @@
     overview_card: m.system_plugins_feature_overview_card,
     page_script: m.system_plugins_feature_page_script,
     provides: m.system_plugins_feature_provides,
+    share_tool: m.system_plugins_feature_share_tool,
     service: m.system_plugins_feature_service,
     framework: m.system_plugins_feature_framework,
     notifications: m.system_plugins_feature_notifications

@@ -39,6 +39,8 @@ type Manifest struct {
 	// Provides maps each job the plugin takes over from lerd to the executable
 	// lerd runs for it.
 	Provides map[string]string `yaml:"provides,omitempty" json:"provides,omitempty"`
+	// ShareTools are public tunnels offered next to lerd's own in lerd share.
+	ShareTools []ShareTool `yaml:"share_tools,omitempty" json:"share_tools,omitempty"`
 	// Requires names the commands the plugin's scripts call beyond their own
 	// interpreters, which lerd reads from each script's first line.
 	Requires []string `yaml:"requires,omitempty" json:"requires,omitempty"`
@@ -250,6 +252,9 @@ func (p *Plugin) validate() error {
 			return err
 		}
 	}
+	if err := p.validateShareTools(); err != nil {
+		return err
+	}
 	if err := p.validateDocs(); err != nil {
 		return err
 	}
@@ -442,6 +447,7 @@ func (p *Plugin) Surfaces() []string {
 	add("overview_card", p.UI != nil && p.UI.OverviewCard != nil)
 	add("page_script", p.UI != nil && p.UI.PageScript != "")
 	add("provides", len(p.Provides) > 0)
+	add("share_tools", len(p.ShareTools) > 0)
 	add("services", p.ships(config.PluginServices))
 	add("frameworks", p.ships(config.PluginFrameworks))
 	add("notifications", p.Notifications)

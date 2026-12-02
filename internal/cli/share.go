@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -18,12 +19,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"syscall"
 
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/hostbin"
+	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/siteops"
 	"github.com/spf13/cobra"
 )
@@ -39,6 +40,7 @@ func NewShareCmd() *cobra.Command {
 	var domain string
 	var token string
 	var ngrokArgs string
+	var toolName string
 
 	cmd := &cobra.Command{
 		Use:   "share [site]",
@@ -57,6 +59,8 @@ Supported tools:
                  "lerd share:token pinggy" gives a stable subdomain
 
 A default tool can be set with "lerd share:tool"; flags override it per run.
+--tool picks any tool by the name "lerd share:tool" lists, including the
+tools installed plugins add, which have no flag of their own.
 
 --domain selects Cloudflare Tunnel on its own: a named tunnel is created (or
 reused) and the given hostname is routed to it, so the site is served on your
@@ -73,7 +77,7 @@ has no setting of its own for (--host-header=rewrite, --traffic-policy-file).
 dashboard.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return runShare(args, useNgrok, useCloudflare, useExpose, useServeo, useLocalhostRun, usePinggy, domain, token, ngrokArgs)
+			return runShare(args, useNgrok, useCloudflare, useExpose, useServeo, useLocalhostRun, usePinggy, domain, token, ngrokArgs, toolName)
 		},
 	}
 
@@ -85,6 +89,7 @@ dashboard.`,
 	cmd.Flags().BoolVar(&usePinggy, "pinggy", false, "Use Pinggy (SSH, no signup)")
 	cmd.Flags().StringVar(&domain, "domain", "", "Serve on your own Cloudflare-managed hostname (implies Cloudflare Tunnel)")
 	cmd.Flags().StringVar(&token, "token", "", "Auth token for this run, overriding the stored one (ngrok, or Pinggy with --pinggy)")
+	cmd.Flags().StringVar(&toolName, "tool", "", "Use the tool with this name, as \"lerd share:tool\" lists them")
 	cmd.Flags().StringVar(&ngrokArgs, "ngrok-args", "", "Extra flags passed straight to ngrok for this run, overriding the stored ones")
 	return cmd
 }
@@ -96,6 +101,7 @@ const (
 	shareModeExpose     shareMode = iota
 	shareModeSSH        shareMode = iota
 	shareModeCloudflare shareMode = iota
+	shareModePlugin     shareMode = iota
 )
 
 type shareTool struct {
@@ -106,6 +112,7 @@ type shareTool struct {
 	// tool, and the token that authenticates it on either of them.
 	ngrok      ngrokRunner
 	ngrokToken string
+	plugin     *plugins.PluginShareTool // only for shareModePlugin
 }
 
 // sshProvider is the connection shape of one SSH tunnel provider. The providers
@@ -140,7 +147,10 @@ func pinggySSHProvider(token string) sshProvider {
 	return p
 }
 
-func runShare(args []string, useNgrok, useCloudflare, useExpose, useServeo, useLocalhostRun, usePinggy bool, domain, token, ngrokArgs string) error {
+func runShare(args []string, useNgrok, useCloudflare, useExpose, useServeo, useLocalhostRun, usePinggy bool, domain, token, ngrokArgs, toolName string) error {
+	if toolName != "" && (useNgrok || useCloudflare || useExpose || useServeo || useLocalhostRun || usePinggy || domain != "") {
+		return fmt.Errorf("--tool picks the tool on its own, drop the other tool flags and --domain")
+	}
 	site, branch, err := resolveShareSite(args)
 	if err != nil {
 		return err
@@ -159,20 +169,14 @@ func runShare(args []string, useNgrok, useCloudflare, useExpose, useServeo, useL
 		port = 80
 	}
 
-	// The flag is for a single run, so it outranks the stored token without
-	// replacing it. It goes to Pinggy when Pinggy was picked explicitly, and
-	// keeps meaning ngrok everywhere else.
-	ngrokToken := cfg.Share.NgrokToken
-	pinggyToken := cfg.Share.PinggyToken
-	if token != "" {
-		if usePinggy {
-			pinggyToken = token
-		} else {
-			ngrokToken = token
-		}
-	}
+	ngrokToken, pinggyToken := shareTokens(cfg.Share.NgrokToken, cfg.Share.PinggyToken, token, usePinggy || toolName == "pinggy")
 
-	tool, err := pickShareTool(useNgrok, useCloudflare, useExpose, useServeo, useLocalhostRun, usePinggy, domain, cfg.Share.DefaultTool, ngrokToken, pinggyToken)
+	var tool *shareTool
+	if toolName != "" {
+		tool, err = resolveTunnelTool(toolName, "", ngrokToken, pinggyToken)
+	} else {
+		tool, err = pickShareTool(useNgrok, useCloudflare, useExpose, useServeo, useLocalhostRun, usePinggy, domain, cfg.Share.DefaultTool, ngrokToken, pinggyToken)
+	}
 	if err != nil {
 		return err
 	}
@@ -220,7 +224,14 @@ func runShare(args []string, useNgrok, useCloudflare, useExpose, useServeo, useL
 	recorder := newTunnelStateWriter(key, state)
 	defer recorder.clear()
 
-	cmd.Stdin = os.Stdin
+	// A plugin's script may start the real tunnel as a child, so it runs in a
+	// group of its own and is stopped as a group, as the dashboard stops it.
+	group := tool.mode == shareModePlugin
+	if group {
+		cmd.SysProcAttr = tunnelSysProcAttr()
+	} else {
+		cmd.Stdin = os.Stdin
+	}
 	cmd.Stdout = io.MultiWriter(os.Stdout, recorder)
 	cmd.Stderr = io.MultiWriter(os.Stderr, recorder)
 
@@ -229,23 +240,47 @@ func runShare(args []string, useNgrok, useCloudflare, useExpose, useServeo, useL
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
-	done := make(chan struct{})
-	defer close(done)
-	var signalled atomic.Bool
-	go func() {
-		select {
-		case <-sigs:
-			signalled.Store(true)
-			if cmd.Process != nil {
-				_ = cmd.Process.Signal(syscall.SIGTERM)
-			}
-		case <-done:
-		}
-	}()
+	return runUntilStopped(cmd, group, sigs)
+}
 
-	if err := cmd.Run(); err != nil && !signalled.Load() {
+// shareTokens lays a --token over the stored ones for a single run, without
+// replacing them. It goes to Pinggy when Pinggy was picked explicitly, by
+// --pinggy or --tool pinggy, and keeps meaning ngrok everywhere else.
+func shareTokens(storedNgrok, storedPinggy, flag string, pinggy bool) (ngrok, pinggyToken string) {
+	switch {
+	case flag == "":
+		return storedNgrok, storedPinggy
+	case pinggy:
+		return storedNgrok, flag
+	default:
+		return flag, storedPinggy
+	}
+}
+
+// runUntilStopped runs cmd until it exits, or until a signal asks it to stop. A
+// group is out of Ctrl+C's reach, so it gets the dashboard's SIGTERM, then
+// SIGKILL, or a tool ignoring SIGTERM would hang the share.
+func runUntilStopped(cmd *exec.Cmd, group bool, sigs <-chan os.Signal) error {
+	if err := cmd.Start(); err != nil {
 		return err
 	}
+	exited := make(chan struct{})
+	var waitErr error
+	go func() {
+		waitErr = cmd.Wait()
+		close(exited)
+	}()
+	select {
+	case <-exited:
+		return waitErr
+	case <-sigs:
+	}
+	if group {
+		killTunnel(&tunnelProc{cmd: cmd, done: exited})
+		return nil
+	}
+	_ = cmd.Process.Signal(syscall.SIGTERM)
+	<-exited
 	return nil
 }
 
@@ -426,6 +461,26 @@ func buildTunnelCommand(tool *shareTool, tunnelName string, target shareTarget, 
 		// token starting with "-" would otherwise reach ssh as a flag.
 		args = append(args, "-R", fmt.Sprintf("%s:localhost:%d", tool.ssh.remotePort, proxyPort), "--", dest)
 		cmd = exec.Command(hostbin.Path("ssh"), args...)
+	case shareModePlugin:
+		proxyPort, stopProxy, err := startHostProxy(target.domain, httpPort, httpsPort, target.secured, target.storage)
+		if err != nil {
+			return nil, nil, fmt.Errorf("starting local proxy: %w", err)
+		}
+		env, err := tool.plugin.OptionEnv()
+		if err != nil {
+			stopProxy()
+			return nil, nil, err
+		}
+		maps.Copy(env, plugins.Env(map[string]string{
+			"port": strconv.Itoa(proxyPort), "site": target.name, "domain": target.domain,
+		}))
+		cmd, err = tool.plugin.Plugin.Command(tool.plugin.Run, plugins.SurfaceShare, nil, env)
+		if err != nil {
+			stopProxy()
+			return nil, nil, err
+		}
+		cmd.Dir = tool.plugin.Plugin.Dir
+		stop = stopProxy
 	default:
 		// Unreachable through pickShareTool, but a nil command here would be a
 		// nil dereference in the caller rather than an error it can report.
@@ -509,6 +564,9 @@ func pickShareTool(useNgrok, useCloudflare, useExpose, useServeo, useLocalhostRu
 		case "pinggy":
 			usePinggy = true
 		default:
+			if t := plugins.ShareToolByID(defaultTool); t != nil {
+				return &shareTool{mode: shareModePlugin, plugin: t}, nil
+			}
 			return nil, fmt.Errorf("unknown default share tool %q in config: run \"lerd share:tool\" to fix it", defaultTool)
 		}
 	}
