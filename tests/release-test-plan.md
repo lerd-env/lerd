@@ -1039,7 +1039,8 @@ Themes:
       takes focus, keeps Tab inside, closes on Escape and hands focus back, and
       toggles announce their state
 - [ ] The installed app window's title reads Lerd once, while a browser tab
-      reads `Dashboard · Lerd`
+      reads `Dashboard · Lerd`, and `Mailpit · Lerd` once Mailpit, or any
+      other service dashboard, the docs or the profiler, is opened over it
 - [ ] Stopping a service logs one stop in the activity feed, and its Logs tab
       says it is not running instead of reconnecting, picking up once it starts
 - [ ] Each of the twelve themes applies, and its accent reads correctly as link

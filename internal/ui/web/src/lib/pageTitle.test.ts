@@ -1,5 +1,30 @@
 import { describe, it, expect } from 'vitest';
-import { pageSubject, pageTitle } from './pageTitle';
+import { overlaySubject, pageSubject, pageTitle, syncDocumentTitle } from './pageTitle';
+import { tab, routeRest } from '$stores/route';
+import { dashboardOpen } from '$stores/dashboard';
+import { definitionLabels } from '$lib/serviceLabels.svelte';
+import { flushSync } from 'svelte';
+
+// An overlay covers the page beneath it, so it names the title instead.
+describe('overlaySubject', () => {
+  it('names a service dashboard by its display name', () => {
+    expect(overlaySubject({ name: 'mailpit', label: 'mailpit', dashboard: '/' })).toBe('Mailpit');
+    expect(overlaySubject({ name: 'rustfs', label: 'rustfs', dashboard: '/' })).toBe('RustFS');
+  });
+
+  it('names the documentation and the profiler as the rail does', () => {
+    expect(overlaySubject({ name: 'docs', label: 'Documentation', dashboard: 'https://lerd.sh' })).toBe('Documentation');
+    expect(overlaySubject({ name: 'profiler', label: 'Profiler', dashboard: '/_spx/' })).toBe('Profiler');
+  });
+
+  it("names a plugin page by the page's own title", () => {
+    expect(overlaySubject({ name: 'plugin:relay', label: 'Relay tunnels', dashboard: '/p/', plugin: 'relay' })).toBe('Relay tunnels');
+  });
+
+  it('is empty with no overlay open', () => {
+    expect(overlaySubject(null)).toBe('');
+  });
+});
 
 describe('pageSubject', () => {
   it('names the open site, ignoring its sub-tab', () => {
@@ -30,5 +55,52 @@ describe('pageTitle', () => {
   it('leads with the product name inside an app window', () => {
     expect(pageTitle('Sites', 'app.test', true)).toBe('Lerd · app.test · Sites');
     expect(pageTitle('Dashboard', '', true)).toBe('Lerd · Dashboard');
+  });
+});
+
+// The overlay covers the page only while it is open, so closing it has to
+// bring the page's own title back.
+describe('syncDocumentTitle', () => {
+  it('names an open overlay, then the page again once it closes', () => {
+    tab.set('sites');
+    routeRest.set('app.test');
+    dashboardOpen.set(null);
+    const stop = syncDocumentTitle(false);
+    expect(document.title).toBe('app.test · Sites · Lerd');
+
+    dashboardOpen.set({ name: 'mailpit', label: 'mailpit', dashboard: '/' });
+    expect(document.title).toBe('Mailpit · Lerd');
+
+    dashboardOpen.set(null);
+    expect(document.title).toBe('app.test · Sites · Lerd');
+    stop();
+  });
+
+  // A bookmarked service page can load before the service list, so the title
+  // has to pick up the definition's label once it arrives.
+  it('renames a service once its definition label loads', () => {
+    tab.set('services');
+    routeRest.set('acme');
+    dashboardOpen.set(null);
+    definitionLabels.services = {};
+    const stop = syncDocumentTitle(false);
+    expect(document.title).toBe('Acme · Services · Lerd');
+
+    definitionLabels.services = { acme: 'Acme Search' };
+    flushSync();
+    expect(document.title).toBe('Acme Search · Services · Lerd');
+    stop();
+    definitionLabels.services = {};
+  });
+
+  it('leads with the product name inside an app window', () => {
+    tab.set('dashboard');
+    routeRest.set('');
+    dashboardOpen.set({ name: 'profiler', label: 'Profiler', dashboard: '/_spx/' });
+    const stop = syncDocumentTitle(true);
+    expect(document.title).toBe('Lerd · Profiler');
+    dashboardOpen.set(null);
+    expect(document.title).toBe('Lerd · Dashboard');
+    stop();
   });
 });
