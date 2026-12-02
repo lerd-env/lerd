@@ -1192,6 +1192,8 @@ Other surfaces:
       idle-suspended" tooltip; with services sleeping too, a service's cup and
       moon show their tooltip the same way, the cup naming the sites keeping it
       awake
+- [ ] The site wizard's Create a project step and `lerd new` on a terminal list
+      the frameworks alphabetically by name, and both open on Laravel
 
 ---
 

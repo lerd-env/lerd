@@ -338,3 +338,8 @@ external_stop_shows() {
 }
 check "10.94 a service stopped and started outside lerd shows within seconds" external_stop_shows
 todo "10.96 the app badge follows the bell" "needs a desktop session showing the dock or launcher badge"
+check "10.100 [partial] the create step lists frameworks alphabetically and opens on Laravel" bash -c "curl -s http://127.0.0.1:7073/api/frameworks/catalogue | python3 -c '
+import json,sys
+fw=json.load(sys.stdin)[\"frameworks\"]
+labels=[f[\"label\"].lower() for f in fw]
+sys.exit(0 if labels==sorted(labels) and [f[\"name\"] for f in fw if f.get(\"default\")]==[\"laravel\"] else 1)'"

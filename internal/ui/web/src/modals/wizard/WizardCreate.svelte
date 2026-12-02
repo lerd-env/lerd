@@ -53,7 +53,8 @@
     loading = true;
     try {
       catalogue = await frameworkCatalogue();
-      if (!framework && catalogue.length > 0) emit({ framework: catalogue[0].name });
+      const initial = catalogue.find((f) => f.default) ?? catalogue[0];
+      if (!framework && initial) emit({ framework: initial.name });
     } catch (e) {
       onerror?.(e instanceof Error ? e.message : m.common_failed());
     } finally {

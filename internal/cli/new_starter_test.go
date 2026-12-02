@@ -79,6 +79,25 @@ func TestFrameworkCatalogue_CarriesStartersWithTheMajorsTheySupport(t *testing.T
 	}
 }
 
+// The dashboard opens on the same framework the terminal wizard does, which an
+// alphabetical list no longer puts first, so the catalogue marks it.
+func TestFrameworkCatalogue_MarksTheDefault(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	writeStoreIndex(t, starterIndex)
+
+	var marked []string
+	for _, c := range FrameworkCatalogue() {
+		if c.Default {
+			marked = append(marked, c.Name)
+		}
+	}
+	if len(marked) != 1 || marked[0] != defaultScaffoldFramework {
+		t.Errorf("default = %v, want only %s", marked, defaultScaffoldFramework)
+	}
+}
+
 // The question leads with no starter, so a plain project stays one keypress,
 // and offers only what supports the major picked.
 func TestStarterSelectOptions(t *testing.T) {

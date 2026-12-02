@@ -24,6 +24,20 @@ describe('WizardCreate', () => {
     expect(onchange).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'acme2', starter: 'filament' }));
   });
 
+  // The list is alphabetical, so the framework it opens on is the one the
+  // catalogue marks rather than whichever sorts first.
+  it('opens on the framework the catalogue marks as the default', async () => {
+    frameworkCatalogue.mockResolvedValue([
+      { name: 'axum', label: 'Axum' },
+      { name: 'laravel', label: 'Laravel', default: true },
+      { name: 'symfony', label: 'Symfony' }
+    ]);
+    const onchange = vi.fn();
+    render(WizardCreate, { ...props, framework: '', starter: '', onchange });
+
+    await waitFor(() => expect(onchange).toHaveBeenCalledWith(expect.objectContaining({ framework: 'laravel' })));
+  });
+
   it('drops a starter the newly picked major does not support', async () => {
     frameworkCatalogue.mockResolvedValue([
       {
