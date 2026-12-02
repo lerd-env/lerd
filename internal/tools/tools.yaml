@@ -10,7 +10,7 @@ tools:
   # unsigned, loses it on every pin (#1906). Only installed when the host has no
   # mise of its own.
   mise:
-    version: v2026.11.16
+    version: v2026.12.0
     url: https://github.com/jdx/mise/releases/download/{version}/{asset}
     assets:
       linux/amd64: mise-{version}-linux-x64.tar.gz
@@ -18,10 +18,10 @@ tools:
       darwin/amd64: mise-{version}-macos-x64.tar.gz
       darwin/arm64: mise-{version}-macos-arm64.tar.gz
     digests:
-      linux/amd64: c68e5f254cf95352e32d8d546a7eb8c21e7d1e8dab4a2f4bd8247d8b3c250a3f
-      linux/arm64: 23f82897bf2e85e152b4b8567b6af4aae4c283671ee0430aec3da65b38fe743b
-      darwin/amd64: 9de9a3036a8e662748e8874c0c1b2db5daf716bfaeddd50135ac68aa9c95a4bb
-      darwin/arm64: 17c8444be468dae723e2f795fb34fa4ee5b6c047971b5698823ba0d9fa1b6694
+      linux/amd64: 2801676c78603a8ee8aa0850d3ae914767c2e51ef62acdc36046281a337c9d75
+      linux/arm64: ab5cb8dda3a172ba8e0fca99b1fa2798195b2a11584b93eea8fc93c807eec240
+      darwin/amd64: e54343f9d0f598c359b0d669e3f004c53066ecb089db3c3e29a37efbb66c4612
+      darwin/arm64: 95fcb1ef89468590808027cbe5f274b8317c427b730cc0a5a6ccb7defd47674a
   fnm:
     version: v1.39.0
     url: https://github.com/Schniz/fnm/releases/download/{version}/{asset}
@@ -34,19 +34,19 @@ tools:
   # vendor_bin_tools and lerd fetches it on the first `lerd wp`, never up front.
   # One phar for every platform, so every platform carries the same digest.
   wp-cli:
-    version: "2.12.0"
+    version: "3.0.1"
     url: https://github.com/wp-cli/wp-cli/releases/download/v{version}/wp-cli-{version}.phar
     on_demand: true
     digests:
-      linux/amd64: ce34ddd838f7351d6759068d09793f26755463b4a4610a5a5c0a97b68220d85c
-      linux/arm64: ce34ddd838f7351d6759068d09793f26755463b4a4610a5a5c0a97b68220d85c
-      darwin/amd64: ce34ddd838f7351d6759068d09793f26755463b4a4610a5a5c0a97b68220d85c
-      darwin/arm64: ce34ddd838f7351d6759068d09793f26755463b4a4610a5a5c0a97b68220d85c
+      linux/amd64: 9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161
+      linux/arm64: 9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161
+      darwin/amd64: 9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161
+      darwin/arm64: 9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161
     sizes:
-      linux/amd64: 7142777
-      linux/arm64: 7142777
-      darwin/amd64: 7142777
-      darwin/arm64: 7142777
+      linux/amd64: 5828830
+      linux/arm64: 5828830
+      darwin/amd64: 5828830
+      darwin/arm64: 5828830
   # The PHP a host command falls back to when the runtime a project bundles is
   # short an extension it needs. Full static builds rather than trimmed ones, one
   # per PHP minor because the command runs a project's own code and its
