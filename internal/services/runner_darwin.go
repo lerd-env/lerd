@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -259,7 +258,8 @@ func MigrateLaunchdJobs() {
 			data, _ := os.ReadFile(p)
 			content := runnerUnitContent(args, plistRestart(string(data)))
 			for _, e := range plistEnv(string(data)) {
-				content += "Environment=" + strconv.Quote(e) + "\n"
+				// unquoteSystemdValue undoes only \", so nothing else is escaped.
+				content += "Environment=\"" + strings.ReplaceAll(e, `"`, `\"`) + "\"\n"
 			}
 			err = WriteRunnerUnit(name, content)
 		}

@@ -564,3 +564,27 @@ func TestParallelRunnerStartsBringUpOneSupervisor(t *testing.T) {
 		t.Fatalf("supervisor started %d times, want once", starts)
 	}
 }
+
+// A migrated job's environment must come back exactly: the unit reader only
+// undoes an escaped double quote, so the writer may escape nothing else.
+func TestMigratedEnvRoundTripsExactly(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	value := "a\\b\tc \"d\""
+	plist := strings.Replace(buildPlist(plistLabel("lerd-ui"), []string{"/x/lerd", "serve-ui"}, true, keepAliveAlways, "/l", "/l"),
+		"<key>RunAtLoad</key>", "<key>EnvironmentVariables</key>\n\t<dict>\n\t\t<key>K</key>\n\t\t<string>"+xmlEscStr(value)+"</string>\n\t</dict>\n\t<key>RunAtLoad</key>", 1)
+	if err := os.WriteFile(plistPath("lerd-ui"), []byte(plist), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	MigrateLaunchdJobs()
+	cmd, err := RunnerCommand("lerd-ui")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cmd.Env, []string{"K=" + value}) {
+		t.Errorf("env = %q, want %q", cmd.Env, []string{"K=" + value})
+	}
+}
