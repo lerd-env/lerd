@@ -43,13 +43,13 @@ func TestQuitProcessUnits_DefaultKeepsEverything(t *testing.T) {
 	}
 }
 
-// quit stops lerd-supervisor on macOS, after Stop has asked it to stop the
-// workers and before the daemons, so no worker outlives the teardown.
+// quit stops lerd-supervisor on macOS last: the daemons before it run under
+// it, so stopping it first would leave quit with nothing to stop them through.
 func TestQuitProcessUnits_StopsTheSupervisorOnMacOS(t *testing.T) {
 	units := QuitProcessUnits()
 	has := slices.Contains(units, "lerd-supervisor")
-	if platform.Current.WorkerSupervisor && (!has || units[0] != "lerd-supervisor") {
-		t.Errorf("QuitProcessUnits() = %v, want lerd-supervisor first on macOS", units)
+	if platform.Current.WorkerSupervisor && (!has || units[len(units)-1] != "lerd-supervisor") {
+		t.Errorf("QuitProcessUnits() = %v, want lerd-supervisor last on macOS", units)
 	}
 	if !platform.Current.WorkerSupervisor && has {
 		t.Errorf("QuitProcessUnits() = %v, lerd-supervisor exists on macOS only", units)

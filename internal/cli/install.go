@@ -1305,8 +1305,13 @@ func EnsureSupervisor() error {
 	if err != nil {
 		return err
 	}
-	if err := writeUserServiceWithReload(services.SupervisorUnit, content); err != nil {
+	changed, err := services.Mgr.WriteServiceUnitIfChanged(services.SupervisorUnit, content)
+	if err != nil {
 		return err
+	}
+	// launchd keeps running the plist it loaded; a changed one needs a reload.
+	if changed && services.Mgr.IsActive(services.SupervisorUnit) {
+		return services.Mgr.Restart(services.SupervisorUnit)
 	}
 	if config.IsStopped() || services.Mgr.IsActive(services.SupervisorUnit) {
 		return nil

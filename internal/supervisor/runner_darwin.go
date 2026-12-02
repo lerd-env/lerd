@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/runner"
 	"github.com/geodro/lerd/internal/services"
@@ -36,15 +37,33 @@ func start(ctx context.Context) <-chan struct{} {
 
 	go watchWake(ctx, r)
 
-	services.MigrateWorkerPlists()
+	services.MigrateLaunchdJobs()
 	sweepOrphanWorkerArtifacts()
-	bootRunnerUnits(config.RunnerUnitDir(), config.IsStopped(), func(name string) error {
-		c, err := services.RunnerCommand(name)
-		if err != nil {
-			return err
+	handover := config.ConsumeSupervisorRestart()
+	asleep := cli.IdleSuspendedWorkerUnits()
+	with := func(adopt func(string, runner.Command) error) func(string) error {
+		return func(name string) error {
+			c, err := services.RunnerCommand(name)
+			if err != nil {
+				return err
+			}
+			switch bootActionFor(c, handover, asleep[name], services.IsRunnerUnitDisabled(name)) {
+			case bootSkip:
+				return nil
+			case bootAdoptRunning:
+				return r.AdoptRunning(name, c)
+			}
+			return adopt(name, c)
 		}
-		return r.Adopt(name, c)
-	})
+	}
+	// lerd's daemons start even while lerd is stopped, as launchd ran them at login.
+	whileStopped := func(name string, c runner.Command) error {
+		if c.Daemon {
+			return r.Adopt(name, c)
+		}
+		return r.AdoptRunning(name, c)
+	}
+	bootRunnerUnits(config.RunnerUnitDir(), config.IsStopped(), with(r.Adopt), with(whileStopped))
 	return done
 }
 
@@ -58,11 +77,33 @@ func KeepWorkers() {
 	}
 }
 
+type bootAction int
+
+const (
+	bootStart bootAction = iota
+	bootSkip
+	bootAdoptRunning
+)
+
+// bootActionFor holds back lerd-autostart on a handed-over boot (it belongs to
+// a login), and starts no unit the user disabled or idle engine put to sleep,
+// only taking one over if it still runs.
+func bootActionFor(c runner.Command, handover, asleep, disabled bool) bootAction {
+	switch {
+	case handover && c.Daemon && c.Restart == runner.RestartNever:
+		return bootSkip
+	case disabled, asleep && !c.Daemon:
+		return bootAdoptRunning
+	}
+	return bootStart
+}
+
 // bootRunnerUnits starts every unit file in dir, the runner's equivalent of
-// launchd loading each RunAtLoad plist at login. Nothing starts while lerd is stopped.
-func bootRunnerUnits(dir string, stopped bool, start func(name string) error) {
+// launchd loading each RunAtLoad plist at login. While lerd is stopped it only
+// takes over what is still running (lerd stop leaves native PHP pools up).
+func bootRunnerUnits(dir string, stopped bool, start, adoptRunning func(name string) error) {
 	if stopped {
-		return
+		start = adoptRunning
 	}
 	matches, _ := filepath.Glob(filepath.Join(dir, "*.service"))
 	sort.Strings(matches)

@@ -43,3 +43,55 @@ func TestShouldRestartDaemon(t *testing.T) {
 		})
 	}
 }
+
+// supervisorMgr records what EnsureSupervisor asks of the service manager.
+type supervisorMgr struct {
+	services.ServiceManager
+	changed, active bool
+	calls           []string
+}
+
+func (m *supervisorMgr) WriteServiceUnitIfChanged(string, string) (bool, error) {
+	return m.changed, nil
+}
+func (m *supervisorMgr) DaemonReload() error    { return nil }
+func (m *supervisorMgr) IsActive(string) bool   { return m.active }
+func (m *supervisorMgr) Restart(n string) error { m.calls = append(m.calls, "restart"); return nil }
+func (m *supervisorMgr) Start(n string) error   { m.calls = append(m.calls, "start"); return nil }
+func (m *supervisorMgr) Enable(n string) error  { m.calls = append(m.calls, "enable"); return nil }
+
+// make install restarts the supervisor from launchd's cached plist, so a
+// changed one (a longer exit grace for the watcher's teardown) only takes
+// effect if the watcher's boot reloads it.
+func TestEnsureSupervisorReloadsAChangedPlist(t *testing.T) {
+	isolateConfigForSupervisor(t)
+	for _, c := range []struct {
+		changed, active bool
+		want            string
+	}{
+		{true, true, "restart"},
+		{false, true, ""},
+		{false, false, "enable"},
+	} {
+		m := &supervisorMgr{changed: c.changed, active: c.active}
+		prev := services.Mgr
+		services.Mgr = m
+		if err := EnsureSupervisor(); err != nil {
+			t.Fatal(err)
+		}
+		services.Mgr = prev
+		got := ""
+		if len(m.calls) > 0 {
+			got = m.calls[0]
+		}
+		if got != c.want {
+			t.Errorf("changed=%v active=%v: calls %v, want %q", c.changed, c.active, m.calls, c.want)
+		}
+	}
+}
+
+func isolateConfigForSupervisor(t *testing.T) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+}

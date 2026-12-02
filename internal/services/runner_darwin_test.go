@@ -3,9 +3,13 @@ package services
 import (
 	"errors"
 	"fmt"
+	"github.com/geodro/lerd/internal/nativephp"
+	"github.com/geodro/lerd/internal/podman"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -126,29 +130,6 @@ func TestWriteRunnerUnitRefusesBadUnit(t *testing.T) {
 	}
 }
 
-// A worker moving back to launchd (e.g. a native site switched to containers)
-// must not leave a runner unit behind that would keep winning the route.
-func TestWriteServiceUnitRetiresRunnerUnit(t *testing.T) {
-	useTempHome(t)
-	useFakeLaunchctl(t)
-	f := useFakeRunner(t)
-	if err := WriteRunnerUnit("lerd-queue-acme", viteUnit); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := Mgr.WriteServiceUnit("lerd-queue-acme", viteUnit); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(runnerUnitPath("lerd-queue-acme")); !os.IsNotExist(err) {
-		t.Error("runner unit must be removed")
-	}
-	if len(f.asks) == 0 || f.asks[len(f.asks)-1] != "stop lerd-queue-acme" {
-		t.Errorf("runner must stop the worker, asks: %v", f.asks)
-	}
-}
-
 func TestManagerRoutesRunnerUnits(t *testing.T) {
 	useTempHome(t)
 	calls := useFakeLaunchctl(t)
@@ -246,54 +227,6 @@ func TestWriteRunnerUnitRefusesUnknownRestart(t *testing.T) {
 	}
 }
 
-// An install from before the runner has its workers as launchd jobs running a
-// guard script; the watcher moves those, and only those, to the runner once.
-func TestMigrateWorkerPlists(t *testing.T) {
-	useTempHome(t)
-	calls := useFakeLaunchctl(t)
-	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	guard := func(unit string) string { return filepath.Join(config.RunDir(), "workers", unit+".sh") }
-	plists := map[string]string{
-		"lerd-queue-acme":  buildPlist(plistLabel("lerd-queue-acme"), []string{"/bin/sh", guard("lerd-queue-acme")}, true, keepAliveAlways, "/l", "/l"),
-		"lerd-native-acme": buildPlist(plistLabel("lerd-native-acme"), []string{"/bin/sh", guard("lerd-native-acme")}, true, keepAliveOnFailure, "/l", "/l"),
-		"lerd-redis":       buildPlist(plistLabel("lerd-redis"), []string{"/opt/podman/bin/podman", "run", "-d"}, false, keepAliveNever, "/dev/null", "/l"),
-		"lerd-ui":          buildPlist(plistLabel("lerd-ui"), []string{"/Users/x/.local/bin/lerd", "serve-ui"}, true, keepAliveAlways, "/l", "/l"),
-	}
-	for name, body := range plists {
-		if err := os.WriteFile(plistPath(name), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	MigrateWorkerPlists()
-
-	for name, want := range map[string]runner.Restart{"lerd-queue-acme": runner.RestartAlways, "lerd-native-acme": runner.RestartOnFailure} {
-		cmd, err := RunnerCommand(name)
-		if err != nil {
-			t.Fatalf("%s not migrated: %v", name, err)
-		}
-		if cmd.Restart != want || len(cmd.Argv) != 2 || cmd.Argv[1] != guard(name) {
-			t.Errorf("%s = %+v", name, cmd)
-		}
-		if _, err := os.Stat(plistPath(name)); !os.IsNotExist(err) {
-			t.Errorf("%s plist must be gone", name)
-		}
-	}
-	for _, name := range []string{"lerd-redis", "lerd-ui"} {
-		if IsRunnerUnit(name) {
-			t.Errorf("%s is not a guard-script worker and must stay on launchd", name)
-		}
-		if _, err := os.Stat(plistPath(name)); err != nil {
-			t.Errorf("%s plist must be left alone", name)
-		}
-	}
-	if n := strings.Count(strings.Join(*calls, "\n"), "bootout"); n != 2 {
-		t.Errorf("bootouts = %d, want one per migrated worker: %v", n, *calls)
-	}
-}
-
 // The unit file already arms a runner worker, and every worker caller follows
 // Enable with a Start or Restart, so Enable starting it too would launch it twice.
 func TestEnableOnlyArmsRunnerUnit(t *testing.T) {
@@ -319,9 +252,18 @@ func TestEnableOnlyArmsRunnerUnit(t *testing.T) {
 func TestRestartSupervisorMarksARestart(t *testing.T) {
 	useTempHome(t)
 	useFakeLaunchctl(t)
+	var reloaded string
+	prev := reloadSupervisorFn
+	reloadSupervisorFn = func(target, domain, plist string) error { reloaded = target; return nil }
+	t.Cleanup(func() { reloadSupervisorFn = prev })
 	_ = Mgr.Restart(SupervisorUnit)
 	if !config.ConsumeSupervisorRestart() {
 		t.Fatal("restarting the supervisor must mark the restart")
+	}
+	// The caller may run under the supervisor (the watcher) and die with it, so
+	// the reload is handed to a process that outlives the bootout.
+	if !strings.HasSuffix(reloaded, "/com.lerd."+SupervisorUnit) {
+		t.Fatalf("restart must go through the detached reload, got %q", reloaded)
 	}
 }
 
@@ -365,11 +307,344 @@ func TestStartSupervisorMarksARestartOnlyWhenReplacingIt(t *testing.T) {
 // launchd's default grace is shorter than a worker's TERM to KILL window, so a
 // supervisor booted out mid-stop would leave a TERM-ignoring worker behind.
 func TestSupervisorExitTimeoutOutlastsWorkerStops(t *testing.T) {
-	if time.Duration(supervisorExitTimeout)*time.Second <= runner.StopTimeout+5*time.Second {
-		t.Errorf("exit grace %ds leaves no room after the runner's %v stop window", supervisorExitTimeout, runner.StopTimeout)
+	if supervisorExitTimeout <= watcherExitTimeout {
+		t.Errorf("exit grace %ds cannot fit the watcher's %ds logout teardown, which now runs under it", supervisorExitTimeout, watcherExitTimeout)
 	}
 	plist := buildPlist(plistLabel(SupervisorUnit), []string{"/bin/true"}, true, keepAliveOnFailure, "", "")
 	if !strings.Contains(plist, fmt.Sprintf("<key>ExitTimeOut</key>\n\t<integer>%d</integer>", supervisorExitTimeout)) {
 		t.Errorf("supervisor plist does not carry the %ds grace:\n%s", supervisorExitTimeout, plist)
+	}
+}
+
+// lerd start brings native PHP up before it starts lerd-supervisor, so a runner
+// start that finds no supervisor has to bring it up rather than fail.
+func TestRunnerStartBringsUpAMissingSupervisor(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	if err := WriteRunnerUnit("lerd-native-php84", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	up, misses := false, 0
+	prevAsk, prevStatus, prevStart, prevTick := runnerAsk, runnerStatus, startSupervisorFn, runnerWaitTick
+	runnerAsk = func(verb, name string) error {
+		if !up {
+			misses++
+			return runner.ErrNoRunner
+		}
+		return nil
+	}
+	runnerStatus = func() (map[string]int, error) {
+		if !up {
+			return nil, runner.ErrNoRunner
+		}
+		return map[string]int{}, nil
+	}
+	startSupervisorFn = func() error { up = true; return nil }
+	runnerWaitTick = time.Millisecond
+	t.Cleanup(func() {
+		runnerAsk, runnerStatus, startSupervisorFn, runnerWaitTick = prevAsk, prevStatus, prevStart, prevTick
+	})
+
+	if err := Mgr.Start("lerd-native-php84"); err != nil {
+		t.Fatalf("Start = %v, want the supervisor brought up and the start retried", err)
+	}
+	if misses == 0 || !up {
+		t.Fatal("a missing supervisor must be started")
+	}
+}
+
+// A caller with argv and no unit text (a native PHP pool) gets a runner unit
+// that runs exactly that argv, paths with spaces and quotes included.
+func TestWriteRunnerArgvRoundTrips(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	argv := []string{"/usr/bin/env", "PHP_INI_SCAN_DIR=/a b:/c", "/x/php-fpm", "-y", "/it's/php-fpm.conf"}
+	changed, err := WriteRunnerArgv("lerd-native-php84", argv)
+	if err != nil || !changed {
+		t.Fatalf("first write = %v, %v; want a change", changed, err)
+	}
+	cmd, err := RunnerCommand("lerd-native-php84")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cmd.Argv, argv) || cmd.Restart != runner.RestartAlways {
+		t.Errorf("command = %+v, want argv %v kept running", cmd, argv)
+	}
+	if changed, _ := WriteRunnerArgv("lerd-native-php84", argv); changed {
+		t.Error("rewriting the same argv must not read as a change, or every start restarts the pool")
+	}
+}
+
+// An older lerd ran each native pool as launchd job "lerd-native-php84", with
+// no com.lerd. prefix. Moving it to the supervisor has to boot out that exact
+// label, or the old pool keeps the port and the new one can't bind.
+func TestNativePoolRetiresItsUnprefixedLaunchdJob(t *testing.T) {
+	useTempHome(t)
+	loaded := true
+	var calls []string
+	prev := launchctl
+	launchctl = func(args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(args, " "))
+		switch args[0] {
+		case "print":
+			if !loaded || !strings.HasSuffix(args[1], "/lerd-native-php84") {
+				return nil, errors.New("not loaded")
+			}
+		case "bootout":
+			loaded = false
+		}
+		return nil, nil
+	}
+	t.Cleanup(func() { launchctl = prev })
+
+	if _, err := nativephp.WriteUnitFn("lerd-native-php84", []string{"/x/php-fpm"}); err != nil {
+		t.Fatal(err)
+	}
+	if loaded {
+		t.Fatalf("the old job must be booted out by its own label, calls = %v", calls)
+	}
+}
+
+// lerd's own daemons run under the supervisor too: the tray keeps its env,
+// each daemon is flagged so its VM processes outlive a stop, and the watcher
+// gets the time its logout teardown needs.
+func TestRunnerCommandForDaemons(t *testing.T) {
+	tray, err := runnerCommand("lerd-tray", "[Service]\nExecStart=/x/lerd-tray\nEnvironment=LERD_TRAY_DAEMON=1\nEnvironment=\"A=b c\"\nRestart=on-failure\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(tray.Env, []string{"LERD_TRAY_DAEMON=1", "A=b c"}) || !tray.Daemon {
+		t.Errorf("tray = %+v", tray)
+	}
+	watcher, _ := runnerCommand("lerd-watcher", "[Service]\nExecStart=/x/lerd watch\nRestart=on-failure\n")
+	if !watcher.Daemon || watcher.StopTimeout < time.Duration(watcherExitTimeout)*time.Second {
+		t.Errorf("watcher = %+v, want a daemon with the teardown's time", watcher)
+	}
+	worker, _ := runnerCommand("lerd-queue-acme", viteUnit)
+	if worker.Daemon {
+		t.Error("a worker is not a daemon")
+	}
+}
+
+func TestOnlyTheSupervisorIsALaunchdJob(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	for _, name := range []string{"lerd-ui", "lerd-watcher", "lerd-tray", "lerd-dns", "lerd-autostart"} {
+		if err := Mgr.WriteServiceUnit(name, "[Service]\nExecStart=/x/lerd "+name+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		if !IsRunnerUnit(name) {
+			t.Errorf("%s must run under the supervisor", name)
+		}
+	}
+	if err := Mgr.WriteServiceUnit(SupervisorUnit, "[Service]\nExecStart=/x/lerd supervise\n"); err != nil {
+		t.Fatal(err)
+	}
+	if IsRunnerUnit(SupervisorUnit) {
+		t.Error("the supervisor itself stays a launchd job")
+	}
+}
+
+// The supervisor is lerd's one Login Item; naming lerd's apps lets macOS show
+// it under Lerd's name and icon rather than as "lerd" with a blank one.
+func TestSupervisorPlistNamesLerdsApps(t *testing.T) {
+	plist := buildPlist(plistLabel(SupervisorUnit), []string{"/bin/true"}, true, keepAliveOnFailure, "", "")
+	if !strings.Contains(plist, "<key>AssociatedBundleIdentifiers</key>") || !strings.Contains(plist, "<string>sh.lerd.Desktop</string>") {
+		t.Errorf("supervisor plist does not name lerd's app:\n%s", plist)
+	}
+}
+
+// The watcher reads a plain SIGTERM as a logout and tears lerd down, so every
+// stop or replace of it through the runner has to be marked as lerd's own.
+func TestRunnerStopOfTheWatcherIsMarkedManaged(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	useFakeRunner(t)
+	if err := Mgr.WriteServiceUnit(podman.WatcherUnit, "[Service]\nExecStart=/x/lerd watch\n"); err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []func(string) error{Mgr.Stop, Mgr.Restart, Mgr.Start, Mgr.Disable} {
+		_ = config.ConsumeWatcherManagedStop()
+		_ = op(podman.WatcherUnit)
+		if !config.ConsumeWatcherManagedStop() {
+			t.Fatal("a runner stop or replace of the watcher must mark it managed")
+		}
+	}
+}
+
+// A moved lerd binary is found by reading what each daemon's unit runs; the
+// daemons are runner units now, so the heal must read those too.
+func TestInstalledUnitBinaryReadsRunnerUnits(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	if err := Mgr.WriteServiceUnit("lerd-ui", "[Service]\nExecStart=/old/bin/lerd serve-ui\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := InstalledUnitBinary("lerd-ui"); got != "/old/bin/lerd" {
+		t.Errorf("InstalledUnitBinary = %q, want /old/bin/lerd", got)
+	}
+}
+
+// launchd kept a disable across logins; the runner unit has to as well, or
+// `lerd tray off` lasts only until the next supervisor boot.
+func TestDisabledRunnerUnitStaysDisabled(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	useFakeRunner(t)
+	if err := Mgr.WriteServiceUnit("lerd-tray", "[Service]\nExecStart=/x/lerd-tray\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mgr.Disable("lerd-tray"); err != nil {
+		t.Fatal(err)
+	}
+	if !IsRunnerUnitDisabled("lerd-tray") || Mgr.IsEnabled("lerd-tray") {
+		t.Fatal("a disabled runner unit must read as disabled")
+	}
+	if err := Mgr.WriteServiceUnit("lerd-tray", "[Service]\nExecStart=/x/lerd-tray\n"); err != nil {
+		t.Fatal(err)
+	}
+	if !IsRunnerUnitDisabled("lerd-tray") {
+		t.Fatal("rewriting the unit (an install) must not undo the disable")
+	}
+	if err := Mgr.Enable("lerd-tray"); err != nil {
+		t.Fatal(err)
+	}
+	if IsRunnerUnitDisabled("lerd-tray") || !Mgr.IsEnabled("lerd-tray") {
+		t.Fatal("Enable must clear the disable")
+	}
+	_ = Mgr.Disable("lerd-tray")
+	if err := Mgr.RemoveServiceUnit("lerd-tray"); err != nil {
+		t.Fatal(err)
+	}
+	if IsRunnerUnitDisabled("lerd-tray") {
+		t.Fatal("removing the unit must not leave its disable behind")
+	}
+}
+
+// lerd start brings lerd-ui and lerd-watcher up in parallel; with no supervisor
+// both find no socket, and a second start of the supervisor would replace the
+// one the first just started.
+func TestParallelRunnerStartsBringUpOneSupervisor(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	for _, n := range []string{"lerd-ui", "lerd-watcher"} {
+		if err := WriteRunnerUnit(n, viteUnit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var mu sync.Mutex
+	up, starts := false, 0
+	prevAsk, prevStatus, prevStart, prevTick := runnerAsk, runnerStatus, startSupervisorFn, runnerWaitTick
+	runnerAsk = func(verb, name string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if !up {
+			return runner.ErrNoRunner
+		}
+		return nil
+	}
+	runnerStatus = func() (map[string]int, error) {
+		if runnerAsk("status", "") != nil {
+			return nil, runner.ErrNoRunner
+		}
+		return map[string]int{}, nil
+	}
+	startSupervisorFn = func() error {
+		time.Sleep(20 * time.Millisecond)
+		mu.Lock()
+		starts++
+		up = true
+		mu.Unlock()
+		return nil
+	}
+	runnerWaitTick = time.Millisecond
+	t.Cleanup(func() {
+		runnerAsk, runnerStatus, startSupervisorFn, runnerWaitTick = prevAsk, prevStatus, prevStart, prevTick
+	})
+
+	var wg sync.WaitGroup
+	for _, n := range []string{"lerd-ui", "lerd-watcher"} {
+		wg.Add(1)
+		go func() { defer wg.Done(); _ = runnerStart(n) }()
+	}
+	wg.Wait()
+	if starts != 1 {
+		t.Fatalf("supervisor started %d times, want once", starts)
+	}
+}
+
+// A migrated job's environment must come back exactly: the unit reader only
+// undoes an escaped double quote, so the writer may escape nothing else.
+func TestMigratedEnvRoundTripsExactly(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	if err := os.MkdirAll(launchAgentsDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	value := "a\\b\tc \"d\""
+	plist := strings.Replace(buildPlist(plistLabel("lerd-ui"), []string{"/x/lerd", "serve-ui"}, true, keepAliveAlways, "/l", "/l"),
+		"<key>RunAtLoad</key>", "<key>EnvironmentVariables</key>\n\t<dict>\n\t\t<key>K</key>\n\t\t<string>"+xmlEscStr(value)+"</string>\n\t</dict>\n\t<key>RunAtLoad</key>", 1)
+	if err := os.WriteFile(plistPath("lerd-ui"), []byte(plist), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	MigrateLaunchdJobs()
+	cmd, err := RunnerCommand("lerd-ui")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cmd.Env, []string{"K=" + value}) {
+		t.Errorf("env = %q, want %q", cmd.Env, []string{"K=" + value})
+	}
+}
+
+// The supervisor's launchd job starts before its socket answers; a caller
+// arriving in that gap must wait for it, not start it a second time.
+func TestRunnerStartWaitsOutASupervisorStillComingUp(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	for _, n := range []string{"lerd-ui", "lerd-watcher"} {
+		if err := WriteRunnerUnit(n, viteUnit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var mu sync.Mutex
+	up, starts := false, 0
+	answering := func() bool { mu.Lock(); defer mu.Unlock(); return up }
+	prevAsk, prevStatus, prevStart, prevTick := runnerAsk, runnerStatus, startSupervisorFn, runnerWaitTick
+	runnerAsk = func(string, string) error {
+		if !answering() {
+			return runner.ErrNoRunner
+		}
+		return nil
+	}
+	runnerStatus = func() (map[string]int, error) {
+		if !answering() {
+			return nil, runner.ErrNoRunner
+		}
+		return map[string]int{}, nil
+	}
+	// launchd returns at once; the socket answers a little later.
+	startSupervisorFn = func() error {
+		mu.Lock()
+		starts++
+		mu.Unlock()
+		go func() { time.Sleep(30 * time.Millisecond); mu.Lock(); up = true; mu.Unlock() }()
+		return nil
+	}
+	runnerWaitTick = time.Millisecond
+	t.Cleanup(func() {
+		runnerAsk, runnerStatus, startSupervisorFn, runnerWaitTick = prevAsk, prevStatus, prevStart, prevTick
+	})
+
+	var wg sync.WaitGroup
+	for _, n := range []string{"lerd-ui", "lerd-watcher"} {
+		wg.Add(1)
+		go func() { defer wg.Done(); _ = runnerStart(n) }()
+	}
+	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if starts != 1 {
+		t.Fatalf("supervisor started %d times, want once", starts)
 	}
 }

@@ -44,6 +44,9 @@ func isExecModeUnit(unit string) bool {
 	if services.IsRunnerUnit(unit) {
 		return true
 	}
+	if services.IsContainerUnitFile(unit) {
+		return false
+	}
 	home, _ := os.UserHomeDir()
 	plist, err := os.ReadFile(filepath.Join(home, "Library", "LaunchAgents", unit+".plist"))
 	if err == nil {

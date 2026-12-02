@@ -220,3 +220,59 @@ func TestAdoptedOnFailureExitStaysDown(t *testing.T) {
 		t.Fatal("an adopted on-failure worker that exits must stay down")
 	}
 }
+
+// While lerd is stopped the supervisor starts nothing, but a process still
+// running (a native PHP pool lerd stop leaves up) must not go unsupervised.
+func TestAdoptRunningTakesOverOnlyALiveProcess(t *testing.T) {
+	r := startRunner(t)
+	dir := t.TempDir()
+	pid := orphan(t)
+	if err := r.reg.record("live", pid); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"live", "gone"} {
+		if err := r.AdoptRunning(name, Command{Argv: markerCmd(dir), Log: filepath.Join(dir, name+".log")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitUntil(t, "adoption", func() bool { return r.PID("live") == pid })
+	time.Sleep(300 * time.Millisecond)
+	if spawned(dir) || r.PID("gone") != 0 {
+		t.Fatal("AdoptRunning must not start anything fresh")
+	}
+}
+
+// A supervisor restart moves lerd's daemons onto the new binary, so they stop
+// with it, while workers ride the restart.
+func TestDetachedShutdownStillStopsDaemons(t *testing.T) {
+	r := New(t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := r.ServeBackground(ctx)
+	dir := t.TempDir()
+	if err := r.Start("d", Command{Argv: []string{"sleep", "60"}, Log: filepath.Join(dir, "d.log"), Daemon: true}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "pid", func() bool { return alive(r.PID("d")) })
+	pid := r.PID("d")
+	r.Detach()
+	cancel()
+	<-done
+	waitUntil(t, "the daemon to stop", func() bool { return !alive(pid) })
+}
+
+// lerd-autostart runs once per login; a daemon finishing must not keep it from
+// running at the next supervisor boot, as launchd ran it at every login.
+func TestFinishedDaemonRunsAgainOnAdopt(t *testing.T) {
+	r := startRunner(t)
+	dir := t.TempDir()
+	c := Command{Argv: []string{"sh", "-c", "echo x >> " + filepath.Join(dir, "spawned")}, Log: filepath.Join(dir, "a.log"), Restart: RestartNever, Daemon: true}
+	if err := r.Start("a", c); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the daemon to finish", func() bool { return len(r.Names()) == 0 })
+	_ = os.Remove(filepath.Join(dir, "spawned"))
+	if err := r.Adopt("a", c); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the daemon to run again", func() bool { return spawned(dir) })
+}

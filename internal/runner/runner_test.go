@@ -283,3 +283,60 @@ func TestStopKillsChildThatIgnoresTerm(t *testing.T) {
 	}
 	waitUntil(t, "the child ignoring TERM to be killed", func() bool { return !alive(child) })
 }
+
+func TestCommandEnvReachesTheProcess(t *testing.T) {
+	r := startRunner(t)
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	if err := r.Start("w", Command{Argv: []string{"sh", "-c", "echo $LERD_X > " + out + "; exec sleep 60"}, Env: []string{"LERD_X=yes"}, Log: filepath.Join(dir, "w.log")}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "env", func() bool { b, _ := os.ReadFile(out); return strings.TrimSpace(string(b)) == "yes" })
+}
+
+// A daemon (lerd-ui) can start the Podman Machine, whose processes stay in its
+// process group; stopping the daemon must not take the VM with it.
+func TestDaemonStopLeavesItsGroupAlone(t *testing.T) {
+	r := startRunner(t)
+	dir := t.TempDir()
+	childPid := filepath.Join(dir, "child.pid")
+	script := "sleep 60 & echo $! > " + childPid + "; wait"
+	if err := r.Start("w", Command{Argv: []string{"sh", "-c", script}, Log: filepath.Join(dir, "w.log"), Daemon: true}); err != nil {
+		t.Fatal(err)
+	}
+	var child int
+	waitUntil(t, "child pid file", func() bool {
+		b, err := os.ReadFile(childPid)
+		child, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+		return err == nil && child > 0
+	})
+	t.Cleanup(func() { _ = syscall.Kill(child, syscall.SIGKILL) })
+	if err := r.Stop("w"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if !alive(child) {
+		t.Fatal("stopping a daemon must leave the rest of its group running")
+	}
+}
+
+// The watcher's logout teardown runs for minutes; its own stop timeout must
+// hold off the KILL that would cut it short.
+func TestCommandStopTimeoutOverridesTheDefault(t *testing.T) {
+	r := startRunner(t)
+	r.stopTimeout = 100 * time.Millisecond
+	dir := t.TempDir()
+	done := filepath.Join(dir, "done")
+	script := "trap 'sleep 0.5; touch " + done + "; exit 0' TERM; while :; do sleep 0.1; done"
+	if err := r.Start("w", Command{Argv: []string{"sh", "-c", script}, Log: filepath.Join(dir, "w.log"), StopTimeout: 3 * time.Second}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "pid", func() bool { return alive(r.PID("w")) })
+	time.Sleep(200 * time.Millisecond)
+	if err := r.Stop("w"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(done); err != nil {
+		t.Fatal("the worker was killed before its own stop timeout ran out")
+	}
+}

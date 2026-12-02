@@ -437,8 +437,8 @@ func Installed(version string) bool {
 	return slices.Contains(ListInstalled(), version)
 }
 
-// poolJobLoaded is the launchd lookup behind Loaded, injectable for tests.
-var poolJobLoaded = unitLoaded
+// poolJobLoaded is the supervisor lookup behind Loaded, injectable for tests.
+var poolJobLoaded = func(label string) bool { return ActiveUnitFn != nil && ActiveUnitFn(label) }
 
 // Loaded reports whether a version's pool job is up, without connecting to it.
 // It answers the same question the container runtime answers with "is the
@@ -452,7 +452,7 @@ func Loaded(version string) bool {
 
 // Running reports whether a version's pool is accepting connections on its
 // port, which is the same question nginx asks of it before proxying. Cheaper
-// and more honest than asking launchd: a job can be loaded and not yet serving.
+// and more honest than asking the supervisor: a pool can be up and not yet serving.
 func Running(version string) bool {
 	port, err := PortFor(version)
 	if err != nil {

@@ -34,6 +34,12 @@ func RunnerSocketPath() string {
 	return filepath.Join(RunDir(), "lerd-runner.sock")
 }
 
+// ContainerUnitDir holds the podman run argv of each container lerd starts
+// straight through podman rather than as a launchd job.
+func ContainerUnitDir() string {
+	return filepath.Join(DataDir(), "containers")
+}
+
 // RunnerUnitDir holds one unit file per worker the runner supervises; a file
 // there is the user's wish for that worker to run.
 func RunnerUnitDir() string {

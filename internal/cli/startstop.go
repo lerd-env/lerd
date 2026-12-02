@@ -20,7 +20,6 @@ import (
 	"github.com/geodro/lerd/internal/imagepull"
 	"github.com/geodro/lerd/internal/lifecycle"
 	phpPkg "github.com/geodro/lerd/internal/php"
-	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/serviceops"
@@ -704,10 +703,9 @@ func startLerd(emit func(StartEvent), skip []string) error {
 	// be up first.
 	serviceUnits := append(lifecycle.CoreUnits(), lifecycle.InstalledServiceUnits()...)
 	serviceUnits = append(serviceUnits, lifecycle.InstalledCustomContainerUnits()...)
+	// On macOS these run under lerd-supervisor, which a start of either brings
+	// up; starting the supervisor here would replace it, autostart's parent.
 	serviceUnits = append(serviceUnits, "lerd-ui", "lerd-watcher")
-	if platform.Current.WorkerSupervisor {
-		serviceUnits = append(serviceUnits, services.SupervisorUnit)
-	}
 	serviceUnits = dropSkipped(serviceUnits, skip)
 	serviceUnits = dropIdleSuspendedServiceUnits(serviceUnits)
 
@@ -1380,6 +1378,10 @@ func suspendedWorkerUnitSet() map[string]bool {
 	}
 	return out
 }
+
+// IdleSuspendedWorkerUnits names the worker units the idle engine has put to
+// sleep, for lerd-supervisor's boot to leave asleep as lerd start does.
+func IdleSuspendedWorkerUnits() map[string]bool { return suspendedWorkerUnitSet() }
 
 // dropIdleSuspendedUnits removes idle-suspended worker units from a start list,
 // matching on the unit name with any .timer suffix stripped so a suspended
