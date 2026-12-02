@@ -57,7 +57,7 @@ ui:                         # only ui/ is served
   page_script: ui/page.js
 ```
 
-A share tool, `share_tools: [{name: tunnel, label: Relay, run: bin/share}]`, adds a tunnel service to `lerd share` and the share menu as `<plugin>:<name>`. Its executable gets `LERD_PORT`, `LERD_SITE` and `LERD_DOMAIN`, stays in the foreground while the tunnel lives, prints `{"url":"https://..."}` on a line of its own, and is stopped with SIGTERM to its process group. A tool's `options: [{key: token, label: Auth token, type: secret, description: ...}]` (types `text` and `secret`) are filled in from a cog in the share menu or `lerd share:option`, and reach the executable as `LERD_OPTION_<KEY>`. Declare `lerd: ">=1.41"` with it.
+A share tool, `share_tools: [{name: tunnel, label: Relay, run: bin/share}]`, adds a tunnel service to `lerd share` and the share menu as `<plugin>:<name>`. Its executable gets `LERD_PORT`, `LERD_SITE` and `LERD_DOMAIN`, stays in the foreground while the tunnel lives, prints `{"lerd_url":"https://..."}` on a line of its own, and is stopped with SIGTERM to its process group. A tool's `options: [{key: token, label: Auth token, type: secret, description: ...}]` (types `text` and `secret`) are filled in from a cog in the share menu or `lerd share:option`, and reach the executable as `LERD_OPTION_<KEY>`. Declare `lerd: ">=1.41"` with it.
 
 Events: `site.linked`, `site.unlinked`, `site.secured`, `site.php_changed`, `worktree.added`, `worktree.removed`, `service.started`, `service.stopped`, `lerd.started`, `lerd.stopped`. Any other name refuses the plugin.
 

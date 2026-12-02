@@ -68,7 +68,7 @@ func TestPickShareTool_defaultFromARemovedPluginSaysSo(t *testing.T) {
 }
 
 func TestParseTunnelURL_pluginToolReadsItsAnnouncement(t *testing.T) {
-	if u, ok := parseTunnelURL("relay:tunnel", `{"url":"https://abc.relay.example"}`); !ok || u != "https://abc.relay.example" {
+	if u, ok := parseTunnelURL("relay:tunnel", `{"lerd_url":"https://abc.relay.example"}`); !ok || u != "https://abc.relay.example" {
 		t.Fatalf("got %q, %v", u, ok)
 	}
 	if _, ok := parseTunnelURL("relay:tunnel", "https://abc.relay.example"); ok {
@@ -83,7 +83,7 @@ func TestPluginShareTool_runsWithTheProxyAndStopsItsChildren(t *testing.T) {
 	installShareToolPlugin(t, `sleep 300 &
 echo $! > `+pidFile+`
 echo "connecting to 127.0.0.1:$LERD_PORT"
-echo "{\"url\":\"https://$LERD_SITE.relay.example/$LERD_DOMAIN\"}"
+echo "{\"lerd_url\":\"https://$LERD_SITE.relay.example/$LERD_DOMAIN\"}"
 wait
 `)
 	tool, err := resolveTunnelTool("relay:tunnel", "", "", "")
@@ -193,7 +193,7 @@ func TestSetShareToolOptions_refusesABuiltInOrUnknownTool(t *testing.T) {
 }
 
 func TestPluginShareTool_getsItsOptions(t *testing.T) {
-	installOptionPlugin(t, `echo "{\"url\":\"https://$LERD_OPTION_REGION.relay.example/$LERD_OPTION_TOKEN\"}"; exec sleep 30`+"\n")
+	installOptionPlugin(t, `echo "{\"lerd_url\":\"https://$LERD_OPTION_REGION.relay.example/$LERD_OPTION_TOKEN\"}"; exec sleep 30`+"\n")
 	if err := SetShareToolOptions("relay:tunnel", map[string]string{"region": "eu", "token": "s3cret"}); err != nil {
 		t.Fatal(err)
 	}

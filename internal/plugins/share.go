@@ -85,14 +85,15 @@ func ShareToolByID(id string) *PluginShareTool {
 }
 
 // ParseShareURL reads the one line a share tool prints to announce its public
-// URL, {"url":"https://..."}. Every other line is the tool's own output.
+// URL, {"lerd_url":"https://..."}. The key is lerd's own so a JSON log line
+// with a url field, from the tool or a child it runs, is never mistaken for it.
 func ParseShareURL(line string) (string, bool) {
 	line = strings.TrimSpace(line)
 	if !strings.HasPrefix(line, "{") {
 		return "", false
 	}
 	var answer struct {
-		URL string `json:"url"`
+		URL string `json:"lerd_url"`
 	}
 	if err := json.Unmarshal([]byte(line), &answer); err != nil {
 		return "", false

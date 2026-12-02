@@ -248,7 +248,7 @@ lerd plugin remove vmterm </dev/null >/dev/null 2>&1
 # A share tool: it fetches the site through the proxy lerd hands it, announces
 # a URL, and keeps a child running that stopping the share has to take down.
 write_plugin "$W/vmshare" $'api_version: 1\nname: vmshare\nrequires: [curl]\nshare_tools:\n  - name: tunnel\n    label: VM Share\n    run: bin/share\n    options:\n      - {key: region, label: Region, type: text}\n      - {key: token, label: Token, type: secret}\n' \
-	bin/share $'#!/bin/sh\necho "$LERD_OPTION_REGION $LERD_OPTION_TOKEN" >"$LERD_PLUGIN_DATA/options"\ncurl -fsS -o "$LERD_PLUGIN_DATA/page" "http://127.0.0.1:$LERD_PORT/"\nsleep 300 &\necho $! >"$LERD_PLUGIN_DATA/pid"\necho "{\\"url\\":\\"https://$LERD_SITE.vmshare.example\\"}"\nwait\n'
+	bin/share $'#!/bin/sh\necho "$LERD_OPTION_REGION $LERD_OPTION_TOKEN" >"$LERD_PLUGIN_DATA/options"\ncurl -fsS -o "$LERD_PLUGIN_DATA/page" "http://127.0.0.1:$LERD_PORT/"\nsleep 300 &\necho $! >"$LERD_PLUGIN_DATA/pid"\necho "{\\"lerd_url\\":\\"https://$LERD_SITE.vmshare.example\\"}"\nwait\n'
 check "15.22 [partial] a plugin with a share tool installs" lerd plugin install "$W/vmshare"
 check_out "15.22 the share menu lists it by its plugin name" '"name":"vmshare:tunnel"' curl -fsS "$UI/api/share-tools"
 check "15.22 [partial] lerd share:option stores a setting" lerd share:option vmshare:tunnel region eu-vm

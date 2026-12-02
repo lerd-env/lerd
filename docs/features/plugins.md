@@ -234,7 +234,7 @@ share_tools:
 Lerd starts a local proxy in front of the site, as it does for its own tunnels, and runs the executable with `LERD_PORT` (the proxy's port on 127.0.0.1), `LERD_SITE` and `LERD_DOMAIN`. The executable stays in the foreground for as long as the tunnel lives and prints one line announcing the public URL:
 
 ```
-{"url":"https://abc123.relay.example"}
+{"lerd_url":"https://abc123.relay.example"}
 ```
 
 A tool can declare settings the user fills in, from a cog beside it in the share menu or with `lerd share:option`. Each has a `key` (lowercase letters, digits and underscores), a `label`, an optional `description`, and a `type`: `text`, shown as it is stored, or `secret`, which is stored readable only by the user and never shown again, only replaced or cleared. The executable gets each stored value as `LERD_OPTION_<KEY>`. Removing the plugin deletes its stored values. A type lerd does not know refuses the plugin and names the type.
@@ -249,7 +249,7 @@ share_tools:
       - {key: token, label: Auth token, type: secret}
 ```
 
-Every other line is the tool's own output. A field beside `url` that lerd does not know is ignored, so the line can grow without an older lerd missing the URL. Lerd waits 45 seconds for it; if the executable exits first, the share fails with the last lines it printed. Stopping the share sends SIGTERM to the executable's whole process group, so a tool it started as a child stops with it. A tool that keeps its tunnels in a background service of its own should trap SIGTERM and remove the tunnel there. A lerd older than 1.41 ignores `share_tools`, so declare the release in `lerd:`.
+Every other line is the tool's own output. The key is `lerd_url` rather than `url` so a JSON log line from the tool is never taken for the announcement. A field beside `lerd_url` that lerd does not know is ignored, so the line can grow without an older lerd missing the URL. Lerd waits 45 seconds for it; if the executable exits first, the share fails with the last lines it printed. Stopping the share sends SIGTERM to the executable's whole process group, so a tool it started as a child stops with it. A tool that keeps its tunnels in a background service of its own should trap SIGTERM and remove the tunnel there. A lerd older than 1.41 ignores `share_tools`, so declare the release in `lerd:`.
 
 ---
 

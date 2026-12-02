@@ -50,16 +50,18 @@ func TestParseShareURL(t *testing.T) {
 		line, want string
 		ok         bool
 	}{
-		{`{"url":"https://abc.relay.example"}`, "https://abc.relay.example", true},
-		{`  {"url":"http://abc.relay.example:8080/"}  `, "http://abc.relay.example:8080/", true},
+		{`{"lerd_url":"https://abc.relay.example"}`, "https://abc.relay.example", true},
+		{`  {"lerd_url":"http://abc.relay.example:8080/"}  `, "http://abc.relay.example:8080/", true},
 		{`Added route abc → 127.0.0.1:41234`, "", false},
 		{`https://abc.relay.example`, "", false},
+		// A JSON log line from the tool or a child it runs is not the announcement.
+		{`{"lvl":"info","msg":"listening","url":"http://127.0.0.1:41234"}`, "", false},
 		// A field lerd does not know yet is skipped, so the line can grow
 		// without an older lerd waiting for a URL it refused.
-		{`{"url":"https://abc.relay.example","expires":"1h"}`, "https://abc.relay.example", true},
-		{`{"url":"ftp://abc.relay.example"}`, "", false},
-		{`{"url":"https://"}`, "", false},
-		{`{"url":""}`, "", false},
+		{`{"lerd_url":"https://abc.relay.example","expires":"1h"}`, "https://abc.relay.example", true},
+		{`{"lerd_url":"ftp://abc.relay.example"}`, "", false},
+		{`{"lerd_url":"https://"}`, "", false},
+		{`{"lerd_url":""}`, "", false},
 	}
 	for _, c := range cases {
 		got, ok := ParseShareURL(c.line)
