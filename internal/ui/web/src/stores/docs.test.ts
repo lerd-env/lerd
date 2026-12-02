@@ -99,6 +99,20 @@ describe('docs store', () => {
     expect(fetchMock).toHaveBeenCalledWith('/docs/search?q=site%20groups');
   });
 
+  // The tab title names the page being read, from the index the viewer loads.
+  it('names a page by its title in the index', async () => {
+    const { docsPageTitle } = await import('./docs');
+    const index = [
+      { title: 'Site Management', section: 'usage', section_label: 'Usage', slug: 'sites', route: 'usage/sites' },
+      { title: 'Workers', section: 'usage', section_label: 'Usage', slug: 'workers', route: 'usage/workers' }
+    ];
+
+    expect(docsPageTitle('usage/workers', index)).toBe('Workers');
+    expect(docsPageTitle('usage/nope', index)).toBe('');
+    expect(docsPageTitle('', index)).toBe('');
+    expect(docsPageTitle('usage/sites', [])).toBe('');
+  });
+
   it('tracks the hash it is pointed at', async () => {
     const { docsLocation } = await import('./docs');
 

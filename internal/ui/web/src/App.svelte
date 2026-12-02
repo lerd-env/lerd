@@ -29,6 +29,7 @@
   import { watchActiveRun } from '$stores/wizard';
   import { connectWs, disconnectWs } from '$lib/ws';
   import { dashboardOpen, initDashboardRoute } from '$stores/dashboard';
+  import { docsIndex, docsLocation, docsPageTitle } from '$stores/docs';
   import { autoStartOnce } from '$stores/lerdLifecycle';
   import { handOverToVhost } from '$lib/vhost';
   import '$stores/activity';
@@ -126,10 +127,14 @@
     system: m.nav_system(),
     plugins: m.system_plugins_title()
   });
-  // An open overlay covers the page, so it names the title on its own.
+  // An open overlay covers the page, so it names the title on its own, and a
+  // documentation page sits under Documentation as a site sits under Sites.
   const overlay = $derived(overlaySubject($dashboardOpen));
-  const section = $derived(overlay ? '' : sectionLabels[$tab]);
-  const subject = $derived(overlay || pageSubject($tab, $routeRest));
+  const docsPage = $derived(
+    $dashboardOpen?.name === 'docs' ? docsPageTitle($docsLocation?.route ?? '', $docsIndex) : ''
+  );
+  const section = $derived(docsPage ? overlay : overlay ? '' : sectionLabels[$tab]);
+  const subject = $derived(docsPage || overlay || pageSubject($tab, $routeRest));
   const installed = window.matchMedia('(display-mode: standalone)').matches;
   $effect(() => {
     document.title = pageTitle(section, subject, installed);
