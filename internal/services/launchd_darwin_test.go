@@ -242,3 +242,17 @@ func isolateUnitStatus(t *testing.T) string {
 	containerRunningFn = func(string) bool { return false }
 	return dir
 }
+
+// A unit with no plist that the list doesn't show is not there, once the list
+// is known to be of lerd's own domain (it shows lerd's other jobs). Forking
+// launchctl print to say so cost the watcher a process per check.
+func TestListedStatus_AbsentUnitNeedsNoPrint(t *testing.T) {
+	jobs := parseLaunchctlList("123\t0\tcom.lerd.lerd-watcher\n")
+	plist := filepath.Join(t.TempDir(), "lerd-vite-gone.plist")
+	if got, ok := listedStatus("lerd-vite-gone", plist, jobs, map[string]bool{}); !ok || got != "unknown" {
+		t.Errorf("listedStatus = %q, %v; want unknown without print", got, ok)
+	}
+	if _, ok := listedStatus("lerd-vite-gone", plist, parseLaunchctlList("1\t0\tcom.apple.x\n"), map[string]bool{}); ok {
+		t.Error("a list with none of lerd's jobs may be another domain's, so print still decides")
+	}
+}

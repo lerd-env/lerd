@@ -242,9 +242,9 @@ func WorktreeWorkerUnits(siteName, wtBase string) []string {
 // units the caller must not stop, for a daemon quitting from inside one of them.
 func QuitProcessUnits(skip ...string) []string {
 	units := []string{"lerd-ui", "lerd-watcher", "lerd-tray", "lerd-dns"}
-	// Stop has already asked the supervisor to stop its workers.
+	// Last: on macOS every unit above runs under it.
 	if platform.Current.WorkerSupervisor {
-		units = append([]string{"lerd-supervisor"}, units...)
+		units = append(units, "lerd-supervisor")
 	}
 	return slices.DeleteFunc(units, func(u string) bool { return slices.Contains(skip, u) })
 }

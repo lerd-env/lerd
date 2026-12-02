@@ -110,6 +110,9 @@ func (p *Plugin) Features() []Feature {
 	for _, j := range jobs {
 		add("provides", j, "")
 	}
+	for _, t := range p.ShareTools {
+		add("share_tool", t.Label, "")
+	}
 	for _, kind := range []string{config.PluginServices, config.PluginFrameworks} {
 		paths, _ := filepath.Glob(filepath.Join(p.Dir, kind, "*.yaml"))
 		for _, f := range paths {

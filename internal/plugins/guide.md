@@ -57,6 +57,8 @@ ui:                         # only ui/ is served
   page_script: ui/page.js
 ```
 
+A share tool, `share_tools: [{name: tunnel, label: Relay, run: bin/share}]`, adds a tunnel service to `lerd share` and the share menu as `<plugin>:<name>`. Its executable gets `LERD_PORT`, `LERD_SITE` and `LERD_DOMAIN`, stays in the foreground while the tunnel lives, prints `{"lerd_url":"https://..."}` on a line of its own, and is stopped with SIGTERM to its process group. A tool's `options: [{key: token, label: Auth token, type: secret, description: ...}]` (types `text` and `secret`) are filled in from a cog in the share menu or `lerd share:option`, and reach the executable as `LERD_OPTION_<KEY>`. Declare `lerd: ">=1.41"` with it.
+
 Events: `site.linked`, `site.unlinked`, `site.secured`, `site.php_changed`, `worktree.added`, `worktree.removed`, `service.started`, `service.stopped`, `lerd.started`, `lerd.stopped`. Any other name refuses the plugin.
 
 A command or site command that ends the way a tool did can list the exits that are the tool's answer, such as `expected_exits: [101]` for `cargo check` finding code that does not compile. They reach the user as usual but are not recorded as the plugin failing; any other non-zero exit still is.

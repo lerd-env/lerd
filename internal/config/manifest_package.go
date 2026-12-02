@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -184,4 +185,21 @@ func keysOf(maps ...map[string]any) map[string]bool {
 		}
 	}
 	return out
+}
+
+// FrameworkSourceFiles lists the project files, relative to it, that resolving
+// the named framework reads, so a caller caching the answer knows what to watch:
+// the manifests and locks, lerd's project files, and each rule's version_file.
+func FrameworkSourceFiles(name string) []string {
+	files := []string{"composer.json", "composer.lock", ".lerd.yaml", ".lerd.local.yaml"}
+	for manifest := range manifestParsers {
+		files = append(files, manifest)
+	}
+	for _, rule := range frameworkDetectRules(name) {
+		if rule.VersionFile != "" {
+			files = append(files, rule.VersionFile)
+		}
+	}
+	slices.Sort(files)
+	return slices.Compact(files)
 }

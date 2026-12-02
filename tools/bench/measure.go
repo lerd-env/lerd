@@ -53,6 +53,7 @@ var hostRoles = []struct{ match, role string }{
 	{"lerd watch", "watcher"},
 	{"lerd dns-serve", "dns"},
 	{"lerd-tray", "tray"},
+	{"lerd supervise", "supervisor"},
 }
 
 type usage struct {

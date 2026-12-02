@@ -9,22 +9,23 @@ import (
 	"github.com/geodro/lerd/internal/config"
 )
 
-var fpmPlistRe = regexp.MustCompile(`^lerd-php(\d)(\d+)-fpm\.plist$`)
+var fpmUnitRe = regexp.MustCompile(`^lerd-php(\d)(\d+)-fpm\.(plist|json)$`)
 
-// listInstalledFromServiceDir returns PHP versions found as launchd plists in
-// ~/Library/LaunchAgents. On macOS, plists replace systemd quadlet files, so
-// the QuadletDir glob in ListInstalled always returns nothing.
+// listInstalledFromServiceDir returns PHP versions found as container units,
+// or as launchd plists an older lerd left. On macOS these replace systemd
+// quadlet files, so the QuadletDir glob in ListInstalled always returns nothing.
 func listInstalledFromServiceDir() []string {
-	dir := config.LaunchAgentsDir()
-	if dir == "" {
-		return nil
+	matches, _ := filepath.Glob(filepath.Join(config.ContainerUnitDir(), "lerd-php*-fpm.json"))
+	if dir := config.LaunchAgentsDir(); dir != "" {
+		plists, _ := filepath.Glob(filepath.Join(dir, "lerd-php*-fpm.plist"))
+		matches = append(matches, plists...)
 	}
-	pattern := filepath.Join(dir, "lerd-php*-fpm.plist")
-	matches, _ := filepath.Glob(pattern)
+	seen := map[string]bool{}
 	var versions []string
 	for _, m := range matches {
-		sub := fpmPlistRe.FindStringSubmatch(filepath.Base(m))
-		if len(sub) == 3 {
+		sub := fpmUnitRe.FindStringSubmatch(filepath.Base(m))
+		if len(sub) == 4 && !seen[sub[1]+"."+sub[2]] {
+			seen[sub[1]+"."+sub[2]] = true
 			versions = append(versions, sub[1]+"."+sub[2])
 		}
 	}

@@ -61,6 +61,7 @@ func TestRoleOf(t *testing.T) {
 		"/home/u/.local/bin/lerd watch":                "watcher",
 		"/home/u/.local/bin/lerd dns-serve --listen x": "dns",
 		"/home/u/.local/bin/lerd-tray":                 "tray",
+		"/home/u/.local/bin/lerd supervise":            "supervisor",
 		"lerd mcp":                                     "",
 		"lerd watchdog":                                "",
 		"/usr/bin/vim lerd watch":                      "",

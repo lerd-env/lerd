@@ -5,11 +5,20 @@
   import { tooltip } from '$lib/tooltip';
   import { notifyLocalFailure } from '$lib/notify';
   import { loadPagePlugins, setPagePlugin, siteSwitches, type PagePlugin, type PagePluginKind } from '$stores/plugins';
+  import {
+    pluginSuggestions,
+    dismissedPluginSuggestions,
+    loadPluginSuggestions,
+    unseenSuggestions,
+    dismissPluginSuggestions
+  } from '$stores/pluginSuggestions';
+  import { goToTab } from '$stores/route';
+  import { sites } from '$stores/sites';
   import { m } from '../paraglide/messages.js';
 
   // Switches what plugins put on one site: scripts on its pages, cards on its
-  // Overview and tabs beside it. Draws nothing until an installed plugin has
-  // one of those, so the header stays as it was.
+  // Overview and tabs beside it, and points at catalog plugins suggested for
+  // it. Draws nothing until there is one of those, so the header stays as it was.
 
   interface Props {
     site: string;
@@ -20,6 +29,8 @@
   const uid = $props.id();
   let busy = $state('');
   const list = $derived($siteSwitches[site] ?? []);
+  const suggested = $derived($pluginSuggestions[site] ?? []);
+  const unseen = $derived(unseenSuggestions(suggested, $dismissedPluginSuggestions[site]));
   // Tabs are on until hidden, so only an opt-in switch lights the icon.
   const anyOn = $derived(list.some((p) => p.on && p.kind !== 'site_tab'));
   // One row per plugin and a column per kind any of them has, so a plugin's
@@ -47,6 +58,27 @@
     loadPagePlugins(site).catch(() => {});
   });
 
+  // What suggestions match on, so a service or worktree added while the page is open asks again.
+  const facts = $derived.by(() => {
+    const s = $sites.find((x) => x.name === site);
+    return JSON.stringify([s?.framework, s?.services, s?.has_database, s?.worktrees?.length]);
+  });
+  $effect(() => {
+    void facts;
+    loadPluginSuggestions(site).catch(() => {});
+  });
+
+  function browse(close: () => void) {
+    dismissPluginSuggestions(site, suggested.map((e) => e.name));
+    close();
+    goToTab('plugins', 'browse/for/' + encodeURIComponent(site));
+  }
+
+  function dismiss(close: () => void) {
+    dismissPluginSuggestions(site, suggested.map((e) => e.name));
+    close();
+  }
+
   async function flip(p: PagePlugin, box: HTMLInputElement) {
     busy = p.kind + ':' + p.name;
     try {
@@ -60,7 +92,8 @@
   }
 </script>
 
-{#if list.length > 0}
+<!-- Dismissed suggestions alone do not keep a slot, so the header goes back to how it was. -->
+{#if list.length > 0 || unseen.length > 0}
   <div class="{cls} items-center">
     <Popover label={m.sites_pagePlugins_label()} align="right" width={320}>
       {#snippet triggerButton(toggle, open)}
@@ -74,14 +107,21 @@
           aria-label={m.sites_pagePlugins_label()}
           aria-expanded={open}
           use:tooltip={m.sites_pagePlugins_label()}
-          class="w-8 h-8 flex items-center justify-center rounded-md transition-colors {anyOn
+          class="relative w-8 h-8 flex items-center justify-center rounded-md transition-colors {anyOn
             ? 'text-emerald-500 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'
             : 'text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5'}"
         >
           <Icon name="puzzle" class="w-4 h-4" />
+          {#if unseen.length > 0}
+            <span
+              class="absolute -top-0.5 -right-0.5 flex items-center justify-center w-3.5 h-3.5 rounded-full bg-sky-600 text-white text-[9px] font-semibold leading-none"
+              aria-label={m.sites_pluginSuggest_badge({ count: unseen.length })}
+            >{unseen.length > 9 ? '9+' : unseen.length}</span>
+          {/if}
         </button>
       {/snippet}
-      {#snippet children()}
+      {#snippet children(close)}
+        {#if list.length > 0}
         <table class="w-full my-1.5">
           <thead>
             <tr class="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
@@ -118,6 +158,24 @@
             {/each}
           </tbody>
         </table>
+        {/if}
+        {#if suggested.length > 0}
+          <div class="px-3 py-2.5 {list.length > 0 ? 'border-t border-gray-100 dark:border-lerd-border' : ''}">
+            <p class="text-xs text-gray-700 dark:text-gray-200">
+              {suggested.length === 1 ? m.sites_pluginSuggest_one() : m.sites_pluginSuggest_many({ count: suggested.length })}
+            </p>
+            <div class="mt-1.5 flex items-center justify-between gap-3">
+              <button type="button" onclick={() => browse(close)} class="text-xs font-medium text-lerd-red hover:underline">
+                {m.sites_pluginSuggest_browse()}
+              </button>
+              {#if unseen.length > 0}
+                <button type="button" onclick={() => dismiss(close)} class="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                  {m.sites_pluginSuggest_dismiss()}
+                </button>
+              {/if}
+            </div>
+          </div>
+        {/if}
       {/snippet}
     </Popover>
   </div>

@@ -772,6 +772,17 @@ The store's package layer sits under the definitions:
       stop` then stops them
 - [ ] macOS: `lerd service stop mysql`, sleep and wake the Mac; mysql stays
       stopped while the site's other services come back
+- [ ] macOS: services are not launchd jobs: `launchctl list | grep -E
+      'redis|mysql'` is empty and each has a file in `~/.local/share/lerd/containers`;
+      `lerd service stop/start redis` and `lerd stop` / `lerd start` work, and an
+      upgrade from a release with service plists removes them, containers kept running
+- [ ] macOS native runtime: each PHP version runs under lerd-supervisor, not
+      launchd (`launchctl list | grep native-php` is empty), sites answer, `kill -9`
+      the pool's php-fpm and it comes back, and a php.ini edit reloads it
+- [ ] macOS: lerd-supervisor is lerd's only launchd job and its one Login Item;
+      ui, watcher, tray, dns, autostart, a Stripe listener and host nginx (native
+      runtime) run under it, an upgrade moves their plists over, and logging out
+      and back in brings everything up again
 
 ---
 
@@ -1538,6 +1549,9 @@ prove what it draws through the API it reads.
 - [ ] With `LERD_PLUGIN_CATALOG` on a local index, `lerd plugin search` lists
       its plugin, `lerd plugin install` puts in the approved commit and nothing
       newer, and `lerd plugin update` moves to a newly approved one
+- [ ] A catalog plugin whose `suggest_for` names a composer package the site
+      requires is offered for the site by the dashboard, and is no longer
+      offered once the project stops requiring it
 - [ ] `lerd plugin remove` keeps the plugin's data folder
 - [ ] `lerd plugin search` against plugins.lerd.sh answers without an error,
       and the site still answers **http → 200** at the end
@@ -1548,6 +1562,14 @@ prove what it draws through the API it reads.
 - [ ] A plugin's `pty: true` endpoint opens as a websocket: keystrokes reach
       its shell in the site's folder, closing the terminal stops the shell, and
       a plain GET lists the site's terminals
+- [ ] A plugin's share tool is listed in the share menu as `<plugin>:<name>`,
+      starts from the dashboard with the site's proxy port, reports the URL it
+      announced, stops together with what it started, and
+      `lerd share:tool <plugin>:<name>` takes it as the default; started with
+      `lerd share --tool` it shows as a CLI share, and stopping it from the
+      dashboard ends the share and what the plugin started; its declared
+      settings save from `lerd share:option` and the dashboard, a secret is
+      never sent back, and the run file gets them as `LERD_OPTION_<KEY>`
 
 ## Phase 16 — two users on one machine (Linux)
 

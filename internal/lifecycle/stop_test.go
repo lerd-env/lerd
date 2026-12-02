@@ -71,6 +71,18 @@ func TestShutdownForLogout_NeverStopsWatcherUnit(t *testing.T) {
 	}
 }
 
+// On macOS the watcher runs under lerd-supervisor, and booting that out from
+// the teardown would cut the watcher off partway through, like stopping itself.
+func TestShutdownForLogout_LeavesItsSupervisorAlone(t *testing.T) {
+	rec := captureTeardown(t)
+	if err := ShutdownForLogout(SimpleRunner); err != nil {
+		t.Fatalf("ShutdownForLogout: %v", err)
+	}
+	if rec.contains("lerd-supervisor") {
+		t.Error("the logout teardown must not stop the supervisor it runs under")
+	}
+}
+
 // TestShutdownForLogout_StopsVMBeforeHostProcesses pins the ordering that makes
 // the feature worth having. The VM stop is the step whose loss corrupts data,
 // so it must not sit behind host processes that launchd is terminating anyway.

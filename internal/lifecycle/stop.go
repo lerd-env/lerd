@@ -97,7 +97,9 @@ func ShutdownForLogout(runner ParallelRunner) error {
 		return err
 	}
 	stopPodmanMachineFn()
-	stopProcessUnits(QuitProcessUnits(podman.WatcherUnit))
+	// The watcher runs under lerd-supervisor on macOS, which launchd is
+	// already stopping, so it leaves its parent alone too.
+	stopProcessUnits(QuitProcessUnits(podman.WatcherUnit, "lerd-supervisor"))
 	return nil
 }
 

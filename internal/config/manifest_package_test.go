@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -87,5 +88,16 @@ func TestSanitizeProjectFrameworkDef_dropsTheDevServer(t *testing.T) {
 	safe := SanitizeProjectFrameworkDef(&Framework{Name: "x", DevServer: &FrameworkDevServer{Command: "evil"}})
 	if safe.DevServer != nil {
 		t.Error("an untrusted definition kept its dev server command")
+	}
+}
+
+// A caller caching a framework (the watcher's reinstall check) watches these
+// files for changes, so every file detection reads must be among them.
+func TestFrameworkSourceFilesCoverEveryManifestAndVersionFile(t *testing.T) {
+	files := FrameworkSourceFiles("nonexistent-fw")
+	for _, want := range []string{"composer.json", "composer.lock", "package.json", "requirements.txt", "pyproject.toml", "Gemfile", "Cargo.toml", ".lerd.yaml", ".lerd.local.yaml"} {
+		if !slices.Contains(files, want) {
+			t.Errorf("FrameworkSourceFiles misses %s: %v", want, files)
+		}
 	}
 }

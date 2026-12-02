@@ -47,6 +47,22 @@ To be listed, a plugin meets the registry's [approval terms](https://github.com/
 
 lerd reads the catalog at most once a day from the command line and every hour while the dashboard runs, and keeps the last copy, so browsing and installed plugins work offline. To try another index, such as a registry pull request's, set `LERD_PLUGIN_CATALOG` to its `index.json` URL for the command: `LERD_PLUGIN_CATALOG=http://127.0.0.1:8000/index.json lerd plugin search`. That index is cached on its own, so the real catalog is never mixed in. Plugins installed from a folder or a repository of your own show as not listed and are never updated from the catalog.
 
+#### Plugins suggested for a site
+
+A plugin can be suggested on the sites it does something specific for. When one in the catalog fits a site, the puzzle-piece button in the site's header carries a count, and opening it says how many fit with a **Browse plugins for this site** link. That opens Browse narrowed to those plugins, with a chip to show the whole catalog again. Nothing names a plugin outside Browse, and nothing is installed until you choose it there. **Dismiss**, or following the link, drops the count for that site until another plugin starts to fit, and on a site with no plugin switches the button goes away with it; the choice is kept in the browser. Browse narrowed to a site opens on **Best match**, best fit first. A plugin already installed, one that needs a newer lerd or one that does not run on this platform is never suggested.
+
+What a plugin is suggested for is set in its registry entry at review, under `suggest_for`, not by the plugin itself:
+
+```yaml
+suggest_for:
+  frameworks: [axum, laravel-rust]   # the site's framework
+  services: [postgres]               # a service the site uses, by name or family
+  packages: [laravel/sail]           # a composer package the project requires
+  site: [database]                   # database (any database, SQLite included) or worktrees
+```
+
+Any one match is enough. A package match ranks first, then the catalog's star count. A plugin that fits every site, such as one that lists a site's services, gets no `suggest_for` and stays in Browse only. Values are matched by name, so a new framework or service needs no lerd release, and a `site` fact this lerd does not know matches nothing.
+
 #### When a plugin is pulled
 
 A plugin removed from the catalog is simply no longer offered: what you installed keeps running, and gets no more updates. A plugin pulled for a security problem is **revoked** instead, with a reason. On its next catalog check, lerd stops a revoked plugin you have installed: its commands, hooks, pages, tabs, tools and endpoints stop running, it shows as broken on the Plugins page with the reason, and the dashboard shows a banner on every page until you answer, plus one notification. **Remove** uninstalls it; **Keep using it**, or `lerd plugin keep <name>`, runs it again if you trust it, until a later revocation asks again. A revocation can name the commits it covers, so once a fixed commit is approved, an install at an older one is stopped and offered the update.
@@ -221,6 +237,36 @@ The executable runs as `bin/db create` or `bin/db drop`, with the request as JSO
 
 When `create` fails, the worktree keeps sharing the parent's database and the error carries what the plugin wrote to stderr. Lerd never falls back to a full copy on its own. When `drop` fails, the worktree stays on its own database and lerd keeps the record of it, so nothing is left behind unaccounted for. A database kept from a removed worktree is reconnected to only through the plugin that made it: with that plugin removed or no longer in charge, reusing it is refused and the record stays, rather than an empty database taking its place. Lerd's database tools, such as snapshots and the database shell, still work only on databases a lerd service holds.
 
+## Adding a share tool
+
+A plugin can add public tunnel services to `lerd share` and the dashboard's share menu, next to ngrok, Cloudflare Tunnel and the others lerd ships. Each tool is listed as `<plugin>:<name>`, so it never clashes with a built-in tool or another plugin's. It is used only when picked: from the menu, with `lerd share --tool relay:tunnel`, or as the default set with `lerd share:tool relay:tunnel`. Auto-detection never picks a plugin's tool.
+
+```yaml
+lerd: ">=1.41"
+share_tools:
+  - {name: tunnel, label: Relay, run: bin/share}
+```
+
+Lerd starts a local proxy in front of the site, as it does for its own tunnels, and runs the executable with `LERD_PORT` (the proxy's port on 127.0.0.1), `LERD_SITE` and `LERD_DOMAIN`. The executable stays in the foreground for as long as the tunnel lives and prints one line announcing the public URL:
+
+```
+{"lerd_url":"https://abc123.relay.example"}
+```
+
+A tool can declare settings the user fills in, from a cog beside it in the share menu or with `lerd share:option`. Each has a `key` (lowercase letters, digits and underscores), a `label`, an optional `description`, and a `type`: `text`, shown as it is stored, or `secret`, which is stored readable only by the user and never shown again, only replaced or cleared. The executable gets each stored value as `LERD_OPTION_<KEY>`. Removing the plugin deletes its stored values. A type lerd does not know refuses the plugin and names the type.
+
+```yaml
+share_tools:
+  - name: tunnel
+    label: Relay
+    run: bin/share
+    options:
+      - {key: region, label: Region, type: text, description: Where the relay runs}
+      - {key: token, label: Auth token, type: secret}
+```
+
+Every other line is the tool's own output. The key is `lerd_url` rather than `url` so a JSON log line from the tool is never taken for the announcement. A field beside `lerd_url` that lerd does not know is ignored, so the line can grow without an older lerd missing the URL. Lerd waits 45 seconds for it; if the executable exits first, the share fails with the last lines it printed. Stopping the share sends SIGTERM to the executable's whole process group, so a tool it started as a child stops with it. A tool that keeps its tunnels in a background service of its own should trap SIGTERM and remove the tunnel there. A lerd older than 1.41 ignores `share_tools`, so declare the release in `lerd:`.
+
 ---
 
 ## What a plugin's executable receives
@@ -232,7 +278,7 @@ Every surface runs the file the same way. Context arrives in environment variabl
 | `LERD_PLUGIN_NAME` | The plugin's name |
 | `LERD_PLUGIN_DIR` | The plugin's folder |
 | `LERD_PLUGIN_DATA` | A writable folder of its own, kept when the plugin is removed or reinstalled |
-| `LERD_SURFACE` | Who ran it: `cli`, `site_command`, `hook`, `mcp`, `api` or `schedule` |
+| `LERD_SURFACE` | Who ran it: `cli`, `site_command`, `hook`, `mcp`, `api`, `schedule` or `share` |
 | `LERD_BIN` | The lerd binary, for calling lerd commands |
 | `LERD_API_URL`, `LERD_API_TOKEN` | Access to lerd's API, see below |
 | `LERD_SITE`, `LERD_SITE_PATH`, `LERD_DOMAIN` | The site, when the surface has one |

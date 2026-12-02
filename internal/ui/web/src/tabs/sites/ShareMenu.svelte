@@ -6,6 +6,8 @@
     loadSites,
     saveShareDomain,
     saveShareNgrok,
+    saveShareToolOptions,
+    type ShareToolStatus,
     startTunnel,
     stopTunnel
   } from '$stores/sites';
@@ -13,6 +15,7 @@
   import ShareDomainModal from './ShareDomainModal.svelte';
   import ShareTokenModal from './ShareTokenModal.svelte';
   import ShareToolCog from './ShareToolCog.svelte';
+  import ShareToolOptionsModal from './ShareToolOptionsModal.svelte';
   import PublicBaseModal from './PublicBaseModal.svelte';
   import { togglePublicShare, savePublicBase } from '$stores/sites';
   import { m } from '../../paraglide/messages.js';
@@ -151,6 +154,28 @@
   let tokenModal = $state(false);
   let tokenError = $state('');
   let tokenBusy = $state(false);
+
+  // A plugin's tool brings its own settings, drawn from what it declares.
+  let optionsTool = $state<ShareToolStatus | null>(null);
+  let optionsError = $state('');
+  let optionsBusy = $state(false);
+
+  async function submitOptions(changes: Record<string, string>) {
+    if (!optionsTool) return;
+    optionsBusy = true;
+    optionsError = '';
+    try {
+      const res = await saveShareToolOptions(optionsTool.name, changes);
+      if (!res.ok) {
+        optionsError = res.error || m.common_requestFailed();
+        return;
+      }
+      toolsInfo = await loadShareTools().catch(() => toolsInfo);
+      optionsTool = null;
+    } finally {
+      optionsBusy = false;
+    }
+  }
 
   async function submitToken(p: { token?: string; args?: string }) {
     tokenBusy = true;
@@ -561,6 +586,12 @@
                   testid="share-token-cog"
                   onclick={() => ((tokenError = ''), (tokenModal = true))}
                 />
+              {:else if tool.options?.length}
+                <ShareToolCog
+                  title={m.shareOptions_configure({ tool: tool.label })}
+                  testid="share-options-cog-{tool.name}"
+                  onclick={() => ((optionsError = ''), (optionsTool = tool))}
+                />
               {/if}
             </div>
           {/each}
@@ -592,6 +623,16 @@
   busy={tokenBusy}
   onclose={() => (tokenModal = false)}
   onsubmit={submitToken}
+/>
+
+<ShareToolOptionsModal
+  open={optionsTool !== null}
+  label={optionsTool?.label ?? ''}
+  options={optionsTool?.options ?? []}
+  error={optionsError}
+  busy={optionsBusy}
+  onclose={() => (optionsTool = null)}
+  onsubmit={submitOptions}
 />
 
 <PublicBaseModal

@@ -27,6 +27,10 @@ func Run(sigs <-chan os.Signal) {
 	sig := <-sigs
 	if config.ConsumeSupervisorRestart() {
 		logger.Info("restarting, leaving workers to the next supervisor", "signal", sig)
+		// The watcher restarts with it; a plain SIGTERM would read as a logout.
+		_ = config.MarkWatcherManagedStop()
+		// Handed on, so the next supervisor's boot is not taken for a login.
+		_ = config.MarkSupervisorRestart()
 		keepFn()
 	} else {
 		logger.Info("stopping workers", "signal", sig)

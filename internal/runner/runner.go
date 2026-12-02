@@ -39,9 +39,13 @@ func New(stateDir string) *Runner {
 	r := &Runner{stopTimeout: StopTimeout, procs: map[string]*proc{}, locks: map[string]*sync.Mutex{}, reg: registry{dir: stateDir}, open: make(chan struct{})}
 	close(r.open)
 	// The root only holds one supervisor per worker, so its own stop must outlast theirs.
-	r.sup = suture.New("lerd-runner", suture.Spec{Timeout: r.stopTimeout + 10*time.Second})
+	r.sup = suture.New("lerd-runner", suture.Spec{Timeout: rootStopTimeout})
 	return r
 }
+
+// rootStopTimeout outlasts the longest stop a unit can ask for (the watcher's
+// logout teardown), since the root waits on every worker's supervisor.
+const rootStopTimeout = 5 * time.Minute
 
 // ServeBackground runs the supervisor until ctx is cancelled. The returned
 // channel closes once every process has been stopped.
@@ -77,12 +81,19 @@ func ParseRestart(v string) (Restart, error) {
 	return 0, fmt.Errorf("unsupported Restart=%q", v)
 }
 
-// Command is what a worker runs: argv, the log its stdout and stderr are
-// appended to, and when to bring it back after it exits.
+// Command is what a worker runs: argv and extra env, the log its stdout and
+// stderr are appended to, and when to bring it back after it exits.
 type Command struct {
 	Argv    []string
+	Env     []string
 	Log     string
 	Restart Restart
+	// Daemon marks one of lerd's own processes: only it is signalled, since it
+	// may own the Podman Machine's, and a supervisor restart moves it onto the
+	// new binary instead of keeping it.
+	Daemon bool
+	// StopTimeout replaces the runner's TERM to KILL window when set.
+	StopTimeout time.Duration
 }
 
 // Start runs c under name, replacing any process already running under it.
@@ -100,6 +111,17 @@ func (r *Runner) Adopt(name string, c Command) error {
 		return nil
 	}
 	pid, _ := r.reg.live(name)
+	return r.add(name, c, pid)
+}
+
+// AdoptRunning is Adopt for a runner booting while lerd is stopped: it takes
+// over a worker still running under name and starts nothing fresh.
+func (r *Runner) AdoptRunning(name string, c Command) error {
+	defer r.lock(name)()
+	pid, ok := r.reg.live(name)
+	if !ok {
+		return nil
+	}
 	return r.add(name, c, pid)
 }
 
@@ -128,13 +150,20 @@ func (r *Runner) add(name string, c Command, adopt int) error {
 	}
 	// Only once the old worker is gone, or its clean exit could mark the new one finished.
 	r.reg.unfinish(name)
-	p := &proc{name: name, cmd: c, stopTimeout: r.stopTimeout, reg: r.reg, adopt: adopt, gate: r.gate, detached: r.detached.Load}
+	stopTimeout := r.stopTimeout
+	if c.StopTimeout > 0 {
+		stopTimeout = c.StopTimeout
+	}
+	p := &proc{name: name, cmd: c, stopTimeout: stopTimeout, reg: r.reg, adopt: adopt, gate: r.gate, detached: r.detached.Load}
 	p.finished = func() {
 		r.mu.Lock()
 		// A replacement already running under name must not inherit the marker.
 		if r.procs[name] == p {
 			delete(r.procs, name)
-			r.reg.finish(name)
+			// A daemon (lerd-autostart) runs again at every boot, as at every login.
+			if !c.Daemon {
+				r.reg.finish(name)
+			}
 		}
 		token := p.token
 		r.mu.Unlock()
@@ -147,7 +176,7 @@ func (r *Runner) add(name string, c Command, adopt int) error {
 		FailureThreshold: 5,
 		FailureBackoff:   15 * time.Second,
 		// Must outlive a process's own TERM→KILL window, or suture abandons it mid-stop.
-		Timeout: r.stopTimeout + 5*time.Second,
+		Timeout: stopTimeout + 5*time.Second,
 	})
 	sup.Add(p)
 	// Under the lock, so a worker that exits at once finds itself registered.
@@ -207,7 +236,7 @@ func (r *Runner) stop(name string) error {
 	if !ok {
 		return fmt.Errorf("runner: %s: %w", name, errUnknown)
 	}
-	return r.sup.RemoveAndWait(p.token, r.stopTimeout+10*time.Second)
+	return r.sup.RemoveAndWait(p.token, p.stopTimeout+10*time.Second)
 }
 
 // PID returns the running process's pid, or 0 when it is not running.
@@ -282,14 +311,16 @@ func (p *proc) Serve(ctx context.Context) error {
 		p.reg.forget(p.name)
 		// The leader is gone but its children may not be, and they would hold
 		// the port or queue the restart needs. They lost their supervisor, so kill.
-		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		if !p.cmd.Daemon {
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
+		}
 		if p.cmd.Restart == RestartNever || (p.cmd.Restart == RestartOnFailure && err == nil) {
 			p.finished()
 			return suture.ErrDoNotRestart
 		}
 		return fmt.Errorf("%s exited: %v", p.name, err)
 	case <-ctx.Done():
-		if p.detached() {
+		if p.detached() && !p.cmd.Daemon {
 			return suture.ErrDoNotRestart
 		}
 		defer p.reg.forget(p.name)
@@ -316,6 +347,9 @@ func (p *proc) launch() (int, <-chan error, error) {
 	}
 	cmd := exec.Command(p.cmd.Argv[0], p.cmd.Argv[1:]...)
 	cmd.Stdout, cmd.Stderr = logf, logf
+	if len(p.cmd.Env) > 0 {
+		cmd.Env = append(os.Environ(), p.cmd.Env...)
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		logf.Close()
@@ -334,13 +368,20 @@ func (p *proc) launch() (int, <-chan error, error) {
 // stop gives the whole group stopTimeout to exit on TERM, then KILLs what is
 // left. A leader that exits promptly can leave a child holding the port.
 func (p *proc) stop(pid int, exited <-chan error) error {
-	_ = syscall.Kill(-pid, syscall.SIGTERM)
+	target := -pid
+	if p.cmd.Daemon {
+		target = pid
+	}
+	_ = syscall.Kill(target, syscall.SIGTERM)
 	deadline := time.After(p.stopTimeout)
 	select {
 	case <-exited:
 	case <-deadline:
-		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		_ = syscall.Kill(target, syscall.SIGKILL)
 		<-exited
+		return suture.ErrDoNotRestart
+	}
+	if p.cmd.Daemon {
 		return suture.ErrDoNotRestart
 	}
 	for syscall.Kill(-pid, 0) == nil {

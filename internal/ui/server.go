@@ -276,6 +276,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/plugin-manager", withCORS(handlePluginManager))
 	mux.HandleFunc("/api/plugin-manager/", withCORS(handlePluginManager))
 	mux.HandleFunc("/api/page-plugins", withCORS(publishAfter(handlePagePlugins, eventbus.KindSites)))
+	mux.HandleFunc("/api/plugin-suggestions", withCORS(handlePluginSuggestions))
 
 	// Cross-process notifier for CLI/MCP. It requires dashboard-control
 	// authority. PollNow runs in a goroutine so the handler returns under the
@@ -3703,9 +3704,21 @@ func handleShareTools(w http.ResponseWriter, r *http.Request) {
 			// PublicBaseDomain is only present when the public-share base form
 			// was submitted, for the same reason.
 			PublicBaseDomain *string `json:"public_base_domain"`
+			// Tool and Options save the settings of a plugin's share tool; a
+			// key left out of Options keeps its stored value.
+			Tool    string            `json:"tool"`
+			Options map[string]string `json:"options"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeJSON(w, SiteActionResponse{Error: "invalid request body"})
+			return
+		}
+		if body.Options != nil {
+			if err := cli.SetShareToolOptions(body.Tool, body.Options); err != nil {
+				writeJSON(w, SiteActionResponse{Error: err.Error()})
+				return
+			}
+			writeJSON(w, SiteActionResponse{OK: true})
 			return
 		}
 		if body.PublicBaseDomain != nil {
