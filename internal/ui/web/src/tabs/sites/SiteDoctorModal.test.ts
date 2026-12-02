@@ -218,6 +218,24 @@ describe('SiteDoctorModal', () => {
     expect(launchCommand).not.toHaveBeenCalled();
   });
 
+  it('installs a missing build tool through the fix endpoint', async () => {
+    loadDoctor.mockResolvedValue({
+      checks: [
+        { name: 'build_tool_cargo_watch', label: 'cargo-watch', status: 'warn', detail: 'cargo-watch is not installed.', fix: 'build_tool_install_cargo_watch' }
+      ],
+      failures: 0,
+      warnings: 1
+    });
+    loadCommands.mockResolvedValue([]);
+
+    render(SiteDoctorModal, { props: { open: true, site: site(), branch: '', onclose: () => {} } });
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Fix' }));
+
+    expect(executeDoctorFix).toHaveBeenCalledWith('acme.test', 'build_tool_install_cargo_watch', 'Install cargo-watch', '');
+    expect(launchCommand).not.toHaveBeenCalled();
+  });
+
   it('sets a gated worker env value through the fix endpoint', async () => {
     loadDoctor.mockResolvedValue({
       checks: [

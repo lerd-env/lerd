@@ -281,6 +281,7 @@ func main() {
 	root.AddCommand(cli.NewPortForwardCmd())
 	root.AddCommand(cli.NewDNSServeCmd())
 	root.AddCommand(cli.NewDevServerFilesCmd())
+	root.AddCommand(cli.NewDevServerRunCmd())
 	root.AddCommand(cli.NewLANCmd())
 	root.AddCommand(cli.NewLANExposeCmd())
 	root.AddCommand(cli.NewLANUnexposeCmd())

@@ -167,3 +167,23 @@ func TestSiteHostPorts_CountsEveryPortASiteHolds(t *testing.T) {
 		t.Errorf("ports = %v, own = %d; want app's 3000 as its own, not taken", ports, own)
 	}
 }
+
+// A dev-server site's vhost now routes its workers' servers and Vite, so a
+// worker start rewrites it too, or Vite's pinned port never gets its location.
+func TestRegenNginxVhost_RewritesAHostProxyVhost(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "node_modules", "vite"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stageSites(t, config.Site{Name: "gl", Path: dir, Domains: []string{"gl.test"}, HostPort: 8000, DevServerPort: 5180})
+
+	regenNginxVhost("gl", dir)
+
+	got, err := os.ReadFile(filepath.Join(config.NginxConfD(), "gl.test.conf"))
+	if err != nil {
+		t.Fatalf("no vhost written for the host-proxy site: %v", err)
+	}
+	if !strings.Contains(string(got), "location ^~ /@lerd-vite/ {") || !strings.Contains(string(got), ":8000;") {
+		t.Errorf("vhost does not route Vite beside the app:\n%s", got)
+	}
+}

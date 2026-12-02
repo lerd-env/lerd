@@ -9,6 +9,7 @@ import (
 	lerdcli "github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/imagepull"
+	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/serviceops"
 	"github.com/geodro/lerd/internal/sitedoctor"
 )
@@ -131,6 +132,9 @@ func handleDoctorFixRun(w http.ResponseWriter, r *http.Request, site *config.Sit
 		return
 	}
 	shell, ok := sitedoctor.DoctorFixCommands[key]
+	if strings.HasPrefix(key, sitedoctor.FixBuildToolInstall) {
+		shell, ok = buildToolInstallShell(site, r.URL.Query().Get("branch"), key)
+	}
 	if !ok {
 		writeJSON(w, map[string]any{"error": "unknown doctor fix: " + key})
 		return
@@ -313,4 +317,25 @@ func resolveDoctorPath(w http.ResponseWriter, site *config.Site, branch string) 
 		return "", false
 	}
 	return wt, true
+}
+
+// buildToolInstallShell is the install command of the build tool the fix key
+// names, run with the dev server's toolchain dirs on PATH, where the doctor
+// found its installer.
+func buildToolInstallShell(site *config.Site, branch, key string) (string, bool) {
+	path := site.Path
+	if branch != "" {
+		if path = resolveSitePath(site, branch); path == "" {
+			return "", false
+		}
+	}
+	fw, _ := config.GetFrameworkForDirLocal(site.Framework, path)
+	install, ok := sitedoctor.BuildToolInstall(path, fw, key)
+	if !ok {
+		return "", false
+	}
+	if dirs := sitedoctor.ToolDirs(path); len(dirs) > 0 {
+		return "PATH=" + podman.ShellQuote(strings.Join(dirs, ":")) + `:"$PATH" ` + install, true
+	}
+	return install, true
 }

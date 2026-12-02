@@ -3,6 +3,8 @@
   import SiteHeader from './SiteHeader.svelte';
   import SiteOverview from './SiteOverview.svelte';
   import SiteLogs from './SiteLogs.svelte';
+  import SiteBuildTab from './SiteBuildTab.svelte';
+  import { watchSiteBuild, type SiteBuild } from '$lib/siteBuild';
   import SiteTinkerTab from './SiteTinkerTab.svelte';
   import SiteEnvTab from './SiteEnvTab.svelte';
   import SiteNginxModal from '../../modals/SiteNginxModal.svelte';
@@ -35,13 +37,13 @@
   let { site }: Props = $props();
 
   // A plugin's tab is plugin:<name>.
-  type TabId = 'overview' | 'logs' | 'tinker' | 'env' | 'dumps' | `plugin:${string}`;
+  type TabId = 'overview' | 'logs' | 'build' | 'tinker' | 'env' | 'dumps' | `plugin:${string}`;
   const TAB_STORAGE_KEY = 'lerd:siteDetailTab';
 
   function readStoredTab(): TabId {
     if (typeof localStorage === 'undefined') return 'overview';
     const v = localStorage.getItem(TAB_STORAGE_KEY);
-    if (v === 'logs' || v === 'tinker' || v === 'env' || v === 'dumps' || v?.startsWith('plugin:')) return v as TabId;
+    if (v === 'logs' || v === 'build' || v === 'tinker' || v === 'env' || v === 'dumps' || v?.startsWith('plugin:')) return v as TabId;
     return 'overview';
   }
 
@@ -58,6 +60,17 @@
   // overview. Offer it whenever the site exposes any log source, including a
   // worker-only source like a stripe listener on a proxy-only host site.
   const canLogs = $derived(siteHasLogSources(site));
+  // A dev server whose framework compiles it first gets a Build tab, and the
+  // overview's Proxy badge says when it is building.
+  let build = $state<SiteBuild | null>(null);
+  $effect(() => {
+    if (!site.host_proxy) {
+      build = null;
+      return;
+    }
+    return watchSiteBuild(site.domain, activeWorktreeBranch, (b) => (build = b));
+  });
+  const canBuild = $derived(Boolean(build?.enabled));
   // A lone Overview tab can't be switched to anything, so don't render the tab
   // row at all when no other tab is available (e.g. static sites).
   // Plugin tabs show until hidden, where `when` holds for the checkout shown.
@@ -67,11 +80,11 @@
       (p) => !(site.hidden_tabs ?? []).includes(p.name) && whenApplies(p.site_tab?.cond, checkout)
     )
   );
-  const hasExtraTabs = $derived(canLogs || canEnv || canTinker || canDumps || tabPlugins.length > 0);
+  const hasExtraTabs = $derived(canLogs || canBuild || canEnv || canTinker || canDumps || tabPlugins.length > 0);
   const activePlugin = $derived(tabPlugins.find((p) => active === `plugin:${p.name}`));
   // A tab whose plugin is gone, hidden or not loaded yet shows the overview,
   // and the tab row marks it, without forgetting the choice for when it returns.
-  const shown = $derived(active.startsWith('plugin:') && !activePlugin ? 'overview' : active);
+  const shown = $derived((active.startsWith('plugin:') && !activePlugin) || (active === 'build' && !canBuild) ? 'overview' : active);
 
   // The route can deep-link a sub-tab (e.g. dump notifications go to
   // #sites/<domain>/dumps). When the second segment names a tab, honour it
@@ -83,7 +96,7 @@
     const seg = parts[1] ?? '';
     if (seg === 'nginx') {
       nginxOpen = true;
-    } else if (seg === 'logs' || seg === 'tinker' || seg === 'env' || seg === 'dumps' || seg === 'overview') {
+    } else if (seg === 'logs' || seg === 'build' || seg === 'tinker' || seg === 'env' || seg === 'dumps' || seg === 'overview') {
       active = seg;
     } else if (seg.startsWith('plugin:')) {
       active = seg as TabId;
@@ -133,6 +146,9 @@
   {#if canLogs}
     <button role="tab" aria-selected={shown === 'logs'} tabindex={shown === 'logs' ? 0 : -1} class={tabBtn('logs', shown === 'logs')} onclick={() => selectTab('logs')}>{m.services_tabs_logs()}</button>
   {/if}
+  {#if canBuild}
+    <button role="tab" aria-selected={shown === 'build'} tabindex={shown === 'build' ? 0 : -1} class={tabBtn('build', shown === 'build')} onclick={() => selectTab('build')}>{m.sites_tabs_build()}</button>
+  {/if}
   {#if canEnv}
     <button role="tab" aria-selected={shown === 'env'} tabindex={shown === 'env' ? 0 : -1} class={tabBtn('env', shown === 'env')} onclick={() => selectTab('env')}>{m.sites_tabs_env()}</button>
   {/if}
@@ -178,9 +194,11 @@
       </div>
     </div>
   {:else if shown === 'overview'}
-    <SiteOverview {site} {activeWorktreeBranch} />
+    <SiteOverview {site} {activeWorktreeBranch} {build} />
   {:else if shown === 'logs'}
     <SiteLogs {site} {activeWorktreeBranch} />
+  {:else if shown === 'build' && build}
+    <SiteBuildTab {build} />
   {:else if shown === 'env'}
     {#key site.domain + '@' + activeWorktreeBranch}
       <SiteEnvTab {site} branch={activeWorktreeBranch} />

@@ -134,7 +134,7 @@ func Apply(plan *Plan, p Policy, d Deps, r Reporter) (*Result, error) {
 	}
 
 	if plan.Mode == ModeHostProxy && p.RepoCommands && d.StartHostProxyWorker != nil {
-		d.StartHostProxyWorker(site, plan.Project.Proxy)
+		d.StartHostProxyWorker(site, plan.Proxy)
 	}
 	if d.SyncIDEDataSource != nil {
 		res.WroteIDEDataSource = d.SyncIDEDataSource(site.Path)

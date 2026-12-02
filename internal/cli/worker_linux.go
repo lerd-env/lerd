@@ -176,6 +176,7 @@ func writeHostWorkerUnitFile(unitName, label, siteName, sitePath, command, resta
 			return false, errNoUsableNode()
 		}
 	}
+	shellCommand = wrapDevServerBuild(unitName, sitePath, shellCommand)
 	// systemd expands $VAR and %-specifiers in ExecStart before sh runs, so both
 	// are doubled to reach the shell literally.
 	systemdEscape := strings.NewReplacer("'", `'"'"'`, "$", "$$", "%", "%%")

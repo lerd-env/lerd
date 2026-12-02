@@ -188,7 +188,7 @@ func RegisteredFrameworkWorkerUnits() []string {
 		// stop/quit, so a drifted unit must stay visible to be stoppable. The
 		// drift guard lives in restoreSiteInfrastructure, which won't write the
 		// drifted command, so start can only ever launch the approved one.
-		if s.IsHostProxy() && proj.Proxy != nil && proj.Proxy.Command != "" {
+		if proxy := config.ProjectProxy(s.Path, proj); s.IsHostProxy() && proxy != nil && proxy.Command != "" {
 			out = append(out, config.HostProxyWorkerUnit(s.Name))
 		}
 	}

@@ -771,6 +771,13 @@ type FrameworkDevServer struct {
 	// MovePort lets lerd start the server on another port when its own is taken,
 	// which is only true of one that binds the port lerd injects.
 	MovePort bool `yaml:"move_port,omitempty"`
+	// Build is the compile step of a server that cannot answer until it is
+	// built. See BuildSpec.
+	Build *DevServerBuild `yaml:"build,omitempty"`
+	// Socket says the server can inherit its listening socket. See InheritsSocket.
+	Socket *DevServerSocket `yaml:"socket,omitempty"`
+	// Tools are optional helpers site doctor suggests. See BuildTool.
+	Tools []BuildTool `yaml:"tools,omitempty"`
 }
 
 // FrameworkEnvConf describes how the framework manages its env file.
@@ -1464,9 +1471,19 @@ func newestScaffoldableFramework(name string) *Framework {
 // skeleton while the ones before it do.
 func FrameworkScaffoldSupport(name string) map[string]bool {
 	out := map[string]bool{}
+	for _, fw := range FrameworkMajors(name) {
+		out[fw.Version] = fw.ScaffoldCommand() != ""
+	}
+	return out
+}
+
+// FrameworkMajors returns every versioned definition of a framework this
+// install holds.
+func FrameworkMajors(name string) []*Framework {
+	var out []*Framework
 	for _, path := range versionedFrameworkPaths(name) {
 		if fw := loadFrameworkYAML(path); fw != nil && fw.Version != "" {
-			out[fw.Version] = fw.ScaffoldCommand() != ""
+			out = append(out, fw)
 		}
 	}
 	return out
@@ -1643,6 +1660,17 @@ func mergeUserOverlay(base *Framework) *Framework {
 // dashboard poll all land here, so it must never write to the project: use
 // SyncProjectFrameworkVersion from the commands that own .lerd.yaml.
 func GetFrameworkForDir(name, projectDir string) (*Framework, bool) {
+	return getFrameworkForDir(name, projectDir, frameworkFetchHook)
+}
+
+// GetFrameworkForDirLocal is GetFrameworkForDir from what is on disk, never
+// asking the store: for a dev server starting or a page being served, which
+// must not wait on the network when the cached definition is stale.
+func GetFrameworkForDirLocal(name, projectDir string) (*Framework, bool) {
+	return getFrameworkForDir(name, projectDir, nil)
+}
+
+func getFrameworkForDir(name, projectDir string, fetchHook FrameworkFetchFunc) (*Framework, bool) {
 	if name == "" {
 		return nil, false
 	}
@@ -1667,13 +1695,13 @@ func GetFrameworkForDir(name, projectDir string) (*Framework, bool) {
 	//    than 24 hours and may have been updated upstream. A version the cached
 	//    index says the store does not publish is never asked for, since that
 	//    request can only 404; the nearest published definition is resolved below.
-	if version != "" && frameworkFetchHook != nil && frameworkVersionPublished(name, version) {
+	if version != "" && fetchHook != nil && frameworkVersionPublished(name, version) {
 		shouldFetch := base == nil
 		if !shouldFetch && versionedPath != "" {
 			shouldFetch = olderThan(versionedPath, storeRefreshWindow)
 		}
 		if shouldFetch {
-			if fetched, err := frameworkFetchHook(name, version); err == nil && fetched != nil {
+			if fetched, err := fetchHook(name, version); err == nil && fetched != nil {
 				base = fetched
 			}
 		}
@@ -1687,8 +1715,8 @@ func GetFrameworkForDir(name, projectDir string) (*Framework, bool) {
 		if clamped := clampFrameworkVersion(name, version); clamped != "" {
 			clampedPath := filepath.Join(StoreFrameworksDir(), name+"@"+clamped+".yaml")
 			base = loadFrameworkYAML(clampedPath)
-			if base == nil && frameworkFetchHook != nil {
-				if fetched, err := frameworkFetchHook(name, clamped); err == nil && fetched != nil {
+			if base == nil && fetchHook != nil {
+				if fetched, err := fetchHook(name, clamped); err == nil && fetched != nil {
 					base = fetched
 				}
 			}
@@ -1711,9 +1739,9 @@ func GetFrameworkForDir(name, projectDir string) (*Framework, bool) {
 	//     on-disk fallback above would have served. A WordPress 7 project is
 	//     still a WordPress project, and without this it resolves nothing at all
 	//     on a machine that has never installed the framework.
-	if base == nil && frameworkFetchHook != nil {
+	if base == nil && fetchHook != nil {
 		if latest := latestPublishedFrameworkVersion(name); latest != "" {
-			if fetched, err := frameworkFetchHook(name, latest); err == nil && fetched != nil {
+			if fetched, err := fetchHook(name, latest); err == nil && fetched != nil {
 				base = fetched
 			}
 		}

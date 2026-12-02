@@ -338,6 +338,9 @@ func RunWith(ctx context.Context, path string, fw *config.Framework, opts Option
 	if c, ok := checkDevServerPort(path, fw); ok {
 		add(c)
 	}
+	for _, c := range checkBuildTools(path, fw) {
+		add(c)
+	}
 	if c, ok := checkVhost(path); ok {
 		add(c)
 	}

@@ -1217,16 +1217,18 @@ func restoreSiteInfrastructure() (ruledOut []string) {
 		// Bind to the command the user approved at link time: if .lerd.yaml's
 		// dev command drifted since (e.g. a git pull), don't silently run the
 		// new one, warn and wait for a re-link to re-approve it.
-		if s.IsHostProxy() && proj.Proxy != nil {
-			if s.HostCommand != "" && proj.Proxy.Command != s.HostCommand {
-				feedback.Warn("%s: dev command in .lerd.yaml changed since link; not auto-starting. Run `lerd link` to review and approve.", s.Name)
-			} else if moved := !containsString(s.IdleSuspendedWorkers, hostProxyWorkerName) && settleDevServerPort(&s, proj.Proxy); moved {
+		if proxy := config.ProjectProxy(s.Path, proj); s.IsHostProxy() && proxy != nil {
+			if s.HostCommand != "" && proxy.Command != s.HostCommand {
+				feedback.Warn("%s: dev command changed since link; not auto-starting. Run `lerd link` to review and approve.", s.Name)
+			} else if moved := !containsString(s.IdleSuspendedWorkers, hostProxyWorkerName) && settleDevServerPort(&s, proxy); moved {
 				// reg is saved at the end of the pass, so it has to agree.
 				reg.Sites[i].HostPort, reg.Sites[i].HostPortMovedFrom = s.HostPort, s.HostPortMovedFrom
-				if w, ok := hostProxyWorker(liveProxy(s, proj.Proxy)); ok {
+				if w, ok := hostProxyWorker(liveProxy(s, proxy)); ok {
 					restoreWorker(s.Name, s.Path, "", hostProxyWorkerName, w)
 				}
-			} else if w, ok := hostProxyWorker(liveProxy(s, proj.Proxy)); ok && !services.Mgr.IsEnabled(hostProxyWorkerUnit(s.Name)) {
+			} else if w, ok := hostProxyWorker(liveProxy(s, proxy)); ok {
+				// Rewritten when it differs, as every worker's unit is, so an
+				// upgrade reaches a dev server that is already enabled.
 				restoreWorker(s.Name, s.Path, "", hostProxyWorkerName, w)
 			}
 		}

@@ -507,7 +507,7 @@ func Start(currentVersion string) error {
 	})
 	mux.Handle("/", serveSvelte())
 
-	handler := withWakeHold(withVhostClaim(withBrowserLogs(withPluginPages(withDashboardMounts(withRemoteControlGate(mux))))))
+	handler := withWakeHold(withBuildPage(withVhostClaim(withBrowserLogs(withPluginPages(withDashboardMounts(withRemoteControlGate(mux)))))))
 
 	// Unix socket listener for the lerd.localhost nginx vhost. Linux only:
 	// on macOS, lerd-nginx runs inside the podman-machine VM and unix
@@ -4132,6 +4132,9 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if statsRoute(w, r, domain, parts[1:]) {
+		return
+	}
+	if buildRoute(w, r, domain, parts[1:]) {
 		return
 	}
 	if analyticsRoute(w, r, domain, parts[1:]) {

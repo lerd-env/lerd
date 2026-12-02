@@ -2031,5 +2031,10 @@
   "sites_pluginSuggest_browse": "Przeglądaj wtyczki dla tej strony",
   "sites_pluginSuggest_dismiss": "Ukryj",
   "system_plugins_forSite": "Dla {site}",
-  "system_plugins_forSiteClear": "Pokaż wszystkie wtyczki"
+  "system_plugins_forSiteClear": "Pokaż wszystkie wtyczki",
+  "sites_build_compiling": "Kompilowanie",
+  "sites_build_rebuilding": "Przebudowywanie",
+  "sites_build_failed": "Kompilacja nie powiodła się",
+  "sites_build_lastBuild": "Ostatnia kompilacja",
+  "sites_tabs_build": "Kompilacja"
 }

@@ -4,6 +4,7 @@
   import SiteServiceCard from './SiteServiceCard.svelte';
   import SiteSuggestedServiceCard from './SiteSuggestedServiceCard.svelte';
   import SiteRequestTiming from './SiteRequestTiming.svelte';
+  import type { SiteBuild } from '$lib/siteBuild';
   import PluginFrame from '$components/PluginFrame.svelte';
   import Icon from '$components/Icon.svelte';
   import { openSiteServiceLinkModal } from '$stores/modals';
@@ -15,8 +16,9 @@
   interface Props {
     site: Site;
     activeWorktreeBranch?: string;
+    build?: SiteBuild | null;
   }
-  let { site, activeWorktreeBranch = '' }: Props = $props();
+  let { site, activeWorktreeBranch = '', build = null }: Props = $props();
 
   const svcNames = $derived(site.services || []);
   const suggested = $derived(site.suggested_services || []);
@@ -40,7 +42,7 @@
 <div class="flex-1 min-h-0 overflow-y-auto scrollbar-autohide p-4 space-y-4 @container" use:scrollbarInPadding={'y'}>
   <section>
     {@render sectionTitle(m.sites_overview_runtimeWorkers())}
-    <SiteControls {site} {activeWorktreeBranch} />
+    <SiteControls {site} {activeWorktreeBranch} {build} />
   </section>
 
   {#if svcNames.length > 0 || suggested.length > 0 || unused}

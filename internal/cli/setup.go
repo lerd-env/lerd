@@ -806,6 +806,13 @@ func frameworkInstallStep(cwd string, fw *config.Framework) (setupStep, bool) {
 }
 
 func execInContainer(dir, command string) error {
+	// A dev-server site has no PHP container: its steps run on the host, the
+	// way its framework commands do.
+	if site, err := config.FindSiteByPath(dir); err == nil && site != nil && site.IsHostProxy() {
+		c := newCommandExec(dir, command)
+		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+		return c.Run()
+	}
 	version, err := phpDet.VersionForDir(dir)
 	if err != nil {
 		cfg, _ := config.LoadGlobal()

@@ -208,6 +208,9 @@ var (
 	WriteFileAtomic          = nginx.WriteFileAtomic
 )
 
+// StatusPageLogo is the Lerd mark the status pages inline.
+var StatusPageLogo = nginx.StatusPageLogo
+
 const (
 	StatusPageFrameCSS  = nginx.StatusPageFrameCSS
 	StatusPageTextCSS   = nginx.StatusPageTextCSS

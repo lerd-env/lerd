@@ -15,8 +15,8 @@ import (
 )
 
 // ManifestPackage names a package a project depends on, in whichever manifest
-// its language keeps: package.json, requirements.txt, pyproject.toml, Gemfile
-// or Cargo.toml.
+// its language keeps: package.json, requirements.txt, pyproject.toml, Gemfile,
+// Cargo.toml or go.mod.
 type ManifestPackage struct {
 	File string `yaml:"file" json:"file"`
 	Name string `yaml:"name" json:"name"`
@@ -29,6 +29,7 @@ var manifestParsers = map[string]func([]byte) map[string]bool{
 	"pyproject.toml":   parsePyproject,
 	"Gemfile":          parseGemfile,
 	"Cargo.toml":       parseCargo,
+	"go.mod":           parseGoMod,
 }
 
 type manifestCacheEntry struct {
@@ -102,6 +103,38 @@ func parseCargo(data []byte) map[string]bool {
 		return nil
 	}
 	return keysOf(m.Dependencies, m.DevDependencies)
+}
+
+// parseGoMod reads the modules go.mod requires directly, single-line and in
+// blocks. A requirement marked "// indirect" is another module's dependency.
+func parseGoMod(data []byte) map[string]bool {
+	out := map[string]bool{}
+	inBlock := false
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasSuffix(line, "// indirect") {
+			continue
+		}
+		if i := strings.Index(line, "//"); i >= 0 {
+			line = strings.TrimSpace(line[:i])
+		}
+		switch {
+		case line == "require (":
+			inBlock = true
+			continue
+		case inBlock && line == ")":
+			inBlock = false
+			continue
+		case strings.HasPrefix(line, "require "):
+			line = strings.TrimSpace(strings.TrimPrefix(line, "require "))
+		case !inBlock:
+			continue
+		}
+		if fields := strings.Fields(line); len(fields) >= 2 {
+			out[strings.Trim(fields[0], `"`)] = true
+		}
+	}
+	return out
 }
 
 func parsePyproject(data []byte) map[string]bool {

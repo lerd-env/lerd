@@ -164,6 +164,9 @@
     worker_env_set: 'Set the .env value and start the worker'
   };
 
+  // A missing build tool the doctor can install itself; the key ends in its slug.
+  const BUILD_TOOL_INSTALL = 'build_tool_install_';
+
   async function runFix(check: DoctorCheck) {
     if (!check.fix || fixing) return;
     // Duplicate keys are resolved by the user, not by lerd: only the project
@@ -180,6 +183,8 @@
       // output; once the run finishes we re-check.
       if (check.fix in DOCTOR_FIX) {
         await executeDoctorFix(site.domain, check.fix, DOCTOR_FIX[check.fix], branch);
+      } else if (check.fix.startsWith(BUILD_TOOL_INSTALL)) {
+        await executeDoctorFix(site.domain, check.fix, `Install ${check.label ?? check.name}`, branch);
       } else {
         const cmd = commands.find((c) => c.name === check.fix);
         if (!cmd) return;
@@ -242,6 +247,7 @@
     Boolean(check.fix) &&
     (check.fix === ENV_DUPLICATES_FIX ||
       check.fix! in DOCTOR_FIX ||
+      check.fix!.startsWith(BUILD_TOOL_INSTALL) ||
       commands.some((c) => c.name === check.fix));
 
   // Env drift has no automated fix; offer a pencil that jumps to the Env tab so
@@ -368,7 +374,7 @@
             <div class="min-w-0 flex-1">
               <span class="text-sm font-medium text-gray-900 dark:text-white">{checkTitle(check)}</span>
               {#if check.detail}
-                <p class="mt-0.5 text-[11px] leading-snug text-gray-500 dark:text-gray-400 break-words">{check.detail}</p>
+                <p class="mt-0.5 text-[11px] leading-snug text-gray-500 dark:text-gray-400 break-words whitespace-pre-line">{check.detail}</p>
               {/if}
             </div>
             {#if canFix(check)}

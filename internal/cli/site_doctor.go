@@ -298,7 +298,9 @@ func printSiteDoctor(resp sitedoctor.Response, label string) {
 		}
 		fmt.Printf("  %s %s\n", doctorGlyph(c.Status), label)
 		if c.Detail != "" {
-			fmt.Printf("      %s\n", feedback.Dim(c.Detail))
+			for _, line := range strings.Split(c.Detail, "\n") {
+				fmt.Printf("      %s\n", feedback.Dim(line))
+			}
 		}
 		if c.Fix != "" {
 			fmt.Printf("      %s %s\n", feedback.Dim("fix:"), c.Fix)

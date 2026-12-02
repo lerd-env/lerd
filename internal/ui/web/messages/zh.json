@@ -2031,5 +2031,10 @@
   "sites_pluginSuggest_browse": "浏览适合此站点的插件",
   "sites_pluginSuggest_dismiss": "忽略",
   "system_plugins_forSite": "适用于 {site}",
-  "system_plugins_forSiteClear": "显示所有插件"
+  "system_plugins_forSiteClear": "显示所有插件",
+  "sites_build_compiling": "正在编译",
+  "sites_build_rebuilding": "正在重新构建",
+  "sites_build_failed": "构建失败",
+  "sites_build_lastBuild": "上次构建",
+  "sites_tabs_build": "构建"
 }

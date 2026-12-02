@@ -11,6 +11,7 @@ import (
 	"github.com/geodro/lerd/internal/composer"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
+	"github.com/geodro/lerd/internal/hostbin"
 	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/store"
@@ -232,7 +233,8 @@ func runScaffold(plan scaffold, workDir, version string, env []string) error {
 		return nil
 	}
 
-	cmd := exec.Command(plan.args[0], plan.args[1:]...)
+	// Resolved as the catalogue checked it, so a tool it offered is one this finds.
+	cmd := exec.Command(hostbin.Path(plan.args[0]), plan.args[1:]...)
 	cmd.Dir = workDir
 	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdout = os.Stdout
@@ -345,6 +347,9 @@ func runNew(target, frameworkName, frameworkVersion, starterName string, extraAr
 	create := scaffoldCreate(fw, starter)
 	if create == "" {
 		return scaffoldUnavailableError(frameworkName, frameworkVersion)
+	}
+	if bin := missingHostTool(fw); bin != "" {
+		return fmt.Errorf("%s needs %s on this machine, which is not installed; install it first", fw.Label, bin)
 	}
 
 	plan := scaffoldPlan(create, target, extraArgs)

@@ -2031,5 +2031,10 @@
   "sites_pluginSuggest_browse": "Vezi pluginurile pentru acest site",
   "sites_pluginSuggest_dismiss": "Ascunde",
   "system_plugins_forSite": "Pentru {site}",
-  "system_plugins_forSiteClear": "Arată toate pluginurile"
+  "system_plugins_forSiteClear": "Arată toate pluginurile",
+  "sites_build_compiling": "Se compilează",
+  "sites_build_rebuilding": "Se recompilează",
+  "sites_build_failed": "Compilarea a eșuat",
+  "sites_build_lastBuild": "Ultima compilare",
+  "sites_tabs_build": "Compilare"
 }

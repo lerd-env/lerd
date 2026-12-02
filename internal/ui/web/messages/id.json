@@ -2031,5 +2031,10 @@
   "sites_pluginSuggest_browse": "Jelajahi plugin untuk situs ini",
   "sites_pluginSuggest_dismiss": "Tutup",
   "system_plugins_forSite": "Untuk {site}",
-  "system_plugins_forSiteClear": "Tampilkan semua plugin"
+  "system_plugins_forSiteClear": "Tampilkan semua plugin",
+  "sites_build_compiling": "Mengompilasi",
+  "sites_build_rebuilding": "Membangun ulang",
+  "sites_build_failed": "Build gagal",
+  "sites_build_lastBuild": "Build terakhir",
+  "sites_tabs_build": "Build"
 }

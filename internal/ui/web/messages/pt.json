@@ -2031,5 +2031,10 @@
   "sites_pluginSuggest_browse": "Ver plugins para este site",
   "sites_pluginSuggest_dismiss": "Dispensar",
   "system_plugins_forSite": "Para {site}",
-  "system_plugins_forSiteClear": "Mostrar todos os plugins"
+  "system_plugins_forSiteClear": "Mostrar todos os plugins",
+  "sites_build_compiling": "A compilar",
+  "sites_build_rebuilding": "A recompilar",
+  "sites_build_failed": "A compilação falhou",
+  "sites_build_lastBuild": "Última compilação",
+  "sites_tabs_build": "Compilação"
 }

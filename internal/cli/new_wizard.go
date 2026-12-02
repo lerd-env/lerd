@@ -104,8 +104,8 @@ func scaffoldCatalogue() []scaffoldChoice {
 		c := add(info.Name, info.Label)
 		c.Versions = appendVersion(c.Versions, info.Version)
 		c.sawDefinition = true
-		c.scaffolds = config.FrameworkScaffoldSupport(info.Name)
-		if info.ScaffoldCommand() != "" {
+		c.scaffolds = hostScaffoldSupport(info.Name)
+		if info.ScaffoldCommand() != "" && missingHostTool(info.Framework) == "" {
 			c.creatable = true
 		}
 		for _, scaffolds := range c.scaffolds {

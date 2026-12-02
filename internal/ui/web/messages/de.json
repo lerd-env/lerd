@@ -2031,5 +2031,10 @@
   "sites_pluginSuggest_browse": "Plugins für diese Site ansehen",
   "sites_pluginSuggest_dismiss": "Ausblenden",
   "system_plugins_forSite": "Für {site}",
-  "system_plugins_forSiteClear": "Alle Plugins zeigen"
+  "system_plugins_forSiteClear": "Alle Plugins zeigen",
+  "sites_build_compiling": "Kompiliert",
+  "sites_build_rebuilding": "Wird neu gebaut",
+  "sites_build_failed": "Build fehlgeschlagen",
+  "sites_build_lastBuild": "Letzter Build",
+  "sites_tabs_build": "Build"
 }
