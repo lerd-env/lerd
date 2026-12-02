@@ -2,7 +2,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { m } from './paraglide/messages.js';
   import { announcement } from '$lib/announce';
-  import { pageSubject, pageTitle } from '$lib/pageTitle';
+  import { overlaySubject, pageSubject, pageTitle } from '$lib/pageTitle';
   import NavRail from '$components/NavRail.svelte';
   import SidePanel from '$components/SidePanel.svelte';
   import { sidePanelHidden } from '$stores/sidePanel';
@@ -28,7 +28,7 @@
   import MachineMemoryBanner from './components/MachineMemoryBanner.svelte';
   import { watchActiveRun } from '$stores/wizard';
   import { connectWs, disconnectWs } from '$lib/ws';
-  import { initDashboardRoute } from '$stores/dashboard';
+  import { dashboardOpen, initDashboardRoute } from '$stores/dashboard';
   import { autoStartOnce } from '$stores/lerdLifecycle';
   import { handOverToVhost } from '$lib/vhost';
   import '$stores/activity';
@@ -126,10 +126,13 @@
     system: m.nav_system(),
     plugins: m.system_plugins_title()
   });
-  const subject = $derived(pageSubject($tab, $routeRest));
+  // An open overlay covers the page, so it names the title on its own.
+  const overlay = $derived(overlaySubject($dashboardOpen));
+  const section = $derived(overlay ? '' : sectionLabels[$tab]);
+  const subject = $derived(overlay || pageSubject($tab, $routeRest));
   const installed = window.matchMedia('(display-mode: standalone)').matches;
   $effect(() => {
-    document.title = pageTitle(sectionLabels[$tab], subject, installed);
+    document.title = pageTitle(section, subject, installed);
   });
 </script>
 
@@ -158,7 +161,7 @@
   <main id="main" tabindex="-1" class="flex-1 flex flex-col overflow-hidden outline-none">
     <!-- The Sites and Services overviews carry their own h1; an open item and System do not. -->
     {#if subject || $tab === 'system' || $tab === 'plugins'}
-      <h1 class="sr-only">{subject || sectionLabels[$tab]}</h1>
+      <h1 class="sr-only">{subject || section}</h1>
     {/if}
     {#if !showMobileDetail}
       <MobileHeader />

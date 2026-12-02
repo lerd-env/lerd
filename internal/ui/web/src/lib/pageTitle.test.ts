@@ -1,5 +1,26 @@
 import { describe, it, expect } from 'vitest';
-import { pageSubject, pageTitle } from './pageTitle';
+import { overlaySubject, pageSubject, pageTitle } from './pageTitle';
+
+// An overlay covers the page beneath it, so it names the title instead.
+describe('overlaySubject', () => {
+  it('names a service dashboard by its display name', () => {
+    expect(overlaySubject({ name: 'mailpit', label: 'mailpit', dashboard: '/' })).toBe('Mailpit');
+    expect(overlaySubject({ name: 'rustfs', label: 'rustfs', dashboard: '/' })).toBe('RustFS');
+  });
+
+  it('names the documentation and the profiler as the rail does', () => {
+    expect(overlaySubject({ name: 'docs', label: 'Documentation', dashboard: 'https://lerd.sh' })).toBe('Documentation');
+    expect(overlaySubject({ name: 'profiler', label: 'Profiler', dashboard: '/_spx/' })).toBe('Profiler');
+  });
+
+  it("names a plugin page by the page's own title", () => {
+    expect(overlaySubject({ name: 'plugin:relay', label: 'Relay tunnels', dashboard: '/p/', plugin: 'relay' })).toBe('Relay tunnels');
+  });
+
+  it('is empty with no overlay open', () => {
+    expect(overlaySubject(null)).toBe('');
+  });
+});
 
 describe('pageSubject', () => {
   it('names the open site, ignoring its sub-tab', () => {
