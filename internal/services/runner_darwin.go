@@ -76,7 +76,18 @@ func bringUpSupervisor() error {
 	if _, err := runnerStatus(); err == nil {
 		return nil
 	}
-	return startSupervisorFn()
+	if err := startSupervisorFn(); err != nil {
+		return err
+	}
+	// launchd returns before the socket answers; hold the lock until it does,
+	// or a caller arriving in between starts the supervisor a second time.
+	for waited := time.Duration(0); waited < 10*time.Second; waited += runnerWaitTick {
+		if _, err := runnerStatus(); err == nil {
+			return nil
+		}
+		time.Sleep(runnerWaitTick)
+	}
+	return fmt.Errorf("%s did not answer on its socket", SupervisorUnit)
 }
 
 // runnerStart asks the supervisor to start name, bringing lerd-supervisor up
@@ -90,13 +101,7 @@ func runnerStart(name string) error {
 	if err := bringUpSupervisor(); err != nil {
 		return fmt.Errorf("starting %s for %s: %w", SupervisorUnit, name, err)
 	}
-	for waited := time.Duration(0); waited < 10*time.Second; waited += runnerWaitTick {
-		if err = runnerAsk("start", name); !errors.Is(err, runner.ErrNoRunner) {
-			return err
-		}
-		time.Sleep(runnerWaitTick)
-	}
-	return err
+	return runnerAsk("start", name)
 }
 
 // A disabled marker beside a runner unit keeps it from starting at a

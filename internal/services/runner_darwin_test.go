@@ -325,7 +325,7 @@ func TestRunnerStartBringsUpAMissingSupervisor(t *testing.T) {
 		t.Fatal(err)
 	}
 	up, misses := false, 0
-	prevAsk, prevStart, prevTick := runnerAsk, startSupervisorFn, runnerWaitTick
+	prevAsk, prevStatus, prevStart, prevTick := runnerAsk, runnerStatus, startSupervisorFn, runnerWaitTick
 	runnerAsk = func(verb, name string) error {
 		if !up {
 			misses++
@@ -333,9 +333,17 @@ func TestRunnerStartBringsUpAMissingSupervisor(t *testing.T) {
 		}
 		return nil
 	}
+	runnerStatus = func() (map[string]int, error) {
+		if !up {
+			return nil, runner.ErrNoRunner
+		}
+		return map[string]int{}, nil
+	}
 	startSupervisorFn = func() error { up = true; return nil }
 	runnerWaitTick = time.Millisecond
-	t.Cleanup(func() { runnerAsk, startSupervisorFn, runnerWaitTick = prevAsk, prevStart, prevTick })
+	t.Cleanup(func() {
+		runnerAsk, runnerStatus, startSupervisorFn, runnerWaitTick = prevAsk, prevStatus, prevStart, prevTick
+	})
 
 	if err := Mgr.Start("lerd-native-php84"); err != nil {
 		t.Fatalf("Start = %v, want the supervisor brought up and the start retried", err)
@@ -586,5 +594,57 @@ func TestMigratedEnvRoundTripsExactly(t *testing.T) {
 	}
 	if !reflect.DeepEqual(cmd.Env, []string{"K=" + value}) {
 		t.Errorf("env = %q, want %q", cmd.Env, []string{"K=" + value})
+	}
+}
+
+// The supervisor's launchd job starts before its socket answers; a caller
+// arriving in that gap must wait for it, not start it a second time.
+func TestRunnerStartWaitsOutASupervisorStillComingUp(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	for _, n := range []string{"lerd-ui", "lerd-watcher"} {
+		if err := WriteRunnerUnit(n, viteUnit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var mu sync.Mutex
+	up, starts := false, 0
+	answering := func() bool { mu.Lock(); defer mu.Unlock(); return up }
+	prevAsk, prevStatus, prevStart, prevTick := runnerAsk, runnerStatus, startSupervisorFn, runnerWaitTick
+	runnerAsk = func(string, string) error {
+		if !answering() {
+			return runner.ErrNoRunner
+		}
+		return nil
+	}
+	runnerStatus = func() (map[string]int, error) {
+		if !answering() {
+			return nil, runner.ErrNoRunner
+		}
+		return map[string]int{}, nil
+	}
+	// launchd returns at once; the socket answers a little later.
+	startSupervisorFn = func() error {
+		mu.Lock()
+		starts++
+		mu.Unlock()
+		go func() { time.Sleep(30 * time.Millisecond); mu.Lock(); up = true; mu.Unlock() }()
+		return nil
+	}
+	runnerWaitTick = time.Millisecond
+	t.Cleanup(func() {
+		runnerAsk, runnerStatus, startSupervisorFn, runnerWaitTick = prevAsk, prevStatus, prevStart, prevTick
+	})
+
+	var wg sync.WaitGroup
+	for _, n := range []string{"lerd-ui", "lerd-watcher"} {
+		wg.Add(1)
+		go func() { defer wg.Done(); _ = runnerStart(n) }()
+	}
+	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if starts != 1 {
+		t.Fatalf("supervisor started %d times, want once", starts)
 	}
 }
