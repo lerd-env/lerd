@@ -261,3 +261,39 @@ func TestNewCommandExec_findsTheSitesToolchain(t *testing.T) {
 		t.Fatalf("%q %v", out, err)
 	}
 }
+
+// A build that writes a file it watches, cargo's Cargo.lock or go's go.sum,
+// is recorded against what it left, so the next start does not build again.
+func TestEnsureBuilt_aBuildThatWritesAWatchedFileIsNotRebuilt(t *testing.T) {
+	dir := buildFixture(t)
+	spec := &config.DevServerBuild{Command: "cargo build", Watch: []string{"src", "Cargo.lock"}}
+	runs := 0
+	run := func(string) error {
+		runs++
+		later := time.Now().Add(time.Duration(runs) * time.Minute)
+		_ = os.WriteFile(filepath.Join(dir, "Cargo.lock"), []byte("lock"), 0o644)
+		_ = os.Chtimes(filepath.Join(dir, "Cargo.lock"), later, later)
+		return nil
+	}
+	_ = ensureBuilt(dir, spec, run)
+	_ = ensureBuilt(dir, spec, run)
+	if runs != 1 {
+		t.Fatalf("the build's own lock file rebuilt it: %d runs", runs)
+	}
+}
+
+func TestApprovedDevCommand(t *testing.T) {
+	block := &config.ProjectConfig{Proxy: &config.ProxyConfig{Command: "cargo run --release"}}
+	if cmd, ok := approvedDevCommand("cargo run", "cargo run --release", block); ok || cmd != "cargo run" {
+		t.Fatalf("a changed .lerd.yaml command must wait for a re-link: %q %v", cmd, ok)
+	}
+	if cmd, ok := approvedDevCommand("cargo run", "cargo run -- serve", &config.ProjectConfig{}); !ok || cmd != "cargo run -- serve" {
+		t.Fatalf("a changed definition command must follow the store: %q %v", cmd, ok)
+	}
+	if cmd, ok := approvedDevCommand("cargo run", "cargo run -- serve", nil); !ok || cmd != "cargo run -- serve" {
+		t.Fatalf("no .lerd.yaml at all follows the store too: %q %v", cmd, ok)
+	}
+	if cmd, ok := approvedDevCommand("cargo run", "cargo run", block); !ok || cmd != "cargo run" {
+		t.Fatalf("an unchanged command starts: %q %v", cmd, ok)
+	}
+}

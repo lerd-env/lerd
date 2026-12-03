@@ -71,7 +71,7 @@ func Resolve(dir string, cfg *config.GlobalConfig, p Policy) (*Plan, error) {
 	// A project in its own container or on a host dev server is proxied: no PHP and
 	// no runtime to pick. Only a framework with a definition counts, as in lerd
 	// start, so an unknown name cannot hide a container's custom_workers.
-	proxy := config.ProjectProxy(dir, proj)
+	proxy := config.ProjectProxyForLink(dir, proj)
 	proxied := proj != nil && proj.Container != nil && proj.Container.Port > 0 || proxy != nil && proxy.Port > 0
 	proxiedFramework := ""
 	if proxied {

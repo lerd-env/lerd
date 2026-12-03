@@ -126,6 +126,8 @@ func ensureBuilt(path string, spec *config.DevServerBuild, run func(string) erro
 		st.State = config.BuildStateFailed
 	} else {
 		st.Built = true
+		// Taken again: the build may have written a watched file itself.
+		st.Fingerprint = config.BuildFingerprint(path, spec)
 	}
 	_ = config.WriteBuildState(path, st)
 	return err

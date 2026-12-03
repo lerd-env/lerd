@@ -27,7 +27,7 @@ func TestWaitForServeOrBuild_stopsWaitingOnceABuildStarts(t *testing.T) {
 	port := closedPort(t)
 	go func() {
 		time.Sleep(300 * time.Millisecond)
-		_ = config.WriteBuildState(path, config.BuildState{State: config.BuildStateBuilding, Built: true})
+		_ = config.WriteBuildState(path, config.BuildState{State: config.BuildStateBuilding, Built: true, Started: time.Now()})
 	}()
 	start := time.Now()
 	waitForServeOrBuild(path, port, 10*time.Second)
@@ -39,7 +39,7 @@ func TestWaitForServeOrBuild_stopsWaitingOnceABuildStarts(t *testing.T) {
 func TestWaitForServeOrBuild_aFailedBuildEndsTheWaitToo(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	path := t.TempDir()
-	_ = config.WriteBuildState(path, config.BuildState{State: config.BuildStateFailed})
+	_ = config.WriteBuildState(path, config.BuildState{State: config.BuildStateFailed, Finished: time.Now()})
 	start := time.Now()
 	waitForServeOrBuild(path, closedPort(t), 10*time.Second)
 	if took := time.Since(start); took > 3*time.Second {
@@ -77,5 +77,18 @@ func TestStopForIdle_putsTheWakingPageUpBeforeTheServerStops(t *testing.T) {
 	stopForIdle(site, []string{"queue"})
 	if len(order) != 1 || order[0] != "stop" {
 		t.Fatalf("a site whose dev server keeps running got %v", order)
+	}
+}
+
+// A build cut off by a stop or an idle suspend leaves "building" on disk; the
+// next wake must not take that for a build of its own and stop waiting.
+func TestWaitForServeOrBuild_aStaleBuildingStateDoesNotEndTheWait(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	path := t.TempDir()
+	_ = config.WriteBuildState(path, config.BuildState{State: config.BuildStateBuilding, Built: true, Started: time.Now().Add(-time.Hour)})
+	start := time.Now()
+	waitForServeOrBuild(path, closedPort(t), 1500*time.Millisecond)
+	if took := time.Since(start); took < time.Second {
+		t.Fatalf("a build interrupted an hour ago ended the wait after %v", took)
 	}
 }

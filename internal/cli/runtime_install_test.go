@@ -48,7 +48,7 @@ func runtimeFixture(t *testing.T) (home, miseLog string) {
 func TestScaffoldCatalogue_OffersAFrameworkWhoseRuntimeCanBeInstalled(t *testing.T) {
 	runtimeFixture(t)
 	c := scaffoldChoiceByName(scaffoldCatalogue(), "rusty")
-	if c == nil || c.Runtime == nil || c.Runtime.Name != "lerdtest-rust" || c.Runtime.Label != "LerdRust" {
+	if c == nil || c.Runtimes["1"] == nil || c.Runtimes["1"].Name != "lerdtest-rust" || c.Runtimes["1"].Label != "LerdRust" {
 		t.Fatalf("a missing runtime lerd can install keeps the framework, naming it: %+v", c)
 	}
 }
@@ -62,7 +62,7 @@ func TestInstallRuntime_usesMiseAndThenFindsTheBinary(t *testing.T) {
 	if strings.TrimSpace(string(log)) != "use -g lerdtest-rust@latest" {
 		t.Fatalf("mise ran %q", log)
 	}
-	if c := scaffoldChoiceByName(scaffoldCatalogue(), "rusty"); c == nil || c.Runtime != nil {
+	if c := scaffoldChoiceByName(scaffoldCatalogue(), "rusty"); c == nil || len(c.Runtimes) != 0 {
 		t.Fatalf("once installed the framework needs nothing: %+v", c)
 	}
 }
@@ -167,5 +167,27 @@ func TestInstallRuntime_installsTheVersionTheFrameworkDeclares(t *testing.T) {
 	c := scaffoldChoiceByName(scaffoldCatalogue(), "rusty2")
 	if c == nil {
 		t.Fatal("rusty2 missing")
+	}
+}
+
+// Each major names its own runtime, so the create step installs the one the
+// picked major declares rather than whichever major was read first.
+func TestFrameworkCatalogue_carriesTheRuntimeOfEachMajor(t *testing.T) {
+	runtimeFixture(t)
+	two := "name: rusty\nversion: \"2\"\nlabel: Rusty\ndev_server:\n  command: lerdtest-cargo run\n  create: sh -c true\n  runtime: {name: lerdtest-rust, version: \"1.80\", label: LerdRust, binary: [lerdtest-cargo]}\n"
+	if err := os.WriteFile(filepath.Join(config.StoreFrameworksDir(), "rusty@2.yaml"), []byte(two), 0644); err != nil {
+		t.Fatal(err)
+	}
+	var rusty *FrameworkChoice
+	for _, c := range FrameworkCatalogue() {
+		if c.Name == "rusty" {
+			rusty = &c
+		}
+	}
+	if rusty == nil || rusty.Runtimes["1"] == nil || rusty.Runtimes["2"] == nil {
+		t.Fatalf("got %+v", rusty)
+	}
+	if rusty.Runtimes["1"].Name != "lerdtest-rust@latest" || rusty.Runtimes["2"].Name != "lerdtest-rust@1.80" {
+		t.Fatalf("1 = %q, 2 = %q", rusty.Runtimes["1"].Name, rusty.Runtimes["2"].Name)
 	}
 }

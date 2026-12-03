@@ -297,12 +297,18 @@ dev_server:
 	if err != nil || b.Output == nil || !b.Output.StartRe.MatchString("   Compiling axum v0.8") || !b.Output.DoneRe.MatchString("    Finished `dev` profile") || !b.Output.FailedRe.MatchString("error: could not compile") {
 		t.Fatalf("got %+v, %v", b, err)
 	}
-	bad := &FrameworkDevServer{Build: &DevServerBuild{Command: "cargo build", Output: &BuildOutput{Start: "(", Done: "x"}}}
+	bad := &FrameworkDevServer{Build: &DevServerBuild{Command: "cargo build", Output: &BuildOutput{Start: "(", Done: "x", Failed: "z"}}}
 	if _, err := bad.BuildSpec(); err == nil || !strings.Contains(err.Error(), "output.start") {
 		t.Fatalf("a pattern that does not compile must be refused by name, got %v", err)
 	}
 	half := &FrameworkDevServer{Build: &DevServerBuild{Command: "cargo build", Output: &BuildOutput{Start: "x"}}}
 	if _, err := half.BuildSpec(); err == nil {
 		t.Fatal("output without done can never finish a build")
+	}
+	// A failed rebuild prints a start line but never done, so without failed
+	// it would show as building until the server restarts.
+	noFailed := &FrameworkDevServer{Build: &DevServerBuild{Command: "cargo build", Output: &BuildOutput{Start: "x", Done: "y"}}}
+	if _, err := noFailed.BuildSpec(); err == nil || !strings.Contains(err.Error(), "failed") {
+		t.Fatalf("output without failed can never end a broken build, got %v", err)
 	}
 }

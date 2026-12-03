@@ -107,10 +107,13 @@ func TestBuildPage_aFailedBuildSaysSoWithoutTheCompilerOutput(t *testing.T) {
 	}
 }
 
-func TestBuildPage_refusesAPathNoSiteOwns(t *testing.T) {
+// A path no site owns, a worktree vhost that outlived its checkout, keeps the
+// 502 nginx would have shown and reports on nothing.
+func TestBuildPage_aPathNoSiteOwnsKeepsNginxsError(t *testing.T) {
 	buildPageFixture(t)
-	if rec := getBuildPage(t, "/etc"); rec.Code != http.StatusNotFound {
-		t.Fatalf("status %d for a path no site owns", rec.Code)
+	rec := getBuildPage(t, "/etc")
+	if rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "/etc") {
+		t.Fatalf("status %d for a path no site owns: %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -338,5 +341,16 @@ func TestBuildPage_aMissingRuntimeSaysWhatToInstall(t *testing.T) {
 	body := rec.Body.String()
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(body, "LerdRT is not installed") || !strings.Contains(body, "lerd runtime:install lerdtest-rt@latest") {
 		t.Fatalf("%d\n%s", rec.Code, body)
+	}
+}
+
+// A build cut off when its server was stopped leaves "building" on disk; with
+// nothing running, the Build tab and the badge do not spin for it.
+func TestBuildRoute_aBuildWhoseServerIsNotRunningIsNotShownBuilding(t *testing.T) {
+	path := buildPageFixture(t)
+	buildPageUnitStatus = func(string) (string, error) { return "inactive", nil }
+	_ = config.WriteBuildState(path, config.BuildState{State: config.BuildStateBuilding, Built: true})
+	if body := getBuildRoute(t); strings.Contains(body, `"state":"building"`) {
+		t.Fatalf("a stopped server shows as building: %s", body)
 	}
 }

@@ -69,6 +69,17 @@ func (w *buildOutputWatcher) finish(state string) {
 	w.close()
 }
 
+// end closes the watcher when the child exits. A build still open then was cut
+// off, so it is recorded as none, and the next start builds again.
+func (w *buildOutputWatcher) end() {
+	if w.log != nil && !w.failed {
+		st := config.ReadBuildState(w.path)
+		st.State, st.Fingerprint, st.Finished = "", "", time.Now()
+		_ = config.WriteBuildState(w.path, st)
+	}
+	w.close()
+}
+
 func (w *buildOutputWatcher) close() {
 	if w.log != nil {
 		_ = w.log.Close()
@@ -107,7 +118,7 @@ func runDevServerWatched(path, command string, spec *config.DevServerBuild, ln *
 	done := make(chan struct{})
 	go func() {
 		w := newBuildOutputWatcher(path, spec)
-		defer w.close()
+		defer w.end()
 		sc := bufio.NewScanner(pr)
 		sc.Buffer(make([]byte, 64*1024), 1024*1024)
 		for sc.Scan() {
@@ -122,6 +133,11 @@ func runDevServerWatched(path, command string, spec *config.DevServerBuild, ln *
 	<-done
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
+		// A signalled child reports -1; exit as a shell would, 128 plus the
+		// signal, so a SIGTERM stop is the clean 143 the unit expects.
+		if ws, ok := exit.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			return 128 + int(ws.Signal())
+		}
 		return exit.ExitCode()
 	}
 	if err != nil {

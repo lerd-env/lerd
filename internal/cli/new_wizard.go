@@ -40,8 +40,8 @@ type scaffoldChoice struct {
 	scaffolds map[string]bool
 	// Starters are the store's other ways to begin a project of this framework.
 	Starters []config.StoreStarterEntry
-	// Runtime is the runtime to install before this framework can be created.
-	Runtime *config.DevServerRuntime
+	// Runtimes are, per major, the runtime to install before it can be created.
+	Runtimes map[string]*config.DevServerRuntime
 }
 
 // startersFor returns the starters that support a major, in the store's order.
@@ -111,8 +111,11 @@ func scaffoldCatalogue() []scaffoldChoice {
 		if info.ScaffoldCommand() != "" && (missingHostTool(info.Framework) == "" || rt != nil) {
 			c.creatable = true
 		}
-		if rt != nil && c.Runtime == nil {
-			c.Runtime = rt
+		if rt != nil {
+			if c.Runtimes == nil {
+				c.Runtimes = map[string]*config.DevServerRuntime{}
+			}
+			c.Runtimes[info.Version] = rt
 		}
 		for _, scaffolds := range c.scaffolds {
 			if scaffolds {
@@ -154,7 +157,7 @@ type FrameworkChoice struct {
 	Latest   string          `json:"latest,omitempty"`
 	Starters []StarterChoice `json:"starters,omitempty"`
 	// Runtime names the runtime to install first, when the host lacks it.
-	Runtime *RuntimeChoice `json:"runtime,omitempty"`
+	Runtimes map[string]*RuntimeChoice `json:"runtimes,omitempty"`
 	// Default marks the framework the create step opens on.
 	Default bool `json:"default,omitempty"`
 }
@@ -184,8 +187,11 @@ func FrameworkCatalogue() []FrameworkChoice {
 	out := make([]FrameworkChoice, 0, len(catalogue))
 	for _, c := range catalogue {
 		choice := FrameworkChoice{Name: c.Name, Label: c.Label, Versions: c.Versions, Latest: c.Latest, Default: c.Name == initial}
-		if c.Runtime != nil {
-			choice.Runtime = &RuntimeChoice{Name: c.Runtime.Tool(), Label: c.Runtime.DisplayName()}
+		for v, rt := range c.Runtimes {
+			if choice.Runtimes == nil {
+				choice.Runtimes = map[string]*RuntimeChoice{}
+			}
+			choice.Runtimes[v] = &RuntimeChoice{Name: rt.Tool(), Label: rt.DisplayName()}
 		}
 		for _, s := range c.Starters {
 			sc := StarterChoice{Name: s.Name, Label: s.Label, Description: s.Description}

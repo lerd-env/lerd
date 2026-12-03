@@ -62,8 +62,8 @@ func (d *FrameworkDevServer) BuildSpec() (*DevServerBuild, error) {
 	}
 	if b.Output != nil {
 		o := *b.Output
-		if o.Start == "" || o.Done == "" {
-			return nil, fmt.Errorf("dev_server.build.output needs both start and done")
+		if o.Start == "" || o.Done == "" || o.Failed == "" {
+			return nil, fmt.Errorf("dev_server.build.output needs start, done and failed: a failed rebuild prints no done line")
 		}
 		for _, p := range []struct {
 			key, src string

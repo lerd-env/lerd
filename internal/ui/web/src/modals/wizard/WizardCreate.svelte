@@ -30,11 +30,13 @@
   let loading = $state(false);
 
   const chosen = $derived(catalogue.find((f) => f.name === framework));
+  // The picked major's runtime; an unpinned version means the latest.
+  const runtime = $derived(chosen?.runtimes?.[frameworkVersion || chosen?.latest || '']);
   let installing = $state(false);
-  $effect(() => onruntime?.(Boolean(chosen?.runtime)));
+  $effect(() => onruntime?.(Boolean(runtime)));
 
   async function installRuntime() {
-    const rt = chosen?.runtime;
+    const rt = runtime;
     if (!rt) return;
     installing = true;
     try {
@@ -118,11 +120,11 @@
     </Dropdown>
   </WizardField>
 
-  {#if chosen?.runtime}
+  {#if chosen && runtime}
     <div class="flex items-center justify-between gap-3 text-xs text-gray-600 dark:text-gray-400" data-testid="runtime-missing">
-      <span>{m.siteWizard_runtimeMissing({ framework: chosen.label, runtime: chosen.runtime.label })}</span>
+      <span>{m.siteWizard_runtimeMissing({ framework: chosen.label, runtime: runtime.label })}</span>
       <DetailButton tone="primary" onclick={installRuntime} disabled={installing} loading={installing}>
-        {m.siteWizard_runtimeInstall({ runtime: chosen.runtime.label })}
+        {m.siteWizard_runtimeInstall({ runtime: runtime.label })}
       </DetailButton>
     </div>
   {/if}

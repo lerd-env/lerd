@@ -230,12 +230,16 @@ func waitForHostPort(port int, timeout time.Duration) {
 // building the checkout: a server that compiles first is then shown by its
 // build page, not held on the waking page for the whole build.
 func waitForServeOrBuild(path string, port int, timeout time.Duration) {
+	// Only a state written around this wake counts: a build cut off by a stop or
+	// a suspend leaves "building" on disk long after its wrapper is gone.
+	since := time.Now().Add(-10 * time.Second)
 	waitUntil(timeout, func() bool {
 		if hostPortAnswers(port) {
 			return true
 		}
-		st := config.ReadBuildState(path).State
-		return st == config.BuildStateBuilding || st == config.BuildStateFailed
+		st := config.ReadBuildState(path)
+		fresh := st.Started.After(since) || st.Finished.After(since)
+		return fresh && (st.State == config.BuildStateBuilding || st.State == config.BuildStateFailed)
 	})
 }
 

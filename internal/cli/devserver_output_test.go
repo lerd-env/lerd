@@ -124,7 +124,7 @@ func TestRunDevServer_staysTheParentOnlyWhenTheDefinitionMarksBuilds(t *testing.
 		t.Fatalf("a definition without output markers ran %s", how)
 	}
 
-	marked := &config.FrameworkDevServer{Build: &config.DevServerBuild{Command: "true", Watch: []string{"src"}, Output: &config.BuildOutput{Start: "Compiling", Done: "Finished"}}}
+	marked := &config.FrameworkDevServer{Build: &config.DevServerBuild{Command: "true", Watch: []string{"src"}, Output: &config.BuildOutput{Start: "Compiling", Done: "Finished", Failed: "^error"}}}
 	devServerFor = func(string) (*config.Site, *config.FrameworkDevServer) { return nil, marked }
 	_ = runDevServer(dir, "cargo watch -x run")
 	if how != "watch" || exited != 7 {
@@ -155,5 +155,31 @@ func TestBuildOutputWatcher_keepsTheErrorDetailsAfterTheFailureLine(t *testing.T
 	log, _ = os.ReadFile(config.BuildLogPath(dir))
 	if st := config.ReadBuildState(dir); st.State != config.BuildStateBuilt || strings.Contains(string(log), "mismatched") {
 		t.Fatalf("the next build did not start a fresh log: %+v %q", st, log)
+	}
+}
+
+// A dev server stopped by SIGTERM exits the way a shell reports it, 143, which
+// the unit counts as a clean stop, not 255 from Go's -1 for a signalled child.
+func TestRunDevServerWatched_aSignalledChildExitsAsTheShellWould(t *testing.T) {
+	dir := buildFixture(t)
+	var out bytes.Buffer
+	code := runDevServerWatched(dir, "kill -TERM $$", cargoMarkers(t), nil, &out)
+	if code != 143 {
+		t.Fatalf("exit %d, want 143", code)
+	}
+}
+
+// A watcher that dies between a start and a done line leaves no build behind
+// it: the state stops saying building, and the next start builds again.
+func TestBuildOutputWatcher_aBuildCutOffByTheChildsExitIsNotLeftBuilding(t *testing.T) {
+	dir := buildFixture(t)
+	spec := cargoMarkers(t)
+	_ = config.WriteBuildState(dir, config.BuildState{State: config.BuildStateBuilt, Built: true, Fingerprint: config.BuildFingerprint(dir, spec)})
+	w := newBuildOutputWatcher(dir, spec)
+	w.line("   Compiling app v0.1.0")
+	w.end()
+	st := config.ReadBuildState(dir)
+	if st.State == config.BuildStateBuilding || st.Fingerprint == config.BuildFingerprint(dir, spec) {
+		t.Fatalf("an interrupted build is still recorded as %+v", st)
 	}
 }

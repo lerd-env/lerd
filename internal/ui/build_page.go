@@ -133,7 +133,8 @@ func serveBuildPage(w http.ResponseWriter, r *http.Request) {
 		site, unit, path = checkoutSite(named)
 	}
 	if site == nil {
-		http.NotFound(w, r)
+		// A vhost that outlived its checkout keeps the 502 nginx would show.
+		nginxError(w, r)
 		return
 	}
 	if rt := lerdcli.MissingRuntime(site.Framework, path); rt != nil {
@@ -297,6 +298,14 @@ func buildRoute(w http.ResponseWriter, r *http.Request, domain string, rest []st
 	}
 	st := config.ReadBuildState(path)
 	out.State, out.Built = st.State, st.Built
+	// A build cut off by a stop leaves "building" behind its wrapper.
+	if out.State == config.BuildStateBuilding {
+		if _, unit, _ := checkoutSite(path); unit != "" {
+			if us, _ := buildPageUnitStatus(unit); us != "active" && us != "activating" && us != "reloading" {
+				out.State = ""
+			}
+		}
+	}
 	if tail := buildLogTail(path, 400); tail != nil {
 		out.Lines = tail
 	}

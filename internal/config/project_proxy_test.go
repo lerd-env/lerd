@@ -72,3 +72,25 @@ func TestProjectProxy_aBlockWithoutADefinitionStands(t *testing.T) {
 		t.Fatalf("got %+v", p)
 	}
 }
+
+// A link can name a framework whose definition this machine has not pulled
+// yet; it fetches it, where a unit start or a page reads disk only.
+func TestProjectProxyForLink_fetchesADefinitionNotOnDiskYet(t *testing.T) {
+	dir := projectProxyFixture(t)
+	prev := frameworkFetchHook
+	t.Cleanup(func() { frameworkFetchHook = prev })
+	RegisterFrameworkFetchHook(func(name, _ string) (*Framework, error) {
+		return &Framework{Name: name, DevServer: &FrameworkDevServer{Command: "cargo run", Port: 3000}}, nil
+	})
+	index := `{"frameworks":[{"name":"notyet","label":"Not Yet","versions":["1"],"latest":"1"}]}`
+	if err := os.WriteFile(StoreIndexFile(), []byte(index), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	proj := &ProjectConfig{Framework: "notyet", FrameworkVersion: "1"}
+	if p := ProjectProxy(dir, proj); p != nil {
+		t.Fatalf("the disk-only lookup fetched: %+v", p)
+	}
+	if p := ProjectProxyForLink(dir, proj); p == nil || p.Command != "cargo run" || p.Port != 3000 {
+		t.Fatalf("link did not fetch the definition: %+v", p)
+	}
+}

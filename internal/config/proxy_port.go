@@ -19,6 +19,16 @@ func (p *ProxyConfig) CanMovePort(fw *Framework) bool {
 // the framework's dev_server, or either alone; nil for a container project. An
 // empty command in a block stays empty, a server the user starts.
 func ProjectProxy(dir string, proj *ProjectConfig) *ProxyConfig {
+	return projectProxy(dir, proj, GetFrameworkForDirLocal)
+}
+
+// ProjectProxyForLink is ProjectProxy for a link or init, which may fetch a
+// definition this machine has not pulled yet; starts and pages read disk only.
+func ProjectProxyForLink(dir string, proj *ProjectConfig) *ProxyConfig {
+	return projectProxy(dir, proj, GetFrameworkForDir)
+}
+
+func projectProxy(dir string, proj *ProjectConfig, lookup func(name, dir string) (*Framework, bool)) *ProxyConfig {
 	if proj == nil || proj.Container != nil && proj.Container.Port > 0 {
 		return nil
 	}
@@ -27,7 +37,7 @@ func ProjectProxy(dir string, proj *ProjectConfig) *ProxyConfig {
 		name, _ = DetectFrameworkForDir(dir)
 	}
 	var ds *FrameworkDevServer
-	if fw, ok := GetFrameworkForDirLocal(name, dir); ok && fw != nil {
+	if fw, ok := lookup(name, dir); ok && fw != nil {
 		ds = fw.DevServer
 	}
 	if proj.Proxy == nil {

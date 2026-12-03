@@ -1218,8 +1218,10 @@ func restoreSiteInfrastructure() (ruledOut []string) {
 		// dev command drifted since (e.g. a git pull), don't silently run the
 		// new one, warn and wait for a re-link to re-approve it.
 		if proxy := config.ProjectProxy(s.Path, proj); s.IsHostProxy() && proxy != nil {
-			if s.HostCommand != "" && proxy.Command != s.HostCommand {
-				feedback.Warn("%s: dev command changed since link; not auto-starting. Run `lerd link` to review and approve.", s.Name)
+			approved, ok := approvedDevCommand(s.HostCommand, proxy.Command, proj)
+			s.HostCommand, reg.Sites[i].HostCommand = approved, approved
+			if !ok {
+				feedback.Warn("%s: dev command in .lerd.yaml changed since link; not auto-starting. Run `lerd link` to review and approve.", s.Name)
 			} else if moved := !containsString(s.IdleSuspendedWorkers, hostProxyWorkerName) && settleDevServerPort(&s, proxy); moved {
 				// reg is saved at the end of the pass, so it has to agree.
 				reg.Sites[i].HostPort, reg.Sites[i].HostPortMovedFrom = s.HostPort, s.HostPortMovedFrom
@@ -1587,4 +1589,17 @@ func startUnit(unit string) error {
 		return nil
 	}
 	return startUnitFn(unit)
+}
+
+// approvedDevCommand returns the dev command a site may start, and whether. A
+// .lerd.yaml one must match what link approved; a definition's one follows the
+// store, which changes it for every site at once with no project file moved.
+func approvedDevCommand(approved, command string, proj *config.ProjectConfig) (string, bool) {
+	if approved == "" || command == approved {
+		return approved, true
+	}
+	if proj != nil && proj.Proxy != nil && proj.Proxy.Command != "" {
+		return approved, false
+	}
+	return command, true
 }
