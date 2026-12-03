@@ -335,9 +335,11 @@ func (m *Model) dashResources(w int) []string {
 	barW := clamp(w-9-18, 10, 40)
 	out := []string{
 		row(bg, w, sp(padRight("cpu", 9), colDim), sp(sparkline(m.cpuHist, barW), colRunning), sp(fmt.Sprintf("  %.2f%%", m.stats.TotalCPUPercent), nil)),
-		row(bg, w, append([]seg{sp(padRight("memory", 9), colDim)}, memBar(m.stats, barW)...)...),
-		row(bg, w),
 	}
+	for _, r := range memRows(m.stats, barW) {
+		out = append(out, row(bg, w, r...))
+	}
+	out = append(out, row(bg, w))
 	top := append([]stats.ContainerStat(nil), m.stats.Containers...)
 	sort.SliceStable(top, func(i, j int) bool { return top[i].MemBytes > top[j].MemBytes })
 	for _, c := range top {
@@ -367,14 +369,27 @@ func sparkline(samples []float64, w int) string {
 	return b.String()
 }
 
-func memBar(s stats.Snapshot, w int) []seg {
-	used := stats.FormatBytes(s.TotalMemBytes)
-	if s.HostMemBytes <= 0 {
-		return []seg{sp(used, nil)}
+// memRows draws a bar per pool of memory lerd draws on: on macOS the containers
+// fill the Podman VM and lerd's own processes the Mac, so each has its own.
+func memRows(s stats.Snapshot, w int) [][]seg {
+	label := func(l string) []seg { return []seg{sp(padRight(l, 9), colDim)} }
+	if s.VMMemBytes <= 0 {
+		return [][]seg{append(label("memory"), memBar(s.TotalMemBytes, s.HostMemBytes, w)...)}
 	}
-	fill := clamp(int(float64(w)*float64(s.TotalMemBytes)/float64(s.HostMemBytes)+0.5), 1, w)
+	rows := [][]seg{append(label("vm mem"), memBar(s.VMUsedBytes, s.VMMemBytes, w)...)}
+	if s.HostMemBytes > 0 {
+		rows = append(rows, append(label("host mem"), memBar(s.TotalMemBytes-s.VMUsedBytes, s.HostMemBytes, w)...))
+	}
+	return rows
+}
+
+func memBar(used, total int64, w int) []seg {
+	if total <= 0 {
+		return []seg{sp(stats.FormatBytes(used), nil)}
+	}
+	fill := clamp(int(float64(w)*float64(used)/float64(total)+0.5), 1, w)
 	return []seg{sp(strings.Repeat("━", fill), colRunning), sp(strings.Repeat("━", w-fill), colDivider),
-		sp("  "+used, nil), sp(" / "+stats.FormatBytes(s.HostMemBytes), colDim)}
+		sp("  "+stats.FormatBytes(used), nil), sp(" / "+stats.FormatBytes(total), colDim)}
 }
 
 func (m *Model) dashSystem(w int) []string {

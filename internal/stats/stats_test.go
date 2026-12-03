@@ -343,3 +343,48 @@ func TestFormatBytes(t *testing.T) {
 		}
 	}
 }
+
+// On macOS the containers run in the Podman VM and lerd's own processes on the
+// Mac, so each is measured against its own memory, not the larger of the two.
+func TestRead_MeasuresVMContainersAgainstTheVM(t *testing.T) {
+	pinNumCPU(t, 1)
+	vm, mac := int64(12_000_000_000), int64(48_000_000_000)
+	t.Cleanup(SetHostReader(func() ([]ContainerStat, error) {
+		return []ContainerStat{
+			{Name: "lerd-mysql", MemBytes: 900_000_000, MemLimit: vm, inVM: true},
+			{Name: "lerd-nginx", MemBytes: 100_000_000, MemLimit: vm, inVM: true},
+			{Name: "lerd-native-php84", MemBytes: 300_000_000, MemLimit: mac},
+			{Name: "lerd-ui", MemBytes: 50_000_000, MemLimit: mac},
+		}, nil
+	}))
+
+	resp := Read()
+	if resp.VMMemBytes != vm || resp.VMUsedBytes != 1_000_000_000 {
+		t.Errorf("vm = %d of %d, want 1000000000 of %d", resp.VMUsedBytes, resp.VMMemBytes, vm)
+	}
+	if resp.HostMemBytes != mac {
+		t.Errorf("host mem = %d, want the Mac's %d", resp.HostMemBytes, mac)
+	}
+	if resp.TotalMemBytes != 1_350_000_000 {
+		t.Errorf("total mem = %d, want every row", resp.TotalMemBytes)
+	}
+}
+
+// Where containers run on the host there is no VM to report.
+func TestRead_NoVMWhereContainersRunOnTheHost(t *testing.T) {
+	pinNumCPU(t, 1)
+	t.Cleanup(SetHostReader(func() ([]ContainerStat, error) {
+		return []ContainerStat{
+			{Name: "lerd-mysql", MemBytes: 900_000_000, MemLimit: 32_000_000_000},
+			{Name: "lerd-ui", MemBytes: 50_000_000, MemLimit: 32_000_000_000},
+		}, nil
+	}))
+
+	resp := Read()
+	if resp.VMMemBytes != 0 || resp.VMUsedBytes != 0 {
+		t.Errorf("vm = %d of %d, want none", resp.VMUsedBytes, resp.VMMemBytes)
+	}
+	if resp.HostMemBytes != 32_000_000_000 || resp.TotalMemBytes != 950_000_000 {
+		t.Errorf("host = %d of %d, want 950000000 of 32000000000", resp.TotalMemBytes, resp.HostMemBytes)
+	}
+}

@@ -47,11 +47,28 @@
   // Orphans get their own list: they are not lerd's to count as running.
   const rows = $derived($stats.containers.filter((c) => !c.orphaned));
   const orphans = $derived($stats.containers.filter((c) => c.orphaned));
-  const memPercentOfHost = $derived(
-    $stats.host_mem_bytes > 0 ? ($stats.total_mem_bytes / $stats.host_mem_bytes) * 100 : 0
-  );
   const cpuBarWidth = $derived(Math.min(100, $stats.total_cpu_percent));
-  const memBarWidth = $derived(Math.min(100, memPercentOfHost));
+
+  // A bar per pool of memory lerd draws on. On macOS the containers fill the
+  // Podman VM and lerd's own processes the Mac, so each is measured on its own.
+  const share = (used: number, total: number) => (total > 0 ? (used / total) * 100 : 0);
+  const memMeters = $derived.by(() => {
+    const s = $stats;
+    const vm = s.vm_mem_bytes ?? 0;
+    if (vm <= 0) {
+      const pct = share(s.total_mem_bytes, s.host_mem_bytes);
+      const caption = s.host_mem_bytes > 0 ? `${pct.toFixed(1)}% ${m.dashboard_resources_ofHost()} ${formatBytes(s.host_mem_bytes)}` : '';
+      return [{ pct, caption }];
+    }
+    const meter = (used: number, total: number, label: typeof m.dashboard_resources_vmShare) => {
+      const pct = share(used, total);
+      return { pct, caption: label({ used: formatBytes(used), percent: pct.toFixed(1), total: formatBytes(total) }) };
+    };
+    const vmUsed = s.vm_used_bytes ?? 0;
+    const meters = [meter(vmUsed, vm, m.dashboard_resources_vmShare)];
+    if (s.host_mem_bytes > 0) meters.push(meter(s.total_mem_bytes - vmUsed, s.host_mem_bytes, m.dashboard_resources_hostShare));
+    return meters;
+  });
 
   // Removing an orphan goes through the normal service removal, which the
   // server allows for a unit no installed service owns; its data is kept.
@@ -92,14 +109,14 @@
           <span class="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_resources_memory()}</span>
           <span class="text-sm font-semibold text-gray-900 dark:text-white tabular-nums">{formatBytes($stats.total_mem_bytes)}</span>
         </div>
-        <div class="h-1.5 rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden">
-          <div class="h-full bg-sky-500 transition-[width] duration-500 ease-out" style="width: {memBarWidth}%"></div>
-        </div>
-        {#if $stats.host_mem_bytes > 0}
-          <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">
-            {memPercentOfHost.toFixed(1)}% {m.dashboard_resources_ofHost()} {formatBytes($stats.host_mem_bytes)}
+        {#each memMeters as meter, i (i)}
+          <div class="h-1.5 rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden {i > 0 ? 'mt-1.5' : ''}">
+            <div class="h-full bg-sky-500 transition-[width] duration-500 ease-out" style="width: {Math.min(100, meter.pct)}%"></div>
           </div>
-        {/if}
+          {#if meter.caption}
+            <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">{meter.caption}</div>
+          {/if}
+        {/each}
       </div>
     </div>
 

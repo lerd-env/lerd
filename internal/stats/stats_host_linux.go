@@ -21,6 +21,9 @@ const hostCmdTimeout = 3 * time.Second
 // snapshot after a restart would be a column of zeroes, which reads as broken.
 var cpuPrimeGap = 250 * time.Millisecond
 
+// containersInVM: on Linux the containers run directly on the host.
+const containersInVM = false
+
 // readHostProcesses reports the resource usage of every lerd unit: the containers,
 // each of which runs as a quadlet unit, and lerd's own daemons (ui, watcher, tray)
 // and host-side workers such as a Vite dev server run via fnm. Everything is read

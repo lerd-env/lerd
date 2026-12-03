@@ -1447,6 +1447,10 @@ skipped rather than quietly passing it.
       binaries it deletes and the command that fetches them back
 - [ ] The Debug lenses fill on the native runtime from the capture seams under
       the data directory
+- [ ] The Resources card and the TUI give memory two bars, the containers'
+      against the Podman machine's memory (its `MemTotal`) and the native
+      pools' and lerd's own against the Mac's, and the VM bar fills as the
+      containers use it
 - [ ] A container's memory in the Resources card is what
       `podman stats --no-stream` reports for it in binary units, so podman's
       `915.5MB` reads 873 MB, and its limit matches the VM's `MemTotal`
