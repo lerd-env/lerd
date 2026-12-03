@@ -1512,6 +1512,10 @@ skipped rather than quietly passing it.
       `lerd lan:expose` puts it back on every interface
 - [ ] A site on `mariadb-10-11` with a `DB_DATABASE` other than its own name keeps
       both `DB_PORT` and `DB_DATABASE` through `lerd php:runtime native` and back
+- [ ] With `lerd machine memory` reporting kills since the VM booted, the `lerd tui`
+      dashboard shows a Podman Machine card naming the killed processes and the
+      `lerd machine memory <GB>` fix, `r` on it does nothing, and the card goes
+      once the VM restarts
 
 ## Phase 15 — plugins
 

@@ -30,6 +30,9 @@ func (m *Model) quickActions() []quickAction {
 	// Fixes first: they are why someone opens the palette in a hurry.
 	for _, a := range m.dashAlerts() {
 		a := a
+		if a.advice != "" {
+			continue
+		}
 		if a.site == "" {
 			add("Start lerd", a.title, func(m *Model) tea.Cmd { return m.dashFix(a) })
 			continue

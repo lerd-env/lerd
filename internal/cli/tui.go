@@ -22,7 +22,20 @@ func NewTuiCmd() *cobra.Command {
 				return fmt.Errorf("lerd tui requires an interactive terminal")
 			}
 			tui.KeptAwakeBy = IdleServicePinnedSites
+			tui.VMMemory = vmMemoryForTUI(MachineMemoryStatus)
 			return tui.Run(version.Version)
 		},
+	}
+}
+
+// vmMemoryForTUI gives the TUI dashboard the VM's out-of-memory kills and their
+// fix. It stays quiet when the check cannot run, which `lerd doctor` reports.
+func vmMemoryForTUI(status func() (MachineMemory, error)) func() (string, string) {
+	return func() (string, string) {
+		st, err := status()
+		if err != nil || len(st.Kills) == 0 {
+			return "", ""
+		}
+		return st.Summary(), st.Hint()
 	}
 }
