@@ -41,8 +41,8 @@ func recommendedVMMemoryMiB(hostMemoryGiB int, execMode bool) int64 {
 	}
 }
 
-// machineMemoryTargetMiB is the size lerd start holds the VM at: the one picked
-// with `lerd machine memory`, else the recommendation for this host.
+// machineMemoryTargetMiB is the size lerd start raises a smaller VM to: the one
+// picked with `lerd machine memory`, else the recommendation for this host.
 func machineMemoryTargetMiB(cfg *config.GlobalConfig, hostGiB int) int64 {
 	if cfg != nil && cfg.MachineMemoryMiB > 0 {
 		return cfg.MachineMemoryMiB
