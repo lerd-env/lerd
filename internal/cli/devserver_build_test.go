@@ -237,3 +237,27 @@ func TestWithRuntimePrefix_runsTheWrapperInsideTheRuntime(t *testing.T) {
 		t.Fatalf("an unwrapped command keeps the plain prefix: %q", got)
 	}
 }
+
+// A dev-server site's commands and setup steps run on the host, so they find
+// its toolchain where the dev server does, even when the PATH lerd inherited
+// leaves ~/.cargo/bin out, as a daemon's or a non-login shell's does.
+func TestNewCommandExec_findsTheSitesToolchain(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", "/usr/bin:/bin")
+	bin := filepath.Join(home, ".cargo", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "lerdtest-cargo"), []byte("#!/bin/sh\necho ran\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Cargo.toml"), []byte("[package]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := newCommandExec(dir, "lerdtest-cargo").CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "ran" {
+		t.Fatalf("%q %v", out, err)
+	}
+}
