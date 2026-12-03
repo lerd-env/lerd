@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import SettingRow from '$components/SettingRow.svelte';
   import StatusPill from '$components/StatusPill.svelte';
   import MachineResizeModal from '$components/MachineResizeModal.svelte';
@@ -12,9 +13,11 @@
 
   let picked = $state(0);
   let confirming = $state(false);
-  // Snaps back to the VM's size each time it is read again, as after a restart.
+  // Snaps back to the VM's size each time it is read again, as after a restart,
+  // but not while a restart is open: a failed one must retry the size it was given.
   $effect(() => {
-    picked = size.current_mib;
+    const current = size.current_mib;
+    if (!untrack(() => confirming)) picked = current;
   });
 
   const gb = (mib: number) => mib / 1024;

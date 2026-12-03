@@ -3,7 +3,7 @@
   import { m } from '../../paraglide/messages.js';
   import { onMount } from 'svelte';
   import { phpRuntime, phpRuntimeApplies, loadPHPRuntime, type PHPRuntime } from '$stores/phpRuntime';
-  import { workerModeApplies, loadWorkerMode } from '$stores/workerMode';
+  import { workerExecMode, workerModeApplies, loadWorkerMode } from '$stores/workerMode';
   import PHPRuntimeDetail from './PHPRuntimeDetail.svelte';
   import WorkerModeDetail from './WorkerModeDetail.svelte';
   import MachineMemoryDetail from './MachineMemoryDetail.svelte';
@@ -12,6 +12,11 @@
   onMount(() => {
     loadPHPRuntime();
     loadWorkerMode();
+  });
+
+  // The container size the VM is judged against depends on the worker mode.
+  $effect(() => {
+    void $workerExecMode;
     loadMachineSize();
   });
 
