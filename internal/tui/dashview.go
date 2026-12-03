@@ -263,7 +263,9 @@ func (m *Model) dashCard(cw int, sel bool, title []seg, details [][]seg, hint ..
 	padRow()
 	out = append(out, rowLR(bg, cw, append([]seg{bar}, title...), append(hint, sp("  ", nil))))
 	for _, d := range details {
-		out = append(out, row(bg, cw, append([]seg{bar, sp("   ", nil)}, d...)...))
+		for _, ln := range wrapSegs(d, cw-5) {
+			out = append(out, row(bg, cw, append([]seg{bar, sp("   ", nil)}, ln...)...))
+		}
 	}
 	padRow()
 	return out
