@@ -784,6 +784,9 @@ The store's package layer sits under the definitions:
       ui, watcher, tray, dns, autostart, a Stripe listener and host nginx (native
       runtime) run under it, an upgrade moves their plists over, and logging out
       and back in brings everything up again
+- [ ] `/api/stats` tags each row with what it is: the site's queue worker reads
+      `"kind":"worker"` with the site's name as its `site`, and `lerd-ui` reads
+      `"kind":"lerd"`
 
 ---
 
