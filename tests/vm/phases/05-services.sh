@@ -49,6 +49,7 @@ mailpit_web() { podman port lerd-mailpit 8025/tcp 2>/dev/null | grep -m1 -o '127
 
 check_out "5.1 lerd service preset lists presets and service search filters" 'mysql.*redis' bash -c 'lerd service preset | tr "\n" " "; lerd service search redis'
 check "5.2 lerd service start mysql comes up" lerd service start mysql
+wait_for 60 podman exec lerd-mysql mysql -h127.0.0.1 -uroot -plerd -e 'SELECT 1'
 check_out "5.2 and with the binary log off" '^0$' bash -c "podman exec lerd-mysql mysql -h127.0.0.1 -uroot -plerd -N -e 'SELECT @@log_bin' 2>/dev/null"
 # A fresh Laravel defaults to SQLite, which lerd rightly leaves alone; switch
 # the project to MySQL the way a user would before checking the wiring.
