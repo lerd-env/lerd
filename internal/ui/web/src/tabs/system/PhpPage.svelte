@@ -112,8 +112,9 @@
     {/snippet}
   </DetailHeader>
 
-  <!-- The versions are rows like every runtime's; the one picked opens its tabs underneath. -->
-  <div class="shrink-0 p-3 sm:px-5 sm:pt-5 sm:pb-2">
+  <!-- The versions are rows like every runtime's; the one picked opens its tabs underneath.
+       The list scrolls on its own past 40% of the window, so the tabs stay reachable. -->
+  <div class="shrink-0 max-h-[40vh] overflow-y-auto p-3 sm:px-5 sm:pt-5 sm:pb-2">
     <SettingsList>
       {#each ordered as v (v)}
         <PhpVersionRow

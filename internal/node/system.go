@@ -241,6 +241,10 @@ func bestVersionBinUnder(base, prefix string, sub ...string) string {
 	return ""
 }
 
+// VersionLess reports whether version a sorts before b, numerically segment
+// by segment, for callers outside this package comparing runtime releases.
+func VersionLess(a, b string) bool { return versionLess(a, b) }
+
 // versionLess compares two version-directory names ("v22.9.1", "20.10.0")
 // numerically, segment by segment. Non-numeric segments compare as 0 so odd
 // names sort last rather than breaking the scan.

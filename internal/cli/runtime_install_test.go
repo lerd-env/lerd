@@ -340,3 +340,44 @@ func TestCheckRuntimes_reportsAFailedLookup(t *testing.T) {
 		t.Fatalf("the last answer was lost: %+v", r)
 	}
 }
+
+// Two definitions pinning the same runtime differently each read the release
+// their own pin selects, so the pinned row is not offered an "update" that
+// would point the global selection back at the older line.
+func TestListRuntimes_aPinnedRuntimeReadsItsOwnLine(t *testing.T) {
+	runtimeFixture(t)
+	pinned := "name: rusty2\nversion: \"1\"\nlabel: Rusty2\ndev_server:\n  command: lerdtest-cargo run\n  runtime: {name: lerdtest-rust, label: LerdRust, version: \"1.80\", binary: [lerdtest-cargo]}\n"
+	if err := os.WriteFile(filepath.Join(config.StoreFrameworksDir(), "rusty2@1.yaml"), []byte(pinned), 0644); err != nil {
+		t.Fatal(err)
+	}
+	prev := runtimeMiseQuery
+	t.Cleanup(func() { runtimeMiseQuery = prev })
+	runtimeMiseQuery = func(args ...string) ([]byte, error) {
+		switch args[0] {
+		case "ls":
+			return []byte(`[{"version":"1.80.1","installed":true},{"version":"1.82.0","installed":true}]`), nil
+		case "latest":
+			if args[1] == "lerdtest-rust@1.80" {
+				return []byte("1.80.1\n"), nil
+			}
+			return []byte("1.82.0\n"), nil
+		}
+		return nil, fmt.Errorf("unexpected mise %v", args)
+	}
+	for _, r := range ListRuntimes() {
+		want := map[string]string{"lerdtest-rust@1.80": "1.80.1", "lerdtest-rust@latest": "1.82.0"}[r.Tool]
+		if r.Version != want || r.UpdateAvailable {
+			t.Fatalf("%s reads %+v, want %s and no update", r.Tool, r, want)
+		}
+	}
+}
+
+// Only a newer release is an update: a build ahead of what mise calls latest
+// must not be offered a step back.
+func TestListRuntimes_offersNoStepBack(t *testing.T) {
+	runtimeFixture(t)
+	fakeMiseQueries(t, []string{"1.83.0"}, "1.82.0")
+	if r := ListRuntimes()[0]; r.UpdateAvailable {
+		t.Fatalf("runtime = %+v", r)
+	}
+}

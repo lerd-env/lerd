@@ -284,10 +284,11 @@ var runtimeMiseQuery = func(args ...string) ([]byte, error) {
 	return exec.CommandContext(ctx, mise, args...).Output()
 }
 
-// miseInstalledVersion is the newest version of a tool lerd's mise holds, ""
-// when mise holds none.
-func miseInstalledVersion(name string) string {
-	out, err := runtimeMiseQuery("ls", "--installed", "--json", name)
+// miseInstalledVersion is the newest version lerd's mise holds within what the
+// definition pins, "" when it holds none. A pin of 1.80 only counts 1.80.x, so
+// a newer line installed for another definition is not read as this one's.
+func miseInstalledVersion(rt *config.DevServerRuntime) string {
+	out, err := runtimeMiseQuery("ls", "--installed", "--json", rt.Name)
 	if err != nil {
 		return ""
 	}
@@ -300,8 +301,12 @@ func miseInstalledVersion(name string) string {
 	}
 	v := ""
 	// mise lists oldest first.
+	pin := rt.Version
+	if pin == "latest" {
+		pin = ""
+	}
 	for _, r := range rows {
-		if r.Installed {
+		if r.Installed && (pin == "" || r.Version == pin || strings.HasPrefix(r.Version, pin+".")) {
 			v = r.Version
 		}
 	}
@@ -339,11 +344,11 @@ func ListRuntimes() []RuntimeInfo {
 			Label:      d.spec.DisplayName(),
 			Installed:  runtimeInstalled(d.spec),
 			Frameworks: d.frameworks,
-			Version:    miseInstalledVersion(d.spec.Name),
+			Version:    miseInstalledVersion(d.spec),
 		}
 		if info.Version != "" {
 			info.Latest = latest[tool]
-			info.UpdateAvailable = info.Latest != "" && info.Latest != info.Version
+			info.UpdateAvailable = info.Latest != "" && nodeDet.VersionLess(info.Version, info.Latest)
 		}
 		out = append(out, info)
 	}
@@ -411,7 +416,7 @@ func refreshRuntimeLatest(force bool) error {
 	latest := map[string]string{}
 	var failed error
 	for tool, d := range declaredRuntimes() {
-		if miseInstalledVersion(d.spec.Name) == "" {
+		if miseInstalledVersion(d.spec) == "" {
 			continue
 		}
 		v, err := miseLatestVersion(d.spec)
