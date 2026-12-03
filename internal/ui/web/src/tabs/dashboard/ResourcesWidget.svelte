@@ -3,9 +3,13 @@
   import DashboardCard from './DashboardCard.svelte';
   import DetailButton from '$components/DetailButton.svelte';
   import Icon from '$components/Icon.svelte';
+  import ServiceIcon from '$components/ServiceIcon.svelte';
+  import WorkerIcon from '$components/WorkerIcon.svelte';
   import CleanupModal from './CleanupModal.svelte';
   import UsageModal from './UsageModal.svelte';
-  import { stats, statsLoaded, startStatsPolling, formatBytes } from '$stores/stats';
+  import { stats, statsLoaded, startStatsPolling, formatBytes, workerOf, onWorktree, type ContainerStat } from '$stores/stats';
+  import { sites } from '$stores/sites';
+  import { tooltip } from '$lib/tooltip';
   import { disk, startDiskPolling, runCleanup } from '$stores/disk';
   import { serviceAction } from '$stores/services';
   import { accessMode } from '$stores/accessMode';
@@ -88,7 +92,34 @@
   function shortName(n: string): string {
     return n.startsWith('lerd-') ? n.slice(5) : n;
   }
+
+  // A worker's icon already says which worker it is, so its row names only the
+  // site (and worktree) it runs for; the worker's name moves to the tooltip.
+  function rowLabel(c: ContainerStat): string {
+    const name = shortName(c.name);
+    return c.kind === 'worker' && c.site ? name.slice(workerOf(c).length + 1) : name;
+  }
 </script>
+
+{#snippet rowIcon(c: ContainerStat)}
+  <span data-resource-icon class="shrink-0 inline-flex gap-1" use:tooltip={c.kind === 'worker' && c.site ? workerOf(c) : null}>
+    {#if c.kind === 'service' || c.kind === 'orphaned'}
+      <ServiceIcon name={shortName(c.name)} heading />
+    {:else if c.kind === 'worker'}
+      <WorkerIcon worker={workerOf(c)} framework={$sites.find((s) => s.name === c.site)?.framework} heading />
+      {#if onWorktree(c)}
+        <span data-worktree class="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-md bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-gray-400">
+          <Icon name="branch" class="w-3 h-3" />
+        </span>
+      {/if}
+    {:else}
+      <!-- lerd's own units and the PHP runtimes ship no mark of their own -->
+      <span class="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-md bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-gray-400">
+        <Icon name={c.kind === 'lerd' ? 'system' : 'cube'} class="w-3 h-3" />
+      </span>
+    {/if}
+  </span>
+{/snippet}
 
 <DashboardCard title={m.dashboard_resources_title()}>
   {#if $statsLoaded && !$stats.available}
@@ -184,11 +215,16 @@
 
     {#if rows.length > 0}
       <div class="pt-2 border-t border-gray-100 dark:border-lerd-border space-y-1">
-        <div class="text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">{m.dashboard_resources_top()}</div>
-        <div class="space-y-1 max-h-44 xl:max-h-none overflow-y-auto pr-1">
+        <div data-resources-head class="flex items-center gap-2 text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+          <span class="flex-1">{m.dashboard_resources_top()}</span>
+          <span class="shrink-0 w-16 text-right">{m.dashboard_resources_memory()}</span>
+          <span class="shrink-0 w-14 text-right">{m.dashboard_resources_cpu()}</span>
+        </div>
+        <div class="-mx-3 max-h-44 xl:max-h-none overflow-y-auto">
           {#each rows as c (c.name)}
-            <div class="flex items-center gap-2 text-xs">
-              <span class="flex-1 truncate text-gray-600 dark:text-gray-300">{shortName(c.name)}</span>
+            <div data-resource-row aria-label={shortName(c.name)} class="flex items-center gap-2 px-3 py-1 text-xs odd:bg-gray-50 dark:odd:bg-white/[0.03] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors">
+              {@render rowIcon(c)}
+              <span class="flex-1 truncate text-gray-600 dark:text-gray-300">{rowLabel(c)}</span>
               <span class="shrink-0 font-mono tabular-nums text-gray-500 dark:text-gray-400 w-16 text-right">{formatBytes(c.mem_bytes)}</span>
               <span class="shrink-0 font-mono tabular-nums text-gray-500 dark:text-gray-400 w-14 text-right">{c.cpu_percent.toFixed(2)}%</span>
             </div>
@@ -203,8 +239,10 @@
           class="text-[10px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wide"
           title={m.dashboard_resources_orphanedHint()}
         >{m.dashboard_resources_orphaned()}</div>
+        <div class="-mx-3">
         {#each orphans as c (c.name)}
-          <div class="flex items-center gap-2 text-xs">
+          <div class="flex items-center gap-2 px-3 py-1 text-xs odd:bg-gray-50 dark:odd:bg-white/[0.03] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors">
+            {@render rowIcon(c)}
             <span class="flex-1 truncate text-gray-600 dark:text-gray-300" title={m.dashboard_resources_orphanedHint()}>{shortName(c.name)}</span>
             <span class="shrink-0 font-mono tabular-nums text-gray-500 dark:text-gray-400 w-16 text-right">{formatBytes(c.mem_bytes)}</span>
             <span class="shrink-0 font-mono tabular-nums text-gray-500 dark:text-gray-400 w-14 text-right">{c.cpu_percent.toFixed(2)}%</span>
@@ -222,6 +260,7 @@
             {/if}
           </div>
         {/each}
+        </div>
       </div>
     {/if}
   {/if}

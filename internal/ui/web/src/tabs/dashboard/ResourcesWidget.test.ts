@@ -2,7 +2,10 @@ import { render, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import ResourcesWidget from './ResourcesWidget.svelte';
 import { disk, type DiskSnapshot } from '$stores/disk';
-import { stats, statsLoaded, type StatsResponse } from '$stores/stats';
+import { stats, statsLoaded, type StatsResponse, type ContainerStat } from '$stores/stats';
+import { serviceIcons } from '$stores/serviceIcons';
+import { workerMarks } from '$stores/workerMarks';
+import { sites, type Site } from '$stores/sites';
 import { tick } from 'svelte';
 
 // The widget polls both endpoints on mount; a failed fetch would reset the very
@@ -161,5 +164,89 @@ describe('ResourcesWidget memory', () => {
     const { getByRole } = render(ResourcesWidget);
     await fireEvent.click(getByRole('button', { name: 'VM 9.00 GB, 75.0% of 12.00 GB' }));
     expect(location.hash).toBe('#system/runtime');
+  });
+});
+
+describe('ResourcesWidget row icons', () => {
+  const row = (name: string, over: Partial<ContainerStat> = {}): ContainerStat => ({
+    name,
+    cpu_percent: 0,
+    mem_bytes: 0,
+    mem_limit_bytes: 0,
+    mem_percent: 0,
+    ...over
+  });
+
+  beforeEach(() => {
+    statsLoaded.set(true);
+    disk.set(snap());
+    serviceIcons.set({ mysql: '<svg data-mark="mysql"></svg>', 'stripe-mock': '<svg data-mark="stripe"></svg>' });
+    workerMarks.set({ workers: { 'laravel/vite': { icon: 'vite' } }, marks: { vite: '<svg data-mark="vite"></svg>' } });
+    sites.set([{ name: 'shop', framework: 'laravel' } as Site]);
+    stats.set({
+      containers: [
+        row('lerd-mysql', { kind: 'service' }),
+        row('lerd-vite-shop', { kind: 'worker', site: 'shop' }),
+        row('lerd-vite-shop-feature-x', { kind: 'worker', site: 'shop' }),
+        row('lerd-stripe-shop', { kind: 'worker', site: 'shop' }),
+        row('lerd-ui', { kind: 'lerd' }),
+        row('lerd-php85-fpm', { kind: 'site_runtime' }),
+        row('lerd-mystery')
+      ],
+      total_cpu_percent: 0,
+      total_mem_bytes: 0,
+      host_mem_bytes: 0,
+      updated_at: '',
+      available: true
+    } satisfies StatsResponse);
+  });
+
+  const iconOf = (container: HTMLElement, label: string) =>
+    container.querySelector(`[data-resource-row][aria-label="${label}"] [data-resource-icon]`);
+
+  it('draws a service with its preset mark', () => {
+    const { container } = render(ResourcesWidget);
+    expect(iconOf(container, 'mysql')?.querySelector('[data-mark="mysql"]')).toBeTruthy();
+  });
+
+  // A worktree's unit carries the worktree after the site, so the worker is
+  // what comes before the site, not what comes before the last hyphen.
+  it('draws a worker with its mark', () => {
+    const { container } = render(ResourcesWidget);
+    expect(iconOf(container, 'vite-shop')?.querySelector('[data-mark="vite"]')).toBeTruthy();
+    expect(iconOf(container, 'stripe-shop')?.querySelector('[data-mark="stripe"]')).toBeTruthy();
+  });
+
+  // The worktree is the one thing that tells two vite rows apart at a glance.
+  it("adds a branch glyph beside a worktree worker's own mark", () => {
+    const { container } = render(ResourcesWidget);
+    const icon = iconOf(container, 'vite-shop-feature-x');
+    expect(icon?.querySelector('[data-mark="vite"]')).toBeTruthy();
+    expect(icon?.querySelector('[data-worktree]')).toBeTruthy();
+    expect(iconOf(container, 'vite-shop')?.querySelector('[data-worktree]')).toBeNull();
+  });
+
+  // The icon says which worker it is, so the row names only the site it runs for.
+  it('drops the worker prefix from a worker row', () => {
+    const { container } = render(ResourcesWidget);
+    const label = (n: string) => container.querySelector(`[data-resource-row][aria-label="${n}"]`)?.textContent;
+    expect(label('vite-shop')).toContain('shop');
+    expect(label('vite-shop')).not.toContain('vite');
+    expect(label('vite-shop-feature-x')).toContain('shop-feature-x');
+    expect(label('mysql')).toContain('mysql');
+  });
+
+  it('labels the memory and CPU columns', () => {
+    const { container } = render(ResourcesWidget);
+    const head = container.querySelector('[data-resources-head]')?.textContent ?? '';
+    expect(head).toContain('Memory');
+    expect(head).toContain('CPU');
+  });
+
+  it('gives rows with no mark of their own a plain plate', () => {
+    const { container } = render(ResourcesWidget);
+    for (const label of ['ui', 'php85-fpm', 'mystery']) {
+      expect(iconOf(container, label)?.querySelector('svg')).toBeTruthy();
+    }
   });
 });

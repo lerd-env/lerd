@@ -15,6 +15,19 @@ export interface ContainerStat {
   site?: string;
 }
 
+// The store name of the worker a row runs. A unit is lerd-<worker>-<site>, a
+// worktree's adds -<worktree>, so the worker is what comes before the site.
+export function workerOf(c: ContainerStat): string {
+  const body = c.name.replace(/^lerd-/, '');
+  const at = c.site ? body.indexOf('-' + c.site) : -1;
+  return at > 0 ? body.slice(0, at) : body.split('-')[0];
+}
+
+// Whether a worker row runs for one of its site's worktrees rather than the site.
+export function onWorktree(c: ContainerStat): boolean {
+  return !!c.site && c.name.includes('-' + c.site + '-');
+}
+
 export interface StatsResponse {
   containers: ContainerStat[];
   total_cpu_percent: number;

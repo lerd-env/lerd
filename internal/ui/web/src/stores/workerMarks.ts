@@ -13,6 +13,11 @@ export interface WorkerMarkSet {
   marks: Record<string, string>;
 }
 
+// The Stripe listener is lerd's own worker rather than a framework's, so it
+// has no definition to declare a mark; it borrows the one the stripe-mock
+// preset already ships.
+export const WORKER_PRESET_MARKS: Record<string, string> = { stripe: 'stripe-mock' };
+
 export const workerMarks = writable<WorkerMarkSet>({ workers: {}, marks: {} });
 
 export async function loadWorkerMarks() {

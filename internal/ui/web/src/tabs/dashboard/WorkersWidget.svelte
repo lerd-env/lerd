@@ -41,11 +41,6 @@
     $workerGroups.find((g) => g.key === key)?.label ||
     key.charAt(0).toUpperCase() + key.slice(1);
 
-  // The Stripe listener is lerd's own worker rather than a framework's, so it
-  // has no definition to declare a mark; it borrows the one the stripe-mock
-  // preset already ships.
-  const PRESET_MARKS: Record<string, string> = { stripe: 'stripe-mock' };
-
   function siteFor(name: string) {
     return $sites.find((s) => s.name === name.split('/')[0]);
   }
@@ -225,7 +220,6 @@
             <WorkerIcon
               worker={g.key}
               framework={mixed ? undefined : fws[0]}
-              preset={PRESET_MARKS[g.key]}
               heading
               tint={!mixed}
             />
