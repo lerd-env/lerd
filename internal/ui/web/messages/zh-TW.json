@@ -2036,5 +2036,7 @@
   "sites_build_rebuilding": "正在重新建置",
   "sites_build_failed": "建置失敗",
   "sites_build_lastBuild": "上次建置",
-  "sites_tabs_build": "建置"
+  "sites_tabs_build": "建置",
+  "siteWizard_runtimeMissing": "{framework} 需要 {runtime}，但尚未安裝。Lerd 會用 mise 安裝它。",
+  "siteWizard_runtimeInstall": "安裝 {runtime}"
 }

@@ -21,6 +21,8 @@ export interface FrameworkChoice {
   latest?: string;
   starters?: StarterChoice[];
   default?: boolean;
+  // A runtime this host lacks, which lerd can install before creating.
+  runtime?: { name: string; label: string };
 }
 
 // startersFor lists a framework's starters that support a major, reading an

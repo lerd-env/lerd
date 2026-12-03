@@ -44,11 +44,11 @@ func commandBinary(command string) string {
 }
 
 // hostScaffoldSupport is config.FrameworkScaffoldSupport with each major also
-// needing the host tools its scaffold and dev server run.
+// needing the host tools its scaffold and dev server run, or a runtime lerd can install.
 func hostScaffoldSupport(name string) map[string]bool {
 	out := config.FrameworkScaffoldSupport(name)
 	for _, fw := range config.FrameworkMajors(name) {
-		if out[fw.Version] && missingHostTool(fw) != "" {
+		if out[fw.Version] && missingHostTool(fw) != "" && neededRuntime(fw) == nil {
 			out[fw.Version] = false
 		}
 	}

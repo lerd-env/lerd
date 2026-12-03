@@ -2036,5 +2036,7 @@
   "sites_build_rebuilding": "Membangun ulang",
   "sites_build_failed": "Build gagal",
   "sites_build_lastBuild": "Build terakhir",
-  "sites_tabs_build": "Build"
+  "sites_tabs_build": "Build",
+  "siteWizard_runtimeMissing": "{framework} membutuhkan {runtime}, yang belum terpasang. Lerd memasangnya dengan mise.",
+  "siteWizard_runtimeInstall": "Pasang {runtime}"
 }

@@ -2036,5 +2036,7 @@
   "sites_build_rebuilding": "Se recompilează",
   "sites_build_failed": "Compilarea a eșuat",
   "sites_build_lastBuild": "Ultima compilare",
-  "sites_tabs_build": "Compilare"
+  "sites_tabs_build": "Compilare",
+  "siteWizard_runtimeMissing": "{framework} are nevoie de {runtime}, care nu este instalat. Lerd îl instalează cu mise.",
+  "siteWizard_runtimeInstall": "Instalează {runtime}"
 }

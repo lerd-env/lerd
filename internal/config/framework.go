@@ -778,6 +778,8 @@ type FrameworkDevServer struct {
 	Socket *DevServerSocket `yaml:"socket,omitempty"`
 	// Tools are optional helpers site doctor suggests. See BuildTool.
 	Tools []BuildTool `yaml:"tools,omitempty"`
+	// Runtime is the language toolchain the server needs. See DevServerRuntime.
+	Runtime *DevServerRuntime `yaml:"runtime,omitempty"`
 }
 
 // FrameworkEnvConf describes how the framework manages its env file.

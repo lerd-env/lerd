@@ -2036,5 +2036,7 @@
   "sites_build_rebuilding": "A recompilar",
   "sites_build_failed": "A compilação falhou",
   "sites_build_lastBuild": "Última compilação",
-  "sites_tabs_build": "Compilação"
+  "sites_tabs_build": "Compilação",
+  "siteWizard_runtimeMissing": "{framework} precisa de {runtime}, que não está instalado. O Lerd instala-o com o mise.",
+  "siteWizard_runtimeInstall": "Instalar {runtime}"
 }

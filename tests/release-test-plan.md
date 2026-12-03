@@ -1636,7 +1636,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] `lerd new --framework` scaffolds NestJS through its host create command,
       into the folder it was asked for, and names the missing binary without
       making a folder for a framework whose create or dev command the host
-      cannot run, which the create list leaves out
+      cannot run, which the create list leaves out, unless the definition
+      declares a runtime lerd can install with mise, which it then names
 - [ ] A project is detected from its own manifest (`package.json`,
       `requirements.txt`, `Gemfile`, `Cargo.toml`) and offered the declared dev
       command and port, and a plain `lerd link` serves it from the definition with no proxy block in `.lerd.yaml`

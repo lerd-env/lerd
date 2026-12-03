@@ -352,6 +352,9 @@ func runNew(target, frameworkName, frameworkVersion, starterName string, extraAr
 		return scaffoldUnavailableError(frameworkName, frameworkVersion)
 	}
 	if bin := missingHostTool(fw); bin != "" {
+		if rt := neededRuntime(fw); rt != nil {
+			return fmt.Errorf("%s needs %s, which is not installed; run `lerd runtime:install %s` first", fw.Label, rt.DisplayName(), rt.Name)
+		}
 		return fmt.Errorf("%s needs %s on this machine, which is not installed; install it first", fw.Label, bin)
 	}
 

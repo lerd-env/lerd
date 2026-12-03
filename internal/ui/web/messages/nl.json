@@ -2036,5 +2036,7 @@
   "sites_build_rebuilding": "Opnieuw bouwen",
   "sites_build_failed": "Build mislukt",
   "sites_build_lastBuild": "Laatste build",
-  "sites_tabs_build": "Build"
+  "sites_tabs_build": "Build",
+  "siteWizard_runtimeMissing": "{framework} heeft {runtime} nodig, dat niet is geïnstalleerd. Lerd installeert het met mise.",
+  "siteWizard_runtimeInstall": "{runtime} installeren"
 }

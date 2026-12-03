@@ -170,6 +170,9 @@ reloads() {
 define notool package.json notool 'vm-no-such-server run' 43190 true true 'create: sh -c true'
 check_out "18.1 lerd new names the tool a framework needs" 'needs vm-no-such-server' bash -c "cd $PROJECTS && lerd new vmnotoolapp --framework=vmnotool; true"
 check "18.1 and makes no folder" test ! -e "$PROJECTS/vmnotoolapp"
+define notool package.json notool 'vm-no-such-server run' 43190 true true $'create: sh -c true\n  runtime: {name: vmlane-rt, label: VMLaneRT, binary: [vm-no-such-server]}'
+check_out "18.1 a missing runtime lerd can install is named with its install command" 'runtime:install vmlane-rt' bash -c "cd $PROJECTS && lerd new vmnotoolapp --framework=vmnotool; true"
+check_out "18.1 and runtime:list reports it missing" 'vmlane-rt +not installed' lerd runtime:list
 rm -f "$DEFS/vmnotool.yaml"
 
 # --- Node: the real NestJS scaffold, through lerd new.

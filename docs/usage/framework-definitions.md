@@ -1014,6 +1014,21 @@ A site whose socket lerd holds gets a 120 second proxy timeout and a 75 second c
 
 A dev-server site's workers run on the host like its server. A worker with a `proxy:` (`upstream: host`), such as Reverb on `/app` and `/apps`, is routed on the site's own domain, and a Vite worker gets its dev server location there too, so `laravel-vite-plugin`'s hot file points the browser through nginx exactly as on a PHP site.
 
+### The runtime it needs
+
+A framework served by its own dev server can name the language toolchain it needs, so a machine without it is offered an install instead of a framework it cannot run:
+
+```yaml
+dev_server:
+  command: cargo run
+  runtime: {name: rust, label: Rust, binary: [cargo]}
+```
+
+- **`name`** is the tool as mise knows it (`rust`, `go`, `python`, `ruby`), and **`version`** what to install, `latest` when left out.
+- **`binary`** lists the programs that each mean the runtime is there, looked for on the PATH and in the toolchain directories the dev server runs with.
+
+When none of them is found and it is what the create or dev command lacks, the create step keeps the framework, says what it needs, and installs it with `mise use -g` through the mise lerd ships, holding Create until it is there. `lerd runtime:install <name>` does the same from the terminal, `lerd new` names that command when the runtime is missing, and `lerd runtime:list` shows each runtime the definitions declare and whether it is installed. Only a runtime an installed definition declares can be installed this way.
+
 ### Suggested build tools
 
 A definition can list tools that make builds faster or restarts smoother. The site doctor reports each one as a warning, never a failure, and never edits the project:
