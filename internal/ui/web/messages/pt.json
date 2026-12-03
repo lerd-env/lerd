@@ -144,6 +144,7 @@
   "dashboard_resources_ofHost": "de",
   "dashboard_resources_vmShare": "VM {used}, {percent}% de {total}",
   "dashboard_resources_hostShare": "Host {used}, {percent}% de {total}",
+  "dashboard_resources_vmGiven": "A VM do Podman tem {cpus} CPUs, {memory} de memória e {disk} de disco",
   "dashboard_resources_title": "Recursos",
   "dashboard_resources_top": "Maiores consumidores",
   "dashboard_resources_unavailable": "Estatísticas dos contêineres indisponíveis.",

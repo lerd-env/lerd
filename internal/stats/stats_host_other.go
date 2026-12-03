@@ -10,3 +10,6 @@ const containersInVM = false
 func readHostProcesses() ([]ContainerStat, error) {
 	return nil, nil
 }
+
+// readVM has no VM to report where lerd has no Podman machine.
+func readVM() *vmReading { return nil }

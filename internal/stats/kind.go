@@ -20,6 +20,7 @@ const (
 	KindNativePHP   = "native_php"
 	KindLerd        = "lerd"
 	KindOrphaned    = "orphaned"
+	KindVM          = "vm"
 )
 
 // rowContext is what lerd knows about the names rows carry: its own units, the

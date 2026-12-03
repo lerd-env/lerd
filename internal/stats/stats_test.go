@@ -7,9 +7,10 @@ import (
 	"time"
 )
 
-// TestMain keeps Read off the developer's own sites and services: a test that
-// cares about the tags pins its own with pinRowContext.
+// TestMain keeps Read off the developer's own Podman machine, sites and
+// services: a test that cares pins its own with pinVM or pinRowContext.
 func TestMain(m *testing.M) {
+	vmReaderFn = func() *vmReading { return nil }
 	rowContextFn = func() rowContext { return rowContext{} }
 	os.Exit(m.Run())
 }

@@ -378,7 +378,12 @@ func memRows(s stats.Snapshot, w int) [][]seg {
 	}
 	rows := [][]seg{append(label("vm mem"), memBar(s.VMUsedBytes, s.VMMemBytes, w)...)}
 	if s.HostMemBytes > 0 {
-		rows = append(rows, append(label("host mem"), memBar(s.TotalMemBytes-s.VMUsedBytes, s.HostMemBytes, w)...))
+		// The VM's own footprint, once known, already holds the containers.
+		hostUsed := s.TotalMemBytes - s.VMUsedBytes
+		if s.HostUsedBytes > 0 {
+			hostUsed = s.HostUsedBytes
+		}
+		rows = append(rows, append(label("host mem"), memBar(hostUsed, s.HostMemBytes, w)...))
 	}
 	return rows
 }

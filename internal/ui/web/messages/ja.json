@@ -144,6 +144,7 @@
   "dashboard_resources_ofHost": "／",
   "dashboard_resources_vmShare": "VM {used}、{percent}% ／ {total}",
   "dashboard_resources_hostShare": "ホスト {used}、{percent}% ／ {total}",
+  "dashboard_resources_vmGiven": "Podman VM の割り当て: CPU {cpus} 個、メモリ {memory}、ディスク {disk}",
   "dashboard_resources_title": "リソース",
   "dashboard_resources_top": "使用量の多い順",
   "dashboard_resources_unavailable": "コンテナの統計を取得できません。",

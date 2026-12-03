@@ -144,6 +144,7 @@
   "dashboard_resources_ofHost": "z",
   "dashboard_resources_vmShare": "VM {used}, {percent}% z {total}",
   "dashboard_resources_hostShare": "Host {used}, {percent}% z {total}",
+  "dashboard_resources_vmGiven": "Maszyna Podman ma {cpus} CPU, {memory} pamięci i {disk} dysku",
   "dashboard_resources_title": "Zasoby",
   "dashboard_resources_top": "Najbardziej obciążające",
   "dashboard_resources_unavailable": "Statystyki kontenera niedostępne.",

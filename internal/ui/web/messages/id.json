@@ -144,6 +144,7 @@
   "dashboard_resources_ofHost": "dari",
   "dashboard_resources_vmShare": "VM {used}, {percent}% dari {total}",
   "dashboard_resources_hostShare": "Host {used}, {percent}% dari {total}",
+  "dashboard_resources_vmGiven": "VM Podman mendapat {cpus} CPU, memori {memory}, disk {disk}",
   "dashboard_resources_title": "Sumber daya",
   "dashboard_resources_top": "Konsumen teratas",
   "dashboard_resources_unavailable": "Statistik kontainer tidak tersedia.",

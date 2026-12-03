@@ -46,10 +46,15 @@ type Snapshot struct {
 	HostMemBytes    int64           `json:"host_mem_bytes"`
 	// Where containers run in a VM (macOS), what they hold of its memory, which
 	// is their limit rather than HostMemBytes. Both are zero elsewhere.
-	VMUsedBytes int64     `json:"vm_used_bytes,omitempty"`
-	VMMemBytes  int64     `json:"vm_mem_bytes,omitempty"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	Available   bool      `json:"available"`
+	VMUsedBytes int64 `json:"vm_used_bytes,omitempty"`
+	VMMemBytes  int64 `json:"vm_mem_bytes,omitempty"`
+	// HostUsedBytes is what lerd holds of the host once the VM's own footprint
+	// is known: its processes plus the VM, which already holds the containers.
+	HostUsedBytes int64 `json:"host_used_bytes,omitempty"`
+	// VM is what the Podman machine was given, on macOS.
+	VM        *VMInfo   `json:"vm,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Available bool      `json:"available"`
 }
 
 // readerFn (containers, via podman) and hostReaderFn (lerd's own host-side
@@ -85,6 +90,15 @@ func Read() Snapshot {
 	if len(rows) == 0 {
 		rows, _ = readerFn()
 	}
+	vm := vmReaderFn()
+	if vm != nil {
+		out.VM = &vm.info
+		if vm.row != nil {
+			r := *vm.row
+			r.Kind = KindVM
+			rows = append(rows, r)
+		}
+	}
 	if len(rows) == 0 {
 		return out
 	}
@@ -93,6 +107,9 @@ func Read() Snapshot {
 	rc := rowContextFn()
 	for i := range out.Containers {
 		c := &out.Containers[i]
+		if c.Kind != "" {
+			continue
+		}
 		c.Kind, c.Site = classify(c.Name, rc)
 		c.Orphaned = c.Kind == KindOrphaned
 	}
@@ -100,6 +117,8 @@ func Read() Snapshot {
 	// host instead, so a row pegging one core of a 32-thread box is 3%, not 100%,
 	// and the rows add up to the headline rather than to something larger than it.
 	cores := float64(numCPU())
+	var hostUsed int64
+	var hostCPU float64
 	for i := range out.Containers {
 		if cores > 1 {
 			out.Containers[i].CPUPercent /= cores
@@ -112,7 +131,15 @@ func Read() Snapshot {
 			out.VMMemBytes = max(out.VMMemBytes, r.MemLimit)
 		} else {
 			out.HostMemBytes = max(out.HostMemBytes, r.MemLimit)
+			hostUsed += r.MemBytes
+			hostCPU += r.CPUPercent
 		}
+	}
+	// The VM's own row already carries what its containers use, of both memory
+	// and CPU, so the totals count it in their place.
+	if vm != nil && vm.row != nil {
+		out.HostUsedBytes, out.TotalMemBytes = hostUsed, hostUsed
+		out.TotalCPUPercent = hostCPU
 	}
 	// Rank by combined load — each container's share of the total CPU plus its
 	// share of the total memory — so the top-N the dashboard shows reflects both

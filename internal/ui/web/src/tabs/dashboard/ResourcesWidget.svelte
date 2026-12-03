@@ -67,7 +67,9 @@
     };
     const vmUsed = s.vm_used_bytes ?? 0;
     const meters = [{ ...meter(vmUsed, vm, m.dashboard_resources_vmShare), vm: true }];
-    if (s.host_mem_bytes > 0) meters.push(meter(s.total_mem_bytes - vmUsed, s.host_mem_bytes, m.dashboard_resources_hostShare));
+    // The VM's own footprint, once known, already holds the containers.
+    const hostUsed = s.host_used_bytes ?? s.total_mem_bytes - vmUsed;
+    if (s.host_mem_bytes > 0) meters.push(meter(hostUsed, s.host_mem_bytes, m.dashboard_resources_hostShare));
     return meters;
   });
 
@@ -170,6 +172,15 @@
         {/each}
       </div>
     </div>
+    {#if $stats.vm}
+      <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
+        {m.dashboard_resources_vmGiven({
+          cpus: $stats.vm.cpus,
+          memory: formatBytes($stats.vm.memory_bytes),
+          disk: formatBytes($stats.vm.disk_bytes)
+        })}
+      </div>
+    {/if}
 
     {#if rows.length > 0}
       <div class="pt-2 border-t border-gray-100 dark:border-lerd-border space-y-1">

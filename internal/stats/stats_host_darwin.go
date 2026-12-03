@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/runner"
 )
 
@@ -53,4 +54,33 @@ func hostTotalRAM() int64 {
 	}
 	n, _ := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
 	return n
+}
+
+// readVM reports the Podman machine lerd uses: what it was given, read from its
+// config file, and what it holds of the Mac, from the process running the guest.
+func readVM() *vmReading {
+	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+	defer cancel()
+	list, err := podman.CmdContext(ctx, "machine", "list", "--format", "{{.Name}}").Output()
+	if err != nil {
+		return nil
+	}
+	cfg, err := podman.ReadMachineConfig(podman.PickMachine(string(list)))
+	if err != nil {
+		return nil
+	}
+	v := &vmReading{info: VMInfo{Name: cfg.Name, CPUs: cfg.CPUs, MemoryBytes: cfg.MemoryBytes, DiskBytes: cfg.DiskBytes}}
+	ps, _ := hostOutput("ps", "-axo", "pid=,%cpu=,comm=")
+	for _, p := range vmCandidates(ps) {
+		pid := strconv.Itoa(p.pid)
+		if open, _ := hostOutput("lsof", "-Fn", "-p", pid); !holdsFile(open, cfg.ImagePath) {
+			continue
+		}
+		fp, _ := hostOutput("footprint", "-p", pid, "-f", "bytes")
+		if mem, ram := parseFootprint(fp), hostTotalRAM(); mem > 0 && ram > 0 {
+			v.row = &ContainerStat{Name: cfg.Name, CPUPercent: p.cpu, MemBytes: mem, MemLimit: ram, MemPercent: float64(mem) / float64(ram) * 100}
+		}
+		break
+	}
+	return v
 }
