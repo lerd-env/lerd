@@ -131,6 +131,17 @@ func handleDoctorFixRun(w http.ResponseWriter, r *http.Request, site *config.Sit
 		streamHostAction(w, done, err)
 		return
 	}
+	// Adding a snippet writes a file in the user's home, a host action too.
+	if strings.HasPrefix(key, sitedoctor.FixBuildToolSnippet) {
+		path, ok := resolveDoctorPath(w, site, r.URL.Query().Get("branch"))
+		if !ok {
+			return
+		}
+		fw, _ := config.GetFrameworkForDirLocal(site.Framework, path)
+		target, err := sitedoctor.ApplyBuildToolSnippet(path, fw, key)
+		streamHostAction(w, "added it to "+target+", for every project", err)
+		return
+	}
 	shell, ok := sitedoctor.DoctorFixCommands[key]
 	if strings.HasPrefix(key, sitedoctor.FixBuildToolInstall) {
 		shell, ok = buildToolInstallShell(site, r.URL.Query().Get("branch"), key)

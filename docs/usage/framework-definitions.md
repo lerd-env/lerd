@@ -1053,7 +1053,7 @@ dev_server:
 
 - **`binary`** lists the executables that provide the tool; any one installed counts. Lerd looks on the PATH and in the toolchain directories the dev server runs with, such as `~/.cargo/bin`.
 - **`install`** is the command that installs the tool, shown while none of them is installed. When its first word, such as `cargo`, is installed and it does not start with `sudo`, the doctor also offers to run it, on the host in the project's folder. Leave it out for a tool only a system package manager provides, and say so in `why`.
-- **`snippet`** is for a tool that only helps once configured. When it is installed but no file in `files` holds `contains`, the doctor prints `content` and the first file to add it to. A path starting `~/` is in the user's home, so a setting made for every project counts too.
+- **`snippet`** is for a tool that only helps once configured. When it is installed but no file in `files` holds `contains`, the doctor prints `content` and the first file to add it to. A path starting `~/` is in the user's home, so a setting made for every project counts too, and the doctor offers to add `content` to that file when it does not already declare the snippet's table, which TOML would refuse twice. It never writes the project's own file.
 
 ## Document root detection
 

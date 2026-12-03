@@ -212,3 +212,46 @@ func TestRuntimeCheck_passesAnInstalledRuntime(t *testing.T) {
 		t.Fatal("a framework declaring no runtime gets no row")
 	}
 }
+
+// An installed tool the project does not use can be turned on for every
+// project: the fix adds the snippet to the user-wide file, never the project's.
+func TestBuildTools_theSnippetFixWritesTheUserWideFile(t *testing.T) {
+	project, fw := toolsFixture(t, "mold")
+	c := byName(checkBuildTools(project, fw), "a fast linker")
+	if c.Fix != "build_tool_snippet_a_fast_linker" {
+		t.Fatalf("want a snippet fix, got %+v", c)
+	}
+	if _, err := ApplyBuildToolSnippet(project, fw, c.Fix); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(filepath.Join(os.Getenv("HOME"), ".cargo", "config.toml"))
+	if !strings.Contains(string(data), "link-arg=-fuse-ld=mold") {
+		t.Fatalf("~/.cargo/config.toml = %q", data)
+	}
+	if _, err := os.Stat(filepath.Join(project, ".cargo")); !os.IsNotExist(err) {
+		t.Fatal("the fix wrote into the project")
+	}
+	if c := byName(checkBuildTools(project, fw), "a fast linker"); c.Status != StatusOK {
+		t.Fatalf("once added the tool is in use: %+v", c)
+	}
+}
+
+// TOML refuses a table declared twice, so a file that already has the
+// snippet's table is left to the user, and the fix is not offered.
+func TestBuildTools_noSnippetFixWhenTheTableIsThere(t *testing.T) {
+	project, fw := toolsFixture(t, "mold")
+	home := os.Getenv("HOME")
+	_ = os.MkdirAll(filepath.Join(home, ".cargo"), 0o755)
+	existing := "[target.x86_64-unknown-linux-gnu]\nlinker = \"clang\"\n"
+	_ = os.WriteFile(filepath.Join(home, ".cargo", "config.toml"), []byte(existing), 0o644)
+	c := byName(checkBuildTools(project, fw), "a fast linker")
+	if c.Fix != "" {
+		t.Fatalf("a second [target...] table would break the file: %+v", c)
+	}
+	if _, err := ApplyBuildToolSnippet(project, fw, "build_tool_snippet_a_fast_linker"); err == nil {
+		t.Fatal("the endpoint must refuse what the check would not offer")
+	}
+	if data, _ := os.ReadFile(filepath.Join(home, ".cargo", "config.toml")); string(data) != existing {
+		t.Fatalf("the file changed: %q", data)
+	}
+}

@@ -76,6 +76,9 @@ func checkBuildTool(path string, tool config.BuildTool) Check {
 	}
 	c.Status = StatusWarn
 	c.Detail = fmt.Sprintf("%s is installed but the project does not use it. Optional: it %s. Add to %s:\n%s", found, tool.Why, s.Files[0], strings.TrimRight(s.Content, "\n"))
+	if snippetTarget(s) != "" {
+		c.Fix = FixBuildToolSnippet + buildToolSlug(tool)
+	}
 	return c
 }
 
@@ -152,4 +155,74 @@ func checkRuntime(path string, fw *config.Framework) (Check, bool) {
 		Name: "runtime", Label: name, Status: StatusFail, Fix: FixRuntimeInstall + rt.Tool(),
 		Detail: fmt.Sprintf("%s is not installed, so the dev server cannot start. Install it with `lerd runtime:install %s`, which uses mise.", name, rt.Tool()),
 	}, true
+}
+
+// FixBuildToolSnippet prefixes the fix key that adds a tool's snippet to its
+// user-wide file, followed by the tool's slug.
+const FixBuildToolSnippet = "build_tool_snippet_"
+
+// snippetTarget is the user-wide file a snippet can be added to, the first of
+// its files under ~/, when that file does not already open one of the
+// snippet's tables: TOML refuses a table declared twice. "" otherwise.
+func snippetTarget(s *config.BuildToolSnippet) string {
+	if s == nil {
+		return ""
+	}
+	home, _ := os.UserHomeDir()
+	for _, f := range s.Files {
+		rest, ok := strings.CutPrefix(f, "~/")
+		if !ok || home == "" {
+			continue
+		}
+		p := filepath.Join(home, rest)
+		data, err := os.ReadFile(p)
+		if err != nil && !os.IsNotExist(err) {
+			return ""
+		}
+		for _, line := range strings.Split(s.Content, "\n") {
+			if h := strings.TrimSpace(line); strings.HasPrefix(h, "[") && tableDeclared(string(data), h) {
+				return ""
+			}
+		}
+		return p
+	}
+	return ""
+}
+
+func tableDeclared(file, header string) bool {
+	for _, line := range strings.Split(file, "\n") {
+		if strings.TrimSpace(line) == header {
+			return true
+		}
+	}
+	return false
+}
+
+// ApplyBuildToolSnippet adds a declared tool's snippet to its user-wide file,
+// only for a tool the check would offer it for.
+func ApplyBuildToolSnippet(path string, fw *config.Framework, key string) (string, error) {
+	slug, ok := strings.CutPrefix(key, FixBuildToolSnippet)
+	if !ok || fw == nil || fw.DevServer == nil {
+		return "", fmt.Errorf("unknown fix %q", key)
+	}
+	for _, tool := range fw.DevServer.Tools {
+		if buildToolSlug(tool) != slug || tool.Snippet == nil || snippetInUse(path, tool.Snippet) {
+			continue
+		}
+		target := snippetTarget(tool.Snippet)
+		if target == "" {
+			break
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return "", err
+		}
+		f, err := os.OpenFile(target, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			return "", err
+		}
+		defer f.Close()
+		_, err = f.WriteString("\n" + strings.TrimRight(tool.Snippet.Content, "\n") + "\n")
+		return target, err
+	}
+	return "", fmt.Errorf("%s cannot be added to a user-wide file here, add it by hand", slug)
 }

@@ -238,6 +238,21 @@ describe('SiteDoctorModal', () => {
     expect(launchCommand).not.toHaveBeenCalled();
   });
 
+  it('adds an unused tool to the user-wide cargo config through the fix endpoint', async () => {
+    loadDoctor.mockResolvedValue({
+      checks: [{ name: 'build_tool_sccache', label: 'sccache', status: 'warn', detail: 'sccache is installed but the project does not use it.', fix: 'build_tool_snippet_sccache' }],
+      failures: 0,
+      warnings: 1
+    });
+    loadCommands.mockResolvedValue([]);
+
+    render(SiteDoctorModal, { props: { open: true, site: site(), branch: '', onclose: () => {} } });
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Fix' }));
+
+    expect(executeDoctorFix).toHaveBeenCalledWith('acme.test', 'build_tool_snippet_sccache', 'Turn on sccache for every project', '');
+  });
+
   it('installs a missing runtime from its doctor row', async () => {
     loadDoctor.mockResolvedValue({
       checks: [{ name: 'runtime', label: 'Rust', status: 'fail', detail: 'Rust is not installed.', fix: 'runtime_install_rust' }],
