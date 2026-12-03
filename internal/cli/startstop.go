@@ -1217,16 +1217,23 @@ func restoreSiteInfrastructure() (ruledOut []string) {
 		// Bind to the command the user approved at link time: if .lerd.yaml's
 		// dev command drifted since (e.g. a git pull), don't silently run the
 		// new one, warn and wait for a re-link to re-approve it.
-		if s.IsHostProxy() && proj.Proxy != nil {
-			if s.HostCommand != "" && proj.Proxy.Command != s.HostCommand {
+		if proxy := config.ProjectProxy(s.Path, proj); s.IsHostProxy() && proxy != nil {
+			approved, ok := approvedDevCommand(s.HostCommand, proxy.Command, proj)
+			if approved != s.HostCommand {
+				dirty = true
+			}
+			s.HostCommand, reg.Sites[i].HostCommand = approved, approved
+			if !ok {
 				feedback.Warn("%s: dev command in .lerd.yaml changed since link; not auto-starting. Run `lerd link` to review and approve.", s.Name)
-			} else if moved := !containsString(s.IdleSuspendedWorkers, hostProxyWorkerName) && settleDevServerPort(&s, proj.Proxy); moved {
+			} else if moved := !containsString(s.IdleSuspendedWorkers, hostProxyWorkerName) && settleDevServerPort(&s, proxy); moved {
 				// reg is saved at the end of the pass, so it has to agree.
 				reg.Sites[i].HostPort, reg.Sites[i].HostPortMovedFrom = s.HostPort, s.HostPortMovedFrom
-				if w, ok := hostProxyWorker(liveProxy(s, proj.Proxy)); ok {
+				if w, ok := hostProxyWorker(liveProxy(s, proxy)); ok {
 					restoreWorker(s.Name, s.Path, "", hostProxyWorkerName, w)
 				}
-			} else if w, ok := hostProxyWorker(liveProxy(s, proj.Proxy)); ok && !services.Mgr.IsEnabled(hostProxyWorkerUnit(s.Name)) {
+			} else if w, ok := hostProxyWorker(liveProxy(s, proxy)); ok {
+				// Rewritten when it differs, as every worker's unit is, so an
+				// upgrade reaches a dev server that is already enabled.
 				restoreWorker(s.Name, s.Path, "", hostProxyWorkerName, w)
 			}
 		}
@@ -1585,4 +1592,17 @@ func startUnit(unit string) error {
 		return nil
 	}
 	return startUnitFn(unit)
+}
+
+// approvedDevCommand returns the dev command a site may start, and whether. A
+// .lerd.yaml one must match what link approved; a definition's one follows the
+// store, which changes it for every site at once with no project file moved.
+func approvedDevCommand(approved, command string, proj *config.ProjectConfig) (string, bool) {
+	if approved == "" || command == approved {
+		return approved, true
+	}
+	if proj != nil && proj.Proxy != nil && proj.Proxy.Command != "" {
+		return approved, false
+	}
+	return command, true
 }

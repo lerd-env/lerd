@@ -1,45 +1,28 @@
 <script lang="ts">
   import { machineMemory, loadMachineMemory } from '$stores/machineMemory';
-  import {
-    lerdResizeMachine,
-    lerdStarting,
-    lerdStopping,
-    lerdStartStep,
-    lerdStartUnit,
-    lerdStartError
-  } from '$stores/lerdLifecycle';
+  import { lerdStarting, lerdStopping } from '$stores/lerdLifecycle';
   import { accessMode } from '$stores/accessMode';
-  import { startStepLabel } from '$lib/startStep';
   import { m } from '../paraglide/messages.js';
   import BottomBanner from './BottomBanner.svelte';
-  import ConfirmModal from './ConfirmModal.svelte';
+  import MachineResizeModal from './MachineResizeModal.svelte';
   import { portal } from '$lib/portal';
 
   // Dismissed for this many kills; a further kill brings the banner back.
   let dismissedAt = $state(0);
   let confirming = $state(false);
-  let resizing = $state(false);
-  let failure = $state('');
   // Held from the click, since the reboot clears the kills and with them the suggestion.
   let targetGB = $state(0);
 
   const kills = $derived($machineMemory.kills ?? []);
   const suggestedGB = $derived(($machineMemory.suggested_mib ?? 0) / 1024);
   // A start or stop already owns the progress stores and the machine.
-  const busy = $derived(resizing || $lerdStarting || $lerdStopping);
+  const busy = $derived($lerdStarting || $lerdStopping);
   const canResize = $derived(suggestedGB > 0 && $accessMode.localControl && !busy);
   // No current size means it could not be read, not that the Mac is full.
   const full = $derived(($machineMemory.current_mib ?? 0) > 0 && suggestedGB === 0);
   const subtitle = $derived(
     full ? m.machine_memory_banner_noRoom() : m.machine_memory_banner_killed({ processes: [...new Set(kills)].join(', ') })
   );
-  // The modal stays open through the restart, so progress and failure land in it.
-  const confirmBody = $derived.by(() => {
-    if (resizing) return ($lerdStarting && ($lerdStartUnit || startStepLabel($lerdStartStep))) || m.machine_memory_confirm_body({ gb: targetGB });
-    if (failure) return m.machine_memory_banner_failed({ error: failure });
-    return m.machine_memory_confirm_body({ gb: targetGB });
-  });
-
   // The count starts over on every boot, so a lower one is a new boot.
   $effect(() => {
     if (kills.length < dismissedAt) dismissedAt = 0;
@@ -51,16 +34,6 @@
     const t = setInterval(loadMachineMemory, 60_000);
     return () => clearInterval(t);
   });
-
-  async function resize() {
-    if (busy) return;
-    resizing = true;
-    failure = '';
-    if (!(await lerdResizeMachine(targetGB * 1024))) failure = $lerdStartError || '?';
-    resizing = false;
-    if (!failure) confirming = false;
-    await loadMachineMemory();
-  }
 </script>
 
 {#if kills.length > dismissedAt && !confirming}
@@ -86,16 +59,5 @@
 <!-- The banner stack is centred with a transform, which would pin a fixed modal to it.
      z-70 keeps the modal above that stack (z-60) once it moves to <body>. -->
 <div use:portal class="relative z-70">
-  <ConfirmModal
-    open={confirming}
-    title={m.machine_memory_confirm_title()}
-    body={confirmBody}
-    confirmLabel={m.machine_memory_banner_restart({ gb: targetGB })}
-    loading={resizing}
-    onconfirm={resize}
-    onclose={() => {
-      confirming = false;
-      failure = '';
-    }}
-  />
+  <MachineResizeModal open={confirming} gb={targetGB} onclose={() => (confirming = false)} />
 </div>

@@ -139,6 +139,9 @@ type Plan struct {
 	// ProxyCommand is the host dev-server command awaiting consent, empty when
 	// the site runs none.
 	ProxyCommand string
+	// Proxy is the dev server a host-proxy link starts: the project's proxy
+	// block over its framework's dev_server.
+	Proxy *config.ProxyConfig
 }
 
 // Registered reports whether the plan will actually register a site.

@@ -40,6 +40,8 @@ type scaffoldChoice struct {
 	scaffolds map[string]bool
 	// Starters are the store's other ways to begin a project of this framework.
 	Starters []config.StoreStarterEntry
+	// Runtimes are, per major, the runtime to install before it can be created.
+	Runtimes map[string]*config.DevServerRuntime
 }
 
 // startersFor returns the starters that support a major, in the store's order.
@@ -104,9 +106,16 @@ func scaffoldCatalogue() []scaffoldChoice {
 		c := add(info.Name, info.Label)
 		c.Versions = appendVersion(c.Versions, info.Version)
 		c.sawDefinition = true
-		c.scaffolds = config.FrameworkScaffoldSupport(info.Name)
-		if info.ScaffoldCommand() != "" {
+		c.scaffolds = hostScaffoldSupport(info.Name)
+		rt := neededRuntime(info.Framework)
+		if info.ScaffoldCommand() != "" && (missingHostTool(info.Framework) == "" || rt != nil) {
 			c.creatable = true
+		}
+		if rt != nil {
+			if c.Runtimes == nil {
+				c.Runtimes = map[string]*config.DevServerRuntime{}
+			}
+			c.Runtimes[info.Version] = rt
 		}
 		for _, scaffolds := range c.scaffolds {
 			if scaffolds {
@@ -147,8 +156,17 @@ type FrameworkChoice struct {
 	Versions []string        `json:"versions,omitempty"`
 	Latest   string          `json:"latest,omitempty"`
 	Starters []StarterChoice `json:"starters,omitempty"`
+	// Runtime names the runtime to install first, when the host lacks it.
+	Runtimes map[string]*RuntimeChoice `json:"runtimes,omitempty"`
 	// Default marks the framework the create step opens on.
 	Default bool `json:"default,omitempty"`
+}
+
+// RuntimeChoice is a runtime the create step offers to install. Name is the
+// mise tool, name@version, so it installs the version this framework declares.
+type RuntimeChoice struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
 }
 
 // StarterChoice is one starter the create step can offer, with the majors of
@@ -169,6 +187,17 @@ func FrameworkCatalogue() []FrameworkChoice {
 	out := make([]FrameworkChoice, 0, len(catalogue))
 	for _, c := range catalogue {
 		choice := FrameworkChoice{Name: c.Name, Label: c.Label, Versions: c.Versions, Latest: c.Latest, Default: c.Name == initial}
+		for v, rt := range c.Runtimes {
+			if choice.Runtimes == nil {
+				choice.Runtimes = map[string]*RuntimeChoice{}
+			}
+			choice.Runtimes[v] = &RuntimeChoice{Name: rt.Tool(), Label: rt.DisplayName()}
+		}
+		// An unpinned create scaffolds from the newest definition installed here,
+		// which may be older than the index's latest; "" carries its runtime.
+		if v := newestInstalledMajor(c.Name); choice.Runtimes[v] != nil {
+			choice.Runtimes[""] = choice.Runtimes[v]
+		}
 		for _, s := range c.Starters {
 			sc := StarterChoice{Name: s.Name, Label: s.Label, Description: s.Description}
 			for _, v := range c.Versions {
@@ -382,4 +411,18 @@ func askScaffoldFramework(catalogue []scaffoldChoice) (string, string, string, e
 		version = ""
 	}
 	return name, version, starter, nil
+}
+
+// newestInstalledMajor is the major an unpinned create reads from disk: the
+// highest one installed, or "" for an unversioned definition.
+func newestInstalledMajor(name string) string {
+	var versions []string
+	for _, fw := range config.FrameworkMajors(name) {
+		versions = append(versions, fw.Version)
+	}
+	if len(versions) == 0 {
+		return ""
+	}
+	sortFrameworkVersionsDesc(versions)
+	return versions[0]
 }

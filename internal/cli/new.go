@@ -232,9 +232,14 @@ func runScaffold(plan scaffold, workDir, version string, env []string) error {
 		return nil
 	}
 
-	cmd := exec.Command(plan.args[0], plan.args[1:]...)
+	// Resolved as the catalogue checked it, so a tool it offered is one this finds.
+	bin := plan.args[0]
+	if p, ok := hostToolPath(bin); ok {
+		bin = p
+	}
+	cmd := exec.Command(bin, plan.args[1:]...)
 	cmd.Dir = workDir
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(append(os.Environ(), toolchainPathEnv()), env...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
@@ -345,6 +350,12 @@ func runNew(target, frameworkName, frameworkVersion, starterName string, extraAr
 	create := scaffoldCreate(fw, starter)
 	if create == "" {
 		return scaffoldUnavailableError(frameworkName, frameworkVersion)
+	}
+	if bin := missingHostTool(fw); bin != "" {
+		if rt := neededRuntime(fw); rt != nil {
+			return fmt.Errorf("%s needs %s, which is not installed; run `lerd runtime:install %s` first", fw.Label, rt.DisplayName(), rt.Tool())
+		}
+		return fmt.Errorf("%s needs %s on this machine, which is not installed; install it first", fw.Label, bin)
 	}
 
 	plan := scaffoldPlan(create, target, extraArgs)

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { SiteBuild } from '$lib/siteBuild';
   import { scrollbarInPadding } from '$lib/scrollbarInPadding';
   import Toggle from '$components/Toggle.svelte';
   import {
@@ -41,8 +42,9 @@
   interface Props {
     site: Site;
     activeWorktreeBranch?: string;
+    build?: SiteBuild | null;
   }
-  let { site, activeWorktreeBranch = '' }: Props = $props();
+  let { site, activeWorktreeBranch = '', build = null }: Props = $props();
 
   const activeWorktree = $derived.by(() => {
     if (!activeWorktreeBranch) return undefined;
@@ -331,8 +333,16 @@
         {(site.container_image || 'container') + ' :' + site.container_port}
       </span>
     {:else if site.host_proxy}
-      <span class="text-xs text-violet-500 dark:text-violet-400 border border-violet-200 dark:border-violet-500/30 rounded-sm px-2 py-1">
+      <span class="inline-flex items-center gap-1.5 text-xs text-violet-500 dark:text-violet-400 border border-violet-200 dark:border-violet-500/30 rounded-sm px-2 py-1" data-testid="proxy-badge">
         {m.sites_controls_proxyBadge()}{site.host_port ? ' :' + site.host_port : ''}
+        {#if build?.state === 'building'}
+          <span class="inline-flex items-center gap-1 text-gray-500 dark:text-gray-400">
+            <span class="w-2.5 h-2.5 rounded-full border-[1.5px] border-current border-t-transparent animate-spin" aria-hidden="true"></span>
+            {build.built ? m.sites_build_rebuilding() : m.sites_build_compiling()}
+          </span>
+        {:else if build?.state === 'failed'}
+          <span class="text-red-500">{m.sites_build_failed()}</span>
+        {/if}
       </span>
     {:else if site.runtime === 'fpm-custom'}
       <span class="text-xs text-violet-500 dark:text-violet-400 border border-violet-200 dark:border-violet-500/30 rounded-sm px-2 py-1">

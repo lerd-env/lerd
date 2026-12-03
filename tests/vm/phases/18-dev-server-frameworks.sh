@@ -74,7 +74,7 @@ body() {
 	local r
 	for _ in $(seq 60); do
 		r=$(curl -s --max-time 20 "http://$(site_host "$1")/")
-		case $r in *"Waking up"* | *"502 Bad"* | "") sleep 1 ;; *) break ;; esac
+		case $r in *"Waking up"* | *"502 Bad"* | *"<title>Compiling"* | *"<title>Rebuilding"* | "") sleep 1 ;; *) break ;; esac
 	done
 	printf '%s\n' "$r"
 }
@@ -124,8 +124,11 @@ serve() {
 	local dir=$1 q
 	printf 'REDIS_URL=redis://localhost:6379/0\n' >"$dir/.env"
 	echo "framework: vm$2" >"$dir/.lerd.yaml"
-	check_out "18.2 $2 is refused by a plain link" 'lerd init' bash -c "cd $dir && lerd link --yes"
-	check_not "$2 is not in the registry after the refusal" "path: $dir\$" cat "$SITES"
+	# With no proxy block the definition's dev server is the proxy.
+	check_out "18.2 $2 is served from its definition by a plain link" 'host proxy' bash -c "cd $dir && lerd link --yes"
+	check_out "$2 runs the declared command" "host_command: " awk -v d="$dir" '$1 == "path:" { hit = ($2 == d) } hit' "$SITES"
+	check_not "$2 is not given PHP" 'php_version: "?[0-9]' awk -v d="$dir" '$1 == "path:" { hit = ($2 == d) } hit && $1 == "php_version:"' "$SITES"
+	(cd "$dir" && lerd unlink) </dev/null >/dev/null 2>&1
 	q=$(curl -s "$api/project/questions?dir=$dir")
 	echo "$q"
 	check_out "$2 is offered its declared dev command" '"kind":"proxy"' echo "$q"
@@ -161,6 +164,16 @@ reloads() {
 	sed -i "s/$5/$6/" "$4"
 	check "$1 $3 serves a save without a restart" wait_for 45 answers "$2" "$6"
 }
+
+# A framework whose create or dev command needs a binary the host lacks is not
+# offered, and naming it stops before a folder is made.
+define notool package.json notool 'vm-no-such-server run' 43190 true true 'create: sh -c true'
+check_out "18.1 lerd new names the tool a framework needs" 'needs vm-no-such-server' bash -c "cd $PROJECTS && lerd new vmnotoolapp --framework=vmnotool; true"
+check "18.1 and makes no folder" test ! -e "$PROJECTS/vmnotoolapp"
+define notool package.json notool 'vm-no-such-server run' 43190 true true $'create: sh -c true\n  runtime: {name: vmlane-rt, label: VMLaneRT, binary: [vm-no-such-server]}'
+check_out "18.1 a missing runtime lerd can install is named with its install command" 'runtime:install vmlane-rt' bash -c "cd $PROJECTS && lerd new vmnotoolapp --framework=vmnotool; true"
+check_out "18.1 and runtime:list reports it missing" 'vmlane-rt@latest +not installed' lerd runtime:list
+rm -f "$DEFS/vmnotool.yaml"
 
 # --- Node: the real NestJS scaffold, through lerd new.
 tick='setInterval(function(){require("fs").writeFileSync("/tmp/lerd-vm-tick-nest","1")},500)'
@@ -216,7 +229,8 @@ else
 fi
 
 # --- Rust and Ruby need a C compiler, which an immutable guest has not.
-define axum Cargo.toml axum 'cargo run --bin vmaxum' 43300 'cargo run --bin tick' 'cargo check'
+define axum Cargo.toml axum 'cargo run --bin vmaxum' 43300 'cargo run --bin tick' 'cargo check' \
+	'build: {command: cargo build --bin vmaxum, watch: [src, Cargo.toml]}'
 define rails Gemfile rails "sh -c 'exec bin/rails server --binding \"\$HOST\"'" 43400 \
 	"bin/rails runner \"File.write('/tmp/lerd-vm-tick-rails', '1'); sleep 600\"" 'bin/rails runner "exit 0"'
 detects axum Cargo.toml $'[dependencies]\naxum-vmlane = "1"\n' 43300
@@ -242,7 +256,8 @@ use axum::{routing::get, Router};
 async fn main() {
     let var = |k: &str, d: &str| std::env::var(k).unwrap_or(d.into());
     let addr = format!("{}:{}", var("HOST", "0.0.0.0"), var("PORT", "3000"));
-    let app = Router::new().route("/", get(|| async { "axum first" }));
+    let app = Router::new().route("/", get(|| async { "axum first" }))
+        .route("/boom", get(|| async { if true { panic!("boom") }; "never" }));
     axum::serve(tokio::net::TcpListener::bind(addr).await.unwrap(), app).await.unwrap();
 }
 RS
@@ -250,6 +265,148 @@ RS
 	check "cargo build" bash -c "cd $rs && cargo build"
 	serve "$rs" axum
 	features 18.7 "$rs" axum 'axum first'
+	# Build tools the definition suggests are warnings with what to do, never
+	# failures, and the doctor writes nothing into the project.
+	tooldef=$'build: {command: cargo build --bin vmaxum, watch: [src, Cargo.toml]}\n  tools: [{name: vm-missing, binary: [vm-no-such-tool], why: is a lane fixture, install: nothing to install}, {name: vm-installable, binary: [vm-no-such-tool-2], why: is a lane fixture, install: sh -c true}, {name: vm-unused, binary: [sh], why: is a lane fixture, snippet: {files: [.cargo/config.toml], contains: vmlane-marker, content: "# vmlane-marker"}}]'
+	define axum Cargo.toml axum 'cargo run --bin vmaxum' 43300 'cargo run --bin tick' 'cargo check' "$tooldef"
+	doc=$(cd "$rs" && lerd site:doctor </dev/null 2>&1)
+	check_out "18.14 a missing build tool is a warning with its install hint" 'vm-no-such-tool is not installed.*nothing to install' echo "$doc"
+	check_out "18.14 an unused one prints what to add" 'Add to .cargo/config.toml' echo "$doc"
+	check_out "18.14 one whose installer is on the host offers to install it" 'fix: build_tool_install_vm_installable' echo "$doc"
+	check "18.14 one with a prose hint offers nothing to run" bash -c "! grep -q 'build_tool_install_vm_missing' <<<\"\$1\"" _ "$doc"
+	check_out "18.14 and neither fails the doctor" '0 failing|all checks pass' echo "$doc"
+	check "18.14 the doctor wrote nothing into the project" test ! -e "$rs/.cargo/config.toml"
+	define axum Cargo.toml axum 'cargo run --bin vmaxum' 43300 'cargo run --bin tick' 'cargo check' \
+		'build: {command: cargo build --bin vmaxum, watch: [src, Cargo.toml]}'
+	# The build page stands in for nginx's 502 while the compiled server is down.
+	page() { curl -s -o /dev/null -w '%{http_code}' "http://$(site_host "$rs")/" | grep -qx 503 && curl -s "http://$(site_host "$rs")/" | grep -q -- "$1"; }
+	tail_has() { curl -s "$api/sites/$(site_host "$rs")/build" | grep -q -- "$1"; }
+	check_out "18.11 a route that crashes keeps its own 502" '^502$' curl -s -o /dev/null -w '%{http_code}' "http://$(site_host "$rs")/boom"
+	check_not "18.11 a route that crashes is not called a rebuild" 'Rebuilding|Compiling' curl -s "http://$(site_host "$rs")/boom"
+	systemctl --user stop "$(unit "$rs")"
+	check "18.11 a compiled server stopped by hand says so" page '<h1>Dev server stopped</h1>'
+	sed -i 's/"axum first"/axum_broken/' "$rs/src/main.rs"
+	systemctl --user start "$(unit "$rs")"
+	check "18.11 a failed build says so" wait_for 120 page '<h1>Build failed</h1>'
+	check "18.11 the dashboard shows the compiler's error" tail_has 'cannot find value'
+	check_not "18.11 the page keeps the compiler's output to itself" 'cannot find value' curl -s "http://$(site_host "$rs")/"
+	check_not "18.11 the failed build is not rebuilt on every restart" 'building with.*building with' \
+		bash -c "sleep 12; journalctl --user -u $(unit "$rs") --since '-15s' --no-pager | tr '\n' ' '"
+	sed -i 's/axum_broken/"axum first"/' "$rs/src/main.rs"
+	check "18.11 saving the fix brings the site back with no lerd command" wait_for 120 answers "$rs" 'axum first'
+	systemctl --user stop "$(unit "$rs")"
+	(cd "$rs" && cargo clean -q)
+	rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/lerd/devserver-build"
+	systemctl --user start "$(unit "$rs")"
+	check "18.11 a server building for the first time says Compiling" wait_for 60 page 'first build can take a few minutes'
+	check "18.11 the dashboard tails the first build" tail_has 'Compiling'
+	check "18.11 the first build ends on the app" answers "$rs" 'axum first'
+	# The page and the build follow the definition as it is now, so a store
+	# update reaches a site linked before it with no re-link.
+	define axum Cargo.toml axum 'cargo run --bin vmaxum' 43300 'cargo run --bin tick' 'cargo check'
+	systemctl --user stop "$(unit "$rs")"
+	check_out "18.11 a definition that drops its build step keeps nginx's 502" '502 Bad Gateway' curl -s "http://$(site_host "$rs")/"
+	define axum Cargo.toml axum 'cargo run --bin vmaxum' 43300 'cargo run --bin tick' 'cargo check' \
+		'build: {command: cargo build --bin vmaxum, watch: [src, Cargo.toml]}'
+	check "18.11 one that gains it serves the page with no re-link" page '<h1>Dev server stopped</h1>'
+	systemctl --user start "$(unit "$rs")"
+	check "18.11 and starts on it" wait_for 60 answers "$rs" 'axum first'
+	# A server that takes its listening socket from lerd (listenfd) keeps it
+	# through its watcher's restarts; one without the package binds its own.
+	cp "$rs/src/main.rs" "$rs/src/main.rs.plain"
+	inherited() { journalctl --user -u "$(unit "$rs")" --since "$1" --no-pager | grep -q 'inherited its socket'; }
+	sockdef=$'build: {command: cargo build --bin vmaxum, watch: [src, Cargo.toml]}\n  socket: {mode: inherit, check: {package: {file: Cargo.toml, name: listenfd}}}'
+	define axum Cargo.toml axum 'cargo run --bin vmaxum' 43300 'cargo run --bin tick' 'cargo check' "$sockdef"
+	since=$(date '+%F %T')
+	systemctl --user restart "$(unit "$rs")"
+	check "18.12 a project without listenfd binds its own socket" wait_for 120 answers "$rs" 'axum first'
+	check_not "18.12 and is not handed one" 'inherited its socket' journalctl --user -u "$(unit "$rs")" --since "$since" --no-pager
+	check "add listenfd" bash -c "cd $rs && cargo add -q listenfd@1"
+	cat >"$rs/src/main.rs" <<'RS'
+use axum::{routing::get, Router};
+#[tokio::main]
+async fn main() {
+    let var = |k: &str, d: &str| std::env::var(k).unwrap_or(d.into());
+    let app = Router::new().route("/", get(|| async { "axum first" }));
+    let listener = match listenfd::ListenFd::from_env().take_tcp_listener(0).unwrap() {
+        Some(l) => { l.set_nonblocking(true).unwrap(); eprintln!("vmaxum inherited its socket"); tokio::net::TcpListener::from_std(l).unwrap() }
+        None => tokio::net::TcpListener::bind(format!("{}:{}", var("HOST", "0.0.0.0"), var("PORT", "3000"))).await.unwrap(),
+    };
+    axum::serve(listener, app).await.unwrap();
+}
+RS
+	since=$(date '+%F %T')
+	systemctl --user restart "$(unit "$rs")"
+	check "18.12 a project with listenfd is handed lerd's socket" wait_for 180 inherited "$since"
+	check "18.12 and answers on it" wait_for 60 answers "$rs" 'axum first'
+	if have cargo-watch; then
+		sed -i "s/command: .*/command: cargo watch -x 'run --bin vmaxum'/" "$rs/.lerd.yaml"
+		(cd "$rs" && lerd link --yes) </dev/null >/dev/null
+		check "18.12 cargo watch serves" wait_for 180 answers "$rs" 'axum first'
+		codes=$(mktemp)
+		for _ in $(seq 300); do curl -s -m 320 -o /dev/null -w '%{http_code}\n' "http://$(site_host "$rs")/" >>"$codes" & sleep 0.05; done &
+		sleep 3
+		sed -i 's/"axum first"/"axum socket"/' "$rs/src/main.rs"
+		wait
+		check_not "18.12 a rebuild under cargo watch refuses no request" '^[^2]' cat "$codes"
+		check "18.12 and serves the change" wait_for 120 answers "$rs" 'axum socket'
+		sed -i 's/"axum socket"/axum_broken/' "$rs/src/main.rs"
+		sleep 5
+		check_out "18.12 a broken build on the held socket says so after the timeout" '^503 .*Not answering' \
+			bash -c "curl -s -m 200 -w '%{http_code} ' -o /tmp/lerd-vm-held.html http://$(site_host "$rs")/; grep -o 'Not answering' /tmp/lerd-vm-held.html | head -1"
+		sed -i 's/axum_broken/"axum socket"/' "$rs/src/main.rs"
+		check "18.12 and serves again once fixed" wait_for 120 answers "$rs" 'axum socket'
+		# A port moved at start is in the watcher's environment, so its own
+		# restarts of the server stay on it.
+		port=$(registry_port "$rs")
+		systemctl --user stop "$(unit "$rs")"
+		hold_port "$port"
+		(cd "$rs" && lerd restart) </dev/null >/dev/null 2>&1
+		check "18.13 a watcher-run server whose port was taken starts on another" wait_for 120 moved "$rs"
+		sed -i 's/"axum socket"/"axum moved"/' "$rs/src/main.rs"
+		check "18.13 and its watcher's restart stays there" wait_for 120 answers "$rs" 'axum moved'
+		free_port
+		sed -i 's/"axum moved"/"axum socket"/' "$rs/src/main.rs"
+		rm -f "$codes"
+		sed -i 's/command: .*/command: cargo run --bin vmaxum/' "$rs/.lerd.yaml"
+	else
+		skip "18.12 cargo watch keeps every request" "the guest has no cargo-watch"
+		skip "18.13 watcher keeps a moved port" "the guest has no cargo-watch"
+	fi
+	# mv keeps the copy's older mtime, which cargo would take for up to date.
+	mv "$rs/src/main.rs.plain" "$rs/src/main.rs" && touch "$rs/src/main.rs"
+	define axum Cargo.toml axum 'cargo run --bin vmaxum' 43300 'cargo run --bin tick' 'cargo check' \
+		'build: {command: cargo build --bin vmaxum, watch: [src, Cargo.toml]}'
+	(cd "$rs" && lerd link --yes) </dev/null >/dev/null
+	check "18.12 back on its own socket" wait_for 120 answers "$rs" 'axum first'
+	# A sleeping compiled site wakes on what it built, and rebuilds only when a
+	# watched file changed meanwhile, behind the build page rather than waking.
+	(cd "$rs" && lerd restart) </dev/null >/dev/null 2>&1
+	check "back on its declared port" wait_for 120 answers "$rs" 'axum first'
+	lerd idle on </dev/null >/dev/null 2>&1
+	lerd idle timeout 1m </dev/null >/dev/null
+	asleep() { ! systemctl --user is-active -q "$(unit "$rs")"; }
+	check "the compiled site falls asleep" wait_for 240 asleep
+	sleep 5
+	since=$(date '+%F %T')
+	check "18.13 an unchanged compiled site wakes on what it built" answers "$rs" 'axum first'
+	check_not "18.13 without building" 'building with' journalctl --user -u "$(unit "$rs")" --since "$since" --no-pager
+	# A slow build script makes the rebuild long enough to see the page.
+	printf 'fn main() { println!("cargo:rerun-if-changed=src"); std::thread::sleep(std::time::Duration::from_secs(15)); }\n' >"$rs/build.rs"
+	(cd "$rs" && cargo build -q --bin vmaxum)
+	check "it falls asleep again" wait_for 240 asleep
+	sleep 5
+	sed -i 's/"axum first"/"axum woke"/' "$rs/src/main.rs"
+	check_out "18.13 one changed while asleep wakes onto the build page" '^503 Rebuilding' \
+		bash -c "curl -s -m 120 -o /tmp/lerd-vm-wake.html -w '%{http_code} ' http://$(site_host "$rs")/; grep -o 'Rebuilding' /tmp/lerd-vm-wake.html | head -1"
+	check "18.13 and then serves the change" wait_for 120 answers "$rs" 'axum woke'
+	rm -f "$rs/build.rs"
+	sed -i 's/"axum woke"/"axum first"/' "$rs/src/main.rs"
+	# cargo run does not watch, so the restored source needs a restart.
+	systemctl --user restart "$(unit "$rs")"
+	lerd idle timeout "${idle_was:-30m}" </dev/null >/dev/null
+	[ "$idle_on" = 1 ] || lerd idle off </dev/null >/dev/null 2>&1
+	check "awake again after it" wait_for 120 answers "$rs" 'axum first'
 	# cargo run does not watch; the catalog's rust plugin does.
 	lerd plugin list </dev/null 2>/dev/null | grep -q '^rust ' || check "install the rust plugin" lerd plugin install rust
 	sed -i 's/command: .*/command: lerd rust:dev/' "$rs/.lerd.yaml"
@@ -261,6 +418,10 @@ RS
 else
 	skip "18.7 axum" "the guest has no cargo and C compiler"
 	skip "18.10 rust plugin" "the guest has no cargo and C compiler"
+	skip "18.11 build page" "the guest has no cargo and C compiler"
+	skip "18.12 socket" "the guest has no cargo and C compiler"
+	skip "18.13 compiled sleep" "the guest has no cargo and C compiler"
+	skip "18.14 build tools" "the guest has no cargo and C compiler"
 fi
 rb=$PROJECTS/vmrails
 if have rails && have bundle && have cc; then
@@ -282,24 +443,24 @@ hash=$(sha256sum "$nest/.lerd.yaml")
 (cd "$nest" && lerd pause) </dev/null
 wait_for 15 bash -c "! ss -ltnH | grep -q ':$port '"
 hold_port "$port"
-check_out "18.11 unpause says the port is taken and where the site went" "port $port is taken" bash -c "cd $nest && lerd unpause"
-check "18.11 the site is its own app, not the one on its port" answers "$nest" 'Hello SAVED'
+check_out "18.15 unpause says the port is taken and where the site went" "port $port is taken" bash -c "cd $nest && lerd unpause"
+check "18.15 the site is its own app, not the one on its port" answers "$nest" 'Hello SAVED'
 check "registry, nginx and the server moved together" moved "$nest"
 was=$(registry_port "$nest")
 (cd "$nest" && lerd restart) </dev/null
-check "18.12 a restart keeps the moved port" on_port "$nest" "$was"
-check "18.12 and the site answers" answers "$nest" 'Hello SAVED'
+check "18.16 a restart keeps the moved port" on_port "$nest" "$was"
+check "18.16 and the site answers" answers "$nest" 'Hello SAVED'
 (cd "$nest" && lerd link --yes) </dev/null
 check "a re-link keeps it too" on_port "$nest" "$was"
 check_out "doctor agrees the port is fine" '✓ Dev Server Port' bash -c "cd $nest && lerd site:doctor"
-check "18.13 .lerd.yaml is untouched" bash -c "[ '$hash' = \"\$(sha256sum $nest/.lerd.yaml)\" ]"
+check "18.17 .lerd.yaml is untouched" bash -c "[ '$hash' = \"\$(sha256sum $nest/.lerd.yaml)\" ]"
 free_port
 (cd "$nest" && lerd restart) </dev/null
-check "18.14 the declared port comes back once free" on_port "$nest" "$port"
-check "18.14 and the site answers" answers "$nest" 'Hello SAVED'
+check "18.18 the declared port comes back once free" on_port "$nest" "$port"
+check "18.18 and the site answers" answers "$nest" 'Hello SAVED'
 # A stop right after a start used to leave a node past the SIGTERM for systemd's 90s.
 u=$(unit "$nest")
-check "18.21 a dev server stopped right after it starts stops within 20s" bash -c "systemctl --user start $u; sleep 1; s=\$(date +%s); systemctl --user stop $u; [ \$((\$(date +%s) - s)) -le 20 ]"
+check "18.25 a dev server stopped right after it starts stops within 20s" bash -c "systemctl --user start $u; sleep 1; s=\$(date +%s); systemctl --user stop $u; [ \$((\$(date +%s) - s)) -le 20 ]"
 systemctl --user start "$u"
 check "and it serves again" wait_for 60 answers "$nest" 'Hello SAVED'
 
@@ -308,8 +469,8 @@ lerd idle on </dev/null >/dev/null 2>&1
 lerd idle timeout 1m </dev/null
 check "the site falls asleep" wait_for 240 bash -c "! systemctl --user is-active -q $(unit "$nest")"
 hold_port "$port"
-check "18.15 a sleeping site wakes on another port" answers "$nest" 'Hello SAVED'
-check "18.15 with nginx following" wait_for 30 moved "$nest"
+check "18.19 a sleeping site wakes on another port" answers "$nest" 'Hello SAVED'
+check "18.19 with nginx following" wait_for 30 moved "$nest"
 free_port
 (cd "$nest" && lerd restart) </dev/null
 lerd idle timeout "${idle_was:-30m}" </dev/null
@@ -318,15 +479,15 @@ lerd idle timeout "${idle_was:-30m}" </dev/null
 (cd "$nest" && lerd stop) </dev/null >/dev/null 2>&1
 hold_port "$port"
 lerd start </dev/null
-check "18.16 lerd start moves it as well" answers "$nest" 'Hello SAVED'
-check "18.16 with nginx following" moved "$nest"
+check "18.20 lerd start moves it as well" answers "$nest" 'Hello SAVED'
+check "18.20 with nginx following" moved "$nest"
 free_port
 (cd "$nest" && lerd restart) </dev/null
 
 sed -i "s/port: $port/port: 43155/" "$nest/.lerd.yaml"
 (cd "$nest" && lerd link --yes) </dev/null
-check "18.17 an edited port reaches nginx and the server" on_port "$nest" 43155
-check "18.17 and the site answers" answers "$nest" 'Hello SAVED'
+check "18.21 an edited port reaches nginx and the server" on_port "$nest" 43155
+check "18.21 and the site answers" answers "$nest" 'Hello SAVED'
 
 # A command that names its port is never moved, and doctor says why it is down.
 fixed=$PROJECTS/vmfixed
@@ -337,8 +498,8 @@ printf 'proxy:\n  command: node server.js 43500\n  port: 43500\n' >"$fixed/.lerd
 hold_port 43500
 (cd "$fixed" && lerd link --yes) </dev/null
 sleep 4
-check "18.18 a command naming its port is not moved" bash -c "[ '$(registry_port "$fixed")' = 43500 ]"
-check_out "18.18 doctor names the taken port" 'another process has port 43500' bash -c "cd $fixed && lerd site:doctor"
+check "18.22 a command naming its port is not moved" bash -c "[ '$(registry_port "$fixed")' = 43500 ]"
+check_out "18.22 doctor names the taken port" 'another process has port 43500' bash -c "cd $fixed && lerd site:doctor"
 free_port
 check "the server recovers once the port is free" wait_for 60 answers "$fixed" 'fixed ok'
 (cd "$fixed" && lerd unlink) </dev/null >/dev/null 2>&1
@@ -352,9 +513,45 @@ check "the worktree is a checkout of its own" bash -c "[ -n '$wt' ] && [ '$wt' !
 [ -d "$wt/node_modules" ] || (cd "$wt" && npm ci) </dev/null >/dev/null 2>&1
 [ "$wt" != "$nest" ] && sed -i 's/Hello SAVED/Hello BRANCH/' "$wt/src/app.service.ts"
 # The site's wildcard answers 200 for any branch name, so only the branch's own text counts.
-check "18.19 the worktree serves its own code" wait_for 120 bash -c "curl -s --max-time 20 http://vmbranch.$(site_host "$nest")/ | grep -q 'Hello BRANCH'"
-expect_200 18.19 "http://vmbranch.$(site_host "$nest")/"
+check "18.23 the worktree serves its own code" wait_for 120 bash -c "curl -s --max-time 20 http://vmbranch.$(site_host "$nest")/ | grep -q 'Hello BRANCH'"
+expect_200 18.23 "http://vmbranch.$(site_host "$nest")/"
 check "and the site still serves its own" answers "$nest" 'Hello SAVED'
 (cd "$nest" && lerd worktree remove vmbranch) </dev/null
 
-expect_200 18.20 "http://$(site_host "$nest")/"
+# A project linked without the runtime its framework names, a small mise tool
+# standing in for Go, says so on link, on its page and in doctor, and comes up
+# by itself once the dashboard's endpoint installs it. go.mod, so its unit gets
+# the toolchain dirs a Go project's would.
+# Only an install the lane made is undone, marked by a file, and in full, since
+# mise unuse leaves the shim behind.
+rt_mark=$HOME/.cache/lerd-vmlane-shellcheck
+rt_reset() {
+	[ -e "$rt_mark" ] || return 0
+	{ "$HOME/.local/bin/mise" unuse -g shellcheck && "$HOME/.local/bin/mise" uninstall --all shellcheck && "$HOME/.local/bin/mise" reshim; } </dev/null >/dev/null 2>&1
+	rm -f "$rt_mark"
+}
+rt_reset
+if command -v shellcheck >/dev/null 2>&1 || [ -e "$HOME/.local/share/mise/shims/shellcheck" ]; then
+	skip "18.26 runtime on link" "shellcheck is already installed outside lerd's lane"
+else
+	rtcmd='sh -c '"'"'shellcheck --version >/dev/null && exec python3 -m http.server "$PORT" --bind "$HOST"'"'"''
+	define rt go.mod rtlane "$rtcmd" 43700 true true $'runtime: {name: shellcheck, label: ShellCheck, binary: [shellcheck]}\n  tools: [{name: vmlane-snip, binary: [sh], why: is a lane fixture, snippet: {files: [~/.config/lerd-vmlane/snip.toml], contains: vmlane-marker, content: "[vmlane]\\nmarker = \\"vmlane-marker\\"\\n"}}]'
+	rtapp=$PROJECTS/vmrtapp
+	(cd "$rtapp" 2>/dev/null && lerd unlink) </dev/null >/dev/null 2>&1
+	rm -rf "${PROJECTS:?}/vmrtapp" "$HOME/.config/lerd-vmlane"
+	mkdir -p "$rtapp" && printf 'module vmrtapp\n\ngo 1.22\n\nrequire rtlane-vmlane v1.0.0\n' >"$rtapp/go.mod" && echo 'runtime served' >"$rtapp/index.html"
+	check_out "18.26 a link without its runtime says what to install" 'ShellCheck is not installed.*runtime:install shellcheck@latest' bash -c "cd $rtapp && lerd link --yes"
+	check "18.26 the site's page names the missing runtime" wait_for 30 bash -c "curl -s http://$(site_host "$rtapp")/ | grep -q 'ShellCheck is not installed'"
+	check_out "18.26 doctor fails it with the install" 'fix: runtime_install_shellcheck@latest' bash -c "cd $rtapp && lerd site:doctor"
+	mkdir -p "$(dirname "$rt_mark")" && touch "$rt_mark"
+	check_out "18.26 the dashboard installs it through mise" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/install?name=shellcheck@latest' | tail -3"
+	check "18.26 and the site comes up by itself" wait_for 120 answers "$rtapp" 'runtime served'
+	check_out "18.26 doctor offers to turn an unused tool on for every project" 'fix: build_tool_snippet_vmlane_snip' bash -c "cd $rtapp && lerd site:doctor"
+	check_out "18.26 the fix writes the user-wide file" 'vmlane-marker' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/sites/$(site_host "$rtapp")/doctor/fix/build_tool_snippet_vmlane_snip/run' >/dev/null; cat ~/.config/lerd-vmlane/snip.toml"
+	check "18.26 and never the project's" test ! -e "$rtapp/.config"
+	(cd "$rtapp" && lerd unlink) </dev/null >/dev/null 2>&1
+	rt_reset
+	rm -rf "${PROJECTS:?}/vmrtapp" "$HOME/.config/lerd-vmlane" "$DEFS/vmrt.yaml"
+fi
+
+expect_200 18.24 "http://$(site_host "$nest")/"

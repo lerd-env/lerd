@@ -60,9 +60,17 @@ func TestDevServerFramework_isNeverParkedOrLinkedAsPHP(t *testing.T) {
 	}
 	cfg := &config.GlobalConfig{}
 	cfg.DNS.TLD = "test"
-	_, err := linker.Resolve(dir, cfg, linker.CLIPolicy("", false, nil))
-	if err == nil || !strings.Contains(err.Error(), "lerd init") {
-		t.Errorf("err = %v, want a refusal naming lerd init", err)
+	plan, err := linker.Resolve(dir, cfg, linker.CLIPolicy("", false, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// With no proxy block the definition's dev server is the proxy.
+	if plan.Mode != linker.ModeHostProxy || plan.Site.HostCommand != "npm run acme" || plan.Site.HostPort != 43117 || plan.Site.PHPVersion != "" {
+		t.Errorf("plan = %+v, want the definition's dev server and no PHP", plan.Site)
+	}
+	// The proxy the link starts is the one it resolved, block or none.
+	if plan.Proxy == nil || plan.Proxy.Command != "npm run acme" || plan.Proxy.Port != 43117 {
+		t.Errorf("plan.Proxy = %+v, want the definition's", plan.Proxy)
 	}
 }
 
@@ -103,5 +111,54 @@ func TestDevServerFramework_scaffolds(t *testing.T) {
 	fw, ok := config.GetFrameworkForScaffold("acmejs", "")
 	if !ok || fw.ScaffoldCommand() != "npx @acme/cli new" || fw.Create != "" {
 		t.Errorf("create = %q / %q (%v)", fw.Create, fw.ScaffoldCommand(), ok)
+	}
+}
+
+// The wizard writes no proxy block that only repeats the definition: the
+// command and port come from the framework, and a free port the wizard offered
+// in place of a taken one is this machine's business, not the project's.
+func TestProjectAnswers_writeNoProxyBlockThatRepeatsTheDefinition(t *testing.T) {
+	dir := nodeFrameworkProject(t)
+	path := filepath.Join(config.FrameworksDir(), "acmejs.yaml")
+	def, _ := os.ReadFile(path)
+	_ = os.WriteFile(path, append(def, "  move_port: true\n"...), 0o644)
+
+	cfg, err := projectConfigFromAnswers(dir, &config.ProjectConfig{}, ProjectAnswers{Kind: ProjectKindProxy, ProxyCommand: "npm run acme", ProxyPort: 43118}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Proxy != nil {
+		t.Errorf("proxy block = %+v, want none", cfg.Proxy)
+	}
+
+	cfg, _ = projectConfigFromAnswers(dir, &config.ProjectConfig{}, ProjectAnswers{Kind: ProjectKindProxy, ProxyCommand: "npm run acme:watch", ProxyPort: 43117}, false)
+	if cfg.Proxy == nil || cfg.Proxy.Command != "npm run acme:watch" {
+		t.Errorf("a command of the project's own was dropped: %+v", cfg.Proxy)
+	}
+}
+
+func TestProjectAnswers_keepAPortTheServerCannotMoveFrom(t *testing.T) {
+	dir := nodeFrameworkProject(t)
+	cfg, _ := projectConfigFromAnswers(dir, &config.ProjectConfig{}, ProjectAnswers{Kind: ProjectKindProxy, ProxyCommand: "npm run acme", ProxyPort: 43118}, false)
+	if cfg.Proxy == nil || cfg.Proxy.Port != 43118 {
+		t.Errorf("a port a fixed server binds was dropped: %+v", cfg.Proxy)
+	}
+}
+
+// A dev-server site has no PHP container, so its setup steps (a migrate) run
+// on the host, where its toolchain is.
+func TestExecInContainer_runsADevServerSitesStepOnTheHost(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := config.AddSite(config.Site{Name: "gl", Domains: []string{"gl.test"}, Path: dir, HostPort: 8000}); err != nil {
+		t.Fatal(err)
+	}
+	if err := execInContainer(dir, "touch ran-on-host"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ran-on-host")); err != nil {
+		t.Fatalf("the step did not run in the project on the host: %v", err)
 	}
 }

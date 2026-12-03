@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	lerdcli "github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/logcolor"
 	"github.com/geodro/lerd/internal/plugins"
@@ -360,7 +361,7 @@ func streamShellRun(w http.ResponseWriter, ctx context.Context, cwd, shell strin
 	// Force colour on: the command runs against a pipe, so composer, artisan
 	// and friends would otherwise strip their ANSI escapes and the run modal
 	// would show a wall of grey.
-	cmd.Env = logcolor.Environ(append(os.Environ(), "PATH="+config.PathWithBinDir()))
+	cmd.Env = logcolor.Environ(append(os.Environ(), "PATH="+lerdcli.HostCommandPath(cwd)))
 	streamRun(w, ctx, cmd, captureURL)
 }
 

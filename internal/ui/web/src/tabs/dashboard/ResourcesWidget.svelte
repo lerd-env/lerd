@@ -9,6 +9,7 @@
   import { disk, startDiskPolling, runCleanup } from '$stores/disk';
   import { serviceAction } from '$stores/services';
   import { accessMode } from '$stores/accessMode';
+  import { goToTab } from '$stores/route';
   import { m } from '../../paraglide/messages.js';
 
   let stop: (() => void) | null = null;
@@ -58,14 +59,14 @@
     if (vm <= 0) {
       const pct = share(s.total_mem_bytes, s.host_mem_bytes);
       const caption = s.host_mem_bytes > 0 ? `${pct.toFixed(1)}% ${m.dashboard_resources_ofHost()} ${formatBytes(s.host_mem_bytes)}` : '';
-      return [{ pct, caption }];
+      return [{ pct, caption, vm: false }];
     }
     const meter = (used: number, total: number, label: typeof m.dashboard_resources_vmShare) => {
       const pct = share(used, total);
-      return { pct, caption: label({ used: formatBytes(used), percent: pct.toFixed(1), total: formatBytes(total) }) };
+      return { pct, caption: label({ used: formatBytes(used), percent: pct.toFixed(1), total: formatBytes(total) }), vm: false };
     };
     const vmUsed = s.vm_used_bytes ?? 0;
-    const meters = [meter(vmUsed, vm, m.dashboard_resources_vmShare)];
+    const meters = [{ ...meter(vmUsed, vm, m.dashboard_resources_vmShare), vm: true }];
     if (s.host_mem_bytes > 0) meters.push(meter(s.total_mem_bytes - vmUsed, s.host_mem_bytes, m.dashboard_resources_hostShare));
     return meters;
   });
@@ -94,7 +95,7 @@
     <p class="text-sm text-gray-500 dark:text-gray-400">{m.dashboard_resources_loading()}</p>
   {:else}
     <div class="grid grid-cols-2 gap-3">
-      <div>
+      <div data-resources-col>
         <div class="flex items-baseline justify-between mb-1">
           <span class="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_resources_cpu()}</span>
           <span class="text-sm font-semibold text-gray-900 dark:text-white tabular-nums">{$stats.total_cpu_percent.toFixed(2)}%</span>
@@ -102,6 +103,47 @@
         <div class="h-1.5 rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden">
           <div class="h-full bg-emerald-500 transition-[width] duration-500 ease-out" style="width: {cpuBarWidth}%"></div>
         </div>
+
+        {#if $disk.available && ($disk.used_by_lerd_bytes > 0 || $disk.reclaimable_bytes > 0)}
+          <div class="mt-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex gap-5">
+                <button
+                  type="button"
+                  class="text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-lerd-red/40"
+                  onclick={() => (usageOpen = true)}
+                >
+                  <div class="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_disk_usedByLerd()}</div>
+                  <div class="text-sm font-semibold text-gray-900 dark:text-white tabular-nums underline decoration-dotted underline-offset-2">
+                    {formatBytes($disk.used_by_lerd_bytes)}
+                  </div>
+                </button>
+                {#if $disk.reclaimable_bytes > 0}
+                  <div>
+                    <div class="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_disk_reclaimable()}</div>
+                    <div class="text-sm font-semibold text-gray-900 dark:text-white tabular-nums">{formatBytes($disk.reclaimable_bytes)}</div>
+                  </div>
+                {/if}
+              </div>
+              {#if $disk.reclaimable_bytes > 0}
+                <DetailButton tone="warn" onclick={openModal}>{m.dashboard_disk_cleanup()}</DetailButton>
+              {/if}
+            </div>
+            {#if $disk.lerd_bytes > 0 && $disk.other_bytes > 0}
+              <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
+                {m.dashboard_disk_split({
+                  lerd: formatBytes($disk.lerd_bytes),
+                  other: formatBytes($disk.other_bytes)
+                })}
+              </div>
+            {/if}
+            {#if $disk.held_bytes > 0}
+              <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
+                {m.dashboard_disk_held({ size: formatBytes($disk.held_bytes) })}
+              </div>
+            {/if}
+          </div>
+        {/if}
       </div>
 
       <div>
@@ -113,53 +155,21 @@
           <div class="h-1.5 rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden {i > 0 ? 'mt-1.5' : ''}">
             <div class="h-full bg-sky-500 transition-[width] duration-500 ease-out" style="width: {Math.min(100, meter.pct)}%"></div>
           </div>
-          {#if meter.caption}
+          {#if meter.vm}
+            <!-- The VM's size is set on System > Runtime, so its bar leads there. -->
+            <button
+              type="button"
+              class="block text-left text-[10px] text-gray-500 dark:text-gray-400 mt-0.5 underline decoration-dotted underline-offset-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-lerd-red/40"
+              onclick={() => goToTab('system', 'runtime')}
+            >
+              {meter.caption}
+            </button>
+          {:else if meter.caption}
             <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">{meter.caption}</div>
           {/if}
         {/each}
       </div>
     </div>
-
-    {#if $disk.available && ($disk.used_by_lerd_bytes > 0 || $disk.reclaimable_bytes > 0)}
-      <div class="pt-2 mt-2 border-t border-gray-100 dark:border-lerd-border">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex gap-5">
-            <button
-              type="button"
-              class="text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-lerd-red/40"
-              onclick={() => (usageOpen = true)}
-            >
-              <div class="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_disk_usedByLerd()}</div>
-              <div class="text-sm font-semibold text-gray-900 dark:text-white tabular-nums underline decoration-dotted underline-offset-2">
-                {formatBytes($disk.used_by_lerd_bytes)}
-              </div>
-            </button>
-            {#if $disk.reclaimable_bytes > 0}
-              <div>
-                <div class="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_disk_reclaimable()}</div>
-                <div class="text-sm font-semibold text-gray-900 dark:text-white tabular-nums">{formatBytes($disk.reclaimable_bytes)}</div>
-              </div>
-            {/if}
-          </div>
-          {#if $disk.reclaimable_bytes > 0}
-            <DetailButton tone="warn" onclick={openModal}>{m.dashboard_disk_cleanup()}</DetailButton>
-          {/if}
-        </div>
-        {#if $disk.lerd_bytes > 0 && $disk.other_bytes > 0}
-          <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
-            {m.dashboard_disk_split({
-              lerd: formatBytes($disk.lerd_bytes),
-              other: formatBytes($disk.other_bytes)
-            })}
-          </div>
-        {/if}
-        {#if $disk.held_bytes > 0}
-          <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
-            {m.dashboard_disk_held({ size: formatBytes($disk.held_bytes) })}
-          </div>
-        {/if}
-      </div>
-    {/if}
 
     {#if rows.length > 0}
       <div class="pt-2 border-t border-gray-100 dark:border-lerd-border space-y-1">

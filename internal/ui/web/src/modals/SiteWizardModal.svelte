@@ -42,6 +42,7 @@
   let rememberFolder = $state(lastSitesFolder() !== '');
   let name = $state('');
   let framework = $state('');
+  let runtimeMissing = $state(false);
   let frameworkVersion = $state('');
   let starter = $state('');
 
@@ -532,6 +533,7 @@
           starter = v.starter;
         }}
         onerror={(msg) => (error = msg)}
+        onruntime={(missing) => (runtimeMissing = missing)}
       />
     {:else if step === 'questions' && questions && answers}
       <WizardQuestions {questions} {answers} onchange={(a) => (answers = a)} />
@@ -611,7 +613,7 @@
       >
         {m.siteWizard_back()}
       </DetailButton>
-      <DetailButton tone="primary" onclick={scaffold} disabled={!finishProjectName(name) || !framework}>
+      <DetailButton tone="primary" onclick={scaffold} disabled={!finishProjectName(name) || !framework || runtimeMissing}>
         {m.siteWizard_create()}
       </DetailButton>
     {:else if step === 'questions'}

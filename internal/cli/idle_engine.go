@@ -61,12 +61,29 @@ func SuspendWorkersForIdle(site *config.Site) []string {
 		}
 		suspended = append(suspended, w)
 	}
-	stopWorkersByName(site, suspended)
+	stopForIdle(site, suspended)
 	final := appendLostSuspended(site, suspended)
-	// A host-proxy site's dev server is its only request-serving process, so once
-	// idle-suspend stops it the proxy vhost 502s. Swap to the waking page instead.
-	swapHostProxyVhostToWaking(site, final)
+	// A dev server whose unit was already gone stopped no request; swap for it too.
+	if !hostProxyVhostSwapApplies(site.IsHostProxy(), suspended) {
+		idleSwapDevServerToWaking(site, final)
+	}
 	return final
+}
+
+// Seams for tests: what stopping and swapping to the waking page do.
+var (
+	idleStopWorkers           = stopWorkersByName
+	idleSwapDevServerToWaking = swapHostProxyVhostToWaking
+)
+
+// stopForIdle stops the suspended workers. A host-proxy site's dev server is
+// its only request-serving process, so the waking page goes up first: a request
+// arriving while it stops then wakes the site rather than finding a dead port.
+func stopForIdle(site *config.Site, suspended []string) {
+	if hostProxyVhostSwapApplies(site.IsHostProxy(), suspended) {
+		idleSwapDevServerToWaking(site, suspended)
+	}
+	idleStopWorkers(site, suspended)
 }
 
 // appendLostSuspended adds any of the site's declared workers (.lerd.yaml) whose
@@ -116,7 +133,7 @@ func idleWorkerResumable(site *config.Site, workerName string) bool {
 		// still declares a proxy command; without this guard a site whose proxy
 		// block was removed would be suspended but never resumed.
 		proj, _ := config.LoadProjectConfig(site.Path)
-		return proj != nil && proj.Proxy != nil
+		return config.ProjectProxy(site.Path, proj) != nil
 	}
 	fw, ok := config.GetFrameworkForDir(site.Framework, site.Path)
 	if !ok || fw.Workers == nil {
@@ -180,7 +197,7 @@ func restoreHostProxyVhostAfterIdle(site *config.Site, workers []string) {
 	// which is unset for an auto-allocated dev server and used to skip the wait and
 	// flash a bare 502 on warmup.
 	if port := hostProxyResumeWaitPort(site); port > 0 {
-		waitForHostPort(port, 60*time.Second)
+		waitForServeOrBuild(site.Path, port, 60*time.Second)
 	}
 	if err := siteops.RegenerateSiteVhost(site, site.PrimaryDomain()); err != nil {
 		fmt.Printf("[WARN] idle-resume host-proxy vhost %s: %v\n", site.Name, err)
@@ -206,21 +223,47 @@ func hostProxyResumeWaitPort(site *config.Site) int {
 // timeout elapses, polling cheaply. Gates the host-proxy proxy-vhost restore on
 // the dev server actually accepting connections again.
 func waitForHostPort(port int, timeout time.Duration) {
-	// Dial where the dev server was told to bind: Linux gives it the gateway
-	// address, which loopback never reaches.
+	waitUntil(timeout, func() bool { return hostPortAnswers(port) })
+}
+
+// waitForServeOrBuild waits for the dev server's port, or for lerd to start
+// building the checkout: a server that compiles first is then shown by its
+// build page, not held on the waking page for the whole build.
+func waitForServeOrBuild(path string, port int, timeout time.Duration) {
+	// Only a state written around this wake counts: a build cut off by a stop or
+	// a suspend leaves "building" on disk long after its wrapper is gone.
+	since := time.Now().Add(-10 * time.Second)
+	waitUntil(timeout, func() bool {
+		if hostPortAnswers(port) {
+			return true
+		}
+		st := config.ReadBuildState(path)
+		fresh := st.Started.After(since) || st.Finished.After(since)
+		return fresh && (st.State == config.BuildStateBuilding || st.State == config.BuildStateFailed)
+	})
+}
+
+func waitUntil(timeout time.Duration, done func() bool) {
+	for deadline := time.Now().Add(timeout); time.Now().Before(deadline); time.Sleep(250 * time.Millisecond) {
+		if done() {
+			return
+		}
+	}
+}
+
+// hostPortAnswers dials where the dev server was told to bind: Linux gives it
+// the gateway address, which loopback never reaches.
+func hostPortAnswers(port int) bool {
 	host := hostProxyBindAddr()
 	if host == "0.0.0.0" {
 		host = "127.0.0.1"
 	}
-	addr := net.JoinHostPort(host, strconv.Itoa(port))
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		if conn, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
-			_ = conn.Close()
-			return
-		}
-		time.Sleep(250 * time.Millisecond)
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), time.Second)
+	if err != nil {
+		return false
 	}
+	_ = conn.Close()
+	return true
 }
 
 // SuspendWorktreeWorkersForIdle stops the workers running for the worktree at

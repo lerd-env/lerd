@@ -695,10 +695,14 @@ func runHostProxyWizard(cwd string, defaults *config.ProjectConfig, gcfg *config
 		fmt.Println("config/environments/development.rb, or requests fail with \"Blocked hosts\".")
 	}
 
+	proxy := proxyConfigFor(devServer, command, port)
+	if repeatsDefinition(proxy, devServer) {
+		proxy = nil
+	}
 	return &config.ProjectConfig{
 		Secured:     persistedSecured(secured, httpsAvailable, defaults.Secured),
 		Services:    buildProjectServices(selectedServices, defaults),
-		Proxy:       proxyConfigFor(devServer, command, port),
+		Proxy:       proxy,
 		AppURL:      defaults.AppURL,
 		Domains:     defaults.Domains,
 		AppName:     defaults.AppName,

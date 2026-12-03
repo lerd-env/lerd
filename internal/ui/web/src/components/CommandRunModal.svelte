@@ -3,6 +3,7 @@
   import { m } from '../paraglide/messages.js';
   import { ansiToHtml } from '$lib/ansi';
   import { dialog } from '$lib/dialog';
+  import { joinModalStack } from './Modal.svelte';
 
   function relativeTime(ts: number): string {
     const diffMs = Date.now() - ts;
@@ -59,9 +60,22 @@
     return unsub;
   });
 
+  // Shown over another dialog, it takes Escape from it until it closes.
+  const shown = $derived($currentRun.kind !== 'idle');
+  let layer: ReturnType<typeof joinModalStack> | null = null;
+  $effect(() => {
+    if (!shown) return;
+    const l = joinModalStack();
+    layer = l;
+    return () => {
+      l.leave();
+      if (layer === l) layer = null;
+    };
+  });
+
   function onKeydown(e: KeyboardEvent) {
     if (e.key !== 'Escape') return;
-    if ($currentRun.kind === 'idle') return;
+    if ($currentRun.kind === 'idle' || !layer?.top()) return;
     e.preventDefault();
     closeRun();
   }

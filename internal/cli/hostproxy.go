@@ -20,11 +20,19 @@ import (
 	"github.com/geodro/lerd/internal/linker"
 	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/sitedoctor"
 	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/webserver"
 )
 
 func init() {
+	// The doctor finds a build tool where the dev server would: in the project's
+	// toolchain dirs (~/.cargo/bin), which a daemon's PATH leaves out.
+	sitedoctor.ToolDirs = func(projectPath string) []string {
+		home, _ := os.UserHomeDir()
+		dirs, fallback := hostToolDirs(projectPath, home, "/")
+		return append(dirs, fallback...)
+	}
 	// certs.SecureSite/UnsecureSite regenerate worktree vhosts but can't import
 	// cli (which owns host-proxy port allocation), so they call back through this
 	// hook for host-proxy worktrees. Mirrors SetupHostProxyWorktree's vhost step.
@@ -630,8 +638,10 @@ func WorktreeHostPort(siteName string, parentPort int, wtPath, portEnvKey string
 // fields persisted on the registered Site (proxy config is local config, so a
 // worktree checkout usually can't see it).
 func parentProxyConfig(site config.Site) *config.ProxyConfig {
-	if proj, err := config.LoadProjectConfig(site.Path); err == nil && proj.Proxy != nil {
-		return liveProxy(site, proj.Proxy)
+	if proj, err := config.LoadProjectConfig(site.Path); err == nil {
+		if proxy := config.ProjectProxy(site.Path, proj); proxy != nil {
+			return liveProxy(site, proxy)
+		}
 	}
 	if site.HostCommand == "" && site.HostPort == 0 {
 		return nil

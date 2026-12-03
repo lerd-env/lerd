@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -208,6 +209,14 @@ type VhostData struct {
 	// fastcgi_*_timeout / proxy_*_timeout directives. Resolved per site by
 	// resolveRequestTimeout (project .lerd.yaml, then global config, then 60s).
 	RequestTimeout int
+	// BuildPage is where nginx asks lerd-ui for the build page of a compiled
+	// dev server, and BuildPath the quoted checkout it reports on. Empty
+	// leaves nginx's own 502 in place.
+	BuildPage string
+	BuildPath string
+	// ConnectTimeout, when set, is the proxy connect timeout of a compiled dev
+	// server, whose requests wait through a rebuild.
+	ConnectTimeout int
 	// FrameworkNginx is the framework definition's nginx block, already
 	// placeholder-expanded and indented. Rendered ahead of the generic
 	// locations so a framework can claim paths they would otherwise swallow.
@@ -886,10 +895,47 @@ func renderHostProxyVhost(site config.Site, tmplName string, ssl bool) ([]byte, 
 		RequestTimeout: resolveRequestTimeout(site.Path, ""),
 	}
 	data.PageInjectConf = pageInjectConf(site.Name, "")
+	data.BuildPage, data.BuildPath = buildPage(site.Path)
+	compiledTimeouts(&data, site.Framework, site.Path)
+	// Its workers run on the host too, so a worker's server and Vite are
+	// routed on the site's domain the way a PHP site's are.
+	data.Proxies = detectSiteProxies(site)
+	data.DevServerBase, data.DevServerPort = detectSiteDevServer(site)
 	if ssl {
 		data.CertDomain = site.PrimaryDomain()
 	}
 	return renderVhost(tmpl, data)
+}
+
+// compiledTimeouts gives a server on a socket lerd holds time for a short
+// rebuild: its port accepts throughout, so a request waits instead of failing.
+// A server that binds for itself refuses at once and gains nothing from it.
+func compiledTimeouts(data *VhostData, framework, path string) {
+	fw, ok := config.GetFrameworkForDirLocal(framework, path)
+	if !ok || fw == nil {
+		return
+	}
+	if inherit, _ := fw.DevServer.InheritsSocket(path); !inherit {
+		return
+	}
+	data.RequestTimeout = max(data.RequestTimeout, 120)
+	// nginx caps a connect timeout near 75 seconds.
+	data.ConnectTimeout = 75
+}
+
+// BuildPagePath is the lerd-ui endpoint a compiled dev server's vhost asks for
+// its build page while the server's port does not answer.
+const BuildPagePath = "/_lerd/build"
+
+// buildPage returns the lerd-ui upstream and quoted checkout every host-proxy
+// vhost hands its 502 and 504 to; lerd-ui reads the definition per request.
+// A path nginx would read a variable out of keeps nginx's own 502.
+func buildPage(path string) (upstream, quotedPath string) {
+	if strings.ContainsAny(path, "$\n\r") {
+		return "", ""
+	}
+	// A named location may not give proxy_pass a URI; the rewrite sets it.
+	return lerdUIUpstream(), nginxQuote(path)
 }
 
 // GenerateWorktreeVhostFor picks GenerateWorktreeSSLVhost or GenerateWorktreeVhost
@@ -1025,6 +1071,11 @@ func GenerateWorktreeHostProxyVhostFor(domain, path, parentDomain string, upstre
 		UpstreamPort:   upstreamPort,
 		BackendSSL:     backendSSL,
 		RequestTimeout: resolveRequestTimeout(path, ""),
+	}
+	data.BuildPage, data.BuildPath = buildPage(path)
+	if parent, err := config.FindSiteByDomain(parentDomain); err == nil && parent != nil {
+		compiledTimeouts(&data, parent.Framework, path)
+		data.DevServerBase, data.DevServerPort = detectWorktreeDevServer(parent.Name, path)
 	}
 	tmplName := "vhost-hostproxy.conf.tmpl"
 	if secured {
@@ -1886,20 +1937,23 @@ const StatusPageFrameCSS = `    *, *::before, *::after { box-sizing: border-box;
     }
 `
 
+// statusLogoSVG is the Lerd mark for dark surfaces, a copy of the dashboard's
+// icons/icon-dark.svg kept beside the pages that inline it.
+//
+//go:embed status-logo.svg
+var statusLogoSVG string
+
+// StatusPageLogo is the mark at the top of lerd's status pages. It is inline
+// because those pages are served on the site's domain, away from lerd-ui.
+var StatusPageLogo = `<div class="logo">` + strings.TrimSpace(statusLogoSVG) + `</div>`
+
 // StatusPageTextCSS styles the logo, heading, host line and copy in the card.
 const StatusPageTextCSS = `    .logo {
       width: 48px;
       height: 48px;
       margin: 0 auto 1.25rem;
-      background: #FF2D20;
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 1.2rem;
-      color: #fff;
     }
+    .logo svg { display: block; width: 100%; height: 100%; }
     h1 { font-size: 1.2rem; font-weight: 600; margin: 0 0 0.5rem; }
     .host {
       font-size: 0.85rem;
@@ -1933,7 +1987,7 @@ const StatusPageButtonCSS = `    .actions { display: flex; gap: 0.5rem; }
     }
 `
 
-const errorPageHTML = `<!DOCTYPE html>
+var errorPageHTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -1956,7 +2010,7 @@ const errorPageHTML = `<!DOCTYPE html>
 </head>
 <body>
   <div class="card">
-    <div class="logo">L</div>
+    ` + StatusPageLogo + `
     <h1>Site Not Found</h1>
     <p class="host" id="host"></p>
     <p>This domain is not linked to any site. Run <code>lerd link</code> in your project directory to register it.</p>

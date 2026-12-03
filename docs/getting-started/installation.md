@@ -281,7 +281,7 @@ Trusting the local CA writes it into the system keychain, which needs root, so `
 
 ### PHP runtime
 
-The installer asks one more question on a first macOS install: whether PHP runs in containers inside the Podman VM, or natively on your Mac. Containers are the default. Native skips the VM's file sharing, which every file PHP reads otherwise crosses, and is markedly faster under load; it needs PHP 8.1 or newer. Choosing it runs `lerd php:runtime native` once `lerd install` has finished, the same switch the dashboard's System, Runtime card makes, so nothing else about the install changes. If the switch fails the install still completes on containers and prints the command to retry. Re-running the installer never asks again, and `lerd php:runtime` changes it any time.
+The installer asks one more question on a first macOS install: whether PHP runs in containers inside the Podman VM, or natively on your Mac. Containers are the default. Native skips the VM's file sharing, which every file PHP reads otherwise crosses, and is markedly faster under load; it needs PHP 8.1 or newer. Choosing it runs `lerd php:runtime native` once `lerd install` has finished, the same switch the dashboard's System, Runtime card makes, and creates the Podman VM at 2 GB, since under native PHP it only runs services. If the switch fails the install still completes on containers and prints the command to retry. Re-running the installer never asks again, and `lerd php:runtime` changes it any time.
 
 ::: info Homebrew is only used for Podman
 The installer itself doesn't require Homebrew. It's used only to install the `podman` dependency when it isn't already present, so you can also install Podman by any other means beforehand.
