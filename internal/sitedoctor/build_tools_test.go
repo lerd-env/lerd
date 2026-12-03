@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -253,5 +254,46 @@ func TestBuildTools_noSnippetFixWhenTheTableIsThere(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(filepath.Join(home, ".cargo", "config.toml")); string(data) != existing {
 		t.Fatalf("the file changed: %q", data)
+	}
+}
+
+// Whatever spelling the table has, a comment after it or a dotted key, the fix
+// never leaves a file TOML refuses: it checks the file with the snippet added.
+func TestBuildTools_snippetFixSeesATableHoweverItIsWritten(t *testing.T) {
+	for _, existing := range []string{
+		"[target.x86_64-unknown-linux-gnu] # linker settings\nlinker = \"clang\"\n",
+		"target.x86_64-unknown-linux-gnu.linker = \"clang\"\n",
+	} {
+		project, fw := toolsFixture(t, "mold")
+		cfg := filepath.Join(os.Getenv("HOME"), ".cargo", "config.toml")
+		_ = os.MkdirAll(filepath.Dir(cfg), 0o755)
+		_ = os.WriteFile(cfg, []byte(existing), 0o644)
+		if c := byName(checkBuildTools(project, fw), "a fast linker"); c.Fix != "" {
+			t.Errorf("%q: offered a fix that would break the file", existing)
+		}
+		if _, err := ApplyBuildToolSnippet(project, fw, "build_tool_snippet_a_fast_linker"); err == nil {
+			t.Errorf("%q: applied a fix that breaks the file", existing)
+		}
+		if data, _ := os.ReadFile(cfg); string(data) != existing {
+			t.Errorf("%q: the file changed to %q", existing, data)
+		}
+	}
+}
+
+// Two tabs pressing the same fix add the snippet once.
+func TestBuildTools_concurrentSnippetFixesAddItOnce(t *testing.T) {
+	project, fw := toolsFixture(t, "mold")
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = ApplyBuildToolSnippet(project, fw, "build_tool_snippet_a_fast_linker")
+		}()
+	}
+	wg.Wait()
+	data, _ := os.ReadFile(filepath.Join(os.Getenv("HOME"), ".cargo", "config.toml"))
+	if n := strings.Count(string(data), "[target.x86_64-unknown-linux-gnu]"); n != 1 {
+		t.Fatalf("table added %d times:\n%s", n, data)
 	}
 }

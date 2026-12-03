@@ -6,9 +6,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/hostbin"
+	"github.com/pelletier/go-toml/v2"
 )
 
 // ToolDirs adds the toolchain directories a project's dev server runs with
@@ -162,8 +164,8 @@ func checkRuntime(path string, fw *config.Framework) (Check, bool) {
 const FixBuildToolSnippet = "build_tool_snippet_"
 
 // snippetTarget is the user-wide file a snippet can be added to, the first of
-// its files under ~/, when that file does not already open one of the
-// snippet's tables: TOML refuses a table declared twice. "" otherwise.
+// its files under ~/, when that file with the snippet appended still parses as
+// TOML, which refuses a table declared twice however it is spelled. "" otherwise.
 func snippetTarget(s *config.BuildToolSnippet) string {
 	if s == nil {
 		return ""
@@ -179,24 +181,17 @@ func snippetTarget(s *config.BuildToolSnippet) string {
 		if err != nil && !os.IsNotExist(err) {
 			return ""
 		}
-		for _, line := range strings.Split(s.Content, "\n") {
-			if h := strings.TrimSpace(line); strings.HasPrefix(h, "[") && tableDeclared(string(data), h) {
-				return ""
-			}
+		var merged map[string]any
+		if toml.Unmarshal([]byte(string(data)+"\n"+s.Content), &merged) != nil {
+			return ""
 		}
 		return p
 	}
 	return ""
 }
 
-func tableDeclared(file, header string) bool {
-	for _, line := range strings.Split(file, "\n") {
-		if strings.TrimSpace(line) == header {
-			return true
-		}
-	}
-	return false
-}
+// snippetMu keeps two fixes from both passing the check and appending twice.
+var snippetMu sync.Mutex
 
 // ApplyBuildToolSnippet adds a declared tool's snippet to its user-wide file,
 // only for a tool the check would offer it for.
@@ -205,6 +200,8 @@ func ApplyBuildToolSnippet(path string, fw *config.Framework, key string) (strin
 	if !ok || fw == nil || fw.DevServer == nil {
 		return "", fmt.Errorf("unknown fix %q", key)
 	}
+	snippetMu.Lock()
+	defer snippetMu.Unlock()
 	for _, tool := range fw.DevServer.Tools {
 		if buildToolSlug(tool) != slug || tool.Snippet == nil || snippetInUse(path, tool.Snippet) {
 			continue
