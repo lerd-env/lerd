@@ -311,6 +311,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/frameworks/marks", withCORS(handleFrameworkMarks))
 	mux.HandleFunc("/api/workers/marks", withCORS(handleWorkerMarks))
 	mux.HandleFunc("/api/frameworks/catalogue", withCORS(handleFrameworkCatalogue))
+	mux.HandleFunc("/api/runtimes/install", withCORS(publishAfter(handleRuntimeInstall, eventbus.KindStatus)))
 	mux.HandleFunc("/api/project/questions", withCORS(handleProjectQuestions))
 	mux.HandleFunc("/api/project/setup-steps", withCORS(handleProjectSetupSteps))
 	mux.HandleFunc("/api/services/presets/", withCORS(publishAfter(handleServicePresetInstall, eventbus.KindServices, eventbus.KindStatus)))
@@ -507,7 +508,7 @@ func Start(currentVersion string) error {
 	})
 	mux.Handle("/", serveSvelte())
 
-	handler := withWakeHold(withVhostClaim(withBrowserLogs(withPluginPages(withDashboardMounts(withRemoteControlGate(mux))))))
+	handler := withWakeHold(withBuildPage(withVhostClaim(withBrowserLogs(withPluginPages(withDashboardMounts(withRemoteControlGate(mux)))))))
 
 	// Unix socket listener for the lerd.localhost nginx vhost. Linux only:
 	// on macOS, lerd-nginx runs inside the podman-machine VM and unix
@@ -4133,6 +4134,9 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if statsRoute(w, r, domain, parts[1:]) {
+		return
+	}
+	if buildRoute(w, r, domain, parts[1:]) {
 		return
 	}
 	if analyticsRoute(w, r, domain, parts[1:]) {

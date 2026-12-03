@@ -43,12 +43,12 @@ Lerd starts the dev server, generates the proxy vhost, and serves the domain. Op
 
 ## Configuration
 
-The `proxy` section in `.lerd.yaml` is mutually exclusive with `container:` (a site is one or the other, and `lerd site:doctor` rejects setting both).
+The `proxy` section in `.lerd.yaml` is mutually exclusive with `container:` (a site is one or the other, and `lerd site:doctor` rejects setting both). For a framework whose definition declares its dev server, the section is optional: it overrides only the fields it sets, and the definition supplies the rest, the `port` included.
 
 | Field | Required | Default | Description |
 |-------|----------|---------|-------------|
 | `command` | no | | Dev command lerd supervises, e.g. `npm run start:dev`, `python manage.py runserver`, `bin/rails server`. Empty means proxy-only: you run the server yourself and lerd only wires the proxy. |
-| `port` | yes | | Port the dev server listens on. lerd injects this and proxies to it. |
+| `port` | yes, unless the framework declares it | | Port the dev server listens on. lerd injects this and proxies to it. |
 | `ssl` | no | `false` | Set to `true` if the dev server serves HTTPS on its port (nginx proxies via `https://` with `proxy_ssl_verify off`). |
 | `port_env_key` | no | `PORT` | Environment variable the port is injected as. Most servers read `PORT`; set this if yours uses a different name. |
 | `host_env_key` | no | `HOST` | Environment variable the bind address is injected as. Most servers read `HOST`; set this if yours uses a different name, e.g. `HOSTNAME` for a Next.js standalone server. |
@@ -116,6 +116,8 @@ The dev server is the site's main process, not a togglable worker. Its health dr
 - `lerd unlink` stops it and removes its unit.
 
 If it dies it is restarted automatically (`Restart=always`), and lerd's worker-heal pass recovers it if it ever gets stuck, while leaving paused sites alone. Because pause already stops it, there is deliberately no separate start/stop toggle for the dev server in the dashboard.
+
+A server that compiles before it answers (Rust, Go, Java, .NET) shows a Compiling, Rebuilding or Build failed page while its port is down, when its framework declares a build step. A site waking from idle-suspend starts on what it built unless a watched file changed while it slept, and a server whose own watcher restarts it can keep its socket through the restart. See [Servers that compile first](framework-definitions.md#servers-that-compile-first).
 
 For a proxy-only site, which has no command for lerd to run, there is no unit to reflect, so the running indicator instead follows the proxied port: it is green while the dev server you start yourself is listening on it, and grey otherwise.
 

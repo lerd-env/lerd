@@ -2033,5 +2033,12 @@
   "sites_pluginSuggest_browse": "このサイト向けのプラグインを見る",
   "sites_pluginSuggest_dismiss": "閉じる",
   "system_plugins_forSite": "{site} 向け",
-  "system_plugins_forSiteClear": "すべてのプラグインを表示"
+  "system_plugins_forSiteClear": "すべてのプラグインを表示",
+  "sites_build_compiling": "コンパイル中",
+  "sites_build_rebuilding": "再ビルド中",
+  "sites_build_failed": "ビルド失敗",
+  "sites_build_lastBuild": "前回のビルド",
+  "sites_tabs_build": "ビルド",
+  "siteWizard_runtimeMissing": "{framework} には {runtime} が必要ですが、インストールされていません。Lerd が mise でインストールします。",
+  "siteWizard_runtimeInstall": "{runtime} をインストール"
 }

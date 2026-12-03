@@ -2033,5 +2033,12 @@
   "sites_pluginSuggest_browse": "Plugins voor deze site bekijken",
   "sites_pluginSuggest_dismiss": "Verbergen",
   "system_plugins_forSite": "Voor {site}",
-  "system_plugins_forSiteClear": "Alle plugins tonen"
+  "system_plugins_forSiteClear": "Alle plugins tonen",
+  "sites_build_compiling": "Compileren",
+  "sites_build_rebuilding": "Opnieuw bouwen",
+  "sites_build_failed": "Build mislukt",
+  "sites_build_lastBuild": "Laatste build",
+  "sites_tabs_build": "Build",
+  "siteWizard_runtimeMissing": "{framework} heeft {runtime} nodig, dat niet is geïnstalleerd. Lerd installeert het met mise.",
+  "siteWizard_runtimeInstall": "{runtime} installeren"
 }

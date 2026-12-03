@@ -335,7 +335,13 @@ func RunWith(ctx context.Context, path string, fw *config.Framework, opts Option
 			add(c)
 		}
 	}
+	if c, ok := checkRuntime(path, fw); ok {
+		add(c)
+	}
 	if c, ok := checkDevServerPort(path, fw); ok {
+		add(c)
+	}
+	for _, c := range checkBuildTools(path, fw) {
 		add(c)
 	}
 	if c, ok := checkVhost(path); ok {
@@ -1545,7 +1551,7 @@ func Plural(n int, one, many string) string {
 func runCapture(ctx context.Context, cwd, command string) (string, int, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", command)
 	cmd.Dir = cwd
-	cmd.Env = append(os.Environ(), "PATH="+config.PathWithBinDir())
+	cmd.Env = append(os.Environ(), "PATH="+strings.Join(append([]string{config.PathWithBinDir()}, ToolDirs(cwd)...), string(os.PathListSeparator)))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {

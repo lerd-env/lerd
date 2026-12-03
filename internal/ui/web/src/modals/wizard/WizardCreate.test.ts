@@ -3,6 +3,9 @@ import { describe, it, expect, vi } from 'vitest';
 import WizardCreate from './WizardCreate.svelte';
 
 const frameworkCatalogue = vi.fn();
+const executeRuntimeInstall = vi.fn();
+
+vi.mock('$stores/commands', () => ({ executeRuntimeInstall: (...a: unknown[]) => executeRuntimeInstall(...a) }));
 
 vi.mock('$stores/wizard', async (importOriginal) => {
   const actual = await importOriginal<typeof import('$stores/wizard')>();
@@ -60,5 +63,50 @@ describe('WizardCreate', () => {
     await fireEvent.click(getByRole('option', { name: '12' }));
 
     expect(onchange).toHaveBeenLastCalledWith(expect.objectContaining({ frameworkVersion: '12', starter: '' }));
+  });
+
+  // A framework whose runtime is missing stays offered: the step says what it
+  // needs, installs it on request, blocks Create until then, and re-reads.
+  it('offers to install a missing runtime and holds Create until it is there', async () => {
+    frameworkCatalogue.mockResolvedValueOnce([{ name: 'laravel-go', label: 'Laravel Go', latest: '0', versions: ['0'], runtimes: { '': { name: 'go@latest', label: 'Go' } } }]);
+    frameworkCatalogue.mockResolvedValueOnce([{ name: 'laravel-go', label: 'Laravel Go' }]);
+    executeRuntimeInstall.mockResolvedValue(undefined);
+    const onruntime = vi.fn();
+    const { findByTestId, getByRole, queryByTestId } = render(WizardCreate, { ...props, framework: 'laravel-go', starter: '', onchange: vi.fn(), onruntime });
+
+    expect((await findByTestId('runtime-missing')).textContent).toContain('Laravel Go needs Go');
+    expect(onruntime).toHaveBeenLastCalledWith(true);
+    await fireEvent.click(getByRole('button', { name: 'Install Go' }));
+
+    expect(executeRuntimeInstall).toHaveBeenCalledWith('go@latest', 'Install Go');
+    await waitFor(() => expect(queryByTestId('runtime-missing')).toBeNull());
+    expect(onruntime).toHaveBeenLastCalledWith(false);
+  });
+
+  // Each major names its own runtime, so the one offered is the picked major's.
+  it('offers the runtime of the major picked', async () => {
+    frameworkCatalogue.mockResolvedValue([
+      {
+        name: 'rusty',
+        label: 'Rusty',
+        latest: '2',
+        versions: ['2', '1'],
+        runtimes: { '2': { name: 'rust@latest', label: 'Rust' }, '1': { name: 'rust@1.80', label: 'Rust 1.80' } }
+      }
+    ]);
+    const { findByTestId } = render(WizardCreate, { ...props, framework: 'rusty', frameworkVersion: '1', starter: '', onchange: vi.fn() });
+
+    expect((await findByTestId('runtime-missing')).textContent).toContain('Rust 1.80');
+  });
+
+  // Unpinned, create reads the definition installed here, not the index's
+  // latest, so the offer is the runtime the catalogue gives under "".
+  it('offers the installed definition\'s runtime when no major is picked', async () => {
+    frameworkCatalogue.mockResolvedValue([
+      { name: 'rusty', label: 'Rusty', latest: '2', versions: ['2', '1'], runtimes: { '': { name: 'rust@1.80', label: 'Rust 1.80' }, '1': { name: 'rust@1.80', label: 'Rust 1.80' } } }
+    ]);
+    const { findByTestId } = render(WizardCreate, { ...props, framework: 'rusty', frameworkVersion: '', starter: '', onchange: vi.fn() });
+
+    expect((await findByTestId('runtime-missing')).textContent).toContain('Rust 1.80');
   });
 });

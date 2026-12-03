@@ -2033,5 +2033,12 @@
   "sites_pluginSuggest_browse": "Xem plugin cho trang này",
   "sites_pluginSuggest_dismiss": "Bỏ qua",
   "system_plugins_forSite": "Cho {site}",
-  "system_plugins_forSiteClear": "Hiện tất cả plugin"
+  "system_plugins_forSiteClear": "Hiện tất cả plugin",
+  "sites_build_compiling": "Đang biên dịch",
+  "sites_build_rebuilding": "Đang biên dịch lại",
+  "sites_build_failed": "Biên dịch thất bại",
+  "sites_build_lastBuild": "Lần biên dịch gần nhất",
+  "sites_tabs_build": "Biên dịch",
+  "siteWizard_runtimeMissing": "{framework} cần {runtime}, hiện chưa được cài. Lerd cài nó bằng mise.",
+  "siteWizard_runtimeInstall": "Cài {runtime}"
 }

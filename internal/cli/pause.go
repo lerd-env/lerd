@@ -584,11 +584,12 @@ func stopWorkersByName(site *config.Site, workers []string) {
 	}
 }
 
-// waitForDevServerFn blocks until a host-proxy site's dev server listens; a
-// seam so a test records the wait rather than dialling a port.
+// waitForDevServerFn blocks until a host-proxy site's dev server listens, or
+// starts building, when its build page takes over; a seam so a test records
+// the wait rather than dialling a port.
 var waitForDevServerFn = func(site *config.Site) {
 	if port := hostProxyResumeWaitPort(site); port > 0 {
-		waitForHostPort(port, 60*time.Second)
+		waitForServeOrBuild(site.Path, port, 60*time.Second)
 	}
 }
 
@@ -618,9 +619,10 @@ func resumeWorkersByName(site *config.Site, workers []string, phpVersion string)
 		}
 		var l *workerLaunch
 		if name == hostProxyWorkerName {
-			if proj, _ := config.LoadProjectConfig(site.Path); proj != nil && proj.Proxy != nil {
+			proj, _ := config.LoadProjectConfig(site.Path)
+			if proxy := config.ProjectProxy(site.Path, proj); proxy != nil {
 				var err error
-				if l, err = prepareHostProxyStart(site, proj.Proxy); err != nil {
+				if l, err = prepareHostProxyStart(site, proxy); err != nil {
 					feedback.Warn("dev server not started: %v", err)
 				}
 			}
@@ -653,7 +655,7 @@ func resumeWorkersByName(site *config.Site, workers []string, phpVersion string)
 // pausedPageHTML is the static HTML for the shared paused-site landing page.
 // A single file is served for all paused sites; JavaScript reads the hostname
 // and calls the correct unpause API endpoint.
-const pausedPageHTML = `<!DOCTYPE html>
+var pausedPageHTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -669,7 +671,7 @@ const pausedPageHTML = `<!DOCTYPE html>
 </head>
 <body>
   <div class="card">
-    <div class="logo">L</div>
+    ` + webserver.StatusPageLogo + `
     <h1>Site Paused</h1>
     <p class="host" id="host"></p>
     <p>This site has been paused. Resume it to restore the application and restart any workers.</p>

@@ -148,20 +148,24 @@ func devServerMovable(site config.Site, proxy *config.ProxyConfig) bool {
 // which settles its port. False leaves the plain restart to the caller.
 func restartDevServerMoving(site *config.Site, unit string) (bool, error) {
 	proj, err := config.LoadProjectConfig(site.Path)
-	if err != nil || proj == nil || proj.Proxy == nil || proj.Proxy.Command != site.HostCommand {
+	if err != nil {
 		return false, nil
 	}
-	if !devServerMovable(*site, proj.Proxy) {
+	proxy := config.ProjectProxy(site.Path, proj)
+	if proxy == nil || proxy.Command != site.HostCommand {
+		return false, nil
+	}
+	if !devServerMovable(*site, proxy) {
 		return false, nil
 	}
 	// Asked before the stop, so a refused command leaves the server running.
-	if err := gateHostProxyAutostart(*site, proj.Proxy.Command); err != nil {
+	if err := gateHostProxyAutostart(*site, proxy.Command); err != nil {
 		return false, err
 	}
 	if err := podman.StopUnit(unit); err != nil {
 		return false, fmt.Errorf("stopping dev server: %w", err)
 	}
-	if err := launchHostProxy(site, proj.Proxy); err != nil {
+	if err := launchHostProxy(site, proxy); err != nil {
 		return false, fmt.Errorf("starting dev server: %w", err)
 	}
 	return true, nil

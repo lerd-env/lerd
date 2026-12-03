@@ -2,6 +2,13 @@
   // Open modals, oldest first. A dialog opened over another (a commit's diff
   // over the push confirmation) must take Escape alone, not close both.
   const stack: symbol[] = [];
+
+  // joinModalStack lets a dialog drawn without Modal take its turn for Escape.
+  export function joinModalStack(): { top: () => boolean; leave: () => void } {
+    const me = Symbol();
+    stack.push(me);
+    return { top: () => stack.at(-1) === me, leave: () => void stack.splice(stack.indexOf(me), 1) };
+  }
 </script>
 
 <script lang="ts">
