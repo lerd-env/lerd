@@ -34,13 +34,13 @@ Lerd is built for PHP developers who want frictionless local development, on a L
 
 <p align="center">
   <strong>Frameworks</strong><br>
-  Detected when you link a project, with their workers, env wiring and health checks set up for you.<br><br>
+  Detected when you link a project, with their workers, env wiring and health checks set up for you. Browse them in the <a href="https://github.com/lerd-env/frameworks">framework store</a>.<br><br>
   <a href="https://github.com/lerd-env/frameworks"><img src="https://raw.githubusercontent.com/lerd-env/frameworks/main/.github/logos.svg" width="760" alt="Frameworks in the Lerd framework store"></a>
 </p>
 
 <p align="center">
   <strong>Services</strong><br>
-  Databases, caches, search engines, mail catchers and admin dashboards, one click to install and wired into your site's env.<br><br>
+  Databases, caches, search engines, mail catchers and admin dashboards, one click to install and wired into your site's env. Browse them in the <a href="https://github.com/lerd-env/services">service store</a>.<br><br>
   <a href="https://github.com/lerd-env/services"><img src="https://raw.githubusercontent.com/lerd-env/services/main/.github/logos.svg" width="760" alt="Services in the Lerd service store"></a>
 </p>
 
