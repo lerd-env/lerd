@@ -60,7 +60,7 @@ describe('WorkerIcon', () => {
 
   it('lets a lerd-owned worker borrow a service preset mark', () => {
     const { container } = render(WorkerIcon, {
-      props: { worker: 'stripe', preset: 'stripe-mock' }
+      props: { worker: 'stripe' }
     });
     expect(container.innerHTML).toContain('M9 9h2v2H9z');
   });

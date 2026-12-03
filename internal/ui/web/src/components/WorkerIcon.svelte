@@ -1,6 +1,6 @@
 <script lang="ts">
   import { glyphOr } from '$lib/dashboardIcons';
-  import { workerMarks, workerMarkFor } from '$stores/workerMarks';
+  import { workerMarks, workerMarkFor, WORKER_PRESET_MARKS } from '$stores/workerMarks';
   import { frameworkMarks } from '$stores/frameworkMarks';
   import { serviceIcons } from '$stores/serviceIcons';
   import { brandTintStyle } from '$lib/brandTint';
@@ -11,9 +11,6 @@
     // The framework of the site running it, which decides both the tone and,
     // where two frameworks name different icons for the same worker, which one.
     framework?: string;
-    // A worker that is lerd's own rather than a framework's (the Stripe
-    // listener) borrows the mark of the service preset that already ships it.
-    preset?: string;
     compact?: boolean;
     // The plate a group heading carries, small enough to sit on a line of
     // uppercase label text.
@@ -22,11 +19,11 @@
     // of them, so it drops the brand tone rather than claiming one of theirs.
     tint?: boolean;
   }
-  let { worker, framework, preset, compact = false, heading = false, tint = true }: Props = $props();
+  let { worker, framework, compact = false, heading = false, tint = true }: Props = $props();
 
   const declared = $derived(workerMarkFor($workerMarks, worker, framework));
   const storeMark = $derived(declared?.icon ? $workerMarks.marks[declared.icon] : undefined);
-  const presetMark = $derived(preset ? $serviceIcons[preset] : undefined);
+  const presetMark = $derived($serviceIcons[WORKER_PRESET_MARKS[worker]]);
   const fwMark = $derived(framework ? $frameworkMarks[framework]?.svg : undefined);
 
   // First hit wins: the mark the worker names, then the glyph it names inked in

@@ -13,6 +13,9 @@ export interface ContainerStat {
   // What the row is, and the site it belongs to when it belongs to one.
   kind?: 'service' | 'site_runtime' | 'worker' | 'native_php' | 'lerd' | 'orphaned' | 'vm';
   site?: string;
+  // A worker row's worker, and the worktree it runs for if not the site's own.
+  worker?: string;
+  worktree?: string;
 }
 
 export interface StatsResponse {

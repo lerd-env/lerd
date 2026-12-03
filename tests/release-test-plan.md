@@ -785,7 +785,8 @@ The store's package layer sits under the definitions:
       runtime) run under it, an upgrade moves their plists over, and logging out
       and back in brings everything up again
 - [ ] `/api/stats` tags each row with what it is: the site's queue worker reads
-      `"kind":"worker"` with the site's name as its `site`, and `lerd-ui` reads
+      `"kind":"worker"` with the site's name as its `site` and `queue` as its
+      `worker`, and `lerd-ui` reads
       `"kind":"lerd"`
 
 ---

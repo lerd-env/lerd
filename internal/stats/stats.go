@@ -33,6 +33,10 @@ type ContainerStat struct {
 	// belongs to, empty for one shared by every site.
 	Kind string `json:"kind,omitempty"`
 	Site string `json:"site,omitempty"`
+	// Worker and Worktree name a worker row's worker and the worktree it runs
+	// for, empty on the site's own checkout.
+	Worker   string `json:"worker,omitempty"`
+	Worktree string `json:"worktree,omitempty"`
 	// inVM marks a container running in the Podman VM, measured against the VM.
 	inVM bool
 }
@@ -111,6 +115,9 @@ func Read() Snapshot {
 			continue
 		}
 		c.Kind, c.Site = classify(c.Name, rc)
+		if c.Kind == KindWorker && c.Site != "" {
+			c.Worker, c.Worktree = workerParts(c.Name, c.Site, rc)
+		}
 		c.Orphaned = c.Kind == KindOrphaned
 	}
 	// Both sources report CPU per core. The list reads as a share of the whole
