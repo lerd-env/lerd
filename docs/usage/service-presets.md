@@ -186,7 +186,9 @@ The mysql preset bundles a `my.cnf` (`/etc/mysql/conf.d/lerd.cnf`) that
 enables `innodb_large_prefix`, `Barracuda`, `innodb_default_row_format=DYNAMIC`
 (via `loose-` so MySQL 5.6 ignores it), and `innodb_strict_mode=OFF`. Combined
 this lets stock Laravel migrations run on every supported version without
-needing `Schema::defaultStringLength(191)` in `AppServiceProvider`.
+needing `Schema::defaultStringLength(191)` in `AppServiceProvider`. It also
+turns the binary log off (`skip-log-bin`): see
+[Binary log](database.md#binary-log) for why and how to turn it back on.
 
 ## Discovery metadata
 
