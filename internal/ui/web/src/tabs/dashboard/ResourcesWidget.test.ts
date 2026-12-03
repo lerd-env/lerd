@@ -1,4 +1,4 @@
-import { render } from '@testing-library/svelte';
+import { render, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import ResourcesWidget from './ResourcesWidget.svelte';
 import { disk, type DiskSnapshot } from '$stores/disk';
@@ -137,5 +137,13 @@ describe('ResourcesWidget memory', () => {
     const { getByText } = render(ResourcesWidget);
     expect(getByText('VM 9.00 GB, 75.0% of 12.00 GB')).toBeTruthy();
     expect(getByText('Host 1.00 GB, 2.1% of 48.00 GB')).toBeTruthy();
+  });
+
+  // The VM's size is set on System > Runtime, so its bar is the way there.
+  it('links the VM bar to where the VM is sized', async () => {
+    seed({ total_mem_bytes: 10 * GB, vm_used_bytes: 9 * GB, vm_mem_bytes: 12 * GB, host_mem_bytes: 48 * GB });
+    const { getByRole } = render(ResourcesWidget);
+    await fireEvent.click(getByRole('button', { name: 'VM 9.00 GB, 75.0% of 12.00 GB' }));
+    expect(location.hash).toBe('#system/runtime');
   });
 });

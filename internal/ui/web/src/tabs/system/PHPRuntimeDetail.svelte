@@ -1,5 +1,4 @@
 <script lang="ts">
-  import DetailHeader from '$components/DetailHeader.svelte';
   import { onMount } from 'svelte';
   import {
     phpRuntime,
@@ -9,8 +8,10 @@
     setPHPRuntime,
     type PHPRuntime
   } from '$stores/phpRuntime';
-  import ModeOptionCard from '$components/ModeOptionCard.svelte';
+  import SettingRow from '$components/SettingRow.svelte';
+  import SegmentedControl from '$components/SegmentedControl.svelte';
   import ConfirmModal from '$components/ConfirmModal.svelte';
+  import { machineSize } from '$stores/machineSize';
   import { m } from '../../paraglide/messages.js';
 
   // The page around this pane shows the worker-runtime choice only when the
@@ -29,7 +30,10 @@
     onselect?.($phpRuntime);
   });
 
-  const dirty = $derived(draft !== $phpRuntime);
+  // Container PHP runs every site and worker in the VM, which a small one cannot hold.
+  const vmTooSmall = $derived(
+    draft === 'container' && !!$machineSize && $machineSize.current_mib > 0 && $machineSize.current_mib < $machineSize.container_mib
+  );
   let confirmOpen = $state(false);
   let applyError = $state('');
   // Only offered when moving to native: on the container runtime those images
@@ -40,10 +44,20 @@
   // is doing is shown rather than left behind a spinner.
   let progress = $state<string[]>([]);
 
+  // Picking a side asks to confirm at once; closing the dialog puts it back.
   function pick(mode: PHPRuntime) {
     if ($phpRuntimeLoading) return;
     draft = mode;
     onselect?.(mode);
+    applyError = '';
+    confirmOpen = true;
+  }
+
+  function cancel() {
+    if ($phpRuntimeLoading) return;
+    confirmOpen = false;
+    draft = $phpRuntime;
+    onselect?.($phpRuntime);
   }
 
   async function apply() {
@@ -72,56 +86,19 @@
 </script>
 
 {#if $phpRuntimeApplies}
-  <div>
-    <DetailHeader title={m.system_phpRuntime_title()}>
-      {#snippet trailing()}
-      <span
-        class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full {$phpRuntime === 'native'
-          ? 'bg-emerald-100 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-          : 'bg-sky-100 dark:bg-sky-500/10 text-sky-700 dark:text-sky-400'}"
-      >
-        <span class="w-1.5 h-1.5 rounded-full {$phpRuntime === 'native' ? 'bg-emerald-500' : 'bg-sky-500'}"></span>
-        {$phpRuntime === 'native' ? m.system_phpRuntime_nativeBadge() : m.system_phpRuntime_containerBadge()}
-      </span>
-      {/snippet}
-    </DetailHeader>
-
-    <div class="p-3 space-y-4">
-      <p class="text-sm text-gray-600 dark:text-gray-400">{m.system_phpRuntime_description()}</p>
-
-      <ModeOptionCard
-        selected={draft === 'container'}
-        disabled={$phpRuntimeLoading}
-        accent="sky"
-        title={m.system_phpRuntime_container_title()}
-        description={m.system_phpRuntime_container_description()}
-        onclick={() => pick('container')}
+  <SettingRow title={m.system_phpRuntime_title()} description={m.system_phpRuntime_short()}>
+    {#snippet control()}
+      <SegmentedControl
+        label={m.system_phpRuntime_title()}
+        value={draft}
+        onchange={pick}
+        options={[
+          { value: 'container', label: m.system_phpRuntime_container_title(), title: m.system_phpRuntime_container_description(), disabled: $phpRuntimeLoading },
+          { value: 'native', label: m.system_phpRuntime_native_title(), title: m.system_phpRuntime_native_description(), disabled: $phpRuntimeLoading }
+        ]}
       />
-
-      <ModeOptionCard
-        selected={draft === 'native'}
-        disabled={$phpRuntimeLoading}
-        accent="emerald"
-        title={m.system_phpRuntime_native_title()}
-        description={m.system_phpRuntime_native_description()}
-        onclick={() => pick('native')}
-      />
-
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="px-3 py-1.5 rounded-lg text-sm font-medium bg-lerd-red hover:bg-lerd-redhov text-lerd-onred disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          disabled={!dirty || $phpRuntimeLoading}
-          onclick={() => {
-            applyError = '';
-            confirmOpen = true;
-          }}
-        >
-          {$phpRuntimeLoading ? m.system_phpRuntime_applying() : m.system_phpRuntime_apply()}
-        </button>
-      </div>
-    </div>
-  </div>
+    {/snippet}
+  </SettingRow>
 
   <ConfirmModal
     open={confirmOpen}
@@ -130,9 +107,14 @@
     confirmLabel={$phpRuntimeLoading ? m.system_phpRuntime_applying() : m.system_phpRuntime_apply()}
     loading={$phpRuntimeLoading}
     onconfirm={apply}
-    onclose={() => (confirmOpen = false)}
+    onclose={cancel}
   >
     {#snippet extra()}
+      {#if vmTooSmall && $machineSize}
+        <p class="mb-3 text-sm text-amber-700 dark:text-amber-400">
+          {m.system_phpRuntime_vmTooSmall({ current: $machineSize.current_mib / 1024, gb: $machineSize.container_mib / 1024 })}
+        </p>
+      {/if}
       {#if draft === 'native'}
         <label class="flex items-start gap-2 cursor-pointer">
           <input

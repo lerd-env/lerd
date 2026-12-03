@@ -1,24 +1,30 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor, fireEvent, screen } from '@testing-library/svelte';
 import RuntimeDetail from './RuntimeDetail.svelte';
+import { accessMode } from '$stores/accessMode';
+import { loadMachineSize, machineSize } from '$stores/machineSize';
+import { workerExecMode } from '$stores/workerMode';
 
 describe('RuntimeDetail', () => {
   beforeEach(() => vi.resetModules());
 
-  function settings(phpRuntime: string) {
-    globalThis.fetch = vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify({
-            php_runtime: phpRuntime,
-            php_runtime_applies: true,
-            worker_exec_mode: 'exec',
-            worker_mode_applies: true
-          }),
-          { status: 200 }
-        )
+  function settings(phpRuntime: string, size: object = {}) {
+    globalThis.fetch = vi.fn(async (url: string) =>
+      String(url).includes('/api/machine/size')
+        ? new Response(JSON.stringify(size), { status: 200 })
+        : new Response(
+            JSON.stringify({
+              php_runtime: phpRuntime,
+              php_runtime_applies: true,
+              worker_exec_mode: 'exec',
+              worker_mode_applies: true
+            }),
+            { status: 200 }
+          )
     ) as unknown as typeof fetch;
   }
+
+  const smallVM = { current_mib: 2048, min_mib: 2048, max_mib: 8192, step_mib: 512, container_mib: 3072 };
 
   it('offers the worker mode in container mode', async () => {
     settings('container');
@@ -55,5 +61,66 @@ describe('RuntimeDetail', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Native/i }));
 
     await waitFor(() => expect(container.textContent).not.toContain('Worker'));
+  });
+
+  it('sizes the VM with a slider and advises native below the container size', async () => {
+    accessMode.update((a) => ({ ...a, localControl: true }));
+    settings('native', smallVM);
+    const { container } = render(RuntimeDetail);
+    const slider = await screen.findByRole('slider', { name: 'VM memory' });
+    expect(slider).toHaveAttribute('max', '8192');
+    expect(slider).toHaveAttribute('step', '512');
+    expect(container.textContent).toContain('Below 3 GB the VM only fits native PHP');
+
+    await fireEvent.input(slider, { target: { value: '4096' } });
+    expect(container.textContent).not.toContain('only fits native PHP');
+    expect(screen.getByRole('button', { name: 'Restart with 4 GB' })).toBeEnabled();
+  });
+
+  it('hides the slider when there is no VM to size', async () => {
+    settings('native', { max_mib: 0 });
+    render(RuntimeDetail);
+    // The size store outlives a render, so wait for this test's answer to land.
+    await waitFor(() => expect(screen.queryByRole('slider')).not.toBeInTheDocument());
+  });
+
+  it('warns against container PHP on a VM below its size', async () => {
+    settings('native', smallVM);
+    const { container } = render(RuntimeDetail);
+    await screen.findByRole('slider');
+    expect(container.textContent).not.toContain('container PHP needs');
+
+    await fireEvent.click(screen.getByRole('button', { name: /^Container/i }));
+
+    await waitFor(() => expect(container.textContent).toContain('The VM has 2 GB, below the 3 GB container PHP needs'));
+  });
+
+  // A failed restart reloads the size, which must not move the size being retried.
+  it('keeps the picked size while its restart is open', async () => {
+    accessMode.update((a) => ({ ...a, localControl: true }));
+    machineSize.set(null);
+    settings('native', smallVM);
+    render(RuntimeDetail);
+    const slider = await screen.findByRole('slider', { name: 'VM memory' });
+    await fireEvent.input(slider, { target: { value: '4096' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Restart with 4 GB' }));
+
+    await loadMachineSize();
+
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Restart with 4 GB' }).length).toBeGreaterThan(0));
+    expect(slider).toHaveValue('4096');
+  });
+
+  // The container size depends on the worker mode, so a switch re-reads it.
+  it('reads the VM size again when the worker mode changes', async () => {
+    settings('container', smallVM);
+    render(RuntimeDetail);
+    await screen.findByRole('slider');
+    const calls = () => (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.filter((c) => String(c[0]).includes('/api/machine/size')).length;
+    const before = calls();
+
+    workerExecMode.set('container');
+
+    await waitFor(() => expect(calls()).toBeGreaterThan(before));
   });
 });

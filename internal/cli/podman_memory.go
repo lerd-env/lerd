@@ -2,6 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"strconv"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
@@ -41,11 +43,22 @@ func recommendedVMMemoryMiB(hostMemoryGiB int, execMode bool) int64 {
 	}
 }
 
+const (
+	nativeVMMemoryMiB = 2048 // under native PHP the VM only runs services
+	minVMMemoryMiB    = 2048
+	vmMemoryStepMiB   = 512
+)
+
 // machineMemoryTargetMiB is the size lerd start raises a smaller VM to: the one
-// picked with `lerd machine memory`, else the recommendation for this host.
+// picked with `lerd machine memory`, else the recommendation for this host and
+// runtime. install.sh sets LERD_PHP_RUNTIME before native is saved.
 func machineMemoryTargetMiB(cfg *config.GlobalConfig, hostGiB int) int64 {
 	if cfg != nil && cfg.MachineMemoryMiB > 0 {
 		return cfg.MachineMemoryMiB
+	}
+	if os.Getenv("LERD_PHP_RUNTIME") == config.PHPRuntimeNative ||
+		(cfg != nil && cfg.PHPRuntimeMode() == config.PHPRuntimeNative) {
+		return nativeVMMemoryMiB
 	}
 	execMode := cfg != nil && cfg.WorkerExecMode() != config.WorkerExecModeContainer
 	return recommendedVMMemoryMiB(hostGiB, execMode)
@@ -61,6 +74,44 @@ func raisedVMMemoryMiB(currentMiB int64, hostMemoryGiB int) int64 {
 		return 0
 	}
 	return next
+}
+
+// MachineSize is the VM's memory and the range the dashboard slider offers.
+// ContainerMiB is the recommendation for container PHP; below it native is advised.
+type MachineSize struct {
+	CurrentMiB   int64 `json:"current_mib"`
+	MinMiB       int64 `json:"min_mib"`
+	MaxMiB       int64 `json:"max_mib"` // 0: host size unknown, nothing to offer
+	StepMiB      int64 `json:"step_mib"`
+	ContainerMiB int64 `json:"container_mib"`
+}
+
+func machineSizeFor(currentMiB int64, hostGiB int, execMode bool) MachineSize {
+	ceiling := int64(hostGiB) * 1024 / 2 / vmMemoryStepMiB * vmMemoryStepMiB
+	if ceiling < minVMMemoryMiB {
+		ceiling = 0
+	}
+	return MachineSize{
+		CurrentMiB:   currentMiB,
+		MinMiB:       minVMMemoryMiB,
+		MaxMiB:       ceiling,
+		StepMiB:      vmMemoryStepMiB,
+		ContainerMiB: recommendedVMMemoryMiB(hostGiB, execMode),
+	}
+}
+
+// parseMachineGB reads a size in GB, whole or in half GB steps, as MiB.
+func parseMachineGB(s string) (int64, error) {
+	gb, err := strconv.ParseFloat(s, 64)
+	mib := int64(gb * 1024)
+	if err != nil || gb <= 0 || float64(mib) != gb*1024 || mib%vmMemoryStepMiB != 0 {
+		return 0, fmt.Errorf("%q is not a size in GB, use whole or half GB like 4 or 2.5", s)
+	}
+	return mib, nil
+}
+
+func formatGB(mib int64) string {
+	return strconv.FormatFloat(float64(mib)/1024, 'f', -1, 64)
 }
 
 // MachineMemory is the Podman Machine's out-of-memory record since it booted.
@@ -84,5 +135,5 @@ func (st MachineMemory) Hint() string {
 	if st.SuggestedMiB == 0 {
 		return "this Mac has no more memory to give it; stop sites or workers you are not using"
 	}
-	return fmt.Sprintf("lerd machine memory %d", st.SuggestedMiB/1024)
+	return "lerd machine memory " + formatGB(st.SuggestedMiB)
 }

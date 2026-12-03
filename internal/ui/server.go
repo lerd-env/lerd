@@ -430,6 +430,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/lerd/start", withCORS(handleLerdStart))
 	mux.HandleFunc("/api/idle/services-suggestion", withCORS(handleIdleServicesSuggestion))
 	mux.HandleFunc("/api/machine/memory", withCORS(handleMachineMemory))
+	mux.HandleFunc("/api/machine/size", withCORS(handleMachineSize))
 	mux.HandleFunc("/api/lerd/stop", withCORS(handleLerdStop))
 	mux.HandleFunc("/api/lerd/quit", withCORS(handleLerdQuit))
 	mux.HandleFunc("/api/lerd/update-terminal", withCORS(handleLerdUpdateTerminal))

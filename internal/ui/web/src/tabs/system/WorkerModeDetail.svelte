@@ -1,5 +1,4 @@
 <script lang="ts">
-  import DetailHeader from '$components/DetailHeader.svelte';
   import { onMount } from 'svelte';
   import {
     workerExecMode,
@@ -11,7 +10,8 @@
     type WorkerExecMode
   } from '$stores/workerMode';
   import Modal from '$components/Modal.svelte';
-  import ModeOptionCard from '$components/ModeOptionCard.svelte';
+  import SettingRow from '$components/SettingRow.svelte';
+  import SegmentedControl from '$components/SegmentedControl.svelte';
   import { m } from '../../paraglide/messages.js';
 
   onMount(loadWorkerMode);
@@ -26,9 +26,11 @@
   let confirmOpen = $state(false);
   let applyError = $state('');
 
+  // Picking a side asks to confirm at once; closing the dialog puts it back.
   function pick(mode: WorkerExecMode) {
     if ($workerModeLoading) return;
     draft = mode;
+    openConfirm();
   }
 
   function openConfirm() {
@@ -40,6 +42,7 @@
   function cancelConfirm() {
     if ($workerModeLoading) return;
     confirmOpen = false;
+    draft = $workerExecMode;
   }
 
   async function applyChange() {
@@ -82,69 +85,22 @@
         return m.system_workerMode_apply_running();
     }
   }
-  // back is off when the PHP runtime's header above already carries it.
-  let { back = true }: { back?: boolean } = $props();
 </script>
 
 {#if $workerModeApplies}
-  <div>
-    <DetailHeader title={m.system_workerMode_title()} {back}>
-      {#snippet trailing()}
-      <span
-        class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full {$workerExecMode === 'container'
-          ? 'bg-sky-100 dark:bg-sky-500/10 text-sky-700 dark:text-sky-400'
-          : 'bg-emerald-100 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'}"
-      >
-        <span class="w-1.5 h-1.5 rounded-full {$workerExecMode === 'container' ? 'bg-sky-500' : 'bg-emerald-500'}"></span>
-        {$workerExecMode === 'container' ? m.system_workerMode_containerBadge() : m.system_workerMode_execBadge()}
-      </span>
-      {/snippet}
-    </DetailHeader>
-
-    <div class="p-3 space-y-4">
-      <p class="text-sm text-gray-600 dark:text-gray-400">{m.system_workerMode_description()}</p>
-
-      <ModeOptionCard
-        selected={draft === 'exec'}
-        disabled={$workerModeLoading}
-        accent="emerald"
-        title={m.system_workerMode_exec_title()}
-        description={m.system_workerMode_exec_description()}
-        onclick={() => pick('exec')}
+  <SettingRow title={m.system_workerMode_title()} description={m.system_workerMode_short()}>
+    {#snippet control()}
+      <SegmentedControl
+        label={m.system_workerMode_title()}
+        value={draft}
+        onchange={pick}
+        options={[
+          { value: 'exec', label: m.system_workerMode_exec_title(), title: m.system_workerMode_exec_description(), disabled: $workerModeLoading },
+          { value: 'container', label: m.system_workerMode_container_title(), title: m.system_workerMode_container_description(), disabled: $workerModeLoading }
+        ]}
       />
-
-      <ModeOptionCard
-        selected={draft === 'container'}
-        disabled={$workerModeLoading}
-        accent="sky"
-        title={m.system_workerMode_container_title()}
-        description={m.system_workerMode_container_description()}
-        onclick={() => pick('container')}
-      />
-
-      <div class="text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-lerd-card/50 rounded-sm px-3 py-2 border border-gray-200 dark:border-lerd-border">
-        <span class="font-medium text-gray-700 dark:text-gray-300">{m.system_workerMode_note_label()}</span>
-        {m.system_workerMode_note_body()}
-      </div>
-
-      <div class="flex items-center justify-end gap-2 pt-2 border-t border-gray-100 dark:border-lerd-border">
-        {#if dirty}
-          <button
-            type="button"
-            onclick={() => (draft = $workerExecMode)}
-            disabled={$workerModeLoading}
-            class="px-3 py-1.5 rounded-lg text-sm font-medium bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 disabled:opacity-50 transition-colors"
-          >{m.common_cancel()}</button>
-        {/if}
-        <button
-          type="button"
-          onclick={openConfirm}
-          disabled={!dirty || $workerModeLoading}
-          class="px-3 py-1.5 rounded-lg text-sm font-medium bg-lerd-red hover:bg-lerd-redhov text-lerd-onred disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-        >{m.common_save()}</button>
-      </div>
-    </div>
-  </div>
+    {/snippet}
+  </SettingRow>
 
   {#snippet confirmFooter()}
     <button

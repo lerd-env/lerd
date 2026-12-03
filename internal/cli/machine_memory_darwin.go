@@ -45,6 +45,29 @@ func MachineMemoryStatus() (MachineMemory, error) {
 	return st, nil
 }
 
+// MachineSizeStatus reads the VM's memory for the dashboard slider. It asks
+// podman, so unlike MachineMemoryStatus it is read on demand, not polled.
+func MachineSizeStatus() (MachineSize, error) {
+	name, err := selectedMachine()
+	if err != nil {
+		return MachineSize{}, fmt.Errorf("listing Podman Machines: %w", err)
+	}
+	if name == "" {
+		return MachineSize{}, nil
+	}
+	out, err := machineQuery("machine", "inspect", "--format", "{{.Resources.Memory}}", name)
+	if err != nil {
+		return MachineSize{}, fmt.Errorf("reading the VM's memory: %w", err)
+	}
+	current, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+	if err != nil || current <= 0 {
+		return MachineSize{}, fmt.Errorf("unreadable VM memory %q", strings.TrimSpace(string(out)))
+	}
+	cfg, _ := config.LoadGlobal()
+	execMode := cfg != nil && cfg.WorkerExecMode() != config.WorkerExecModeContainer
+	return machineSizeFor(current, hostMemoryGiB(), execMode), nil
+}
+
 // machineConsoleLog is where podman keeps the VM's serial console, in the
 // per-user temp dir. launchd jobs do not always carry TMPDIR, hence getconf.
 func machineConsoleLog(name string) string {
@@ -63,8 +86,8 @@ func ResizeMachineMemory(mib int64, emit func(StartEvent), skip ...string) error
 	if name == "" {
 		return fmt.Errorf("no Podman Machine found; run `lerd start` to create one")
 	}
-	if ceiling := int64(hostMemoryGiB()) * 1024 / 2; mib < 2048 || mib > ceiling {
-		return fmt.Errorf("%d MB is outside 2048 to %d MB, half of this Mac's memory", mib, ceiling)
+	if ceiling := int64(hostMemoryGiB()) * 1024 / 2; mib < minVMMemoryMiB || mib > ceiling {
+		return fmt.Errorf("%d MB is outside %d to %d MB, half of this Mac's memory", mib, minVMMemoryMiB, ceiling)
 	}
 	release, err := podman.LockLifecycle()
 	if err != nil {
