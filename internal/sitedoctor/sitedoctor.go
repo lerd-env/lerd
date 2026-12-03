@@ -335,6 +335,9 @@ func RunWith(ctx context.Context, path string, fw *config.Framework, opts Option
 			add(c)
 		}
 	}
+	if c, ok := checkRuntime(path, fw); ok {
+		add(c)
+	}
 	if c, ok := checkDevServerPort(path, fw); ok {
 		add(c)
 	}

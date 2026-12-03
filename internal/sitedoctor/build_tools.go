@@ -127,3 +127,29 @@ func BuildToolInstall(path string, fw *config.Framework, key string) (string, bo
 	}
 	return "", false
 }
+
+// FixRuntimeInstall prefixes the fix key that installs a site's missing
+// runtime, followed by its mise tool, name@version.
+const FixRuntimeInstall = "runtime_install_"
+
+// checkRuntime fails a dev-server site whose framework's runtime is not on the
+// host, since its server cannot start, and offers the install.
+func checkRuntime(path string, fw *config.Framework) (Check, bool) {
+	if fw == nil || fw.DevServer == nil {
+		return Check{}, false
+	}
+	rt, err := fw.DevServer.RuntimeSpec()
+	if err != nil || rt == nil {
+		return Check{}, false
+	}
+	name := rt.DisplayName()
+	for _, b := range rt.Binary {
+		if buildToolLook(path, b) {
+			return Check{Name: "runtime", Label: name, Status: StatusOK, Detail: name + " is installed"}, true
+		}
+	}
+	return Check{
+		Name: "runtime", Label: name, Status: StatusFail, Fix: FixRuntimeInstall + rt.Tool(),
+		Detail: fmt.Sprintf("%s is not installed, so the dev server cannot start. Install it with `lerd runtime:install %s`, which uses mise.", name, rt.Tool()),
+	}, true
+}

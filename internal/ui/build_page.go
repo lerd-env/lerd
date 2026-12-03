@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	lerdcli "github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/podman"
@@ -135,6 +136,10 @@ func serveBuildPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if rt := lerdcli.MissingRuntime(site.Framework, path); rt != nil {
+		writePage(w, runtimeMissingHTML(r.Header.Get("X-Lerd-Build-Host"), rt))
+		return
+	}
 	// nginx's 502 also means a running app dropped the request, and its 504 a
 	// slow one. A server whose port answers is not building: keep the error.
 	if serverAnswers(r.Header.Get("X-Lerd-Build-Upstream")) {
@@ -210,6 +215,11 @@ func buildPageHTML(host string, st config.BuildState, unit string) string {
 
 // notAnsweringHTML is the page for a request that waited out the timeout on a
 // socket lerd holds: the watcher is still building, or its build failed.
+func runtimeMissingHTML(host string, rt *config.DevServerRuntime) string {
+	name := html.EscapeString(rt.DisplayName())
+	return statusPage(host, name+" is not installed", "This site's dev server needs "+name+" and cannot start without it. Install it from the site's doctor in the Lerd dashboard, or run <code>lerd runtime:install "+html.EscapeString(rt.Tool())+"</code>.", false)
+}
+
 func notAnsweringHTML(host string) string {
 	return statusPage(host, "Not answering", "The dev server took the request but did not answer in time. It may still be rebuilding, or its build failed: see its log in the Lerd dashboard.", false)
 }

@@ -183,3 +183,32 @@ func TestBuildTools_installFixRefusesAnUnknownTool(t *testing.T) {
 		t.Fatal("only a tool the definition declares can be installed")
 	}
 }
+
+func runtimeFW(t *testing.T) *config.Framework {
+	t.Helper()
+	var fw config.Framework
+	if err := yaml.Unmarshal([]byte("name: rs\ndev_server:\n  command: cargo run\n  runtime: {name: rust, label: Rust, binary: [cargo]}\n"), &fw); err != nil {
+		t.Fatal(err)
+	}
+	return &fw
+}
+
+// A site whose runtime is missing cannot start, so the doctor fails it and
+// offers the install, rather than leaving only a bare 502 to go on.
+func TestRuntimeCheck_failsAMissingRuntimeWithTheInstall(t *testing.T) {
+	project, _ := toolsFixture(t)
+	c, ok := checkRuntime(project, runtimeFW(t))
+	if !ok || c.Status != StatusFail || c.Fix != "runtime_install_rust@latest" || c.Label != "Rust" || !strings.Contains(c.Detail, "lerd runtime:install rust@latest") {
+		t.Fatalf("got %+v", c)
+	}
+}
+
+func TestRuntimeCheck_passesAnInstalledRuntime(t *testing.T) {
+	project, _ := toolsFixture(t, "cargo")
+	if c, ok := checkRuntime(project, runtimeFW(t)); !ok || c.Status != StatusOK || c.Fix != "" {
+		t.Fatalf("got %+v", c)
+	}
+	if _, ok := checkRuntime(project, &config.Framework{}); ok {
+		t.Fatal("a framework declaring no runtime gets no row")
+	}
+}

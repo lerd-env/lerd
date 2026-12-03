@@ -75,7 +75,7 @@
   import CopyButton from '$components/CopyButton.svelte';
   import { doctorAgentPrompt } from '$lib/agentPrompt';
   import { loadDoctor, type DoctorCheck, type DoctorReport } from '$stores/doctor';
-  import { loadCommands, launchCommand, runSettled, executeDoctorFix, type Command } from '$stores/commands';
+  import { loadCommands, launchCommand, runSettled, executeDoctorFix, executeRuntimeInstall, type Command } from '$stores/commands';
   import { goToTab } from '$stores/route';
   import { pendingEnvDuplicates } from '$stores/modals';
   import { activeWorktreeDomain, type Site } from '$stores/sites';
@@ -166,6 +166,8 @@
 
   // A missing build tool the doctor can install itself; the key ends in its slug.
   const BUILD_TOOL_INSTALL = 'build_tool_install_';
+  // A runtime the site's dev server needs and the host lacks, installed with mise.
+  const RUNTIME_INSTALL = 'runtime_install_';
 
   async function runFix(check: DoctorCheck) {
     if (!check.fix || fixing) return;
@@ -183,6 +185,8 @@
       // output; once the run finishes we re-check.
       if (check.fix in DOCTOR_FIX) {
         await executeDoctorFix(site.domain, check.fix, DOCTOR_FIX[check.fix], branch);
+      } else if (check.fix.startsWith(RUNTIME_INSTALL)) {
+        await executeRuntimeInstall(check.fix.slice(RUNTIME_INSTALL.length), `Install ${check.label ?? check.name}`);
       } else if (check.fix.startsWith(BUILD_TOOL_INSTALL)) {
         await executeDoctorFix(site.domain, check.fix, `Install ${check.label ?? check.name}`, branch);
       } else {
@@ -248,6 +252,7 @@
     (check.fix === ENV_DUPLICATES_FIX ||
       check.fix! in DOCTOR_FIX ||
       check.fix!.startsWith(BUILD_TOOL_INSTALL) ||
+      check.fix!.startsWith(RUNTIME_INSTALL) ||
       commands.some((c) => c.name === check.fix));
 
   // Env drift has no automated fix; offer a pencil that jumps to the Env tab so

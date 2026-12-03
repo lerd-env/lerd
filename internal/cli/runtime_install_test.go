@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/linker"
 )
 
 // runtimeFixture installs a store definition declaring a runtime whose binary
@@ -35,6 +37,9 @@ func runtimeFixture(t *testing.T) (home, miseLog string) {
 	}
 	prevEnsure, prevBin := ensureRuntimeMise, runtimeMiseBin
 	t.Cleanup(func() { ensureRuntimeMise, runtimeMiseBin = prevEnsure, prevBin })
+	prevRestart := restartRuntimeSites
+	t.Cleanup(func() { restartRuntimeSites = prevRestart })
+	restartRuntimeSites = func(string) {}
 	ensureRuntimeMise = func(io.Writer) error { return nil }
 	runtimeMiseBin = func() string { return fake }
 	return home, miseLog
@@ -77,5 +82,90 @@ func TestNew_namesTheRuntimeToInstall(t *testing.T) {
 	err := runNew(filepath.Join(t.TempDir(), "app"), "rusty", "", "", nil)
 	if err == nil || !strings.Contains(err.Error(), "lerd runtime:install lerdtest-rust") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+type runtimePrompter struct {
+	answer bool
+	asked  []string
+}
+
+func (p *runtimePrompter) Confirm(q string, _ bool) bool {
+	p.asked = append(p.asked, q)
+	return p.answer
+}
+func (p *runtimePrompter) Choose(string, []string) (int, error) { return 0, nil }
+
+type runtimeReporter struct{ warnings []string }
+
+func (r *runtimeReporter) Step(string) linker.Step { return nopStep{} }
+func (r *runtimeReporter) Line(string)             {}
+func (r *runtimeReporter) Warn(f string, a ...any) {
+	r.warnings = append(r.warnings, fmt.Sprintf(f, a...))
+}
+func (r *runtimeReporter) Val(s string) string { return s }
+
+type nopStep struct{}
+
+func (nopStep) OK(string)  {}
+func (nopStep) Fail(error) {}
+
+func runtimeSite(t *testing.T) config.Site {
+	t.Helper()
+	dir := t.TempDir()
+	return config.Site{Name: "rusty", Path: dir, Framework: "rusty"}
+}
+
+// Linking a project whose runtime is missing asks to install it, the way the
+// create step offers it, so a cloned project does not start into a crash loop.
+func TestEnsureSiteRuntime_offersTheInstallOnLink(t *testing.T) {
+	_, miseLog := runtimeFixture(t)
+	prompt := &runtimePrompter{answer: true}
+	r := &runtimeReporter{}
+	ensureSiteRuntime(runtimeSite(t), prompt, r)
+	if len(prompt.asked) != 1 || !strings.Contains(prompt.asked[0], "LerdRust") {
+		t.Fatalf("asked %q", prompt.asked)
+	}
+	if log, _ := os.ReadFile(miseLog); !strings.Contains(string(log), "lerdtest-rust@latest") {
+		t.Fatalf("mise ran %q", log)
+	}
+	if len(r.warnings) != 0 {
+		t.Fatalf("warned %q", r.warnings)
+	}
+}
+
+// Without a terminal, or when declined, the link goes on and says what to run.
+func TestEnsureSiteRuntime_namesTheCommandWithoutAPrompt(t *testing.T) {
+	_, miseLog := runtimeFixture(t)
+	r := &runtimeReporter{}
+	ensureSiteRuntime(runtimeSite(t), nil, r)
+	if len(r.warnings) != 1 || !strings.Contains(r.warnings[0], "lerd runtime:install lerdtest-rust") {
+		t.Fatalf("warned %q", r.warnings)
+	}
+	if _, err := os.Stat(miseLog); err == nil {
+		t.Fatal("mise ran without consent")
+	}
+}
+
+// Two definitions asking for different versions of one runtime each get theirs:
+// the tool names the version, and a bare name that could mean either is refused.
+func TestInstallRuntime_installsTheVersionTheFrameworkDeclares(t *testing.T) {
+	_, miseLog := runtimeFixture(t)
+	other := "name: rusty2\nversion: \"1\"\nlabel: Rusty2\ndev_server:\n  command: lerdtest-cargo run\n  create: sh -c true\n  runtime: {name: lerdtest-rust, version: \"1.80\", binary: [lerdtest-cargo]}\n"
+	if err := os.WriteFile(filepath.Join(config.StoreFrameworksDir(), "rusty2@1.yaml"), []byte(other), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := installRuntime("lerdtest-rust", io.Discard); err == nil || !strings.Contains(err.Error(), "lerdtest-rust@1.80") {
+		t.Fatalf("a bare name declared at two versions must ask which: %v", err)
+	}
+	if err := installRuntime("lerdtest-rust@1.80", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if log, _ := os.ReadFile(miseLog); strings.TrimSpace(string(log)) != "use -g lerdtest-rust@1.80" {
+		t.Fatalf("mise ran %q", log)
+	}
+	c := scaffoldChoiceByName(scaffoldCatalogue(), "rusty2")
+	if c == nil {
+		t.Fatal("rusty2 missing")
 	}
 }

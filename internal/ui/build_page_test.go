@@ -327,3 +327,16 @@ func TestBuildPage_carriesTheLerdMark(t *testing.T) {
 		t.Fatalf("got:\n%s", body)
 	}
 }
+
+// A dev server that cannot start because its runtime is missing says so,
+// rather than leaving a bare 502 that reads like a crash.
+func TestBuildPage_aMissingRuntimeSaysWhatToInstall(t *testing.T) {
+	path := buildPageFixture(t)
+	writeDefinition(t, "  runtime: {name: lerdtest-rt, label: LerdRT, binary: [lerdtest-missing-rt]}\n")
+	buildPageUnitStatus = func(string) (string, error) { return "activating", nil }
+	rec := getBuildPage(t, path)
+	body := rec.Body.String()
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(body, "LerdRT is not installed") || !strings.Contains(body, "lerd runtime:install lerdtest-rt@latest") {
+		t.Fatalf("%d\n%s", rec.Code, body)
+	}
+}

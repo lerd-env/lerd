@@ -159,7 +159,8 @@ type FrameworkChoice struct {
 	Default bool `json:"default,omitempty"`
 }
 
-// RuntimeChoice is a runtime the create step offers to install.
+// RuntimeChoice is a runtime the create step offers to install. Name is the
+// mise tool, name@version, so it installs the version this framework declares.
 type RuntimeChoice struct {
 	Name  string `json:"name"`
 	Label string `json:"label"`
@@ -184,7 +185,7 @@ func FrameworkCatalogue() []FrameworkChoice {
 	for _, c := range catalogue {
 		choice := FrameworkChoice{Name: c.Name, Label: c.Label, Versions: c.Versions, Latest: c.Latest, Default: c.Name == initial}
 		if c.Runtime != nil {
-			choice.Runtime = &RuntimeChoice{Name: c.Runtime.Name, Label: c.Runtime.DisplayName()}
+			choice.Runtime = &RuntimeChoice{Name: c.Runtime.Tool(), Label: c.Runtime.DisplayName()}
 		}
 		for _, s := range c.Starters {
 			sc := StarterChoice{Name: s.Name, Label: s.Label, Description: s.Description}

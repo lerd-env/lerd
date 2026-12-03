@@ -197,6 +197,3 @@ func parseMiseListFull(raw string) []string {
 	}
 	return versions
 }
-
-// MiseBin is the mise lerd drives on this host, or "" when there is none.
-func MiseBin() string { return newMiseManager().bin }
