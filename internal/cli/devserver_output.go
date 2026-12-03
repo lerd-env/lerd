@@ -21,6 +21,9 @@ type buildOutputWatcher struct {
 	path string
 	spec *config.DevServerBuild
 	log  *os.File
+	// failed keeps the log open past the failure line, which only opens the
+	// compiler's error, until the next build starts.
+	failed bool
 }
 
 func newBuildOutputWatcher(path string, spec *config.DevServerBuild) *buildOutputWatcher {
@@ -30,18 +33,18 @@ func newBuildOutputWatcher(path string, spec *config.DevServerBuild) *buildOutpu
 func (w *buildOutputWatcher) line(raw string) {
 	o := w.spec.Output
 	text := logsource.StripANSI(raw)
-	if w.log == nil {
-		if !o.StartRe.MatchString(text) {
-			return
-		}
+	if (w.log == nil || w.failed) && o.StartRe.MatchString(text) {
+		w.close()
 		st := config.ReadBuildState(w.path)
 		_ = config.WriteBuildState(w.path, config.BuildState{State: config.BuildStateBuilding, Built: st.Built, Fingerprint: st.Fingerprint, Started: time.Now()})
 		w.log, _ = os.Create(config.BuildLogPath(w.path))
 	}
-	if w.log != nil {
-		_, _ = io.WriteString(w.log, raw+"\n")
+	if w.log == nil {
+		return
 	}
+	_, _ = io.WriteString(w.log, raw+"\n")
 	switch {
+	case w.failed:
 	case o.DoneRe.MatchString(text):
 		w.finish(config.BuildStateBuilt)
 	case o.FailedRe != nil && o.FailedRe.MatchString(text):
@@ -54,11 +57,15 @@ func (w *buildOutputWatcher) line(raw string) {
 func (w *buildOutputWatcher) finish(state string) {
 	st := config.ReadBuildState(w.path)
 	st.State, st.Finished = state, time.Now()
-	st.Fingerprint = config.SourcesFingerprint(w.path, w.spec.Watch)
+	st.Fingerprint = config.BuildFingerprint(w.path, w.spec)
 	if state == config.BuildStateBuilt {
 		st.Built = true
 	}
 	_ = config.WriteBuildState(w.path, st)
+	if state == config.BuildStateFailed {
+		w.failed = true
+		return
+	}
 	w.close()
 }
 
@@ -67,6 +74,7 @@ func (w *buildOutputWatcher) close() {
 		_ = w.log.Close()
 		w.log = nil
 	}
+	w.failed = false
 }
 
 // runDevServerWatched runs the dev command as a child rather than becoming it,

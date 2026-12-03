@@ -11,7 +11,6 @@ import (
 	"github.com/geodro/lerd/internal/composer"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
-	"github.com/geodro/lerd/internal/hostbin"
 	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/store"
@@ -234,9 +233,13 @@ func runScaffold(plan scaffold, workDir, version string, env []string) error {
 	}
 
 	// Resolved as the catalogue checked it, so a tool it offered is one this finds.
-	cmd := exec.Command(hostbin.Path(plan.args[0]), plan.args[1:]...)
+	bin := plan.args[0]
+	if p, ok := hostToolPath(bin); ok {
+		bin = p
+	}
+	cmd := exec.Command(bin, plan.args[1:]...)
 	cmd.Dir = workDir
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(append(os.Environ(), toolchainPathEnv()), env...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin

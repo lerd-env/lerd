@@ -104,7 +104,7 @@ const failedBuildRetry = time.Minute
 // ensureBuilt runs the build when the watched sources differ from the last
 // attempt, or the last attempt failed over failedBuildRetry ago.
 func ensureBuilt(path string, spec *config.DevServerBuild, run func(string) error) error {
-	fp := config.SourcesFingerprint(path, spec.Watch)
+	fp := config.BuildFingerprint(path, spec)
 	st := config.ReadBuildState(path)
 	if st.Fingerprint == fp {
 		switch st.State {
@@ -200,4 +200,17 @@ func devServerRunCommand(self, path, command string) string {
 // the backslash of the usual '\” as an escape and rejects the unit.
 func unitQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
+}
+
+// withRuntimePrefix runs the command under a runtime prefix such as a managed
+// Node's exec. A wrapped dev server goes in whole, so its build step gets that
+// runtime too.
+func withRuntimePrefix(prefix, wrapped, command string) string {
+	if prefix == "" {
+		return wrapped
+	}
+	if wrapped == command {
+		return prefix + " " + command
+	}
+	return prefix + " sh -c " + unitQuote(wrapped)
 }

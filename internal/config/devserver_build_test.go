@@ -68,7 +68,7 @@ func TestDevServerBuild_refusesAWatchPathOutsideTheProject(t *testing.T) {
 	}
 }
 
-func TestSourcesFingerprint_changesOnEditAddAndDelete(t *testing.T) {
+func TestBuildFingerprint_changesOnEditAddAndDelete(t *testing.T) {
 	dir := t.TempDir()
 	write := func(rel, body string) {
 		p := filepath.Join(dir, rel)
@@ -80,37 +80,37 @@ func TestSourcesFingerprint_changesOnEditAddAndDelete(t *testing.T) {
 	write("src/main.rs", "fn main() {}")
 	write("Cargo.toml", "[package]")
 	write("target/debug/app", "binary")
-	watch := []string{"src", "Cargo.toml", "missing"}
+	spec := &DevServerBuild{Command: "cargo build", Watch: []string{"src", "Cargo.toml", "missing"}}
 
-	base := SourcesFingerprint(dir, watch)
+	base := BuildFingerprint(dir, spec)
 	if base == "" {
 		t.Fatal("empty fingerprint")
 	}
-	if again := SourcesFingerprint(dir, watch); again != base {
+	if again := BuildFingerprint(dir, spec); again != base {
 		t.Fatal("an unchanged tree must give the same fingerprint")
 	}
 
 	// Output outside the watch paths never counts as a source change.
 	write("target/debug/app", "rebuilt")
-	if got := SourcesFingerprint(dir, watch); got != base {
+	if got := BuildFingerprint(dir, spec); got != base {
 		t.Fatal("a change outside the watch paths changed the fingerprint")
 	}
 
 	bump := time.Now().Add(time.Minute)
 	_ = os.Chtimes(filepath.Join(dir, "src/main.rs"), bump, bump)
-	edited := SourcesFingerprint(dir, watch)
+	edited := BuildFingerprint(dir, spec)
 	if edited == base {
 		t.Fatal("an edit did not change the fingerprint")
 	}
 
 	write("src/lib.rs", "")
-	added := SourcesFingerprint(dir, watch)
+	added := BuildFingerprint(dir, spec)
 	if added == edited {
 		t.Fatal("a new file did not change the fingerprint")
 	}
 
 	_ = os.Remove(filepath.Join(dir, "src/lib.rs"))
-	if got := SourcesFingerprint(dir, watch); got == added {
+	if got := BuildFingerprint(dir, spec); got == added {
 		t.Fatal("a deleted file did not change the fingerprint")
 	}
 }

@@ -436,3 +436,28 @@ func TestScaffoldCatalogue_FindsToolsInToolchainDirs(t *testing.T) {
 		t.Error("a tool in ~/.cargo/bin counts as installed")
 	}
 }
+
+// What the catalogue offers from a toolchain directory, the scaffold can run,
+// and so can whatever it starts, even when the PATH leaves that directory out.
+func TestRunScaffold_FindsToolsInToolchainDirs(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", "/usr/bin:/bin")
+	bin := filepath.Join(home, "go", "bin")
+	if err := os.MkdirAll(bin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\ncommand -v lerdtest-helper >/dev/null && touch \"$1\"\n"
+	for name, body := range map[string]string{"lerdtest-scaffold": script, "lerdtest-helper": "#!/bin/sh\n"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	work := t.TempDir()
+	if err := runScaffold(scaffold{args: []string{"lerdtest-scaffold", "made"}}, work, "", nil); err != nil {
+		t.Fatalf("scaffold: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(work, "made")); err != nil {
+		t.Fatal("the scaffold ran without its toolchain on PATH")
+	}
+}

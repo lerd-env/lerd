@@ -88,12 +88,13 @@ func (d *FrameworkDevServer) BuildSpec() (*DevServerBuild, error) {
 	return &b, nil
 }
 
-// SourcesFingerprint summarises the watched paths under dir: every file and
-// directory with its size and mtime. A directory's mtime moves when an entry is
-// added or removed, so deletions count as changes too. Missing paths are skipped.
-func SourcesFingerprint(dir string, watch []string) string {
+// BuildFingerprint summarises the build command and the watched paths under dir,
+// each file and directory by size and mtime, so a new command or an added or
+// removed entry counts as a change. Missing paths are skipped.
+func BuildFingerprint(dir string, spec *DevServerBuild) string {
 	h := sha256.New()
-	for _, w := range watch {
+	fmt.Fprintf(h, "%s\n", spec.Command)
+	for _, w := range spec.Watch {
 		root := filepath.Join(dir, w)
 		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {

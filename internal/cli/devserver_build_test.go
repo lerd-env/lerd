@@ -200,3 +200,40 @@ func TestEnsureBuilt_aFailureIsRetriedOnceItIsAMinuteOld(t *testing.T) {
 		t.Fatalf("an old failure was not retried: %d runs", runs)
 	}
 }
+
+func TestEnsureBuilt_aChangedBuildCommandBuildsAgain(t *testing.T) {
+	dir := buildFixture(t)
+	runs := 0
+	run := func(string) error { runs++; return nil }
+	if err := ensureBuilt(dir, &config.DevServerBuild{Command: "go build -o bin/server .", Watch: []string{"src"}}, run); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureBuilt(dir, &config.DevServerBuild{Command: "go build -tags prod -o bin/server .", Watch: []string{"src"}}, run); err != nil {
+		t.Fatal(err)
+	}
+	if runs != 2 {
+		t.Fatalf("a new build command on unchanged sources was skipped: %d runs", runs)
+	}
+}
+
+// A managed Node prefix has to wrap lerd's dev-server-run, not sit inside it,
+// so the build step runs under the Node lerd picked for the site too.
+func TestWithRuntimePrefix_runsTheWrapperInsideTheRuntime(t *testing.T) {
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "lerd")
+	out := filepath.Join(dir, "seen")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\necho \"$LERDTEST_RUNTIME\" > "+out+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	command := "true"
+	composed := withRuntimePrefix("env LERDTEST_RUNTIME=managed", devServerRunCommand(fake, dir, command), command)
+	if err := exec.Command("/bin/sh", "-c", composed).Run(); err != nil {
+		t.Fatalf("%q: %v", composed, err)
+	}
+	if got, _ := os.ReadFile(out); strings.TrimSpace(string(got)) != "managed" {
+		t.Fatalf("the wrapper ran outside the runtime: %q", got)
+	}
+	if got := withRuntimePrefix("env X=1", command, command); got != "env X=1 true" {
+		t.Fatalf("an unwrapped command keeps the plain prefix: %q", got)
+	}
+}

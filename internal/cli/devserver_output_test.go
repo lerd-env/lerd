@@ -43,7 +43,7 @@ func TestBuildOutputWatcher_followsAWatchersRebuild(t *testing.T) {
 	}
 	w.line("    Finished `dev` profile in 1.2s")
 	st := config.ReadBuildState(dir)
-	if st.State != config.BuildStateBuilt || st.Fingerprint != config.SourcesFingerprint(dir, spec.Watch) {
+	if st.State != config.BuildStateBuilt || st.Fingerprint != config.BuildFingerprint(dir, spec) {
 		t.Fatalf("the finished build was not recorded against the sources: %+v", st)
 	}
 	w.line("GET /after 200")
@@ -129,5 +129,31 @@ func TestRunDevServer_staysTheParentOnlyWhenTheDefinitionMarksBuilds(t *testing.
 	_ = runDevServer(dir, "cargo watch -x run")
 	if how != "watch" || exited != 7 {
 		t.Fatalf("ran %s, exited %d", how, exited)
+	}
+}
+
+// The failure marker is the first line of the compiler's error, so what follows
+// it, the file location and the source, still belongs in the build log, up to
+// the next build.
+func TestBuildOutputWatcher_keepsTheErrorDetailsAfterTheFailureLine(t *testing.T) {
+	dir := buildFixture(t)
+	w := newBuildOutputWatcher(dir, cargoMarkers(t))
+	defer w.close()
+	w.line("   Compiling app v0.1.0")
+	w.line("error[E0308]: mismatched types")
+	w.line(" --> src/main.rs:3:5")
+	w.line("error: could not compile `app`")
+	if st := config.ReadBuildState(dir); st.State != config.BuildStateFailed {
+		t.Fatalf("state = %+v", st)
+	}
+	log, _ := os.ReadFile(config.BuildLogPath(dir))
+	if !strings.Contains(string(log), "src/main.rs:3:5") || !strings.Contains(string(log), "could not compile") {
+		t.Fatalf("the error's details were dropped: %q", log)
+	}
+	w.line("   Compiling app v0.1.0")
+	w.line("    Finished `dev` profile in 1.2s")
+	log, _ = os.ReadFile(config.BuildLogPath(dir))
+	if st := config.ReadBuildState(dir); st.State != config.BuildStateBuilt || strings.Contains(string(log), "mismatched") {
+		t.Fatalf("the next build did not start a fresh log: %+v %q", st, log)
 	}
 }

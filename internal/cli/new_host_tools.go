@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
@@ -54,22 +55,45 @@ func hostScaffoldSupport(name string) map[string]bool {
 	return out
 }
 
-// hostToolInstalled finds bin on the PATH or in a toolchain directory, such as
+// hostToolPath finds bin on the PATH or in a toolchain directory, such as
 // ~/.cargo/bin, that a daemon's PATH leaves out but the dev server runs with.
-func hostToolInstalled(bin string) bool {
-	if _, ok := hostbin.Look(bin); ok {
-		return true
+func hostToolPath(bin string) (string, bool) {
+	if p, ok := hostbin.Look(bin); ok {
+		return p, true
 	}
+	for _, d := range toolchainDirs() {
+		p := filepath.Join(d, bin)
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p, true
+		}
+	}
+	return "", false
+}
+
+func hostToolInstalled(bin string) bool {
+	_, ok := hostToolPath(bin)
+	return ok
+}
+
+// toolchainDirs lists every known runtime's tool directories present here.
+func toolchainDirs() []string {
 	home, _ := os.UserHomeDir()
+	var out []string
 	for _, rt := range knownRuntimes {
 		for _, d := range append(append([]string{}, rt.toolDirs...), rt.fallbackDirs...) {
 			if !filepath.IsAbs(d) {
 				d = filepath.Join(home, d)
 			}
-			if info, err := os.Stat(filepath.Join(d, bin)); err == nil && !info.IsDir() {
-				return true
+			if info, err := os.Stat(d); err == nil && info.IsDir() && !slices.Contains(out, d) {
+				out = append(out, d)
 			}
 		}
 	}
-	return false
+	return out
+}
+
+// toolchainPathEnv is PATH with the toolchain directories appended, so what a
+// host scaffold starts resolves where the check found its program.
+func toolchainPathEnv() string {
+	return "PATH=" + strings.Join(append([]string{os.Getenv("PATH")}, toolchainDirs()...), string(os.PathListSeparator))
 }
