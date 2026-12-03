@@ -41,15 +41,15 @@ func TestParseFootprint(t *testing.T) {
 	}
 }
 
-// The VM's footprint already holds the containers, so once it is found what
-// lerd costs the Mac is its own processes plus the VM, not the containers again.
+// The VM's footprint and CPU already hold the containers', so once it is found
+// what lerd costs the Mac is its own processes plus the VM, not the containers again.
 func TestReadCountsTheVMOnceOnTheMac(t *testing.T) {
 	pinNumCPU(t, 1)
 	vm, mac := int64(12_000_000_000), int64(48_000_000_000)
 	t.Cleanup(SetHostReader(func() ([]ContainerStat, error) {
 		return []ContainerStat{
-			{Name: "lerd-mysql", MemBytes: 900_000_000, MemLimit: vm, inVM: true},
-			{Name: "lerd-ui", MemBytes: 50_000_000, MemLimit: mac},
+			{Name: "lerd-mysql", MemBytes: 900_000_000, MemLimit: vm, CPUPercent: 5, inVM: true},
+			{Name: "lerd-ui", MemBytes: 50_000_000, MemLimit: mac, CPUPercent: 1},
 		}, nil
 	}))
 	pinVM(t, &vmReading{
@@ -63,6 +63,9 @@ func TestReadCountsTheVMOnceOnTheMac(t *testing.T) {
 	}
 	if resp.HostUsedBytes != 4_050_000_000 || resp.TotalMemBytes != 4_050_000_000 {
 		t.Errorf("host used = %d, total = %d, want lerd-ui plus the VM, 4050000000", resp.HostUsedBytes, resp.TotalMemBytes)
+	}
+	if resp.TotalCPUPercent != 9 {
+		t.Errorf("total cpu = %v, want lerd-ui plus the VM, 9, without the containers again", resp.TotalCPUPercent)
 	}
 	if resp.VMUsedBytes != 900_000_000 {
 		t.Errorf("vm used = %d, want the containers' 900000000", resp.VMUsedBytes)

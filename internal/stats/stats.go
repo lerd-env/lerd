@@ -103,6 +103,7 @@ func Read() Snapshot {
 	// and the rows add up to the headline rather than to something larger than it.
 	cores := float64(numCPU())
 	var hostUsed int64
+	var hostCPU float64
 	for i := range out.Containers {
 		if cores > 1 {
 			out.Containers[i].CPUPercent /= cores
@@ -116,10 +117,14 @@ func Read() Snapshot {
 		} else {
 			out.HostMemBytes = max(out.HostMemBytes, r.MemLimit)
 			hostUsed += r.MemBytes
+			hostCPU += r.CPUPercent
 		}
 	}
+	// The VM's own row already carries what its containers use, of both memory
+	// and CPU, so the totals count it in their place.
 	if vm != nil && vm.row != nil {
 		out.HostUsedBytes, out.TotalMemBytes = hostUsed, hostUsed
+		out.TotalCPUPercent = hostCPU
 	}
 	// Rank by combined load — each container's share of the total CPU plus its
 	// share of the total memory — so the top-N the dashboard shows reflects both
