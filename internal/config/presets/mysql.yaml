@@ -57,6 +57,9 @@ files:
       loose-innodb_default_row_format=DYNAMIC
       loose-mysql-native-password=ON
       loose-restrict-fk-on-non-standard-key=OFF
+      # Nothing local replicates or replays the binary log, which otherwise
+      # keeps every write for 30 days and grows to tens of gigabytes.
+      skip-log-bin
 category: databases
 icon: database
 color: "#4479a1"

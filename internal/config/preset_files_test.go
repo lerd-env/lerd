@@ -297,6 +297,19 @@ func TestMySQLPresetContainsCompatDirectives(t *testing.T) {
 	}
 }
 
+// MySQL 8.0+ turns the binary log on and keeps it for 30 days, so a dev
+// server that reruns migrations and test suites fills the disk with it.
+func TestMySQLPresetDisablesBinaryLog(t *testing.T) {
+	files := PresetFiles("mysql")
+	if len(files) == 0 {
+		t.Fatal("mysql preset has no file mounts")
+	}
+
+	if !strings.Contains(files[0].Content, "\nskip-log-bin\n") {
+		t.Errorf("mysql lerd.cnf must disable the binary log with skip-log-bin:\n%s", files[0].Content)
+	}
+}
+
 // Removed in MySQL 8.0; kept silent on 5.7/8.x via the loose- prefix but
 // generated a startup warning on every container start. lerd no longer
 // ships 5.6, so they should not be re-added.
