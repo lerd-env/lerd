@@ -10,6 +10,9 @@ export interface ContainerStat {
   mem_percent: number;
   // A service container no installed service owns.
   orphaned?: boolean;
+  // What the row is, and the site it belongs to when it belongs to one.
+  kind?: 'service' | 'site_runtime' | 'worker' | 'native_php' | 'lerd' | 'orphaned';
+  site?: string;
 }
 
 export interface StatsResponse {
