@@ -1219,6 +1219,9 @@ func restoreSiteInfrastructure() (ruledOut []string) {
 		// new one, warn and wait for a re-link to re-approve it.
 		if proxy := config.ProjectProxy(s.Path, proj); s.IsHostProxy() && proxy != nil {
 			approved, ok := approvedDevCommand(s.HostCommand, proxy.Command, proj)
+			if approved != s.HostCommand {
+				dirty = true
+			}
 			s.HostCommand, reg.Sites[i].HostCommand = approved, approved
 			if !ok {
 				feedback.Warn("%s: dev command in .lerd.yaml changed since link; not auto-starting. Run `lerd link` to review and approve.", s.Name)

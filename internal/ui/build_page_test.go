@@ -354,3 +354,19 @@ func TestBuildRoute_aBuildWhoseServerIsNotRunningIsNotShownBuilding(t *testing.T
 		t.Fatalf("a stopped server shows as building: %s", body)
 	}
 }
+
+// A server that answers, a prebuilt binary or a toolchain lerd does not look
+// in, keeps its own 502 even when lerd cannot find the declared runtime.
+func TestBuildPage_aServerThatAnswersKeepsItsErrorWhateverTheRuntime(t *testing.T) {
+	path := buildPageFixture(t)
+	writeDefinition(t, "  runtime: {name: lerdtest-rt, label: LerdRT, binary: [lerdtest-missing-rt]}\n")
+	buildPageAnswers = func(string) bool { return true }
+	req := httptest.NewRequest(http.MethodGet, "/_lerd/build", nil)
+	req.Header.Set("X-Lerd-Build-Path", path)
+	req.Header.Set("X-Lerd-Build-Upstream", "169.254.1.2:3000")
+	rec := httptest.NewRecorder()
+	serveBuildPage(rec, req)
+	if rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "not installed") {
+		t.Fatalf("%d\n%s", rec.Code, rec.Body.String())
+	}
+}

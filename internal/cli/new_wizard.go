@@ -193,6 +193,11 @@ func FrameworkCatalogue() []FrameworkChoice {
 			}
 			choice.Runtimes[v] = &RuntimeChoice{Name: rt.Tool(), Label: rt.DisplayName()}
 		}
+		// An unpinned create scaffolds from the newest definition installed here,
+		// which may be older than the index's latest; "" carries its runtime.
+		if v := newestInstalledMajor(c.Name); choice.Runtimes[v] != nil {
+			choice.Runtimes[""] = choice.Runtimes[v]
+		}
 		for _, s := range c.Starters {
 			sc := StarterChoice{Name: s.Name, Label: s.Label, Description: s.Description}
 			for _, v := range c.Versions {
@@ -406,4 +411,18 @@ func askScaffoldFramework(catalogue []scaffoldChoice) (string, string, string, e
 		version = ""
 	}
 	return name, version, starter, nil
+}
+
+// newestInstalledMajor is the major an unpinned create reads from disk: the
+// highest one installed, or "" for an unversioned definition.
+func newestInstalledMajor(name string) string {
+	var versions []string
+	for _, fw := range config.FrameworkMajors(name) {
+		versions = append(versions, fw.Version)
+	}
+	if len(versions) == 0 {
+		return ""
+	}
+	sortFrameworkVersionsDesc(versions)
+	return versions[0]
 }

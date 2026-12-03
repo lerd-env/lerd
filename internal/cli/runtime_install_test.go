@@ -191,3 +191,20 @@ func TestFrameworkCatalogue_carriesTheRuntimeOfEachMajor(t *testing.T) {
 		t.Fatalf("1 = %q, 2 = %q", rusty.Runtimes["1"].Name, rusty.Runtimes["2"].Name)
 	}
 }
+
+// An unpinned create scaffolds from the definition installed here, which can be
+// an older major than the index's latest, so the default carries its runtime.
+func TestFrameworkCatalogue_theDefaultRuntimeIsTheInstalledDefinitions(t *testing.T) {
+	runtimeFixture(t)
+	writeStoreIndex(t, `{"frameworks":[{"name":"rusty","label":"Rusty","versions":["2","1"],"latest":"2"}]}`)
+	for _, c := range FrameworkCatalogue() {
+		if c.Name != "rusty" {
+			continue
+		}
+		if c.Runtimes[""] == nil || c.Runtimes[""].Name != "lerdtest-rust@latest" {
+			t.Fatalf("an unpinned create would find no runtime to offer: %+v", c.Runtimes)
+		}
+		return
+	}
+	t.Fatal("rusty missing")
+}

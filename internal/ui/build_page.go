@@ -137,10 +137,6 @@ func serveBuildPage(w http.ResponseWriter, r *http.Request) {
 		nginxError(w, r)
 		return
 	}
-	if rt := lerdcli.MissingRuntime(site.Framework, path); rt != nil {
-		writePage(w, runtimeMissingHTML(r.Header.Get("X-Lerd-Build-Host"), rt))
-		return
-	}
 	// nginx's 502 also means a running app dropped the request, and its 504 a
 	// slow one. A server whose port answers is not building: keep the error.
 	if serverAnswers(r.Header.Get("X-Lerd-Build-Upstream")) {
@@ -151,6 +147,11 @@ func serveBuildPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		nginxError(w, r)
+		return
+	}
+	// Only a server that does not answer can be missing its runtime.
+	if rt := lerdcli.MissingRuntime(site.Framework, path); rt != nil {
+		writePage(w, runtimeMissingHTML(r.Header.Get("X-Lerd-Build-Host"), rt))
 		return
 	}
 	if !checkoutBuilds(site, path) {

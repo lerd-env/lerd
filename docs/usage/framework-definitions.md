@@ -979,12 +979,12 @@ dev_server:
   port: 3000
   build:
     command: cargo build
-    watch: [src, Cargo.toml, Cargo.lock]
+    watch: [src, Cargo.toml]
     page: compiling
 ```
 
 - **`command`** runs in the project before the dev server starts, but only when a file under `watch` changed since the last build. A site waking from idle-suspend with nothing changed starts on what it built; one whose watched files changed while it slept wakes onto the build page and rebuilds.
-- **`watch`** lists paths inside the project, files or directories. A path that does not exist is skipped, so one list fits a single crate and a workspace alike.
+- **`watch`** lists paths inside the project, files or directories. A path that does not exist is skipped, so one list fits a single crate and a workspace alike. Leave out what the build writes itself, such as `Cargo.lock` or `go.sum`: the sources are read before the build runs, so a file it rewrites would count as a change and build again on the next start.
 - **`output`** names, as regular expressions, the lines of the dev command's own output that `start` and end (`done`, or `failed`, all three required since a failed rebuild prints no done line) a build, for a command that rebuilds by itself such as `cargo watch` or `air`. Lerd then follows those rebuilds as it does its own: the Build tab shows their output, the Proxy badge spins, and a wake after one does not build the same sources again. Matched against each line with terminal colours removed. A definition with `output` keeps lerd as the dev command's parent rather than handing the process over.
 - **`page`** is the page shown while the server's port does not answer. `compiling` is the only one, and the default. It says Compiling until the first build succeeds, Rebuilding after that, Build failed with the compiler's last lines when the build broke, Dev server stopped when the server was stopped by hand, and Dev server keeps exiting when it built but crashes at start-up, such as on a failed migration.
 

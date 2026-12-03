@@ -118,7 +118,6 @@ func runDevServerWatched(path, command string, spec *config.DevServerBuild, ln *
 	done := make(chan struct{})
 	go func() {
 		w := newBuildOutputWatcher(path, spec)
-		defer w.end()
 		sc := bufio.NewScanner(pr)
 		sc.Buffer(make([]byte, 64*1024), 1024*1024)
 		for sc.Scan() {
@@ -126,6 +125,8 @@ func runDevServerWatched(path, command string, spec *config.DevServerBuild, ln *
 			w.line(sc.Text())
 		}
 		_, _ = io.Copy(out, pr)
+		// Recorded before done, so the caller's exit cannot cut the write off.
+		w.end()
 		close(done)
 	}()
 	err := cmd.Wait()

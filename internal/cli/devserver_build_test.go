@@ -262,23 +262,24 @@ func TestNewCommandExec_findsTheSitesToolchain(t *testing.T) {
 	}
 }
 
-// A build that writes a file it watches, cargo's Cargo.lock or go's go.sum,
-// is recorded against what it left, so the next start does not build again.
-func TestEnsureBuilt_aBuildThatWritesAWatchedFileIsNotRebuilt(t *testing.T) {
+// An edit saved while the build runs may not be in what it built, so the next
+// start builds again rather than counting it as built.
+func TestEnsureBuilt_anEditDuringTheBuildBuildsAgain(t *testing.T) {
 	dir := buildFixture(t)
-	spec := &config.DevServerBuild{Command: "cargo build", Watch: []string{"src", "Cargo.lock"}}
+	spec := &config.DevServerBuild{Command: "cargo build", Watch: []string{"src"}}
 	runs := 0
 	run := func(string) error {
 		runs++
-		later := time.Now().Add(time.Duration(runs) * time.Minute)
-		_ = os.WriteFile(filepath.Join(dir, "Cargo.lock"), []byte("lock"), 0o644)
-		_ = os.Chtimes(filepath.Join(dir, "Cargo.lock"), later, later)
+		if runs == 1 {
+			later := time.Now().Add(time.Minute)
+			_ = os.Chtimes(filepath.Join(dir, "src", "main.rs"), later, later)
+		}
 		return nil
 	}
 	_ = ensureBuilt(dir, spec, run)
 	_ = ensureBuilt(dir, spec, run)
-	if runs != 1 {
-		t.Fatalf("the build's own lock file rebuilt it: %d runs", runs)
+	if runs != 2 {
+		t.Fatalf("an edit made during the build was counted as built: %d runs", runs)
 	}
 }
 

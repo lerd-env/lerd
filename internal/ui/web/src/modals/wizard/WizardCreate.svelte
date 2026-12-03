@@ -30,8 +30,9 @@
   let loading = $state(false);
 
   const chosen = $derived(catalogue.find((f) => f.name === framework));
-  // The picked major's runtime; an unpinned version means the latest.
-  const runtime = $derived(chosen?.runtimes?.[frameworkVersion || chosen?.latest || '']);
+  // The picked major's runtime; unpinned, the one the definition installed here
+  // declares, which the catalogue gives under "" as that is what create reads.
+  const runtime = $derived(chosen?.runtimes?.[frameworkVersion]);
   let installing = $state(false);
   $effect(() => onruntime?.(Boolean(runtime)));
 
