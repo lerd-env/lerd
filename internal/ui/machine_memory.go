@@ -11,7 +11,18 @@ import (
 var (
 	machineMemoryStatusFn = cli.MachineMemoryStatus
 	resizeMachineMemoryFn = cli.ResizeMachineMemory
+	machineSizeFn         = cli.MachineSizeStatus
 )
+
+// handleMachineSize reports the VM's memory and the range the slider offers.
+func handleMachineSize(w http.ResponseWriter, r *http.Request) {
+	st, err := machineSizeFn()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, st)
+}
 
 // handleMachineMemory reports the VM's out-of-memory kills since boot (GET), or
 // restarts it with more memory and streams the start that follows (POST).

@@ -82,3 +82,48 @@ func TestMachineMemoryTargetMiB(t *testing.T) {
 		t.Errorf("picked 2048: got %d", got)
 	}
 }
+
+// A fresh install that picked native PHP only runs services in the VM, so it
+// starts smaller than the container recommendation.
+func TestMachineMemoryTargetForANativeInstall(t *testing.T) {
+	t.Setenv("LERD_PHP_RUNTIME", "native")
+	if got := machineMemoryTargetMiB(nil, 48); got != nativeVMMemoryMiB {
+		t.Errorf("native install: got %d, want %d", got, nativeVMMemoryMiB)
+	}
+	cfg := &config.GlobalConfig{MachineMemoryMiB: 3072}
+	if got := machineMemoryTargetMiB(cfg, 48); got != 3072 {
+		t.Errorf("a picked size still wins: got %d", got)
+	}
+}
+
+func TestMachineSizeFor(t *testing.T) {
+	got := machineSizeFor(2048, 17, true)
+	want := MachineSize{CurrentMiB: 2048, MinMiB: 2048, MaxMiB: 8704, StepMiB: 512, ContainerMiB: 3072}
+	if got != want {
+		t.Errorf("machineSizeFor = %+v, want %+v", got, want)
+	}
+	// Host size unknown: no ceiling, so the dashboard offers no slider.
+	if got := machineSizeFor(4096, 0, true); got.MaxMiB != 0 {
+		t.Errorf("unknown host: MaxMiB = %d, want 0", got.MaxMiB)
+	}
+}
+
+func TestParseMachineGB(t *testing.T) {
+	for in, want := range map[string]int64{"4": 4096, "2.5": 2560} {
+		if got, err := parseMachineGB(in); err != nil || got != want {
+			t.Errorf("parseMachineGB(%q) = %d, %v, want %d", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"2.3", "abc", "-2"} {
+		if _, err := parseMachineGB(in); err == nil {
+			t.Errorf("parseMachineGB(%q) accepted, want an error", in)
+		}
+	}
+}
+
+func TestMachineMemoryHintKeepsHalfGB(t *testing.T) {
+	st := MachineMemory{Kills: []string{"mysqld"}, CurrentMiB: 2560, SuggestedMiB: 4608}
+	if got := st.Hint(); got != "lerd machine memory 4.5" {
+		t.Errorf("Hint() = %q", got)
+	}
+}

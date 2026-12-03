@@ -93,3 +93,22 @@ func TestMachineMemoryReportsAFailedCheck(t *testing.T) {
 		t.Errorf("status = %d, want 500", rec.Code)
 	}
 }
+
+func TestMachineSizeReportsTheSliderRange(t *testing.T) {
+	old := machineSizeFn
+	machineSizeFn = func() (cli.MachineSize, error) {
+		return cli.MachineSize{CurrentMiB: 2048, MinMiB: 2048, MaxMiB: 8192, StepMiB: 512, ContainerMiB: 3072}, nil
+	}
+	t.Cleanup(func() { machineSizeFn = old })
+
+	rec := httptest.NewRecorder()
+	handleMachineSize(rec, httptest.NewRequest(http.MethodGet, "/api/machine/size", nil))
+
+	var got cli.MachineSize
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.MaxMiB != 8192 || got.ContainerMiB != 3072 {
+		t.Errorf("got %+v, want the range and the container size", got)
+	}
+}
