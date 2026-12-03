@@ -343,8 +343,7 @@ func startPodmanMachineIfNeeded() error {
 		// podman's stock default. The existing-machine branch below only
 		// resizes machines that already exist.
 		cfg, _ := config.LoadGlobal()
-		execMode := cfg != nil && cfg.WorkerExecMode() != config.WorkerExecModeContainer
-		targetMemoryMiB := recommendedVMMemoryMiB(hostMemoryGiB(), execMode)
+		targetMemoryMiB := machineMemoryTargetMiB(cfg, hostMemoryGiB())
 		cmd := podman.Cmd(machineInitArgs("", targetMemoryMiB, machineProvider())...)
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
@@ -359,8 +358,7 @@ func startPodmanMachineIfNeeded() error {
 		// {{.Resources.Memory}} returns MiB directly (not bytes).
 		hostGiB := hostMemoryGiB()
 		cfg, _ := config.LoadGlobal()
-		execMode := cfg != nil && cfg.WorkerExecMode() != config.WorkerExecModeContainer
-		targetMemoryMiB := recommendedVMMemoryMiB(hostGiB, execMode)
+		targetMemoryMiB := machineMemoryTargetMiB(cfg, hostGiB)
 
 		// A machine missing the host home mount was created by the lerd <= 1.24.0
 		// init bug and can't be repaired in place (Ignition writes the guest

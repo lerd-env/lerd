@@ -1476,6 +1476,9 @@ skipped rather than quietly passing it.
 - [ ] `lerd machine reclaim` caps the guest journal, vacuums what it grew past,
       trims the filesystem and reports the host disk returned, touching no
       container, image, volume or site data
+- [ ] `lerd machine memory 2` on a Mac whose default is larger leaves the VM at
+      2048 MB, in `podman machine inspect`, after its own start and after a
+      later `lerd stop && lerd start`
 - [ ] A native `lerd pest` that passes, and one stopped with Ctrl+C, leave no
       Playwright server or Chromium behind, and one killed with `kill -9` is
       cleaned up by lerd-watcher within a minute

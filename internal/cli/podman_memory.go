@@ -3,6 +3,8 @@ package cli
 import (
 	"fmt"
 	"strings"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 // recommendedVMMemoryMiB picks Podman Machine memory based on host RAM and
@@ -37,6 +39,16 @@ func recommendedVMMemoryMiB(hostMemoryGiB int, execMode bool) int64 {
 		}
 		return 3072
 	}
+}
+
+// machineMemoryTargetMiB is the size lerd start raises a smaller VM to: the one
+// picked with `lerd machine memory`, else the recommendation for this host.
+func machineMemoryTargetMiB(cfg *config.GlobalConfig, hostGiB int) int64 {
+	if cfg != nil && cfg.MachineMemoryMiB > 0 {
+		return cfg.MachineMemoryMiB
+	}
+	execMode := cfg != nil && cfg.WorkerExecMode() != config.WorkerExecModeContainer
+	return recommendedVMMemoryMiB(hostGiB, execMode)
 }
 
 // raisedVMMemoryMiB is the size to offer a VM that ran out of memory: 2 GB
