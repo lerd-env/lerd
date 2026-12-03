@@ -182,7 +182,7 @@ describe('ResourcesWidget row icons', () => {
     disk.set(snap());
     serviceIcons.set({ mysql: '<svg data-mark="mysql"></svg>', 'stripe-mock': '<svg data-mark="stripe"></svg>' });
     workerMarks.set({ workers: { 'laravel/vite': { icon: 'vite' } }, marks: { vite: '<svg data-mark="vite"></svg>' } });
-    sites.set([{ name: 'shop', framework: 'laravel' } as Site]);
+    sites.set([{ name: 'shop', framework: 'laravel', domain: 'shop.test' } as Site]);
     stats.set({
       containers: [
         row('lerd-mysql', { kind: 'service' }),
@@ -191,6 +191,7 @@ describe('ResourcesWidget row icons', () => {
         row('lerd-stripe-shop', { kind: 'worker', site: 'shop' }),
         row('lerd-ui', { kind: 'lerd' }),
         row('lerd-php85-fpm', { kind: 'site_runtime' }),
+        row('lerd-nginx', { kind: 'lerd' }),
         row('lerd-mystery')
       ],
       total_cpu_percent: 0,
@@ -241,6 +242,22 @@ describe('ResourcesWidget row icons', () => {
     const head = container.querySelector('[data-resources-head]')?.textContent ?? '';
     expect(head).toContain('Memory');
     expect(head).toContain('CPU');
+  });
+
+  // Each row opens the page that manages what it is.
+  it('opens the page of what a row is on click', async () => {
+    const { container } = render(ResourcesWidget);
+    const click = async (n: string) => {
+      (container.querySelector(`[data-resource-row][aria-label="${n}"]`) as HTMLElement).click();
+      await tick();
+      return location.hash;
+    };
+    expect(await click('mysql')).toBe('#services/mysql');
+    expect(await click('vite-shop-feature-x')).toBe('#sites/shop.test');
+    expect(await click('php85-fpm')).toBe('#system/php-8.5');
+    expect(await click('nginx')).toBe('#system/nginx');
+    expect(await click('ui')).toBe('#system/lerd');
+    expect(container.querySelector('[data-resource-row][aria-label="mystery"]')?.tagName).not.toBe('BUTTON');
   });
 
   it('gives rows with no mark of their own a plain plate', () => {

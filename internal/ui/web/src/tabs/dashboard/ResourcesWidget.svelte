@@ -10,10 +10,10 @@
   import { stats, statsLoaded, startStatsPolling, formatBytes, workerOf, onWorktree, type ContainerStat } from '$stores/stats';
   import { sites } from '$stores/sites';
   import { tooltip } from '$lib/tooltip';
+  import { goToTab, type TabId } from '$stores/route';
   import { disk, startDiskPolling, runCleanup } from '$stores/disk';
   import { serviceAction } from '$stores/services';
   import { accessMode } from '$stores/accessMode';
-  import { goToTab } from '$stores/route';
   import { m } from '../../paraglide/messages.js';
 
   let stop: (() => void) | null = null;
@@ -95,6 +95,20 @@
 
   // A worker's icon already says which worker it is, so its row names only the
   // site (and worktree) it runs for; the worker's name moves to the tooltip.
+  // The page that manages what a row is, or null for a row lerd cannot place.
+  const LERD_PAGES: Record<string, string> = { nginx: 'nginx', watcher: 'watcher', dns: 'dns' };
+  function rowTarget(c: ContainerStat): [TabId, string] | null {
+    const name = shortName(c.name);
+    const domain = c.site ? $sites.find((s) => s.name === c.site)?.domain : undefined;
+    if (domain && (c.kind === 'worker' || c.kind === 'site_runtime')) return ['sites', domain];
+    if (c.kind === 'service' || c.kind === 'orphaned') return ['services', name];
+    if (c.kind === 'lerd') return ['system', LERD_PAGES[name] ?? 'lerd'];
+    // A shared FPM container is lerd-php85-fpm, for PHP 8.5.
+    const php = /^php(\d)(\d+)-fpm$/.exec(name);
+    if (c.kind === 'site_runtime' && php) return ['system', `php-${php[1]}.${php[2]}`];
+    return null;
+  }
+
   function rowLabel(c: ContainerStat): string {
     const name = shortName(c.name);
     return c.kind === 'worker' && c.site ? name.slice(workerOf(c).length + 1) : name;
@@ -222,12 +236,20 @@
         </div>
         <div class="-mx-3 max-h-44 xl:max-h-none overflow-y-auto">
           {#each rows as c (c.name)}
-            <div data-resource-row aria-label={shortName(c.name)} class="flex items-center gap-2 px-3 py-1 text-xs odd:bg-gray-50 dark:odd:bg-white/[0.03] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors">
+            {@const target = rowTarget(c)}
+            <svelte:element
+              this={target ? 'button' : 'div'}
+              type={target ? 'button' : undefined}
+              data-resource-row
+              aria-label={shortName(c.name)}
+              onclick={target ? () => goToTab(...target) : undefined}
+              class="w-full flex items-center gap-2 px-3 py-1 text-xs text-left odd:bg-gray-50 dark:odd:bg-white/[0.03] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors {target ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lerd-red/40' : ''}"
+            >
               {@render rowIcon(c)}
               <span class="flex-1 truncate text-gray-600 dark:text-gray-300">{rowLabel(c)}</span>
               <span class="shrink-0 font-mono tabular-nums text-gray-500 dark:text-gray-400 w-16 text-right">{formatBytes(c.mem_bytes)}</span>
               <span class="shrink-0 font-mono tabular-nums text-gray-500 dark:text-gray-400 w-14 text-right">{c.cpu_percent.toFixed(2)}%</span>
-            </div>
+            </svelte:element>
           {/each}
         </div>
       </div>
