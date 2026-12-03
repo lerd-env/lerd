@@ -144,6 +144,7 @@
   "dashboard_resources_ofHost": "von",
   "dashboard_resources_vmShare": "VM {used}, {percent}% von {total}",
   "dashboard_resources_hostShare": "Host {used}, {percent}% von {total}",
+  "dashboard_resources_vmGiven": "Podman-VM erhält {cpus} CPUs, {memory} Arbeitsspeicher, {disk} Festplatte",
   "dashboard_resources_title": "Ressourcen",
   "dashboard_resources_top": "Größte Verbraucher",
   "dashboard_resources_unavailable": "Container-Statistiken nicht verfügbar.",

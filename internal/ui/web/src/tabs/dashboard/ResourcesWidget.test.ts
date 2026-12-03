@@ -129,4 +129,20 @@ describe('ResourcesWidget memory', () => {
     expect(getByText('VM 9.00 GB, 75.0% of 12.00 GB')).toBeTruthy();
     expect(getByText('Host 1.00 GB, 2.1% of 48.00 GB')).toBeTruthy();
   });
+
+  // Once the VM's own footprint is known it holds the containers, so the host
+  // bar is lerd's processes plus the VM, and the card says what the VM was given.
+  it('measures the host by what the VM and lerd hold of it, and names the VM', () => {
+    seed({
+      total_mem_bytes: 5 * GB,
+      host_used_bytes: 5 * GB,
+      vm_used_bytes: 2 * GB,
+      vm_mem_bytes: 12 * GB,
+      host_mem_bytes: 48 * GB,
+      vm: { name: 'podman-machine-default', cpus: 7, memory_bytes: 12 * GB, disk_bytes: 100 * GB }
+    });
+    const { getByText } = render(ResourcesWidget);
+    expect(getByText('Host 5.00 GB, 10.4% of 48.00 GB')).toBeTruthy();
+    expect(getByText('Podman VM given 7 CPUs, 12.00 GB memory, 100.00 GB disk')).toBeTruthy();
+  });
 });

@@ -79,6 +79,24 @@ func TestDashResources_SplitsVMAndHostMemory(t *testing.T) {
 	}
 }
 
+// With the VM's own footprint known, the host bar is lerd's processes plus the
+// VM, which already holds the containers.
+func TestDashResources_HostBarCountsTheVMOnce(t *testing.T) {
+	m := NewModel("test")
+	m.stats = stats.Snapshot{
+		Available:     true,
+		TotalMemBytes: 5 << 30,
+		HostUsedBytes: 5 << 30,
+		VMUsedBytes:   2 << 30,
+		VMMemBytes:    12 << 30,
+		HostMemBytes:  48 << 30,
+	}
+	joined := stripANSI(strings.Join(m.dashResources(70), "\n"))
+	if !strings.Contains(joined, "5.0GB / 48.0GB") {
+		t.Errorf("expected the host bar at lerd's processes plus the VM:\n%s", joined)
+	}
+}
+
 func TestDashResources_PlaceholderWhenCollecting(t *testing.T) {
 	m := NewModel("test")
 	joined := stripANSI(strings.Join(m.dashResources(60), "\n"))

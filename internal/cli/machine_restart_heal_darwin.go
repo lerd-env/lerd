@@ -34,25 +34,7 @@ func selectedMachine() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var first, def string
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		raw := strings.TrimSpace(line)
-		if raw == "" {
-			continue
-		}
-		name := strings.TrimSuffix(raw, "*")
-		if first == "" {
-			first = name
-		}
-		if strings.HasSuffix(raw, "*") {
-			def = name
-			break
-		}
-	}
-	if def != "" {
-		return def, nil
-	}
-	return first, nil
+	return podman.PickMachine(string(out)), nil
 }
 
 // currentMachineLastUp returns the LastUp of lerd's Podman Machine, or ""

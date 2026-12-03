@@ -1,10 +1,18 @@
 package stats
 
 import (
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+// TestMain keeps Read off the developer's own Podman machine: a test that
+// cares about the VM pins its own with pinVM.
+func TestMain(m *testing.M) {
+	vmReaderFn = func() *vmReading { return nil }
+	os.Exit(m.Run())
+}
 
 func mb(n float64) int64 { return int64(n * 1048576) }
 func gb(n float64) int64 { return int64(n * 1073741824) }

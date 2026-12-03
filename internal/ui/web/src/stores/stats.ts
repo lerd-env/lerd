@@ -20,6 +20,10 @@ export interface StatsResponse {
   // Where containers run in a VM (macOS), what they hold of its memory.
   vm_used_bytes?: number;
   vm_mem_bytes?: number;
+  // With the VM's own footprint known: lerd's processes plus the VM, on the host.
+  host_used_bytes?: number;
+  // What the Podman machine was given, on macOS.
+  vm?: { name: string; cpus: number; memory_bytes: number; disk_bytes: number };
   updated_at: string;
   available: boolean;
 }

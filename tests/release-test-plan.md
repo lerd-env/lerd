@@ -1455,6 +1455,11 @@ skipped rather than quietly passing it.
 - [ ] A container's memory in the Resources card is what
       `podman stats --no-stream` reports for it in binary units, so podman's
       `915.5MB` reads 873 MB, and its limit matches the VM's `MemTotal`
+- [ ] The Podman machine is a row in the Resources card whose memory matches
+      `footprint -p <pid>` of the `com.apple.Virtualization.VirtualMachine`
+      process holding the machine's disk, the host bar is lerd's processes plus
+      that row, and the line under the bars matches the CPUs, memory and disk
+      `podman machine inspect` reports
 - [ ] A native build republished with the same PHP version is offered as an
       update by its date, and the action is always pressable
 - [ ] `lerd install` on the native runtime starts no shared FPM container, and

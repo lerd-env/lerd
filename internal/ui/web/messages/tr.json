@@ -144,6 +144,7 @@
   "dashboard_resources_ofHost": "/",
   "dashboard_resources_vmShare": "VM {used}, {percent}% / {total}",
   "dashboard_resources_hostShare": "Ana makine {used}, {percent}% / {total}",
+  "dashboard_resources_vmGiven": "Podman VM: {cpus} CPU, {memory} bellek, {disk} disk",
   "dashboard_resources_title": "Kaynaklar",
   "dashboard_resources_top": "En çok tüketenler",
   "dashboard_resources_unavailable": "Konteyner istatistikleri mevcut değil.",

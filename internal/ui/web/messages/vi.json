@@ -144,6 +144,7 @@
   "dashboard_resources_ofHost": "trên",
   "dashboard_resources_vmShare": "Máy ảo {used}, {percent}% trên {total}",
   "dashboard_resources_hostShare": "Máy chủ {used}, {percent}% trên {total}",
+  "dashboard_resources_vmGiven": "Máy ảo Podman có {cpus} CPU, {memory} bộ nhớ, {disk} ổ đĩa",
   "dashboard_resources_title": "Tài nguyên",
   "dashboard_resources_top": "Tiêu thụ nhiều nhất",
   "dashboard_resources_unavailable": "Không có số liệu container.",

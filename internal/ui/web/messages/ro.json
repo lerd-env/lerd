@@ -144,6 +144,7 @@
   "dashboard_resources_ofHost": "din",
   "dashboard_resources_vmShare": "VM {used}, {percent}% din {total}",
   "dashboard_resources_hostShare": "Gazdă {used}, {percent}% din {total}",
+  "dashboard_resources_vmGiven": "VM-ul Podman are {cpus} CPU, {memory} memorie și {disk} disc",
   "dashboard_resources_title": "Resurse",
   "dashboard_resources_top": "Cei mai mari consumatori",
   "dashboard_resources_unavailable": "Statisticile containerului nu sunt disponibile.",
