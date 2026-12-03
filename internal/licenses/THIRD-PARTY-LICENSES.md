@@ -15,7 +15,7 @@ container images are a separate distribution with their own notices.
 | Package | Version | License |
 | --- | --- | --- |
 | charm.land/bubbles/v2 | v2.0.0 | MIT |
-| charm.land/bubbletea/v2 | v2.1.2 | MIT |
+| charm.land/bubbletea/v2 | v2.2.0 | MIT |
 | charm.land/glamour/v2 | v2.0.1 | MIT |
 | charm.land/huh/v2 | v2.0.3 | MIT |
 | charm.land/lipgloss/v2 | v2.1.1 | MIT |
@@ -27,7 +27,7 @@ container images are a separate distribution with their own notices.
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT |
 | github.com/charmbracelet/colorprofile | v0.4.3 | MIT |
 | github.com/charmbracelet/ultraviolet | v0.0.0-20261023060817-a45b7c86333f | MIT |
-| github.com/charmbracelet/x/ansi | v0.11.10 | MIT |
+| github.com/charmbracelet/x/ansi | v0.12.0 | MIT |
 | github.com/charmbracelet/x/exp/ordered | v0.1.0 | MIT |
 | github.com/charmbracelet/x/exp/slice | v0.0.0-20260719004043-bb9a97036f23 | MIT |
 | github.com/charmbracelet/x/exp/strings | v0.1.0 | MIT |
@@ -110,7 +110,7 @@ container images are a separate distribution with their own notices.
 | modernc.org/memory | v1.12.1 | BSD-3-Clause |
 | modernc.org/sqlite | v1.63.0 | AGPL |
 
-### charm.land/bubbles/v2 v2.0.0, charm.land/bubbletea/v2 v2.1.2
+### charm.land/bubbles/v2 v2.0.0, charm.land/bubbletea/v2 v2.2.0
 
 MIT
 
@@ -550,7 +550,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### github.com/charmbracelet/x/ansi v0.11.10, github.com/charmbracelet/x/exp/ordered v0.1.0, github.com/charmbracelet/x/exp/slice v0.0.0-20260719004043-bb9a97036f23, github.com/charmbracelet/x/exp/strings v0.1.0, github.com/charmbracelet/x/term v0.2.2, github.com/charmbracelet/x/termios v0.1.1, github.com/charmbracelet/x/windows v0.2.2
+### github.com/charmbracelet/x/ansi v0.12.0, github.com/charmbracelet/x/exp/ordered v0.1.0, github.com/charmbracelet/x/exp/slice v0.0.0-20260719004043-bb9a97036f23, github.com/charmbracelet/x/exp/strings v0.1.0, github.com/charmbracelet/x/term v0.2.2, github.com/charmbracelet/x/termios v0.1.1, github.com/charmbracelet/x/windows v0.2.2
 
 MIT
 
