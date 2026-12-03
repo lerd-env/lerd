@@ -102,7 +102,7 @@ The same tunnels can be started from the [web UI](../features/web-ui.md)'s share
 
 A shared site is marked in the sites list too: a violet globe against the row while a public tunnel is up, a teal wifi icon while it is on the LAN, both captioned with the address. A share on one of the site's worktrees counts for the row, since the list has one row per site.
 
-A `lerd share` running in a terminal shows up there as well. The CLI records the share while it runs and clears the record on the way out, so the dashboard reflects it like one of its own, labelled as started from the CLI. Stopping it from the dashboard signals that `lerd share` to exit. A share whose process is killed outright leaves its record behind; the dashboard drops it as soon as it notices the process is gone.
+A `lerd share` running in a terminal shows up there as well. The CLI records the share while it runs and clears the record on the way out, telling the dashboard each time, so the share appears as soon as it has its public URL and goes when you end it in the terminal, labelled as started from the CLI. Stopping it from the dashboard signals that `lerd share` to exit. A share whose process is killed outright leaves its record behind; the dashboard drops it as soon as it notices the process is gone.
 
 ## Sharing a worktree
 

@@ -7,6 +7,9 @@
 # shellcheck shell=bash
 
 export PATH="$HOME/.local/bin:$PATH"
+# A non-interactive ssh session can arrive with no locale (fresh Omarchy does),
+# and then grep counts lerd's ✓ as three characters and patterns miss.
+[ -n "${LANG:-}${LC_ALL:-}" ] || export LANG=C.UTF-8
 PASSES=0
 FAILS=0
 SKIPS=0

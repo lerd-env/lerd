@@ -7,6 +7,7 @@ package stats
 import (
 	"bufio"
 	"context"
+	"math"
 	"runtime"
 	"sort"
 	"strconv"
@@ -354,21 +355,17 @@ func parseSize(s string) int64 {
 	if err != nil {
 		return 0
 	}
+	// podman prints decimal units (kB, MB, GB); the iB forms are binary.
 	unit := strings.ToLower(strings.TrimSpace(s[splitAt:]))
-	mult := float64(1)
-	switch unit {
-	case "", "b":
-		mult = 1
-	case "k", "kb", "kib":
-		mult = 1024
-	case "m", "mb", "mib":
-		mult = 1024 * 1024
-	case "g", "gb", "gib":
-		mult = 1024 * 1024 * 1024
-	case "t", "tb", "tib":
-		mult = 1024 * 1024 * 1024 * 1024
+	base, unit := 1000.0, strings.TrimSuffix(unit, "b")
+	if strings.HasSuffix(unit, "i") {
+		base, unit = 1024, strings.TrimSuffix(unit, "i")
 	}
-	return int64(num * mult)
+	exp, ok := map[string]float64{"": 0, "k": 1, "m": 2, "g": 3, "t": 4}[unit]
+	if !ok {
+		return 0
+	}
+	return int64(math.Round(num * math.Pow(base, exp)))
 }
 
 // FormatBytes turns a byte count into a short human string ("128MB",

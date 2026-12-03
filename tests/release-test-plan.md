@@ -1040,7 +1040,9 @@ Themes:
       toggles announce their state
 - [ ] The installed app window's title reads Lerd once, while a browser tab
       reads `Dashboard · Lerd`, and `Mailpit · Lerd` once Mailpit, or any
-      other service dashboard, the docs or the profiler, is opened over it
+      other service dashboard, the docs or the profiler, is opened over it; a
+      docs page reads `Site Management · Documentation · Lerd` and follows
+      each page you move to
 - [ ] Stopping a service logs one stop in the activity feed, and its Logs tab
       says it is not running instead of reconnecting, picking up once it starts
 - [ ] Each of the twelve themes applies, and its accent reads correctly as link
@@ -1446,9 +1448,12 @@ skipped rather than quietly passing it.
 - [ ] The Debug lenses fill on the native runtime from the capture seams under
       the data directory
 - [ ] The Resources card and the TUI give memory two bars, the containers'
-      against the Podman machine's memory (`podman machine inspect`) and the
-      native pools' and lerd's own against the Mac's, and the VM bar fills as
-      the containers use it
+      against the Podman machine's memory (its `MemTotal`) and the native
+      pools' and lerd's own against the Mac's, and the VM bar fills as the
+      containers use it
+- [ ] A container's memory in the Resources card is what
+      `podman stats --no-stream` reports for it in binary units, so podman's
+      `915.5MB` reads 873 MB, and its limit matches the VM's `MemTotal`
 - [ ] A native build republished with the same PHP version is offered as an
       update by its date, and the action is always pressable
 - [ ] `lerd install` on the native runtime starts no shared FPM container, and
@@ -1568,8 +1573,10 @@ prove what it draws through the API it reads.
       starts from the dashboard with the site's proxy port, reports the URL it
       announced, stops together with what it started, and
       `lerd share:tool <plugin>:<name>` takes it as the default; started with
-      `lerd share --tool` it shows as a CLI share, and stopping it from the
-      dashboard ends the share and what the plugin started; its declared
+      `lerd share --tool` it shows as a CLI share within a few seconds,
+      stopping it from the dashboard ends the share and what the plugin
+      started, and ending it in the terminal clears it from the dashboard
+      within a few seconds; its declared
       settings save from `lerd share:option` and the dashboard, a secret is
       never sent back, and the run file gets them as `LERD_OPTION_<KEY>`
 

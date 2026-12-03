@@ -100,6 +100,13 @@ export function goToDocsPage(route: string, anchor = '') {
   location.hash = 'docs' + (route ? '/' + route : '') + (anchor ? '#' + anchor : '');
 }
 
+// docsPageTitle names the page at route from the index, or '' until the index
+// has loaded or for a route it does not know.
+export function docsPageTitle(route: string, index: DocsPageMeta[]): string {
+  if (!route) return '';
+  return index.find((p) => p.route === route)?.title ?? '';
+}
+
 // docsSiteURL is the same page on lerd.sh, for the overlay's open-in-a-tab link.
 export function docsSiteURL(route: string): string {
   return 'https://lerd.sh/' + route;

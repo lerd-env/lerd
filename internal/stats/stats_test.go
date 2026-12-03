@@ -14,11 +14,19 @@ func TestParseSize(t *testing.T) {
 		in   string
 		want int64
 	}{
-		{"45.32MB", mb(45.32)},
-		{"539.3MB", mb(539.3)},
-		{"33.23GB", gb(33.23)},
-		{"7.369MB", mb(7.369)},
-		{"  191.3 MB  ", mb(191.3)},
+		// podman prints decimal units, the way `podman machine inspect`'s
+		// 12288 MiB VM shows as 12.5GB of limit.
+		{"45.32MB", 45_320_000},
+		{"539.3MB", 539_300_000},
+		{"33.23GB", 33_230_000_000},
+		{"7.369MB", 7_369_000},
+		{"  191.3 MB  ", 191_300_000},
+		{"12.5GB", 12_500_000_000},
+		{"2.048kB", 2_048},
+		{"1.5TB", 1_500_000_000_000},
+		{"45.32MiB", 47_521_464},
+		{"33.23GiB", 35_680_440_812},
+		{"2KiB", 2048},
 		{"1024", 1024},
 		{"", 0},
 		{"garbage", 0},
@@ -32,10 +40,10 @@ func TestParseSize(t *testing.T) {
 
 func TestParseMemUsage(t *testing.T) {
 	used, limit := parseMemUsage("45.32MB / 33.23GB")
-	if used != mb(45.32) {
+	if used != 45_320_000 {
 		t.Errorf("used = %d", used)
 	}
-	if limit != gb(33.23) {
+	if limit != 33_230_000_000 {
 		t.Errorf("limit = %d", limit)
 	}
 
@@ -59,7 +67,7 @@ lerd-redis|0.001|5.2MB / 33.23GB|0.02%
 	if rows[0].CPUPercent != 0.115 {
 		t.Errorf("cpu = %v", rows[0].CPUPercent)
 	}
-	if rows[0].MemBytes != mb(75.53) {
+	if rows[0].MemBytes != 75_530_000 {
 		t.Errorf("mem = %d", rows[0].MemBytes)
 	}
 	if rows[0].MemPercent != 0.23 {

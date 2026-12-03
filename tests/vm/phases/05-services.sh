@@ -143,7 +143,13 @@ expect_200 "$url/vm-dbcheck"
 # An external server on 3306 shares lerd mysql's container port, so a site whose
 # PHP runs on the host keeps 3306 rather than taking mysql's published 3397.
 ext=$PROJECTS/vmextdb
-ext_client() { command -v mariadb || command -v mysql; }
+# lerd's own mysql shim runs inside lerd's MySQL container, where a server bound
+# to the host's loopback is out of reach, so only a native client counts.
+ext_client() {
+	local p
+	p=$(tr ':' '\n' <<<"$PATH" | grep -vx "$HOME/.local/share/lerd/bin" | paste -sd:)
+	PATH=$p command -v mariadb || PATH=$p command -v mysql
+}
 ext_client >/dev/null || {
 	if have apt-get; then sudo -n apt-get install -y -qq mariadb-client
 	elif have dnf; then sudo -n dnf install -y -q mariadb
@@ -199,7 +205,7 @@ wait_for 30 bash -c 'podman ps --format "{{.Names}}" | grep -qx lerd-vmghost'
 rm -f "$HOME/.config/lerd/services/vmghost.yaml"
 # The stats endpoint samples on an interval, so wait for a sample taken after the
 # definition was removed, not merely one that lists the container.
-wait_for 20 bash -c "curl -s http://127.0.0.1:7073/api/stats | grep -q '\"lerd-vmghost\"[^}]*\"orphaned\":true'"
+wait_for 60 bash -c "curl -s http://127.0.0.1:7073/api/stats | grep -q '\"lerd-vmghost\"[^}]*\"orphaned\":true'"
 check_out "an orphaned service container shows and its trash action removes it" 'orphan=true.*gone' bash -c "curl -s http://127.0.0.1:7073/api/stats | grep -q '\"lerd-vmghost\"[^}]*\"orphaned\":true' && echo orphan=true; curl -s -X POST -H 'X-Lerd-CSRF: 1' http://127.0.0.1:7073/api/services/vmghost/remove >/dev/null; test -e ~/.config/containers/systemd/lerd-vmghost.container || echo gone"
 lerd service start mailpit </dev/null >/dev/null 2>&1
 

@@ -103,6 +103,11 @@ func invalidateTunnelStates() {
 	statesMu.Unlock()
 }
 
+// RefreshTunnelStates drops the held scan so the next read sees the run dir as
+// it is now. The dashboard calls it once per site-list build: a CLI share that
+// landed inside the hold window would otherwise stay hidden until the next build.
+func RefreshTunnelStates() { invalidateTunnelStates() }
+
 // scanTunnelStates reads the run dir, deleting the entries whose process is
 // gone. A share killed outright never gets to clean up after itself, so this is
 // where those files go.
@@ -175,6 +180,7 @@ func newTunnelStateWriter(key string, st tunnelState) *tunnelStateWriter {
 	if st.URL != "" {
 		w.found = true
 		_ = writeTunnelState(key, st)
+		notifyDashboard()
 	}
 	return w
 }
@@ -197,6 +203,7 @@ func (w *tunnelStateWriter) Write(p []byte) (int, error) {
 			w.state.URL = u
 			w.found = true
 			_ = writeTunnelState(w.key, w.state)
+			notifyDashboard()
 			w.buf = nil
 			break
 		}
@@ -208,6 +215,9 @@ func (w *tunnelStateWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// The dashboard serves a snapshot it rebuilds on events, and a file appearing in
+// the run dir is not one, so the share nudges it whenever its entry changes.
 func (w *tunnelStateWriter) clear() {
 	removeTunnelState(w.key)
+	notifyDashboard()
 }
