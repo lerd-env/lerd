@@ -7011,12 +7011,12 @@ SOFTWARE.
 | @jridgewell/trace-mapping | 0.3.31 | MIT |
 | @lix-js/sdk | 0.20.1 | MIT |
 | @napi-rs/wasm-runtime | 1.2.2 | MIT |
-| @oxc-project/types | 0.156.0 | MIT |
+| @oxc-project/types | 0.160.0 | MIT |
 | @rolldown/pluginutils | 1.1.1 | MIT |
 | @sinclair/typebox | 0.31.30 | MIT |
 | @sveltejs/acorn-typescript | 1.0.13 | MIT |
 | @sveltejs/load-config | 0.2.3 | MIT |
-| @sveltejs/vite-plugin-svelte | 7.3.1 | MIT |
+| @sveltejs/vite-plugin-svelte | 7.3.2 | MIT |
 | @tailwindcss/node | 4.3.5 | MIT |
 | @tailwindcss/oxide | 4.3.5 | MIT |
 | @tailwindcss/oxide-wasm32-wasi | 4.3.5 | MIT |
@@ -7032,8 +7032,9 @@ SOFTWARE.
 | @types/deep-eql | 4.0.2 | MIT |
 | @types/estree | 1.0.10 | MIT |
 | @types/trusted-types | 2.0.7 | MIT |
-| @vitest/mocker | 5.1.1 | MIT |
-| @vitest/spy | 5.1.1 | MIT |
+| @vitest/mocker | 5.1.2 | MIT |
+| @vitest/spy | 5.1.2 | MIT |
+| @vscode/diff | 0.0.2-145 | MIT |
 | acorn | 8.19.0 | MIT |
 | ansi-regex | 5.0.1 | MIT |
 | ansi-styles | 5.2.0 | MIT |
@@ -7058,7 +7059,7 @@ SOFTWARE.
 | deepmerge | 4.3.1 | MIT |
 | dequal | 2.0.3 | MIT |
 | detect-libc | 2.1.2 | Apache-2.0 |
-| devalue | 5.9.4 | MIT |
+| devalue | 6.0.4 | MIT |
 | dom-accessibility-api | 0.5.16 | MIT |
 | dom-accessibility-api | 0.6.3 | MIT |
 | dompurify | 3.4.17 | (MPL-2.0 OR Apache-2.0) |
@@ -7093,31 +7094,30 @@ SOFTWARE.
 | magic-string | 1.4.5 | MIT |
 | marked | 14.0.0 | MIT |
 | min-indent | 1.0.1 | MIT |
-| monaco-editor | 0.57.0 | MIT |
+| monaco-editor | 0.58.0 | MIT |
 | mri | 1.2.0 | MIT |
 | nanoid | 3.3.20 | MIT |
-| obug | 2.2.1 | MIT |
 | obug | 3.0.0 | MIT |
 | oxc-minify | 0.136.0 | MIT |
 | parse5 | 8.1.1 | MIT |
 | parse5-parser-stream | 8.1.1 | MIT |
 | picocolors | 1.1.1 | ISC |
 | picomatch | 4.0.7 | MIT |
-| postcss | 8.5.33 | MIT |
+| postcss | 8.5.34 | MIT |
 | pretty-format | 27.5.1 | MIT |
 | punycode | 2.3.1 | MIT |
 | react-is | 17.0.2 | MIT |
 | readdirp | 4.1.2 | MIT |
 | redent | 3.0.0 | MIT |
-| rolldown | 1.2.19 | MIT |
+| rolldown | 1.3.4 | MIT |
 | sade | 1.8.1 | MIT |
 | saxes | 6.0.0 | ISC |
-| source-map-js | 1.2.2 | BSD-3-Clause |
+| source-map-js | 1.3.0 | BSD-3-Clause |
 | std-env | 4.3.0 | MIT |
 | strip-indent | 3.0.0 | MIT |
-| svelte | 5.59.1 | MIT |
+| svelte | 5.59.2 | MIT |
 | svelte-check | 4.7.8 | MIT |
-| svelte-dnd-action | 0.9.80 | MIT |
+| svelte-dnd-action | 0.9.81 | MIT |
 | tailwindcss | 4.3.5 | MIT |
 | tapable | 2.3.3 | MIT |
 | tinybench | 6.2.3 | MIT |
@@ -7135,9 +7135,9 @@ SOFTWARE.
 | urlpattern-polyfill | 10.1.0 | MIT |
 | uuid | 14.0.3 | MIT |
 | valibot | 1.5.0 | MIT |
-| vite | 8.3.8 | MIT |
+| vite | 8.4.0 | MIT |
 | vitefu | 1.1.3 | MIT |
-| vitest | 5.1.1 | MIT |
+| vitest | 5.1.2 | MIT |
 | w3c-xmlserializer | 6.0.0 | MIT |
 | webidl-conversions | 8.0.1 | BSD-2-Clause |
 | webpack-virtual-modules | 0.6.2 | MIT |
@@ -7605,7 +7605,7 @@ MIT
 
 No license file is distributed with this package.
 
-### @oxc-project/types 0.156.0, oxc-minify 0.136.0
+### @oxc-project/types 0.160.0, oxc-minify 0.136.0
 
 MIT
 
@@ -7735,7 +7735,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### @sveltejs/vite-plugin-svelte 7.3.1
+### @sveltejs/vite-plugin-svelte 7.3.2
 
 MIT
 
@@ -7874,7 +7874,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE
 ```
 
-### @types/aria-query 5.0.4, @types/chai 5.2.3, @types/deep-eql 4.0.2, @types/estree 1.0.10, @types/trusted-types 2.0.7
+### @types/aria-query 5.0.4, @types/chai 5.2.3, @types/deep-eql 4.0.2, @types/estree 1.0.10, @types/trusted-types 2.0.7, @vscode/diff 0.0.2-145
 
 MIT
 
@@ -7902,7 +7902,7 @@ MIT License
     SOFTWARE
 ```
 
-### @vitest/mocker 5.1.1, @vitest/spy 5.1.1
+### @vitest/mocker 5.1.2, @vitest/spy 5.1.2
 
 MIT
 
@@ -8797,7 +8797,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### devalue 5.9.4
+### devalue 6.0.4
 
 MIT
 
@@ -10668,7 +10668,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### monaco-editor 0.57.0
+### monaco-editor 0.58.0
 
 MIT
 
@@ -10723,7 +10723,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### obug 2.2.1, obug 3.0.0
+### obug 3.0.0
 
 MIT
 
@@ -10829,7 +10829,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### postcss 8.5.33
+### postcss 8.5.34
 
 MIT
 
@@ -10912,7 +10912,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### rolldown 1.2.19
+### rolldown 1.3.4
 
 MIT
 
@@ -10978,7 +10978,7 @@ ISC
 
 No license file is distributed with this package.
 
-### source-map-js 1.2.2
+### source-map-js 1.3.0
 
 BSD-3-Clause
 
@@ -11012,12 +11012,12 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### svelte 5.59.1
+### svelte 5.59.2
 
 MIT
 
 ```
-Copyright (c) 2016-2025 [Svelte Contributors](https://github.com/sveltejs/svelte/graphs/contributors)
+Copyright (c) 2016-2026 [Svelte Contributors](https://github.com/sveltejs/svelte/graphs/contributors)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -11026,7 +11026,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### svelte-dnd-action 0.9.80
+### svelte-dnd-action 0.9.81
 
 MIT
 
@@ -11428,7 +11428,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### vite 8.3.8
+### vite 8.4.0
 
 MIT
 
@@ -11756,6 +11756,33 @@ Repository: https://github.com/cacjs/cac
 > The MIT License (MIT)
 > 
 > Copyright (c) EGOIST <0x142857@gmail.com> (https://github.com/egoist)
+> 
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+> 
+> The above copyright notice and this permission notice shall be included in
+> all copies or substantial portions of the Software.
+> 
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+> THE SOFTWARE.
+> 
+> ---
+> 
+> src/mri.ts is forked from mri (https://github.com/lukeed/mri),
+> distributed under the following license:
+> 
+> The MIT License (MIT)
+> 
+> Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
 > 
 > Permission is hereby granted, free of charge, to any person obtaining a copy
 > of this software and associated documentation files (the "Software"), to deal
@@ -13547,7 +13574,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### vitest 5.1.1
+### vitest 5.1.2
 
 MIT
 
