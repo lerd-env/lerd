@@ -2,10 +2,9 @@ package stats
 
 import "strings"
 
-// WithoutSites drops the containers that belong to the named sites, so streaming
-// mode can keep a private site's name out of the resource figures. A row with no
-// site falls back to its name, lerd-<worker>-<site>[-<worktree>], so a lookup
-// that failed hides too much rather than showing a private site.
+// WithoutSites hides resource rows belonging to private sites while streaming.
+// Rows without a site fall back to name matching, so a failed lookup hides too
+// much rather than showing a private site.
 func WithoutSites(snap Snapshot, sites map[string]bool) Snapshot {
 	if len(sites) == 0 {
 		return snap

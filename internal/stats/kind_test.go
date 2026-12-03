@@ -4,8 +4,13 @@ import "testing"
 
 func testRowContext() rowContext {
 	return rowContext{
-		lerd:      map[string]bool{"lerd-ui": true, "lerd-watcher": true, "lerd-nginx": true, "lerd-dns": true},
-		sites:     []string{"app", "my-app", "acme"},
+		lerd: map[string]bool{"lerd-ui": true, "lerd-watcher": true, "lerd-nginx": true, "lerd-dns": true},
+		sites: []siteIdent{
+			{name: "app"},
+			{name: "my-app", worktrees: map[string]bool{"wip": true}},
+			{name: "acme", worktrees: map[string]bool{"feat-x": true}},
+		},
+		units:     map[string]string{"lerd-queue-my-app": "my-app", "lerd-queue-my-app-wip": "my-app"},
 		installed: func(n string) bool { return n == "mysql" || n == "mariadb-11" },
 		orphaned:  func(n string) bool { return n == "phpmyadmin" },
 	}
@@ -36,8 +41,8 @@ func TestClassifyNamesWhatEachRowIs(t *testing.T) {
 }
 
 // A site whose name ends another site's name must not claim that site's rows:
-// the longest registered name wins.
-func TestClassifyPicksTheLongestSite(t *testing.T) {
+// a site's own declared worker units name it outright.
+func TestClassifyGoesByTheSitesOwnWorkers(t *testing.T) {
 	for name, want := range map[string]string{
 		"lerd-queue-my-app":     "my-app",
 		"lerd-queue-app":        "app",
@@ -65,5 +70,42 @@ func TestReadTagsEachRow(t *testing.T) {
 	}
 	if c := got["lerd-queue-my-app"]; c.Kind != KindWorker || c.Site != "my-app" {
 		t.Errorf("queue = %+v, want my-app's worker", c)
+	}
+}
+
+// A worktree's unit, lerd-vite-acme-feat-x, also reads as site acme-feat's
+// worktree "x"; only a worktree that exists counts, so it stays acme's.
+func TestClassifyChecksTheWorktreeExists(t *testing.T) {
+	rc := rowContext{sites: []siteIdent{{name: "acme", worktrees: map[string]bool{"feat-x": true}}, {name: "acme-feat"}}}
+	if _, site := classify("lerd-vite-acme-feat-x", rc); site != "acme" {
+		t.Fatalf("site = %q, want acme, whose worktree feat-x it is", site)
+	}
+	snap := Snapshot{Containers: []ContainerStat{{Name: "lerd-vite-acme-feat-x", Site: "acme"}}}
+	if out := WithoutSites(snap, map[string]bool{"acme": true}); len(out.Containers) != 0 {
+		t.Errorf("private acme's worktree row showed: %+v", out.Containers)
+	}
+}
+
+// When two sites fit, acme's worktree beta and a site called acme-beta, the row
+// has no site, so streaming mode goes by its name and hides it for either.
+func TestClassifyLeavesAnAmbiguousRowWithoutASite(t *testing.T) {
+	rc := rowContext{sites: []siteIdent{{name: "acme", worktrees: map[string]bool{"beta": true}}, {name: "acme-beta"}}}
+	kind, site := classify("lerd-vite-acme-beta", rc)
+	if site != "" {
+		t.Fatalf("site = %q, want none for a name both sites fit", site)
+	}
+	for _, private := range []string{"acme", "acme-beta"} {
+		snap := Snapshot{Containers: []ContainerStat{{Name: "lerd-vite-acme-beta", Kind: kind}}}
+		if out := WithoutSites(snap, map[string]bool{private: true}); len(out.Containers) != 0 {
+			t.Errorf("with %s private the ambiguous row showed", private)
+		}
+	}
+}
+
+// Two sites declaring the same unit name cannot both own it.
+func TestClassifyTreatsAUnitTwoSitesDeclareAsAmbiguous(t *testing.T) {
+	rc := rowContext{sites: []siteIdent{{name: "app"}, {name: "my-app"}}, units: map[string]string{"lerd-queue-my-app": ""}}
+	if _, site := classify("lerd-queue-my-app", rc); site != "" {
+		t.Errorf("site = %q, want none for a unit two sites declare", site)
 	}
 }
