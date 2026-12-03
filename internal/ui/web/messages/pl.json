@@ -142,6 +142,8 @@
   "dashboard_resources_orphaned": "osierocony",
   "dashboard_resources_orphanedHint": "Żadna zainstalowana usługa nie jest właścicielem tego kontenera. Usunięcie go zatrzyma i skasuje.",
   "dashboard_resources_ofHost": "z",
+  "dashboard_resources_vmShare": "VM {used}, {percent}% z {total}",
+  "dashboard_resources_hostShare": "Host {used}, {percent}% z {total}",
   "dashboard_resources_title": "Zasoby",
   "dashboard_resources_top": "Najbardziej obciążające",
   "dashboard_resources_unavailable": "Statystyki kontenera niedostępne.",

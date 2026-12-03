@@ -28,6 +28,8 @@ type ContainerStat struct {
 	MemPercent float64 `json:"mem_percent"`
 	// Orphaned marks a service container with no installed service behind it.
 	Orphaned bool `json:"orphaned,omitempty"`
+	// inVM marks a container running in the Podman VM, measured against the VM.
+	inVM bool
 }
 
 // Snapshot is the aggregated view returned by Read. Totals are summed
@@ -37,8 +39,12 @@ type Snapshot struct {
 	TotalCPUPercent float64         `json:"total_cpu_percent"`
 	TotalMemBytes   int64           `json:"total_mem_bytes"`
 	HostMemBytes    int64           `json:"host_mem_bytes"`
-	UpdatedAt       time.Time       `json:"updated_at"`
-	Available       bool            `json:"available"`
+	// Where containers run in a VM (macOS), what they hold of its memory, which
+	// is their limit rather than HostMemBytes. Both are zero elsewhere.
+	VMUsedBytes int64     `json:"vm_used_bytes,omitempty"`
+	VMMemBytes  int64     `json:"vm_mem_bytes,omitempty"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Available   bool      `json:"available"`
 }
 
 // readerFn (containers, via podman) and hostReaderFn (lerd's own host-side
@@ -90,8 +96,11 @@ func Read() Snapshot {
 		r := out.Containers[i]
 		out.TotalCPUPercent += r.CPUPercent
 		out.TotalMemBytes += r.MemBytes
-		if r.MemLimit > out.HostMemBytes {
-			out.HostMemBytes = r.MemLimit
+		if r.inVM {
+			out.VMUsedBytes += r.MemBytes
+			out.VMMemBytes = max(out.VMMemBytes, r.MemLimit)
+		} else {
+			out.HostMemBytes = max(out.HostMemBytes, r.MemLimit)
 		}
 	}
 	// Rank by combined load — each container's share of the total CPU plus its
@@ -317,6 +326,7 @@ func parseStatLine(line string) (ContainerStat, bool) {
 		MemBytes:   used,
 		MemLimit:   limit,
 		MemPercent: memPerc,
+		inVM:       containersInVM,
 	}, true
 }
 

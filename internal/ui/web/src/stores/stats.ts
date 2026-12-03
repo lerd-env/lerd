@@ -17,6 +17,9 @@ export interface StatsResponse {
   total_cpu_percent: number;
   total_mem_bytes: number;
   host_mem_bytes: number;
+  // Where containers run in a VM (macOS), what they hold of its memory.
+  vm_used_bytes?: number;
+  vm_mem_bytes?: number;
   updated_at: string;
   available: boolean;
 }

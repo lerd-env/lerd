@@ -142,6 +142,8 @@
   "dashboard_resources_orphaned": "huérfano",
   "dashboard_resources_orphanedHint": "Ningún servicio instalado es dueño de este contenedor. Quitarlo lo detiene y lo elimina.",
   "dashboard_resources_ofHost": "de",
+  "dashboard_resources_vmShare": "VM {used}, {percent}% de {total}",
+  "dashboard_resources_hostShare": "Host {used}, {percent}% de {total}",
   "dashboard_resources_title": "Recursos",
   "dashboard_resources_top": "Mayores consumidores",
   "dashboard_resources_unavailable": "Estadísticas de contenedores no disponibles.",

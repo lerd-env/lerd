@@ -12,6 +12,9 @@ import (
 	"github.com/geodro/lerd/internal/runner"
 )
 
+// containersInVM: on macOS podman runs its containers in the Podman machine.
+const containersInVM = true
+
 // readHostProcesses reports lerd's launchd jobs, measured from `ps` since launchd
 // keeps no per-job accounting, plus the containers. With no jobs it returns
 // nothing so Read's own podman fallback is the only podman read.

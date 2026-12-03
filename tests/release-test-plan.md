@@ -1445,6 +1445,10 @@ skipped rather than quietly passing it.
       binaries it deletes and the command that fetches them back
 - [ ] The Debug lenses fill on the native runtime from the capture seams under
       the data directory
+- [ ] The Resources card and the TUI give memory two bars, the containers'
+      against the Podman machine's memory (`podman machine inspect`) and the
+      native pools' and lerd's own against the Mac's, and the VM bar fills as
+      the containers use it
 - [ ] A native build republished with the same PHP version is offered as an
       update by its date, and the action is always pressable
 - [ ] `lerd install` on the native runtime starts no shared FPM container, and

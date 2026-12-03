@@ -2,6 +2,9 @@
 
 package stats
 
+// containersInVM: no platform here runs lerd's containers in a VM.
+const containersInVM = false
+
 // readHostProcesses is a no-op where lerd has neither systemd nor launchd units,
 // so the dashboard there shows containers only.
 func readHostProcesses() ([]ContainerStat, error) {

@@ -142,6 +142,8 @@
   "dashboard_resources_orphaned": "孤立",
   "dashboard_resources_orphanedHint": "沒有已安裝的服務擁有此容器。移除會停止並刪除它。",
   "dashboard_resources_ofHost": "/",
+  "dashboard_resources_vmShare": "虛擬機 {used}，{percent}% / {total}",
+  "dashboard_resources_hostShare": "主機 {used}，{percent}% / {total}",
   "dashboard_resources_title": "資源",
   "dashboard_resources_top": "佔用最高",
   "dashboard_resources_unavailable": "容器統計不可用。",

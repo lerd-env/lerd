@@ -142,6 +142,8 @@
   "dashboard_resources_orphaned": "orphelin",
   "dashboard_resources_orphanedHint": "Aucun service installé ne possède ce conteneur. Le supprimer l'arrête et l'efface.",
   "dashboard_resources_ofHost": "sur",
+  "dashboard_resources_vmShare": "VM {used}, {percent}% sur {total}",
+  "dashboard_resources_hostShare": "Hôte {used}, {percent}% sur {total}",
   "dashboard_resources_title": "Ressources",
   "dashboard_resources_top": "Plus gros consommateurs",
   "dashboard_resources_unavailable": "Stats des conteneurs indisponibles.",

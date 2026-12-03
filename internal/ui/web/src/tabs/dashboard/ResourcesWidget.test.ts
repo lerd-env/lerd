@@ -97,3 +97,36 @@ describe('ResourcesWidget disk block', () => {
     expect(queryByText('Disk')).toBeNull();
   });
 });
+
+describe('ResourcesWidget memory', () => {
+  const GB = 1024 ** 3;
+  function seed(over: Partial<StatsResponse>) {
+    statsLoaded.set(true);
+    stats.set({
+      containers: [],
+      total_cpu_percent: 0,
+      total_mem_bytes: 0,
+      host_mem_bytes: 0,
+      updated_at: '',
+      available: true,
+      ...over
+    } satisfies StatsResponse);
+    disk.set(snap());
+  }
+
+  it('measures everything against the host where containers run on it', () => {
+    seed({ total_mem_bytes: GB, host_mem_bytes: 32 * GB });
+    const { getByText, queryByText } = render(ResourcesWidget);
+    expect(getByText('3.1% of 32.00 GB')).toBeTruthy();
+    expect(queryByText(/^VM /)).toBeNull();
+  });
+
+  // On macOS the containers fill the Podman VM, not the Mac, so a VM running
+  // out of memory shows on its own bar instead of vanishing into the Mac's RAM.
+  it('gives the VM and the host a bar each when containers run in a VM', () => {
+    seed({ total_mem_bytes: 10 * GB, vm_used_bytes: 9 * GB, vm_mem_bytes: 12 * GB, host_mem_bytes: 48 * GB });
+    const { getByText } = render(ResourcesWidget);
+    expect(getByText('VM 9.00 GB, 75.0% of 12.00 GB')).toBeTruthy();
+    expect(getByText('Host 1.00 GB, 2.1% of 48.00 GB')).toBeTruthy();
+  });
+});

@@ -142,6 +142,8 @@
   "dashboard_resources_orphaned": "sahipsiz",
   "dashboard_resources_orphanedHint": "Bu konteynerin sahibi olan kurulu bir servis yok. Kaldırmak onu durdurur ve siler.",
   "dashboard_resources_ofHost": "/",
+  "dashboard_resources_vmShare": "VM {used}, {percent}% / {total}",
+  "dashboard_resources_hostShare": "Ana makine {used}, {percent}% / {total}",
   "dashboard_resources_title": "Kaynaklar",
   "dashboard_resources_top": "En çok tüketenler",
   "dashboard_resources_unavailable": "Konteyner istatistikleri mevcut değil.",
