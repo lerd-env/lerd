@@ -1,8 +1,10 @@
 <script lang="ts">
+  import SettingsPage from '$components/SettingsPage.svelte';
   import DetailHeader from '$components/DetailHeader.svelte';
   import { status, checkToolUpdates, type ToolStatus } from '$stores/status';
   import { accessMode } from '$stores/accessMode';
-  import ToolCard from '$components/ToolCard.svelte';
+  import ToolRow from '$components/ToolRow.svelte';
+  import SettingsList from '$components/SettingsList.svelte';
   import ToolsUpdateModal from '$components/ToolsUpdateModal.svelte';
   import DetailButton from '$components/DetailButton.svelte';
   import CheckUpdatesButton from '$components/CheckUpdatesButton.svelte';
@@ -39,7 +41,7 @@
   }
 </script>
 
-<div class="flex-1 overflow-y-auto">
+<div class="flex-1 flex flex-col min-h-0">
   <DetailHeader title={m.system_tools_title()}>
     {#snippet trailing()}
       <div class="flex items-center gap-2">
@@ -51,15 +53,15 @@
     {/snippet}
   </DetailHeader>
 
-  <div class="p-3 space-y-3">
+  <SettingsPage>
     <p class="text-xs text-gray-500 dark:text-gray-400">{m.system_tools_description()}</p>
 
-    <div class="flex flex-wrap gap-3">
+    <SettingsList>
       {#each tools as tool (tool.name)}
-        <ToolCard {tool} />
+        <ToolRow {tool} />
       {/each}
-    </div>
-  </div>
+    </SettingsList>
+  </SettingsPage>
 </div>
 
 {#if updateBatch}

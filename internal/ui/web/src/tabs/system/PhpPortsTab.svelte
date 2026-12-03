@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SettingsPage from '$components/SettingsPage.svelte';
   import { untrack } from 'svelte';
   import PortsEditor from '$components/PortsEditor.svelte';
   import { status } from '$stores/status';
@@ -48,7 +49,7 @@
 </script>
 
 <div class="flex flex-col h-full">
-  <div class="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
+  <SettingsPage>
     <div class="flex items-center gap-2">
       <span class="text-sm font-medium text-gray-800 dark:text-gray-200">
         {m.system_php_ports_title()}
@@ -72,5 +73,5 @@
     {#if error}
       <p class="text-xs text-red-500">{error}</p>
     {/if}
-  </div>
+  </SettingsPage>
 </div>

@@ -499,7 +499,6 @@
   "notify_settings_delivery_browser_hint": "Exibido nos painéis abertos e enviado aos navegadores inscritos.",
   "notify_settings_delivery_label": "Entrega",
   "notify_settings_delivery_native": "Área de trabalho nativa",
-  "notify_settings_delivery_native_active": "O lerd está entregando notificações nativamente nesta área de trabalho.",
   "notify_settings_delivery_native_hint": "Exibido pelo lerd nesta área de trabalho, sem navegador. Clicar abre o app do Lerd.",
   "notify_settings_delivery_native_unavailable": "Nenhum serviço de notificação da área de trabalho detectado neste host.",
   "notify_settings_denied_body": "Você escolheu Bloquear quando esta página pediu permissão. Os navegadores nunca perguntam de novo automaticamente, então este site precisa ser desbloqueado manualmente.",
@@ -2047,5 +2046,14 @@
   "sites_build_lastBuild": "Última compilação",
   "sites_tabs_build": "Compilação",
   "siteWizard_runtimeMissing": "{framework} precisa de {runtime}, que não está instalado. O Lerd instala-o com o mise.",
-  "siteWizard_runtimeInstall": "Instalar {runtime}"
+  "siteWizard_runtimeInstall": "Instalar {runtime}",
+  "system_group_general": "Geral",
+  "system_group_developer": "Desenvolvimento",
+  "system_group_runtimes": "Runtimes",
+  "system_runtimes_usedBy": "Usado por",
+  "system_group_stack": "Stack",
+  "system_runtimes_external": "Instalado fora do lerd, por isso atualiza-se da forma como o instalou.",
+  "system_runtimes_pinned": "fixado em {version}",
+  "system_runtimes_checkTitle": "Perguntar ao mise se há uma versão mais recente",
+  "system_runtimes_checkUpToDate": "{runtime} está na versão mais recente"
 }

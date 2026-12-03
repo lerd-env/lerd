@@ -2,14 +2,20 @@ package cli
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/geodro/lerd/internal/atomicfile"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/linker"
 	nodeDet "github.com/geodro/lerd/internal/node"
@@ -181,19 +187,12 @@ func NewRuntimeListCmd() *cobra.Command {
 		Short: "List the language runtimes the frameworks need, and which are installed",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			all := declaredRuntimes()
-			names := make([]string, 0, len(all))
-			for n := range all {
-				names = append(names, n)
-			}
-			sort.Strings(names)
-			for _, n := range names {
-				d := all[n]
+			for _, r := range ListRuntimes() {
 				state := "not installed"
-				if runtimeInstalled(d.spec) {
+				if r.Installed {
 					state = "installed"
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%-16s %-14s %s\n", n, state, strings.Join(d.frameworks, ", "))
+				fmt.Fprintf(cmd.OutOrStdout(), "%-16s %-14s %s\n", r.Tool, state, strings.Join(r.Frameworks, ", "))
 			}
 			return nil
 		},
@@ -257,4 +256,178 @@ func lastLines(s string, n int) string {
 		lines = lines[len(lines)-n:]
 	}
 	return strings.Join(lines, "\n")
+}
+
+// RuntimeInfo is a declared runtime as the dashboard lists it.
+type RuntimeInfo struct {
+	Tool       string   `json:"tool"`
+	Name       string   `json:"name"`
+	Label      string   `json:"label"`
+	Installed  bool     `json:"installed"`
+	Frameworks []string `json:"frameworks"`
+	// Version is what lerd's mise installed; empty when the runtime came
+	// some other way, which lerd then leaves the user to update.
+	Version         string `json:"version"`
+	Latest          string `json:"latest"`
+	UpdateAvailable bool   `json:"update_available"`
+}
+
+// runtimeMiseQuery runs a read-only mise command; a seam so tests answer it.
+var runtimeMiseQuery = func(args ...string) ([]byte, error) {
+	mise := runtimeMiseBin()
+	if mise == "" {
+		return nil, fmt.Errorf("mise is not installed")
+	}
+	// latest asks the network, and a dashboard page waits on this.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, mise, args...).Output()
+}
+
+// miseInstalledVersion is the newest version of a tool lerd's mise holds, ""
+// when mise holds none.
+func miseInstalledVersion(name string) string {
+	out, err := runtimeMiseQuery("ls", "--installed", "--json", name)
+	if err != nil {
+		return ""
+	}
+	var rows []struct {
+		Version   string `json:"version"`
+		Installed bool   `json:"installed"`
+	}
+	if json.Unmarshal(out, &rows) != nil {
+		return ""
+	}
+	v := ""
+	// mise lists oldest first.
+	for _, r := range rows {
+		if r.Installed {
+			v = r.Version
+		}
+	}
+	return v
+}
+
+// miseLatestVersion is the newest release mise would install for the runtime
+// as the definition pins it.
+func miseLatestVersion(rt *config.DevServerRuntime) (string, error) {
+	query := rt.Name
+	if rt.Version != "" && rt.Version != "latest" {
+		query = rt.Tool()
+	}
+	out, err := runtimeMiseQuery("latest", query)
+	if err != nil {
+		return "", err
+	}
+	v := strings.TrimSpace(string(out))
+	if v == "" {
+		return "", fmt.Errorf("no release found")
+	}
+	return v, nil
+}
+
+// ListRuntimes returns the runtimes the installed definitions declare, by tool.
+func ListRuntimes() []RuntimeInfo {
+	_ = refreshRuntimeLatest(false)
+	latest := readRuntimeReleases().Latest
+	all := declaredRuntimes()
+	out := make([]RuntimeInfo, 0, len(all))
+	for tool, d := range all {
+		info := RuntimeInfo{
+			Tool:       tool,
+			Name:       d.spec.Name,
+			Label:      d.spec.DisplayName(),
+			Installed:  runtimeInstalled(d.spec),
+			Frameworks: d.frameworks,
+			Version:    miseInstalledVersion(d.spec.Name),
+		}
+		if info.Version != "" {
+			info.Latest = latest[tool]
+			info.UpdateAvailable = info.Latest != "" && info.Latest != info.Version
+		}
+		out = append(out, info)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Tool < out[j].Tool })
+	return out
+}
+
+// CheckRuntimes asks mise for the newest release of each runtime past the
+// saved answer. A failure leaves the last answer in place and is the caller's
+// to report.
+func CheckRuntimes() ([]RuntimeInfo, error) {
+	if err := refreshRuntimeLatest(true); err != nil {
+		return nil, err
+	}
+	return ListRuntimes(), nil
+}
+
+// The newest releases mise reports are kept for a day, as Node's are, and a
+// failed lookup is held back an hour so an offline host does not wait on it.
+const (
+	runtimeReleaseTTL        = 24 * time.Hour
+	runtimeReleaseRetryAfter = time.Hour
+)
+
+var runtimeReleaseMu sync.Mutex
+
+type runtimeReleaseCache struct {
+	CheckedAt time.Time         `json:"checked_at"`
+	Latest    map[string]string `json:"latest"`
+}
+
+func runtimeReleaseFile() string {
+	return filepath.Join(config.CacheDir(), "runtime-releases.json")
+}
+
+func readRuntimeReleases() runtimeReleaseCache {
+	var c runtimeReleaseCache
+	if data, err := os.ReadFile(runtimeReleaseFile()); err == nil {
+		_ = json.Unmarshal(data, &c)
+	}
+	return c
+}
+
+func writeRuntimeReleases(c runtimeReleaseCache) {
+	data, err := json.Marshal(c)
+	if err != nil {
+		return
+	}
+	path := runtimeReleaseFile()
+	config.GuardRealWrite(path)
+	if os.MkdirAll(filepath.Dir(path), 0o755) == nil {
+		_, _ = atomicfile.WriteIfChanged(path, data, 0o644)
+	}
+}
+
+// refreshRuntimeLatest asks mise for every runtime lerd's mise installed, when
+// the saved answer is older than a day or force is set.
+func refreshRuntimeLatest(force bool) error {
+	runtimeReleaseMu.Lock()
+	defer runtimeReleaseMu.Unlock()
+	cache := readRuntimeReleases()
+	if !force && time.Since(cache.CheckedAt) < runtimeReleaseTTL {
+		return nil
+	}
+	latest := map[string]string{}
+	var failed error
+	for tool, d := range declaredRuntimes() {
+		if miseInstalledVersion(d.spec.Name) == "" {
+			continue
+		}
+		v, err := miseLatestVersion(d.spec)
+		if err != nil {
+			failed = fmt.Errorf("mise latest %s: %w", tool, err)
+			break
+		}
+		latest[tool] = v
+	}
+	if failed != nil {
+		if !force {
+			cache.CheckedAt = time.Now().Add(runtimeReleaseRetryAfter - runtimeReleaseTTL)
+			writeRuntimeReleases(cache)
+		}
+		return failed
+	}
+	writeRuntimeReleases(runtimeReleaseCache{CheckedAt: time.Now(), Latest: latest})
+	return nil
 }

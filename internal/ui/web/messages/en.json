@@ -499,7 +499,6 @@
   "notify_settings_delivery_browser_hint": "Shown in open dashboards and pushed to subscribed browsers.",
   "notify_settings_delivery_label": "Delivery",
   "notify_settings_delivery_native": "Native desktop",
-  "notify_settings_delivery_native_active": "lerd is delivering notifications natively on this desktop.",
   "notify_settings_delivery_native_hint": "Shown by lerd on this desktop, no browser needed. Clicking opens the Lerd app.",
   "notify_settings_delivery_native_unavailable": "No desktop notification service detected on this host.",
   "notify_settings_denied_body": "You picked Block when this page asked for permission. Browsers won't ever ask again automatically, so this site has to be unblocked by hand.",
@@ -2047,5 +2046,14 @@
   "sites_build_lastBuild": "Last build",
   "sites_tabs_build": "Build",
   "siteWizard_runtimeMissing": "{framework} needs {runtime}, which is not installed. Lerd installs it with mise.",
-  "siteWizard_runtimeInstall": "Install {runtime}"
+  "siteWizard_runtimeInstall": "Install {runtime}",
+  "system_group_general": "General",
+  "system_group_developer": "Developer",
+  "system_group_runtimes": "Runtimes",
+  "system_runtimes_usedBy": "Used by",
+  "system_group_stack": "Stack",
+  "system_runtimes_external": "Installed outside lerd, so it updates the way you installed it.",
+  "system_runtimes_pinned": "pinned to {version}",
+  "system_runtimes_checkTitle": "Ask mise whether a newer release is out",
+  "system_runtimes_checkUpToDate": "{runtime} is on its newest release"
 }

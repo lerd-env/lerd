@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import SettingsPage from '$components/SettingsPage.svelte';
+  import SettingsList from '$components/SettingsList.svelte';
+  import SettingRow from '$components/SettingRow.svelte';
   import Toggle from '$components/Toggle.svelte';
   import DetailPanel from '$components/DetailPanel.svelte';
   import DetailHeader from '$components/DetailHeader.svelte';
@@ -260,49 +263,53 @@
 <DetailPanel>
   <DetailHeader title={m.notify_settings_title()} {trailing} />
 
-  {#if nativeSupported}
-    <div class="p-3 shrink-0 border-b border-gray-100 dark:border-lerd-border">
-      <div class="flex items-start justify-between gap-4">
-        <div class="min-w-0">
-          <p class="text-sm text-gray-900 dark:text-white">{m.notify_settings_delivery_label()}</p>
-          <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-            {deliveryTarget === 'native'
-              ? m.notify_settings_delivery_native_hint()
-              : m.notify_settings_delivery_browser_hint()}
-          </p>
-        </div>
-        <div
-          class="flex rounded-md border border-gray-200 dark:border-lerd-border overflow-hidden text-xs shrink-0"
+  <SettingsPage>
+    <SettingsList>
+      {#if nativeSupported}
+        <SettingRow
+          title={m.notify_settings_delivery_label()}
+          description={deliveryTarget === 'native'
+            ? m.notify_settings_delivery_native_hint()
+            : m.notify_settings_delivery_browser_hint()}
         >
-          <button
-            class="px-3 py-1.5 font-medium transition-colors {deliveryTarget === 'browser'
-              ? 'bg-gray-200 dark:bg-white/10 text-gray-900 dark:text-white'
-              : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5'}"
-            onclick={() => setDelivery('browser')}
-          >
-            {m.notify_settings_delivery_browser()}
-          </button>
-          <button
-            class="px-3 py-1.5 font-medium transition-colors {deliveryTarget === 'native'
-              ? 'bg-gray-200 dark:bg-white/10 text-gray-900 dark:text-white'
-              : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5'}"
-            onclick={() => setDelivery('native')}
-          >
-            {m.notify_settings_delivery_native()}
-          </button>
-        </div>
+          {#snippet control()}
+            <div class="flex rounded-md border border-gray-200 dark:border-lerd-border overflow-hidden text-xs">
+              <button
+                class="px-3 py-1.5 font-medium transition-colors {deliveryTarget === 'browser'
+                  ? 'bg-gray-200 dark:bg-white/10 text-gray-900 dark:text-white'
+                  : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5'}"
+                onclick={() => setDelivery('browser')}
+              >
+                {m.notify_settings_delivery_browser()}
+              </button>
+              <button
+                class="px-3 py-1.5 font-medium transition-colors {deliveryTarget === 'native'
+                  ? 'bg-gray-200 dark:bg-white/10 text-gray-900 dark:text-white'
+                  : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5'}"
+                onclick={() => setDelivery('native')}
+              >
+                {m.notify_settings_delivery_native()}
+              </button>
+            </div>
+          {/snippet}
+        </SettingRow>
+      {/if}
+      <div class="px-4 py-3">
+        <button
+          onclick={sendTest}
+          disabled={testing || !canTest}
+          class="text-xs font-medium border border-gray-200 dark:border-lerd-border hover:border-gray-300 dark:hover:border-lerd-muted rounded-sm px-3 py-1.5 transition-colors disabled:opacity-50"
+        >
+          {testSent ? m.notify_settings_test_sent() : m.notify_settings_test()}
+        </button>
       </div>
-    </div>
-  {/if}
+    </SettingsList>
 
-  {#if deliveryTarget === 'browser' && $permissionState === 'default'}
-    <div class="p-3 shrink-0">
+    {#if deliveryTarget === 'browser' && $permissionState === 'default'}
       <div class="rounded-md border border-sky-300 dark:border-sky-500/40 bg-sky-50 dark:bg-sky-900/20 p-3 text-xs text-sky-900 dark:text-sky-200">
         {m.notify_banner_subtitle()}
       </div>
-    </div>
-  {:else if deliveryTarget === 'browser' && $permissionState === 'denied'}
-    <div class="p-3 shrink-0">
+    {:else if deliveryTarget === 'browser' && $permissionState === 'denied'}
       <div class="rounded-md border border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-900/20 p-3 text-xs text-red-900 dark:text-red-200">
         <p class="font-medium mb-1">{m.notify_settings_denied_title()}</p>
         <p class="mb-2">{m.notify_settings_denied_body()}</p>
@@ -330,70 +337,45 @@
           <p class="mt-2 text-[11px]">{m.notify_settings_denied_still_blocked()}</p>
         {/if}
       </div>
-    </div>
-  {:else if deliveryTarget === 'browser' && $permissionState === 'granted' && $autoSubscribeDisabled}
-    <div class="p-3 shrink-0">
+    {:else if deliveryTarget === 'browser' && $permissionState === 'granted' && $autoSubscribeDisabled}
       <div class="rounded-md border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-900/20 p-3 text-xs text-amber-900 dark:text-amber-200">
         <p class="font-medium mb-1">{m.notify_settings_unsubscribed_title()}</p>
         <p>{m.notify_settings_unsubscribed_body()}</p>
       </div>
-    </div>
-  {/if}
+    {/if}
 
-
-  <div class="flex-1 overflow-y-auto p-3">
     {#if deliveryTarget === 'native'}
-      <div class="rounded-md border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-900/20 p-3 text-xs text-emerald-900 dark:text-emerald-200 mb-3">
-        {m.notify_settings_delivery_native_active()}
-      </div>
-      <div class="space-y-1">
+      <SettingsList>
         {#each ALL_KINDS as kind (kind)}
-          <div class="flex items-start justify-between gap-4 py-2.5 border-b border-gray-100 dark:border-lerd-border">
-            <div class="flex-1 min-w-0">
-              <p class="text-sm text-gray-900 dark:text-white">{kindLabel[kind]}</p>
-              <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{kindHint[kind]}</p>
-            </div>
-            <Toggle
+          <SettingRow title={kindLabel[kind]} description={kindHint[kind]}>
+            {#snippet control()}<Toggle
               on={nativeKinds[kind] ?? false}
               onclick={() => setNativeKind(kind, !(nativeKinds[kind] ?? false))}
               tone="accent"
-            />
-          </div>
+            />{/snippet}
+          </SettingRow>
           {#if kind === 'plugin_message'}{@render pluginRows()}{/if}
         {/each}
-      </div>
+      </SettingsList>
     {:else}
-      <div class="space-y-1">
+      <SettingsList>
         {#each ALL_KINDS as kind (kind)}
-          <div class="flex items-start justify-between gap-4 py-2.5 border-b border-gray-100 dark:border-lerd-border">
-            <div class="flex-1 min-w-0">
-              <p class="text-sm text-gray-900 dark:text-white">{kindLabel[kind]}</p>
-              <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{kindHint[kind]}</p>
-            </div>
-            <Toggle
+          <SettingRow title={kindLabel[kind]} description={kindHint[kind]}>
+            {#snippet control()}<Toggle
               on={$notifyPrefs.kinds[kind] && $notifyPrefs.enabled}
               disabled={!$notifyPrefs.enabled}
               onclick={() => setNotifyPref(kind, !$notifyPrefs.kinds[kind])}
               tone="accent"
-            />
-          </div>
+            />{/snippet}
+          </SettingRow>
           {#if kind === 'plugin_message'}{@render pluginRows()}{/if}
         {/each}
-      </div>
+      </SettingsList>
     {/if}
 
-    <div class="mt-6">
-      <button
-        onclick={sendTest}
-        disabled={testing || !canTest}
-        class="text-xs font-medium border border-gray-200 dark:border-lerd-border hover:border-gray-300 dark:hover:border-lerd-muted rounded-sm px-3 py-1.5 transition-colors disabled:opacity-50"
-      >
-        {testSent ? m.notify_settings_test_sent() : m.notify_settings_test()}
-      </button>
-    </div>
 
     {#if deliveryTarget === 'browser'}
-      <h3 class="text-sm font-medium text-gray-900 dark:text-white mt-8 mb-3">
+      <h3 class="text-sm font-medium text-gray-900 dark:text-white pt-5">
         {m.notify_settings_devices_title()}
       </h3>
 
@@ -402,9 +384,9 @@
           {m.notify_settings_devices_none()}
         </p>
       {:else}
-        <ul class="space-y-1">
+        <SettingsList>
           {#each devices as d (d.endpoint)}
-            <li class="flex items-center justify-between gap-3 py-2 border-b border-gray-100 dark:border-lerd-border">
+            <div class="flex items-center justify-between gap-3 px-4 py-2.5">
               <div class="min-w-0">
                 <p class="text-xs text-gray-900 dark:text-white truncate">{uaShort(d.ua)}</p>
                 <p class="text-[10px] text-gray-500 dark:text-gray-400">{whenShort(d.added_at)}</p>
@@ -413,17 +395,17 @@
                 onclick={() => forget(d.endpoint)}
                 class="text-[11px] text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400 transition-colors"
               >{m.notify_settings_devices_forget()}</button>
-            </li>
+            </div>
           {/each}
-        </ul>
+        </SettingsList>
       {/if}
     {/if}
-  </div>
+  </SettingsPage>
 </DetailPanel>
 
 {#snippet pluginRows()}
   {#each notifyingPlugins as p (p.name)}
-    <div class="flex items-center justify-between gap-4 py-2 pl-4 border-b border-gray-100 dark:border-lerd-border">
+    <div class="flex items-center justify-between gap-4 py-2 pl-8 pr-4">
       <p class="text-xs text-gray-700 dark:text-gray-300 truncate">{p.name}</p>
       <Toggle on={p.notifications === 'allowed'} title={p.name} onclick={() => switchPlugin(p.name, p.notifications !== 'allowed')} tone="accent" />
     </div>

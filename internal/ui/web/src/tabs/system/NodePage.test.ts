@@ -183,7 +183,7 @@ describe('NodePage default version', () => {
     vi.mocked(setDefaultNode).mockResolvedValue(true);
     const { getByRole } = render(NodePage);
 
-    await fireEvent.click(getByRole('button', { name: 'Node 24' }));
+    await fireEvent.click(getByRole('radio', { name: 'Node 24' }));
 
     expect(setDefaultNode).toHaveBeenCalledWith('24');
   });
@@ -196,7 +196,7 @@ describe('NodePage default version', () => {
   it('does nothing when the default is picked again', async () => {
     const { getByRole } = render(NodePage);
 
-    await fireEvent.click(getByRole('button', { name: 'Node 22' }));
+    await fireEvent.click(getByRole('radio', { name: 'Node 22' }));
 
     expect(setDefaultNode).not.toHaveBeenCalled();
   });
@@ -205,11 +205,11 @@ describe('NodePage default version', () => {
     vi.mocked(setDefaultNode).mockResolvedValue(false);
     const { getByRole, findByText } = render(NodePage);
 
-    await fireEvent.click(getByRole('button', { name: 'Node 24' }));
+    await fireEvent.click(getByRole('radio', { name: 'Node 24' }));
 
     expect(await findByText('Failed')).toBeTruthy();
-    expect(getByRole('button', { name: 'Node 22' }).getAttribute('aria-pressed')).toBe('true');
-    expect(getByRole('button', { name: 'Node 24' }).getAttribute('aria-pressed')).toBe('false');
+    expect(getByRole('radio', { name: 'Node 22' }).getAttribute('aria-checked')).toBe('true');
+    expect(getByRole('radio', { name: 'Node 24' }).getAttribute('aria-checked')).toBe('false');
   });
 });
 

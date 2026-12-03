@@ -1,4 +1,6 @@
 <script lang="ts">
+  import SettingsPage from '$components/SettingsPage.svelte';
+  import SettingsCard from '$components/SettingsCard.svelte';
   import { onMount } from 'svelte';
   import { loadDnsUpstream, saveDnsUpstream, isValidUpstream } from '$stores/dns';
   import { m } from '../../paraglide/messages.js';
@@ -76,82 +78,86 @@
   }
 </script>
 
-<div class="flex-1 overflow-y-auto px-3 py-3 space-y-3">
-  <div>
-    <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{m.system_dns_upstream_title()}</h3>
-    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">{m.system_dns_upstream_desc()}</p>
-  </div>
+<SettingsPage>
+  <SettingsCard>
+    <div class="space-y-3">
+      <div>
+        <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{m.system_dns_upstream_title()}</h3>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">{m.system_dns_upstream_desc()}</p>
+      </div>
 
-  {#if loading}
-    <p class="text-xs text-gray-400">{m.common_loading()}</p>
-  {:else if !loaded}
-    <p class="text-xs text-red-500 dark:text-red-400">{error}</p>
-    <div class="flex justify-end">
-      <button
-        type="button"
-        onclick={load}
-        class="px-3 py-1.5 rounded-lg text-sm font-medium bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 transition-colors"
-      >{m.common_retry()}</button>
-    </div>
-  {:else}
-    <textarea
-      bind:value={text}
-      oninput={onInput}
-      spellcheck="false"
-      autocomplete="off"
-      placeholder={m.system_dns_upstream_placeholder()}
-      class="w-full h-32 font-mono text-xs rounded-sm border bg-gray-50 dark:bg-black/40 text-gray-800 dark:text-gray-200 px-2.5 py-2 focus:outline-none focus:ring-1 {invalid.length > 0
-        ? 'border-red-400 dark:border-red-500 focus:ring-red-500/40'
-        : 'border-gray-200 dark:border-lerd-border focus:ring-lerd-red/40'}"
-    ></textarea>
-
-    <p class="text-xs text-gray-400">
-      {#if detected.length > 0}
-        {m.system_dns_upstream_detected({ servers: detected.join(', ') })}
+      {#if loading}
+        <p class="text-xs text-gray-400">{m.common_loading()}</p>
+      {:else if !loaded}
+        <p class="text-xs text-red-500 dark:text-red-400">{error}</p>
+        <div class="flex justify-end">
+          <button
+            type="button"
+            onclick={load}
+            class="px-3 py-1.5 rounded-lg text-sm font-medium bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 transition-colors"
+          >{m.common_retry()}</button>
+        </div>
       {:else}
-        {m.system_dns_upstream_detectedNone()}
-      {/if}
-    </p>
+        <textarea
+          bind:value={text}
+          oninput={onInput}
+          spellcheck="false"
+          autocomplete="off"
+          placeholder={m.system_dns_upstream_placeholder()}
+          class="w-full h-32 font-mono text-xs rounded-sm border bg-gray-50 dark:bg-black/40 text-gray-800 dark:text-gray-200 px-2.5 py-2 focus:outline-none focus:ring-1 {invalid.length > 0
+            ? 'border-red-400 dark:border-red-500 focus:ring-red-500/40'
+            : 'border-gray-200 dark:border-lerd-border focus:ring-lerd-red/40'}"
+        ></textarea>
 
-    {#if invalid.length > 0}
-      <p class="text-xs text-red-500 dark:text-red-400">{m.system_dns_upstream_invalid({ entries: invalid.join(', ') })}</p>
-    {:else if error}
-      <p class="text-xs text-red-500 dark:text-red-400">{error}</p>
-    {:else if saved}
-      <p class="text-xs text-emerald-600 dark:text-emerald-400">{m.system_dns_upstream_saved()}</p>
-    {/if}
+        <p class="text-xs text-gray-400">
+          {#if detected.length > 0}
+            {m.system_dns_upstream_detected({ servers: detected.join(', ') })}
+          {:else}
+            {m.system_dns_upstream_detectedNone()}
+          {/if}
+        </p>
 
-    <div class="flex items-center justify-end gap-2 pt-1">
-      {#if entries.length > 0}
-        <button
-          type="button"
-          onclick={reset}
-          disabled={saving}
-          class="px-3 py-1.5 rounded-lg text-sm font-medium bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 disabled:opacity-50 transition-colors"
-        >{m.system_dns_upstream_reset()}</button>
-      {/if}
-      {#if dirty}
-        <button
-          type="button"
-          onclick={revert}
-          disabled={saving}
-          class="px-3 py-1.5 rounded-lg text-sm font-medium bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 disabled:opacity-50 transition-colors"
-        >{m.common_cancel()}</button>
-      {/if}
-      <button
-        type="button"
-        onclick={save}
-        disabled={!canSave}
-        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium bg-lerd-red hover:bg-lerd-redhov text-lerd-onred disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-      >
-        {#if saving}
-          <svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-          </svg>
+        {#if invalid.length > 0}
+          <p class="text-xs text-red-500 dark:text-red-400">{m.system_dns_upstream_invalid({ entries: invalid.join(', ') })}</p>
+        {:else if error}
+          <p class="text-xs text-red-500 dark:text-red-400">{error}</p>
+        {:else if saved}
+          <p class="text-xs text-emerald-600 dark:text-emerald-400">{m.system_dns_upstream_saved()}</p>
         {/if}
-        {m.common_save()}
-      </button>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          {#if entries.length > 0}
+            <button
+              type="button"
+              onclick={reset}
+              disabled={saving}
+              class="px-3 py-1.5 rounded-lg text-sm font-medium bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 disabled:opacity-50 transition-colors"
+            >{m.system_dns_upstream_reset()}</button>
+          {/if}
+          {#if dirty}
+            <button
+              type="button"
+              onclick={revert}
+              disabled={saving}
+              class="px-3 py-1.5 rounded-lg text-sm font-medium bg-gray-100 hover:bg-gray-200 dark:bg-white/5 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 disabled:opacity-50 transition-colors"
+            >{m.common_cancel()}</button>
+          {/if}
+          <button
+            type="button"
+            onclick={save}
+            disabled={!canSave}
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium bg-lerd-red hover:bg-lerd-redhov text-lerd-onred disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            {#if saving}
+              <svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+              </svg>
+            {/if}
+            {m.common_save()}
+          </button>
+        </div>
+      {/if}
     </div>
-  {/if}
-</div>
+  </SettingsCard>
+</SettingsPage>

@@ -1,11 +1,15 @@
 <script lang="ts">
+  import SettingsPage from '$components/SettingsPage.svelte';
   import DetailHeader from '$components/DetailHeader.svelte';
   import { onMount } from 'svelte';
   import { status, loadStatus } from '$stores/status';
   import { nodeVersions, nodeVersionStatuses, loadNodeVersions, setDefaultNode, removeNode, installNode, updateNodeVersion, manageNode, unmanageNode, setNodeManager, checkNodeUpdates, type NodeVersionStatus } from '$stores/nodeVersions';
   import { accessMode } from '$stores/accessMode';
   import NodeUpdateModal from '$components/NodeUpdateModal.svelte';
-  import VersionCard from '$components/VersionCard.svelte';
+  import VersionRow from '$components/VersionRow.svelte';
+  import DefaultRadio from '$components/DefaultRadio.svelte';
+  import SettingsList from '$components/SettingsList.svelte';
+  import SettingRow from '$components/SettingRow.svelte';
   import Icon from '$components/Icon.svelte';
   import StatusPill from '$components/StatusPill.svelte';
   import CheckUpdatesButton from '$components/CheckUpdatesButton.svelte';
@@ -185,7 +189,7 @@
   }
 </script>
 
-<div class="flex-1 overflow-y-auto">
+<div class="flex-1 flex flex-col min-h-0">
   <DetailHeader title={$status.using_system_bun ? m.dashboard_health_jsRuntime() : m.system_nodeJs()}>
     {#snippet beside()}
       {#if !$status.node_managed_by_lerd}
@@ -241,7 +245,7 @@
     {/snippet}
   </DetailHeader>
 
-  <div class="p-3 space-y-3">
+  <SettingsPage>
     {#if $status.using_system_bun}
       <div class="text-sm text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-lg px-3 py-2.5">
         <span class="font-medium">🥟 {m.system_node_usingBun()} {$status.bun_version}.</span> {m.system_node_usingBunHint()}
@@ -256,7 +260,7 @@
       <p class="text-sm text-gray-400">{m.system_node_noneInstalled()}</p>
     {/if}
     {#if saveError}<p class="text-xs text-red-500">{saveError}</p>{/if}
-    <div class="flex flex-wrap gap-3">
+    <SettingsList>
       {#each $nodeVersions as v (v)}
         {@const detail = $nodeVersionStatuses.find((s) => s.major === v)}
         {@const siteDomains = sitesForVersion(v)}
@@ -264,87 +268,60 @@
         {@const isDefault = v === nodeDefault}
         {@const isSelected = v === selectedDefault}
         {@const canRemove = siteCount === 0 && $status.node_managed_by_lerd && !isDefault}
-        <VersionCard value={detail?.installed ?? v} wide highlight={isSelected && !isDefault}>
-          {#snippet heading()}
-            <div class="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                onclick={() => onPickDefault(v)}
-                disabled={defaultBusy !== null}
-                aria-pressed={isSelected}
-                aria-label={'Node ' + v}
-                class="flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <span
-                  class="relative w-4 h-4 rounded-full border-2 shrink-0 transition-colors
-                    {isSelected
-                      ? 'border-lerd-red'
-                      : 'border-gray-400 dark:border-gray-500 hover:border-gray-500 dark:hover:border-gray-400'}"
-                >
-                  {#if isSelected}
-                    <span class="absolute inset-[2px] rounded-full bg-lerd-red"></span>
-                  {/if}
-                </span>
-                <span class="font-mono text-xs font-semibold text-gray-700 dark:text-gray-300">Node {v}</span>
-              </button>
-              {#if isDefault}
-                <span class="text-[10px] font-medium text-lerd-red bg-red-50 dark:bg-red-900/20 px-1.5 py-0.5 rounded-sm">{m.common_default()}</span>
-              {/if}
-            </div>
+        <VersionRow name={'Node ' + v} version={detail?.installed ?? ''}>
+          {#snippet leading()}
+            <DefaultRadio checked={isSelected} label={'Node ' + v} disabled={defaultBusy !== null} onpick={() => onPickDefault(v)} />
           {/snippet}
-          {#snippet pill()}
+          {#snippet badges()}
+            {#if isDefault}
+              <span class="text-[10px] font-medium text-lerd-red bg-red-50 dark:bg-red-900/20 px-1.5 py-0.5 rounded-sm">{m.common_default()}</span>
+            {/if}
             {#if detail?.update_available}
               <StatusPill tone="warn" label={m.system_lerd_updateTag()} />
+              <span class="text-xs font-medium text-yellow-700 dark:text-yellow-400 truncate">{m.system_tools_updateAvailable({ version: detail.latest ?? '' })}</span>
             {:else if detail?.latest}
               <StatusPill tone="ok" label={m.system_tools_current()} />
             {/if}
           {/snippet}
-          {#if detail?.update_available}
-            <span class="text-xs font-medium text-yellow-700 dark:text-yellow-400 truncate">{m.system_tools_updateAvailable({ version: detail.latest ?? '' })}</span>
-            {#if $accessMode.localControl}
+          {#snippet actions()}
+            {#if detail?.update_available && $accessMode.localControl}
               <DetailButton
                 tone="success"
-                block
                 onclick={() => onUpdate(v)}
                 disabled={updateBusy !== null}
                 loading={updateBusy === v}
               >{m.services_update()}</DetailButton>
             {/if}
-          {/if}
-          <div class="flex items-center justify-between gap-2">
             <SitesPopover domains={siteDomains} />
-            <div class="ml-auto">
-              <DetailButton
-                tone="danger"
-                onclick={() => onRemove(v)}
-                disabled={!canRemove || removeBusy === v}
-                loading={removeBusy === v}
-                title={!$status.node_managed_by_lerd
-                  ? m.system_node_cannotRemoveSystem()
-                  : isDefault
-                    ? m.system_node_cannotRemoveDefault()
-                    : siteCount > 0
-                      ? m.system_node_cannotRemove()
-                      : m.system_node_removeTitle()}
-                icon={trashIcon}
-              />
-            </div>
-          </div>
+            <DetailButton
+              tone="danger"
+              onclick={() => onRemove(v)}
+              disabled={!canRemove || removeBusy === v}
+              loading={removeBusy === v}
+              title={!$status.node_managed_by_lerd
+                ? m.system_node_cannotRemoveSystem()
+                : isDefault
+                  ? m.system_node_cannotRemoveDefault()
+                  : siteCount > 0
+                    ? m.system_node_cannotRemove()
+                    : m.system_node_removeTitle()}
+              icon={trashIcon}
+            />
+          {/snippet}
           {#if removeError[v]}
-            <p class="text-xs text-red-500">{removeError[v]}</p>
+            <p class="mt-1 text-xs text-red-500">{removeError[v]}</p>
           {/if}
           {#if updateError[v]}
-            <p class="text-xs text-red-500 break-words">{updateError[v]}</p>
+            <p class="mt-1 text-xs text-red-500 break-words">{updateError[v]}</p>
           {/if}
-        </VersionCard>
+        </VersionRow>
       {/each}
 
-      <div class="shrink-0 w-[15rem] flex flex-col gap-2.5 rounded-2xl border border-dashed border-gray-200 dark:border-lerd-border bg-gray-50/50 dark:bg-white/2 p-3">
-        <p class="text-xs font-semibold text-gray-700 dark:text-gray-300">{m.system_node_installNewTitle()}</p>
-        <p class="text-xs text-gray-400">
-          {@html m.system_node_installNewHint({ major: '<code class="font-mono bg-gray-100 dark:bg-white/5 px-1 rounded-sm">22</code>', specific: '<code class="font-mono bg-gray-100 dark:bg-white/5 px-1 rounded-sm">22.12.0</code>', manager: $status.node_manager || 'mise' })}
-        </p>
-        <div class="flex items-center gap-2">
+      <SettingRow
+        title={m.system_node_installNewTitle()}
+        description={m.system_node_installNewHint({ major: '22', specific: '22.12.0', manager: $status.node_manager || 'mise' })}
+      >
+        {#snippet control()}
           <input
             type="text"
             bind:value={newVersion}
@@ -352,7 +329,7 @@
             placeholder={m.system_node_installPlaceholder()}
             disabled={installBusy || !$status.node_managed_by_lerd}
             title={!$status.node_managed_by_lerd ? m.system_node_managedBySystem() : ''}
-            class="text-sm bg-white dark:bg-lerd-card border border-gray-200 dark:border-lerd-border rounded-lg px-3 py-1.5 w-full min-w-0 text-gray-700 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-600 focus:outline-hidden focus:border-lerd-red/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            class="text-sm bg-white dark:bg-lerd-card border border-gray-200 dark:border-lerd-border rounded-lg px-3 py-1.5 w-28 text-gray-700 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-600 focus:outline-hidden focus:border-lerd-red/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <DetailButton
             tone="primary"
@@ -360,12 +337,12 @@
             disabled={installBusy || !newVersion.trim() || !$status.node_managed_by_lerd}
             loading={installBusy}
           >{m.common_install()}</DetailButton>
-        </div>
-        {#if installDone}<span class="text-xs text-emerald-600 dark:text-emerald-500">{m.system_node_installed()}</span>{/if}
-        {#if installError}<span class="text-xs text-red-500 break-words">{installError}</span>{/if}
-      </div>
-    </div>
-  </div>
+        {/snippet}
+        {#if installDone}<p class="mt-1 text-xs text-emerald-600 dark:text-emerald-500">{m.system_node_installed()}</p>{/if}
+        {#if installError}<p class="mt-1 text-xs text-red-500 break-words">{installError}</p>{/if}
+      </SettingRow>
+    </SettingsList>
+  </SettingsPage>
 </div>
 
 {#snippet trashIcon()}

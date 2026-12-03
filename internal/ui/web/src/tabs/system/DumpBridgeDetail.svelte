@@ -102,9 +102,7 @@
   {:else}
     <DetailTabs {tabs} {active} onchange={pick} />
     {#if settingsOpen}
-    <div class="flex-1 min-h-0 overflow-y-auto">
-      <DebugSettings />
-    </div>
+    <DebugSettings />
     {:else if $debugLens === 'browser'}
     <div class="flex-1 min-h-0 overflow-hidden">
       <BrowserLens />

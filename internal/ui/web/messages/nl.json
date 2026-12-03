@@ -499,7 +499,6 @@
   "notify_settings_delivery_browser_hint": "Wordt getoond in geopende dashboards en verzonden naar geabonneerde browsers.",
   "notify_settings_delivery_label": "Bezorging",
   "notify_settings_delivery_native": "Systeemeigen desktop",
-  "notify_settings_delivery_native_active": "lerd levert meldingen systeemeigen op deze desktop.",
   "notify_settings_delivery_native_hint": "Door lerd op deze desktop getoond, geen browser nodig. Klikken opent de Lerd-app.",
   "notify_settings_delivery_native_unavailable": "Geen desktopmeldingsservice gedetecteerd op deze host.",
   "notify_settings_denied_body": "Je koos Blokkeren toen deze pagina om toestemming vroeg. Browsers vragen er nooit automatisch opnieuw om, dus deze site moet handmatig worden gedeblokkeerd.",
@@ -2047,5 +2046,14 @@
   "sites_build_lastBuild": "Laatste build",
   "sites_tabs_build": "Build",
   "siteWizard_runtimeMissing": "{framework} heeft {runtime} nodig, dat niet is geïnstalleerd. Lerd installeert het met mise.",
-  "siteWizard_runtimeInstall": "{runtime} installeren"
+  "siteWizard_runtimeInstall": "{runtime} installeren",
+  "system_group_general": "Algemeen",
+  "system_group_developer": "Ontwikkelaar",
+  "system_group_runtimes": "Runtimes",
+  "system_runtimes_usedBy": "Gebruikt door",
+  "system_group_stack": "Stack",
+  "system_runtimes_external": "Buiten lerd geïnstalleerd, dus bijwerken zoals je het hebt geïnstalleerd.",
+  "system_runtimes_pinned": "vastgezet op {version}",
+  "system_runtimes_checkTitle": "Vraag mise of er een nieuwere release is",
+  "system_runtimes_checkUpToDate": "{runtime} staat op de nieuwste release"
 }

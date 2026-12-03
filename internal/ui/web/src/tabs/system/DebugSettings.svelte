@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SettingsPage from '$components/SettingsPage.svelte';
   import Dropdown from '$components/Dropdown.svelte';
   import SettingsCard from '$components/SettingsCard.svelte';
   import { status as dumpsStatusValue, setDumpsBuffer } from '$stores/dumps';
@@ -28,10 +29,8 @@
   }
 </script>
 
-<!-- Laid out like the System > Lerd settings: one card per setting, the title
-     and its control on one row and what it does underneath. -->
-<div class="p-3 @container">
-  <div class="grid grid-cols-1 @3xl:grid-cols-2 gap-3">
+<!-- One card per setting, the title and its control on one row and what it does underneath. -->
+<SettingsPage>
     {#if $dumpsStatusValue?.capacity}
       <SettingsCard>
         <div class="flex items-center justify-between gap-4 mb-2">
@@ -41,5 +40,4 @@
         <p class="text-xs {bufferError ? 'text-amber-600 dark:text-amber-400' : 'text-gray-500 dark:text-gray-400'}">{bufferError || m.dumps_bridge_bufferHint()}</p>
       </SettingsCard>
     {/if}
-  </div>
-</div>
+</SettingsPage>

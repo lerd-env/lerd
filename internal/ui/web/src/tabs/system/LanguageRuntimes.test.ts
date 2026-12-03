@@ -1,0 +1,79 @@
+import { render, fireEvent } from '@testing-library/svelte';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import SystemTab from '../SystemTab.svelte';
+import LanguageRuntimeDetail from './LanguageRuntimeDetail.svelte';
+import { runtimes, type RuntimeInfo } from '$stores/runtimes';
+import { statusLoaded } from '$stores/status';
+import { accessMode } from '$stores/accessMode';
+
+vi.mock('$stores/runtimes', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('$stores/runtimes')>();
+  return { ...actual, loadRuntimes: vi.fn() };
+});
+
+const rust: RuntimeInfo = { tool: 'rust@latest', name: 'rust', label: 'Rust', installed: false, frameworks: ['Rocket', 'Axum'] };
+
+describe('language runtimes', () => {
+  beforeEach(() => {
+    statusLoaded.set(true);
+    accessMode.set({ localControl: true } as never);
+    runtimes.set([rust]);
+  });
+
+  it('lists each declared runtime in the sidebar and opens its page', async () => {
+    const { getByRole } = render(SystemTab);
+    await fireEvent.click(getByRole('button', { name: 'Rust' }));
+    expect(location.hash).toBe('#system/runtimes/rust@latest');
+  });
+
+  it('offers the install only while the runtime is missing', () => {
+    const missing = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(missing.getByText('Rocket, Axum')).toBeTruthy();
+    expect(missing.queryByRole('button', { name: 'Install Rust' })).toBeTruthy();
+    missing.unmount();
+
+    runtimes.set([{ ...rust, installed: true }]);
+    const installed = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(installed.queryByRole('button', { name: 'Install Rust' })).toBeNull();
+  });
+
+  it('offers an update only when mise installed it and has a newer one', () => {
+    runtimes.set([{ ...rust, installed: true, version: '1.81.0', latest: '1.82.0', update_available: true }]);
+    const outdated = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(outdated.getByText('1.81.0')).toBeTruthy();
+    expect(outdated.getByRole('button', { name: 'Update' })).toBeTruthy();
+    outdated.unmount();
+
+    // Installed some other way: lerd says so and leaves the update alone.
+    runtimes.set([{ ...rust, installed: true }]);
+    const external = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(external.queryByRole('button', { name: 'Update' })).toBeNull();
+    expect(external.getByText(/Installed outside lerd/)).toBeTruthy();
+  });
+
+  // The mise spec means nothing to most people; only a pinned version is worth saying.
+  it('names a pinned version and leaves latest unsaid', () => {
+    runtimes.set([{ ...rust, tool: 'rust@1.80', installed: true }]);
+    const pinned = render(LanguageRuntimeDetail, { tool: 'rust@1.80' });
+    expect(pinned.getByText('pinned to 1.80')).toBeTruthy();
+    expect(pinned.queryByText('rust@1.80')).toBeNull();
+    pinned.unmount();
+
+    runtimes.set([{ ...rust, installed: true }]);
+    const latest = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(latest.queryByText(/pinned/)).toBeNull();
+    expect(latest.queryByText('rust@latest')).toBeNull();
+  });
+
+  // Only what lerd's mise installed has a newer release lerd can fetch.
+  it('offers Check for updates only for a runtime mise installed', () => {
+    runtimes.set([{ ...rust, installed: true, version: '1.81.0', latest: '1.81.0' }]);
+    const managed = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(managed.getByRole('button', { name: /Check for updates/ })).toBeTruthy();
+    managed.unmount();
+
+    runtimes.set([{ ...rust, installed: true }]);
+    const external = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(external.queryByRole('button', { name: /Check for updates/ })).toBeNull();
+  });
+});
