@@ -499,7 +499,6 @@
   "notify_settings_delivery_browser_hint": "在開啟的儀表板中顯示，並推播到已訂閱的瀏覽器。",
   "notify_settings_delivery_label": "投遞方式",
   "notify_settings_delivery_native": "原生桌面",
-  "notify_settings_delivery_native_active": "lerd 正在此桌面以原生方式傳送通知。",
   "notify_settings_delivery_native_hint": "由 lerd 在此桌面顯示，無需瀏覽器。點選可開啟 Lerd 應用程式。",
   "notify_settings_delivery_native_unavailable": "在此主機上未偵測到桌面通知服務。",
   "notify_settings_denied_body": "當此頁面請求權限時你選擇了封鎖。瀏覽器不會再自動詢問，因此必須手動解除對此網站的封鎖。",
@@ -2047,5 +2046,14 @@
   "sites_build_lastBuild": "上次建置",
   "sites_tabs_build": "建置",
   "siteWizard_runtimeMissing": "{framework} 需要 {runtime}，但尚未安裝。Lerd 會用 mise 安裝它。",
-  "siteWizard_runtimeInstall": "安裝 {runtime}"
+  "siteWizard_runtimeInstall": "安裝 {runtime}",
+  "system_group_general": "一般",
+  "system_group_developer": "開發者",
+  "system_group_runtimes": "執行環境",
+  "system_runtimes_usedBy": "使用者",
+  "system_group_stack": "技術堆疊",
+  "system_runtimes_external": "在 lerd 之外安裝，請用安裝它的方式更新。",
+  "system_runtimes_pinned": "固定為 {version}",
+  "system_runtimes_checkTitle": "詢問 mise 是否有更新的版本",
+  "system_runtimes_checkUpToDate": "{runtime} 已是最新版本"
 }

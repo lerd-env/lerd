@@ -499,7 +499,6 @@
   "notify_settings_delivery_browser_hint": "Afișat în panourile deschise și trimis către browserele abonate.",
   "notify_settings_delivery_label": "Livrare",
   "notify_settings_delivery_native": "Desktop nativ",
-  "notify_settings_delivery_native_active": "lerd livrează notificări nativ pe acest desktop.",
   "notify_settings_delivery_native_hint": "Afișat de lerd pe acest desktop, fără browser. Clicul deschide aplicația Lerd.",
   "notify_settings_delivery_native_unavailable": "Nu s-a detectat niciun serviciu de notificări desktop pe această gazdă.",
   "notify_settings_denied_body": "Ai ales Blochează când această pagină a cerut permisiunea. Browserele nu vor mai cere niciodată automat, așa că acest site trebuie deblocat manual.",
@@ -2047,5 +2046,14 @@
   "sites_build_lastBuild": "Ultima compilare",
   "sites_tabs_build": "Compilare",
   "siteWizard_runtimeMissing": "{framework} are nevoie de {runtime}, care nu este instalat. Lerd îl instalează cu mise.",
-  "siteWizard_runtimeInstall": "Instalează {runtime}"
+  "siteWizard_runtimeInstall": "Instalează {runtime}",
+  "system_group_general": "General",
+  "system_group_developer": "Dezvoltare",
+  "system_group_runtimes": "Runtime-uri",
+  "system_runtimes_usedBy": "Folosit de",
+  "system_group_stack": "Stack",
+  "system_runtimes_external": "Instalat în afara lerd, deci se actualizează pe calea pe care l-ai instalat.",
+  "system_runtimes_pinned": "fixat la {version}",
+  "system_runtimes_checkTitle": "Întreabă mise dacă a apărut o versiune mai nouă",
+  "system_runtimes_checkUpToDate": "{runtime} e la cea mai nouă versiune"
 }

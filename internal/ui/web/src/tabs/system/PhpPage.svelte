@@ -3,12 +3,14 @@
   import DetailHeader from '$components/DetailHeader.svelte';
   import DetailButton from '$components/DetailButton.svelte';
   import PhpDetail from './PhpDetail.svelte';
-  import PhpVersionCard from './PhpVersionCard.svelte';
+  import PhpVersionRow from './PhpVersionRow.svelte';
+  import SettingsList from '$components/SettingsList.svelte';
+  import SettingRow from '$components/SettingRow.svelte';
   import PhpUpdateModal from '$components/PhpUpdateModal.svelte';
-  import { phpVersions, phpVersionsLoaded } from '$stores/phpVersions';
-  import { status } from '$stores/status';
+  import { phpVersions, phpVersionsLoaded, setDefaultPhp } from '$stores/phpVersions';
+  import { status, loadStatus } from '$stores/status';
   import { accessMode } from '$stores/accessMode';
-  import { sitesByPhp } from '$stores/sites';
+  import { sites, sitesByPhp } from '$stores/sites';
   import { routeRest, goToTab } from '$stores/route';
   import { openPhpAddModal } from '$stores/modals';
   import { m } from '../../paraglide/messages.js';
@@ -76,6 +78,22 @@
     goToTab('system', 'php-' + v);
   }
 
+  // Same rule as sitesByPhp: a site counts for the version it pins, paused ones aside.
+  const sitesFor = (v: string) => $sites.filter((s) => s.php_version === v && !s.paused).map((s) => s.domain);
+
+  // The pick shows while it saves; the status then says what stuck.
+  let defaultBusy = $state<string | null>(null);
+  async function pickDefault(v: string) {
+    if (v === phpDefault || defaultBusy !== null) return;
+    defaultBusy = v;
+    try {
+      await setDefaultPhp(v);
+      await loadStatus();
+    } finally {
+      defaultBusy = null;
+    }
+  }
+
   const fpmFor = (v: string) => $status.php_fpms.find((f) => f.version === v);
 
   const outdated = $derived($status.php_fpms.filter((f) => f.update_available).map((f) => f.version));
@@ -90,31 +108,35 @@
         {#if outdated.length > 0 && $accessMode.localControl}
           <DetailButton tone="success" onclick={() => (updateBatch = [...outdated])}>{m.services_updateAll()}</DetailButton>
         {/if}
-        <DetailButton onclick={() => openPhpAddModal()} title={m.system_php_addHint()}>
-          {#snippet icon()}
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-            </svg>
-          {/snippet}
-          {m.system_php_add()}
-        </DetailButton>
       </div>
     {/snippet}
   </DetailHeader>
 
-  <div class="shrink-0 flex items-center gap-2 px-3 pt-3 overflow-x-auto">
-    {#each ordered as v (v)}
-      <PhpVersionCard
-        version={v}
-        patch={fpmFor(v)?.patch}
-        running={fpmFor(v)?.running ?? false}
-        isDefault={v === phpDefault}
-        updateAvailable={fpmFor(v)?.update_available ?? false}
-        prerelease={($status.prerelease_php_versions || []).includes(v)}
-        selected={v === active}
-        onselect={() => pickVersion(v)}
-      />
-    {/each}
+  <!-- The versions are rows like every runtime's; the one picked opens its tabs underneath.
+       The list scrolls on its own past 40% of the window, so the tabs stay reachable. -->
+  <div class="shrink-0 max-h-[40vh] overflow-y-auto p-3 sm:px-5 sm:pt-5 sm:pb-2">
+    <SettingsList>
+      {#each ordered as v (v)}
+        <PhpVersionRow
+          version={v}
+          patch={fpmFor(v)?.patch}
+          running={fpmFor(v)?.running ?? false}
+          isDefault={v === phpDefault}
+          updateAvailable={fpmFor(v)?.update_available ?? false}
+          prerelease={($status.prerelease_php_versions || []).includes(v)}
+          sites={sitesFor(v)}
+          selected={v === active}
+          onselect={() => pickVersion(v)}
+          defaultBusy={defaultBusy !== null}
+          onpickdefault={$accessMode.localControl ? () => pickDefault(v) : undefined}
+        />
+      {/each}
+      <SettingRow title={m.system_node_installNewTitle()} description={m.system_php_addHint()}>
+        {#snippet control()}
+          <DetailButton tone="primary" onclick={() => openPhpAddModal()}>{m.system_php_add()}</DetailButton>
+        {/snippet}
+      </SettingRow>
+    </SettingsList>
   </div>
 
   {#if active}

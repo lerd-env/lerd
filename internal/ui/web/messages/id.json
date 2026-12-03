@@ -499,7 +499,6 @@
   "notify_settings_delivery_browser_hint": "Ditampilkan di dasbor yang terbuka dan dikirim ke peramban yang berlangganan.",
   "notify_settings_delivery_label": "Pengiriman",
   "notify_settings_delivery_native": "Desktop asli",
-  "notify_settings_delivery_native_active": "lerd mengirimkan notifikasi secara asli di desktop ini.",
   "notify_settings_delivery_native_hint": "Ditampilkan oleh lerd di desktop ini, tanpa peramban. Klik untuk membuka aplikasi Lerd.",
   "notify_settings_delivery_native_unavailable": "Tidak ada layanan notifikasi desktop yang terdeteksi di host ini.",
   "notify_settings_denied_body": "Anda memilih Blokir saat halaman ini meminta izin. Peramban tidak akan pernah bertanya lagi secara otomatis, jadi situs ini harus dibuka blokirnya secara manual.",
@@ -2047,5 +2046,14 @@
   "sites_build_lastBuild": "Build terakhir",
   "sites_tabs_build": "Build",
   "siteWizard_runtimeMissing": "{framework} membutuhkan {runtime}, yang belum terpasang. Lerd memasangnya dengan mise.",
-  "siteWizard_runtimeInstall": "Pasang {runtime}"
+  "siteWizard_runtimeInstall": "Pasang {runtime}",
+  "system_group_general": "Umum",
+  "system_group_developer": "Pengembang",
+  "system_group_runtimes": "Runtime",
+  "system_runtimes_usedBy": "Dipakai oleh",
+  "system_group_stack": "Stack",
+  "system_runtimes_external": "Dipasang di luar lerd, jadi perbarui dengan cara Anda memasangnya.",
+  "system_runtimes_pinned": "dikunci ke {version}",
+  "system_runtimes_checkTitle": "Tanya mise apakah ada rilis yang lebih baru",
+  "system_runtimes_checkUpToDate": "{runtime} sudah di rilis terbaru"
 }

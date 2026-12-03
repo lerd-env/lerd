@@ -499,7 +499,6 @@
   "notify_settings_delivery_browser_hint": "開いているダッシュボードに表示され、購読済みのブラウザに送信されます。",
   "notify_settings_delivery_label": "配信方法",
   "notify_settings_delivery_native": "ネイティブデスクトップ",
-  "notify_settings_delivery_native_active": "lerd はこのデスクトップでネイティブに通知を配信しています。",
   "notify_settings_delivery_native_hint": "lerd がこのデスクトップに表示します。ブラウザ不要。クリックで Lerd アプリが開きます。",
   "notify_settings_delivery_native_unavailable": "このホストではデスクトップ通知サービスが検出されませんでした。",
   "notify_settings_denied_body": "このページが許可を求めたときにブロックを選択しました。ブラウザは自動で再度尋ねることはないため、このサイトは手動でブロック解除する必要があります。",
@@ -2047,5 +2046,14 @@
   "sites_build_lastBuild": "前回のビルド",
   "sites_tabs_build": "ビルド",
   "siteWizard_runtimeMissing": "{framework} には {runtime} が必要ですが、インストールされていません。Lerd が mise でインストールします。",
-  "siteWizard_runtimeInstall": "{runtime} をインストール"
+  "siteWizard_runtimeInstall": "{runtime} をインストール",
+  "system_group_general": "一般",
+  "system_group_developer": "開発者",
+  "system_group_runtimes": "ランタイム",
+  "system_runtimes_usedBy": "使用元",
+  "system_group_stack": "スタック",
+  "system_runtimes_external": "lerd の外でインストールされたため、インストールした方法で更新してください。",
+  "system_runtimes_pinned": "{version} に固定",
+  "system_runtimes_checkTitle": "新しいリリースが出ているか mise に確認する",
+  "system_runtimes_checkUpToDate": "{runtime} は最新リリースです"
 }

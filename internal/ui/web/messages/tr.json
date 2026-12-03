@@ -499,7 +499,6 @@
   "notify_settings_delivery_browser_hint": "Açık panolarda gösterilir ve abone tarayıcılara gönderilir.",
   "notify_settings_delivery_label": "Teslim",
   "notify_settings_delivery_native": "Yerel masaüstü",
-  "notify_settings_delivery_native_active": "lerd bu masaüstünde bildirimleri yerel olarak gönderiyor.",
   "notify_settings_delivery_native_hint": "lerd tarafından bu masaüstünde gösterilir, tarayıcı gerekmez. Tıklamak Lerd uygulamasını açar.",
   "notify_settings_delivery_native_unavailable": "Bu ana bilgisayarda masaüstü bildirim hizmeti algılanmadı.",
   "notify_settings_denied_body": "Bu sayfa izin istediğinde Engelle'yi seçtiniz. Tarayıcılar otomatik olarak bir daha sormaz, dolayısıyla bu sitenin engelinin elle kaldırılması gerekir.",
@@ -2047,5 +2046,14 @@
   "sites_build_lastBuild": "Son derleme",
   "sites_tabs_build": "Derleme",
   "siteWizard_runtimeMissing": "{framework} için {runtime} gerekiyor ve kurulu değil. Lerd bunu mise ile kurar.",
-  "siteWizard_runtimeInstall": "{runtime} kur"
+  "siteWizard_runtimeInstall": "{runtime} kur",
+  "system_group_general": "Genel",
+  "system_group_developer": "Geliştirici",
+  "system_group_runtimes": "Çalışma zamanları",
+  "system_runtimes_usedBy": "Kullanan",
+  "system_group_stack": "Yığın",
+  "system_runtimes_external": "lerd dışında kuruldu, kurduğunuz yolla güncelleyin.",
+  "system_runtimes_pinned": "{version} sürümüne sabit",
+  "system_runtimes_checkTitle": "mise'a daha yeni bir sürüm olup olmadığını sor",
+  "system_runtimes_checkUpToDate": "{runtime} en yeni sürümde"
 }

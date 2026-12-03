@@ -499,7 +499,6 @@
   "notify_settings_delivery_browser_hint": "Hiển thị trong các bảng điều khiển đang mở và đẩy đến các trình duyệt đã đăng ký.",
   "notify_settings_delivery_label": "Gửi thông báo",
   "notify_settings_delivery_native": "Máy tính gốc",
-  "notify_settings_delivery_native_active": "lerd đang gửi thông báo gốc trên máy tính này.",
   "notify_settings_delivery_native_hint": "Được lerd hiển thị trên máy tính này, không cần trình duyệt. Nhấp để mở ứng dụng Lerd.",
   "notify_settings_delivery_native_unavailable": "Không phát hiện dịch vụ thông báo trên máy tính này.",
   "notify_settings_denied_body": "Bạn đã chọn Chặn khi trang này hỏi quyền. Trình duyệt sẽ không bao giờ tự hỏi lại, nên site này phải được bỏ chặn thủ công.",
@@ -2047,5 +2046,14 @@
   "sites_build_lastBuild": "Lần biên dịch gần nhất",
   "sites_tabs_build": "Biên dịch",
   "siteWizard_runtimeMissing": "{framework} cần {runtime}, hiện chưa được cài. Lerd cài nó bằng mise.",
-  "siteWizard_runtimeInstall": "Cài {runtime}"
+  "siteWizard_runtimeInstall": "Cài {runtime}",
+  "system_group_general": "Chung",
+  "system_group_developer": "Nhà phát triển",
+  "system_group_runtimes": "Môi trường chạy",
+  "system_runtimes_usedBy": "Được dùng bởi",
+  "system_group_stack": "Stack",
+  "system_runtimes_external": "Được cài ngoài lerd, nên hãy cập nhật theo cách bạn đã cài.",
+  "system_runtimes_pinned": "cố định ở {version}",
+  "system_runtimes_checkTitle": "Hỏi mise xem có bản phát hành mới hơn không",
+  "system_runtimes_checkUpToDate": "{runtime} đang ở bản mới nhất"
 }

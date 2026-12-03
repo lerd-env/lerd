@@ -9,7 +9,6 @@
   import SitesPopover from '$components/SitesPopover.svelte';
   import { status, loadStatus } from '$stores/status';
   import {
-    setDefaultPhp,
     startPhp,
     stopPhp,
     checkPhpUpdates,
@@ -50,7 +49,6 @@
   const sitesUsing = $derived($sites.filter((s) => s.php_version === version && !s.paused).map((s) => s.domain));
   const baseUpdate = $derived(Boolean(fpm?.update_available));
 
-  let defaultBusy = $state(false);
   let fpmBusy = $state(false);
   let xdebugBusy = $state(false);
   let xdebugMenuOpen = $state(false);
@@ -109,16 +107,6 @@
     if (active === 'ports' && native) active = 'config';
     if (active === 'logs' && !running) active = 'config';
   });
-
-  async function onSetDefault() {
-    defaultBusy = true;
-    try {
-      await setDefaultPhp(version);
-      await loadStatus();
-    } finally {
-      defaultBusy = false;
-    }
-  }
 
   async function onToggleFpm() {
     fpmBusy = true;
@@ -190,7 +178,7 @@
     }
   }
 
-  const versionBusy = $derived(fpmBusy || defaultBusy || checking);
+  const versionBusy = $derived(fpmBusy || checking);
 
   const rebuildAction = $derived<ButtonMenuAction>({
     id: 'rebuild',
@@ -283,13 +271,6 @@
       });
     }
     acts.push({
-      id: 'set-default',
-      icon: starIcon,
-      label: m.system_php_setDefault(),
-      disabled: defaultBusy,
-      onclick: onSetDefault
-    });
-    acts.push({
       id: 'remove',
       tone: 'danger',
       icon: trashIcon,
@@ -306,9 +287,6 @@
 {/snippet}
 {#snippet stopIcon()}
   <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
-{/snippet}
-{#snippet starIcon()}
-  <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M10 1.5l2.6 5.27 5.82.85-4.21 4.1.99 5.78L10 14.77l-5.2 2.73.99-5.78L1.58 7.62l5.82-.85L10 1.5z"/></svg>
 {/snippet}
 {#snippet trashIcon()}
   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>

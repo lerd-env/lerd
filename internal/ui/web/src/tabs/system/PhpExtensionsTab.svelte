@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SettingsPage from '$components/SettingsPage.svelte';
   import Badge from '$components/Badge.svelte';
   import EmptyState from '$components/EmptyState.svelte';
   import { fetchPhpExtensions, type PhpExtensionsReport, type PhpSetState } from '$stores/phpVersions';
@@ -47,7 +48,7 @@
 </script>
 
 <div class="flex flex-col h-full">
-  <div class="flex-1 overflow-y-auto p-3 sm:p-5 space-y-5">
+  <SettingsPage>
     {#if loading}
       <p class="text-sm text-gray-400">…</p>
     {:else if !report?.built}
@@ -109,5 +110,5 @@
         <p class="text-xs text-red-500">{error}</p>
       {/if}
     {/if}
-  </div>
+  </SettingsPage>
 </div>

@@ -3,6 +3,7 @@
   import ActionButton from '$components/ActionButton.svelte';
   import Icon from '$components/Icon.svelte';
   import ListRow from '$components/ListRow.svelte';
+  import ListGroupHeader from '$components/ListGroupHeader.svelte';
   import StatusDot from '$components/StatusDot.svelte';
   import LoadingRow from '$components/LoadingRow.svelte';
   import { routeRest, goToTab } from '$stores/route';
@@ -16,6 +17,7 @@
   import { workerExecMode, workerModeApplies, loadWorkerMode } from '$stores/workerMode';
   import { phpRuntime, phpRuntimeApplies, loadPHPRuntime } from '$stores/phpRuntime';
   import { autoSnapshot, loadAutoSnapshot } from '$stores/autoSnapshot';
+  import { runtimes } from '$stores/runtimes';
   import { status as dumpsStatusValue, refreshStatus as refreshDumpsStatus } from '$stores/dumps';
   import { notifyPrefs, permissionState, autoSubscribeDisabled, notifyDelivery } from '$lib/notify';
   import { onMount } from 'svelte';
@@ -69,19 +71,25 @@
   {#if !$statusLoaded}
     <LoadingRow />
   {:else}
-    {#if $status.dns?.enabled !== false}
-      {#snippet dnsDot()}<StatusDot color={$status.dns.ok ? 'green' : 'red'} />{/snippet}
-      <ListRow active={selected === 'dns'} onclick={() => select('dns')} leading={dnsDot}>{m.system_dns()}</ListRow>
-    {/if}
-
-    {#snippet nginxDot()}<StatusDot color={$status.nginx.running ? 'green' : 'gray'} />{/snippet}
-    {#snippet nginxTrailing()}
-      {#if $status.nginx.update_available}
+    <ListGroupHeader label={m.system_group_general()} divider={false} />
+    {#snippet lerdLeading()}<StatusDot color={$lerdStatusColor} />{/snippet}
+    {#snippet lerdTrailing()}
+      {#if $version.hasUpdate}
         <span class="ml-auto text-xs font-medium text-yellow-600 dark:text-yellow-400">{m.system_lerd_updateTag()}</span>
       {/if}
     {/snippet}
-    <ListRow active={selected === 'nginx'} onclick={() => select('nginx')} leading={nginxDot} trailing={nginxTrailing}>{m.system_nginx()}</ListRow>
-
+    <ListRow active={selected === 'lerd'} onclick={() => select('lerd')} leading={lerdLeading} trailing={lerdTrailing}>
+      {m.system_lerd()}
+    </ListRow>
+    {#snippet notifyDot()}<StatusDot color={notifyEffectiveOn ? 'green' : 'red'} />{/snippet}
+    <ListRow active={selected === 'notifications'} onclick={() => select('notifications')} leading={notifyDot}>
+      {m.notify_settings_title()}
+    </ListRow>
+    {#snippet snapshotsDot()}<StatusDot color={$autoSnapshot.enabled ? 'green' : 'gray'} />{/snippet}
+    <ListRow active={selected === 'snapshots'} onclick={() => select('snapshots')} leading={snapshotsDot}>
+      {m.snapshots_title()}
+    </ListRow>
+    <ListGroupHeader label={m.system_group_runtimes()} divider={true} />
     {#if $phpVersions.length > 0}
       {@const phpSelected = selected === 'php' || selected.startsWith('php-')}
       {@const anyFpmRunning = $status.php_fpms.some((f) => f.running)}
@@ -94,7 +102,6 @@
       {/snippet}
       <ListRow active={phpSelected} onclick={() => select('php')} leading={phpLeading} trailing={phpTrailing}>PHP</ListRow>
     {/if}
-
     {#snippet nodeLeading()}<StatusDot color={$status.using_system_bun ? 'amber' : $status.node_managed_by_lerd ? 'green' : 'blue'} />{/snippet}
     {#snippet nodeTrailing()}
       {#if $status.using_system_bun}
@@ -109,7 +116,28 @@
     <ListRow active={selected === 'node'} onclick={() => select('node')} leading={nodeLeading} trailing={nodeTrailing}>
       {$status.using_system_bun ? m.dashboard_health_jsRuntime() : m.system_nodeJs()}
     </ListRow>
-
+    {#each $runtimes as rt (rt.tool)}
+      {#snippet rtDot()}<StatusDot color={rt.installed ? 'green' : 'gray'} />{/snippet}
+      <ListRow active={selected === 'runtimes/' + rt.tool} onclick={() => select('runtimes/' + rt.tool)} leading={rtDot}>{rt.label}</ListRow>
+    {/each}
+    <ListGroupHeader label={m.system_group_stack()} divider={true} />
+    {#snippet nginxDot()}<StatusDot color={$status.nginx.running ? 'green' : 'gray'} />{/snippet}
+    {#snippet nginxTrailing()}
+      {#if $status.nginx.update_available}
+        <span class="ml-auto text-xs font-medium text-yellow-600 dark:text-yellow-400">{m.system_lerd_updateTag()}</span>
+      {/if}
+    {/snippet}
+    <ListRow active={selected === 'nginx'} onclick={() => select('nginx')} leading={nginxDot} trailing={nginxTrailing}>{m.system_nginx()}</ListRow>
+    {#if $status.dns?.enabled !== false}
+      {#snippet dnsDot()}<StatusDot color={$status.dns.ok ? 'green' : 'red'} />{/snippet}
+      <ListRow active={selected === 'dns'} onclick={() => select('dns')} leading={dnsDot}>{m.system_dns()}</ListRow>
+    {/if}
+    {#if $phpRuntimeApplies || $workerModeApplies}
+      {#snippet runtimeDot()}<StatusDot color={$phpRuntime === 'native' ? 'emerald' : 'sky'} />{/snippet}
+      <ListRow active={selected === 'runtime'} onclick={() => select('runtime')} leading={runtimeDot}>
+        {m.system_runtime_listLabel()}
+      </ListRow>
+    {/if}
     {@const toolsAttention = ($status.tools ?? []).some((t) => t.update_available || !t.present)}
     {#snippet toolsDot()}<StatusDot color={toolsAttention ? 'amber' : 'green'} />{/snippet}
     {#snippet toolsTrailing()}
@@ -120,13 +148,7 @@
     <ListRow active={selected === 'tools'} onclick={() => select('tools')} leading={toolsDot} trailing={toolsTrailing}>
       {m.system_tools_title()}
     </ListRow>
-
-
-    {#snippet notifyDot()}<StatusDot color={notifyEffectiveOn ? 'green' : 'red'} />{/snippet}
-    <ListRow active={selected === 'notifications'} onclick={() => select('notifications')} leading={notifyDot}>
-      {m.notify_settings_title()}
-    </ListRow>
-
+    <ListGroupHeader label={m.system_group_developer()} divider={true} />
     {#snippet dumpBridgeDot()}<StatusDot color={$dumpsStatusValue?.enabled ? 'green' : 'gray'} pulse={Boolean($dumpsStatusValue?.enabled)} />{/snippet}
     {#snippet dumpBridgeTrailing()}
       {#if $dumpsStatusValue?.enabled && ($dumpsStatusValue?.count ?? 0) > 0}
@@ -134,30 +156,7 @@
       {/if}
     {/snippet}
     <ListRow active={selected === 'dump-bridge'} onclick={() => select('dump-bridge')} leading={dumpBridgeDot} trailing={dumpBridgeTrailing}>{m.debug_title()}</ListRow>
-
-    {#if $phpRuntimeApplies || $workerModeApplies}
-      {#snippet runtimeDot()}<StatusDot color={$phpRuntime === 'native' ? 'emerald' : 'sky'} />{/snippet}
-      <ListRow active={selected === 'runtime'} onclick={() => select('runtime')} leading={runtimeDot}>
-        {m.system_runtime_listLabel()}
-      </ListRow>
-    {/if}
-
-    {#snippet snapshotsDot()}<StatusDot color={$autoSnapshot.enabled ? 'green' : 'gray'} />{/snippet}
-    <ListRow active={selected === 'snapshots'} onclick={() => select('snapshots')} leading={snapshotsDot}>
-      {m.snapshots_title()}
-    </ListRow>
-
     {#snippet watcherDot()}<StatusDot color={$status.watcher_running ? 'green' : 'gray'} />{/snippet}
     <ListRow active={selected === 'watcher'} onclick={() => select('watcher')} leading={watcherDot}>{m.system_watcher()}</ListRow>
-
-    {#snippet lerdLeading()}<StatusDot color={$lerdStatusColor} />{/snippet}
-    {#snippet lerdTrailing()}
-      {#if $version.hasUpdate}
-        <span class="ml-auto text-xs font-medium text-yellow-600 dark:text-yellow-400">{m.system_lerd_updateTag()}</span>
-      {/if}
-    {/snippet}
-    <ListRow active={selected === 'lerd'} onclick={() => select('lerd')} leading={lerdLeading} trailing={lerdTrailing}>
-      {m.system_lerd()}
-    </ListRow>
   {/if}
 </ListPanel>

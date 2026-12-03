@@ -38,6 +38,8 @@
   import Icon from '$components/Icon.svelte';
   import StatusPill from '$components/StatusPill.svelte';
   import SettingsCard from '$components/SettingsCard.svelte';
+  import SettingsPage from '$components/SettingsPage.svelte';
+  import SettingsList from '$components/SettingsList.svelte';
   import SettingRow from '$components/SettingRow.svelte';
   import SettingToggle from '$components/SettingToggle.svelte';
   import LANServicesSetting from './LANServicesSetting.svelte';
@@ -245,8 +247,8 @@
     {#snippet trailing()}<VersionPill />{/snippet}
   </DetailHeader>
 
-  <div class="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 @container">
-    <div class="rounded-xl border border-gray-100 dark:border-lerd-border bg-white dark:bg-lerd-card divide-y divide-gray-100 dark:divide-lerd-border">
+  <SettingsPage>
+    <SettingsList>
     <div class="px-4 py-3">
       <div class="flex items-center justify-between gap-3">
         <div class="min-w-0 text-sm">
@@ -491,9 +493,9 @@
           titleOff={m.system_idle_toggleOff()}
         />
       {/snippet}
-      <div class="grid @3xl:grid-cols-2 gap-x-8 gap-y-3 mt-3">
-      <div class="flex items-center justify-between gap-4">
-        <p class="text-xs text-gray-500 dark:text-gray-400">{m.system_idle_timeoutLabel()}</p>
+    </SettingRow>
+    <SettingRow title={m.system_idle_timeoutLabel()}>
+      {#snippet control()}
         {#if $accessMode.localControl}
           <div class="flex items-center gap-2">
             <input
@@ -511,12 +513,10 @@
         {:else}
           <span class="text-xs text-gray-500 dark:text-gray-400">{idleMinutesInput} {m.system_idle_minutes()}</span>
         {/if}
-      </div>
-      <div class="flex items-center justify-between gap-4">
-        <div>
-          <p class="text-xs text-gray-700 dark:text-gray-300">{m.system_idle_services()}</p>
-          <p class="text-xs text-gray-500 dark:text-gray-400">{m.system_idle_servicesHint()}</p>
-        </div>
+      {/snippet}
+    </SettingRow>
+    <SettingRow title={m.system_idle_services()} description={m.system_idle_servicesHint()}>
+      {#snippet control()}
         {#if $accessMode.localControl}
           <Toggle
             on={$idleServices}
@@ -532,10 +532,9 @@
             label={$idleServices ? m.common_enabled() : m.common_disabled()}
           />
         {/if}
-      </div>
-      </div>
+      {/snippet}
     </SettingRow>
-    </div>
+    </SettingsList>
 
     {#if $status.dns?.enabled !== false}
     <SettingsCard>
@@ -764,7 +763,7 @@
       {#if $remoteControl.error}<p class="text-xs text-red-500 mt-2">{$remoteControl.error}</p>{/if}
     </SettingsCard>
     {/if}
-  </div>
+  </SettingsPage>
 </div>
 
 <ImportThemeModal open={importThemeOpen} onclose={() => (importThemeOpen = false)} />

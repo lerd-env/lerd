@@ -31,7 +31,8 @@ func runtimeFixture(t *testing.T) (home, miseLog string) {
 	miseLog = filepath.Join(home, "mise.log")
 	shims := filepath.Join(home, ".local", "share", "mise", "shims")
 	fake := filepath.Join(home, "fake-mise")
-	script := "#!/bin/sh\necho \"$@\" >> " + miseLog + "\nmkdir -p " + shims + " && printf '#!/bin/sh\\n' > " + shims + "/lerdtest-cargo && chmod +x " + shims + "/lerdtest-cargo\n"
+	// Like the real one, only use installs anything; ls and latest just read.
+	script := "#!/bin/sh\necho \"$@\" >> " + miseLog + "\n[ \"$1\" = use ] || exit 0\nmkdir -p " + shims + " && printf '#!/bin/sh\\n' > " + shims + "/lerdtest-cargo && chmod +x " + shims + "/lerdtest-cargo\n"
 	if err := os.WriteFile(fake, []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -207,4 +208,176 @@ func TestFrameworkCatalogue_theDefaultRuntimeIsTheInstalledDefinitions(t *testin
 		return
 	}
 	t.Fatal("rusty missing")
+}
+
+func TestListRuntimes_reportsEachDeclaredRuntimeAndWhetherItIsInstalled(t *testing.T) {
+	runtimeFixture(t)
+	got := ListRuntimes()
+	if len(got) != 1 {
+		t.Fatalf("runtimes = %+v", got)
+	}
+	r := got[0]
+	if r.Tool != "lerdtest-rust@latest" || r.Name != "lerdtest-rust" || r.Label != "LerdRust" || r.Installed {
+		t.Fatalf("runtime = %+v", r)
+	}
+	if len(r.Frameworks) != 1 || r.Frameworks[0] != "Rusty" {
+		t.Fatalf("frameworks = %v", r.Frameworks)
+	}
+	if err := installRuntime("lerdtest-rust", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if !ListRuntimes()[0].Installed {
+		t.Fatal("still reported missing after mise installed it")
+	}
+}
+
+func TestListRuntimes_isEmptyWithoutADefinitionDeclaringOne(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_DATA_HOME", home)
+	if got := ListRuntimes(); len(got) != 0 {
+		t.Fatalf("runtimes = %+v", got)
+	}
+}
+
+// fakeMiseQueries answers mise's ls and latest the way the real one prints them.
+func fakeMiseQueries(t *testing.T, installed []string, latest string) *int {
+	t.Helper()
+	prev := runtimeMiseQuery
+	t.Cleanup(func() { runtimeMiseQuery = prev })
+	latestCalls := new(int)
+	runtimeMiseQuery = func(args ...string) ([]byte, error) {
+		switch args[0] {
+		case "ls":
+			rows := make([]string, 0, len(installed))
+			for _, v := range installed {
+				rows = append(rows, fmt.Sprintf(`{"version":%q,"installed":true}`, v))
+			}
+			return []byte("[" + strings.Join(rows, ",") + "]"), nil
+		case "latest":
+			*latestCalls++
+			if latest == "" {
+				return nil, fmt.Errorf("offline")
+			}
+			return []byte(latest + "\n"), nil
+		}
+		return nil, fmt.Errorf("unexpected mise %v", args)
+	}
+	return latestCalls
+}
+
+func TestListRuntimes_offersAnUpdateWhenMiseHasANewerVersion(t *testing.T) {
+	runtimeFixture(t)
+	fakeMiseQueries(t, []string{"1.80.0", "1.81.0"}, "1.82.0")
+	r := ListRuntimes()[0]
+	if r.Version != "1.81.0" || r.Latest != "1.82.0" || !r.UpdateAvailable {
+		t.Fatalf("runtime = %+v", r)
+	}
+}
+
+func TestListRuntimes_isCurrentOnTheLatestVersion(t *testing.T) {
+	runtimeFixture(t)
+	fakeMiseQueries(t, []string{"1.82.0"}, "1.82.0")
+	if r := ListRuntimes()[0]; r.UpdateAvailable {
+		t.Fatalf("runtime = %+v", r)
+	}
+}
+
+// A runtime installed some other way is the user's to update, not lerd's.
+func TestListRuntimes_offersNoUpdateForARuntimeMiseDidNotInstall(t *testing.T) {
+	runtimeFixture(t)
+	fakeMiseQueries(t, nil, "1.82.0")
+	if r := ListRuntimes()[0]; r.Version != "" || r.UpdateAvailable {
+		t.Fatalf("runtime = %+v", r)
+	}
+}
+
+// Offline, mise cannot say what is newest, which is no reason to claim an update.
+func TestListRuntimes_offersNoUpdateWhenTheLatestIsUnknown(t *testing.T) {
+	runtimeFixture(t)
+	fakeMiseQueries(t, []string{"1.81.0"}, "")
+	if r := ListRuntimes()[0]; r.Version != "1.81.0" || r.UpdateAvailable {
+		t.Fatalf("runtime = %+v", r)
+	}
+}
+
+// Like Node's releases, what mise calls newest is kept for a day, so opening
+// the dashboard does not ask the network every time.
+func TestListRuntimes_keepsTheLatestForADay(t *testing.T) {
+	runtimeFixture(t)
+	calls := fakeMiseQueries(t, []string{"1.81.0"}, "1.82.0")
+	ListRuntimes()
+	if r := ListRuntimes()[0]; r.Latest != "1.82.0" || *calls != 1 {
+		t.Fatalf("runtime = %+v after %d lookups", r, *calls)
+	}
+}
+
+func TestCheckRuntimes_asksPastTheSavedAnswer(t *testing.T) {
+	runtimeFixture(t)
+	fakeMiseQueries(t, []string{"1.81.0"}, "1.82.0")
+	ListRuntimes()
+	calls := fakeMiseQueries(t, []string{"1.81.0"}, "1.83.0")
+	got, err := CheckRuntimes()
+	if err != nil || *calls != 1 || got[0].Latest != "1.83.0" || !got[0].UpdateAvailable {
+		t.Fatalf("runtimes = %+v, err %v, %d lookups", got, err, *calls)
+	}
+	if r := ListRuntimes()[0]; r.Latest != "1.83.0" {
+		t.Fatalf("the check was not kept: %+v", r)
+	}
+}
+
+// Offline, the check says so and the last answer stays.
+func TestCheckRuntimes_reportsAFailedLookup(t *testing.T) {
+	runtimeFixture(t)
+	fakeMiseQueries(t, []string{"1.81.0"}, "1.82.0")
+	ListRuntimes()
+	fakeMiseQueries(t, []string{"1.81.0"}, "")
+	if _, err := CheckRuntimes(); err == nil {
+		t.Fatal("an offline check reported success")
+	}
+	if r := ListRuntimes()[0]; r.Latest != "1.82.0" {
+		t.Fatalf("the last answer was lost: %+v", r)
+	}
+}
+
+// Two definitions pinning the same runtime differently each read the release
+// their own pin selects, so the pinned row is not offered an "update" that
+// would point the global selection back at the older line.
+func TestListRuntimes_aPinnedRuntimeReadsItsOwnLine(t *testing.T) {
+	runtimeFixture(t)
+	pinned := "name: rusty2\nversion: \"1\"\nlabel: Rusty2\ndev_server:\n  command: lerdtest-cargo run\n  runtime: {name: lerdtest-rust, label: LerdRust, version: \"1.80\", binary: [lerdtest-cargo]}\n"
+	if err := os.WriteFile(filepath.Join(config.StoreFrameworksDir(), "rusty2@1.yaml"), []byte(pinned), 0644); err != nil {
+		t.Fatal(err)
+	}
+	prev := runtimeMiseQuery
+	t.Cleanup(func() { runtimeMiseQuery = prev })
+	runtimeMiseQuery = func(args ...string) ([]byte, error) {
+		switch args[0] {
+		case "ls":
+			return []byte(`[{"version":"1.80.1","installed":true},{"version":"1.82.0","installed":true}]`), nil
+		case "latest":
+			if args[1] == "lerdtest-rust@1.80" {
+				return []byte("1.80.1\n"), nil
+			}
+			return []byte("1.82.0\n"), nil
+		}
+		return nil, fmt.Errorf("unexpected mise %v", args)
+	}
+	for _, r := range ListRuntimes() {
+		want := map[string]string{"lerdtest-rust@1.80": "1.80.1", "lerdtest-rust@latest": "1.82.0"}[r.Tool]
+		if r.Version != want || r.UpdateAvailable {
+			t.Fatalf("%s reads %+v, want %s and no update", r.Tool, r, want)
+		}
+	}
+}
+
+// Only a newer release is an update: a build ahead of what mise calls latest
+// must not be offered a step back.
+func TestListRuntimes_offersNoStepBack(t *testing.T) {
+	runtimeFixture(t)
+	fakeMiseQueries(t, []string{"1.83.0"}, "1.82.0")
+	if r := ListRuntimes()[0]; r.UpdateAvailable {
+		t.Fatalf("runtime = %+v", r)
+	}
 }

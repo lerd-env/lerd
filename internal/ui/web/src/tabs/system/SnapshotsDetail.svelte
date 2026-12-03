@@ -1,6 +1,7 @@
 <script lang="ts">
   import DetailPanel from '$components/DetailPanel.svelte';
   import DetailHeader from '$components/DetailHeader.svelte';
+  import SettingsPage from '$components/SettingsPage.svelte';
   import SettingsCard from '$components/SettingsCard.svelte';
   import StatusPill from '$components/StatusPill.svelte';
   import SnapshotScheduleFields from '$components/SnapshotScheduleFields.svelte';
@@ -20,10 +21,10 @@
 
 <DetailPanel>
   <DetailHeader title={m.snapshots_title()} trailing={pill} />
-  <div class="p-3 sm:p-5 space-y-4 overflow-y-auto">
+  <SettingsPage>
     <SettingsCard>
       <SnapshotScheduleFields />
     </SettingsCard>
     <p class="text-xs text-gray-500 dark:text-gray-400">{m.snapshots_auto_perDatabaseHint()}</p>
-  </div>
+  </SettingsPage>
 </DetailPanel>

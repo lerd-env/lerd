@@ -39,3 +39,24 @@ func handleRuntimeInstall(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	streamRun(w, r.Context(), exec.Command(self, "runtime:install", name), false)
 }
+
+// handleRuntimes serves GET /api/runtimes: the runtimes the installed
+// definitions declare and whether each is on the machine.
+func handleRuntimes(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, lerdcli.ListRuntimes())
+}
+
+// handleRuntimesCheck serves POST /api/runtimes/check: asks mise for the newest
+// releases past the day-long saved answer, as Node's check does.
+func handleRuntimesCheck(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	runtimes, err := lerdcli.CheckRuntimes()
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "runtimes": runtimes})
+}

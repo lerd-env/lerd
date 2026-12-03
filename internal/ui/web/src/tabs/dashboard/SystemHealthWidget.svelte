@@ -18,6 +18,7 @@
   import { updatesLabel } from '$stores/services';
   import { sitesByPhp, sitesByNode } from '$stores/sites';
   import { goToTab } from '$stores/route';
+  import { runtimes } from '$stores/runtimes';
   import { m } from '../../paraglide/messages.js';
   import { status as dumpsStatus } from '$stores/dumps';
 
@@ -41,13 +42,14 @@
   const outdatedTools = $derived(($status.tools ?? []).filter((t) => t.update_available));
   const outdatedPhp = $derived($status.php_fpms.filter((f) => f.update_available).map((f) => f.version));
   const outdatedNode = $derived($nodeVersionStatuses.filter((s) => s.update_available));
+  const outdatedRuntimes = $derived($runtimes.filter((r) => r.update_available));
   // What was outdated when the dialog opened, null while it is closed.
   let nodeBatch = $state<NodeVersionStatus[] | null>(null);
   let toolBatch = $state<ToolStatus[] | null>(null);
   let phpBatch = $state<string[] | null>(null);
 
   const cardTone = $derived(
-    $lerdStatusColor === 'red' ? 'critical' : outdatedTools.length + outdatedPhp.length + outdatedNode.length > 0 ? 'warn' : 'default'
+    $lerdStatusColor === 'red' ? 'critical' : outdatedTools.length + outdatedPhp.length + outdatedNode.length + outdatedRuntimes.length > 0 ? 'warn' : 'default'
   );
   onMount(loadPHPRuntime);
 </script>
@@ -72,6 +74,15 @@
           onclick={$accessMode.localControl ? () => (nodeBatch = [...outdatedNode]) : undefined}
         />
       {/if}
+      <!-- One pill per runtime, opening its page, where Update fetches it. -->
+      {#each outdatedRuntimes as r (r.tool)}
+        <StatusPill
+          size="sm"
+          tone="warn"
+          label={r.label + ' · ' + updatesLabel(1)}
+          onclick={() => goToTab('system', 'runtimes/' + r.tool)}
+        />
+      {/each}
       {#if outdatedTools.length > 0}
         <StatusPill
           size="sm"

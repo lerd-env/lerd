@@ -1716,6 +1716,9 @@ compiler skips Rails. The lane needs at least one guest with all four.
       link, on its page and in doctor, and comes up by itself once the
       dashboard installs the runtime through mise; doctor turns an installed
       but unused tool on in the user-wide file, never the project's
+- [ ] System > Runtimes lists that runtime as not installed before the
+      install, and with the version mise installed after it; a runtime mise
+      has a newer release of shows Update, which fetches it
 
 ## Sign-off
 

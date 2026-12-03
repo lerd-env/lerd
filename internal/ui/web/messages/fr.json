@@ -499,7 +499,6 @@
   "notify_settings_delivery_browser_hint": "Affiché dans les tableaux de bord ouverts et envoyé aux navigateurs abonnés.",
   "notify_settings_delivery_label": "Diffusion",
   "notify_settings_delivery_native": "Bureau natif",
-  "notify_settings_delivery_native_active": "lerd diffuse les notifications nativement sur ce bureau.",
   "notify_settings_delivery_native_hint": "Affiché par lerd sur ce bureau, sans navigateur. Un clic ouvre l'application Lerd.",
   "notify_settings_delivery_native_unavailable": "Aucun service de notifications de bureau détecté sur cet hôte.",
   "notify_settings_denied_body": "Vous avez choisi Bloquer quand cette page a demandé l'autorisation. Les navigateurs ne redemanderont jamais automatiquement, ce site doit donc être débloqué à la main.",
@@ -2047,5 +2046,14 @@
   "sites_build_lastBuild": "Dernière compilation",
   "sites_tabs_build": "Compilation",
   "siteWizard_runtimeMissing": "{framework} a besoin de {runtime}, qui n'est pas installé. Lerd l'installe avec mise.",
-  "siteWizard_runtimeInstall": "Installer {runtime}"
+  "siteWizard_runtimeInstall": "Installer {runtime}",
+  "system_group_general": "Général",
+  "system_group_developer": "Développement",
+  "system_group_runtimes": "Environnements",
+  "system_runtimes_usedBy": "Utilisé par",
+  "system_group_stack": "Stack",
+  "system_runtimes_external": "Installé hors de lerd, il se met à jour par le moyen qui l'a installé.",
+  "system_runtimes_pinned": "fixé à {version}",
+  "system_runtimes_checkTitle": "Demander à mise si une version plus récente est sortie",
+  "system_runtimes_checkUpToDate": "{runtime} est à sa dernière version"
 }
