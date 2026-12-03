@@ -54,6 +54,15 @@ describe('ResourcesWidget disk block', () => {
     expect(queryByText('Clean up')).toBeNull();
   });
 
+  // Memory runs two bars deep on macOS, so disk fills the space under CPU
+  // instead of taking a half-empty row of its own.
+  it('places disk in the CPU column', () => {
+    disk.set(snap({ used_by_lerd_bytes: 5 * 1024 ** 3 }));
+    const { getByText } = render(ResourcesWidget);
+    const column = getByText('CPU').closest('[data-resources-col]');
+    expect(column?.contains(getByText('Disk'))).toBe(true);
+  });
+
   // Nothing to reclaim is the healthy state, and a zero next to a real number
   // reads as a problem, so the whole column goes rather than showing 0 B.
   it('hides the reclaimable figure and the button when there is nothing to reclaim', () => {
