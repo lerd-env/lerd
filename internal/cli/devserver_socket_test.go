@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bufio"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -45,52 +47,63 @@ func TestListenEnv_handsOverOneSocketToAnyDescendant(t *testing.T) {
 	}
 }
 
-// The helper process binds through listenFile and execs a server that only
-// accepts on fd 3, the way a listenfd app behind cargo watch does.
+// The helper binds through listenFile and execs a server that only accepts on
+// fd 3, like a listenfd app behind cargo watch. It binds port 0 and reports it:
+// a port freed here could be taken by another package before the helper binds.
 func TestExecWithListener_aChildAcceptsOnTheHeldSocket(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("python3 not installed")
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperExecWithListener$")
+	cmd.Env = append(os.Environ(), "LERD_HELPER_SOCKET=1", "LISTEN_PID=1")
+	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	addr := ln.Addr().String()
-	ln.Close()
-
-	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperExecWithListener$")
-	cmd.Env = append(os.Environ(), "LERD_HELPER_ADDR="+addr, "LISTEN_PID=1")
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
 
-	var conn net.Conn
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-		if conn, err = net.Dial("tcp", addr); err == nil {
-			break
+	// The first line that parses as host:port, past any the test runner prints.
+	var addr string
+	for sc := bufio.NewScanner(stdout); addr == "" && sc.Scan(); {
+		if _, _, err := net.SplitHostPort(strings.TrimSpace(sc.Text())); err == nil {
+			addr = strings.TrimSpace(sc.Text())
 		}
 	}
-	if conn == nil {
-		t.Fatalf("nothing listening on %s: %v", addr, err)
+	if addr == "" {
+		t.Fatalf("the helper reported no address\n%s", stderr.String())
+	}
+	conn, err := net.DialTimeout("tcp", strings.TrimSpace(addr), 10*time.Second)
+	if err != nil {
+		t.Fatalf("nothing listening on %s: %v\n%s", addr, err, stderr.String())
 	}
 	defer conn.Close()
 	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 	got, _ := io.ReadAll(conn)
 	if string(got) != "fds=1 pid=-" {
-		t.Fatalf("the server saw %q", got)
+		t.Fatalf("the server saw %q\n%s", got, stderr.String())
 	}
 }
 
 func TestHelperExecWithListener(t *testing.T) {
-	addr := os.Getenv("LERD_HELPER_ADDR")
-	if addr == "" {
+	if os.Getenv("LERD_HELPER_SOCKET") == "" {
 		t.Skip("helper process only")
 	}
-	f, err := listenFile(addr)
+	f, err := listenFile("127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A listener over a dup of the socket reads its address; closing it leaves f.
+	l, err := net.FileListener(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Println(l.Addr())
+	_ = l.Close()
 	server := `python3 -c 'import os,socket; s=socket.socket(fileno=3); c,_=s.accept(); c.send(("fds="+os.environ["LISTEN_FDS"]+" pid="+os.environ.get("LISTEN_PID","-")).encode()); c.close()'`
 	t.Fatal(execWithListener(server, f))
 }
