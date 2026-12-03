@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/podman"
 )
 
@@ -77,6 +78,9 @@ func ResizeMachineMemory(mib int64, emit func(StartEvent), skip ...string) error
 		if err := runMachineStreaming(machineQueryTimeout, "machine", "set", "--memory", strconv.FormatInt(mib, 10), name); err != nil {
 			setErr = fmt.Errorf("podman machine set --memory: %w", err)
 		}
+	}
+	if setErr == nil {
+		setErr = config.UpdateGlobal(func(cfg *config.GlobalConfig) { cfg.MachineMemoryMiB = mib })
 	}
 	release()
 	// Start even when the set failed: the VM is already down, and leaving it

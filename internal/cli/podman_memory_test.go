@@ -3,6 +3,8 @@ package cli
 import (
 	"strings"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 func TestRecommendedVMMemoryMiB(t *testing.T) {
@@ -66,5 +68,17 @@ func TestMachineMemoryHintWhenTheSizeIsUnknown(t *testing.T) {
 	st := MachineMemory{Kills: []string{"mysqld"}}
 	if got := st.Hint(); !strings.Contains(got, "could not read") {
 		t.Errorf("Hint() = %q, want the unknown-size advice", got)
+	}
+}
+
+func TestMachineMemoryTargetMiB(t *testing.T) {
+	if got := machineMemoryTargetMiB(nil, 48); got != 6144 {
+		t.Errorf("no config: got %d, want the recommendation 6144", got)
+	}
+	// A size picked with `lerd machine memory` wins over the recommendation,
+	// below it too, or the next start would grow the VM straight back.
+	cfg := &config.GlobalConfig{MachineMemoryMiB: 2048}
+	if got := machineMemoryTargetMiB(cfg, 48); got != 2048 {
+		t.Errorf("picked 2048: got %d", got)
 	}
 }

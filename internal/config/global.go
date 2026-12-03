@@ -92,7 +92,10 @@ type GlobalConfig struct {
 	// releases the stack while another user's desktop is on screen and starts
 	// it again when ours is back. Off by default, Linux only.
 	MultiUser bool `yaml:"multi_user,omitempty" mapstructure:"multi_user"`
-	PHP       struct {
+	// MachineMemoryMiB is the Podman Machine size picked with `lerd machine
+	// memory`; lerd start holds the VM there instead of its own recommendation.
+	MachineMemoryMiB int64 `yaml:"machine_memory_mib,omitempty" mapstructure:"machine_memory_mib"`
+	PHP              struct {
 		DefaultVersion string            `yaml:"default_version" mapstructure:"default_version"`
 		XdebugEnabled  map[string]bool   `yaml:"xdebug_enabled"  mapstructure:"xdebug_enabled"`
 		XdebugMode     map[string]string `yaml:"xdebug_mode,omitempty" mapstructure:"xdebug_mode"`
