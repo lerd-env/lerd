@@ -518,4 +518,33 @@ expect_200 18.23 "http://vmbranch.$(site_host "$nest")/"
 check "and the site still serves its own" answers "$nest" 'Hello SAVED'
 (cd "$nest" && lerd worktree remove vmbranch) </dev/null
 
+# A project linked without the runtime its framework names, a small mise tool
+# standing in for Go, says so on link, on its page and in doctor, and comes up
+# by itself once the dashboard's endpoint installs it. go.mod, so its unit gets
+# the toolchain dirs a Go project's would.
+# mise unuse leaves the shim behind, so a run before this one is undone in full.
+rt_reset() { "$HOME/.local/bin/mise" unuse -g shellcheck && "$HOME/.local/bin/mise" uninstall --all shellcheck && "$HOME/.local/bin/mise" reshim; } </dev/null >/dev/null 2>&1
+rt_reset
+if command -v shellcheck >/dev/null 2>&1 || [ -e "$HOME/.local/share/mise/shims/shellcheck" ]; then
+	skip "18.26 runtime on link" "shellcheck is already installed outside lerd's lane"
+else
+	rtcmd='sh -c '"'"'shellcheck --version >/dev/null && exec python3 -m http.server "$PORT" --bind "$HOST"'"'"''
+	define rt go.mod rtlane "$rtcmd" 43700 true true $'runtime: {name: shellcheck, label: ShellCheck, binary: [shellcheck]}\n  tools: [{name: vmlane-snip, binary: [sh], why: is a lane fixture, snippet: {files: [~/.config/lerd-vmlane/snip.toml], contains: vmlane-marker, content: "[vmlane]\\nmarker = \\"vmlane-marker\\"\\n"}}]'
+	rtapp=$PROJECTS/vmrtapp
+	(cd "$rtapp" 2>/dev/null && lerd unlink) </dev/null >/dev/null 2>&1
+	rm -rf "${PROJECTS:?}/vmrtapp" "$HOME/.config/lerd-vmlane"
+	mkdir -p "$rtapp" && printf 'module vmrtapp\n\ngo 1.22\n\nrequire rtlane-vmlane v1.0.0\n' >"$rtapp/go.mod" && echo 'runtime served' >"$rtapp/index.html"
+	check_out "18.26 a link without its runtime says what to install" 'ShellCheck is not installed.*runtime:install shellcheck@latest' bash -c "cd $rtapp && lerd link --yes"
+	check "18.26 the site's page names the missing runtime" wait_for 30 bash -c "curl -s http://$(site_host "$rtapp")/ | grep -q 'ShellCheck is not installed'"
+	check_out "18.26 doctor fails it with the install" 'fix: runtime_install_shellcheck@latest' bash -c "cd $rtapp && lerd site:doctor"
+	check_out "18.26 the dashboard installs it through mise" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/install?name=shellcheck@latest' | tail -3"
+	check "18.26 and the site comes up by itself" wait_for 120 answers "$rtapp" 'runtime served'
+	check_out "18.26 doctor offers to turn an unused tool on for every project" 'fix: build_tool_snippet_vmlane_snip' bash -c "cd $rtapp && lerd site:doctor"
+	check_out "18.26 the fix writes the user-wide file" 'vmlane-marker' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/sites/$(site_host "$rtapp")/doctor/fix/build_tool_snippet_vmlane_snip/run' >/dev/null; cat ~/.config/lerd-vmlane/snip.toml"
+	check "18.26 and never the project's" test ! -e "$rtapp/.config"
+	(cd "$rtapp" && lerd unlink) </dev/null >/dev/null 2>&1
+	rt_reset
+	rm -rf "${PROJECTS:?}/vmrtapp" "$HOME/.config/lerd-vmlane" "$DEFS/vmrt.yaml"
+fi
+
 expect_200 18.24 "http://$(site_host "$nest")/"

@@ -132,8 +132,9 @@ func resolveDeclaredRuntime(arg string) (*declaredRuntime, error) {
 	return nil, fmt.Errorf("%s is declared at more than one version, name one: %s", arg, strings.Join(tools, ", "))
 }
 
-// restartRuntimeSites restarts the dev servers that were failing for want of
-// the runtime just installed, so they come up without waiting on a retry.
+// restartRuntimeSites starts again the dev servers that were failing for want
+// of the runtime just installed, rewriting each unit first: its PATH only names
+// toolchain dirs that existed when it was written, such as mise's shims.
 var restartRuntimeSites = func(name string) {
 	reg, err := config.LoadSites()
 	if err != nil {
@@ -151,8 +152,12 @@ var restartRuntimeSites = func(name string) {
 			continue
 		}
 		unit := config.HostProxyWorkerUnit(s.Name)
-		if st, _ := podman.UnitStatus(unit); st == "activating" || st == "failed" {
-			_ = podman.RestartUnit(unit)
+		if st, _ := podman.UnitStatus(unit); st != "activating" && st != "failed" {
+			continue
+		}
+		proj, _ := config.LoadProjectConfig(s.Path)
+		if proxy := config.ProjectProxy(s.Path, proj); proxy != nil {
+			startHostProxyWorker(s, proxy)
 		}
 	}
 }

@@ -1683,6 +1683,10 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] A command that names its port is never moved, and doctor names the port
 - [ ] A worktree of a dev-server site answers **200** on its own server
 - [ ] The first site answers **200** after all of it
+- [ ] A project linked without the runtime its framework declares says so on
+      link, on its page and in doctor, and comes up by itself once the
+      dashboard installs the runtime through mise; doctor turns an installed
+      but unused tool on in the user-wide file, never the project's
 
 ## Sign-off
 
