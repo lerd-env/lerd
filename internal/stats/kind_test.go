@@ -1,6 +1,13 @@
 package stats
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/git"
+)
 
 func testRowContext() rowContext {
 	return rowContext{
@@ -107,5 +114,41 @@ func TestClassifyTreatsAUnitTwoSitesDeclareAsAmbiguous(t *testing.T) {
 	rc := rowContext{sites: []siteIdent{{name: "app"}, {name: "my-app"}}, units: map[string]string{"lerd-queue-my-app": ""}}
 	if _, site := classify("lerd-queue-my-app", rc); site != "" {
 		t.Errorf("site = %q, want none for a unit two sites declare", site)
+	}
+}
+
+// A worktree's workers live in its own checkout. Private secret's worktree dev
+// enables queue only in .lerd.local.yaml, and public dev declares custom worker
+// queue-secret: both are lerd-queue-secret-dev, so the row has no owner to trust.
+func TestAddSiteReadsEachWorktreesOwnWorkers(t *testing.T) {
+	root := t.TempDir()
+	secret, wt, dev := filepath.Join(root, "secret"), filepath.Join(root, "secret-wt", "dev"), filepath.Join(root, "dev")
+	writeFile(t, filepath.Join(wt, ".lerd.local.yaml"), "workers:\n  - queue\n")
+	writeFile(t, filepath.Join(dev, ".lerd.yaml"), "custom_workers:\n  queue-secret:\n    command: php artisan queue:work\n")
+	if err := os.MkdirAll(secret, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var rc rowContext
+	rc.addSite(config.Site{Name: "secret", Path: secret}, []git.Worktree{{Path: wt}})
+	rc.addSite(config.Site{Name: "dev", Path: dev}, nil)
+
+	kind, site := classify("lerd-queue-secret-dev", rc)
+	if kind != KindWorker || site != "" {
+		t.Fatalf("classify = %q, %q, want a worker with no site", kind, site)
+	}
+	snap := Snapshot{Containers: []ContainerStat{{Name: "lerd-queue-secret-dev", Kind: kind}}}
+	if out := WithoutSites(snap, map[string]bool{"secret": true}); len(out.Containers) != 0 {
+		t.Errorf("private secret's worktree worker showed: %+v", out.Containers)
+	}
+}
+
+func writeFile(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

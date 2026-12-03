@@ -55,42 +55,48 @@ func loadRowContext() rowContext {
 	if err != nil || reg == nil {
 		return rc
 	}
-	rc.units = map[string]string{}
 	for _, s := range reg.Sites {
-		id := siteIdent{name: s.Name, worktrees: map[string]bool{}}
-		if wts, err := git.DetectWorktrees(s.Path, s.PrimaryDomain()); err == nil {
-			for _, wt := range wts {
-				id.worktrees[config.WorktreeUnitSlug(filepath.Base(wt.Path))] = true
-			}
-		}
-		rc.sites = append(rc.sites, id)
-		for _, u := range declaredWorkerUnits(s, id) {
-			if prev, ok := rc.units[u]; ok && prev != s.Name {
-				rc.units[u] = ""
-			} else {
-				rc.units[u] = s.Name
-			}
-		}
+		wts, _ := git.DetectWorktrees(s.Path, s.PrimaryDomain())
+		rc.addSite(s, wts)
 	}
 	return rc
 }
 
-// declaredWorkerUnits are the units of the workers a site's .lerd.yaml lists
-// and of its dev server, on the site and on each of its worktrees.
-func declaredWorkerUnits(s config.Site, id siteIdent) []string {
-	bases := []string{config.HostProxyWorkerUnit(s.Name)}
-	if proj, err := config.LoadProjectConfig(s.Path); err == nil && proj != nil {
-		for _, w := range proj.Workers {
-			bases = append(bases, "lerd-"+w+"-"+s.Name)
-		}
-		for w := range proj.CustomWorkers {
-			bases = append(bases, "lerd-"+w+"-"+s.Name)
+// addSite records a site, its worktrees, and the worker units it declares; a
+// unit two sites declare is left with no owner.
+func (rc *rowContext) addSite(s config.Site, wts []git.Worktree) {
+	id := siteIdent{name: s.Name, worktrees: map[string]bool{}}
+	if rc.units == nil {
+		rc.units = map[string]string{}
+	}
+	units := workerUnitsIn(s.Path, s.Name, "")
+	for _, wt := range wts {
+		slug := config.WorktreeUnitSlug(filepath.Base(wt.Path))
+		id.worktrees[slug] = true
+		// A worktree runs its parent's workers and those its own checkout lists.
+		units = append(units, workerUnitsIn(s.Path, s.Name, "-"+slug)...)
+		units = append(units, workerUnitsIn(wt.Path, s.Name, "-"+slug)...)
+	}
+	rc.sites = append(rc.sites, id)
+	for _, u := range units {
+		if prev, ok := rc.units[u]; ok && prev != s.Name {
+			rc.units[u] = ""
+		} else {
+			rc.units[u] = s.Name
 		}
 	}
-	units := append([]string(nil), bases...)
-	for wt := range id.worktrees {
-		for _, b := range bases {
-			units = append(units, b+"-"+wt)
+}
+
+// workerUnitsIn are the units of the dev server and of the workers the
+// .lerd.yaml and .lerd.local.yaml in dir list, for site plus suffix.
+func workerUnitsIn(dir, site, suffix string) []string {
+	units := []string{config.HostProxyWorkerUnit(site) + suffix}
+	if proj, err := config.LoadProjectConfig(dir); err == nil && proj != nil {
+		for _, w := range proj.Workers {
+			units = append(units, "lerd-"+w+"-"+site+suffix)
+		}
+		for w := range proj.CustomWorkers {
+			units = append(units, "lerd-"+w+"-"+site+suffix)
 		}
 	}
 	return units
