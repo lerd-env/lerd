@@ -46,7 +46,7 @@ With the sidebar focused, `↑` `↓` move, `enter` opens the row and hands focu
 
 ## Dashboard
 
-The dashboard leads with **Needs attention**: a stopped DNS, nginx or watcher, and every crashed worker, one card each. `tab` moves onto the cards, `enter` opens the site behind one, and `r` applies its fix, restarting that worker on its own unit or bringing a stopped core process back with `lerd start`. With nothing wrong it says so in one line.
+The dashboard leads with **Needs attention**: a stopped DNS, nginx or watcher, and every crashed worker, one card each. `tab` moves onto the cards, `enter` opens the site behind one, and `r` applies its fix, restarting that worker on its own unit or bringing a stopped core process back with `lerd start`. On a Mac, a Podman VM that has run out of memory since it booted gets a card too, naming the processes its kernel killed and the `lerd machine memory` command that gives it more. That card has no `r`: the restart stops every container, so it is left to the command or to the web dashboard's banner. With nothing wrong it says so in one line.
 
 Under it, **Resources** fills the first column and **System** sits in the second with **Recent** below it, both columns ending on the same row. System pairs its facts into two columns when the panel is wide enough. On a narrow pane the three stack, System first:
 

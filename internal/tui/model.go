@@ -290,6 +290,8 @@ type Model struct {
 	// once the snapshot is zero-valued (Available=false) and the
 	// dashboard renders a "collecting…" placeholder.
 	stats stats.Snapshot
+	// vmMemory is the Podman VM's out-of-memory record, empty with no kills.
+	vmMemory vmMemoryMsg
 
 	svcTab     int       // service view tab: svcTabOverview or svcTabLogs
 	coreName   string    // the lerd process shown on tabCore: dns, nginx or watcher
@@ -466,6 +468,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case statsMsg:
 		m.stats = msg.snap
 		m.recordCPU(msg.snap)
+		return m, nil
+
+	case vmMemoryMsg:
+		m.vmMemory = msg
 		return m, nil
 
 	case doctorResultMsg:
@@ -2126,6 +2132,7 @@ func Run(version string) error {
 	statsCtx, cancelStats := context.WithCancel(context.Background())
 	defer cancelStats()
 	go runStatsPoller(statsCtx, p)
+	go runVMMemoryPoller(statsCtx, p)
 
 	_, err := p.Run()
 	return err

@@ -25,6 +25,7 @@ type dashAlert struct {
 	title  string
 	detail []seg
 	worker string // crashed worker kind, restarted by r
+	advice string // a fix left to the user, shown in place of r
 }
 
 func (m *Model) dashAlerts() []dashAlert {
@@ -44,6 +45,9 @@ func (m *Model) dashAlerts() []dashAlert {
 	}
 	core(st.NginxRunning, "nginx", "sites refuse connections until it runs")
 	core(st.WatcherRunning, "The watcher", "workers and config changes are not being tracked")
+	if vm := m.vmMemory; vm.summary != "" {
+		out = append(out, dashAlert{title: "Podman Machine", detail: []seg{sp(vm.summary, colDim)}, advice: vm.fix})
+	}
 
 	for _, s := range m.snap.Sites {
 		name := s.PrimaryDomain()
@@ -86,6 +90,9 @@ func (m *Model) dashOpen(a dashAlert) tea.Cmd {
 // dashFix is r on a card: the one reversible fix it offers. A crashed worker
 // restarts on its own unit; a stopped core service comes back with lerd start.
 func (m *Model) dashFix(a dashAlert) tea.Cmd {
+	if a.advice != "" {
+		return nil
+	}
 	if a.site == "" {
 		m.setStatus("starting lerd…", 10*time.Second)
 		return tea.Sequence(runLerd("", "start"), loadCmd())
@@ -242,7 +249,7 @@ func (m *Model) renderDashboard(w, h int) string {
 
 // dashCard is a tinted block with a padding row above and below, dropped on
 // short terminals, and an accent bar down its left edge when selected.
-func (m *Model) dashCard(cw int, sel bool, title, detail []seg, hint ...seg) []string {
+func (m *Model) dashCard(cw int, sel bool, title []seg, details [][]seg, hint ...seg) []string {
 	bg, bar := surf.s2, sp("  ", nil)
 	if sel {
 		bg, bar = surf.s3, bd("▌ ", colAccent)
@@ -255,8 +262,10 @@ func (m *Model) dashCard(cw int, sel bool, title, detail []seg, hint ...seg) []s
 	}
 	padRow()
 	out = append(out, rowLR(bg, cw, append([]seg{bar}, title...), append(hint, sp("  ", nil))))
-	if detail != nil {
-		out = append(out, row(bg, cw, append([]seg{bar, sp("   ", nil)}, detail...)...))
+	for _, d := range details {
+		for _, ln := range wrapSegs(d, cw-5) {
+			out = append(out, row(bg, cw, append([]seg{bar, sp("   ", nil)}, ln...)...))
+		}
 	}
 	padRow()
 	return out
@@ -312,8 +321,12 @@ func (m *Model) dashPanel(title string, w, h int, content []string) []string {
 
 func (m *Model) alertCard(cw, i int, a dashAlert, sel bool) []string {
 	glyph := bd(glyphFailing+"  ", colFailing)
+	details := [][]seg{a.detail}
+	if a.advice != "" {
+		details = append(details, []seg{sp("fix  ", colDim), sp(a.advice, nil)})
+	}
 	var hint []seg
-	if sel {
+	if sel && a.advice == "" {
 		if a.site != "" {
 			hint = append(hint, sp("enter ", nil), sp("open    ", colDim))
 		}
@@ -323,7 +336,7 @@ func (m *Model) alertCard(cw, i int, a dashAlert, sel bool) []string {
 		}
 		hint = append(hint, sp("r ", nil), sp(fix, colDim))
 	}
-	return m.dashCard(cw, sel, []seg{glyph, bd(a.title, nil)}, a.detail, hint...)
+	return m.dashCard(cw, sel, []seg{glyph, bd(a.title, nil)}, details, hint...)
 }
 
 func (m *Model) dashResources(w int) []string {

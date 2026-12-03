@@ -152,6 +152,38 @@ func segsWidth(segs []seg) int {
 	return n
 }
 
+// wrapSegs breaks segs into lines of at most w cells at spaces, each word
+// keeping its style; a word wider than w is cut across lines.
+func wrapSegs(segs []seg, w int) [][]seg {
+	if w < 1 || segsWidth(segs) <= w {
+		return [][]seg{segs}
+	}
+	var lines [][]seg
+	var cur []seg
+	n := 0
+	for _, g := range segs {
+		for _, tok := range strings.SplitAfter(g.t, " ") {
+			word := strings.TrimRight(tok, " ")
+			if n > 0 && n+ansi.StringWidth(word) > w {
+				lines, cur, n = append(lines, cur), nil, 0
+			}
+			if n == 0 && word == "" {
+				continue
+			}
+			for ansi.StringWidth(word) > w-n {
+				head := ansi.Truncate(word, w-n, "")
+				cur = append(cur, seg{t: head, fg: g.fg, bold: g.bold, bg: g.bg})
+				lines, cur, n = append(lines, cur), nil, 0
+				word = strings.TrimPrefix(word, head)
+				tok = strings.TrimPrefix(tok, head)
+			}
+			cur = append(cur, seg{t: tok, fg: g.fg, bold: g.bold, bg: g.bg})
+			n += ansi.StringWidth(tok)
+		}
+	}
+	return append(lines, cur)
+}
+
 // ellipsize cuts segs to room cells, ending on "…".
 func ellipsize(segs []seg, room int) []seg {
 	var out []seg
