@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,7 +25,11 @@ func buildPageFixture(t *testing.T) string {
 	t.Cleanup(func() { buildPageUnitStatus, buildPageAnswers = prevStatus, prevAnswers })
 	buildPageUnitStatus = func(string) (string, error) { return "active", nil }
 	writeDefinition(t, "  build:\n    command: cargo build\n")
-	path := t.TempDir()
+	// The registry keeps a site's resolved path, /private/var on macOS.
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := config.AddSite(config.Site{Name: "rs", Domains: []string{"rs.test"}, Path: path, HostPort: 3000, Framework: "compiled"}); err != nil {
 		t.Fatal(err)
 	}

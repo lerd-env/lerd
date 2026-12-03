@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/webserver"
 )
@@ -36,17 +37,25 @@ func withBuildPage(next http.Handler) http.Handler {
 	})
 }
 
-// checkoutSite returns the registered site at path, or the site whose
-// worktree path is, with the checkout's dev server unit. Nil for any other
-// path: those are the only checkouts a build page may report on.
-func checkoutSite(path string) (*config.Site, string) {
+// checkoutSite returns the registered site at path, or the site whose worktree
+// path is, with its dev server unit and path as the registry or git records it.
+// Nil for any other path: those are the only checkouts a build page reports on.
+func checkoutSite(path string) (*config.Site, string, string) {
 	if s, err := config.FindSiteByPath(path); err == nil && s != nil {
-		return s, config.HostProxyWorkerUnit(s.Name)
+		return s, config.HostProxyWorkerUnit(s.Name), s.Path
 	}
-	if s, ok := config.ParentSiteForWorktreeDir(path); ok {
-		return s, config.HostProxyWorkerUnit(s.Name) + "-" + config.WorktreeUnitSlug(filepath.Base(path))
+	s, ok := config.ParentSiteForWorktreeDir(path)
+	if !ok {
+		return nil, "", ""
 	}
-	return nil, ""
+	// The checkout is git's own record of it, never the header that named it.
+	worktrees, _ := gitpkg.DetectWorktrees(s.Path, s.PrimaryDomain())
+	for _, wt := range worktrees {
+		if config.SamePath(wt.Path, path) {
+			return s, config.HostProxyWorkerUnit(s.Name) + "-" + config.WorktreeUnitSlug(filepath.Base(wt.Path)), wt.Path
+		}
+	}
+	return nil, "", ""
 }
 
 // checkoutBuilds reports whether the framework serving the checkout declares
@@ -117,11 +126,10 @@ func serverAnswers(upstream string) bool {
 }
 
 func serveBuildPage(w http.ResponseWriter, r *http.Request) {
-	path := r.Header.Get("X-Lerd-Build-Path")
 	var site *config.Site
-	unit := ""
-	if path != "" {
-		site, unit = checkoutSite(path)
+	unit, path := "", ""
+	if named := r.Header.Get("X-Lerd-Build-Path"); named != "" {
+		site, unit, path = checkoutSite(named)
 	}
 	if site == nil {
 		http.NotFound(w, r)
