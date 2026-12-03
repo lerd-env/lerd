@@ -784,6 +784,9 @@ The store's package layer sits under the definitions:
       ui, watcher, tray, dns, autostart, a Stripe listener and host nginx (native
       runtime) run under it, an upgrade moves their plists over, and logging out
       and back in brings everything up again
+- [ ] `/api/stats` tags each row with what it is: the site's queue worker reads
+      `"kind":"worker"` with the site's name as its `site`, and `lerd-ui` reads
+      `"kind":"lerd"`
 
 ---
 
@@ -1478,6 +1481,13 @@ skipped rather than quietly passing it.
 - [ ] `lerd machine reclaim` caps the guest journal, vacuums what it grew past,
       trims the filesystem and reports the host disk returned, touching no
       container, image, volume or site data
+- [ ] `lerd machine memory 2` on a Mac whose default is larger leaves the VM at
+      2048 MB, in `podman machine inspect`, after its own start and after a
+      later `lerd stop && lerd start`
+- [ ] System → Runtime's VM memory slider restarts the VM at the picked size,
+      half GB steps included, and says the VM only fits native PHP below the
+      container size; picking Container on such a VM shows the runtime warning
+- [ ] A first macOS install that picks native PHP creates the VM at 2048 MB
 - [ ] A native `lerd pest` that passes, and one stopped with Ctrl+C, leave no
       Playwright server or Chromium behind, and one killed with `kill -9` is
       cleaned up by lerd-watcher within a minute
@@ -1649,10 +1659,13 @@ no cargo and C compiler skips Rust, and one with no rails, bundler and C
 compiler skips Rails. The lane needs at least one guest with all four.
 
 - [ ] `lerd new --framework` scaffolds NestJS through its host create command,
-      into the folder it was asked for
+      into the folder it was asked for, and names the missing binary without
+      making a folder for a framework whose create or dev command the host
+      cannot run, which the create list leaves out, unless the definition
+      declares a runtime lerd can install with mise, which it then names
 - [ ] A project is detected from its own manifest (`package.json`,
       `requirements.txt`, `Gemfile`, `Cargo.toml`) and offered the declared dev
-      command and port, and a plain `lerd link` refuses it naming `lerd init`
+      command and port, and a plain `lerd link` serves it from the definition with no proxy block in `.lerd.yaml`
 - [ ] A composer project that also uses the package stays a PHP project
 - [ ] A dev-server project under a parked folder is not registered
 - [ ] NestJS answers with its own page: framework kept on the registry, redis
@@ -1664,6 +1677,24 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] NestJS, Django and Rails serve a saved file without a restart
 - [ ] With the catalog's `rust` plugin Axum serves a save, and a failed build
       leaves the last one serving
+- [ ] A definition with a `build:` block serves a build page instead of a 502
+      while its server is down: Compiling during the first build, Dev server
+      stopped when it was stopped by hand, and Build failed, which is not
+      rebuilt on every restart and clears on its own once the fix is saved.
+      The compiler's output shows in the dashboard, never on the page, a
+      route that crashes keeps its own 502, and a build step added to or
+      dropped from the definition applies with no re-link
+- [ ] A definition with `socket: inherit` hands its port to a project that
+      uses listenfd and lets one without it bind its own, and under cargo
+      watch a rebuild after a save refuses no request (needs `cargo-watch` on
+      the guest, `cargo install --locked cargo-watch`)
+- [ ] A compiled site woken from idle-suspend starts on what it built when no
+      watched file changed, wakes onto the build page while it rebuilds when
+      one did, and a server restarted by its own watcher keeps a moved port
+- [ ] Build tools a definition suggests show in the site doctor as warnings:
+      a missing one with its install hint and, when its installer is on the
+      host, a fix that runs it, an installed but unused one with the snippet
+      to add, never a failure, and nothing written to the project
 - [ ] With another process on its port, unpause says so and starts the site on
       a free one, with the registry, nginx and the server agreeing
 - [ ] `lerd restart` and a re-link keep the moved port
@@ -1677,6 +1708,10 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] A command that names its port is never moved, and doctor names the port
 - [ ] A worktree of a dev-server site answers **200** on its own server
 - [ ] The first site answers **200** after all of it
+- [ ] A project linked without the runtime its framework declares says so on
+      link, on its page and in doctor, and comes up by itself once the
+      dashboard installs the runtime through mise; doctor turns an installed
+      but unused tool on in the user-wide file, never the project's
 
 ## Sign-off
 

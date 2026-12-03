@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"strconv"
 
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/spf13/cobra"
@@ -63,7 +62,7 @@ func newMachineMemoryCmd() *cobra.Command {
 		Use:   "memory [GB]",
 		Short: "Show or set the Podman Machine VM's memory (macOS)",
 		Long: `Show whether the Podman Machine VM has run out of memory since it booted,
-or restart it with GB of memory. The restart stops every container and brings
+or restart it with GB of memory, in whole or half GB. The restart stops every container and brings
 them back with lerd start; site data is untouched.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -75,15 +74,15 @@ them back with lerd start; site data is untouched.`,
 				printMachineMemory(st)
 				return nil
 			}
-			gb, err := strconv.Atoi(args[0])
+			mib, err := parseMachineGB(args[0])
 			if err != nil {
-				return fmt.Errorf("%q is not a whole number of GB", args[0])
+				return err
 			}
-			if !assumeYes && !confirmMachineRestart(gb) {
+			if !assumeYes && !confirmMachineRestart(mib) {
 				fmt.Println("Cancelled.")
 				return nil
 			}
-			return ResizeMachineMemory(int64(gb)*1024, nil)
+			return ResizeMachineMemory(mib, nil)
 		},
 	}
 	cmd.Flags().BoolVarP(&assumeYes, "yes", "y", false, "Skip the confirmation prompt")
@@ -99,6 +98,6 @@ func printMachineMemory(st MachineMemory) {
 	fmt.Println("Fix: " + st.Hint())
 }
 
-func confirmMachineRestart(gb int) bool {
-	return feedback.Confirm(fmt.Sprintf("Restart the Podman Machine with %d GB? Every container stops until lerd start brings them back.", gb), false)
+func confirmMachineRestart(mib int64) bool {
+	return feedback.Confirm(fmt.Sprintf("Restart the Podman Machine with %s GB? Every container stops until lerd start brings them back.", formatGB(mib)), false)
 }

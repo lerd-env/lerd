@@ -379,3 +379,85 @@ func TestInDirRestoresAfterAnError(t *testing.T) {
 		t.Errorf("left the process in %q, want %q", after, before)
 	}
 }
+
+// A framework served by a host dev server is only offered when the host has
+// what its scaffold and its server run, or create fails on a missing binary.
+func TestScaffoldCatalogue_HidesHostFrameworksWithoutTheirTools(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	if err := os.MkdirAll(config.StoreFrameworksDir(), 0755); err != nil {
+		t.Fatal(err)
+	}
+	defs := map[string]string{
+		"noscaffolder@1.yaml": "name: noscaffolder\nversion: \"1\"\nlabel: NoScaffolder\ndev_server:\n  command: sh -c true\n  create: lerd-test-missing-gem exec rails new\n",
+		"noserver@1.yaml":     "name: noserver\nversion: \"1\"\nlabel: NoServer\ndev_server:\n  command: env PORT=1 lerd-test-missing-go run .\n  create: sh -c true\n",
+		"hasall@1.yaml":       "name: hasall\nversion: \"1\"\nlabel: HasAll\ndev_server:\n  command: sh -c 'exec bin/server'\n  create: sh -c true\n",
+	}
+	for file, body := range defs {
+		if err := os.WriteFile(filepath.Join(config.StoreFrameworksDir(), file), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := scaffoldCatalogue()
+	if scaffoldChoiceByName(got, "hasall") == nil {
+		t.Error("a framework whose tools are installed must be offered")
+	}
+	for _, name := range []string{"noscaffolder", "noserver"} {
+		if scaffoldChoiceByName(got, name) != nil {
+			t.Errorf("%s needs a binary this host lacks and must not be offered", name)
+		}
+	}
+}
+
+// A daemon's PATH often leaves out ~/.cargo/bin and ~/go/bin, where the
+// toolchains install, so the catalogue looks there as the dev server does.
+func TestScaffoldCatalogue_FindsToolsInToolchainDirs(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	t.Setenv("HOME", tmp)
+	bin := filepath.Join(tmp, ".cargo", "bin")
+	if err := os.MkdirAll(bin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "lerdtest-cargo"), []byte("#!/bin/sh\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(config.StoreFrameworksDir(), 0755); err != nil {
+		t.Fatal(err)
+	}
+	def := "name: rusty\nversion: \"1\"\nlabel: Rusty\ndev_server:\n  command: lerdtest-cargo run\n  create: sh -c true\n"
+	if err := os.WriteFile(filepath.Join(config.StoreFrameworksDir(), "rusty@1.yaml"), []byte(def), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if scaffoldChoiceByName(scaffoldCatalogue(), "rusty") == nil {
+		t.Error("a tool in ~/.cargo/bin counts as installed")
+	}
+}
+
+// What the catalogue offers from a toolchain directory, the scaffold can run,
+// and so can whatever it starts, even when the PATH leaves that directory out.
+func TestRunScaffold_FindsToolsInToolchainDirs(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", "/usr/bin:/bin")
+	bin := filepath.Join(home, "go", "bin")
+	if err := os.MkdirAll(bin, 0755); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\ncommand -v lerdtest-helper >/dev/null && touch \"$1\"\n"
+	for name, body := range map[string]string{"lerdtest-scaffold": script, "lerdtest-helper": "#!/bin/sh\n"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	work := t.TempDir()
+	if err := runScaffold(scaffold{args: []string{"lerdtest-scaffold", "made"}}, work, "", nil); err != nil {
+		t.Fatalf("scaffold: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(work, "made")); err != nil {
+		t.Fatal("the scaffold ran without its toolchain on PATH")
+	}
+}

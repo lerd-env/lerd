@@ -75,7 +75,7 @@
   import CopyButton from '$components/CopyButton.svelte';
   import { doctorAgentPrompt } from '$lib/agentPrompt';
   import { loadDoctor, type DoctorCheck, type DoctorReport } from '$stores/doctor';
-  import { loadCommands, launchCommand, runSettled, executeDoctorFix, type Command } from '$stores/commands';
+  import { loadCommands, launchCommand, runSettled, executeDoctorFix, executeRuntimeInstall, type Command } from '$stores/commands';
   import { goToTab } from '$stores/route';
   import { pendingEnvDuplicates } from '$stores/modals';
   import { activeWorktreeDomain, type Site } from '$stores/sites';
@@ -164,6 +164,13 @@
     worker_env_set: 'Set the .env value and start the worker'
   };
 
+  // A missing build tool the doctor can install itself; the key ends in its slug.
+  const BUILD_TOOL_INSTALL = 'build_tool_install_';
+  // A runtime the site's dev server needs and the host lacks, installed with mise.
+  const RUNTIME_INSTALL = 'runtime_install_';
+  // An installed tool the project does not use, turned on in the user-wide file.
+  const BUILD_TOOL_SNIPPET = 'build_tool_snippet_';
+
   async function runFix(check: DoctorCheck) {
     if (!check.fix || fixing) return;
     // Duplicate keys are resolved by the user, not by lerd: only the project
@@ -180,6 +187,12 @@
       // output; once the run finishes we re-check.
       if (check.fix in DOCTOR_FIX) {
         await executeDoctorFix(site.domain, check.fix, DOCTOR_FIX[check.fix], branch);
+      } else if (check.fix.startsWith(BUILD_TOOL_SNIPPET)) {
+        await executeDoctorFix(site.domain, check.fix, `Turn on ${check.label ?? check.name} for every project`, branch);
+      } else if (check.fix.startsWith(RUNTIME_INSTALL)) {
+        await executeRuntimeInstall(check.fix.slice(RUNTIME_INSTALL.length), `Install ${check.label ?? check.name}`);
+      } else if (check.fix.startsWith(BUILD_TOOL_INSTALL)) {
+        await executeDoctorFix(site.domain, check.fix, `Install ${check.label ?? check.name}`, branch);
       } else {
         const cmd = commands.find((c) => c.name === check.fix);
         if (!cmd) return;
@@ -242,6 +255,9 @@
     Boolean(check.fix) &&
     (check.fix === ENV_DUPLICATES_FIX ||
       check.fix! in DOCTOR_FIX ||
+      check.fix!.startsWith(BUILD_TOOL_INSTALL) ||
+      check.fix!.startsWith(RUNTIME_INSTALL) ||
+      check.fix!.startsWith(BUILD_TOOL_SNIPPET) ||
       commands.some((c) => c.name === check.fix));
 
   // Env drift has no automated fix; offer a pencil that jumps to the Env tab so
@@ -368,7 +384,7 @@
             <div class="min-w-0 flex-1">
               <span class="text-sm font-medium text-gray-900 dark:text-white">{checkTitle(check)}</span>
               {#if check.detail}
-                <p class="mt-0.5 text-[11px] leading-snug text-gray-500 dark:text-gray-400 break-words">{check.detail}</p>
+                <p class="mt-0.5 text-[11px] leading-snug text-gray-500 dark:text-gray-400 break-words whitespace-pre-line">{check.detail}</p>
               {/if}
             </div>
             {#if canFix(check)}

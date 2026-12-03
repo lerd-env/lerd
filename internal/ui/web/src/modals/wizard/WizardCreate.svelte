@@ -4,6 +4,8 @@
   import Dropdown from '$components/Dropdown.svelte';
   import FrameworkMark from '$components/FrameworkMark.svelte';
   import WizardField from './WizardField.svelte';
+  import DetailButton from '$components/DetailButton.svelte';
+  import { executeRuntimeInstall } from '$stores/commands';
   import { slugifyProjectName } from '$lib/projectName';
   import { frameworkCatalogue, startersFor, type FrameworkChoice } from '$stores/wizard';
   import { m } from '../../paraglide/messages.js';
@@ -19,13 +21,34 @@
     parent: string;
     onchange: (v: Choice) => void;
     onerror?: (message: string) => void;
+    // Told whether the chosen framework still needs a runtime installed.
+    onruntime?: (missing: boolean) => void;
   }
-  let { parent, name, framework, frameworkVersion, starter, onchange, onerror }: Props = $props();
+  let { parent, name, framework, frameworkVersion, starter, onchange, onerror, onruntime }: Props = $props();
 
   let catalogue = $state<FrameworkChoice[]>([]);
   let loading = $state(false);
 
   const chosen = $derived(catalogue.find((f) => f.name === framework));
+  // The picked major's runtime; unpinned, the one the definition installed here
+  // declares, which the catalogue gives under "" as that is what create reads.
+  const runtime = $derived(chosen?.runtimes?.[frameworkVersion]);
+  let installing = $state(false);
+  $effect(() => onruntime?.(Boolean(runtime)));
+
+  async function installRuntime() {
+    const rt = runtime;
+    if (!rt) return;
+    installing = true;
+    try {
+      await executeRuntimeInstall(rt.name, m.siteWizard_runtimeInstall({ runtime: rt.label }));
+      catalogue = await frameworkCatalogue();
+    } catch (e) {
+      onerror?.(e instanceof Error ? e.message : m.common_failed());
+    } finally {
+      installing = false;
+    }
+  }
   // Latest is the answer unless an older major is picked, so the version list
   // leads with it rather than making the newest project the odd one out.
   const versionOptions = $derived([
@@ -97,6 +120,15 @@
       {/snippet}
     </Dropdown>
   </WizardField>
+
+  {#if chosen && runtime}
+    <div class="flex items-center justify-between gap-3 text-xs text-gray-600 dark:text-gray-400" data-testid="runtime-missing">
+      <span>{m.siteWizard_runtimeMissing({ framework: chosen.label, runtime: runtime.label })}</span>
+      <DetailButton tone="primary" onclick={installRuntime} disabled={installing} loading={installing}>
+        {m.siteWizard_runtimeInstall({ runtime: runtime.label })}
+      </DetailButton>
+    </div>
+  {/if}
 
   {#if (chosen?.versions ?? []).length > 0}
     <div transition:slide={{ duration: 160 }}>

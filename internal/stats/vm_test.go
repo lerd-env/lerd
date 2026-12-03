@@ -70,8 +70,8 @@ func TestReadCountsTheVMOnceOnTheMac(t *testing.T) {
 	if resp.VMUsedBytes != 900_000_000 {
 		t.Errorf("vm used = %d, want the containers' 900000000", resp.VMUsedBytes)
 	}
-	if resp.Containers[0].Name != "podman-machine-default" {
-		t.Errorf("first row = %q, want the VM as the heaviest", resp.Containers[0].Name)
+	if c := resp.Containers[0]; c.Name != "podman-machine-default" || c.Kind != KindVM {
+		t.Errorf("first row = %q of kind %q, want the VM as the heaviest, of kind vm", c.Name, c.Kind)
 	}
 }
 

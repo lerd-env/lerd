@@ -3,13 +3,21 @@
   import { m } from '../../paraglide/messages.js';
   import { onMount } from 'svelte';
   import { phpRuntime, phpRuntimeApplies, loadPHPRuntime, type PHPRuntime } from '$stores/phpRuntime';
-  import { workerModeApplies, loadWorkerMode } from '$stores/workerMode';
+  import { workerExecMode, workerModeApplies, loadWorkerMode } from '$stores/workerMode';
   import PHPRuntimeDetail from './PHPRuntimeDetail.svelte';
   import WorkerModeDetail from './WorkerModeDetail.svelte';
+  import MachineMemoryDetail from './MachineMemoryDetail.svelte';
+  import { machineSize, loadMachineSize } from '$stores/machineSize';
 
   onMount(() => {
     loadPHPRuntime();
     loadWorkerMode();
+  });
+
+  // The container size the VM is judged against depends on the worker mode.
+  $effect(() => {
+    void $workerExecMode;
+    loadMachineSize();
   });
 
   // Follows the pending selection rather than the saved runtime, so choosing
@@ -21,18 +29,21 @@
   const showWorkerMode = $derived($workerModeApplies && selected !== 'native');
 </script>
 
-<div class="flex-1 overflow-y-auto">
-  <!-- Neither applies on Linux; a link that lands here still gets a header,
-       and with it the way back on a phone. -->
-  {#if !$phpRuntimeApplies && !showWorkerMode}
-    <DetailHeader title={m.system_phpRuntime_title()} />
-  {/if}
-  {#if $phpRuntimeApplies}
-    <PHPRuntimeDetail onselect={(m) => (selected = m)} />
-  {/if}
-  {#if showWorkerMode}
-    <div class="border-t-8 border-gray-100 dark:border-lerd-bg">
-      <WorkerModeDetail back={!$phpRuntimeApplies} />
+<div class="flex-1 flex flex-col min-h-0">
+  <DetailHeader title={m.system_runtime_listLabel()} />
+  <!-- One settings card like System > Lerd. The VM row sits under the runtime it sizes for;
+       max_mib 0 means there is no VM to size (not macOS, or the Mac's memory is unknown). -->
+  <div class="flex-1 min-h-0 overflow-y-auto p-3">
+    <div class="rounded-xl border border-gray-100 dark:border-lerd-border bg-white dark:bg-lerd-card divide-y divide-gray-100 dark:divide-lerd-border">
+      {#if $phpRuntimeApplies}
+        <PHPRuntimeDetail onselect={(m) => (selected = m)} />
+      {/if}
+      {#if $machineSize && $machineSize.max_mib > 0}
+        <MachineMemoryDetail size={$machineSize} />
+      {/if}
+      {#if showWorkerMode}
+        <WorkerModeDetail />
+      {/if}
     </div>
-  {/if}
+  </div>
 </div>

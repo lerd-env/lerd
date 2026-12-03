@@ -2,7 +2,20 @@ server {
     listen 80;
     listen [::]:80;
     server_name {{.ServerNames}};
-{{.PageInjectConf}}
+{{.PageInjectConf}}{{range .Proxies}}{{$proxy := .}}{{range .Paths}}
+    location ~ ^{{.}}(/|$) {
+        proxy_pass http://{{$.UpstreamHost}}:{{$proxy.Port}};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout {{$.RequestTimeout}}s;
+        proxy_send_timeout {{$.RequestTimeout}}s;
+    }
+{{end}}{{end}}{{.DevServerConf}}
     location / {
         proxy_pass {{if .BackendSSL}}https{{else}}http{{end}}://{{.UpstreamHost}}:{{.UpstreamPort}};
         proxy_http_version 1.1;
@@ -20,11 +33,30 @@ server {
         proxy_set_header X-Forwarded-Port $server_port;
         proxy_read_timeout {{.RequestTimeout}}s;
         proxy_send_timeout {{.RequestTimeout}}s;
+        {{- if .ConnectTimeout}}
+        proxy_connect_timeout {{.ConnectTimeout}}s;
+        {{- end}}
         {{- if .BackendSSL}}
         proxy_ssl_verify off;
         {{- end}}
         include /etc/nginx/custom.d/{{.Domain}}.location.conf*;
+        {{- if .BuildPage}}
+        error_page 502 504 = @lerd_build;
+        {{- end}}
     }
+    {{- if .BuildPage}}
+
+    # The dev server is not answering: lerd-ui says why from the definition, a
+    # build page for one that compiles first, nginx's own 502 for any other.
+    location @lerd_build {
+        rewrite ^ /_lerd/build? break;
+        proxy_pass {{.BuildPage}};
+        proxy_set_header X-Lerd-Build-Path {{.BuildPath}};
+        proxy_set_header X-Lerd-Build-Host $host;
+        proxy_set_header X-Lerd-Build-Upstream {{.UpstreamHost}}:{{.UpstreamPort}};
+        proxy_set_header X-Lerd-Build-Status $upstream_status;
+    }
+    {{- end}}
 
     include /etc/nginx/custom.d/{{.Domain}}.conf*;
 }

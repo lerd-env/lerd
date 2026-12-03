@@ -201,6 +201,17 @@ ask_php_runtime() {
   fi
 }
 
+# run_lerd_install runs `lerd install`. The runtime goes as an env var rather
+# than a flag so an older binary ignores it; a native one sizes the new VM for
+# services only.
+run_lerd_install() {
+  if have_tty; then
+    LERD_PHP_RUNTIME="$PHP_RUNTIME" "${INSTALL_DIR}/${BINARY}" install "$@" </dev/tty
+  else
+    LERD_PHP_RUNTIME="$PHP_RUNTIME" "${INSTALL_DIR}/${BINARY}" install "$@"
+  fi
+}
+
 # apply_php_runtime moves a fresh install to the runtime chosen above. A failed
 # switch can leave native saved with nothing serving it, so it is switched back
 # to containers, and the install that already finished only warns.
@@ -761,11 +772,7 @@ cmd_install() {
   if should_pass_dns_mode "$was_installed" "$saved_mode"; then
     dns_args=(--dns "$DNS_MODE")
   fi
-  if have_tty; then
-    "${INSTALL_DIR}/${BINARY}" install ${dns_args[@]+"${dns_args[@]}"} </dev/tty
-  else
-    "${INSTALL_DIR}/${BINARY}" install ${dns_args[@]+"${dns_args[@]}"}
-  fi
+  run_lerd_install ${dns_args[@]+"${dns_args[@]}"}
 
   apply_php_runtime
 

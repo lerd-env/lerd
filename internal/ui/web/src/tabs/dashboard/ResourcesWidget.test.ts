@@ -1,4 +1,4 @@
-import { render } from '@testing-library/svelte';
+import { render, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import ResourcesWidget from './ResourcesWidget.svelte';
 import { disk, type DiskSnapshot } from '$stores/disk';
@@ -52,6 +52,15 @@ describe('ResourcesWidget disk block', () => {
     const { getByText, queryByText } = render(ResourcesWidget);
     expect(getByText('Disk')).toBeTruthy();
     expect(queryByText('Clean up')).toBeNull();
+  });
+
+  // Memory runs two bars deep on macOS, so disk fills the space under CPU
+  // instead of taking a half-empty row of its own.
+  it('places disk in the CPU column', () => {
+    disk.set(snap({ used_by_lerd_bytes: 5 * 1024 ** 3 }));
+    const { getByText } = render(ResourcesWidget);
+    const column = getByText('CPU').closest('[data-resources-col]');
+    expect(column?.contains(getByText('Disk'))).toBe(true);
   });
 
   // Nothing to reclaim is the healthy state, and a zero next to a real number
@@ -144,5 +153,13 @@ describe('ResourcesWidget memory', () => {
     const { getByText } = render(ResourcesWidget);
     expect(getByText('Host 5.00 GB, 10.4% of 48.00 GB')).toBeTruthy();
     expect(getByText('Podman VM given 7 CPUs, 12.00 GB memory, 100.00 GB disk')).toBeTruthy();
+  });
+
+  // The VM's size is set on System > Runtime, so its bar is the way there.
+  it('links the VM bar to where the VM is sized', async () => {
+    seed({ total_mem_bytes: 10 * GB, vm_used_bytes: 9 * GB, vm_mem_bytes: 12 * GB, host_mem_bytes: 48 * GB });
+    const { getByRole } = render(ResourcesWidget);
+    await fireEvent.click(getByRole('button', { name: 'VM 9.00 GB, 75.0% of 12.00 GB' }));
+    expect(location.hash).toBe('#system/runtime');
   });
 });

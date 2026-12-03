@@ -146,6 +146,7 @@ func writeHostWorkerUnitFile(unitName, label, siteName, sitePath, command, resta
 	envPath := strings.Join(append(pathDirs, fallbackDirs...), ":")
 
 	shellCommand := command
+	nodePrefix := ""
 	if bun := bunRunnerFor(sitePath, false); bun != "" {
 		// bun is self-contained: rewrite npm/npx/node to bun/bunx and run it
 		// directly, no fnm wrap. Put ~/.bun/bin on PATH so a bare `bun` resolves.
@@ -164,7 +165,7 @@ func writeHostWorkerUnitFile(unitName, label, siteName, sitePath, command, resta
 		if lerdManagesNode() {
 			// Route through the version manager only when lerd is actually
 			// managing Node (after node:unmanage there is no managed Node).
-			shellCommand = nodeDet.Active().ExecPrefix(nodeVersion) + " " + command
+			nodePrefix = nodeDet.Active().ExecPrefix(nodeVersion)
 		} else if dirs := nodeDet.SystemNodeBinDirsFor(nodeVersion); len(dirs) > 0 {
 			// Unmanaged Node runs the command directly, but the unit never
 			// inherits the login PATH, so bake in where node/npm actually live
@@ -176,6 +177,7 @@ func writeHostWorkerUnitFile(unitName, label, siteName, sitePath, command, resta
 			return false, errNoUsableNode()
 		}
 	}
+	shellCommand = withRuntimePrefix(nodePrefix, wrapDevServerBuild(unitName, sitePath, shellCommand), shellCommand)
 	// systemd expands $VAR and %-specifiers in ExecStart before sh runs, so both
 	// are doubled to reach the shell literally.
 	systemdEscape := strings.NewReplacer("'", `'"'"'`, "$", "$$", "%", "%%")

@@ -20,12 +20,9 @@ func regenNginxVhost(siteName, sitePath string) {
 		return
 	}
 
-	// Host-proxy sites handle proxying through their own vhost, and the FPM
-	// render would give container sites a dead upstream, so they get their own.
-	if site.IsHostProxy() {
-		return
-	}
-	if site.IsCustomContainer() || site.IsFrankenPHP() {
+	// Host-proxy and container sites render their own vhost: the FPM render
+	// would give them a dead upstream.
+	if site.IsHostProxy() || site.IsCustomContainer() || site.IsFrankenPHP() {
 		if webserver.RegenerateSite(*site) == nil {
 			_ = webserver.Reload()
 		}

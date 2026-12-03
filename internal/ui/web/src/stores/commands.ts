@@ -130,6 +130,21 @@ export async function runDoctorFix(
   await readSSE(res, cb);
 }
 
+// runRuntimeInstall streams lerd runtime:install for a runtime a framework needs.
+export async function runRuntimeInstall(name: string, cb: RunCallbacks = {}): Promise<void> {
+  const res = await apiFetch(`/api/runtimes/install?name=${encodeURIComponent(name)}`, { method: 'POST', signal: cb.signal });
+  if (!res.ok || !(res.headers.get('Content-Type') || '').startsWith('text/event-stream')) {
+    try {
+      const payload = await res.json();
+      cb.onError?.(String(payload?.error ?? `${res.status} ${res.statusText}`));
+    } catch {
+      cb.onError?.(`${res.status} ${res.statusText}`);
+    }
+    return;
+  }
+  await readSSE(res, cb);
+}
+
 // readSSE consumes a fetch Response body as the SSE event stream both runners
 // emit, dispatching each frame to the callbacks.
 async function readSSE(res: Response, cb: RunCallbacks): Promise<void> {
@@ -260,6 +275,16 @@ export async function executeDoctorFix(domain: string, key: string, label: strin
   }
   const cmd: Command = { name: key, label, command: '' };
   return runInModal(domain, cmd, branch, (cb) => runDoctorFix(domain, key, cb, branch));
+}
+
+// executeRuntimeInstall installs a runtime in the shared run modal.
+export async function executeRuntimeInstall(name: string, label: string) {
+  if (get(currentRun).kind === 'running') {
+    setToast('Another command is running. Wait for it to finish.', 2400);
+    return;
+  }
+  const cmd: Command = { name: 'runtime-install-' + name, label, command: `lerd runtime:install ${name}` };
+  return runInModal('', cmd, '', (cb) => runRuntimeInstall(name, cb));
 }
 
 // runInModal drives the shared CommandRunModal state for any streaming runner,

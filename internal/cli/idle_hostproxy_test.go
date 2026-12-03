@@ -69,3 +69,9 @@ func TestHostProxyVhostSwapApplies(t *testing.T) {
 		})
 	}
 }
+
+func TestPausedPage_carriesTheLerdMark(t *testing.T) {
+	if !strings.Contains(pausedPageHTML, "<svg") || strings.Contains(pausedPageHTML, `<div class="logo">L</div>`) {
+		t.Fatal("the paused page still draws the old L")
+	}
+}

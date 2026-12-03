@@ -7,10 +7,11 @@ import (
 	"time"
 )
 
-// TestMain keeps Read off the developer's own Podman machine: a test that
-// cares about the VM pins its own with pinVM.
+// TestMain keeps Read off the developer's own Podman machine, sites and
+// services: a test that cares pins its own with pinVM or pinRowContext.
 func TestMain(m *testing.M) {
 	vmReaderFn = func() *vmReading { return nil }
+	rowContextFn = func() rowContext { return rowContext{} }
 	os.Exit(m.Run())
 }
 
@@ -395,4 +396,12 @@ func TestRead_NoVMWhereContainersRunOnTheHost(t *testing.T) {
 	if resp.HostMemBytes != 32_000_000_000 || resp.TotalMemBytes != 950_000_000 {
 		t.Errorf("host = %d of %d, want 950000000 of 32000000000", resp.TotalMemBytes, resp.HostMemBytes)
 	}
+}
+
+// pinRowContext stands in for the registry and service lookups Read tags rows with.
+func pinRowContext(t *testing.T, rc rowContext) {
+	t.Helper()
+	prev := rowContextFn
+	rowContextFn = func() rowContext { return rc }
+	t.Cleanup(func() { rowContextFn = prev })
 }

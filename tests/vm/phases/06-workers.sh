@@ -328,3 +328,7 @@ else
 fi
 check "queue back on" lerd queue:start
 expect_200 "$url"
+# The stats cache refreshes every 30s, so wait for a read after the queue came back.
+worker_row="\"lerd-queue-$name\"[^}]*\"kind\":\"worker\",\"site\":\"$name\""
+wait_for 60 bash -c "curl -s http://127.0.0.1:7073/api/stats | grep -q '$worker_row'"
+check_out "6.55 the stats API tags the site's worker and lerd's own daemon" 'worker=ok.*lerd=ok' bash -c "s=\$(curl -s http://127.0.0.1:7073/api/stats); grep -q '$worker_row' <<<\"\$s\" && echo worker=ok; grep -q '\"lerd-ui\"[^}]*\"kind\":\"lerd\"' <<<\"\$s\" && echo lerd=ok"

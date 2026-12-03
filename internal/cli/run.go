@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
@@ -180,6 +181,15 @@ func runNamedCommand(cwd string, cmds []config.FrameworkCommand, name string, as
 func newCommandExec(dir, command string) *exec.Cmd {
 	c := exec.Command("sh", "-c", command)
 	c.Dir = dir
-	c.Env = append(os.Environ(), "PATH="+config.PathWithBinDir())
+	c.Env = append(os.Environ(), "PATH="+HostCommandPath(dir))
 	return c
+}
+
+// HostCommandPath is the PATH a command run on the host for the project at dir
+// gets: lerd's bin dir first, then what lerd inherited, then the toolchain dirs
+// the project's dev server runs with, such as ~/.cargo/bin.
+func HostCommandPath(dir string) string {
+	home, _ := os.UserHomeDir()
+	dirs, fallback := hostToolDirs(dir, home, "/")
+	return strings.Join(append(append([]string{config.PathWithBinDir()}, dirs...), fallback...), string(os.PathListSeparator))
 }

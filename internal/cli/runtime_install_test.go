@@ -1,0 +1,210 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/linker"
+)
+
+// runtimeFixture installs a store definition declaring a runtime whose binary
+// is missing, and a fake mise that "installs" it into mise's shims.
+func runtimeFixture(t *testing.T) (home, miseLog string) {
+	t.Helper()
+	home = t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_DATA_HOME", home)
+	t.Setenv("PATH", "/usr/bin:/bin")
+	if err := os.MkdirAll(config.StoreFrameworksDir(), 0755); err != nil {
+		t.Fatal(err)
+	}
+	def := "name: rusty\nversion: \"1\"\nlabel: Rusty\ndev_server:\n  command: lerdtest-cargo run\n  create: sh -c true\n  runtime: {name: lerdtest-rust, label: LerdRust, binary: [lerdtest-cargo]}\n"
+	if err := os.WriteFile(filepath.Join(config.StoreFrameworksDir(), "rusty@1.yaml"), []byte(def), 0644); err != nil {
+		t.Fatal(err)
+	}
+	miseLog = filepath.Join(home, "mise.log")
+	shims := filepath.Join(home, ".local", "share", "mise", "shims")
+	fake := filepath.Join(home, "fake-mise")
+	script := "#!/bin/sh\necho \"$@\" >> " + miseLog + "\nmkdir -p " + shims + " && printf '#!/bin/sh\\n' > " + shims + "/lerdtest-cargo && chmod +x " + shims + "/lerdtest-cargo\n"
+	if err := os.WriteFile(fake, []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	prevEnsure, prevBin := ensureRuntimeMise, runtimeMiseBin
+	t.Cleanup(func() { ensureRuntimeMise, runtimeMiseBin = prevEnsure, prevBin })
+	prevRestart := restartRuntimeSites
+	t.Cleanup(func() { restartRuntimeSites = prevRestart })
+	restartRuntimeSites = func(string) {}
+	ensureRuntimeMise = func(io.Writer) error { return nil }
+	runtimeMiseBin = func() string { return fake }
+	return home, miseLog
+}
+
+func TestScaffoldCatalogue_OffersAFrameworkWhoseRuntimeCanBeInstalled(t *testing.T) {
+	runtimeFixture(t)
+	c := scaffoldChoiceByName(scaffoldCatalogue(), "rusty")
+	if c == nil || c.Runtimes["1"] == nil || c.Runtimes["1"].Name != "lerdtest-rust" || c.Runtimes["1"].Label != "LerdRust" {
+		t.Fatalf("a missing runtime lerd can install keeps the framework, naming it: %+v", c)
+	}
+}
+
+func TestInstallRuntime_usesMiseAndThenFindsTheBinary(t *testing.T) {
+	_, miseLog := runtimeFixture(t)
+	if err := installRuntime("lerdtest-rust", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	log, _ := os.ReadFile(miseLog)
+	if strings.TrimSpace(string(log)) != "use -g lerdtest-rust@latest" {
+		t.Fatalf("mise ran %q", log)
+	}
+	if c := scaffoldChoiceByName(scaffoldCatalogue(), "rusty"); c == nil || len(c.Runtimes) != 0 {
+		t.Fatalf("once installed the framework needs nothing: %+v", c)
+	}
+}
+
+func TestInstallRuntime_refusesARuntimeNoDefinitionDeclares(t *testing.T) {
+	_, miseLog := runtimeFixture(t)
+	if err := installRuntime("python", io.Discard); err == nil || !strings.Contains(err.Error(), "python") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := os.Stat(miseLog); err == nil {
+		t.Fatal("mise ran for an undeclared runtime")
+	}
+}
+
+func TestNew_namesTheRuntimeToInstall(t *testing.T) {
+	runtimeFixture(t)
+	err := runNew(filepath.Join(t.TempDir(), "app"), "rusty", "", "", nil)
+	if err == nil || !strings.Contains(err.Error(), "lerd runtime:install lerdtest-rust") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+type runtimePrompter struct {
+	answer bool
+	asked  []string
+}
+
+func (p *runtimePrompter) Confirm(q string, _ bool) bool {
+	p.asked = append(p.asked, q)
+	return p.answer
+}
+func (p *runtimePrompter) Choose(string, []string) (int, error) { return 0, nil }
+
+type runtimeReporter struct{ warnings []string }
+
+func (r *runtimeReporter) Step(string) linker.Step { return nopStep{} }
+func (r *runtimeReporter) Line(string)             {}
+func (r *runtimeReporter) Warn(f string, a ...any) {
+	r.warnings = append(r.warnings, fmt.Sprintf(f, a...))
+}
+func (r *runtimeReporter) Val(s string) string { return s }
+
+type nopStep struct{}
+
+func (nopStep) OK(string)  {}
+func (nopStep) Fail(error) {}
+
+func runtimeSite(t *testing.T) config.Site {
+	t.Helper()
+	dir := t.TempDir()
+	return config.Site{Name: "rusty", Path: dir, Framework: "rusty"}
+}
+
+// Linking a project whose runtime is missing asks to install it, the way the
+// create step offers it, so a cloned project does not start into a crash loop.
+func TestEnsureSiteRuntime_offersTheInstallOnLink(t *testing.T) {
+	_, miseLog := runtimeFixture(t)
+	prompt := &runtimePrompter{answer: true}
+	r := &runtimeReporter{}
+	ensureSiteRuntime(runtimeSite(t), prompt, r)
+	if len(prompt.asked) != 1 || !strings.Contains(prompt.asked[0], "LerdRust") {
+		t.Fatalf("asked %q", prompt.asked)
+	}
+	if log, _ := os.ReadFile(miseLog); !strings.Contains(string(log), "lerdtest-rust@latest") {
+		t.Fatalf("mise ran %q", log)
+	}
+	if len(r.warnings) != 0 {
+		t.Fatalf("warned %q", r.warnings)
+	}
+}
+
+// Without a terminal, or when declined, the link goes on and says what to run.
+func TestEnsureSiteRuntime_namesTheCommandWithoutAPrompt(t *testing.T) {
+	_, miseLog := runtimeFixture(t)
+	r := &runtimeReporter{}
+	ensureSiteRuntime(runtimeSite(t), nil, r)
+	if len(r.warnings) != 1 || !strings.Contains(r.warnings[0], "lerd runtime:install lerdtest-rust") {
+		t.Fatalf("warned %q", r.warnings)
+	}
+	if _, err := os.Stat(miseLog); err == nil {
+		t.Fatal("mise ran without consent")
+	}
+}
+
+// Two definitions asking for different versions of one runtime each get theirs:
+// the tool names the version, and a bare name that could mean either is refused.
+func TestInstallRuntime_installsTheVersionTheFrameworkDeclares(t *testing.T) {
+	_, miseLog := runtimeFixture(t)
+	other := "name: rusty2\nversion: \"1\"\nlabel: Rusty2\ndev_server:\n  command: lerdtest-cargo run\n  create: sh -c true\n  runtime: {name: lerdtest-rust, version: \"1.80\", binary: [lerdtest-cargo]}\n"
+	if err := os.WriteFile(filepath.Join(config.StoreFrameworksDir(), "rusty2@1.yaml"), []byte(other), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := installRuntime("lerdtest-rust", io.Discard); err == nil || !strings.Contains(err.Error(), "lerdtest-rust@1.80") {
+		t.Fatalf("a bare name declared at two versions must ask which: %v", err)
+	}
+	if err := installRuntime("lerdtest-rust@1.80", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if log, _ := os.ReadFile(miseLog); strings.TrimSpace(string(log)) != "use -g lerdtest-rust@1.80" {
+		t.Fatalf("mise ran %q", log)
+	}
+	c := scaffoldChoiceByName(scaffoldCatalogue(), "rusty2")
+	if c == nil {
+		t.Fatal("rusty2 missing")
+	}
+}
+
+// Each major names its own runtime, so the create step installs the one the
+// picked major declares rather than whichever major was read first.
+func TestFrameworkCatalogue_carriesTheRuntimeOfEachMajor(t *testing.T) {
+	runtimeFixture(t)
+	two := "name: rusty\nversion: \"2\"\nlabel: Rusty\ndev_server:\n  command: lerdtest-cargo run\n  create: sh -c true\n  runtime: {name: lerdtest-rust, version: \"1.80\", label: LerdRust, binary: [lerdtest-cargo]}\n"
+	if err := os.WriteFile(filepath.Join(config.StoreFrameworksDir(), "rusty@2.yaml"), []byte(two), 0644); err != nil {
+		t.Fatal(err)
+	}
+	var rusty *FrameworkChoice
+	for _, c := range FrameworkCatalogue() {
+		if c.Name == "rusty" {
+			rusty = &c
+		}
+	}
+	if rusty == nil || rusty.Runtimes["1"] == nil || rusty.Runtimes["2"] == nil {
+		t.Fatalf("got %+v", rusty)
+	}
+	if rusty.Runtimes["1"].Name != "lerdtest-rust@latest" || rusty.Runtimes["2"].Name != "lerdtest-rust@1.80" {
+		t.Fatalf("1 = %q, 2 = %q", rusty.Runtimes["1"].Name, rusty.Runtimes["2"].Name)
+	}
+}
+
+// An unpinned create scaffolds from the definition installed here, which can be
+// an older major than the index's latest, so the default carries its runtime.
+func TestFrameworkCatalogue_theDefaultRuntimeIsTheInstalledDefinitions(t *testing.T) {
+	runtimeFixture(t)
+	writeStoreIndex(t, `{"frameworks":[{"name":"rusty","label":"Rusty","versions":["2","1"],"latest":"2"}]}`)
+	for _, c := range FrameworkCatalogue() {
+		if c.Name != "rusty" {
+			continue
+		}
+		if c.Runtimes[""] == nil || c.Runtimes[""].Name != "lerdtest-rust@latest" {
+			t.Fatalf("an unpinned create would find no runtime to offer: %+v", c.Runtimes)
+		}
+		return
+	}
+	t.Fatal("rusty missing")
+}

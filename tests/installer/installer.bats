@@ -1088,6 +1088,16 @@ _macos_apps() {
   [ "$PHP_RUNTIME" = "container" ]
 }
 
+@test "run_lerd_install hands the runtime choice to lerd install" {
+  local d; d="$(_fake_lerd_dir)"
+  printf '#!/usr/bin/env bash\necho "$LERD_PHP_RUNTIME $*" >> "%s/calls"\n' "$d" > "$d/lerd"
+  INSTALL_DIR="$d"; BINARY="lerd"; PHP_RUNTIME="native"
+  have_tty() { return 1; }
+  run run_lerd_install --dns managed
+  [ "$status" -eq 0 ]
+  grep -q "^native install --dns managed$" "$d/calls"
+}
+
 @test "apply_php_runtime leaves a container install alone" {
   local d; d="$(_fake_lerd_dir)"
   INSTALL_DIR="$d"; BINARY="lerd"; PHP_RUNTIME="container"

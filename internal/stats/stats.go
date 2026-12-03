@@ -29,6 +29,10 @@ type ContainerStat struct {
 	MemPercent float64 `json:"mem_percent"`
 	// Orphaned marks a service container with no installed service behind it.
 	Orphaned bool `json:"orphaned,omitempty"`
+	// Kind is what the row is (KindService, KindWorker…) and Site the site it
+	// belongs to, empty for one shared by every site.
+	Kind string `json:"kind,omitempty"`
+	Site string `json:"site,omitempty"`
 	// inVM marks a container running in the Podman VM, measured against the VM.
 	inVM bool
 }
@@ -90,7 +94,9 @@ func Read() Snapshot {
 	if vm != nil {
 		out.VM = &vm.info
 		if vm.row != nil {
-			rows = append(rows, *vm.row)
+			r := *vm.row
+			r.Kind = KindVM
+			rows = append(rows, r)
 		}
 	}
 	if len(rows) == 0 {
@@ -98,6 +104,15 @@ func Read() Snapshot {
 	}
 	out.Available = true
 	out.Containers = rows
+	rc := rowContextFn()
+	for i := range out.Containers {
+		c := &out.Containers[i]
+		if c.Kind != "" {
+			continue
+		}
+		c.Kind, c.Site = classify(c.Name, rc)
+		c.Orphaned = c.Kind == KindOrphaned
+	}
 	// Both sources report CPU per core. The list reads as a share of the whole
 	// host instead, so a row pegging one core of a 32-thread box is 3%, not 100%,
 	// and the rows add up to the headline rather than to something larger than it.

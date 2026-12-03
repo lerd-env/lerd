@@ -136,6 +136,7 @@ func writeWorkerHostUnit(unitName, sitePath, command, restart, nativePHPVersion 
 	if nativePHPVersion != "" {
 		phpBinDir, phpIniScanDir = nativephp.ShimDir(nativePHPVersion), nativephp.IniScanDir(nativePHPVersion)
 	}
+	command = wrapDevServerBuild(unitName, sitePath, command)
 	// Runs inside the command's own shell, so the version manager wraps both.
 	if pre := devServerFilesStep(sitePath); pre != "" {
 		command = pre + "; " + command

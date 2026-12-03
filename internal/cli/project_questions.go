@@ -525,6 +525,19 @@ func SaveProjectAnswers(cwd string, answers ProjectAnswers) error {
 	return nil
 }
 
+// repeatsDefinition reports whether a proxy block says nothing the dev_server
+// does not, so the project needs none. A port picked in place of a taken one
+// counts as the definition's when lerd may move it anyway.
+func repeatsDefinition(p *config.ProxyConfig, d *config.FrameworkDevServer) bool {
+	if p == nil || d == nil || p.Command != d.Command || p.SSL || p.InjectHost != nil {
+		return false
+	}
+	if p.Port != d.Port && !d.MovePort {
+		return false
+	}
+	return (p.PortEnvKey == "" || p.PortEnvKey == d.PortEnvKey) && (p.HostEnvKey == "" || p.HostEnvKey == d.HostEnvKey)
+}
+
 // projectConfigFromAnswers turns answers into the .lerd.yaml a link applies,
 // carrying over the parts of an existing config the questions never ask about
 // (the public dir, the app URL, extra domains, custom workers, the app name).
@@ -562,6 +575,9 @@ func projectConfigFromAnswers(cwd string, defaults *config.ProjectConfig, a Proj
 			cfg.Proxy.PortEnvKey = defaults.Proxy.PortEnvKey
 			cfg.Proxy.HostEnvKey = defaults.Proxy.HostEnvKey
 			cfg.Proxy.InjectHost = defaults.Proxy.InjectHost
+		}
+		if repeatsDefinition(cfg.Proxy, detectedDevServer(cwd)) {
+			cfg.Proxy = nil
 		}
 		return cfg, nil
 

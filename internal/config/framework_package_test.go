@@ -464,3 +464,46 @@ func TestFrameworkPackage_suggestServicesYAML(t *testing.T) {
 		t.Errorf("suggest_services not bound: %v", pkg.SuggestServices)
 	}
 }
+
+func TestGoModPackages_readsTheDirectRequirements(t *testing.T) {
+	mod := `module app
+
+go 1.27
+
+ignore ./node_modules
+
+require go.laravel.com v0.1.0
+
+require (
+	github.com/gin-gonic/gin v1.10.0
+	"github.com/quoted/path" v1.0.0
+	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+)
+
+// require github.com/commented/out v1
+`
+	got := parseGoMod([]byte(mod))
+	for _, want := range []string{"go.laravel.com", "github.com/gin-gonic/gin", "github.com/quoted/path"} {
+		if !got[want] {
+			t.Errorf("missing %s in %v", want, got)
+		}
+	}
+	for _, not := range []string{"github.com/cespare/xxhash/v2", "github.com/commented/out", "app"} {
+		if got[not] {
+			t.Errorf("%s is not a direct requirement: %v", not, got)
+		}
+	}
+}
+
+func TestManifestPackage_matchesAGoModule(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module app\n\ngo 1.27\n\nrequire go.laravel.com v0.1.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !(ManifestPackage{File: "go.mod", Name: "go.laravel.com"}).matches(dir) {
+		t.Fatal("a go.mod requiring the module did not match")
+	}
+	if (ManifestPackage{File: "go.mod", Name: "github.com/gin-gonic/gin"}).matches(dir) {
+		t.Fatal("a module go.mod does not require matched")
+	}
+}
