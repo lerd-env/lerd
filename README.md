@@ -32,6 +32,18 @@ is live at `project.test` with HTTPS.
 
 Lerd is built for PHP developers who want frictionless local development, on a Linux desktop, a Mac, or Windows through WSL2: automatic `.test` domains, per-project PHP versions, one-click HTTPS, zero Docker. Works with Laravel, Symfony, WordPress, Drupal, Magento, CakePHP, Statamic, Yii, and any custom PHP framework.
 
+<p align="center">
+  <strong>Frameworks</strong><br>
+  Detected when you link a project, with their workers, env wiring and health checks set up for you.<br><br>
+  <a href="https://github.com/lerd-env/frameworks"><img src="https://raw.githubusercontent.com/lerd-env/frameworks/main/.github/logos.svg" width="760" alt="Frameworks in the Lerd framework store"></a>
+</p>
+
+<p align="center">
+  <strong>Services</strong><br>
+  Databases, caches, search engines, mail catchers and admin dashboards, one click to install and wired into your site's env.<br><br>
+  <a href="https://github.com/lerd-env/services"><img src="https://raw.githubusercontent.com/lerd-env/services/main/.github/logos.svg" width="760" alt="Services in the Lerd service store"></a>
+</p>
+
 ## Features
 
 ### Sites, domains and TLS
