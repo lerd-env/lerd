@@ -17,7 +17,7 @@ func testRowContext() rowContext {
 			{name: "my-app", worktrees: map[string]bool{"wip": true}},
 			{name: "acme", worktrees: map[string]bool{"feat-x": true}},
 		},
-		units:     map[string]string{"lerd-queue-my-app": "my-app", "lerd-queue-my-app-wip": "my-app"},
+		units:     map[string]unitOwner{"lerd-queue-my-app": {site: "my-app", worker: "queue"}, "lerd-queue-my-app-wip": {site: "my-app", worker: "queue", worktree: "wip"}},
 		installed: func(n string) bool { return n == "mysql" || n == "mariadb-11" },
 		orphaned:  func(n string) bool { return n == "phpmyadmin" },
 	}
@@ -75,7 +75,7 @@ func TestReadTagsEachRow(t *testing.T) {
 	if c := got["lerd-phpmyadmin"]; c.Kind != KindOrphaned || !c.Orphaned {
 		t.Errorf("phpmyadmin = %+v, want an orphaned row", c)
 	}
-	if c := got["lerd-queue-my-app"]; c.Kind != KindWorker || c.Site != "my-app" {
+	if c := got["lerd-queue-my-app"]; c.Kind != KindWorker || c.Site != "my-app" || c.Worker != "queue" {
 		t.Errorf("queue = %+v, want my-app's worker", c)
 	}
 }
@@ -111,7 +111,7 @@ func TestClassifyLeavesAnAmbiguousRowWithoutASite(t *testing.T) {
 
 // Two sites declaring the same unit name cannot both own it.
 func TestClassifyTreatsAUnitTwoSitesDeclareAsAmbiguous(t *testing.T) {
-	rc := rowContext{sites: []siteIdent{{name: "app"}, {name: "my-app"}}, units: map[string]string{"lerd-queue-my-app": ""}}
+	rc := rowContext{sites: []siteIdent{{name: "app"}, {name: "my-app"}}, units: map[string]unitOwner{"lerd-queue-my-app": {}}}
 	if _, site := classify("lerd-queue-my-app", rc); site != "" {
 		t.Errorf("site = %q, want none for a unit two sites declare", site)
 	}
@@ -150,5 +150,36 @@ func writeFile(t *testing.T, path, body string) {
 	}
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The worker and worktree come from the site's own names, not from the first
+// place the site's name turns up: worker send-mail on site mail is not "send".
+func TestWorkerPartsSplitsAUnitAtItsSite(t *testing.T) {
+	rc := rowContext{
+		sites: []siteIdent{{name: "mail"}, {name: "acme", worktrees: map[string]bool{"feat-x": true}}},
+		units: map[string]unitOwner{"lerd-send-mail-mail": {site: "mail", worker: "send-mail"}},
+	}
+	cases := []struct{ name, site, worker, worktree string }{
+		{"lerd-send-mail-mail", "mail", "send-mail", ""},
+		{"lerd-queue-mail", "mail", "queue", ""},
+		{"lerd-vite-acme-feat-x", "acme", "vite", "feat-x"},
+		{"lerd-vite-acme", "acme", "vite", ""},
+	}
+	for _, c := range cases {
+		if w, wt := workerParts(c.name, c.site, rc); w != c.worker || wt != c.worktree {
+			t.Errorf("workerParts(%q) = %q, %q, want %q, %q", c.name, w, wt, c.worker, c.worktree)
+		}
+	}
+}
+
+// A unit the site declares carries its worker and worktree from the declaration.
+func TestAddSiteRecordsEachUnitsWorker(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, ".lerd.yaml"), "custom_workers:\n  send-mail:\n    command: php artisan mail:send\n")
+	var rc rowContext
+	rc.addSite(config.Site{Name: "mail", Path: dir}, nil)
+	if w, wt := workerParts("lerd-send-mail-mail", "mail", rc); w != "send-mail" || wt != "" {
+		t.Errorf("workerParts = %q, %q, want send-mail on the main checkout", w, wt)
 	}
 }

@@ -7,7 +7,7 @@
   import WorkerIcon from '$components/WorkerIcon.svelte';
   import CleanupModal from './CleanupModal.svelte';
   import UsageModal from './UsageModal.svelte';
-  import { stats, statsLoaded, startStatsPolling, formatBytes, workerOf, onWorktree, type ContainerStat } from '$stores/stats';
+  import { stats, statsLoaded, startStatsPolling, formatBytes, type ContainerStat } from '$stores/stats';
   import { sites } from '$stores/sites';
   import { tooltip } from '$lib/tooltip';
   import { goToTab, type TabId } from '$stores/route';
@@ -93,8 +93,6 @@
     return n.startsWith('lerd-') ? n.slice(5) : n;
   }
 
-  // A worker's icon already says which worker it is, so its row names only the
-  // site (and worktree) it runs for; the worker's name moves to the tooltip.
   // The page that manages what a row is, or null for a row lerd cannot place.
   const LERD_PAGES: Record<string, string> = { nginx: 'nginx', watcher: 'watcher', dns: 'dns' };
   function rowTarget(c: ContainerStat): [TabId, string] | null {
@@ -109,19 +107,29 @@
     return null;
   }
 
+  // A worker's icon already says which worker it is, so its row names only the
+  // site (and worktree) it runs for; the worker's name moves to the tooltip.
   function rowLabel(c: ContainerStat): string {
-    const name = shortName(c.name);
-    return c.kind === 'worker' && c.site ? name.slice(workerOf(c).length + 1) : name;
+    if (!c.worker || !c.site) return shortName(c.name);
+    return c.worktree ? `${c.site}-${c.worktree}` : c.site;
   }
+
+  // The row is a button, so its name has to carry the figures it holds too.
+  function rowName(c: ContainerStat): string {
+    return `${shortName(c.name)}, ${m.dashboard_resources_memory()} ${formatBytes(c.mem_bytes)}, ${m.dashboard_resources_cpu()} ${c.cpu_percent.toFixed(2)}%`;
+  }
+
+  // The worker's tooltip hangs off the focusable row but points at its icon.
+  let iconEls = $state<Record<string, HTMLElement>>({});
 </script>
 
 {#snippet rowIcon(c: ContainerStat)}
-  <span data-resource-icon class="shrink-0 inline-flex gap-1" use:tooltip={c.kind === 'worker' && c.site ? workerOf(c) : null}>
+  <span data-resource-icon class="shrink-0 inline-flex gap-1" bind:this={iconEls[c.name]}>
     {#if c.kind === 'service' || c.kind === 'orphaned'}
       <ServiceIcon name={shortName(c.name)} heading />
     {:else if c.kind === 'worker'}
-      <WorkerIcon worker={workerOf(c)} framework={$sites.find((s) => s.name === c.site)?.framework} heading />
-      {#if onWorktree(c)}
+      <WorkerIcon worker={c.worker ?? ''} framework={$sites.find((s) => s.name === c.site)?.framework} heading />
+      {#if c.worktree}
         <span data-worktree class="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-md bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-gray-400">
           <Icon name="branch" class="w-3 h-3" />
         </span>
@@ -240,8 +248,10 @@
             <svelte:element
               this={target ? 'button' : 'div'}
               type={target ? 'button' : undefined}
-              data-resource-row
-              aria-label={shortName(c.name)}
+              role={target ? 'button' : undefined}
+              data-resource-row={shortName(c.name)}
+              aria-label={rowName(c)}
+              use:tooltip={c.worker ? { label: c.worker, anchor: iconEls[c.name] } : null}
               onclick={target ? () => goToTab(...target) : undefined}
               class="w-full flex items-center gap-2 px-3 py-1 text-xs text-left odd:bg-gray-50 dark:odd:bg-white/[0.03] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors {target ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lerd-red/40' : ''}"
             >

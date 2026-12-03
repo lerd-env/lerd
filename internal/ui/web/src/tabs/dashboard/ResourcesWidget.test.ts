@@ -186,9 +186,10 @@ describe('ResourcesWidget row icons', () => {
     stats.set({
       containers: [
         row('lerd-mysql', { kind: 'service' }),
-        row('lerd-vite-shop', { kind: 'worker', site: 'shop' }),
-        row('lerd-vite-shop-feature-x', { kind: 'worker', site: 'shop' }),
-        row('lerd-stripe-shop', { kind: 'worker', site: 'shop' }),
+        row('lerd-vite-shop', { kind: 'worker', site: 'shop', worker: 'vite' }),
+        row('lerd-vite-shop-feature-x', { kind: 'worker', site: 'shop', worker: 'vite', worktree: 'feature-x' }),
+        row('lerd-stripe-shop', { kind: 'worker', site: 'shop', worker: 'stripe' }),
+        row('lerd-send-mail-shop', { kind: 'worker', site: 'shop', worker: 'send-mail' }),
         row('lerd-ui', { kind: 'lerd' }),
         row('lerd-php85-fpm', { kind: 'site_runtime' }),
         row('lerd-nginx', { kind: 'lerd' }),
@@ -203,7 +204,7 @@ describe('ResourcesWidget row icons', () => {
   });
 
   const iconOf = (container: HTMLElement, label: string) =>
-    container.querySelector(`[data-resource-row][aria-label="${label}"] [data-resource-icon]`);
+    container.querySelector(`[data-resource-row="${label}"] [data-resource-icon]`);
 
   it('draws a service with its preset mark', () => {
     const { container } = render(ResourcesWidget);
@@ -230,11 +231,19 @@ describe('ResourcesWidget row icons', () => {
   // The icon says which worker it is, so the row names only the site it runs for.
   it('drops the worker prefix from a worker row', () => {
     const { container } = render(ResourcesWidget);
-    const label = (n: string) => container.querySelector(`[data-resource-row][aria-label="${n}"]`)?.textContent;
+    const label = (n: string) => container.querySelector(`[data-resource-row="${n}"]`)?.textContent;
     expect(label('vite-shop')).toContain('shop');
     expect(label('vite-shop')).not.toContain('vite');
     expect(label('vite-shop-feature-x')).toContain('shop-feature-x');
+    expect(label('send-mail-shop')).not.toContain('mail');
     expect(label('mysql')).toContain('mysql');
+  });
+
+  // A screen reader hears the figures too, not only the unit's name.
+  it('names a row with its memory and CPU', () => {
+    const { container } = render(ResourcesWidget);
+    const name = container.querySelector('[data-resource-row="mysql"]')?.getAttribute('aria-label');
+    expect(name).toBe('mysql, Memory 0 B, CPU 0.00%');
   });
 
   it('labels the memory and CPU columns', () => {
@@ -248,7 +257,7 @@ describe('ResourcesWidget row icons', () => {
   it('opens the page of what a row is on click', async () => {
     const { container } = render(ResourcesWidget);
     const click = async (n: string) => {
-      (container.querySelector(`[data-resource-row][aria-label="${n}"]`) as HTMLElement).click();
+      (container.querySelector(`[data-resource-row="${n}"]`) as HTMLElement).click();
       await tick();
       return location.hash;
     };
@@ -257,7 +266,7 @@ describe('ResourcesWidget row icons', () => {
     expect(await click('php85-fpm')).toBe('#system/php-8.5');
     expect(await click('nginx')).toBe('#system/nginx');
     expect(await click('ui')).toBe('#system/lerd');
-    expect(container.querySelector('[data-resource-row][aria-label="mystery"]')?.tagName).not.toBe('BUTTON');
+    expect(container.querySelector('[data-resource-row="mystery"]')?.tagName).not.toBe('BUTTON');
   });
 
   it('gives rows with no mark of their own a plain plate', () => {

@@ -49,8 +49,8 @@ describe('ResourcesWidget orphaned containers', () => {
     expect(section.textContent).toContain('phpmyadmin');
     expect(section.textContent).not.toContain('mysql');
     const top = container.querySelector('.max-h-44')!;
-    expect(top.querySelector('[aria-label="mysql"]')).toBeTruthy();
-    expect(top.querySelector('[aria-label="phpmyadmin"]')).toBeNull();
+    expect(top.querySelector('[data-resource-row="mysql"]')).toBeTruthy();
+    expect(top.querySelector('[data-resource-row="phpmyadmin"]')).toBeNull();
 
     const trash = getByRole('button', { name: 'Remove phpmyadmin' });
     expect(trash.className).toContain('w-7');

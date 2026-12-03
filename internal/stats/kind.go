@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"maps"
 	"path/filepath"
 	"strings"
 
@@ -28,11 +29,15 @@ const (
 type rowContext struct {
 	lerd  map[string]bool
 	sites []siteIdent
-	// units maps each worker unit a site declares to it, "" when two sites do.
-	units     map[string]string
+	// units maps each worker unit a site declares to its owner, with no site
+	// when two sites declare it.
+	units     map[string]unitOwner
 	installed func(string) bool
 	orphaned  func(string) bool
 }
+
+// unitOwner is the site, worker and worktree a declared worker unit runs for.
+type unitOwner struct{ site, worker, worktree string }
 
 // siteIdent is a registered site and the unit slugs of its worktrees.
 type siteIdent struct {
@@ -68,37 +73,43 @@ func loadRowContext() rowContext {
 func (rc *rowContext) addSite(s config.Site, wts []git.Worktree) {
 	id := siteIdent{name: s.Name, worktrees: map[string]bool{}}
 	if rc.units == nil {
-		rc.units = map[string]string{}
+		rc.units = map[string]unitOwner{}
 	}
 	units := workerUnitsIn(s.Path, s.Name, "")
 	for _, wt := range wts {
 		slug := config.WorktreeUnitSlug(filepath.Base(wt.Path))
 		id.worktrees[slug] = true
 		// A worktree runs its parent's workers and those its own checkout lists.
-		units = append(units, workerUnitsIn(s.Path, s.Name, "-"+slug)...)
-		units = append(units, workerUnitsIn(wt.Path, s.Name, "-"+slug)...)
+		maps.Copy(units, workerUnitsIn(s.Path, s.Name, slug))
+		maps.Copy(units, workerUnitsIn(wt.Path, s.Name, slug))
 	}
 	rc.sites = append(rc.sites, id)
-	for _, u := range units {
-		if prev, ok := rc.units[u]; ok && prev != s.Name {
-			rc.units[u] = ""
+	for unit, owner := range units {
+		if prev, ok := rc.units[unit]; ok && prev.site != s.Name {
+			rc.units[unit] = unitOwner{}
 		} else {
-			rc.units[u] = s.Name
+			rc.units[unit] = owner
 		}
 	}
 }
 
 // workerUnitsIn are the units of the dev server and of the workers the
-// .lerd.yaml and .lerd.local.yaml in dir list, for site plus suffix.
-func workerUnitsIn(dir, site, suffix string) []string {
-	units := []string{config.HostProxyWorkerUnit(site) + suffix}
+// .lerd.yaml and .lerd.local.yaml in dir list, for site and its worktree, if any.
+func workerUnitsIn(dir, site, worktree string) map[string]unitOwner {
+	workers := []string{config.HostProxyWorkerName}
 	if proj, err := config.LoadProjectConfig(dir); err == nil && proj != nil {
-		for _, w := range proj.Workers {
-			units = append(units, "lerd-"+w+"-"+site+suffix)
-		}
+		workers = append(workers, proj.Workers...)
 		for w := range proj.CustomWorkers {
-			units = append(units, "lerd-"+w+"-"+site+suffix)
+			workers = append(workers, w)
 		}
+	}
+	suffix := ""
+	if worktree != "" {
+		suffix = "-" + worktree
+	}
+	units := map[string]unitOwner{}
+	for _, w := range workers {
+		units["lerd-"+w+"-"+site+suffix] = unitOwner{site: site, worker: w, worktree: worktree}
 	}
 	return units
 }
@@ -134,8 +145,8 @@ func classify(name string, rc rowContext) (kind, site string) {
 			}
 		}
 	}
-	if s, ok := rc.units[name]; ok {
-		return KindWorker, s
+	if u, ok := rc.units[name]; ok {
+		return KindWorker, u.site
 	}
 	if s, fits := rc.ownerOf(workerTails(rest)...); fits {
 		return KindWorker, s
@@ -190,4 +201,26 @@ func workerTails(body string) []string {
 		}
 	}
 	return tails
+}
+
+// workerParts splits a worker row of site into its worker and worktree: from the
+// unit the site declares, else at the first tail that is the site or a worktree
+// of it, so worker send-mail on site mail is not read as worker send.
+func workerParts(name, site string, rc rowContext) (worker, worktree string) {
+	if u, ok := rc.units[name]; ok && u.site == site {
+		return u.worker, u.worktree
+	}
+	body := strings.TrimPrefix(name, "lerd-")
+	for _, s := range rc.sites {
+		if s.name != site {
+			continue
+		}
+		for _, tail := range workerTails(body) {
+			if s.owns(tail) {
+				wt, _ := strings.CutPrefix(tail, site)
+				return body[:len(body)-len(tail)-1], strings.TrimPrefix(wt, "-")
+			}
+		}
+	}
+	return "", ""
 }

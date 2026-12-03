@@ -13,19 +13,9 @@ export interface ContainerStat {
   // What the row is, and the site it belongs to when it belongs to one.
   kind?: 'service' | 'site_runtime' | 'worker' | 'native_php' | 'lerd' | 'orphaned' | 'vm';
   site?: string;
-}
-
-// The store name of the worker a row runs. A unit is lerd-<worker>-<site>, a
-// worktree's adds -<worktree>, so the worker is what comes before the site.
-export function workerOf(c: ContainerStat): string {
-  const body = c.name.replace(/^lerd-/, '');
-  const at = c.site ? body.indexOf('-' + c.site) : -1;
-  return at > 0 ? body.slice(0, at) : body.split('-')[0];
-}
-
-// Whether a worker row runs for one of its site's worktrees rather than the site.
-export function onWorktree(c: ContainerStat): boolean {
-  return !!c.site && c.name.includes('-' + c.site + '-');
+  // A worker row's worker, and the worktree it runs for if not the site's own.
+  worker?: string;
+  worktree?: string;
 }
 
 export interface StatsResponse {
