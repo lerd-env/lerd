@@ -1447,6 +1447,9 @@ skipped rather than quietly passing it.
       binaries it deletes and the command that fetches them back
 - [ ] The Debug lenses fill on the native runtime from the capture seams under
       the data directory
+- [ ] A container's memory in the Resources card is what
+      `podman stats --no-stream` reports for it in binary units, so podman's
+      `915.5MB` reads 873 MB, and its limit matches the VM's `MemTotal`
 - [ ] A native build republished with the same PHP version is offered as an
       update by its date, and the action is always pressable
 - [ ] `lerd install` on the native runtime starts no shared FPM container, and
