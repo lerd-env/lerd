@@ -300,6 +300,8 @@ func TestMySQLPresetContainsCompatDirectives(t *testing.T) {
 // MySQL 8.0+ turns the binary log on and keeps it for 30 days, so a dev
 // server that reruns migrations and test suites fills the disk with it.
 func TestMySQLPresetDisablesBinaryLog(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	files := PresetFiles("mysql")
 	if len(files) == 0 {
 		t.Fatal("mysql preset has no file mounts")

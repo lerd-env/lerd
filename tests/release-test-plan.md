@@ -539,6 +539,7 @@ Add, use, and remove at least one database and one non-database service.
 
 - [ ] `lerd service preset` lists presets, `lerd service search redis` filters
 - [ ] `lerd service start mysql` auto-installs on first use and comes up
+- [ ] MySQL runs with the binary log off: `SELECT @@log_bin` returns `0`
 - [ ] `lerd env` wires `DB_*` into the site `.env` from the preset
 - [ ] `lerd db:create demo` creates `demo`, and `demo_testing` only when the
       project's tests use that database rather than SQLite

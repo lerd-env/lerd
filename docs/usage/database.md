@@ -298,6 +298,19 @@ When you restore with an external client instead (a GUI, a manual `mysql` call),
 
 A restore that dies with `Can't connect to local MySQL server` and leaves the container restarted ran out of memory instead. [Large databases](../getting-started/moving-databases.md#large-databases) covers the VM's memory and MySQL's buffer pool for imports of several gigabytes.
 
+### Binary log
+
+MySQL 8.0 and later write every change to a binary log and keep it for 30 days by default. Nothing in a local setup reads it: lerd runs no replicas, and snapshots, exports and restores all go through `mysqldump`. On a machine that reruns migrations and test suites, though, it grows to tens of gigabytes, so the bundled MySQL config turns it off with `skip-log-bin`.
+
+To turn it back on, for example to try out replication or a change-data-capture tool, set it in the service **Config** tab (or the `zz-*.cnf` tuning file) and run `lerd service restart mysql`:
+
+```ini
+[mysqld]
+log-bin = binlog
+```
+
+An install that ran MySQL before this default keeps its old `binlog.*` files in the data directory, because MySQL only purges them while the log is on. Once `SELECT @@log_bin` returns `0`, they can be deleted, together with `binlog.index`.
+
 ---
 
 ## Picking a database for a Laravel project
