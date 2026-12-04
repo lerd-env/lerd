@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	"golang.org/x/sys/unix"
 )
 
 func TestListenAddrFromCommand_readsThePortLerdInjected(t *testing.T) {
@@ -106,6 +107,51 @@ func TestHelperExecWithListener(t *testing.T) {
 	_ = l.Close()
 	server := `python3 -c 'import os,socket; s=socket.socket(fileno=3); c,_=s.accept(); c.send(("fds="+os.environ["LISTEN_FDS"]+" pid="+os.environ.get("LISTEN_PID","-")).encode()); c.close()'`
 	t.Fatal(execWithListener(server, f))
+}
+
+// fd 3 can be the Go runtime's own kqueue or epoll: writing over it before the
+// exec kills the poller. Runs in a helper so the clobber cannot take this binary down.
+func TestExecWithListener_leavesFd3OfThisProcessAlone(t *testing.T) {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperFd3Untouched$")
+	cmd.Env = append(os.Environ(), "LERD_HELPER_FD3=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "fd3=untouched") {
+		t.Fatalf("err %v\n%s", err, out)
+	}
+}
+
+func TestHelperFd3Untouched(t *testing.T) {
+	if os.Getenv("LERD_HELPER_FD3") == "" {
+		t.Skip("helper process only")
+	}
+	// Our own pipe on fd 3 stands in for the runtime's poller.
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	if err := unix.Dup2(int(r.Fd()), 3); err != nil {
+		t.Fatal(err)
+	}
+	var before, after unix.Stat_t
+	_ = unix.Fstat(3, &before)
+	f, err := listenFile("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	sysExec = func(string, []string, []string) error {
+		_ = unix.Fstat(3, &after)
+		return nil
+	}
+	if err := execWithListener("true", f); err != nil {
+		t.Fatal(err)
+	}
+	if before.Ino != after.Ino || before.Dev != after.Dev {
+		t.Fatal("execWithListener wrote over fd 3")
+	}
+	fmt.Println("fd3=untouched")
 }
 
 func TestHoldSocket_onlyForAProjectThatInheritsIt(t *testing.T) {

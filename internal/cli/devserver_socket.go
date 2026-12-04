@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"net"
 	"os"
 	"regexp"
@@ -53,11 +54,25 @@ func listenEnv(environ []string) []string {
 	return append(out, "LISTEN_FDS=1")
 }
 
-// execWithListener puts the socket on fd 3, where LISTEN_FDS says it is, and
-// becomes the dev command. dup2 clears close-on-exec, so it survives the exec.
+// execWithListener becomes the dev command with the socket on fd 3, where
+// LISTEN_FDS says it is. The shell moves it there: fd 3 here can be the Go
+// runtime's poller, and writing over it before the exec crashes the process.
 func execWithListener(command string, f *os.File) error {
-	if err := unix.Dup2(int(f.Fd()), 3); err != nil {
+	// F_DUPFD takes the lowest free fd, never one in use, and clears close-on-exec.
+	fd, err := unix.FcntlInt(f.Fd(), unix.F_DUPFD, 3)
+	if err != nil {
 		return err
 	}
-	return syscall.Exec("/bin/sh", []string{"/bin/sh", "-c", command}, listenEnv(os.Environ()))
+	// POSIX sh only reads one-digit fds in a redirection.
+	if fd > 9 {
+		unix.Close(fd)
+		return fmt.Errorf("the held socket landed on fd %d, past the 9 a shell can redirect", fd)
+	}
+	if fd != 3 {
+		command = fmt.Sprintf("exec 3<&%d %d<&-; %s", fd, fd, command)
+	}
+	return sysExec("/bin/sh", []string{"/bin/sh", "-c", command}, listenEnv(os.Environ()))
 }
+
+// sysExec is syscall.Exec, a var so a test sees the process state just before it.
+var sysExec = syscall.Exec
