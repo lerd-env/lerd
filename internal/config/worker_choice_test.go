@@ -2,8 +2,10 @@ package config
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -15,7 +17,22 @@ func writeTeamConfig(t *testing.T, body string) string {
 	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	commitTeamConfig(t, dir)
 	return dir
+}
+
+// commitTeamConfig commits .lerd.yaml, which is what makes it the team's file.
+func commitTeamConfig(t *testing.T, dir string) {
+	t.Helper()
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"add", ".lerd.yaml"},
+		{"-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "team"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
 }
 
 func readFile(t *testing.T, path string) string {
@@ -159,5 +176,87 @@ func TestSetProjectWorkerWanted_keepsTheLocalFileMode(t *testing.T) {
 	}
 	if got := info.Mode().Perm(); got != 0o600 {
 		t.Errorf("mode = %o, want 600", got)
+	}
+}
+
+// Before .lerd.yaml is committed the workers started are the team default
+// being written, and no .lerd.local.yaml exists yet to be committed with it.
+func TestSetProjectWorkerWanted_uncommittedProjectWritesTheTeamList(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("framework: laravel\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SetProjectWorkerWanted(dir, "queue", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetProjectWorkerWanted(dir, "schedule", true); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(LocalOverridePath(dir)); !os.IsNotExist(err) {
+		t.Errorf(".lerd.local.yaml was written: %s", readFile(t, LocalOverridePath(dir)))
+	}
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"queue", "schedule"}; !slices.Equal(cfg.Workers, want) {
+		t.Errorf("team workers = %v, want %v", cfg.Workers, want)
+	}
+
+	// Once committed, a stop is personal.
+	commitTeamConfig(t, dir)
+	if err := SetProjectWorkerWanted(dir, "schedule", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, filepath.Join(dir, ".lerd.yaml")); !strings.Contains(got, "schedule") {
+		t.Errorf("stop edited the team list:\n%s", got)
+	}
+	if got, want := wantedWorkers(t, dir), []string{"queue"}; !slices.Equal(got, want) {
+		t.Errorf("WantedWorkers() = %v, want %v", got, want)
+	}
+}
+
+// A project set up by rc.1 already carries its workers as overrides; a stop
+// before the first commit must still keep the worker down.
+func TestSetProjectWorkerWanted_uncommittedProjectDropsAnEarlierOverride(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("framework: laravel\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(LocalOverridePath(dir), []byte("worker_overrides:\n  queue: true\n  schedule: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SetProjectWorkerWanted(dir, "schedule", false); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := wantedWorkers(t, dir), []string{"queue"}; !slices.Equal(got, want) {
+		t.Errorf("WantedWorkers() = %v, want %v", got, want)
+	}
+	if got := readFile(t, LocalOverridePath(dir)); strings.Contains(got, "schedule") {
+		t.Errorf("the stopped worker's override stayed:\n%s", got)
+	}
+}
+
+// An older local workers list outranks .lerd.yaml's, so an uncommitted
+// project carrying one keeps recording choices as overrides over it.
+func TestSetProjectWorkerWanted_uncommittedProjectWithLegacyLocalList(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("framework: laravel\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(LocalOverridePath(dir), []byte("workers:\n  - queue\n  - vite\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SetProjectWorkerWanted(dir, "vite", false); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := wantedWorkers(t, dir), []string{"queue"}; !slices.Equal(got, want) {
+		t.Errorf("WantedWorkers() = %v, want %v", got, want)
 	}
 }

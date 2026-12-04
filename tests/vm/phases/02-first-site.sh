@@ -86,8 +86,16 @@ check_out "2.11 and Add keeps the keys .env already had" '^APP_KEY=base64:' grep
 skip "2.12 a suggested card is drawn dashed and faded" "dashboard styling, phase 10's browser pass"
 
 # Local overrides: the local key wins and never reaches the committed file.
-git rev-parse --git-dir >/dev/null 2>&1 || git init -q
+fresh_git=
+git rev-parse --git-dir >/dev/null 2>&1 || { git init -q && fresh_git=1; }
 git add -A >/dev/null 2>&1 && git -c user.email=t@t -c user.name=t commit -qm "before the local overrides" >/dev/null 2>&1
+# Set up before git existed: nothing lerd wrote for one developer may ride
+# along in the first commit.
+if [ -n "$fresh_git" ]; then
+	check_not "2.38 the first commit carries no .lerd.local.yaml" '.' git ls-files .lerd.local.yaml
+else
+	skip "2.38 the first commit carries no .lerd.local.yaml" "the demo already had git"
+fi
 cp -f .lerd.yaml /tmp/lerd-vm-lerd.yaml 2>/dev/null || : >/tmp/lerd-vm-lerd.yaml
 committed_php=$(awk -F'"' '/^php_version:/ {print $2}' .lerd.yaml)
 echo 'php_version: "8.4"' >.lerd.local.yaml

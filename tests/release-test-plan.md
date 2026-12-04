@@ -415,6 +415,8 @@ paths than the CLI:
       come back on the right scheme, **200 each**
 
 ---
+- [ ] A project set up before it had git: its first commit carries no
+      `.lerd.local.yaml`
 
 ## Phase 3 — the `.localhost` path and the DNS round trip
 
@@ -798,8 +800,9 @@ The store's package layer sits under the definitions:
       `worker`, and `lerd-ui` reads
       `"kind":"lerd"`
 - [ ] Starting or stopping a worker (`lerd worker start schedule`, the
-      dashboard toggle) leaves `.lerd.yaml` byte-identical and records the
-      choice under `worker_overrides` in `.lerd.local.yaml`; `lerd start`
+      dashboard toggle) in a project whose `.lerd.yaml` is committed leaves it
+      byte-identical and records the choice under `worker_overrides` in
+      `.lerd.local.yaml`; `lerd start`
       brings back the committed list with those exceptions applied
 
 ---
