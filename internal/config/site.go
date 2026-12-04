@@ -160,6 +160,10 @@ type Site struct {
 	// quiet. Each worktree idles on its own timer, independent of the main site
 	// and of the other worktrees, so its suspended set is tracked separately.
 	WorktreeIdleSuspended map[string][]string `yaml:"worktree_idle_suspended,omitempty"`
+
+	// PausedWorktreeWorkers records, per worktree unit-slug base, the workers a
+	// pause stopped there, for unpause to restart alongside PausedWorkers.
+	PausedWorktreeWorkers map[string][]string `yaml:"paused_worktree_workers,omitempty"`
 }
 
 // IsGroupMain returns true when the site owns a group's base domain: it has a
@@ -319,6 +323,7 @@ type siteYAML struct {
 	GroupSharedDB         bool                `yaml:"group_shared_db,omitempty"`
 	IdleSuspendedWorkers  []string            `yaml:"idle_suspended_workers,omitempty"`
 	WorktreeIdleSuspended map[string][]string `yaml:"worktree_idle_suspended,omitempty"`
+	PausedWorktreeWorkers map[string][]string `yaml:"paused_worktree_workers,omitempty"`
 }
 
 func (s Site) toYAML() siteYAML {
@@ -368,6 +373,7 @@ func (s Site) toYAML() siteYAML {
 		GroupSharedDB:         s.GroupSharedDB,
 		IdleSuspendedWorkers:  s.IdleSuspendedWorkers,
 		WorktreeIdleSuspended: s.WorktreeIdleSuspended,
+		PausedWorktreeWorkers: s.PausedWorktreeWorkers,
 	}
 }
 
@@ -422,6 +428,7 @@ func (sy siteYAML) toSite() Site {
 		GroupSharedDB:         sy.GroupSharedDB,
 		IdleSuspendedWorkers:  sy.IdleSuspendedWorkers,
 		WorktreeIdleSuspended: sy.WorktreeIdleSuspended,
+		PausedWorktreeWorkers: sy.PausedWorktreeWorkers,
 	}
 }
 
@@ -554,12 +561,8 @@ func cloneSiteRegistry(in *SiteRegistry) *SiteRegistry {
 		if s.BrowserLogs != nil {
 			cp.BrowserLogs = s.BrowserLogs.clone()
 		}
-		if s.WorktreeIdleSuspended != nil {
-			cp.WorktreeIdleSuspended = make(map[string][]string, len(s.WorktreeIdleSuspended))
-			for k, v := range s.WorktreeIdleSuspended {
-				cp.WorktreeIdleSuspended[k] = append([]string(nil), v...)
-			}
-		}
+		cp.WorktreeIdleSuspended = cloneWorkerMap(s.WorktreeIdleSuspended)
+		cp.PausedWorktreeWorkers = cloneWorkerMap(s.PausedWorktreeWorkers)
 		if s.WorktreePublicPorts != nil {
 			cp.WorktreePublicPorts = make(map[string]int, len(s.WorktreePublicPorts))
 			for k, v := range s.WorktreePublicPorts {
@@ -868,6 +871,9 @@ func SetSitePaused(name string, paused bool, workers []string) error {
 		if reg.Sites[i].Name == name {
 			reg.Sites[i].Paused = paused
 			reg.Sites[i].PausedWorkers = workers
+			if !paused {
+				reg.Sites[i].PausedWorktreeWorkers = nil
+			}
 			if paused {
 				// The pause takes over workers idle-suspend put to sleep, otherwise
 				// turning idle off would wake them on a paused site.
@@ -904,9 +910,10 @@ func HandIdleWorkersToPause(name string) error {
 	return fmt.Errorf("site %q not found", name)
 }
 
-// AddPausedWorkers adds workers to a paused site's PausedWorkers, for unpause to
-// restart. A site that is not paused is left alone.
-func AddPausedWorkers(name string, workers []string) error {
+// AddPausedWorkers adds workers to what unpause restarts on a paused site: the
+// main checkout's when wtBase is empty, else that worktree's. A site that is not
+// paused is left alone.
+func AddPausedWorkers(name, wtBase string, workers []string) error {
 	unlock, err := lockSites()
 	if err != nil {
 		return err
@@ -921,7 +928,11 @@ func AddPausedWorkers(name string, workers []string) error {
 			if !reg.Sites[i].Paused {
 				return nil
 			}
-			addPausedWorkers(&reg.Sites[i], workers)
+			if wtBase == "" {
+				addPausedWorkers(&reg.Sites[i], workers)
+			} else {
+				addPausedWorktreeWorkers(&reg.Sites[i], wtBase, workers)
+			}
 			return SaveSites(reg)
 		}
 	}
@@ -929,17 +940,46 @@ func AddPausedWorkers(name string, workers []string) error {
 }
 
 func addPausedWorkers(s *Site, workers []string) {
-	for _, w := range workers {
-		if !slices.Contains(s.PausedWorkers, w) {
-			s.PausedWorkers = append(s.PausedWorkers, w)
-		}
-	}
+	s.PausedWorkers = appendMissing(s.PausedWorkers, workers)
 }
 
-// takeIdleIntoPause adds the main checkout's sleeping workers to PausedWorkers
-// and drops every sleep list; unpause restarts worktree workers on its own.
+func addPausedWorktreeWorkers(s *Site, wtBase string, workers []string) {
+	if len(workers) == 0 {
+		return
+	}
+	if s.PausedWorktreeWorkers == nil {
+		s.PausedWorktreeWorkers = map[string][]string{}
+	}
+	s.PausedWorktreeWorkers[wtBase] = appendMissing(s.PausedWorktreeWorkers[wtBase], workers)
+}
+
+func appendMissing(list, add []string) []string {
+	for _, w := range add {
+		if !slices.Contains(list, w) {
+			list = append(list, w)
+		}
+	}
+	return list
+}
+
+func cloneWorkerMap(m map[string][]string) map[string][]string {
+	if m == nil {
+		return nil
+	}
+	cp := make(map[string][]string, len(m))
+	for k, v := range m {
+		cp[k] = append([]string(nil), v...)
+	}
+	return cp
+}
+
+// takeIdleIntoPause moves every sleep list, the main checkout's and each
+// worktree's, into what unpause restarts.
 func takeIdleIntoPause(s *Site) {
 	addPausedWorkers(s, s.IdleSuspendedWorkers)
+	for wtBase, workers := range s.WorktreeIdleSuspended {
+		addPausedWorktreeWorkers(s, wtBase, workers)
+	}
 	s.IdleSuspendedWorkers = nil
 	s.WorktreeIdleSuspended = nil
 }

@@ -630,9 +630,8 @@ func newWatchCmd() *cobra.Command {
 			// behind the pause (an older lerd's idle wake, a hand-run start), so
 			// sweep for those on the same cadence.
 			go func() {
-				seen := map[string]bool{}
 				for range time.Tick(60 * time.Second) {
-					if n := cli.SweepPausedSites(seen); n > 0 {
+					if n := cli.SweepPausedSites(); n > 0 {
 						fmt.Printf("[INFO] stopped %d worker(s) left running on a paused site\n", n)
 					}
 				}

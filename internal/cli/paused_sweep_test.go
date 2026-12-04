@@ -41,17 +41,13 @@ func sweepSites(t *testing.T) (*statefulLifecycle, *[]string) {
 	return fake, &stopped
 }
 
-// A worker running on a paused site is stopped once a second sweep still finds
-// it, and unpause gets it back; a running site's workers are never touched.
-func TestSweepPausedSites_stopsAStrayFoundTwice(t *testing.T) {
+// A worker running on a paused site is stopped, and unpause gets it back; a
+// running site's workers are never touched.
+func TestSweepPausedSites_stopsAStray(t *testing.T) {
 	_, stopped := sweepSites(t)
-	seen := map[string]bool{}
 
-	if n := SweepPausedSites(seen); n != 0 || len(*stopped) != 0 {
-		t.Fatalf("first sweep stopped %v, want a second look first", *stopped)
-	}
-	if n := SweepPausedSites(seen); n != 1 || !slices.Equal(*stopped, []string{"asleep/stripe"}) {
-		t.Fatalf("second sweep stopped %v (n=%d), want only asleep/stripe", *stopped, n)
+	if n := SweepPausedSites(); n != 1 || !slices.Equal(*stopped, []string{"asleep/stripe"}) {
+		t.Fatalf("sweep stopped %v (n=%d), want only asleep/stripe", *stopped, n)
 	}
 	site, err := config.FindSite("asleep")
 	if err != nil {
@@ -62,38 +58,40 @@ func TestSweepPausedSites_stopsAStrayFoundTwice(t *testing.T) {
 	}
 }
 
-// An unpause starts the workers before it clears the paused flag, so one seen
-// once and then on a site that is no longer paused must be left running.
-func TestSweepPausedSites_leavesAnUnpauseInProgressAlone(t *testing.T) {
+// An unpause starts workers before it clears the paused flag, however long its
+// services take, so a site whose pause or unpause is under way is left alone.
+func TestSweepPausedSites_leavesASiteBeingUnpausedAlone(t *testing.T) {
 	_, stopped := sweepSites(t)
-	seen := map[string]bool{}
-
-	SweepPausedSites(seen)
-	if err := config.SetSitePaused("asleep", false, nil); err != nil {
-		t.Fatal(err)
+	unlock, ok := lockSitePause("asleep", true)
+	if !ok {
+		t.Fatal("could not take the pause lock")
 	}
-	SweepPausedSites(seen)
-	SweepPausedSites(seen)
+	defer unlock()
+
+	SweepPausedSites()
 
 	if len(*stopped) != 0 {
-		t.Errorf("stopped %v on a site that was unpaused", *stopped)
+		t.Errorf("stopped %v while the site's unpause held its lock", *stopped)
 	}
 }
 
-// A stray that stops on its own between sweeps is forgotten, so a later one
-// with the same name gets its own two looks.
-func TestSweepPausedSites_forgetsAStrayThatWentAway(t *testing.T) {
-	fake, stopped := sweepSites(t)
-	seen := map[string]bool{}
+// The registry the sweep started from may be stale by the time it holds the
+// lock: a site unpaused in between is left running.
+func TestSweepPausedSites_rechecksThePauseUnderTheLock(t *testing.T) {
+	_, stopped := sweepSites(t)
+	prev := sweepLockSite
+	sweepLockSite = func(name string) (func(), bool) {
+		if err := config.SetSitePaused(name, false, nil); err != nil {
+			t.Fatal(err)
+		}
+		return prev(name)
+	}
+	t.Cleanup(func() { sweepLockSite = prev })
 
-	SweepPausedSites(seen)
-	fake.active["lerd-stripe-asleep"] = false
-	SweepPausedSites(seen)
-	fake.active["lerd-stripe-asleep"] = true
-	SweepPausedSites(seen)
+	SweepPausedSites()
 
 	if len(*stopped) != 0 {
-		t.Errorf("stopped %v on its first sighting since it came back", *stopped)
+		t.Errorf("stopped %v on a site unpaused before the sweep held it", *stopped)
 	}
 }
 
@@ -133,9 +131,7 @@ func TestSweepPausedSites_stopsAnFPMOnlyTheStraysHeldUp(t *testing.T) {
 		}
 	}
 
-	seen := map[string]bool{}
-	SweepPausedSites(seen)
-	SweepPausedSites(seen)
+	SweepPausedSites()
 
 	for unit, want := range map[string]bool{"lerd-php83-fpm": false, "lerd-php84-fpm": true, "lerd-php85-fpm": true} {
 		if fake.active[unit] != want {

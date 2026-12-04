@@ -12,33 +12,22 @@ import (
 // a test records the stop instead of tearing real units down.
 var stopPausedStrays = func(site *config.Site, workers []string) { stopWorkersByName(site, workers) }
 
+// sweepLockSite tries a site's pause lock without waiting; a seam for a test.
+var sweepLockSite = func(name string) (func(), bool) { return lockSitePause(name, false) }
+
 // SweepPausedSites stops workers running on a paused site and returns how many.
-// One is stopped only when the previous sweep (in seen) saw it too, since an
+// A site whose pause or unpause is under way holds its lock and is skipped, since
 // unpause starts workers before it clears the paused flag.
-func SweepPausedSites(seen map[string]bool) int {
+func SweepPausedSites() int {
 	reg, err := config.LoadSites()
 	if err != nil {
 		return 0
 	}
-	now := map[string]bool{}
 	stopped := 0
 	for i := range reg.Sites {
-		site := &reg.Sites[i]
-		if !site.Paused || site.Ignored {
-			continue
+		if reg.Sites[i].Paused && !reg.Sites[i].Ignored {
+			stopped += sweepPausedSite(reg.Sites[i].Name)
 		}
-		if strays := confirmedStrays(site.Name, collectRunningWorkers(site), seen, now); len(strays) > 0 {
-			stopPausedStrays(site, strays)
-			if err := config.AddPausedWorkers(site.Name, strays); err != nil {
-				feedback.Warn("recording stopped workers for %s: %v", site.Name, err)
-			}
-			stopped += len(strays)
-		}
-		stopped += sweepPausedWorktrees(site, seen, now)
-	}
-	clear(seen)
-	for k := range now {
-		seen[k] = true
 	}
 	// Only after a stop, as pause does: on every tick this would also stop an FPM
 	// a shim just started for a folder that is no site.
@@ -48,9 +37,32 @@ func SweepPausedSites(seen map[string]bool) int {
 	return stopped
 }
 
-// sweepPausedWorktrees stops a paused site's stray worktree workers. Nothing is
-// recorded for them: unpause restarts a worktree's workers on its own.
-func sweepPausedWorktrees(site *config.Site, seen, now map[string]bool) int {
+// sweepPausedSite stops one site's strays under its pause lock, re-reading the
+// site there since an unpause may have finished after the registry was loaded.
+func sweepPausedSite(name string) int {
+	unlock, ok := sweepLockSite(name)
+	if !ok {
+		return 0
+	}
+	defer unlock()
+	site, err := config.FindSite(name)
+	if err != nil || !site.Paused {
+		return 0
+	}
+	stopped := 0
+	if strays := collectRunningWorkers(site); len(strays) > 0 {
+		stopPausedStrays(site, strays)
+		if err := config.AddPausedWorkers(site.Name, "", strays); err != nil {
+			feedback.Warn("recording stopped workers for %s: %v", site.Name, err)
+		}
+		stopped += len(strays)
+	}
+	return stopped + sweepPausedWorktrees(site)
+}
+
+// sweepPausedWorktrees stops a paused site's stray worktree workers, recording
+// them for unpause to restart.
+func sweepPausedWorktrees(site *config.Site) int {
 	worktrees, err := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
 	if err != nil {
 		return 0
@@ -58,29 +70,19 @@ func sweepPausedWorktrees(site *config.Site, seen, now map[string]bool) int {
 	stopped := 0
 	for _, wt := range worktrees {
 		wtBase := config.WorktreeUnitSlug(filepath.Base(wt.Path))
-		strays := confirmedStrays(site.Name+"/"+wtBase, collectRunningWorktreeWorkers(site, wt.Path), seen, now)
-		for _, w := range strays {
+		var done []string
+		for _, w := range collectRunningWorktreeWorkers(site, wt.Path) {
 			unit := "lerd-" + w + "-" + site.Name + "-" + wtBase
 			if err := stopWorkerUnit(unit, w, site.Name+"/"+wtBase); err != nil {
 				feedback.Warn("stopping %s: %v", unit, err)
 				continue
 			}
-			stopped++
+			done = append(done, w)
 		}
+		if err := config.AddPausedWorkers(site.Name, wtBase, done); err != nil {
+			feedback.Warn("recording stopped workers for %s/%s: %v", site.Name, wtBase, err)
+		}
+		stopped += len(done)
 	}
 	return stopped
-}
-
-// confirmedStrays records every running worker under prefix in now and returns
-// the ones seen already holds from the previous sweep.
-func confirmedStrays(prefix string, running []string, seen, now map[string]bool) []string {
-	var strays []string
-	for _, w := range running {
-		key := prefix + "|" + w
-		now[key] = true
-		if seen[key] {
-			strays = append(strays, w)
-		}
-	}
-	return strays
 }

@@ -26,7 +26,8 @@ When a site is paused:
 - Its PHP version no longer counts as used: the FPM container, or the pool under the native runtime, stops when no other active site needs it, and you can remove the version. Login starts every installed version, so a minute after it the watcher stops those no active site needs again
 - Its Node version no longer counts as used either, so you can remove that too
 - The paused state is persisted, so the site stays paused across `lerd start` / `lerd stop` cycles
-- The watcher checks paused sites every minute and stops any worker found running on one twice in a row, whatever started it, then stops any PHP version only those workers kept up; unpause brings them back with the rest
+- Workers running in the site's worktrees are stopped too, and unpause starts the same ones again
+- The watcher checks paused sites every minute and stops any worker running on one, whatever started it, unless that site's pause or unpause is still under way; it then stops any PHP version only those workers kept up, leaving one that is running a command, and unpause brings the workers back with the rest
 
 The landing page's **Resume** button calls the lerd dashboard API directly, so you can unpause from the browser without opening a terminal.
 

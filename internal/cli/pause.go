@@ -64,6 +64,8 @@ func NewUnpauseCmd() *cobra.Command {
 // PauseSite stops all running workers for the site, replaces its nginx vhost with a
 // landing page, and marks it paused in the registry.
 func PauseSite(name string) error {
+	unlock, _ := lockSitePause(name, true)
+	defer unlock()
 	site, err := config.FindSite(name)
 	if err != nil {
 		return fmt.Errorf("site %q not found", name)
@@ -231,6 +233,8 @@ func ensureResumePHPs(site *config.Site, phpVersion string) error {
 // UnpauseSite restores the site's nginx vhost, restarts any workers that were
 // running when the site was paused, and clears the paused state.
 func UnpauseSite(name string) error {
+	unlock, _ := lockSitePause(name, true)
+	defer unlock()
 	site, err := config.FindSite(name)
 	if err != nil {
 		return fmt.Errorf("site %q not found", name)
@@ -313,6 +317,7 @@ func UnpauseSite(name string) error {
 	// runtimes; a no-op for host-proxy, whose worktree dev servers are restored by
 	// unpauseHostProxyWorktrees above.
 	restartWorktreeWorkers(site, phpVersion)
+	resumePausedWorktrees(site)
 
 	pauseNginxReload("")
 
@@ -747,6 +752,11 @@ func pauseWorktrees(site *config.Site) {
 		return
 	}
 	for _, wt := range worktrees {
+		// Record what runs first, so unpause restarts it like the main checkout's.
+		running := collectRunningWorktreeWorkers(site, wt.Path)
+		if err := config.AddPausedWorkers(site.Name, config.WorktreeUnitSlug(filepath.Base(wt.Path)), running); err != nil {
+			feedback.Warn("recording worktree workers %s: %v", wt.Domain, err)
+		}
 		// Stop the worktree's own workers so a paused site does no background work,
 		// matching the main checkout. Covers per-worktree workers (Vite) and a
 		// host-proxy worktree's dev server (which also frees its host port). The
@@ -817,4 +827,25 @@ func restartWorktreeWorkers(site *config.Site, phpVersion string) {
 // writePausedWorktreeHTML ensures the shared paused landing page exists (same file).
 func writePausedWorktreeHTML(_ gitpkg.Worktree, parent *config.Site) error {
 	return writePausedHTML(parent)
+}
+
+// resumePausedWorktree restarts the workers a pause recorded for a worktree; a
+// seam so a test records it instead of writing units.
+var resumePausedWorktree = ResumeWorktreeWorkersForIdle
+
+// resumePausedWorktrees restarts each worktree's recorded workers, the ones
+// restartWorktreeWorkers does not start because they are not opted in.
+func resumePausedWorktrees(site *config.Site) {
+	if len(site.PausedWorktreeWorkers) == 0 {
+		return
+	}
+	worktrees, err := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	if err != nil {
+		return
+	}
+	for _, wt := range worktrees {
+		if workers := site.PausedWorktreeWorkers[config.WorktreeUnitSlug(filepath.Base(wt.Path))]; len(workers) > 0 {
+			resumePausedWorktree(site, wt.Path, workers)
+		}
+	}
 }
