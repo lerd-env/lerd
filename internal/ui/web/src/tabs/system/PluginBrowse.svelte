@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Dropdown from '$components/Dropdown.svelte';
   import CatalogFilter from '$components/CatalogFilter.svelte';
   import DetailButton from '$components/DetailButton.svelte';
@@ -35,7 +35,8 @@
   let loaded = $state(false);
   let query = $state('');
   // Narrowed to a site, suggestions keep the order they came in, best match first.
-  let sort = $state(forSite ? 'fit' : 'updated');
+  // Only the first value: a new forSite remounts this view through its {#key}.
+  let sort = $state(untrack(() => forSite) ? 'fit' : 'updated');
   let category = $state('');
   let page = $state(0);
   let showMore = $state(false);
