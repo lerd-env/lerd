@@ -92,16 +92,29 @@ func runShareTool(_ *cobra.Command, args []string) error {
 	}
 
 	bin, ok := shareToolBinary(tool)
-	if !ok && plugins.ShareToolByID(tool) != nil {
-		return saveDefaultShareTool(cfg, tool)
-	}
 	if !ok {
+		if t := plugins.ShareToolByID(tool); t != nil {
+			if err := checkPluginShareBinary(t); err != nil {
+				return err
+			}
+			return saveDefaultShareTool(cfg, tool)
+		}
 		return fmt.Errorf("unknown tool %q: use %s, or auto", tool, strings.Join(shareToolNames(), ", "))
 	}
 	if _, ok := hostbin.Look(bin); !ok {
 		return fmt.Errorf("%s requires %q which is not installed", tool, bin)
 	}
 	return saveDefaultShareTool(cfg, tool)
+}
+
+func checkPluginShareBinary(tool *plugins.PluginShareTool) error {
+	if tool.Installed() {
+		return nil
+	}
+	if tool.InstallURL != "" {
+		return fmt.Errorf("%s requires %q — install it from %s", tool.ID(), tool.Binary, tool.InstallURL)
+	}
+	return fmt.Errorf("%s requires %q which is not installed", tool.ID(), tool.Binary)
 }
 
 func saveDefaultShareTool(cfg *config.GlobalConfig, tool string) error {

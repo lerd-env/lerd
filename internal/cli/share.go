@@ -565,6 +565,9 @@ func pickShareTool(useNgrok, useCloudflare, useExpose, useServeo, useLocalhostRu
 			usePinggy = true
 		default:
 			if t := plugins.ShareToolByID(defaultTool); t != nil {
+				if err := checkPluginShareBinary(t); err != nil {
+					return nil, fmt.Errorf("%w%s", err, defaultToolHint(fromDefault))
+				}
 				return &shareTool{mode: shareModePlugin, plugin: t}, nil
 			}
 			return nil, fmt.Errorf("unknown default share tool %q in config: run \"lerd share:tool\" to fix it", defaultTool)

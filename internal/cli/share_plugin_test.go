@@ -44,6 +44,70 @@ func TestShareTools_listsPluginToolsAfterTheBuiltIns(t *testing.T) {
 	}
 }
 
+func TestPluginShareTool_withExternalBinary(t *testing.T) {
+	installShareToolPlugin(t, "")
+	path := filepath.Join(plugins.Dir(), "relay", plugins.ManifestFile)
+	manifest, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const binary = "lerd-test-relay-cli"
+	const installURL = "https://relay.example/download"
+	manifest = append(manifest, "    binary: "+binary+"\n    install_url: "+installURL+"\n"...)
+	if err := os.WriteFile(path, manifest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	const id = "relay:tunnel"
+	runDefault := func() (*shareTool, error) {
+		return pickShareTool(false, false, false, false, false, false, "", id, "", "")
+	}
+	selectTool := func() (*shareTool, error) {
+		return resolveTunnelTool(id, "", "", "")
+	}
+	setDefault := func() error {
+		cmd := NewShareToolCmd()
+		cmd.SetArgs([]string{id})
+		return cmd.Execute()
+	}
+
+	t.Setenv("PATH", fakeBin(t, "ssh"))
+	info := ShareTools()
+	row := info.Tools[len(info.Tools)-1]
+	if row.Name != id || row.Binary != binary || row.Installed || row.InstallURL != installURL {
+		t.Fatalf("missing binary: got %+v, want a disabled plugin row with install instructions", row)
+	}
+	if got := autoShareToolName(id, ""); got != "" {
+		t.Fatalf("auto = %q, want no runnable tool for the unavailable default", got)
+	}
+	for _, action := range []func() (*shareTool, error){runDefault, selectTool} {
+		if _, err := action(); err == nil || !strings.Contains(err.Error(), installURL) {
+			t.Errorf("err = %v, want installation instructions", err)
+		}
+	}
+	if err := setDefault(); err == nil || !strings.Contains(err.Error(), installURL) {
+		t.Errorf("setting unavailable default: err = %v, want installation instructions", err)
+	}
+
+	t.Setenv("PATH", fakeBin(t, binary))
+	info = ShareTools()
+	if row := info.Tools[len(info.Tools)-1]; row.Name != id || !row.Installed {
+		t.Fatalf("installed binary: got %+v, want an enabled plugin row", row)
+	}
+	if err := setDefault(); err != nil {
+		t.Fatalf("setting available default: %v", err)
+	}
+	if got := autoShareToolName(id, ""); got != id {
+		t.Fatalf("auto = %q, want %q", got, id)
+	}
+	for _, action := range []func() (*shareTool, error){runDefault, selectTool} {
+		tool, err := action()
+		if err != nil || shareToolCanonicalName(tool) != id {
+			t.Errorf("tool = %v, err = %v, want %q", tool, err, id)
+		}
+	}
+}
+
 func TestResolveTunnelTool_pluginTool(t *testing.T) {
 	installShareToolPlugin(t, "")
 	tool, err := resolveTunnelTool("relay:tunnel", "", "", "")

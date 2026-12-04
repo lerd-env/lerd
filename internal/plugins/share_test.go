@@ -36,6 +36,9 @@ func TestReadManifest_ShareToolRefusals(t *testing.T) {
 		"needs a label":     "share_tools:\n  - name: tunnel\n    run: bin/run\n",
 		"declared twice":    "share_tools:\n  - name: tunnel\n    label: T\n    run: bin/run\n  - name: tunnel\n    label: U\n    run: bin/run\n",
 		"bin/nope":          "share_tools:\n  - name: tunnel\n    label: T\n    run: bin/nope\n",
+		"not a path":        "share_tools:\n  - name: tunnel\n    label: T\n    run: bin/run\n    binary: ../relay\n",
+		"absolute HTTP":     "share_tools:\n  - name: tunnel\n    label: T\n    run: bin/run\n    binary: relay\n    install_url: javascript:alert(1)\n",
+		"needs a binary":    "share_tools:\n  - name: tunnel\n    label: T\n    run: bin/run\n    install_url: https://relay.example/download\n",
 	}
 	for want, tools := range cases {
 		dir := writePlugin(t, t.TempDir(), "p", "api_version: 1\nname: p\n"+tools)

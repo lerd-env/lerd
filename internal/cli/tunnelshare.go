@@ -133,10 +133,20 @@ func ShareTools() ShareToolsInfo {
 			InstallURL:    meta.installURL,
 		})
 	}
-	// A plugin tool is there whenever its plugin is; the plugin's name stands
-	// where a built-in shows the binary it runs.
+	// A missing binary disables the menu row without hiding the tool.
 	for _, t := range plugins.ShareTools() {
-		info.Tools = append(info.Tools, ShareToolStatus{Name: t.ID(), Label: t.Label, Binary: t.Plugin.Name, Installed: true, Options: t.OptionStatus()})
+		binary := t.Binary
+		if binary == "" {
+			binary = t.Plugin.Name
+		}
+		info.Tools = append(info.Tools, ShareToolStatus{
+			Name:       t.ID(),
+			Label:      t.Label,
+			Binary:     binary,
+			Installed:  t.Installed(),
+			InstallURL: t.InstallURL,
+			Options:    t.OptionStatus(),
+		})
 	}
 	return info
 }
@@ -152,8 +162,11 @@ func autoShareToolName(defaultTool, ngrokToken string) string {
 	if defaultTool == "ngrok" && ngrokToken != "" {
 		return "ngrok"
 	}
-	if plugins.ShareToolByID(defaultTool) != nil {
-		return defaultTool
+	if t := plugins.ShareToolByID(defaultTool); t != nil {
+		if t.Installed() {
+			return defaultTool
+		}
+		return ""
 	}
 	for _, name := range []string{"ngrok", "cloudflare", "expose"} {
 		bin, _ := shareToolBinary(name)
@@ -192,6 +205,9 @@ func resolveTunnelTool(name, defaultTool, ngrokToken, pinggyToken string) (*shar
 		pinggy = true
 	default:
 		if t := plugins.ShareToolByID(name); t != nil {
+			if err := checkPluginShareBinary(t); err != nil {
+				return nil, err
+			}
 			return &shareTool{mode: shareModePlugin, plugin: t}, nil
 		}
 		return nil, fmt.Errorf("unknown tunnel tool %q: use %s, or auto", name, strings.Join(shareToolNames(), ", "))

@@ -27,9 +27,17 @@ type ShareTool struct {
 	Name  string `yaml:"name" json:"name"`
 	Label string `yaml:"label" json:"label"`
 	Run   string `yaml:"run" json:"run"`
+	// Binary gates this tool without making its plugin a missing dependency.
+	Binary     string `yaml:"binary,omitempty" json:"binary,omitempty"`
+	InstallURL string `yaml:"install_url,omitempty" json:"install_url,omitempty"`
 	// Options are settings the user fills in from the share menu's cog or
 	// lerd share:option, handed to run as LERD_OPTION_<KEY>.
 	Options []ShareOption `yaml:"options,omitempty" json:"options,omitempty"`
+}
+
+// Installed checks the PATH the share executable will actually run with.
+func (t ShareTool) Installed() bool {
+	return t.Binary == "" || installed(t.Binary)
 }
 
 // ShareOption is one setting of a share tool.
@@ -113,6 +121,18 @@ func (p *Plugin) validateShareTools() error {
 		}
 		if t.Label == "" {
 			return fmt.Errorf("share tool %q needs a label", t.Name)
+		}
+		if t.Binary != "" && !commandNameRe.MatchString(t.Binary) {
+			return fmt.Errorf("share tool %q binary %q must be a command name, not a path", t.Name, t.Binary)
+		}
+		if t.InstallURL != "" {
+			u, err := url.Parse(t.InstallURL)
+			if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil {
+				return fmt.Errorf("share tool %q install_url must be an absolute HTTP or HTTPS URL without credentials", t.Name)
+			}
+			if t.Binary == "" {
+				return fmt.Errorf("share tool %q install_url needs a binary", t.Name)
+			}
 		}
 		if err := validateOptions(t); err != nil {
 			return fmt.Errorf("share tool %q: %w", t.Name, err)
