@@ -114,7 +114,14 @@ t=$(journal_now)
 lerd schedule:start </dev/null >/dev/null 2>&1
 check "6.43 a worker started while the site sleeps is put to sleep too" wait_for 150 idle_logged "$t" suspended "$name"
 check_not "the schedule is down" '^active$' systemctl --user is-active "lerd-schedule-$name"
+# Pausing a sleeping site hands its sleeping workers to the pause, so turning
+# idle off must not wake them while the site stays paused.
+check "lerd pause a sleeping site" lerd pause "$name"
 check "lerd idle off" lerd idle off
+sleep 10
+check_not "6.56 idle off leaves a paused site's workers asleep" '^active$' systemctl --user is-active "lerd-queue-$name"
+check "lerd unpause" lerd unpause "$name"
+check "and unpause brings them back" wait_for 30 unit_active "lerd-queue-$name"
 
 # Sleeping services. The plan wants a mysql site on https; demo is moved to
 # mysql here as phase 5 does, in case this phase runs without it.

@@ -603,6 +603,9 @@ func (e *idleEngine) resume(siteName string) {
 		if err != nil {
 			return
 		}
+		if e.handOverToPause(siteName, site) {
+			return
+		}
 		e.wakeServicesNow(e.sleepingFor(siteName)) // workers need their services up
 		workers := site.IdleSuspendedWorkers
 		resumeWorkers(site, workers)
@@ -668,6 +671,9 @@ func (e *idleEngine) resumeWorktree(siteName, wtBase, wtPath string) {
 		if err != nil {
 			return
 		}
+		if e.handOverToPause(key, site) {
+			return
+		}
 		e.wakeServicesNow(e.sleepingFor(key))
 		var workers []string
 		if site.WorktreeIdleSuspended != nil {
@@ -683,6 +689,22 @@ func (e *idleEngine) resumeWorktree(siteName, wtBase, wtPath string) {
 		fmt.Printf("[idle] resumed %s (worktree %s): %v\n", siteName, wtBase, workers)
 		publishSitesChanged()
 	})
+}
+
+// handOverToPause keeps a paused site asleep: its sleep lists, left by a lerd
+// that predates the pause taking them over, move into its paused workers so
+// unpause restarts them. Reports whether the site was paused.
+func (e *idleEngine) handOverToPause(key string, site *config.Site) bool {
+	if !site.Paused {
+		return false
+	}
+	if err := config.HandIdleWorkersToPause(site.Name); err != nil {
+		fmt.Printf("[WARN] idle hand-over to pause %s: %v\n", site.Name, err)
+	}
+	e.mu.Lock()
+	e.suspended[key] = false
+	e.mu.Unlock()
+	return true
 }
 
 func (e *idleEngine) clearInFlight(siteName string) {

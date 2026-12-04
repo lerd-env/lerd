@@ -868,10 +868,56 @@ func SetSitePaused(name string, paused bool, workers []string) error {
 		if reg.Sites[i].Name == name {
 			reg.Sites[i].Paused = paused
 			reg.Sites[i].PausedWorkers = workers
+			if paused {
+				// The pause takes over workers idle-suspend put to sleep, otherwise
+				// turning idle off would wake them on a paused site.
+				takeIdleIntoPause(&reg.Sites[i])
+			}
 			return SaveSites(reg)
 		}
 	}
 	return fmt.Errorf("site %q not found", name)
+}
+
+// HandIdleWorkersToPause moves a paused site's idle sleep lists into its paused
+// workers, for lists an older lerd left behind when it paused the site. A site
+// that is not paused is left alone.
+func HandIdleWorkersToPause(name string) error {
+	unlock, err := lockSites()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	reg, err := loadSitesFresh()
+	if err != nil {
+		return err
+	}
+	for i := range reg.Sites {
+		if reg.Sites[i].Name == name {
+			if !reg.Sites[i].Paused {
+				return nil
+			}
+			takeIdleIntoPause(&reg.Sites[i])
+			return SaveSites(reg)
+		}
+	}
+	return fmt.Errorf("site %q not found", name)
+}
+
+func addPausedWorkers(s *Site, workers []string) {
+	for _, w := range workers {
+		if !slices.Contains(s.PausedWorkers, w) {
+			s.PausedWorkers = append(s.PausedWorkers, w)
+		}
+	}
+}
+
+// takeIdleIntoPause adds the main checkout's sleeping workers to PausedWorkers
+// and drops every sleep list; unpause restarts worktree workers on its own.
+func takeIdleIntoPause(s *Site) {
+	addPausedWorkers(s, s.IdleSuspendedWorkers)
+	s.IdleSuspendedWorkers = nil
+	s.WorktreeIdleSuspended = nil
 }
 
 // SetSitePinned atomically updates just a site's idle-suspend pin flag. Like

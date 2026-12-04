@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -532,5 +533,47 @@ func TestSplitWtKey_mainSite(t *testing.T) {
 	site, wtBase, isWt := splitWtKey("myapp")
 	if isWt || site != "myapp" || wtBase != "" {
 		t.Errorf("splitWtKey(myapp) = (%q, %q, %v), want (myapp, \"\", false)", site, wtBase, isWt)
+	}
+}
+
+// Turning idle-suspend off wakes every sleeping site, but never a paused one: a
+// sleep list a paused site still carries (from an older lerd that didn't hand it
+// to the pause) goes into its paused workers for unpause to restart.
+func TestResumeAllSuspended_leavesPausedSiteAsleep(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := config.AddSite(config.Site{
+		Name: "myapp", Path: "/srv/myapp", PHPVersion: "8.4", Domains: []string{"myapp.test"},
+		Paused: true, PausedWorkers: []string{"queue"},
+		IdleSuspendedWorkers:  []string{"schedule"},
+		WorktreeIdleSuspended: map[string][]string{"feature-x": {"vite"}},
+	}); err != nil {
+		t.Fatalf("seed site: %v", err)
+	}
+	prevDetect, prevResume, prevResumeWt := detectWorktrees, resumeWorkers, resumeWorktreeWorkers
+	t.Cleanup(func() { detectWorktrees, resumeWorkers, resumeWorktreeWorkers = prevDetect, prevResume, prevResumeWt })
+	detectWorktrees = func(string, string) ([]gitpkg.Worktree, error) {
+		return []gitpkg.Worktree{{Path: "/srv/myapp/feature-x"}}, nil
+	}
+	var woke []string
+	resumeWorkers = func(_ *config.Site, w []string) { woke = append(woke, w...) }
+	resumeWorktreeWorkers = func(_ *config.Site, _ string, w []string) { woke = append(woke, w...) }
+
+	e := newIdleEngine(idle.NewTracker(nil))
+	e.ResumeAllSuspended()
+	e.wait()
+
+	if len(woke) != 0 {
+		t.Errorf("woke %v on a paused site", woke)
+	}
+	site, err := config.FindSite("myapp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(site.IdleSuspendedWorkers) != 0 || len(site.WorktreeIdleSuspended) != 0 {
+		t.Errorf("sleep lists kept, the drain would retry them: %v %v", site.IdleSuspendedWorkers, site.WorktreeIdleSuspended)
+	}
+	if !slices.Contains(site.PausedWorkers, "schedule") || !slices.Contains(site.PausedWorkers, "queue") {
+		t.Errorf("paused workers %v, want queue and schedule for unpause", site.PausedWorkers)
 	}
 }

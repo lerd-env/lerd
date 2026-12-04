@@ -37,6 +37,8 @@ Services: enabled, sleeping: meilisearch, mysql
 
 All of them. When a site goes idle, lerd stops every worker it runs, queue, scheduler, Horizon, Reverb, the Stripe listener, and Vite, and persists which it stopped so it can restart exactly those on the next activity. An idle site should do no background work at all.
 
+Pausing a sleeping site hands its sleeping workers to the pause. They stay stopped when idle-suspend is turned off and come back with `lerd unpause`, along with the ones the pause stopped itself.
+
 Suspension is graceful: workers receive `SIGTERM` and finish their current job before exiting, and Laravel's job reservation/retry covers anything in flight, so no jobs are lost.
 
 A suspended worker's unit is removed entirely, so the only record that it is asleep (rather than simply off) is the persisted list. If that list is ever lost while the units stay gone, which replacing the lerd binary mid-session can do, the watcher re-marks the affected workers as suspended on its next evaluation, reading the site's declared workers from `.lerd.yaml`, so they show as sleeping again instead of off. It only re-marks a worker whose unit is gone entirely (idle-suspend's own signature); one that merely crashed or stopped keeps its unit and is left to the usual worker-healing, and one you genuinely stopped or removed is dropped from `.lerd.yaml`, so neither is revived this way.
