@@ -698,6 +698,8 @@ and `lerd idle timeout 1m` so each round takes a couple of minutes:
 - [ ] `lerd service pin <svc>` keeps it awake; the pin button sits in the
       service's button group while services sleep
 - [ ] `lerd service stop <svc>` on a sleeping service keeps it stopped
+- [ ] A container site whose `.env` no longer names redis (host `127.0.0.1`),
+      pinned, does not keep redis awake, and its Overview drops redis
 - [ ] `lerd idle services off` wakes everything, puts the real vhosts back, and
       the sites answer **200**
 

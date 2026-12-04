@@ -97,7 +97,7 @@ func (u *ServiceUsage) Sites(name string) []Site {
 		// A loopback runtime or a service domain rewrites the host, so the env
 		// may no longer name the container and only lerd's record or the
 		// domain still ties the site to it.
-		if slices.Contains(r.site.WiredServices, name) ||
+		if r.site.WiredOverLoopback(name) ||
 			slices.Contains(r.declared, name) ||
 			envfile.ReferencesContainer(r.env, name) ||
 			(domain != "" && strings.Contains(r.env, domain)) {

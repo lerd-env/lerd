@@ -770,8 +770,8 @@ func TestEnrichServices(t *testing.T) {
 	})
 }
 
-// A native env reaches the service at 127.0.0.1, so the container name is
-// only in the registry record the last `lerd env` wrote.
+// A loopback env (native or host-proxy) reaches the service at 127.0.0.1, so
+// the container name is only in the registry record the last `lerd env` wrote.
 func TestEnrich_RecognisesWiredServices(t *testing.T) {
 	installQuadlets(t, "mailpit")
 	fwDir := config.StoreFrameworksDir()
@@ -786,7 +786,7 @@ func TestEnrich_RecognisesWiredServices(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("MAIL_HOST=127.0.0.1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	site := config.Site{Name: "shop", Path: dir, Framework: "acme"}
+	site := config.Site{Name: "shop", Path: dir, Framework: "acme", HostPort: 8000}
 
 	if e := Enrich(site, EnrichFramework|EnrichServices); len(e.SuggestedServices) != 1 {
 		t.Fatalf("unwired site should be offered mailpit, got %v", e.SuggestedServices)

@@ -887,7 +887,7 @@ func (e *EnrichedSite) addWiredServices(s config.Site) {
 		have[name] = true
 	}
 	for _, name := range s.WiredServices {
-		if name == "" || name == "sqlite" || have[name] || slices.Contains(s.DeclinedServices, name) {
+		if name == "" || name == "sqlite" || have[name] || !s.WiredOverLoopback(name) {
 			continue
 		}
 		// Stopped is still installed: the quadlet file is the signal, not a
