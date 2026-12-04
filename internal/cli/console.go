@@ -8,6 +8,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/envpass"
 	"github.com/geodro/lerd/internal/execguard"
+	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/spf13/cobra"
 )
@@ -36,7 +37,7 @@ func consoleCmdArgs(cwd, container, consoleCmd string, tty bool, args []string) 
 	cmdArgs := append(execFlags, terminalColorEnvArgs()...)
 	cmdArgs = append(cmdArgs, envpass.Args(cwd, os.Environ())...)
 	cmdArgs = append(cmdArgs, debugSiteEnvArgs(cwd)...)
-	if path := withContainerNode(cwd, podman.ContainerPath); path != podman.ContainerPath {
+	if path := phpDet.WithContainerNode(cwd, podman.ContainerPath); path != podman.ContainerPath {
 		cmdArgs = append(cmdArgs, "--env", "PATH="+path)
 	}
 	cmdArgs = append(cmdArgs, "-w", cwd, container, "php", consoleCmd)

@@ -947,6 +947,7 @@ func composerExecArgs(container, workdir string, env, composerArgs []string) []s
 	}
 	args = append(args, envpass.Args(workdir, os.Environ())...)
 	args = append(args, phpDet.SiteEnvArgs(workdir)...)
+	args = append(args, containerNodeEnvArgs(workdir)...)
 	args = append(args, container, "php", composer.PharPath())
 	return append(args, composerArgs...)
 }
@@ -1089,9 +1090,19 @@ func projectPHPArgs(container, projectPath string, argv []string) []string {
 	}
 	args = append(args, envpass.Args(projectPath, os.Environ())...)
 	args = append(args, phpDet.SiteEnvArgs(projectPath)...)
+	args = append(args, containerNodeEnvArgs(projectPath)...)
 	args = append(args, container, "php")
 	args = append(args, config.CLIIniArgsForDir(projectPath)...)
 	return append(args, argv...)
+}
+
+// containerNodeEnvArgs leads the exec's PATH with the site's Node when its musl
+// build is on disk, as the CLI's execs do; nothing otherwise.
+func containerNodeEnvArgs(dir string) []string {
+	if path := phpDet.WithContainerNode(dir, podman.ContainerPath); path != podman.ContainerPath {
+		return []string{"--env", "PATH=" + path}
+	}
+	return nil
 }
 
 func execNodeInstall(args map[string]any) (any, *rpcError) {

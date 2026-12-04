@@ -10,40 +10,8 @@ import (
 	"time"
 
 	nodeDet "github.com/geodro/lerd/internal/node"
-	"github.com/geodro/lerd/internal/podman"
+	phpDet "github.com/geodro/lerd/internal/php"
 )
-
-// containerNodeBin is the musl build of cwd's Node version when one is on
-// disk, so node and npm in a PHP container match the Node lerd runs for the
-// site on the host instead of whatever Alpine ships; "" when there is none.
-func containerNodeBin(cwd string) string {
-	if cwd == "" {
-		return ""
-	}
-	spec, _ := nodeDet.DetectVersion(cwd)
-	bin := nodeDet.MuslBinFor(shellWorkDir(cwd), spec)
-	if !inContainer(bin) {
-		return ""
-	}
-	return bin
-}
-
-// inContainer reports path inside the home folder, which the PHP containers
-// mount at its own path, so they see it as it is.
-func inContainer(path string) bool {
-	home, err := os.UserHomeDir()
-	return err == nil && path != "" && strings.HasPrefix(path, home+string(os.PathSeparator))
-}
-
-// withContainerNode puts cwd's Node in front of the image's PATH entries in
-// path, which starts with podman.ContainerPath or carries it after a prefix.
-func withContainerNode(cwd, path string) string {
-	bin := containerNodeBin(cwd)
-	if bin == "" {
-		return path
-	}
-	return strings.Replace(path, podman.ContainerPath, bin+":"+podman.ContainerPath, 1)
-}
 
 // containerBindingsDeadline caps the fetch so a stalled registry delays a PHP
 // command by seconds, not by download's minutes of retries.
@@ -78,7 +46,7 @@ func ensureContainerNode(cwd string, w io.Writer) {
 		return // the host has no Node for this site either, so there is nothing to match
 	}
 	version := strings.TrimSpace(string(out))
-	if !inContainer(nodeDet.MuslRoot()) {
+	if !phpDet.ContainerSees(nodeDet.MuslRoot()) {
 		fmt.Fprintf(w, "  ! the PHP container keeps the image's own Node: %s is outside your home folder, which is all the container sees\n", nodeDet.MuslRoot())
 		return
 	}
@@ -91,13 +59,13 @@ func ensureContainerNode(cwd string, w io.Writer) {
 	}
 	// The spec can name no version ("lts/iron") or match a newer cached patch
 	// than the host now runs, so the shims follow what the host resolved.
-	_ = nodeDet.RememberSpec(shellWorkDir(cwd), spec, version)
+	_ = nodeDet.RememberSpec(phpDet.ProjectRoot(cwd), spec, version)
 }
 
 // imageNodeWarning names the fallback when cwd asks for a Node whose musl build
 // is not on disk yet, so the image's Node running instead is never silent.
 func imageNodeWarning(cwd string) string {
-	if cwd == "" || !isNodeProject(cwd) || containerNodeBin(cwd) != "" {
+	if cwd == "" || !isNodeProject(cwd) || phpDet.ContainerNodeBin(cwd) != "" {
 		return ""
 	}
 	spec, _ := nodeDet.DetectVersion(cwd)
