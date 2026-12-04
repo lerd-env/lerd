@@ -1333,8 +1333,6 @@ install with real sites survives the jump.
 - [ ] No step is drawn as failed for a built-in service that was simply not
       running
 - [ ] `lerd doctor` clean post-upgrade
-- [ ] The upgrade prints no "port already in use" warning for ports lerd itself
-      holds (on macOS, the launchd port-forward jobs on 80/443)
 - [ ] `lerd update --rollback` reverts to N-1, **https → 200**
 - [ ] `lerd update` again returns to the RC, **https → 200**
 - [ ] `lerd update --beta` on a guest tracking pre-releases picks the RC
@@ -1359,6 +1357,8 @@ Repeat the upgrade leg on the packaging lanes:
 
 - [ ] dnf: `sudo dnf upgrade` on a COPR guest, **200 after**
 - [ ] brew: `brew upgrade lerd` on `fedora43-2-clone`, **200 after**
+- [ ] The upgrade prints no "port already in use" warning for ports lerd itself
+      holds (on macOS, the launchd port-forward jobs on 80/443)
 
 ---
 
