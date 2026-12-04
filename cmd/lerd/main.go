@@ -621,6 +621,18 @@ func newWatchCmd() *cobra.Command {
 				}
 			}()
 
+			// A paused site must do no background work, but a worker can come back
+			// behind the pause (an older lerd's idle wake, a hand-run start), so
+			// sweep for those on the same cadence.
+			go func() {
+				seen := map[string]bool{}
+				for range time.Tick(60 * time.Second) {
+					if n := cli.SweepPausedSites(seen); n > 0 {
+						fmt.Printf("[INFO] stopped %d worker(s) left running on a paused site\n", n)
+					}
+				}
+			}()
+
 			// Watch for git worktree additions/removals.
 			go func() {
 				err := watcher.WatchWorktrees(

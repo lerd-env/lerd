@@ -122,6 +122,13 @@ sleep 10
 check_not "6.56 idle off leaves a paused site's workers asleep" '^active$' systemctl --user is-active "lerd-queue-$name"
 check "lerd unpause" lerd unpause "$name"
 check "and unpause brings them back" wait_for 30 unit_active "lerd-queue-$name"
+# A worker that runs behind a pause, however it got there, is swept up.
+check "lerd pause" lerd pause "$name"
+lerd queue:start </dev/null >/dev/null 2>&1
+unit_down() { ! unit_active "$1"; }
+check "6.57 the watcher stops a worker running on a paused site" wait_for 180 unit_down "lerd-queue-$name"
+check "lerd unpause" lerd unpause "$name"
+check "and unpause brings it back" wait_for 30 unit_active "lerd-queue-$name"
 
 # Sleeping services. The plan wants a mysql site on https; demo is moved to
 # mysql here as phase 5 does, in case this phase runs without it.

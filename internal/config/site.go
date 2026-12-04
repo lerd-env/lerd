@@ -904,6 +904,30 @@ func HandIdleWorkersToPause(name string) error {
 	return fmt.Errorf("site %q not found", name)
 }
 
+// AddPausedWorkers adds workers to a paused site's PausedWorkers, for unpause to
+// restart. A site that is not paused is left alone.
+func AddPausedWorkers(name string, workers []string) error {
+	unlock, err := lockSites()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	reg, err := loadSitesFresh()
+	if err != nil {
+		return err
+	}
+	for i := range reg.Sites {
+		if reg.Sites[i].Name == name {
+			if !reg.Sites[i].Paused {
+				return nil
+			}
+			addPausedWorkers(&reg.Sites[i], workers)
+			return SaveSites(reg)
+		}
+	}
+	return fmt.Errorf("site %q not found", name)
+}
+
 func addPausedWorkers(s *Site, workers []string) {
 	for _, w := range workers {
 		if !slices.Contains(s.PausedWorkers, w) {

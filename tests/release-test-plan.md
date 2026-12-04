@@ -754,6 +754,8 @@ The store's package layer sits under the definitions:
       running with the site still reported idle
 - [ ] Pausing a site idle-suspend has put to sleep, then `lerd idle off`,
       leaves its workers stopped; `lerd unpause` brings them back
+- [ ] A worker started by hand on a paused site is stopped by the watcher
+      within two minutes, and `lerd unpause` brings it back
 - [ ] With services sleeping, `lerd idle pin <site>` shows on the open
       dashboard within seconds, its services naming the site that keeps them
       awake, and `lerd idle unpin` takes that away as quickly
