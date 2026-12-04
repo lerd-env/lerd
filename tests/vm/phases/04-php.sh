@@ -431,4 +431,9 @@ else
 	sudo rm -f "$hc_anchor/lerd-vm-company.crt" && sudo $hc_update >/dev/null 2>&1
 	rm -rf "$hc_dir"
 fi
+# The site's Node reaches the PHP container from link on; until then the shims say they run the image's.
+rm -rf "$HOME/.local/share/lerd/node-musl"
+check_out "4.37 lerd php says it runs the image's Node while the site's build is missing" 'lerd shell' bash -c "cd $DEMO_DIR && lerd php -r '' 2>&1"
+check "lerd link" bash -c "cd $DEMO_DIR && lerd link </dev/null"
+check_out "4.37 after lerd link, composer in the container runs the site's Node" '^same$' bash -c "cd $DEMO_DIR && h=\$(node --version) && c=\$(lerd composer exec -- node --version 2>/dev/null) && if [ \"\$h\" = \"\$c\" ]; then echo same; else echo \"host \$h container \$c\"; fi"
 reclaim
