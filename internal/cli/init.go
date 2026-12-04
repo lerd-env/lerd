@@ -918,7 +918,7 @@ const (
 var rubyToolDirs = []string{miseShims, ".rbenv/shims", asdfShims}
 
 // knownRuntimes is the single source of truth for non-PHP runtime support.
-// First match wins on detection. Node's manifests mirror isNodeProject so the
+// First match wins on detection. Node's manifests mirror node.IsProject so the
 // two agree on what a Node project is.
 var knownRuntimes = []projectRuntime{
 	// Rack leads because a Rails app with jsbundling also has a package.json.

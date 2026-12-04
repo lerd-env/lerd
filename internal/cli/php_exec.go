@@ -159,6 +159,7 @@ func RunPHPVersionCaptureEnv(cwd, version string, args []string, extraEnv []stri
 	podman.EnsurePathMounted(cwd, version)
 	if !infoOnly {
 		ensureContainerBindings(cwd)
+		warnImageNode(cwd)
 	}
 
 	// PHP runs the first non-option operand as its script. When that script is an

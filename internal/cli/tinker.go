@@ -18,6 +18,7 @@ import (
 	"github.com/geodro/lerd/internal/envpass"
 	"github.com/geodro/lerd/internal/execguard"
 	"github.com/geodro/lerd/internal/nativephp"
+	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
 )
 
@@ -171,6 +172,11 @@ func RunTinker(ctx context.Context, sitePath, siteName, branch, code string) (Ti
 	res.DurationMs = time.Since(start).Milliseconds()
 	res.Stdout = cleanTinkerOutput(stdout.String())
 	res.Stderr = cleanTinkerOutput(stderr.String())
+	if _, native := nativeRuntimeVersion(sitePath); !native {
+		if w := phpDet.ImageNodeWarning(sitePath); w != "" {
+			res.Stderr = strings.TrimSuffix(w+"\n"+res.Stderr, "\n")
+		}
+	}
 
 	if exit, ok := runErr.(*exec.ExitError); ok {
 		res.ExitCode = exit.ExitCode()
@@ -201,7 +207,7 @@ func tinkerEnvArgs(sitePath, home, composerHome string) []string {
 	return []string{
 		"--env", "HOME=" + home,
 		"--env", "COMPOSER_HOME=" + composerHome,
-		"--env", "PATH=" + withContainerNode(sitePath, projectVendorBin+":"+podman.ContainerPath+":"+composerBin),
+		"--env", "PATH=" + phpDet.WithContainerNode(sitePath, projectVendorBin+":"+podman.ContainerPath+":"+composerBin),
 		"--env", "NO_COLOR=1",
 		"--env", "TERM=dumb",
 		"--env", "PSYSH_TRUST_PROJECT=1",

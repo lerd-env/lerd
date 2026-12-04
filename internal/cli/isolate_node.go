@@ -62,6 +62,7 @@ func runIsolateNode(_ *cobra.Command, args []string) error {
 		if err := mgr.Install(version); err != nil {
 			feedback.Warn("installing Node %s: %v", version, err)
 		}
+		ensureContainerNode(cwd, cliReporter{})
 	} else {
 		feedback.Warn("%s not found — run 'lerd install' to set up Node.js management", mgr.Name())
 	}

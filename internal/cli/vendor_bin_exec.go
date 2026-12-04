@@ -12,6 +12,7 @@ import (
 	"github.com/geodro/lerd/internal/envpass"
 	"github.com/geodro/lerd/internal/execguard"
 	"github.com/geodro/lerd/internal/nativephp"
+	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
 )
 
@@ -50,7 +51,7 @@ func containerExecEnvArgs(cwd string) []string {
 	args := []string{
 		"--env", "HOME=" + home,
 		"--env", "COMPOSER_HOME=" + composerHome,
-		"--env", "PATH=" + withContainerNode(cwd, projectVendorBin+":"+podman.ContainerPath+":"+composerBin),
+		"--env", "PATH=" + phpDet.WithContainerNode(cwd, projectVendorBin+":"+podman.ContainerPath+":"+composerBin),
 	}
 	// Early, so a GIT_SSH_COMMAND the user forwards below still wins.
 	args = append(args, podman.GitSSHCommandEnv(home)...)
@@ -123,6 +124,7 @@ func runVendorBinDirect(cwd, rel string, args []string) error {
 	}
 	podman.EnsurePathMounted(cwd, version)
 	ensureContainerBindings(cwd)
+	warnImageNode(cwd)
 
 	cmd := podman.Cmd(vendorBinExecArgs(cwd, container, rel, args, containerTTY())...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr

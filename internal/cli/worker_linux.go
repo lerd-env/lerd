@@ -152,7 +152,7 @@ func writeHostWorkerUnitFile(unitName, label, siteName, sitePath, command, resta
 		// directly, no fnm wrap. Put ~/.bun/bin on PATH so a bare `bun` resolves.
 		shellCommand = nodeDet.Bunify(command)
 		envPath = filepath.Dir(bun) + ":" + envPath
-	} else if isNodeProject(sitePath) {
+	} else if nodeDet.IsProject(sitePath) {
 		nodeVersion, err := nodeDet.DetectVersion(sitePath)
 		if err != nil {
 			if cfg, _ := config.LoadGlobal(); cfg != nil {

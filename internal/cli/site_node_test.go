@@ -14,8 +14,11 @@ import (
 // stubNode fakes a managed Node with the given majors and returns what gets installed.
 func stubNode(t *testing.T, installErr error, installed ...string) *[]string {
 	t.Helper()
-	prevManages, prevMissing, prevInstall := managesNodeFn, nodeMissingFn, installNodeFn
-	t.Cleanup(func() { managesNodeFn, nodeMissingFn, installNodeFn = prevManages, prevMissing, prevInstall })
+	prevManages, prevMissing, prevInstall, prevContainer := managesNodeFn, nodeMissingFn, installNodeFn, containerNodeFn
+	t.Cleanup(func() {
+		managesNodeFn, nodeMissingFn, installNodeFn, containerNodeFn = prevManages, prevMissing, prevInstall, prevContainer
+	})
+	containerNodeFn = func(string, linker.Reporter) {}
 	var asked []string
 	managesNodeFn = func() bool { return true }
 	nodeMissingFn = func(v string) bool { return !strings.Contains(" "+strings.Join(installed, " ")+" ", " "+v+" ") }
@@ -156,5 +159,41 @@ func TestRegisterProject_saysWhenNodeCannotBeInstalled(t *testing.T) {
 func TestLinkDepsInstallNode(t *testing.T) {
 	if linkDeps().EnsureNode == nil {
 		t.Error("lerd link does not install a missing Node")
+	}
+}
+
+// The PHP container runs its own Node build, so a linked, parked or resumed
+// site gets it beside the host's, unless Node does not run in that container.
+func TestEnsureSiteNode_fetchesTheContainersNode(t *testing.T) {
+	for name, tc := range map[string]struct {
+		hostProxy  bool
+		installErr error
+		unmanaged  bool
+		want       bool
+	}{
+		"user's own node":     {unmanaged: true, want: true},
+		"php site":            {want: true},
+		"host-proxy site":     {hostProxy: true},
+		"no Node on the host": {installErr: errors.New("offline")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("XDG_DATA_HOME", t.TempDir())
+			stubNode(t, tc.installErr)
+			if tc.unmanaged {
+				managesNodeFn = func() bool { return false }
+			}
+			var fetched []string
+			containerNodeFn = func(dir string, _ linker.Reporter) { fetched = append(fetched, dir) }
+			site := config.Site{Name: "shop", Path: t.TempDir(), Domains: []string{"shop.test"}}
+			if tc.hostProxy {
+				site.HostPort = 5173
+			}
+			writeNodeFixture(t, map[string]string{filepath.Join(site.Path, ".nvmrc"): "20"})
+			_ = ensureSiteNode(site, linker.NopReporter{})
+			if got := len(fetched) == 1 && fetched[0] == site.Path; got != tc.want {
+				t.Errorf("fetched %v, want the site's build: %v", fetched, tc.want)
+			}
+		})
 	}
 }

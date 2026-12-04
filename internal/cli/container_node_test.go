@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	nodeDet "github.com/geodro/lerd/internal/node"
+	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
 )
 
@@ -38,14 +39,14 @@ func TestWithContainerNode_LeadsTheImagePath(t *testing.T) {
 	site, bin := siteWithNode(t, true)
 	in := "/app/vendor/bin:" + podman.ContainerPath + ":/composer/bin"
 	want := "/app/vendor/bin:" + bin + ":" + podman.ContainerPath + ":/composer/bin"
-	if got := withContainerNode(site, in); got != want {
+	if got := phpDet.WithContainerNode(site, in); got != want {
 		t.Errorf("withContainerNode = %q, want %q", got, want)
 	}
 }
 
 func TestWithContainerNode_NoBuildLeavesThePath(t *testing.T) {
 	site, _ := siteWithNode(t, false)
-	if got := withContainerNode(site, podman.ContainerPath); got != podman.ContainerPath {
+	if got := phpDet.WithContainerNode(site, podman.ContainerPath); got != podman.ContainerPath {
 		t.Errorf("withContainerNode = %q; without a build the image's Node stays", got)
 	}
 }
@@ -76,7 +77,7 @@ func TestContainerExecEnvArgs_CarriesTheSitesNode(t *testing.T) {
 func TestContainerNodeBin_IgnoresABuildOutsideHome(t *testing.T) {
 	site, _ := siteWithNode(t, true)
 	t.Setenv("HOME", t.TempDir())
-	if got := containerNodeBin(site); got != "" {
+	if got := phpDet.ContainerNodeBin(site); got != "" {
 		t.Errorf("containerNodeBin = %q for a build outside home, want none", got)
 	}
 }

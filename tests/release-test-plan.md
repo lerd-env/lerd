@@ -1201,6 +1201,9 @@ Other surfaces:
       banner and in the dashboard footer
 - [ ] `lerd open demo` opens the browser
 - [ ] Node: `node:install`, `node:use`, `isolate:node`, `lerd npm run build`
+- [ ] `lerd link` and `isolate:node` fetch the site's Node for the PHP
+      container, so `lerd composer exec -- node --version` matches the host's,
+      and while that build is missing `lerd php` says it runs the image's Node
 - [ ] The Node version a project pins in `mise.toml`, `.mise.toml` or
       `.tool-versions` is the one `lerd which`, `lerd npm` and the link use,
       `.nvmrc` and `.node-version` still win over them, and a site pinning none

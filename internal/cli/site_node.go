@@ -12,19 +12,23 @@ import (
 
 // Seams so tests never reach the machine's own version manager.
 var (
-	managesNodeFn = func() bool { return lerdManagesNode() && nodeDet.Active().Available() }
-	nodeMissingFn = nodeDet.Missing
-	installNodeFn = func(v string) error { return nodeDet.Active().Install(v) }
+	managesNodeFn   = func() bool { return lerdManagesNode() && nodeDet.Active().Available() }
+	nodeMissingFn   = nodeDet.Missing
+	installNodeFn   = func(v string) error { return nodeDet.Active().Install(v) }
+	containerNodeFn = ensureContainerNode
 )
 
 // ensureSiteNode installs the Node a site being linked or resumed needs, for it and
-// its worktrees. A failure is an error only for a host-proxy site's own version, where
+// its worktrees, on the host and as the PHP container's build. A failure is an error only for a host-proxy site's own version, where
 // Node serves the site; any other site works without it.
 func ensureSiteNode(site config.Site, r linker.Reporter) error {
 	// A custom container brings its own Node.
-	if site.IsCustomContainer() || !managesNodeFn() {
+	if site.IsCustomContainer() {
 		return nil
 	}
+	// The host's Node is installed only when lerd manages it, but the user's own
+	// manager can still run the version the PHP container's build matches.
+	managed := managesNodeFn()
 	dirs := []string{site.Path}
 	worktrees, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
 	for _, wt := range worktrees {
@@ -32,25 +36,27 @@ func ensureSiteNode(site config.Site, r linker.Reporter) error {
 	}
 	var seen []string
 	for _, dir := range dirs {
-		if !isNodeProject(dir) || bunRunnerFor(dir, false) != "" {
+		if !nodeDet.IsProject(dir) || bunRunnerFor(dir, false) != "" {
 			continue
 		}
 		v, _ := nodeDet.DetectVersion(dir)
-		if slices.Contains(seen, v) || !nodeMissingFn(v) {
-			continue
-		}
-		seen = append(seen, v)
-		step := r.Step("installing Node " + v)
-		err := installNodeFn(v)
-		if err == nil {
+		if managed && !slices.Contains(seen, v) && nodeMissingFn(v) {
+			seen = append(seen, v)
+			step := r.Step("installing Node " + v)
+			if err := installNodeFn(v); err != nil {
+				step.Fail(err)
+				if site.IsHostProxy() && dir == site.Path {
+					return fmt.Errorf("installing Node %s, which %s needs: %w", v, site.Name, err)
+				}
+				r.Warn("Node %s, which %s needs, is not installed, run 'lerd node:install %s'", v, site.Name, v)
+				continue
+			}
 			step.OK("")
-			continue
 		}
-		step.Fail(err)
-		if site.IsHostProxy() && dir == site.Path {
-			return fmt.Errorf("installing Node %s, which %s needs: %w", v, site.Name, err)
+		// A host-proxy site runs no PHP container for this Node to serve.
+		if !site.IsHostProxy() {
+			containerNodeFn(dir, r)
 		}
-		r.Warn("Node %s, which %s needs, is not installed, run 'lerd node:install %s'", v, site.Name, v)
 	}
 	return nil
 }

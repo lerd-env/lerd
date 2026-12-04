@@ -34,10 +34,7 @@ func NewPhpShellCmd() *cobra.Command {
 // tree while running the worktree's own PHP version and FPM image, mixing two
 // sites in one session. It resolves the site the same way version detection does.
 func shellWorkDir(cwd string) string {
-	if wt, _, ok := phpDet.WorktreeRootFor(cwd); ok {
-		return wt
-	}
-	return phpDet.SiteRootFor(cwd)
+	return phpDet.ProjectRoot(cwd)
 }
 
 // phpShellExecArgs builds the interactive shell exec. It forwards the
@@ -51,7 +48,7 @@ func phpShellExecArgs(container, workDir, session string) []string {
 		args = append(args, "-w", workDir)
 		args = append(args, envpass.Args(workDir, os.Environ())...)
 		args = append(args, debugSiteEnvArgs(workDir)...)
-		if path := withContainerNode(workDir, podman.ContainerPath); path != podman.ContainerPath {
+		if path := phpDet.WithContainerNode(workDir, podman.ContainerPath); path != podman.ContainerPath {
 			args = append(args, "--env", "PATH="+path)
 		}
 	}
@@ -92,7 +89,7 @@ func shellHangUpScript(session string) string {
 // its status so a shell that ends on an error is not reported as a clean run.
 func runPhpShellExec(container, workDir string) error {
 	if workDir != "" {
-		ensureContainerNode(workDir, os.Stderr)
+		ensureContainerNode(workDir, cliReporter{})
 		ensureContainerBindings(workDir)
 	}
 	b := make([]byte, 8)
