@@ -1591,6 +1591,10 @@ prove what it draws through the API it reads.
       its shell in the site's folder, closing the terminal stops the shell, and
       a plain GET lists the site's terminals
 - [ ] A plugin's share tool is listed in the share menu as `<plugin>:<name>`,
+      stays listed but disabled with its install hint when its declared binary
+      is missing, and becomes selectable once the binary is on the plugin's
+      PATH; while the binary is missing, the dashboard and CLI reject starting
+      the tunnel and `lerd share:tool` refuses to set it as the default. The tool
       starts from the dashboard with the site's proxy port, reports the URL it
       announced, stops together with what it started, and
       `lerd share:tool <plugin>:<name>` takes it as the default; started with
