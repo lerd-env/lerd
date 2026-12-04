@@ -50,15 +50,19 @@ func SetProjectWorkerWanted(dir, name string, wanted bool) error {
 	if err != nil {
 		return err
 	}
-	// Until .lerd.yaml is committed nobody else has it, so the choice is the
-	// team default being written; a local file then would be committed with it.
-	if !committedToGit(dir) {
+	// Until .lerd.yaml is committed the choice is the team default being
+	// written. An older local workers list outranks it, so then it stays an override.
+	if !committedToGit(dir) && !localSetsWorkers(dir) {
 		err = updateProjectConfig(dir, func(c *ProjectConfig) {
 			c.Workers = slices.DeleteFunc(c.Workers, func(w string) bool { return w == name })
 			if wanted {
 				c.Workers = append(c.Workers, name)
 			}
 		})
+		if err == nil {
+			// An override recorded before this rule would otherwise outvote the list.
+			err = setLocalOverrideFieldNode(dir, "worker_overrides", name, nil)
+		}
 		invalidateProjectConfigCache(dir)
 		return err
 	}
@@ -74,4 +78,10 @@ func SetProjectWorkerWanted(dir, name string, wanted bool) error {
 // committedToGit reports whether dir's .lerd.yaml is tracked by git.
 func committedToGit(dir string) bool {
 	return exec.Command("git", "-C", dir, "ls-files", "--error-unmatch", ".lerd.yaml").Run() == nil
+}
+
+// localSetsWorkers reports whether dir's .lerd.local.yaml has its own workers list.
+func localSetsWorkers(dir string) bool {
+	root, err := loadMapping(LocalOverridePath(dir))
+	return err == nil && root != nil && mappingValue(root, "workers") != nil
 }

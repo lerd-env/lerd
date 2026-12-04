@@ -217,3 +217,46 @@ func TestSetProjectWorkerWanted_uncommittedProjectWritesTheTeamList(t *testing.T
 		t.Errorf("WantedWorkers() = %v, want %v", got, want)
 	}
 }
+
+// A project set up by rc.1 already carries its workers as overrides; a stop
+// before the first commit must still keep the worker down.
+func TestSetProjectWorkerWanted_uncommittedProjectDropsAnEarlierOverride(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("framework: laravel\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(LocalOverridePath(dir), []byte("worker_overrides:\n  queue: true\n  schedule: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SetProjectWorkerWanted(dir, "schedule", false); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := wantedWorkers(t, dir), []string{"queue"}; !slices.Equal(got, want) {
+		t.Errorf("WantedWorkers() = %v, want %v", got, want)
+	}
+	if got := readFile(t, LocalOverridePath(dir)); strings.Contains(got, "schedule") {
+		t.Errorf("the stopped worker's override stayed:\n%s", got)
+	}
+}
+
+// An older local workers list outranks .lerd.yaml's, so an uncommitted
+// project carrying one keeps recording choices as overrides over it.
+func TestSetProjectWorkerWanted_uncommittedProjectWithLegacyLocalList(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("framework: laravel\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(LocalOverridePath(dir), []byte("workers:\n  - queue\n  - vite\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SetProjectWorkerWanted(dir, "vite", false); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := wantedWorkers(t, dir), []string{"queue"}; !slices.Equal(got, want) {
+		t.Errorf("WantedWorkers() = %v, want %v", got, want)
+	}
+}
