@@ -168,8 +168,10 @@ func TestEnsureSiteNode_fetchesTheContainersNode(t *testing.T) {
 	for name, tc := range map[string]struct {
 		hostProxy  bool
 		installErr error
+		unmanaged  bool
 		want       bool
 	}{
+		"user's own node":     {unmanaged: true, want: true},
 		"php site":            {want: true},
 		"host-proxy site":     {hostProxy: true},
 		"no Node on the host": {installErr: errors.New("offline")},
@@ -178,6 +180,9 @@ func TestEnsureSiteNode_fetchesTheContainersNode(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			t.Setenv("XDG_DATA_HOME", t.TempDir())
 			stubNode(t, tc.installErr)
+			if tc.unmanaged {
+				managesNodeFn = func() bool { return false }
+			}
 			var fetched []string
 			containerNodeFn = func(dir string, _ linker.Reporter) { fetched = append(fetched, dir) }
 			site := config.Site{Name: "shop", Path: t.TempDir(), Domains: []string{"shop.test"}}

@@ -23,9 +23,12 @@ var (
 // Node serves the site; any other site works without it.
 func ensureSiteNode(site config.Site, r linker.Reporter) error {
 	// A custom container brings its own Node.
-	if site.IsCustomContainer() || !managesNodeFn() {
+	if site.IsCustomContainer() {
 		return nil
 	}
+	// The host's Node is installed only when lerd manages it, but the user's own
+	// manager can still run the version the PHP container's build matches.
+	managed := managesNodeFn()
 	dirs := []string{site.Path}
 	worktrees, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
 	for _, wt := range worktrees {
@@ -37,7 +40,7 @@ func ensureSiteNode(site config.Site, r linker.Reporter) error {
 			continue
 		}
 		v, _ := nodeDet.DetectVersion(dir)
-		if !slices.Contains(seen, v) && nodeMissingFn(v) {
+		if managed && !slices.Contains(seen, v) && nodeMissingFn(v) {
 			seen = append(seen, v)
 			step := r.Step("installing Node " + v)
 			if err := installNodeFn(v); err != nil {
