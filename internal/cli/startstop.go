@@ -22,6 +22,7 @@ import (
 	phpPkg "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/portforward"
 	"github.com/geodro/lerd/internal/serviceops"
 	"github.com/geodro/lerd/internal/services"
 	"github.com/geodro/lerd/internal/shims"
@@ -434,17 +435,27 @@ func isPortConflict(c PortCheck, portList string, containerRunning func(string) 
 	return !portOwnedByMachineProxy(c.Port, portList)
 }
 
-// portOwnedByMachineProxy reports whether port is held by lerd's own macOS
-// forwarders: gvproxy (every published port into the VM) or the launchd
-// `lerd port-forward` job (80/443). Linux has neither, so it never matches.
+// portOwnedByMachineProxy reports whether port is held by gvproxy or by a
+// `lerd port-forward` job with a plist for it (lsof also names the dashboard
+// `lerd`). Linux has neither, so it never matches.
 func portOwnedByMachineProxy(port, portList string) bool {
 	for _, line := range strings.Split(portList, "\n") {
-		ours := strings.HasPrefix(line, "gvproxy") || strings.HasPrefix(line, "lerd ")
+		ours := strings.HasPrefix(line, "gvproxy") || (strings.HasPrefix(line, "lerd ") && portForwardJob(port))
 		if ours && strings.Contains(line, ":"+port+" ") {
 			return true
 		}
 	}
 	return false
+}
+
+// portForwardJob reports whether a launchd port-forward job is installed for port.
+func portForwardJob(port string) bool {
+	p, err := strconv.Atoi(port)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(portforward.PlistPath(p))
+	return err == nil
 }
 
 // podmanContainerRunning adapts podman.ContainerRunning to the bool-only seam

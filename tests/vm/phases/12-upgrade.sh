@@ -66,6 +66,7 @@ check_not "12.7 [partial] migrations run or are announced, nothing left failed" 
 check_out "12.8 [partial] the update reports what changed without being asked" "what'?s new|changes|changelog|$after" echo "$upgrade_out"
 check_not "12.9 no step drawn failed for a service that was not running" '✗' echo "$upgrade_out"
 check_not "12.10 lerd doctor is clean after the upgrade" '✗' lerd doctor
+check_not "12.23 the upgrade warns of no port conflict with lerd's own listeners" 'already in use' echo "$upgrade_out"
 check "lerd update --rollback" bash -c 'yes | lerd update --rollback'
 check_out "12.11 rollback reverts to N-1" "$before" lerd --version
 expect_200 "$site_url"

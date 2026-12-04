@@ -9,6 +9,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/lifecycle"
+	"github.com/geodro/lerd/internal/portforward"
 )
 
 // A host-proxy site whose .lerd.yaml dev command has drifted from the approved
@@ -139,6 +140,16 @@ func TestIsPortConflict(t *testing.T) {
 	const portList = "dnsmasq 60498 sdp 5u IPv4 TCP 127.0.0.1:5300 (LISTEN)"
 	dnsCheck := PortCheck{Port: "5300", Label: "dns", Container: "lerd-dns"}
 	mariadb := PortCheck{Port: "3306", Label: "mariadb", Container: "lerd-mariadb"}
+	nginxOn := func(port string) PortCheck { return PortCheck{Port: port, Label: "nginx", Container: "lerd-nginx"} }
+
+	// Only port 80 has a launchd port-forward job installed.
+	plistDir := t.TempDir()
+	orig := portforward.PlistDir
+	portforward.PlistDir = plistDir
+	t.Cleanup(func() { portforward.PlistDir = orig })
+	if err := os.WriteFile(portforward.PlistPath(80), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	running := func(string) bool { return true }
 	notRunning := func(string) bool { return false }
@@ -166,7 +177,9 @@ func TestIsPortConflict(t *testing.T) {
 		// the published port — a lerd forward into the VM, NOT a conflict.
 		{"gvproxy forward owns a service port", mariadb, "gvproxy 82853 sdp 12u TCP 127.0.0.1:3306 (LISTEN)", notRunning, dnsDown, false},
 		// macOS launchd `lerd port-forward` job holds 80/443 for nginx.
-		{"lerd port-forward owns nginx port", PortCheck{Port: "80", Label: "nginx HTTP", Container: "lerd-nginx"}, "lerd 5199 george 4u IPv4 0x45 0t0 TCP *:80 (LISTEN)", notRunning, dnsDown, false},
+		{"lerd port-forward owns nginx port", nginxOn("80"), "lerd 5199 george 4u IPv4 0x45 0t0 TCP *:80 (LISTEN)", notRunning, dnsDown, false},
+		// The dashboard is also a `lerd` process, but has no forward job.
+		{"lerd dashboard on a port nginx wants", nginxOn("7073"), "lerd 812 george 7u IPv4 0x46 0t0 TCP 127.0.0.1:7073 (LISTEN)", notRunning, dnsDown, true},
 		// Port is free — no conflict regardless.
 		{"port free", mariadb, portList, notRunning, dnsDown, false},
 	}
