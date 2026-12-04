@@ -32,7 +32,7 @@ func TestHandleSettingsDNSUpstream_PersistsCleanedList(t *testing.T) {
 	writeDNSDisabledConfig(t)
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 
-	body, _ := json.Marshal(map[string][]string{"upstream": {" 192.168.100.129 ", "1.1.1.1#5353", ""}})
+	body, _ := json.Marshal(map[string][]string{"upstream": {" 192.168.100.129 ", "1.1.1.1#5353", "127.0.0.1#5354", ""}})
 	req := httptest.NewRequest(http.MethodPost, "/api/settings/dns-upstream", bytes.NewReader(body))
 	rec := httptest.NewRecorder()
 	handleSettingsDNSUpstream(rec, req)
@@ -44,7 +44,7 @@ func TestHandleSettingsDNSUpstream_PersistsCleanedList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"192.168.100.129", "1.1.1.1#5353"}
+	want := []string{"192.168.100.129", "1.1.1.1#5353", "127.0.0.1#5354"}
 	if len(cfg.DNS.Upstream) != len(want) {
 		t.Fatalf("got %v, want %v", cfg.DNS.Upstream, want)
 	}

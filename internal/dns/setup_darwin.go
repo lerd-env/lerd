@@ -22,19 +22,18 @@ var resolverDir = "/etc/resolver"
 // so it removes exactly the resolver files lerd created.
 var resolverContent = []byte("nameserver 127.0.0.1\nport 5300\n")
 
-// readUpstreamDNS reads upstream DNS servers from /etc/resolv.conf.
-// On macOS the OS keeps /etc/resolv.conf up-to-date with DHCP-assigned DNS servers,
-// so parsing it gives the real upstreams without needing nmcli or resolvectl.
-// hostUpstreamDNS is the same as readUpstreamDNS on macOS, where lerd-dns only
-// ever receives the lerd TLD and never forwards.
-func hostUpstreamDNS() []string { return readUpstreamDNS() }
+// detectHostUpstreamDNS reads the nameservers macOS keeps updated from DHCP.
+func detectHostUpstreamDNS() []string { return parseNameservers("/etc/resolv.conf") }
 
 func readUpstreamDNS() []string {
 	if servers := configuredUpstreamDNS(); len(servers) > 0 {
 		return servers
 	}
-	return parseNameservers("/etc/resolv.conf")
+	return detectHostUpstreamDNS()
 }
+
+// macOS configures only the local TLD in /etc/resolver.
+func RefreshUpstreamRouting() error { return nil }
 
 // defaultUpstreamFallback returns nil on macOS: pasta's 169.254.1.1 isn't
 // routable from inside Podman Machine. With no fallback dnsmasq omits
