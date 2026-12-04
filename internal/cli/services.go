@@ -1550,6 +1550,33 @@ func stopUnusedNativePools(installed []string, active map[string]bool, running f
 	}
 }
 
+// fpmRunsACommand reports whether a PHP-FPM container has a command running in
+// it; a seam so a test stands in for podman.
+var fpmRunsACommand = func(container string) bool {
+	// Processes, not ExecIDs: podman keeps a detached exec's ID after it ends.
+	out, err := podman.Run("top", container, "args")
+	if err != nil {
+		return false
+	}
+	return fpmTopHasCommand(out)
+}
+
+// fpmTopHasCommand reports whether `podman top <fpm> args` lists any process
+// besides php-fpm itself, after the header line.
+func fpmTopHasCommand(out string) bool {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	for _, l := range lines[1:] {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "php-fpm") {
+			return true
+		}
+	}
+	return false
+}
+
+// StopUnusedFPMs stops every PHP-FPM no active site or worktree needs, keeping
+// the default version; the watcher runs it once after login.
+func StopUnusedFPMs() { autoStopUnusedFPMs() }
+
 // autoStopUnusedFPMs stops any PHP-FPM container or native pool whose PHP version is no longer
 // referenced by any active (non-ignored, non-paused) site.
 func autoStopUnusedFPMs() {
@@ -1576,7 +1603,7 @@ func autoStopUnusedFPMs() {
 		}
 		unit := "lerd-php" + strings.ReplaceAll(v, ".", "") + "-fpm"
 		status, _ := podman.UnitStatus(unit)
-		if status == "active" || status == "activating" {
+		if (status == "active" || status == "activating") && !fpmRunsACommand(unit) {
 			if err := podman.StopUnit(unit); err != nil {
 				feedback.Warn("stopping %s: %v", unit, err)
 			}
