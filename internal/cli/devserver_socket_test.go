@@ -124,18 +124,20 @@ func TestHelperFd3Untouched(t *testing.T) {
 	if os.Getenv("LERD_HELPER_FD3") == "" {
 		t.Skip("helper process only")
 	}
-	// Our own pipe on fd 3 stands in for the runtime's poller.
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Close()
-	defer w.Close()
-	if err := unix.Dup2(int(r.Fd()), 3); err != nil {
-		t.Fatal(err)
-	}
+	// Whatever holds fd 3, often the runtime's poller, must survive. If nothing
+	// does, a pipe takes it: open hands out the lowest free descriptor.
 	var before, after unix.Stat_t
-	_ = unix.Fstat(3, &before)
+	if unix.Fstat(3, &before) != nil {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		defer w.Close()
+		if err := unix.Fstat(3, &before); err != nil {
+			t.Fatalf("fd 3 still free after opening a pipe: %v", err)
+		}
+	}
 	f, err := listenFile("127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
