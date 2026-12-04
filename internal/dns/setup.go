@@ -716,9 +716,8 @@ func setupNMWithResolved() error {
 		feedback.Line("WARN: offline ." + tld + " resolution unavailable: " + err.Error())
 	}
 
-	// Apply immediately to the current default interface.
-	// Include DHCP-assigned upstream DNS servers alongside lerd's so internet
-	// continues to work even when lerd-dns is not running.
+	// Apply immediately to the current default interface. A host-local pin
+	// routes the uplink exclusively through lerd-dns while it is running.
 	iface := defaultInterface()
 	if iface == "" {
 		return nil
@@ -769,6 +768,64 @@ func RefreshUpstreamRouting() error {
 		return err
 	}
 	return applyResolvedUplink(iface, ConfiguredTLD(), []string{"-n"})
+}
+
+// RestoreUpstreamRouting returns links exclusively routed through a pinned
+// lerd-dns to NetworkManager's current DNS settings before lerd-dns stops.
+func RestoreUpstreamRouting() error {
+	if HostOwnsResolver() || !isSystemdResolvedActive() || !isNetworkManagerActive() {
+		return nil
+	}
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		return fmt.Errorf("reading DNS policy before stopping lerd-dns: %w", err)
+	}
+	if cfg == nil || !cfg.DNSManaged() || !HasHostLocalUpstream(cfg.DNS.Upstream) {
+		return nil
+	}
+	out, err := exec.Command("resolvectl", "dns").Output()
+	if err != nil {
+		return fmt.Errorf("reading active DNS links: %w", err)
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		prefix, servers, ok := strings.Cut(line, "): ")
+		if !ok || !strings.HasPrefix(prefix, "Link ") || strings.TrimSpace(servers) != "127.0.0.1:5300" {
+			continue
+		}
+		_, iface, ok := strings.Cut(prefix, " (")
+		if !ok || iface == lerdDummyIface {
+			continue
+		}
+		if err := restoreResolvedUplink(iface); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func restoreResolvedUplink(iface string) error {
+	var settings [][]string
+	for _, fields := range []string{"IP4.DOMAIN,IP6.DOMAIN", "IP4.DNS,IP6.DNS"} {
+		out, err := exec.Command("nmcli", "-e", "no", "-g", fields, "device", "show", iface).Output()
+		if err != nil {
+			return fmt.Errorf("reading NetworkManager %s on %s: %w", fields, iface, err)
+		}
+		values := strings.Fields(strings.ReplaceAll(string(out), "|", " "))
+		if len(values) == 0 {
+			values = []string{""}
+		}
+		settings = append(settings, values)
+	}
+
+	// Remove lerd's routing domains first so a failure leaves the exclusive
+	// server visible to the next quit attempt.
+	for i, setting := range []string{"domain", "dns"} {
+		args := append([]string{"-n", "resolvectl", setting, iface}, settings[i]...)
+		if out, err := exec.Command("sudo", args...).CombinedOutput(); err != nil {
+			return fmt.Errorf("restoring %s on %s: %w: %s", setting, iface, err, strings.TrimSpace(string(out)))
+		}
+	}
+	return nil
 }
 
 func applyResolvedUplink(iface, tld string, sudoArgs []string) error {

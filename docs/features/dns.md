@@ -94,7 +94,7 @@ dns:
 
 The native `lerd-dns` answers its local TLD and forwards other queries to the proxy. The proxy can use an encrypted upstream such as DoQ. For loopback addresses, specify a port other than 53 (system DNS) or 5300 (lerd-dns). Container DNS uses its own reachable upstreams.
 
-On Linux with NetworkManager and systemd-resolved, a loopback pin makes lerd use its own DNS listener as the only DNS server on the managed uplink while lerd-dns is running. The dispatcher preserves the pins across reconnects and leaves more-specific routes on other links alone. With a single proxy pin, ordinary host lookups through lerd-dns depend on that proxy being available. Clearing the pin restores the regular uplink DNS policy. On platforms that route only the local TLD to lerd-dns, configure the system's default resolver separately to send external queries to the proxy.
+On Linux with NetworkManager and systemd-resolved, a loopback pin makes lerd use its own DNS listener as the only DNS server on the managed uplink while lerd-dns is running. The dispatcher preserves the pins across reconnects and leaves more-specific routes on other links alone. With a single proxy pin, ordinary host lookups through lerd-dns depend on that proxy being available. Clearing the pin restores the regular uplink DNS policy. `lerd quit` restores the connection's DNS servers and search domains before stopping lerd-dns, and `lerd start` applies the pin again. On platforms that route only the local TLD to lerd-dns, configure the system's default resolver separately to send external queries to the proxy.
 
 ## Reacting to network changes
 

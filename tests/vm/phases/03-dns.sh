@@ -56,6 +56,7 @@ host_local_upstream_roundtrip() (
 	}
 	prior=$(curl -fsS "$api" | python3 -c 'import json, sys; print(json.dumps({"upstream": json.load(sys.stdin).get("dns_upstream") or []}))')
 	cleanup_upstream() {
+		systemctl --user is-active --quiet lerd-ui || lerd start || true
 		save_upstream "$prior" || true
 		if [ -n "$proxy_pid" ]; then
 			kill "$proxy_pid" 2>/dev/null || true
@@ -78,6 +79,12 @@ host_local_upstream_roundtrip() (
 	wait_for 15 only_lerd_on_uplink
 	resolvectl query --legend=no --cache=no --type=A external.example.org | grep -F 203.0.113.7
 	test "$(code "https://$(site_host "$DEMO_DIR")")" = 200
+	lerd quit
+	off_uplink
+	! systemctl --user is-active --quiet lerd-dns || exit 1
+	resolvectl query --legend=no --cache=no example.org
+	lerd start
+	only_lerd_on_uplink
 )
 
 if [ -f /etc/NetworkManager/dispatcher.d/99-lerd-dns ] && systemctl is-active --quiet systemd-resolved && [ -n "$conn" ]; then
@@ -94,7 +101,7 @@ if [ -f /etc/NetworkManager/dispatcher.d/99-lerd-dns ] && systemctl is-active --
 	check "lerd start" lerd start
 	check_out "3.16 lerd start routes the uplink back at lerd-dns" '127\.0\.0\.1:5300' resolvectl dns "$uplink"
 	expect_200 3.17 "https://$(site_host "$DEMO_DIR")"
-	check "3.18 host-local upstream and local HTTPS survive start and reconnect" host_local_upstream_roundtrip
+	check "3.18 host-local upstream survives start and reconnect, and quit restores network DNS" host_local_upstream_roundtrip
 else
 	for id in 3.13 3.14 3.15 3.16 3.17 3.18; do skip "$id the NetworkManager hook leaves a stopped lerd-dns off the uplink" "needs NetworkManager with systemd-resolved"; done
 fi

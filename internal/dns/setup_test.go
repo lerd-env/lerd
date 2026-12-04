@@ -1113,6 +1113,39 @@ func TestApplyResolvedUplink_hostLocalPinUsesLerdOnly(t *testing.T) {
 	}
 }
 
+func TestRestoreUpstreamRouting_RestoresNetworkManagerDNSOnExclusiveLinks(t *testing.T) {
+	writeGlobalConfig(t, "dns:\n  enabled: true\n  upstream: [127.0.0.1#5354]\n")
+	originalResolved, originalNM := isSystemdResolvedActive, isNetworkManagerActive
+	t.Cleanup(func() { isSystemdResolvedActive, isNetworkManagerActive = originalResolved, originalNM })
+	isSystemdResolvedActive = func() bool { return true }
+	isNetworkManagerActive = func() bool { return true }
+	bin := t.TempDir()
+	log := filepath.Join(bin, "resolvectl.log")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("RESOLVECTL_LOG", log)
+	stubs := map[string]string{
+		"resolvectl": `printf '%s\n' 'Global:' 'Link 2 (wlan0): 127.0.0.1:5300' 'Link 3 (lerd0): 127.0.0.1:5300' 'Link 4 (eth0): 127.0.0.1:5300 192.0.2.53'`,
+		"nmcli": `case "$*" in
+  *IP4.DOMAIN*wlan0) printf '%s\n' lan.example '~corp.example' ;;
+  *IP4.DNS*wlan0) printf '%s\n' '192.0.2.53 | 192.0.2.54' '2001:db8::53' ;;
+  *) exit 1 ;;
+esac`,
+		"sudo": `printf '%s\n' "$*" >> "$RESOLVECTL_LOG"`,
+	}
+	for name, body := range stubs {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := RestoreUpstreamRouting(); err != nil {
+		t.Fatal(err)
+	}
+	want := "-n resolvectl domain wlan0 lan.example ~corp.example\n-n resolvectl dns wlan0 192.0.2.53 192.0.2.54 2001:db8::53\n"
+	if got := readFile(t, log); got != want {
+		t.Errorf("resolvectl calls = %q, want %q", got, want)
+	}
+}
+
 // runDispatcher runs the hook for an "up" on wlan0 against stub commands, with
 // ss reporting listen as its output, and returns what resolvectl was asked.
 func runDispatcher(t *testing.T, listen string) string {

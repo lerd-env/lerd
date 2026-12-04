@@ -35,6 +35,8 @@ func readUpstreamDNS() []string {
 // macOS configures only the local TLD in /etc/resolver.
 func RefreshUpstreamRouting() error { return nil }
 
+func RestoreUpstreamRouting() error { return nil }
+
 // defaultUpstreamFallback returns nil on macOS: pasta's 169.254.1.1 isn't
 // routable from inside Podman Machine. With no fallback dnsmasq omits
 // no-resolv and uses the container's /etc/resolv.conf, which podman seeds
