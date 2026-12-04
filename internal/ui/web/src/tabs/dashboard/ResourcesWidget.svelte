@@ -101,9 +101,12 @@
     if (domain && (c.kind === 'worker' || c.kind === 'site_runtime')) return ['sites', domain];
     if (c.kind === 'service' || c.kind === 'orphaned') return ['services', name];
     if (c.kind === 'lerd') return ['system', LERD_PAGES[name] ?? 'lerd'];
-    // A shared FPM container is lerd-php85-fpm, for PHP 8.5.
-    const php = /^php(\d)(\d+)-fpm$/.exec(name);
-    if (c.kind === 'site_runtime' && php) return ['system', `php-${php[1]}.${php[2]}`];
+    if (c.kind === 'vm') return ['system', 'runtime'];
+    // A shared FPM container is lerd-php85-fpm and a native pool lerd-native-php85, both PHP 8.5.
+    const fpm = /^php(\d)(\d+)-fpm$/.exec(name);
+    const native = /^native-php(\d)(\d+)$/.exec(name);
+    const php = (c.kind === 'site_runtime' && fpm) || (c.kind === 'native_php' && native);
+    if (php) return ['system', `php-${php[1]}.${php[2]}`];
     return null;
   }
 
@@ -137,7 +140,7 @@
     {:else}
       <!-- lerd's own units and the PHP runtimes ship no mark of their own -->
       <span class="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-md bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-gray-400">
-        <Icon name={c.kind === 'lerd' ? 'system' : 'cube'} class="w-3 h-3" />
+        <Icon name={c.kind === 'lerd' ? 'system' : c.kind === 'vm' ? 'monitor' : 'cube'} class="w-3 h-3" />
       </span>
     {/if}
   </span>
@@ -253,7 +256,7 @@
               aria-label={rowName(c)}
               use:tooltip={c.worker ? { label: c.worker, anchor: iconEls[c.name] } : null}
               onclick={target ? () => goToTab(...target) : undefined}
-              class="w-full flex items-center gap-2 px-3 py-1 text-xs text-left odd:bg-gray-50 dark:odd:bg-white/[0.03] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors {target ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lerd-red/40' : ''}"
+              class="w-full flex items-center gap-2 px-3 py-1 text-xs text-left odd:bg-gray-50/50 dark:odd:bg-white/[0.015] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors {target ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lerd-red/40' : ''}"
             >
               {@render rowIcon(c)}
               <span class="flex-1 truncate text-gray-600 dark:text-gray-300">{rowLabel(c)}</span>
@@ -273,7 +276,7 @@
         >{m.dashboard_resources_orphaned()}</div>
         <div class="-mx-3">
         {#each orphans as c (c.name)}
-          <div class="flex items-center gap-2 px-3 py-1 text-xs odd:bg-gray-50 dark:odd:bg-white/[0.03] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors">
+          <div class="flex items-center gap-2 px-3 py-1 text-xs odd:bg-gray-50/50 dark:odd:bg-white/[0.015] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors">
             {@render rowIcon(c)}
             <span class="flex-1 truncate text-gray-600 dark:text-gray-300" title={m.dashboard_resources_orphanedHint()}>{shortName(c.name)}</span>
             <span class="shrink-0 font-mono tabular-nums text-gray-500 dark:text-gray-400 w-16 text-right">{formatBytes(c.mem_bytes)}</span>

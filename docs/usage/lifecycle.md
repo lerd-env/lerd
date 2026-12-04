@@ -302,7 +302,7 @@ With no argument the command reports the kills and suggests a size: 2 GB more th
 
 The dashboard shows the same finding as a banner while the VM has had kills, with a button that does the restart. The confirm stays open through the restart with its progress, and offers a retry at the same size if it fails. `lerd tui` shows it as a card under Needs attention with the command to run, and leaves the restart to you. `lerd doctor` reports it under Containers & Images. A size you set this way is kept, a smaller one than the default too: from then on `lerd start` raises the VM to that size instead of its default, and never lowers it.
 
-**System → Runtime** in the dashboard sizes the VM with a slider, in a row under the PHP runtime choice and reached from the VM bar on the Resources card, from 2 GB up to half of the Mac's memory in 512 MB steps, and does the same restart. Below the size container PHP is recommended for on this Mac, it says the VM only fits native PHP, and the PHP runtime picker warns before a switch to containers on a VM that small.
+**System → Runtime** in the dashboard sizes the VM with a slider, in a row under the PHP runtime choice and reached from the VM bar and the VM's own row on the Resources card, from 2 GB up to half of the Mac's memory in 512 MB steps, and does the same restart. Below the size container PHP is recommended for on this Mac, it says the VM only fits native PHP, and the PHP runtime picker warns before a switch to containers on a VM that small.
 
 The default depends on the runtime. With native PHP the VM only runs services, so a new VM starts at 2 GB; a first install that picks native in the installer gets that size from the start. With container PHP the default scales with the Mac's memory, from 2 GB to 6 GB.
 
