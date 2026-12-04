@@ -250,8 +250,10 @@ check "6.44 and drops it once unpinned" wait_for 10 kept_awake_is mysql "$name" 
 
 # lerd env's record of what it wired must not outlive the env on a container
 # site: with MAIL_HOST commented out, a pin no longer keeps mailpit awake.
-wired_record() { awk -v n="$name" '$0 ~ "- name: "n"$" {f=1; next} f && /- name: / {f=0} f' "$HOME/.local/share/lerd/sites.yaml"; }
-check_out "the site's wired record lists mailpit" 'mailpit$' wired_record
+# Phase 5 removes mailpit (5.26), so it is put back first.
+lerd service start mailpit </dev/null >/dev/null 2>&1
+wired_record() { awk -v n="$1" '$0 ~ "- name: "n"$" {f=1; next} f && /- name: / {f=0} f' "$HOME/.local/share/lerd/sites.yaml"; }
+check_out "the site's wired record lists mailpit" 'mailpit$' wired_record "$name"
 cp .env .env.vm-bak
 sed -i 's/^MAIL_HOST=/#MAIL_HOST=/' .env
 api GET /api/services >/dev/null
