@@ -788,6 +788,10 @@ The store's package layer sits under the definitions:
       `"kind":"worker"` with the site's name as its `site` and `queue` as its
       `worker`, and `lerd-ui` reads
       `"kind":"lerd"`
+- [ ] Starting or stopping a worker (`lerd worker start schedule`, the
+      dashboard toggle) leaves `.lerd.yaml` byte-identical and records the
+      choice under `worker_overrides` in `.lerd.local.yaml`; `lerd start`
+      brings back the committed list with those exceptions applied
 
 ---
 

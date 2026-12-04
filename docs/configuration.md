@@ -210,7 +210,8 @@ A portable, self-contained description of a project's local environment. Created
 | `env_passthrough` | Host environment variable names, glob patterns allowed, forwarded from lerd's own process into the one-shot commands it runs in the container (`lerd php`, console commands, composer, tests, tinker, `lerd shell`, MCP). Names only, never values. For an environment exported into the shell by a provider like direnv or sops; a provider that wraps the command sets `LERD_PASSTHROUGH_ENV` instead. See [External environment providers](./usage/php.md#external-environment-providers) |
 | `env_provider` | Host command whose stdout is dotenv lines, for example `infisical export --env=dev --format=dotenv`. lerd runs it on `lerd env`, `lerd start` and, on Linux, the watcher's start on boot, after a one-time approval, and keeps the output in a tmpfs file that PHP loads before the framework boots, for web requests, workers and CLI alike. Provided secrets never land in `.env` or anywhere else on disk. Linux, and macOS on the container runtime. See [External environment providers](./usage/php.md#keeping-secrets-off-disk-env_provider) |
 | `services` | Services to start on apply. Accepts built-in names, custom service names, or full inline definitions |
-| `workers` | Active worker names for the site (e.g. `queue`, `horizon`, `schedule`, `reverb`, `stripe`). Automatically kept in sync by start/stop commands. Used by `lerd start` to restore workers after reinstall |
+| `workers` | The workers `lerd start` brings back for everyone who clones the project (e.g. `queue`, `horizon`, `schedule`, `reverb`, `stripe`). The team's default: lerd never rewrites it when a worker is started or stopped, those choices go to `worker_overrides` in `.lerd.local.yaml`. Edit it on purpose to change the default |
+| `worker_overrides` | One developer's exceptions to `workers`, written to `.lerd.local.yaml` by starting or stopping a worker: `true` starts a worker the list leaves out, `false` skips one it names. A worker without an entry follows `workers`, so one the team adds later still starts. See [Local overrides](#local-overrides-lerdlocalyaml) |
 | `worker_options` | Values for a worker's tunable options, keyed by worker name then option (e.g. `queue: {queue: high,default,low}`). Written by `lerd queue:start --queue …` and by the dashboard's worker gear; read by every later start, so the project's own queues and limits survive a restart, a reinstall and a fresh clone. See [Worker options](./usage/queue-workers.md#worker-options) |
 | `container` | Custom container config for non-PHP sites. When present, lerd builds a dedicated container from the project's Containerfile and nginx reverse-proxies to it. See below and [Custom Containers](./usage/custom-containers.md) |
 | `custom_workers` | Custom worker definitions (name to config map). Works for both PHP and custom container sites. See below |
@@ -419,7 +420,18 @@ db_isolated: true
 
 The file takes the same fields as `.lerd.yaml`, in the same shapes. Merging is per top-level key: a list replaces the committed list entirely, a map or section (`env_overrides`, `worker_options`, `stripe`) merges key by key, and everything the local file does not mention keeps the committed value. When lerd saves `.lerd.yaml`, a section the local file only partly sets still gets its other keys written. The file is optional and may exist on its own, without a `.lerd.yaml` next to it.
 
-You do not have to gitignore it: whenever the file exists, `lerd link` adds it to the repository's `info/exclude`, the one git reads for that checkout, so it never shows up in `git status`. That holds for a project in a subfolder of a repository and for a worktree checkout as well as for one at the root of a clone. Lerd writes it in one case only: isolating or sharing a worktree's database records `db_isolated` in that worktree's `.lerd.local.yaml`, keeping every other key in the file as it was, and excludes it the same way. Lerd never removes it.
+You do not have to gitignore it: whenever the file exists, `lerd link` adds it to the repository's `info/exclude`, the one git reads for that checkout, so it never shows up in `git status`. That holds for a project in a subfolder of a repository and for a worktree checkout as well as for one at the root of a clone. Lerd writes three things there, keeping every other key in the file as it was and excluding it the same way: isolating or sharing a worktree's database records `db_isolated`, a Stripe CLI login records `stripe.project_name`, and starting or stopping a worker records it under `worker_overrides`. Lerd never removes the file.
+
+Worker choices are recorded as exceptions rather than as a copy of the list, so the team's `workers:` keeps reaching you:
+
+```yaml
+# .lerd.local.yaml
+worker_overrides:
+  horizon: false   # the team list has it, don't start it for me
+  schedule: true   # the team list doesn't, start it for me
+```
+
+Starting or stopping a worker sets its entry, and putting it back to match `.lerd.yaml` removes the entry. A project with no `.lerd.yaml` records nothing, as before.
 
 Because the committed file stays the source of truth for everything else, commands that persist a setting still write `.lerd.yaml`, and a save never leaks a locally overridden value into it. Changing a setting the local file owns, say running `lerd runtime frankenphp` while the local file pins `runtime`, is refused before anything is written: the local file has to change for that value to change. That includes the pins that also have a dotfile of their own, so `lerd isolate` and `lerd isolate:node` refuse rather than writing a `.php-version` or `.node-version` the next link would undo.
 

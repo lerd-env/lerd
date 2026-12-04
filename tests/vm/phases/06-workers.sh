@@ -23,7 +23,6 @@ check "6.2 schedule:start / stop" bash -c "! systemctl --user is-active --quiet 
 check_out "6.3 lerd worker list shows the framework's workers" 'queue.*schedule|schedule.*queue' bash -c 'lerd worker list | tr "\n" " "'
 check "lerd worker start vite" lerd worker start vite
 check "vite is running" wait_for 30 unit_active "lerd-vite-$name"
-check "lerd worker stop vite" lerd worker stop vite
 check "6.4 worker start/stop for a non-queue worker" bash -c "! systemctl --user is-active --quiet lerd-vite-$name"
 
 # Horizon and Reverb commands come from the package definitions once a project
@@ -332,3 +331,11 @@ expect_200 "$url"
 worker_row="\"lerd-queue-$name\"[^}]*\"kind\":\"worker\",\"site\":\"$name\",\"worker\":\"queue\""
 wait_for 60 bash -c "curl -s http://127.0.0.1:7073/api/stats | grep -q '$worker_row'"
 check_out "6.55 the stats API tags the site's worker and lerd's own daemon" 'worker=ok.*lerd=ok' bash -c "s=\$(curl -s http://127.0.0.1:7073/api/stats); grep -q '$worker_row' <<<\"\$s\" && echo worker=ok; grep -q '\"lerd-ui\"[^}]*\"kind\":\"lerd\"' <<<\"\$s\" && echo lerd=ok"
+
+# Toggling a worker is one developer's choice: it goes to the untracked
+# .lerd.local.yaml and the committed .lerd.yaml stays the team's default.
+committed=$(sha256sum .lerd.yaml 2>/dev/null)
+check "lerd worker start schedule" lerd worker start schedule
+check "6.56 a started worker is wanted without touching .lerd.yaml" bash -c "grep -qx '  - schedule' .lerd.yaml || grep -q 'schedule: true' .lerd.local.yaml"
+check "lerd worker stop schedule" lerd worker stop schedule
+check "6.56 starting and stopping workers leaves .lerd.yaml as it was" bash -c "[ \"\$(sha256sum .lerd.yaml 2>/dev/null)\" = '$committed' ]"

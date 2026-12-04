@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -68,6 +69,10 @@ type ProjectConfig struct {
 	Services      []ProjectService           `yaml:"services,omitempty"`
 	Workers       []string                   `yaml:"workers,omitempty"`
 	CustomWorkers map[string]FrameworkWorker `yaml:"custom_workers,omitempty"`
+	// WorkerOverrides is one developer's exceptions to Workers, kept in
+	// .lerd.local.yaml: true starts a worker the team list leaves out, false
+	// skips one it names. Read the effective set through WantedWorkers.
+	WorkerOverrides map[string]bool `yaml:"worker_overrides,omitempty"`
 	// ReloadWorkers lists worker names this project runs in auto-reload mode
 	// (restart on file changes) for development, for workers that declare a
 	// reload_command variant. Per project so one project can develop with
@@ -164,7 +169,7 @@ func (c *ProjectConfig) IsEmpty() bool {
 		c.JSRuntime == "" &&
 		c.Framework == "" && c.FrameworkVersion == "" && c.FrameworkDef == nil &&
 		c.PublicDir == "" && len(c.Services) == 0 &&
-		len(c.Workers) == 0 && len(c.CustomWorkers) == 0 && len(c.ReloadWorkers) == 0 &&
+		len(c.Workers) == 0 && len(c.WorkerOverrides) == 0 && len(c.CustomWorkers) == 0 && len(c.ReloadWorkers) == 0 &&
 		len(c.WorkerOptions) == 0 && len(c.Commands) == 0 && !c.Secured &&
 		c.AppURL == "" && c.DB.Service == "" && c.DB.Database == "" &&
 		c.Container == nil && c.Proxy == nil && c.Runtime == "" && !c.RuntimeWorker &&
@@ -524,6 +529,9 @@ func cloneProjectConfig(in *ProjectConfig) *ProjectConfig {
 	}
 	if in.ReloadWorkers != nil {
 		out.ReloadWorkers = append([]string(nil), in.ReloadWorkers...)
+	}
+	if in.WorkerOverrides != nil {
+		out.WorkerOverrides = maps.Clone(in.WorkerOverrides)
 	}
 	if in.CustomWorkers != nil {
 		out.CustomWorkers = make(map[string]FrameworkWorker, len(in.CustomWorkers))

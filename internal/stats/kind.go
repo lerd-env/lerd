@@ -98,7 +98,7 @@ func (rc *rowContext) addSite(s config.Site, wts []git.Worktree) {
 func workerUnitsIn(dir, site, worktree string) map[string]unitOwner {
 	workers := []string{config.HostProxyWorkerName}
 	if proj, err := config.LoadProjectConfig(dir); err == nil && proj != nil {
-		workers = append(workers, proj.Workers...)
+		workers = append(workers, proj.WantedWorkers()...)
 		for w := range proj.CustomWorkers {
 			workers = append(workers, w)
 		}

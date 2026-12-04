@@ -34,10 +34,18 @@ func setLocalOverride(dir, key string, val *yaml.Node) error {
 	return os.WriteFile(LocalOverridePath(dir), data, 0o644)
 }
 
-// setLocalOverrideField sets one field of the section key in dir's local
+// setLocalOverrideField sets one string field of the section key in dir's local
 // override file, leaving the section's other fields alone. A nil value removes
 // the field, and the section with it once nothing is left.
 func setLocalOverrideField(dir, key, field string, value *string) error {
+	if value == nil {
+		return setLocalOverrideFieldNode(dir, key, field, nil)
+	}
+	return setLocalOverrideFieldNode(dir, key, field, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: *value})
+}
+
+// setLocalOverrideFieldNode is setLocalOverrideField for any YAML value.
+func setLocalOverrideFieldNode(dir, key, field string, value *yaml.Node) error {
 	root, err := loadMapping(LocalOverridePath(dir))
 	if err != nil {
 		return err
@@ -56,7 +64,7 @@ func setLocalOverrideField(dir, key, field string, value *string) error {
 	if value == nil {
 		deleteMappingKey(section, field)
 	} else {
-		setMappingValue(section, field, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: *value})
+		setMappingValue(section, field, value)
 	}
 	if len(section.Content) == 0 {
 		deleteMappingKey(root, key)

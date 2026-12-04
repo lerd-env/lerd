@@ -658,11 +658,11 @@ func buildReplacersAt(site *config.Site, path string, wanted map[string]bool) []
 // or nil when it opts into none.
 func optedInWorkerNames(site *config.Site) map[string]bool {
 	proj, _ := config.LoadProjectConfig(site.Path)
-	if proj == nil || len(proj.Workers) == 0 {
+	if proj == nil || len(proj.WantedWorkers()) == 0 {
 		return nil
 	}
-	wanted := make(map[string]bool, len(proj.Workers))
-	for _, n := range proj.Workers {
+	wanted := make(map[string]bool)
+	for _, n := range proj.WantedWorkers() {
 		wanted[n] = true
 	}
 	return wanted

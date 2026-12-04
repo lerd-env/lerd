@@ -389,7 +389,7 @@ func planSetupSteps(cwd string, skipOpen bool) []setupStep {
 	projCfg, _ := config.LoadProjectConfig(cwd)
 	savedWorkers := make(map[string]bool)
 	if projCfg != nil {
-		for _, w := range projCfg.Workers {
+		for _, w := range projCfg.WantedWorkers() {
 			savedWorkers[w] = true
 		}
 	}

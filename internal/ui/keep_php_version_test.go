@@ -18,14 +18,13 @@ func TestQueueStartUsesThePHPVersionTheSiteIsServedOn(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 
-	prevInstalled, prevStart, prevSync := phpPkg.InstalledForRuntimeFn, startFrameworkWorkerFn, syncWorkersLaterFn
+	prevInstalled, prevStart := phpPkg.InstalledForRuntimeFn, startFrameworkWorkerFn
 	t.Cleanup(func() {
-		phpPkg.InstalledForRuntimeFn, startFrameworkWorkerFn, syncWorkersLaterFn = prevInstalled, prevStart, prevSync
+		phpPkg.InstalledForRuntimeFn, startFrameworkWorkerFn = prevInstalled, prevStart
 	})
 	phpPkg.InstalledForRuntimeFn = func() ([]string, error) { return []string{"8.4", "8.5"}, nil }
 	started := make(chan string, 1)
 	startFrameworkWorkerFn = func(_, _, phpVersion, _ string) error { started <- phpVersion; return nil }
-	syncWorkersLaterFn = func(*config.Site) {}
 
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "composer.json"), []byte(`{"require":{"php":"^8.4"}}`), 0o644); err != nil {

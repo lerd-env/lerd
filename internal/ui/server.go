@@ -4481,7 +4481,6 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 	case "horizon:start":
 		phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
 		go startFrameworkWorkerFn(site.Name, site.Path, phpVersion, "horizon") //nolint:errcheck
-		go syncWorkersLaterFn(site)
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "horizon:stop":
@@ -4489,9 +4488,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
 		}
-		if !site.Paused {
-			_ = config.SetProjectWorkers(site.Path, cli.CollectDeclaredWorkerNames(site))
-		}
+		cli.RecordWorkerStopped(site, "horizon")
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "horizon:reload":
@@ -4529,7 +4526,6 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 	case "queue:start":
 		phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
 		go startFrameworkWorkerFn(site.Name, site.Path, phpVersion, "queue") //nolint:errcheck
-		go syncWorkersLaterFn(site)
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "queue:stop":
@@ -4537,9 +4533,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
 		}
-		if !site.Paused {
-			_ = config.SetProjectWorkers(site.Path, cli.CollectDeclaredWorkerNames(site))
-		}
+		cli.RecordWorkerStopped(site, "queue")
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "stripe:start":
@@ -4548,7 +4542,6 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			scheme = "https"
 		}
 		go cli.StripeStartForSite(site.Name, site.Path, scheme+"://"+site.PrimaryDomain()) //nolint:errcheck
-		go syncWorkersLaterFn(site)
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "stripe:stop":
@@ -4556,9 +4549,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
 		}
-		if !site.Paused {
-			_ = config.SetProjectWorkers(site.Path, cli.CollectDeclaredWorkerNames(site))
-		}
+		cli.RecordWorkerStopped(site, config.StripeWorkerName)
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "stripe:config":
@@ -4595,7 +4586,6 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 	case "schedule:start":
 		phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
 		go startFrameworkWorkerFn(site.Name, site.Path, phpVersion, "schedule") //nolint:errcheck
-		go syncWorkersLaterFn(site)
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "schedule:stop":
@@ -4603,15 +4593,12 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
 		}
-		if !site.Paused {
-			_ = config.SetProjectWorkers(site.Path, cli.CollectDeclaredWorkerNames(site))
-		}
+		cli.RecordWorkerStopped(site, "schedule")
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "reverb:start":
 		phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
 		go startFrameworkWorkerFn(site.Name, site.Path, phpVersion, "reverb") //nolint:errcheck
-		go syncWorkersLaterFn(site)
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "reverb:stop":
@@ -4619,9 +4606,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
 		}
-		if !site.Paused {
-			_ = config.SetProjectWorkers(site.Path, cli.CollectDeclaredWorkerNames(site))
-		}
+		cli.RecordWorkerStopped(site, "reverb")
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "lan:share":
@@ -5045,8 +5030,8 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 						writeJSON(w, SiteActionResponse{Error: err.Error()})
 						return
 					}
-					if branch == "" && !site.Paused {
-						_ = config.SetProjectWorkers(site.Path, cli.CollectDeclaredWorkerNames(site))
+					if branch == "" {
+						cli.RecordWorkerStopped(site, workerName)
 					}
 				} else {
 					fwN := site.Framework
@@ -5064,9 +5049,6 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 					// WorkerStartForSite appends the worktree suffix when
 					// sitePath != site.Path — pass parent name + worktree path.
 					go cli.WorkerStartForSite(site.Name, targetPath, phpVersion, workerName, worker, branch == "") //nolint:errcheck
-					if branch == "" {
-						go syncWorkersLaterFn(site)
-					}
 				}
 				writeJSON(w, SiteActionResponse{OK: true})
 				return
@@ -7404,19 +7386,8 @@ func streamSteps(w http.ResponseWriter, run func(io.Writer) (string, error), rep
 	flusher.Flush()
 }
 
-// syncLerdYAMLWorkersDelayed waits briefly for the worker unit to start, then syncs.
-// Seams for the dashboard's worker starts, which hand off to goroutines.
-var (
-	startFrameworkWorkerFn = cli.StartFrameworkWorker
-	syncWorkersLaterFn     = syncLerdYAMLWorkersDelayed
-)
-
-func syncLerdYAMLWorkersDelayed(site *config.Site) {
-	time.Sleep(2 * time.Second)
-	if !site.Paused {
-		_ = config.SetProjectWorkers(site.Path, cli.CollectDeclaredWorkerNames(site))
-	}
-}
+// Seam for the dashboard's worker starts, which hand off to goroutines.
+var startFrameworkWorkerFn = cli.StartFrameworkWorker
 
 // handleSettingsPHPRuntime switches the install between the container and
 // native PHP runtimes. Install-wide rather than per site: the FPM container is

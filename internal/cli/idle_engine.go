@@ -106,7 +106,7 @@ func appendLostSuspended(site *config.Site, suspended []string) []string {
 		// declared worker and resume ones the user never had running.
 		return suspended
 	}
-	for _, w := range proj.Workers {
+	for _, w := range proj.WantedWorkers() {
 		if containsString(suspended, w) {
 			continue
 		}

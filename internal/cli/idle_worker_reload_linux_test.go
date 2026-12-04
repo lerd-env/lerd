@@ -256,3 +256,16 @@ func TestPrepareWorkerStart_dropsAReplacedWorkerFromTheSleepRecord(t *testing.T)
 		t.Errorf("sleep record = %v, want only stripe left asleep", got.IdleSuspendedWorkers)
 	}
 }
+
+// Waking brings back workers that were already running, so it is not the user
+// choosing them: recording it would undo a worker they stopped in the meantime.
+func TestResumeWorkersForIdle_recordsNoWorkerChoice(t *testing.T) {
+	u, site := installUnitTimeline(t)
+	u.active = map[string]bool{}
+
+	ResumeWorkersForIdle(site, []string{"horizon", "stripe"})
+
+	if data, err := os.ReadFile(config.LocalOverridePath(site.Path)); err == nil {
+		t.Errorf("waking wrote a worker choice:\n%s", data)
+	}
+}

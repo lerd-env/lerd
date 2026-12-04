@@ -435,7 +435,7 @@ func launchWorker(l *workerLaunch, persist bool) error {
 	// when persist is false (auto-start path) so worktree workers don't
 	// appear as user-opted entries.
 	if persist {
-		recordProjectWorker(sitePath, workerName)
+		recordProjectWorker(sitePath, workerName, w.ConflictsWith)
 	}
 
 	return nil
@@ -1003,12 +1003,29 @@ func findOrphanedWorkers(siteName string, known map[string]bool) []string {
 // recordProjectWorker keeps a started worker so lerd install can restore it. A
 // worktree records it in its git-excluded local override: the committed
 // .lerd.yaml is the branch's, and git refuses to remove a tree it modified.
-func recordProjectWorker(dir, name string) {
+func recordProjectWorker(dir, name string, conflicts []string) {
 	if parent, ok := config.ParentSiteForWorktreeDir(dir); ok {
 		if err := ensureLocalOverrideExcluded(parent.Path); err == nil {
 			_ = config.AddWorktreeWorker(dir, name)
 		}
 		return
 	}
-	_ = config.AddProjectWorker(dir, name)
+	// The site's .lerd.yaml is the team's default, so this choice is kept in
+	// the local file, and the workers the start replaced are kept down with it.
+	if err := ensureLocalOverrideExcluded(dir); err != nil {
+		return
+	}
+	_ = config.SetProjectWorkerWanted(dir, name, true)
+	for _, c := range conflicts {
+		_ = config.SetProjectWorkerWanted(dir, c, false)
+	}
+}
+
+// RecordWorkerStopped keeps a worker the user stopped from coming back on the
+// next lerd start. Skipped for a paused site, whose stops are not a choice.
+func RecordWorkerStopped(site *config.Site, name string) {
+	if site.Paused || ensureLocalOverrideExcluded(site.Path) != nil {
+		return
+	}
+	_ = config.SetProjectWorkerWanted(site.Path, name, false)
 }

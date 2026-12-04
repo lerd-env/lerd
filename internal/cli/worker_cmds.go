@@ -275,13 +275,7 @@ func runWorkerStart(name string, tuned map[string]string) error {
 		return err
 	}
 
-	if err := WorkerStartForSite(site.Name, cwd, phpVersion, name, w, true); err != nil {
-		return err
-	}
-	if !site.Paused {
-		_ = config.SetProjectWorkers(site.Path, CollectDeclaredWorkerNames(site))
-	}
-	return nil
+	return WorkerStartForSite(site.Name, cwd, phpVersion, name, w, true)
 }
 
 // runWorkerStop is the one stop path behind `lerd worker stop <name>` and every
@@ -304,9 +298,7 @@ func runWorkerStop(name string) error {
 	if err := WorkerStopForSite(site.Name, cwd, name); err != nil {
 		return err
 	}
-	if !site.Paused {
-		_ = config.SetProjectWorkers(site.Path, CollectDeclaredWorkerNames(site))
-	}
+	RecordWorkerStopped(site, name)
 	return nil
 }
 

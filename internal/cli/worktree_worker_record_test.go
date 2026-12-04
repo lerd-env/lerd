@@ -53,7 +53,7 @@ func gitStatus(t *testing.T, dir string) string {
 func TestRecordProjectWorker_WorktreeKeepsItOutOfTheCommittedFile(t *testing.T) {
 	_, wt := worktreeOfSite(t)
 
-	recordProjectWorker(wt, "vite")
+	recordProjectWorker(wt, "vite", nil)
 
 	if got := gitStatus(t, wt); got != "" {
 		t.Errorf("worktree left dirty after starting a worker:\n%s", got)
@@ -67,20 +67,34 @@ func TestRecordProjectWorker_WorktreeKeepsItOutOfTheCommittedFile(t *testing.T) 
 	}
 }
 
-func TestRecordProjectWorker_SiteStillRecordsInLerdYAML(t *testing.T) {
+// .lerd.yaml is the team's file: starting or stopping a worker on the site
+// itself is one developer's choice, so it lands in the git-excluded local file.
+func TestRecordProjectWorker_SiteKeepsTheTeamFileClean(t *testing.T) {
 	site, _ := worktreeOfSite(t)
 
-	recordProjectWorker(site, "vite")
+	recordProjectWorker(site, "horizon", []string{"queue"})
+	RecordWorkerStopped(&config.Site{Name: "app", Path: site}, "vite")
 
-	data, err := os.ReadFile(filepath.Join(site, ".lerd.yaml"))
+	out, err := exec.Command("git", "-C", site, "status", "--porcelain", "--", ".lerd.yaml", config.LocalOverrideFile).CombinedOutput()
+	if err != nil || len(out) > 0 {
+		t.Errorf("site left dirty after toggling workers (%v):\n%s", err, out)
+	}
+	cfg, err := config.LoadProjectConfig(site)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "vite") {
-		t.Errorf(".lerd.yaml = %q, want vite recorded for the site itself", data)
+	if got := strings.Join(cfg.WantedWorkers(), ","); got != "horizon" {
+		t.Errorf("wanted workers = %q, want horizon replacing the committed queue", got)
 	}
+}
+
+func TestRecordWorkerStopped_PausedSiteRecordsNothing(t *testing.T) {
+	site, _ := worktreeOfSite(t)
+
+	RecordWorkerStopped(&config.Site{Name: "app", Path: site, Paused: true}, "queue")
+
 	if _, err := os.Stat(filepath.Join(site, config.LocalOverrideFile)); err == nil {
-		t.Error("the site itself got a .lerd.local.yaml; only worktrees record there")
+		t.Error("pausing stops every worker; that must not read as the user turning queue off")
 	}
 }
 
