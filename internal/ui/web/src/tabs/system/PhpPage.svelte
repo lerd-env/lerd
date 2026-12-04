@@ -4,6 +4,7 @@
   import DetailButton from '$components/DetailButton.svelte';
   import PhpDetail from './PhpDetail.svelte';
   import PhpVersionRow from './PhpVersionRow.svelte';
+  import PhpVersionActions from './PhpVersionActions.svelte';
   import SettingsList from '$components/SettingsList.svelte';
   import SettingRow from '$components/SettingRow.svelte';
   import PhpUpdateModal from '$components/PhpUpdateModal.svelte';
@@ -101,6 +102,10 @@
   let updateBatch = $state<string[] | null>(null);
 </script>
 
+{#snippet versionControls()}
+  <PhpVersionActions version={active} />
+{/snippet}
+
 <DetailPanel>
   <DetailHeader title="PHP">
     {#snippet trailing()}
@@ -129,6 +134,7 @@
           onselect={() => pickVersion(v)}
           defaultBusy={defaultBusy !== null}
           onpickdefault={$accessMode.localControl ? () => pickDefault(v) : undefined}
+          controls={v === active ? versionControls : undefined}
         />
       {/each}
       <SettingRow title={m.system_node_installNewTitle()} description={m.system_php_addHint()}>

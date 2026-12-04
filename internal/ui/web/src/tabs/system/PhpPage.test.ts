@@ -58,6 +58,15 @@ describe('PhpPage', () => {
     expect(screen.getByRole('button', { name: /PHP 8\.4/ }).compareDocumentPosition(install) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  // The controls act on one version, so they ride on the row that is picked.
+  it('puts Xdebug on the selected version row only', () => {
+    render(PhpPage, { props: { initialVersion: '8.4' } });
+    const xdebug = screen.getAllByText('Xdebug');
+    expect(xdebug).toHaveLength(1);
+    const row = screen.getByRole('button', { name: /PHP 8\.4/ }).parentElement!;
+    expect(row.contains(xdebug[0])).toBe(true);
+  });
+
   // A notification opens #system/php-8.4 on a fresh page, before the list has
   // arrived; an empty list then is not "nothing installed".
   it('keeps a php deep link while the versions are still loading', async () => {

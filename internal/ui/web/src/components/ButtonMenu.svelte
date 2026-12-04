@@ -36,6 +36,7 @@
 
 <script lang="ts">
   import { m } from '../paraglide/messages.js';
+  import { anchorBelow, closeOnAnchorScroll } from '$lib/anchorBelow';
 
   interface Props {
     actions: ButtonMenuAction[];
@@ -58,7 +59,11 @@
   let rootEl: HTMLDivElement | undefined = $state();
 
   function close() { open = false; }
-  function toggle() { open = !open; }
+  let menuStyle = $state('');
+  function toggle() {
+    if (!open && rootEl) menuStyle = anchorBelow(rootEl, 8);
+    open = !open;
+  }
 
   function onDocClick(e: MouseEvent) {
     if (!rootEl) return;
@@ -72,7 +77,9 @@
     if (!open) return;
     document.addEventListener('mousedown', onDocClick);
     document.addEventListener('keydown', onKey);
+    const stopScroll = rootEl ? closeOnAnchorScroll(rootEl, close) : () => {};
     return () => {
+      stopScroll();
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onKey);
     };
@@ -223,7 +230,8 @@
       <div
         role="menu"
         data-testid="button-menu-list"
-        class="absolute right-0 top-full mt-2 z-50 min-w-64 max-w-xs rounded-xl bg-white dark:bg-lerd-card border border-gray-200 dark:border-lerd-border shadow-xl py-1 overflow-hidden"
+        style={menuStyle}
+        class="fixed z-50 min-w-64 max-w-xs rounded-xl bg-white dark:bg-lerd-card border border-gray-200 dark:border-lerd-border shadow-xl py-1 overflow-hidden"
       >
         {#each rest as a (a.id)}
           <button

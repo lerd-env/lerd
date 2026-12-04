@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import VersionRow from '$components/VersionRow.svelte';
   import SitesPopover from '$components/SitesPopover.svelte';
   import DefaultRadio from '$components/DefaultRadio.svelte';
@@ -17,6 +18,8 @@
     onselect: () => void;
     defaultBusy?: boolean;
     onpickdefault?: () => void;
+    // What acts on the version, drawn after its sites.
+    controls?: Snippet;
   }
   let {
     version,
@@ -29,7 +32,8 @@
     selected,
     onselect,
     defaultBusy = false,
-    onpickdefault
+    onpickdefault,
+    controls
   }: Props = $props();
 
   // A prerelease build ("8.6.0beta2") is too wide to sit next to the stage
@@ -72,5 +76,6 @@
   {/snippet}
   {#snippet actions()}
     <SitesPopover domains={sites} />
+    {@render controls?.()}
   {/snippet}
 </VersionRow>

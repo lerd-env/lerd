@@ -128,6 +128,32 @@ describe('ButtonMenu', () => {
     expect(screen.queryByTestId('button-menu-list')).not.toBeInTheDocument();
   });
 
+  // A scrolling ancestor (the PHP version list) clipped an absolute menu, so it
+  // is a fixed layer under the caret and closes once the page moves under it.
+  it('opens as a fixed layer under the group and closes on scroll', async () => {
+    render(Harness, {
+      props: { actions: [action({ id: 'p', label: 'Primary' }), action({ id: 's', label: 'Second' })] }
+    });
+    await fireEvent.click(screen.getByTestId('button-menu-toggle'));
+    const list = screen.getByTestId('button-menu-list');
+    expect(list.className).toContain('fixed');
+    expect(list.style.top).not.toBe('');
+    await fireEvent.scroll(document.body);
+    expect(screen.queryByTestId('button-menu-list')).not.toBeInTheDocument();
+  });
+
+  // The PHP page streams logs beside the menu; that pane scrolling is not the menu's.
+  it('stays open when a pane that does not hold it scrolls', async () => {
+    const pane = document.body.appendChild(document.createElement('div'));
+    render(Harness, {
+      props: { actions: [action({ id: 'p', label: 'Primary' }), action({ id: 's', label: 'Second' })] }
+    });
+    await fireEvent.click(screen.getByTestId('button-menu-toggle'));
+    await fireEvent.scroll(pane);
+    expect(screen.getByTestId('button-menu-list')).toBeInTheDocument();
+    pane.remove();
+  });
+
   it('closes the menu on outside mousedown', async () => {
     render(Harness, {
       props: {
