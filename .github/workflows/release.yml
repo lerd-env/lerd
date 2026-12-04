@@ -52,6 +52,31 @@ jobs:
       - name: Format
         run: test -z "$(gofmt -l .)"
 
+  # The same suite CI runs on macOS: the Linux checks above miss a darwin-only
+  # failure, and that is how a release once shipped one.
+  test-macos:
+    name: Test (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: internal/ui/web/package-lock.json
+
+      - name: Build UI
+        run: make build-ui
+
+      - name: Test
+        run: CGO_ENABLED=0 go test -tags nogui ./...
+
   build-darwin-tray:
     name: Build macOS tray (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
@@ -122,7 +147,7 @@ jobs:
 
   release:
     name: GoReleaser
-    needs: [ci, build-darwin-tray]
+    needs: [ci, test-macos, build-darwin-tray]
     runs-on: ubuntu-latest
     permissions:
       contents: write
