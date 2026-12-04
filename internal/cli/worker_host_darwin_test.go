@@ -340,3 +340,44 @@ func TestWriteWorkerHostUnit_restoresDevServerFilesBeforeStart(t *testing.T) {
 		t.Errorf("guard script does not restore the dev server files:\n%s", body)
 	}
 }
+
+// A worktree's worker reaches the writer under its "site/worktree" display name,
+// which is no registered site, and must still run natively when the site does.
+func TestWriteWorkerUnitFile_nativeWorktreeWorkerRunsOnHost(t *testing.T) {
+	tmp := withTempXDGAndBin(t)
+	swapMgr(t, &trackingHostMgr{})
+	swapDaemonReload(t)
+	runner := swapRunnerWrite(t, nil)
+
+	cfg, _ := config.LoadGlobal()
+	cfg.PHP.Runtime = config.PHPRuntimeNative
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	mainPath := filepath.Join(tmp, "shipnitro")
+	wtPath := filepath.Join(tmp, "shipnitro-develop")
+	for _, p := range []string{mainPath, wtPath} {
+		if err := os.MkdirAll(p, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := config.AddSite(config.Site{Name: "shipnitro", Domains: []string{"shipnitro.test"}, Path: mainPath, PHPVersion: "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+
+	unit, display := workerNames("shipnitro", wtPath, "horizon")
+	if _, err := writeWorkerUnitFile(unit, "Horizon", display, wtPath, "8.4", "php artisan horizon", "always", "", "lerd-php84-fpm", "", false); err != nil {
+		t.Fatalf("writeWorkerUnitFile: %v", err)
+	}
+
+	guard, err := os.ReadFile(filepath.Join(config.RunDir(), "workers", unit+".sh"))
+	if err != nil {
+		t.Fatalf("reading guard script: %v", err)
+	}
+	if !strings.Contains(string(guard), nativephp.ShimDir("8.4")) {
+		t.Errorf("worktree worker does not run native php:\n%s", guard)
+	}
+	if strings.Contains(runner.unitBody+string(guard), "lerd-php84-fpm") {
+		t.Errorf("worktree worker still execs into the FPM container:\n%s\n%s", runner.unitBody, guard)
+	}
+}

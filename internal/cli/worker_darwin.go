@@ -71,7 +71,9 @@ func writeWorkerUnitFile(unitName, label, siteName, sitePath, phpVersion, comman
 	}
 	// A native site runs every PHP process on the host, workers included, so its
 	// workers take the host path with the native php ahead of BinDir's shim.
-	if site, err := config.FindSite(siteName); err == nil && site != nil && site.IsNative() {
+	// A worktree worker arrives as "site/worktree"; the runtime is the parent site's.
+	parent, _, _ := strings.Cut(siteName, "/")
+	if site, err := config.FindSite(parent); err == nil && site != nil && site.IsNative() {
 		return writeWorkerHostUnit(unitName, sitePath, command, restart, phpVersion)
 	}
 
