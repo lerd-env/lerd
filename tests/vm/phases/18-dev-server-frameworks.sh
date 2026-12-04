@@ -126,8 +126,9 @@ serve() {
 	echo "framework: vm$2" >"$dir/.lerd.yaml"
 	# With no proxy block the definition's dev server is the proxy.
 	check_out "18.2 $2 is served from its definition by a plain link" 'host proxy' bash -c "cd $dir && lerd link --yes"
-	check_out "$2 runs the declared command" "host_command: " awk -v d="$dir" '$1 == "path:" { hit = ($2 == d) } hit' "$SITES"
-	check_not "$2 is not given PHP" 'php_version: "?[0-9]' awk -v d="$dir" '$1 == "path:" { hit = ($2 == d) } hit && $1 == "php_version:"' "$SITES"
+	# lerd records the resolved path; ostree homes are a /var/home symlink.
+	check_out "$2 runs the declared command" "host_command: " awk -v d="$(realpath "$dir")" '$1 == "path:" { hit = ($2 == d) } hit' "$SITES"
+	check_not "$2 is not given PHP" 'php_version: "?[0-9]' awk -v d="$(realpath "$dir")" '$1 == "path:" { hit = ($2 == d) } hit && $1 == "php_version:"' "$SITES"
 	(cd "$dir" && lerd unlink) </dev/null >/dev/null 2>&1
 	q=$(curl -s "$api/project/questions?dir=$dir")
 	echo "$q"
