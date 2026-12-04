@@ -1541,6 +1541,9 @@ skipped rather than quietly passing it.
 - [ ] With a custom container site linked, `lerd php:runtime native`, `lerd status`
       and `lerd doctor` each say why nginx stays in its container, and the host
       nginx's log has no `worker_connections exceed open file resource limit`
+- [ ] Under native PHP, a worktree's own queue or Horizon worker runs on the host
+      (`ps` shows `php artisan queue:work` from the worktree) and its log has no
+      `no container with name or ID "lerd-php…-fpm"`
 - [ ] With nginx on the host, `lerd worktree add` on a FrankenPHP site is refused
       naming `lerd php:runtime container`
 - [ ] With nginx on the host, after `lerd service port mailpit 18026 --container 8025`
