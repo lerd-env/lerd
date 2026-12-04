@@ -756,6 +756,8 @@ The store's package layer sits under the definitions:
       leaves its workers stopped; `lerd unpause` brings them back
 - [ ] A worker started by hand on a paused site is stopped by the watcher
       within two minutes, and `lerd unpause` brings it back
+- [ ] After a reboot, a PHP version only a paused site uses is stopped a
+      minute after login; the default version stays up
 - [ ] With services sleeping, `lerd idle pin <site>` shows on the open
       dashboard within seconds, its services naming the site that keeps them
       awake, and `lerd idle unpin` takes that away as quickly

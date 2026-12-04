@@ -1550,6 +1550,10 @@ func stopUnusedNativePools(installed []string, active map[string]bool, running f
 	}
 }
 
+// StopUnusedFPMs stops every PHP-FPM no active site or worktree needs, keeping
+// the default version; the watcher runs it once after login.
+func StopUnusedFPMs() { autoStopUnusedFPMs() }
+
 // autoStopUnusedFPMs stops any PHP-FPM container or native pool whose PHP version is no longer
 // referenced by any active (non-ignored, non-paused) site.
 func autoStopUnusedFPMs() {
