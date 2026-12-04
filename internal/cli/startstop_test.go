@@ -165,6 +165,8 @@ func TestIsPortConflict(t *testing.T) {
 		// The macOS regression: gvproxy (podman machine's own forwarder) holds
 		// the published port — a lerd forward into the VM, NOT a conflict.
 		{"gvproxy forward owns a service port", mariadb, "gvproxy 82853 sdp 12u TCP 127.0.0.1:3306 (LISTEN)", notRunning, dnsDown, false},
+		// macOS launchd `lerd port-forward` job holds 80/443 for nginx.
+		{"lerd port-forward owns nginx port", PortCheck{Port: "80", Label: "nginx HTTP", Container: "lerd-nginx"}, "lerd 5199 george 4u IPv4 0x45 0t0 TCP *:80 (LISTEN)", notRunning, dnsDown, false},
 		// Port is free — no conflict regardless.
 		{"port free", mariadb, portList, notRunning, dnsDown, false},
 	}

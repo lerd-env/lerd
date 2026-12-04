@@ -434,14 +434,13 @@ func isPortConflict(c PortCheck, portList string, containerRunning func(string) 
 	return !portOwnedByMachineProxy(c.Port, portList)
 }
 
-// portOwnedByMachineProxy reports whether the listener on the given port is the
-// podman machine's gvproxy. On macOS that proxy owns every published host port
-// (lerd's containers themselves carry no -p), so a gvproxy-held port is a
-// lerd/podman forward into the VM rather than a foreign blocker. On Linux there
-// is no gvproxy, so this never matches and the check is a harmless no-op.
+// portOwnedByMachineProxy reports whether port is held by lerd's own macOS
+// forwarders: gvproxy (every published port into the VM) or the launchd
+// `lerd port-forward` job (80/443). Linux has neither, so it never matches.
 func portOwnedByMachineProxy(port, portList string) bool {
 	for _, line := range strings.Split(portList, "\n") {
-		if strings.HasPrefix(line, "gvproxy") && strings.Contains(line, ":"+port+" ") {
+		ours := strings.HasPrefix(line, "gvproxy") || strings.HasPrefix(line, "lerd ")
+		if ours && strings.Contains(line, ":"+port+" ") {
 			return true
 		}
 	}
