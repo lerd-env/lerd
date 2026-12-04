@@ -1486,6 +1486,9 @@ skipped rather than quietly passing it.
       process holding the machine's disk, the host bar is lerd's processes plus
       that row, and the line under the bars matches the CPUs, memory and disk
       `podman machine inspect` reports
+- [ ] The Podman machine's row has its own icon and opens System → Runtime,
+      and a native PHP pool's row opens its version under System, as a
+      `phpNN-fpm` row does
 - [ ] A native build republished with the same PHP version is offered as an
       update by its date, and the action is always pressable
 - [ ] `lerd install` on the native runtime starts no shared FPM container, and

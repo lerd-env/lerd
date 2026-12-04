@@ -193,6 +193,8 @@ describe('ResourcesWidget row icons', () => {
         row('lerd-ui', { kind: 'lerd' }),
         row('lerd-php85-fpm', { kind: 'site_runtime' }),
         row('lerd-nginx', { kind: 'lerd' }),
+        row('lerd-native-php85', { kind: 'native_php' }),
+        row('podman-machine-default', { kind: 'vm' }),
         row('lerd-mystery')
       ],
       total_cpu_percent: 0,
@@ -266,7 +268,18 @@ describe('ResourcesWidget row icons', () => {
     expect(await click('php85-fpm')).toBe('#system/php-8.5');
     expect(await click('nginx')).toBe('#system/nginx');
     expect(await click('ui')).toBe('#system/lerd');
+    expect(await click('native-php85')).toBe('#system/php-8.5');
+    expect(await click('podman-machine-default')).toBe('#system/runtime');
     expect(container.querySelector('[data-resource-row="mystery"]')?.tagName).not.toBe('BUTTON');
+  });
+
+  // The VM is no unit of lerd's, so it gets the machine glyph rather than the cube.
+  it('draws the Podman VM with its own glyph', () => {
+    const { container } = render(ResourcesWidget);
+    const vm = iconOf(container, 'podman-machine-default')?.querySelector('svg')?.innerHTML;
+    const cube = iconOf(container, 'mystery')?.querySelector('svg')?.innerHTML;
+    expect(vm).toBeTruthy();
+    expect(vm).not.toBe(cube);
   });
 
   it('gives rows with no mark of their own a plain plate', () => {
