@@ -72,13 +72,13 @@ DNS, the local CA, and nginx are all set up by `lerd install`. No system-level r
 
 ### Podman Machine memory
 
-On first start `lerd` sizes the Podman Machine VM based on your host RAM so 8 GB MacBooks aren't squeezed while larger machines get headroom for heavier workloads.
+On first start `lerd` sizes the Podman Machine VM based on your host RAM and PHP runtime, so 8 GB MacBooks aren't squeezed while larger machines get headroom for heavier workloads. Under native PHP the VM only runs services and gets 2 GB on any Mac. Under containers it depends on where workers run: in the PHP-FPM container (exec mode, the default) or each in its own container.
 
-| Host RAM | Podman Machine memory |
-|----------|-----------------------|
-| ≤ 8 GB   | 3 GB                  |
-| 9-31 GB  | 4 GB                  |
-| ≥ 32 GB  | 6 GB                  |
+| Host RAM | Native PHP | Containers, exec workers | Containers, worker containers |
+|----------|------------|--------------------------|-------------------------------|
+| ≤ 8 GB   | 2 GB       | 2 GB                     | 3 GB                          |
+| 9-31 GB  | 2 GB       | 3 GB                     | 4 GB                          |
+| ≥ 32 GB  | 2 GB       | 4 GB                     | 6 GB                          |
 
 The memory value is a ceiling, not a reservation: the VM only uses what your containers actually request. If the VM runs out of memory the dashboard says so and offers a restart with more. The confirm stays open while the VM restarts, showing each step, and if the restart fails it shows the error with a retry at the same size. You can also do it from the terminal:
 
