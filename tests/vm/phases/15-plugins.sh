@@ -11,10 +11,12 @@ PDIR=$HOME/.local/share/lerd/plugins
 DATA=$HOME/.local/share/lerd/plugin-data
 UI=http://127.0.0.1:7073
 CATPORT=18765
+SHARE_BINARY=$HOME/.local/bin/lerd-vmshare-test
 
 # A run left half way leaves plugins, a service and a catalog server behind.
 cleanup() {
 	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
+	rm -f "$SHARE_BINARY"
 	lerd service remove vmplugcache </dev/null >/dev/null 2>&1
 	pkill -f "http.server $CATPORT" 2>/dev/null
 	if [ -f "$HOME/.config/systemd/user/lerd-ui.service.d/vm-catalog.conf" ]; then
@@ -268,43 +270,57 @@ lerd plugin remove vmterm </dev/null >/dev/null 2>&1
 
 # A share tool: it fetches the site through the proxy lerd hands it, announces
 # a URL, and keeps a child running that stopping the share has to take down.
-write_plugin "$W/vmshare" $'api_version: 1\nname: vmshare\nrequires: [curl]\nshare_tools:\n  - name: tunnel\n    label: VM Share\n    run: bin/share\n    options:\n      - {key: region, label: Region, type: text}\n      - {key: token, label: Token, type: secret}\n' \
-	bin/share $'#!/bin/sh\necho "$LERD_OPTION_REGION $LERD_OPTION_TOKEN" >"$LERD_PLUGIN_DATA/options"\ncurl -fsS -o "$LERD_PLUGIN_DATA/page" "http://127.0.0.1:$LERD_PORT/"\nsleep 300 &\necho $! >"$LERD_PLUGIN_DATA/pid"\necho "{\\"lerd_url\\":\\"https://$LERD_SITE.vmshare.example\\"}"\nwait\n'
-check "15.22 [partial] a plugin with a share tool installs" lerd plugin install "$W/vmshare"
-check_out "15.22 the share menu lists it by its plugin name" '"name":"vmshare:tunnel"' curl -fsS "$UI/api/share-tools"
-check "15.22 [partial] lerd share:option stores a setting" lerd share:option vmshare:tunnel region eu-vm
-check_out "15.22 [partial] the dashboard saves a secret setting" '"ok": ?true' \
+write_plugin "$W/vmshare" $'api_version: 1\nname: vmshare\nrequires: [curl]\nshare_tools:\n  - name: tunnel\n    label: VM Share\n    run: bin/share\n    binary: lerd-vmshare-test\n    install_url: https://vmshare.example/install\n    options:\n      - {key: region, label: Region, type: text}\n      - {key: token, label: Token, type: secret}\n' \
+	bin/share $'#!/bin/sh\necho "$LERD_OPTION_REGION $LERD_OPTION_TOKEN" >"$LERD_PLUGIN_DATA/options"\nlerd-vmshare-test -fsS -o "$LERD_PLUGIN_DATA/page" "http://127.0.0.1:$LERD_PORT/" || exit $?\nsleep 300 &\necho $! >"$LERD_PLUGIN_DATA/pid"\necho "{\\"lerd_url\\":\\"https://$LERD_SITE.vmshare.example\\"}"\nwait\n'
+check "15.23 [partial] a plugin with a share tool installs" lerd plugin install "$W/vmshare"
+check_out "15.23 the share menu lists the unavailable tool with its install hint" \
+	'"name":"vmshare:tunnel"[^}]*"binary":"lerd-vmshare-test","installed":false,"install_url":"https://vmshare\.example/install"' \
+	curl -fsS "$UI/api/share-tools"
+missing_share_tool='vmshare:tunnel requires.*lerd-vmshare-test.*https://vmshare\.example/install'
+check_out "15.23 the dashboard rejects starting a share without the binary" "\"error\":\"$missing_share_tool" \
+	curl -s -X POST -H "X-Lerd-CSRF: 1" "$UI/api/sites/$host/tunnel:start?tool=vmshare:tunnel"
+check_out "15.23 the CLI rejects starting a share without the binary" "$missing_share_tool" \
+	lerd share --tool vmshare:tunnel "$name"
+check_out "15.23 the CLI rejects setting the unavailable tool as the default" "$missing_share_tool" \
+	lerd share:tool vmshare:tunnel
+mkdir -p "$(dirname "$SHARE_BINARY")"
+printf '#!/bin/sh\nexec curl "$@"\n' >"$SHARE_BINARY"
+chmod +x "$SHARE_BINARY"
+check_out "15.23 the share menu enables the tool once the binary is installed" \
+	'"name":"vmshare:tunnel"[^}]*"binary":"lerd-vmshare-test","installed":true' curl -fsS "$UI/api/share-tools"
+check "15.23 [partial] lerd share:option stores a setting" lerd share:option vmshare:tunnel region eu-vm
+check_out "15.23 [partial] the dashboard saves a secret setting" '"ok": ?true' \
 	curl -s -X POST -H "X-Lerd-CSRF: 1" -d '{"tool":"vmshare:tunnel","options":{"token":"vm-s3cret"}}' "$UI/api/share-tools"
-check_out "15.22 the share menu shows the setting and marks the secret set" '"key":"region"[^}]*"value":"eu-vm","set":true},\{"key":"token"[^}]*"set":true' curl -fsS "$UI/api/share-tools"
-check_not "15.22 the secret never leaves through the API" 'vm-s3cret' curl -fsS "$UI/api/share-tools"
-check_out "15.22 lerd share:option shows the secret only as set" 'token +\(set\)' lerd share:option vmshare:tunnel
-check_out "15.22 [partial] starting it from the dashboard answers ok" '"ok": ?true' curl -s -X POST -H "X-Lerd-CSRF: 1" "$UI/api/sites/$host/tunnel:start?tool=vmshare:tunnel"
-check_out "15.22 the site reports the URL the plugin announced" "\"tunnel_url\":\"https://$name\\.vmshare\\.example\"" curl -fsS "$UI/api/sites"
-check_out "15.22 the proxy it was handed serves the site" 'plugins</body>' cat "$DATA/vmshare/page"
-check_out "15.22 it gets its settings as LERD_OPTION_ variables" '^eu-vm vm-s3cret$' cat "$DATA/vmshare/options"
-check_out "15.22 [partial] stopping it answers ok" '"ok": ?true' curl -s -X POST -H "X-Lerd-CSRF: 1" "$UI/api/sites/$host/tunnel:stop"
-check "15.22 stopping it stops what the plugin started" wait_for 10 bash -c "test -s '$DATA/vmshare/pid' && ! kill -0 \$(cat '$DATA/vmshare/pid') 2>/dev/null"
-check "15.22 [partial] lerd share:tool takes it as the default" lerd share:tool vmshare:tunnel
-check_out "15.22 lerd share:tool reports it" '^vmshare:tunnel$' lerd share:tool
+check_out "15.23 the share menu shows the setting and marks the secret set" '"key":"region"[^}]*"value":"eu-vm","set":true},\{"key":"token"[^}]*"set":true' curl -fsS "$UI/api/share-tools"
+check_not "15.23 the secret never leaves through the API" 'vm-s3cret' curl -fsS "$UI/api/share-tools"
+check_out "15.23 lerd share:option shows the secret only as set" 'token +\(set\)' lerd share:option vmshare:tunnel
+check_out "15.23 [partial] starting it from the dashboard answers ok" '"ok": ?true' curl -s -X POST -H "X-Lerd-CSRF: 1" "$UI/api/sites/$host/tunnel:start?tool=vmshare:tunnel"
+check_out "15.23 the site reports the URL the plugin announced" "\"tunnel_url\":\"https://$name\\.vmshare\\.example\"" curl -fsS "$UI/api/sites"
+check_out "15.23 the proxy it was handed serves the site" 'plugins</body>' cat "$DATA/vmshare/page"
+check_out "15.23 it gets its settings as LERD_OPTION_ variables" '^eu-vm vm-s3cret$' cat "$DATA/vmshare/options"
+check_out "15.23 [partial] stopping it answers ok" '"ok": ?true' curl -s -X POST -H "X-Lerd-CSRF: 1" "$UI/api/sites/$host/tunnel:stop"
+check "15.23 stopping it stops what the plugin started" wait_for 10 bash -c "test -s '$DATA/vmshare/pid' && ! kill -0 \$(cat '$DATA/vmshare/pid') 2>/dev/null"
+check "15.23 [partial] lerd share:tool takes it as the default" lerd share:tool vmshare:tunnel
+check_out "15.23 lerd share:tool reports it" '^vmshare:tunnel$' lerd share:tool
 lerd share:tool auto </dev/null >/dev/null 2>&1
 # The same tool from a terminal: the dashboard shows it as a CLI share, and
 # stopping it there takes down the plugin's child as well.
 rm -f "$DATA/vmshare/pid"
 setsid lerd share --tool vmshare:tunnel "$name" </dev/null >"$W/cli-share.log" 2>&1 &
 cli_share=$!
-check "15.22 lerd share --tool shows on the dashboard as a CLI share" wait_for 30 bash -c "curl -fsS '$UI/api/sites' | grep -q '\"tunnel_url\":\"https://$name\\.vmshare\\.example\",\"tunnel_tool\":\"vmshare:tunnel\",\"tunnel_external\":true'"
-check_out "15.22 [partial] stopping the CLI share from the dashboard answers ok" '"ok": ?true' curl -s -X POST -H "X-Lerd-CSRF: 1" "$UI/api/sites/$host/tunnel:stop"
-check "15.22 the CLI share ends" wait_for 10 bash -c "! kill -0 $cli_share 2>/dev/null"
-check "15.22 and what the plugin started ends with it" wait_for 10 bash -c "test -s '$DATA/vmshare/pid' && ! kill -0 \$(cat '$DATA/vmshare/pid') 2>/dev/null"
+check "15.23 lerd share --tool shows on the dashboard as a CLI share" wait_for 30 bash -c "curl -fsS '$UI/api/sites' | grep -q '\"tunnel_url\":\"https://$name\\.vmshare\\.example\",\"tunnel_tool\":\"vmshare:tunnel\",\"tunnel_external\":true'"
+check_out "15.23 [partial] stopping the CLI share from the dashboard answers ok" '"ok": ?true' curl -s -X POST -H "X-Lerd-CSRF: 1" "$UI/api/sites/$host/tunnel:stop"
+check "15.23 the CLI share ends" wait_for 10 bash -c "! kill -0 $cli_share 2>/dev/null"
+check "15.23 and what the plugin started ends with it" wait_for 10 bash -c "test -s '$DATA/vmshare/pid' && ! kill -0 \$(cat '$DATA/vmshare/pid') 2>/dev/null"
 # Ended in the terminal instead: the dashboard has to drop it without a dashboard action.
 cli_seen="curl -fsS '$UI/api/sites' | grep -q '\"tunnel_url\":\"https://$name\\.vmshare\\.example\",\"tunnel_tool\":\"vmshare:tunnel\",\"tunnel_external\":true'"
 setsid lerd share --tool vmshare:tunnel "$name" </dev/null >"$W/cli-share.log" 2>&1 &
 cli_share=$!
-check "15.22 a CLI share shows on the dashboard within seconds" wait_for 5 bash -c "$cli_seen"
+check "15.23 a CLI share shows on the dashboard within seconds" wait_for 5 bash -c "$cli_seen"
 kill -TERM "$cli_share" 2>/dev/null
 # Gone means the dashboard answered without it, not that it failed to answer.
 cli_gone="s=\$(curl -fsS '$UI/api/sites') && ! grep -q '\"tunnel_url\":\"https://$name\\.vmshare\\.example\"' <<<\"\$s\""
-check "15.22 ending it in the terminal clears it from the dashboard" wait_for 5 bash -c "$cli_gone"
+check "15.23 ending it in the terminal clears it from the dashboard" wait_for 5 bash -c "$cli_gone"
 lerd plugin remove vmshare </dev/null >/dev/null 2>&1
 
 check "15.18 [partial] lerd plugin remove takes the plugin away" lerd plugin remove vmplug

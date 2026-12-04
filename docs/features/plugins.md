@@ -247,6 +247,8 @@ share_tools:
   - {name: tunnel, label: Relay, run: bin/share}
 ```
 
+If the tool wraps a CLI users install separately, put `binary: relay-cli` on the share tool and optionally add `install_url: https://relay.example/download`. Lerd checks for the binary on the plugin's `PATH`. If it is missing, the Share menu keeps the tool visible but disabled and shows the install site's hostname when supplied. The CLI reports what to install. Use this instead of putting the binary in the plugin-wide `requires`, which would prevent the plugin from loading at all.
+
 Lerd starts a local proxy in front of the site, as it does for its own tunnels, and runs the executable with `LERD_PORT` (the proxy's port on 127.0.0.1), `LERD_SITE` and `LERD_DOMAIN`. The executable stays in the foreground for as long as the tunnel lives and prints one line announcing the public URL:
 
 ```
