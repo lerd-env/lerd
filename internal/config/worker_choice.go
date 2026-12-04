@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -49,6 +50,18 @@ func SetProjectWorkerWanted(dir, name string, wanted bool) error {
 	if err != nil {
 		return err
 	}
+	// Until .lerd.yaml is committed nobody else has it, so the choice is the
+	// team default being written; a local file then would be committed with it.
+	if !committedToGit(dir) {
+		err = updateProjectConfig(dir, func(c *ProjectConfig) {
+			c.Workers = slices.DeleteFunc(c.Workers, func(w string) bool { return w == name })
+			if wanted {
+				c.Workers = append(c.Workers, name)
+			}
+		})
+		invalidateProjectConfigCache(dir)
+		return err
+	}
 	var value *yaml.Node
 	if slices.Contains(cfg.Workers, name) != wanted {
 		value = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(wanted)}
@@ -56,4 +69,9 @@ func SetProjectWorkerWanted(dir, name string, wanted bool) error {
 	err = setLocalOverrideFieldNode(dir, "worker_overrides", name, value)
 	invalidateProjectConfigCache(dir)
 	return err
+}
+
+// committedToGit reports whether dir's .lerd.yaml is tracked by git.
+func committedToGit(dir string) bool {
+	return exec.Command("git", "-C", dir, "ls-files", "--error-unmatch", ".lerd.yaml").Run() == nil
 }

@@ -189,7 +189,7 @@ A worker gated on a composer package belongs to the package, not to the framewor
 
 ## Project-specific custom workers
 
-The `workers:` list in `.lerd.yaml` is what `lerd start` brings back, and since the file is committed it is the team's default. Starting or stopping a worker never rewrites it: the choice is recorded under `worker_overrides` in the untracked `.lerd.local.yaml` (see [Local overrides](../configuration.md#local-overrides-lerdlocalyaml)), so trying the scheduler or stopping Horizon to save memory stays on your machine. A worker that is merely down, crash-looping or stopped for a rebuild, keeps its place and starts again with the rest. To change what starts for everyone, edit `workers:` itself.
+The `workers:` list in `.lerd.yaml` is what `lerd start` brings back, and since the file is committed it is the team's default. Starting or stopping a worker never rewrites it: the choice is recorded under `worker_overrides` in the untracked `.lerd.local.yaml` (see [Local overrides](../configuration.md#local-overrides-lerdlocalyaml)), so trying the scheduler or stopping Horizon to save memory stays on your machine. On a new project whose `.lerd.yaml` is not committed yet, nobody else has the file, so the workers started there, setup's included, go into `workers:` and reach the team with the first commit. A worker that is merely down, crash-looping or stopped for a rebuild, keeps its place and starts again with the rest. To change what starts for everyone, edit `workers:` itself.
 
 Add workers to `.lerd.yaml` for project-specific needs that don't belong in the framework definition:
 
