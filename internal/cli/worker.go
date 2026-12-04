@@ -1029,3 +1029,12 @@ func RecordWorkerStopped(site *config.Site, name string) {
 	}
 	_ = config.SetProjectWorkerWanted(site.Path, name, false)
 }
+
+// recordWorkerStopAt records a stop run from dir, unless dir is a worktree,
+// whose stop touched only its own unit and not the parent's.
+func recordWorkerStopAt(site *config.Site, dir, name string) {
+	if _, ok := config.ParentSiteForWorktreeDir(dir); ok {
+		return
+	}
+	RecordWorkerStopped(site, name)
+}

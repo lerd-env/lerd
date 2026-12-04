@@ -119,3 +119,15 @@ func TestRunGitWorktreeRemove_NoTerminalNamesForce(t *testing.T) {
 		t.Error("the worktree was removed although nobody confirmed it")
 	}
 }
+
+// A stop run inside a worktree stops only that worktree's unit, so it must not
+// turn the worker off for the parent checkout.
+func TestRecordWorkerStopAt_WorktreeLeavesTheParentAlone(t *testing.T) {
+	site, wt := worktreeOfSite(t)
+
+	recordWorkerStopAt(&config.Site{Name: "app", Path: site}, wt, "queue")
+
+	if data, err := os.ReadFile(filepath.Join(site, config.LocalOverrideFile)); err == nil {
+		t.Errorf("a worktree stop changed the parent's choices:\n%s", data)
+	}
+}

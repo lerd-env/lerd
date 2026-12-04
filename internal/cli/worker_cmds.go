@@ -298,7 +298,7 @@ func runWorkerStop(name string) error {
 	if err := WorkerStopForSite(site.Name, cwd, name); err != nil {
 		return err
 	}
-	RecordWorkerStopped(site, name)
+	recordWorkerStopAt(site, cwd, name)
 	return nil
 }
 

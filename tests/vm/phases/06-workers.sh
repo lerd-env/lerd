@@ -23,6 +23,7 @@ check "6.2 schedule:start / stop" bash -c "! systemctl --user is-active --quiet 
 check_out "6.3 lerd worker list shows the framework's workers" 'queue.*schedule|schedule.*queue' bash -c 'lerd worker list | tr "\n" " "'
 check "lerd worker start vite" lerd worker start vite
 check "vite is running" wait_for 30 unit_active "lerd-vite-$name"
+check "lerd worker stop vite" lerd worker stop vite
 check "6.4 worker start/stop for a non-queue worker" bash -c "! systemctl --user is-active --quiet lerd-vite-$name"
 
 # Horizon and Reverb commands come from the package definitions once a project

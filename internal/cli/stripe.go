@@ -239,7 +239,13 @@ func newStripeListenCmd() *cobra.Command {
 				return err
 			}
 
-			return stripeStartExplicit(siteName, auth, base+config.StripeWebhookPath(cwd))
+			if err := stripeStartExplicit(siteName, auth, base+config.StripeWebhookPath(cwd)); err != nil {
+				return err
+			}
+			if site, err := config.FindSite(siteName); err == nil {
+				recordProjectWorker(site.Path, config.StripeWorkerName, nil)
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&apiKey, "api-key", "", "Stripe API key (defaults to the secret in .env)")
