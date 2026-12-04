@@ -770,8 +770,8 @@ func TestEnrichServices(t *testing.T) {
 	})
 }
 
-// A native env reaches the service at 127.0.0.1, so the container name is
-// only in the registry record the last `lerd env` wrote.
+// A loopback env (native or host-proxy) reaches the service at 127.0.0.1, so
+// the container name is only in the registry record the last `lerd env` wrote.
 func TestEnrich_RecognisesWiredServices(t *testing.T) {
 	installQuadlets(t, "mailpit")
 	fwDir := config.StoreFrameworksDir()
@@ -786,7 +786,7 @@ func TestEnrich_RecognisesWiredServices(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("MAIL_HOST=127.0.0.1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	site := config.Site{Name: "shop", Path: dir, Framework: "acme"}
+	site := config.Site{Name: "shop", Path: dir, Framework: "acme", HostPort: 8000}
 
 	if e := Enrich(site, EnrichFramework|EnrichServices); len(e.SuggestedServices) != 1 {
 		t.Fatalf("unwired site should be offered mailpit, got %v", e.SuggestedServices)
@@ -1361,5 +1361,34 @@ func TestPersistVersionChanges_leavesPHPToTheWatcher(t *testing.T) {
 	}
 	if s.NodeVersion != "22" {
 		t.Errorf("registry Node = %q, want 22", s.NodeVersion)
+	}
+}
+
+// A container site can reach a service through its own domain, which lerd env
+// writes in place of the container name; the Overview counts that as use.
+func TestEnrich_RecognisesAServiceByItsDomain(t *testing.T) {
+	installQuadlets(t, "rustfs")
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Services == nil {
+		cfg.Services = map[string]config.ServiceConfig{}
+	}
+	sc := cfg.Services["rustfs"]
+	sc.Domain = "rustfs.test"
+	cfg.Services["rustfs"] = sc
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	env := "AWS_ENDPOINT=https://rustfs.test\n#REDIS_HOST=redis.test\n"
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(env), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	e := Enrich(config.Site{Name: "shop", Path: dir, WiredServices: []string{"rustfs"}}, EnrichServices)
+	if !slices.Equal(e.Services, []string{"rustfs"}) {
+		t.Errorf("services = %v, want rustfs reached by its domain", e.Services)
 	}
 }

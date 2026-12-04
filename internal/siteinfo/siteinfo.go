@@ -854,7 +854,7 @@ func (e *EnrichedSite) enrichServices() {
 	}
 	envStr := string(envData)
 	for _, svcName := range KnownServices() {
-		if svcSet[svcName] || !envfile.ReferencesContainer(envStr, svcName) {
+		if svcSet[svcName] || !config.EnvUsesService(envStr, svcName) {
 			continue
 		}
 		// Skip a referenced-but-uninstalled default preset so a removed service
@@ -867,7 +867,7 @@ func (e *EnrichedSite) enrichServices() {
 	}
 	if customs, err := config.ListCustomServices(); err == nil {
 		for _, cs := range customs {
-			if !svcSet[cs.Name] && envfile.ReferencesContainer(envStr, cs.Name) {
+			if !svcSet[cs.Name] && config.EnvUsesService(envStr, cs.Name) {
 				e.Services = append(e.Services, cs.Name)
 				svcSet[cs.Name] = true
 			}
@@ -887,7 +887,7 @@ func (e *EnrichedSite) addWiredServices(s config.Site) {
 		have[name] = true
 	}
 	for _, name := range s.WiredServices {
-		if name == "" || name == "sqlite" || have[name] || slices.Contains(s.DeclinedServices, name) {
+		if name == "" || name == "sqlite" || have[name] || !s.WiredOverLoopback(name) {
 			continue
 		}
 		// Stopped is still installed: the quadlet file is the signal, not a

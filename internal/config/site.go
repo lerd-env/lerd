@@ -219,6 +219,16 @@ func (s *Site) IsHostProxy() bool {
 	return s.HostPort > 0
 }
 
+// WiredOverLoopback reports whether lerd env's record ties the site to the
+// service: only on 127.0.0.1, where the env cannot name the container, and
+// never once declined; a container site is matched by its env alone.
+func (s *Site) WiredOverLoopback(name string) bool {
+	if !slices.Contains(s.WiredServices, name) || slices.Contains(s.DeclinedServices, name) {
+		return false
+	}
+	return s.IsHostProxy() || s.IsNative()
+}
+
 // ServesWorkerSubdomains reports whether the site's own vhost is the FPM one,
 // the only shape that serves workers on their own subdomain.
 func (s *Site) ServesWorkerSubdomains() bool {

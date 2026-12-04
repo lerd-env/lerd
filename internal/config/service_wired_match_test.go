@@ -20,7 +20,8 @@ func TestSitesUsingService_MatchesWhatLerdEnvWired(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(env), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := AddSite(Site{Name: "perf", Domains: []string{"perf.test"}, Path: dir, Framework: "laravel"}); err != nil {
+	// A host-proxy site runs its app on the host, the loopback case on every OS.
+	if err := AddSite(Site{Name: "perf", Domains: []string{"perf.test"}, Path: dir, Framework: "laravel", HostPort: 8000}); err != nil {
 		t.Fatalf("AddSite: %v", err)
 	}
 	if got := SitesUsingService("mysql"); len(got) != 0 {
@@ -67,5 +68,49 @@ func TestSetSiteWiredServices_ReplacesTheRecord(t *testing.T) {
 
 	if err := SetSiteWiredServices("ghost", nil); err == nil {
 		t.Fatal("expected an error for a site that is not registered")
+	}
+}
+
+// A site whose PHP runs in a container reaches a service only by its container
+// name or domain, so lerd env's old record alone does not keep the service in
+// use once the env stops naming it: 127.0.0.1 there is the container itself.
+func TestSitesUsingService_IgnoresAStaleRecordOnAContainerSite(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+
+	dir := t.TempDir()
+	env := "REDIS_HOST=127.0.0.1\nREDIS_PORT=6379\n#MAIL_HOST=lerd-mailpit\nMAIL_PORT=1025\n"
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(env), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddSite(Site{Name: "stats", Domains: []string{"stats.test"}, Path: dir, Framework: "laravel",
+		WiredServices: []string{"mailpit", "redis"}}); err != nil {
+		t.Fatalf("AddSite: %v", err)
+	}
+	for _, svc := range []string{"mailpit", "redis"} {
+		if got := SitesUsingService(svc); len(got) != 0 {
+			t.Errorf("%s: matched %v on a stale record alone", svc, got)
+		}
+	}
+}
+
+// A service taken off a site from its Overview stays off, whatever lerd env
+// recorded before.
+func TestSitesUsingService_IgnoresADeclinedService(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("REDIS_HOST=127.0.0.1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddSite(Site{Name: "perf", Domains: []string{"perf.test"}, Path: dir, Framework: "laravel", HostPort: 8000,
+		WiredServices: []string{"redis"}, DeclinedServices: []string{"redis"}}); err != nil {
+		t.Fatalf("AddSite: %v", err)
+	}
+	if got := SitesUsingService("redis"); len(got) != 0 {
+		t.Errorf("matched %v on a declined service", got)
 	}
 }
