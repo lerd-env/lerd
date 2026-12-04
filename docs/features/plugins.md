@@ -242,7 +242,7 @@ When `create` fails, the worktree keeps sharing the parent's database and the er
 A plugin can add public tunnel services to `lerd share` and the dashboard's share menu, next to ngrok, Cloudflare Tunnel and the others lerd ships. Each tool is listed as `<plugin>:<name>`, so it never clashes with a built-in tool or another plugin's. It is used only when picked: from the menu, with `lerd share --tool relay:tunnel`, or as the default set with `lerd share:tool relay:tunnel`. Auto-detection never picks a plugin's tool.
 
 ```yaml
-lerd: ">=1.41"
+lerd: ">=2.0"
 share_tools:
   - {name: tunnel, label: Relay, run: bin/share}
 ```
@@ -265,7 +265,7 @@ share_tools:
       - {key: token, label: Auth token, type: secret}
 ```
 
-Every other line is the tool's own output. The key is `lerd_url` rather than `url` so a JSON log line from the tool is never taken for the announcement. A field beside `lerd_url` that lerd does not know is ignored, so the line can grow without an older lerd missing the URL. Lerd waits 45 seconds for it; if the executable exits first, the share fails with the last lines it printed. Stopping the share sends SIGTERM to the executable's whole process group, so a tool it started as a child stops with it. A tool that keeps its tunnels in a background service of its own should trap SIGTERM and remove the tunnel there. A lerd older than 1.41 ignores `share_tools`, so declare the release in `lerd:`.
+Every other line is the tool's own output. The key is `lerd_url` rather than `url` so a JSON log line from the tool is never taken for the announcement. A field beside `lerd_url` that lerd does not know is ignored, so the line can grow without an older lerd missing the URL. Lerd waits 45 seconds for it; if the executable exits first, the share fails with the last lines it printed. Stopping the share sends SIGTERM to the executable's whole process group, so a tool it started as a child stops with it. A tool that keeps its tunnels in a background service of its own should trap SIGTERM and remove the tunnel there. A lerd older than 2.0 ignores `share_tools`, so declare the release in `lerd:`.
 
 ---
 

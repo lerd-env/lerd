@@ -7,7 +7,9 @@ Lerd uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [1.40.0-beta.3] - 2026-11-30
+## [2.0.0-rc.1] - 2026-12-04
+
+lerd 2.0 gathers everything since 1.39. Since the last beta, a compiled dev server shows a Compiling or Rebuilding page instead of a 502 while it builds, and only builds again when its sources changed. Plugins can bring their own tunnel services to `lerd share`, and the catalog suggests the plugins that fit a site. On macOS, lerd-supervisor is now lerd's only launchd job, the Resources card shows what the Podman VM costs the Mac, and the VM can be sized from the dashboard. MySQL no longer keeps a binary log that could grow to many times the size of its data.
 
 A framework definition can now describe a project that is not PHP. A NestJS, Django, Rails or Rust app keeps its framework when linked, runs its own dev server on the host with its env wiring, workers, commands and doctor checks, moves to a free port when its own is taken, and sleeps and wakes with idle-suspend. `lerd new` can start a project from a starter, such as a Laravel app with Filament or one of the official React, Vue or Livewire kits, and `lerd test` runs whatever test runner the store declares for the project, with an MCP tool that does the same.
 
@@ -23,6 +25,12 @@ With the native PHP runtime on macOS, nginx now runs on the host beside PHP, so 
 
 ### Added
 
+- **Size the Podman VM from the dashboard** (#2862). On macOS, System, Runtime has a VM memory row: a slider from 2 GB up to half of the Mac's memory that restarts the VM at the picked size. Below the size container PHP needs, the row says the VM only fits native PHP, and switching to container PHP on a VM that small warns before anything is applied.
+- **The Podman VM in the Resources card** (#2859, #2845, contributed by @JonPurvis). On macOS the card has a row for the Podman machine with the memory its process holds on the Mac, the figure Activity Monitor shows, and container memory is measured against the VM it runs out at instead of the Mac's RAM.
+- **The TUI warns when the Podman VM runs out of memory** (#2861, contributed by @JonPurvis). A Podman Machine card under Needs attention names the processes the VM killed and gives the `lerd machine memory` size that fixes it.
+- **Build pages and sleep-aware builds for compiled dev servers** (#2844). A framework can declare a build step under `dev_server.build`. lerd runs it before the server starts, only when a watched file changed, so a site waking from idle-suspend starts on what it already built. While the port does not answer, the site shows Compiling, Rebuilding, Build failed or Dev server stopped instead of a 502, the overview badge says which, and a Build tab keeps the last build's output. A server that supports it gets its port handed over by lerd, so a restart queues requests instead of refusing them.
+- **Plugins can add tunnel tools to `lerd share`** (#2807). A plugin declares `share_tools` and its tool appears in the dashboard's share menu, in `lerd share --tool` and in `lerd share:tool` as `plugin:tool`, run behind the same local proxy lerd's own tunnels use. Settings it declares are set with `lerd share:option` or the cog in the share menu.
+- **The catalog suggests plugins that fit a site** (#2819). A catalog entry can say which frameworks, services, packages or site facts it serves, and the plugin button in a site's header then counts the plugins that fit and opens Browse narrowed to them.
 - **The notification bell keeps what arrived while the dashboard was closed** (#2796). lerd-ui records every notification it sends, so a mail caught overnight or a worker that went down with the browser closed is in the bell the next time a dashboard opens, and marking read or clearing applies to every window.
 - **Choose the PHP runtime on a first macOS install** (#2787). The one-line installer asks, after the DNS question, whether PHP runs in containers inside the Podman machine or natively on the Mac. Containers stay the default, and a native switch that fails leaves every site on containers and prints the command to retry.
 - **nginx runs on the host beside the native PHP runtime** (#2777). On macOS, `lerd php:runtime native` installs Homebrew's nginx when it is missing and runs lerd's nginx as a launchd unit, so a request no longer crosses the Podman machine on its way in and back out to PHP. `lerd php:runtime container` puts the container back, and nginx stays in its container without Homebrew or beside a site that runs in a container of its own.
@@ -50,6 +58,13 @@ With the native PHP runtime on macOS, nginx now runs on the host beside PHP, so 
 
 ### Changed
 
+- **Each Resources row shows its icon** (#2865, #2855, contributed by @JonPurvis). A service row carries its preset's mark and a worker its framework's, with the worker's name in the tooltip and a branch glyph for a worktree's. `/api/stats` rows now say what they are and which site they belong to.
+- **System settings are grouped** (#2868). The System list falls into General, Runtimes, Stack and Developer, every settings page is built from the same rows, and PHP, Node.js, the tools and every language runtime list their versions the same way, one row per version.
+- **The browser tab names the open overlay or documentation page** (#2837, #2839, contributed by @JonPurvis). Mailpit, RustFS, the profiler, a plugin page or the documentation page being read now titles the tab, so several lerd tabs can be told apart.
+- **The watcher uses half the CPU while idle** (#2828). It detects a checkout's framework again only when the files it is detected from change, instead of on every ten second check.
+- **lerd-supervisor is lerd's only launchd job on macOS** (#2826, #2827). Workers, native PHP pools, host nginx, the Stripe listener and lerd's own daemons run under it, and services and PHP containers are started straight through podman. One Login Item replaces a launchd job per unit, and an upgrade moves the old jobs over in one pass with containers kept running.
+- **Frameworks are listed alphabetically when creating a project** (#2834, contributed by @JonPurvis), in the site wizard and in `lerd new`.
+- **A pinned site's cup explains itself on the dashboard** (#2809, contributed by @JonPurvis). It is green with lerd's tooltip, as on the site page, and gray once the site is paused.
 - **The Tools card shows only the version for tools lerd does not update** (#2795). podman, and a mise or nvm lerd drives but did not install, no longer read "your install, you update it", and `lerd status` lists them by name and version.
 - **The macOS tray icon follows the menu bar** (#2792, contributed by @valentinocossar). It is now a template icon the system recolours on light, dark and wallpaper-tinted bars, so it no longer vanishes on a light one. High contrast still wins, and `--mono` now means the plain white icon.
 - **lerd-ui does less while idle** (#2763). The services list behind the tray reads each site once per rebuild instead of three times per service, and container state follows podman's event stream instead of polling `podman ps`, so a service stopped outside lerd shows as stopped straight away.
@@ -61,6 +76,18 @@ With the native PHP runtime on macOS, nginx now runs on the host beside PHP, so 
 
 ### Fixed
 
+- **MySQL kept every write twice in its binary log** (#2853, contributed by @NickHuijgen). MySQL 8 and later keep a binary log for 30 days by default, which on one machine grew to 112 GB against 10 GB of data. The bundled `lerd.cnf` now turns it off; the database docs say how to turn it back on and how to clear old `binlog.*` files.
+- **Memory read from podman stats came out high** (#2847, contributed by @JonPurvis). podman prints decimal units and lerd read them as binary, overstating every macOS container row by up to 7%.
+- **`lerd start` undid the VM size picked with `lerd machine memory`** (#2858). The picked size is saved as `machine_memory_mib` and start holds the VM there, smaller or larger than its own recommendation.
+- **A share started from a terminal could stay off the dashboard** (#2840). `lerd share` now tells the dashboard when it records its URL and when it ends, so the share shows and goes right away.
+- **A hand-written `.lerd.local.yaml` stayed in git status in worktrees and subfolder projects** (#2825, contributed by @JonPurvis).
+- **`lerd service remove` and `stop` accepted any name** (#2823, contributed by @JonPurvis). A typo like `msyql` reported success while mysql kept running; both now refuse a service lerd has nothing installed under.
+- **A runtime switch rewrote a site's database driver** (#2820). A site on `DB_CONNECTION=mariadb` came out on `mysql` after `lerd php:runtime`; runs lerd starts itself now keep the driver and only follow where the server is reached.
+- **`lerd php:ext add amqp` failed without extra flags** (#2818). lerd now installs rabbitmq-c for it.
+- **The native runtime suggested `php:rebuild` for a PHP version it was serving** (#2817, contributed by @JonPurvis). The check now looks for the version's host build.
+- **A pin from the CLI or TUI took minutes to show on the dashboard** (#2811, contributed by @JonPurvis).
+- **`lerd env` edited the project's .gitignore** (#2803, contributed by @JonPurvis). The env backup and override file are kept out of git through `.git/info/exclude` instead, the way `.lerd.local.yaml` already was.
+- **An external database server got lerd MySQL's port under native PHP** (#2799, contributed by @JonPurvis). A site moved onto a server like DBngin with `lerd db:use` connected to lerd's MySQL with the other server's password.
 - **A site's env file could lose every key but lerd's** (#2793). The dashboard and the watcher can write the same `.env` in the same second, and a write emptied the file before filling it, so the other could read it empty and write back only its own keys, APP_KEY gone and every page answering 500. The file is now written beside the old one and swapped in whole, a symlinked `.env` stays a link, and a file lerd creates keeps the user's umask.
 - **The rail logo's hover box was smaller than the buttons under it** (#2790), and the rail's groups are now evenly spaced.
 - **The desktop app's badge showed Mailpit's unread count** (#2785). It follows lerd's own unread notifications, and a dashboard embedded in the overlay can no longer badge the app or raise popups.
@@ -69,7 +96,6 @@ With the native PHP runtime on macOS, nginx now runs on the host beside PHP, so 
 - **Native PHP on macOS dropped requests under load** (#2771). nginx keeps its FastCGI connections to the host's PHP-FPM open instead of opening one per request through the Podman machine's network, which sometimes swallowed a reused port, and the debug bridge connections are kept open the same way.
 - **A PHP range written with a hyphen matched no version** (#2770). composer's `8.2 - 8.5` is now read as inclusive at both ends, so a fresh Yii 3 app links on a PHP its lock accepts instead of answering 500.
 - **Tinker showed nothing on WordPress** (#2769). A bare expression is dumped with `dump()` only when Symfony VarDumper is installed, and with `var_dump()` otherwise.
-- **lerd-ui used half a core while a dashboard was open** (#2766). On a machine where lerd installed mise, every status build reread mise's version, which announced a tool install and triggered another build about once a second.
 - **A dev server stopped right after it started held the stop for 90 seconds** (#2755). A host worker unit now gives its process 10 seconds before systemd kills what is left, so sleeping, restarting or stopping such a site no longer hangs.
 - **System > PHP offered versions the native runtime has no build for** (#2754, contributed by @JonPurvis).
 - **A site failed for a few seconds after `lerd service update` or `rollback`** (#2748). Both now wait until the service accepts connections before saying done.
@@ -107,6 +133,14 @@ With the native PHP runtime on macOS, nginx now runs on the host beside PHP, so 
 - **An Expose share built its URLs for 127.0.0.1** (#2618). The share proxy overwrote the `X-Forwarded-Host` an Expose tunnel sends with its own loopback Host. It now keeps a forwarded host the tunnel set, contributed by @timodejong95.
 - **`lerd uninstall`'s survey read arrow keys as an answer** (#2615). Escape sequences and control bytes from keys that are not text are stripped from every free text prompt, so arrows then Enter is a skip.
 - **Nested arrays and objects in a dump drifted sideways** (#2610). In Debug, Dumps a nested array or object now starts on the line under its key and indents there, with its closing bracket lined up below.
+
+## [1.39.3] - 2026-11-27
+
+A patch for lerd-ui sitting near half a core whenever a dashboard was open on a machine where lerd installed mise. Closing every dashboard page was the only way to bring it back to idle until now.
+
+### Fixed
+
+- **lerd-ui rebuilt its status about once a second while a dashboard was open** (#2766). Reading mise's installed version rewrote its stamp, and every stamp write announced a tool install, which asks lerd-ui to rebuild its status, and that rebuild read mise's version again. With a browser tab, the installed app or the desktop app open, that held lerd-ui near half a core rebuilding every site and service. A version read off a binary that was already there is now recorded without announcing an install, while every real install, a reinstall of the same version included, still clears the dashboard's update answers.
 
 ## [1.39.2] - 2026-11-19
 
