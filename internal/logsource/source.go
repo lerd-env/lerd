@@ -123,7 +123,7 @@ func resolveSiteDirect(site *config.Site, name string) (Source, bool) {
 }
 
 func projectHasWorker(proj *config.ProjectConfig, worker string) bool {
-	for _, w := range proj.Workers {
+	for _, w := range proj.WantedWorkers() {
 		if w == worker {
 			return true
 		}
@@ -198,7 +198,7 @@ func siteSources(site *config.Site) []Source {
 
 	// 3. Worker units declared by the project.
 	if proj, err := config.LoadProjectConfig(site.Path); err == nil {
-		for _, w := range proj.Workers {
+		for _, w := range proj.WantedWorkers() {
 			out = append(out, workerSource(site, w))
 		}
 		names := make([]string, 0, len(proj.CustomWorkers))

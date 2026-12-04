@@ -31,7 +31,7 @@ func WorkerEnvGaps(path string, fw *config.Framework) []WorkerEnvGap {
 		return nil
 	}
 	var gaps []WorkerEnvGap
-	for _, w := range cfg.Workers {
+	for _, w := range cfg.WantedWorkers() {
 		def, ok := fw.Workers[w]
 		if !ok || def.Check == nil || def.Check.WhenEnv == "" {
 			continue

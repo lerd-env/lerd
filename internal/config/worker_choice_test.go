@@ -1,0 +1,163 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
+
+const teamWorkersYAML = "framework: laravel\nworkers:\n  - horizon\n  - vite\n"
+
+func writeTeamConfig(t *testing.T, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func wantedWorkers(t *testing.T, dir string) []string {
+	t.Helper()
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg.WantedWorkers()
+}
+
+func TestSetProjectWorkerWanted_leavesCommittedFileAlone(t *testing.T) {
+	dir := writeTeamConfig(t, teamWorkersYAML)
+
+	if err := SetProjectWorkerWanted(dir, "schedule", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetProjectWorkerWanted(dir, "horizon", false); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := readFile(t, filepath.Join(dir, ".lerd.yaml")); got != teamWorkersYAML {
+		t.Errorf(".lerd.yaml changed:\n%s", got)
+	}
+	if got, want := wantedWorkers(t, dir), []string{"schedule", "vite"}; !slices.Equal(got, want) {
+		t.Errorf("WantedWorkers() = %v, want %v", got, want)
+	}
+}
+
+func TestSetProjectWorkerWanted_matchingTeamDefaultDropsTheEntry(t *testing.T) {
+	dir := writeTeamConfig(t, teamWorkersYAML)
+
+	if err := SetProjectWorkerWanted(dir, "schedule", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetProjectWorkerWanted(dir, "schedule", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetProjectWorkerWanted(dir, "horizon", true); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := readFile(t, LocalOverridePath(dir)); got != "" && got != "{}\n" {
+		t.Errorf(".lerd.local.yaml should hold no overrides, got:\n%s", got)
+	}
+}
+
+func TestSetProjectWorkerWanted_noCommittedFileIsANoOp(t *testing.T) {
+	dir := t.TempDir()
+	if err := SetProjectWorkerWanted(dir, "schedule", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(LocalOverridePath(dir)); !os.IsNotExist(err) {
+		t.Errorf("a project without .lerd.yaml should get no .lerd.local.yaml, stat err = %v", err)
+	}
+}
+
+func TestSetProjectWorkerWanted_rejectsMangledName(t *testing.T) {
+	dir := writeTeamConfig(t, teamWorkersYAML)
+	if err := SetProjectWorkerWanted(dir, "horizon - schedule", true); err == nil {
+		t.Error("a name with spaces should be refused")
+	}
+}
+
+func TestWantedWorkers_teamAdditionStillReachesEveryone(t *testing.T) {
+	dir := writeTeamConfig(t, teamWorkersYAML)
+	if err := SetProjectWorkerWanted(dir, "horizon", false); err != nil {
+		t.Fatal(err)
+	}
+
+	// A teammate adds the queue worker to the committed list later.
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(teamWorkersYAML+"  - queue\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := wantedWorkers(t, dir), []string{"queue", "vite"}; !slices.Equal(got, want) {
+		t.Errorf("WantedWorkers() = %v, want %v", got, want)
+	}
+}
+
+func TestSaveProjectConfig_keepsCommittedWorkersWithOverrides(t *testing.T) {
+	dir := writeTeamConfig(t, teamWorkersYAML)
+	if err := SetProjectWorkerWanted(dir, "schedule", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetProjectPHPVersion(dir, "8.4"); err != nil {
+		t.Fatal(err)
+	}
+
+	committed, err := loadMapping(filepath.Join(dir, ".lerd.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mappingValue(committed, "worker_overrides") != nil {
+		t.Error("an unrelated save copied worker_overrides into .lerd.yaml")
+	}
+	var names []string
+	for _, n := range mappingValue(committed, "workers").Content {
+		names = append(names, n.Value)
+	}
+	if want := []string{"horizon", "vite"}; !slices.Equal(names, want) {
+		t.Errorf("committed workers = %v, want %v", names, want)
+	}
+}
+
+func TestWantedWorkers_appliesOverLegacyLocalList(t *testing.T) {
+	dir := writeTeamConfig(t, teamWorkersYAML)
+	// Worktrees written by older lerd carry a full local workers: list.
+	if err := os.WriteFile(LocalOverridePath(dir), []byte("workers:\n  - queue\n  - vite\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetProjectWorkerWanted(dir, "vite", false); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := wantedWorkers(t, dir), []string{"queue"}; !slices.Equal(got, want) {
+		t.Errorf("WantedWorkers() = %v, want %v", got, want)
+	}
+}
+
+// A developer who locked .lerd.local.yaml down keeps it that way.
+func TestSetProjectWorkerWanted_keepsTheLocalFileMode(t *testing.T) {
+	dir := writeTeamConfig(t, teamWorkersYAML)
+	if err := os.WriteFile(LocalOverridePath(dir), []byte("db_isolated: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetProjectWorkerWanted(dir, "schedule", true); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(LocalOverridePath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("mode = %o, want 600", got)
+	}
+}

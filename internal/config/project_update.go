@@ -104,32 +104,6 @@ func SetProjectStripeProjectName(dir, name string) error {
 	return err
 }
 
-// SetProjectWorkers replaces the workers list. No-op if .lerd.yaml does not exist.
-func SetProjectWorkers(dir string, workers []string) error {
-	return updateProjectConfig(dir, func(cfg *ProjectConfig) {
-		cfg.Workers = workers
-	})
-}
-
-// AddProjectWorker appends name to the workers list if not already present.
-// No-op if .lerd.yaml does not exist. A whitespace-bearing name is rejected so a
-// mangled value like "horizon - schedule - vite - stripe" can never land as a
-// single worker entry; real worker names map to systemd units and have none.
-func AddProjectWorker(dir, name string) error {
-	name = strings.TrimSpace(name)
-	if name == "" || strings.ContainsAny(name, " \t\n\r") {
-		return fmt.Errorf("invalid worker name %q", name)
-	}
-	return updateProjectConfig(dir, func(cfg *ProjectConfig) {
-		for _, w := range cfg.Workers {
-			if w == name {
-				return
-			}
-		}
-		cfg.Workers = append(cfg.Workers, name)
-	})
-}
-
 // SetProjectWorkerReload opts the named worker into or out of auto-reload mode
 // (restart on file changes) for the project, persisting to .lerd.yaml. Enabling
 // creates .lerd.yaml when it does not exist yet, so the preference survives

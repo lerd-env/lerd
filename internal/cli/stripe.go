@@ -242,8 +242,8 @@ func newStripeListenCmd() *cobra.Command {
 			if err := stripeStartExplicit(siteName, auth, base+config.StripeWebhookPath(cwd)); err != nil {
 				return err
 			}
-			if site, err := config.FindSite(siteName); err == nil && !site.Paused {
-				_ = config.SetProjectWorkers(site.Path, CollectDeclaredWorkerNames(site))
+			if site, err := config.FindSite(siteName); err == nil {
+				recordProjectWorker(site.Path, config.StripeWorkerName, nil)
 			}
 			return nil
 		},
@@ -276,8 +276,8 @@ func newStripeListenStopCmd() *cobra.Command {
 			if err := StripeStopForSite(siteName); err != nil {
 				return err
 			}
-			if site, err := config.FindSite(siteName); err == nil && !site.Paused {
-				_ = config.SetProjectWorkers(site.Path, CollectDeclaredWorkerNames(site))
+			if site, err := config.FindSite(siteName); err == nil {
+				RecordWorkerStopped(site, config.StripeWorkerName)
 			}
 			return nil
 		},
@@ -348,7 +348,11 @@ func StripeStartForSite(siteName, sitePath, siteBaseURL string) error {
 			return fmt.Errorf("daemon-reload: %w", err)
 		}
 	}
-	return start()
+	if err := start(); err != nil {
+		return err
+	}
+	recordProjectWorker(sitePath, config.StripeWorkerName, nil)
+	return nil
 }
 
 // prepareStripeStart writes a site's listener unit without reloading systemd,
@@ -373,7 +377,6 @@ func prepareStripeStart(siteName, sitePath, siteBaseURL string) (bool, func() er
 		if err := launchStripeUnit(siteName, forwardTo); err != nil {
 			return err
 		}
-		recordProjectWorker(sitePath, "stripe")
 		ClearIdleSuspendOnStart(siteName, sitePath, "stripe")
 		return nil
 	}

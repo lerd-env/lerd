@@ -31,13 +31,21 @@ func setLocalOverride(dir, key string, val *yaml.Node) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(LocalOverridePath(dir), data, 0o644)
+	return replaceLocalOverride(dir, data)
 }
 
-// setLocalOverrideField sets one field of the section key in dir's local
+// setLocalOverrideField sets one string field of the section key in dir's local
 // override file, leaving the section's other fields alone. A nil value removes
 // the field, and the section with it once nothing is left.
 func setLocalOverrideField(dir, key, field string, value *string) error {
+	if value == nil {
+		return setLocalOverrideFieldNode(dir, key, field, nil)
+	}
+	return setLocalOverrideFieldNode(dir, key, field, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: *value})
+}
+
+// setLocalOverrideFieldNode is setLocalOverrideField for any YAML value.
+func setLocalOverrideFieldNode(dir, key, field string, value *yaml.Node) error {
 	root, err := loadMapping(LocalOverridePath(dir))
 	if err != nil {
 		return err
@@ -56,7 +64,7 @@ func setLocalOverrideField(dir, key, field string, value *string) error {
 	if value == nil {
 		deleteMappingKey(section, field)
 	} else {
-		setMappingValue(section, field, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: *value})
+		setMappingValue(section, field, value)
 	}
 	if len(section.Content) == 0 {
 		deleteMappingKey(root, key)
@@ -65,7 +73,18 @@ func setLocalOverrideField(dir, key, field string, value *string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(LocalOverridePath(dir), data, 0o644)
+	return replaceLocalOverride(dir, data)
+}
+
+// replaceLocalOverride replaces dir's local override file atomically, keeping
+// the mode of the file it replaces so a locked-down one stays private.
+func replaceLocalOverride(dir string, data []byte) error {
+	path := LocalOverridePath(dir)
+	mode := os.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	return writeFileAtomic(path, data, mode)
 }
 
 // LocalOverridePath returns the path of dir's local override file, whether or

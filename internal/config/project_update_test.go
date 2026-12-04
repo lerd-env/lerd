@@ -127,29 +127,6 @@ func TestSetProjectPHPVersion_NoOpWhenMissing(t *testing.T) {
 	}
 }
 
-// ── SetProjectWorkers ───────────────────────────────────────────────────────
-
-func TestSetProjectWorkers(t *testing.T) {
-	dir := setupProjectConfig(t, &ProjectConfig{Workers: []string{"queue"}})
-	if err := SetProjectWorkers(dir, []string{"queue", "schedule"}); err != nil {
-		t.Fatal(err)
-	}
-	cfg := loadConfig(t, dir)
-	if len(cfg.Workers) != 2 || cfg.Workers[0] != "queue" || cfg.Workers[1] != "schedule" {
-		t.Errorf("Workers = %v, want [queue schedule]", cfg.Workers)
-	}
-}
-
-func TestSetProjectWorkers_NoOpWhenMissing(t *testing.T) {
-	dir := t.TempDir()
-	if err := SetProjectWorkers(dir, []string{"queue"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".lerd.yaml")); !os.IsNotExist(err) {
-		t.Error(".lerd.yaml should not be created")
-	}
-}
-
 // ── SetProjectDomains ───────────────────────────────────────────────────────
 
 func TestSetProjectDomains(t *testing.T) {

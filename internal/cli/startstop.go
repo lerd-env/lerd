@@ -1267,7 +1267,7 @@ func restoreSiteInfrastructure() (ruledOut []string) {
 		// Restore worker units from saved worker names. The platform helper
 		// decides whether to start immediately (Linux) or just write the unit
 		// file and let phase 2 of runStart launch it (macOS).
-		for _, w := range proj.Workers {
+		for _, w := range proj.WantedWorkers() {
 			// Leave a worker the idle engine suspended fully down: don't recreate,
 			// enable, or start it. Restoring it here re-enables it (so a later boot
 			// resurrects it) and feeds it to the start passes, which is how an idle

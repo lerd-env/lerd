@@ -103,31 +103,6 @@ func TestSaveProjectConfig_AtomicNoTempLeftAndAlwaysValid(t *testing.T) {
 	}
 }
 
-// AddProjectWorker is the only additive path into the workers list, so it must
-// refuse a whitespace-bearing name that would otherwise land as a single
-// mangled element like "horizon - schedule - vite - stripe".
-func TestAddProjectWorker_RejectsWhitespaceName(t *testing.T) {
-	dir := t.TempDir()
-	if err := SaveProjectConfig(dir, &ProjectConfig{Workers: []string{"horizon"}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := AddProjectWorker(dir, "horizon - schedule - vite - stripe"); err == nil {
-		t.Error("expected an error for a whitespace-bearing worker name")
-	}
-	got, err := LoadProjectConfig(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, w := range got.Workers {
-		if strings.ContainsAny(w, " \t\n") {
-			t.Errorf("mangled worker name persisted: %q", w)
-		}
-	}
-	if len(got.Workers) != 1 {
-		t.Errorf("workers list changed: %v", got.Workers)
-	}
-}
-
 func serviceNames(s []ProjectService) []string {
 	out := make([]string, len(s))
 	for i, v := range s {

@@ -178,7 +178,7 @@ func RegisteredFrameworkWorkerUnits() []string {
 		if err != nil || proj == nil {
 			continue
 		}
-		for _, w := range proj.Workers {
+		for _, w := range proj.WantedWorkers() {
 			if w == "stripe" {
 				continue
 			}
