@@ -1076,16 +1076,53 @@ _macos_apps() {
 
 # ── ask_php_runtime / apply_php_runtime ───────────────────────────────────────
 
-@test "ask_php_runtime picks native on yes" {
-  ask() { return 0; }
+@test "ask_php_runtime keeps containers when there is no terminal to ask" {
+  have_tty() { return 1; }
+  ask_yes() { return 0; }
+  host_memory_gib() { echo 16; }
+  ask_php_runtime >/dev/null
+  [ "$PHP_RUNTIME" = "container" ]
+}
+
+@test "ask_php_runtime picks native on the default answer" {
+  have_tty() { return 0; }
+  ask_yes() { return 0; }
   ask_php_runtime >/dev/null
   [ "$PHP_RUNTIME" = "native" ]
 }
 
-@test "ask_php_runtime keeps containers on the default answer" {
-  ask() { return 1; }
+@test "ask_php_runtime keeps containers on no" {
+  ask_yes() { return 1; }
+  host_memory_gib() { echo 16; }
   ask_php_runtime >/dev/null
   [ "$PHP_RUNTIME" = "container" ]
+}
+
+@test "ask_php_runtime warns an 8 GB Mac that picks containers" {
+  ask_yes() { return 1; }
+  host_memory_gib() { echo 8; }
+  run ask_php_runtime
+  [[ "$output" == *"2 GB"* ]]
+}
+
+@test "ask_php_runtime does not warn a 16 GB Mac that picks containers" {
+  ask_yes() { return 1; }
+  host_memory_gib() { echo 16; }
+  run ask_php_runtime
+  [[ "$output" != *"2 GB"* ]]
+}
+
+@test "ask_php_runtime does not warn when native is picked" {
+  have_tty() { return 0; }
+  ask_yes() { return 0; }
+  host_memory_gib() { echo 8; }
+  run ask_php_runtime
+  [[ "$output" != *"2 GB"* ]]
+}
+
+@test "host_memory_gib reads the Mac's RAM in GB" {
+  sysctl() { echo 17179869184; }
+  [ "$(host_memory_gib)" = "16" ]
 }
 
 @test "run_lerd_install hands the runtime choice to lerd install" {

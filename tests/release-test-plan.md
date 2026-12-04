@@ -1427,8 +1427,10 @@ exist. Run this on a Mac against a real site, or record the whole phase as
 skipped rather than quietly passing it.
 
 - [ ] A fresh `install.sh` asks the PHP runtime question after the DNS one;
-      answering yes ends the install on native (`lerd php:runtime` says so),
-      the default answer stays on containers, and a re-run does not ask
+      the default answer (Enter) ends the install on native (`lerd php:runtime`
+      says so), answering no stays on containers, on an 8 GB Mac no also warns
+      that the 2 GB VM will run short, an install piped with no terminal stays
+      on containers, and a re-run does not ask
 - [ ] `lerd php:runtime` reports the current runtime, and the dashboard's
       System, Runtime card agrees with it
 - [ ] Switching to native rewrites each site's env for the addresses the new

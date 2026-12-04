@@ -12,7 +12,7 @@ Measured on an M-series Mac against a Laravel 11 app with Horizon, Filament and 
 Single requests are close because a warmed framework touches few files. The gap opens under concurrency, which is where the mount contention shows. The underlying difference, same PHP process, 2000 files: `stat` costs 108 ms in a container against 4 ms on the host, and `include` 320 ms against 31 ms.
 
 ::: tip macOS only
-The native runtime is macOS only. Container mode remains the default; switching back is a single command.
+The native runtime is macOS only. The installer offers it as the default answer on a first install, while `lerd install` on its own keeps containers; switching either way is a single command.
 :::
 
 ## Switching

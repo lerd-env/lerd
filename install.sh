@@ -187,17 +187,27 @@ ask_dns_mode() {
 # through `lerd php:runtime`, the same switch the dashboard runs.
 PHP_RUNTIME="container"
 
+# host_memory_gib is the Mac's RAM in whole GB.
+host_memory_gib() {
+  echo $(( $(sysctl -n hw.memsize) / 1024 / 1024 / 1024 ))
+}
+
 ask_php_runtime() {
   header "PHP runtime"
-  echo "  PHP can run in containers inside the Podman VM, the default, or"
-  echo "  natively on your Mac, which skips the VM's file sharing and is"
-  echo "  markedly faster under load. Native needs PHP 8.1 or newer. Switch"
+  echo "  PHP can run natively on your Mac, the default, which skips the"
+  echo "  Podman VM's file sharing and is markedly faster under load, or in"
+  echo "  containers inside the VM. Native needs PHP 8.1 or newer. Switch"
   echo "  any time with 'lerd php:runtime'."
   echo ""
-  if ask "Run PHP natively on your Mac instead of in containers?"; then
+  # A scripted install has nobody to answer, so it keeps containers as before.
+  if have_tty && ask_yes "Run PHP natively on your Mac?"; then
     PHP_RUNTIME="native"
-  else
-    PHP_RUNTIME="container"
+    return
+  fi
+  PHP_RUNTIME="container"
+  # An 8 GB Mac gets a 2 GB VM, which PHP, workers and services together outgrow.
+  if [ "$(host_memory_gib)" -le 8 ]; then
+    warn "On an 8 GB Mac the Podman VM gets 2 GB, which containers with workers and services will run short of. Native PHP is the better fit here."
   fi
 }
 
