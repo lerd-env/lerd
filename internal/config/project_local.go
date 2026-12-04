@@ -31,7 +31,7 @@ func setLocalOverride(dir, key string, val *yaml.Node) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(LocalOverridePath(dir), data, 0o644)
+	return replaceLocalOverride(dir, data)
 }
 
 // setLocalOverrideField sets one string field of the section key in dir's local
@@ -73,7 +73,18 @@ func setLocalOverrideFieldNode(dir, key, field string, value *yaml.Node) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(LocalOverridePath(dir), data, 0o644)
+	return replaceLocalOverride(dir, data)
+}
+
+// replaceLocalOverride replaces dir's local override file atomically, keeping
+// the mode of the file it replaces so a locked-down one stays private.
+func replaceLocalOverride(dir string, data []byte) error {
+	path := LocalOverridePath(dir)
+	mode := os.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	return writeFileAtomic(path, data, mode)
 }
 
 // LocalOverridePath returns the path of dir's local override file, whether or

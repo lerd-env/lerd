@@ -143,3 +143,21 @@ func TestWantedWorkers_appliesOverLegacyLocalList(t *testing.T) {
 		t.Errorf("WantedWorkers() = %v, want %v", got, want)
 	}
 }
+
+// A developer who locked .lerd.local.yaml down keeps it that way.
+func TestSetProjectWorkerWanted_keepsTheLocalFileMode(t *testing.T) {
+	dir := writeTeamConfig(t, teamWorkersYAML)
+	if err := os.WriteFile(LocalOverridePath(dir), []byte("db_isolated: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetProjectWorkerWanted(dir, "schedule", true); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(LocalOverridePath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("mode = %o, want 600", got)
+	}
+}
