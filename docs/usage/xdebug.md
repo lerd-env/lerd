@@ -18,6 +18,8 @@ Related: [PHP versions per project](/usage/php-versions), [php.ini overrides](/u
 | `lerd xdebug status` | Show Xdebug enabled/disabled state and active mode for all installed PHP versions |
 | `lerd xdebug pause [site] [--list] [--pid PID]` | Break the IDE debugger into a running worker/CLI process via Xdebug's control socket. `--list` shows candidate processes |
 
+In the dashboard, the same toggle and its mode sit on the version's row in System > PHP once you pick it.
+
 ## Turning it on
 
 Toggling Xdebug restarts the version's FPM container, and the command waits for the pool to start accepting again before it reports success. That wait is the point: a restarted container comes back on a new address on the lerd network, and returning as soon as systemd reported the job done meant the next request could still reach the old one and sit there until it timed out. Every command that restarts a pool (`lerd php:ext`, `lerd php:rebuild`, `lerd php:ini`, a runtime switch) waits the same way, so when one of them returns, the site is serving.

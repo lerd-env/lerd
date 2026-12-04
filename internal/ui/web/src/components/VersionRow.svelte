@@ -37,16 +37,16 @@
 {/snippet}
 
 <div class="px-4 py-2.5 first:rounded-t-xl last:rounded-b-xl transition-colors {selected ? 'bg-lerd-red/5 shadow-[inset_2px_0_0_var(--color-lerd-red)]' : ''}">
-  <div class="flex items-center gap-3 min-h-8">
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-2 min-h-8">
     {@render leading?.()}
     {#if onclick}
-      <button type="button" {onclick} {title} aria-pressed={selected} class="flex-1 min-w-0 flex items-center gap-2 text-left">
+      <button type="button" {onclick} {title} aria-pressed={selected} class="flex-auto min-w-0 flex items-center gap-2 text-left">
         {@render label()}
       </button>
     {:else}
-      <div {title} class="flex-1 min-w-0 flex items-center gap-2">{@render label()}</div>
+      <div {title} class="flex-auto min-w-0 flex items-center gap-2">{@render label()}</div>
     {/if}
-    {#if actions}<div class="shrink-0 flex items-center gap-2">{@render actions()}</div>{/if}
+    {#if actions}<div class="ml-auto flex flex-wrap items-center justify-end gap-2">{@render actions()}</div>{/if}
   </div>
   {@render children?.()}
 </div>

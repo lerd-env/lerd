@@ -64,42 +64,17 @@ function setStatus(fpm: Record<string, unknown> = {}) {
   });
 }
 
-function openMenu(container: HTMLElement) {
-  const toggle = container.querySelector<HTMLButtonElement>('[data-testid="button-menu-toggle"]');
-  expect(toggle).not.toBeNull();
-  toggle!.click();
-  return tick();
-}
-
 describe('PhpDetail', () => {
   beforeEach(() => {
     setStatus();
     sites.set([]);
   });
 
-  it('carries the sites on the version in the tab strip instead of a tab of its own', async () => {
-    sites.set([
-      { domain: 'acme.test', php_version: '8.4', fpm_running: true },
-      { domain: 'shop.test', php_version: '8.4' },
-      { domain: 'resting.test', php_version: '8.4', paused: true },
-      { domain: 'old.test', php_version: '8.3' }
-    ]);
-    const { container } = render(PhpDetail, { props: { version: '8.4' } });
-
-    expect(screen.queryByRole('button', { name: 'Sites' })).not.toBeInTheDocument();
-    const trigger = screen.getByLabelText('2 sites');
-    expect(container.querySelector('.border-b')?.contains(trigger)).toBe(true);
-
-    trigger.click();
-    await tick();
-    expect(screen.getByText('acme.test')).toBeInTheDocument();
-    expect(screen.getByText('shop.test')).toBeInTheDocument();
-    expect(screen.queryByText('old.test')).not.toBeInTheDocument();
-  });
-
-  it('leaves the tab strip without a sites control when no site is on the version', () => {
+  // The selected version's row already lists its sites, so the strip does not repeat them.
+  it('leaves the sites to the version row', () => {
+    sites.set([{ domain: 'acme.test', php_version: '8.4' }]);
     render(PhpDetail, { props: { version: '8.4' } });
-    expect(screen.queryByLabelText(/sites$/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/sites?$/)).not.toBeInTheDocument();
   });
 
   it('leaves the version, default star and status pill to the card', () => {
@@ -108,38 +83,11 @@ describe('PhpDetail', () => {
     expect(screen.queryByText('Stopped')).not.toBeInTheDocument();
   });
 
-  it('keeps the Xdebug control in the tab strip', () => {
+  // Xdebug and the version menu sit on the selected version's row instead.
+  it('leaves Xdebug and the version menu to the version row', () => {
     const { container } = render(PhpDetail, { props: { version: '8.4' } });
-    const xdebug = screen.getByText('Xdebug');
-    expect(container.querySelector('.border-b')?.contains(xdebug)).toBe(true);
-  });
-
-  // A rebuild with nothing to pick up is a slow no-op, so it waits in the menu
-  // rather than sitting in the button next to Xdebug inviting a click.
-  it('keeps rebuild in the menu until the base has moved', async () => {
-    const { container } = render(PhpDetail, { props: { version: '8.4' } });
-    expect(screen.queryByText('Rebuild image')).not.toBeInTheDocument();
-
-    await openMenu(container);
-    expect(screen.getByText('Rebuild image')).toBeInTheDocument();
-    expect(screen.getByText('Check for updates')).toBeInTheDocument();
-  });
-
-  it('promotes rebuild to the button once the base is republished', () => {
-    setStatus({ update_available: true });
-    render(PhpDetail, { props: { version: '8.4' } });
-    expect(screen.getByText('Rebuild on the new base')).toBeInTheDocument();
-  });
-
-  // The shell is the one action worth a click on a version that is just sitting
-  // there, so it leads the group rather than waiting in the menu.
-  it('offers a shell in the container, and only while it is running', async () => {
-    render(PhpDetail, { props: { version: '8.4' } });
-    expect(screen.getByText('Terminal').closest('button')).toBeDisabled();
-
-    setStatus({ running: true });
-    await tick();
-    expect(screen.getByText('Terminal').closest('button')).not.toBeDisabled();
+    expect(screen.queryByText('Xdebug')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-testid="button-menu-toggle"]')).toBeNull();
   });
 
   // Those ports are published on the FPM container's quadlet. A host pool
@@ -160,15 +108,4 @@ describe('PhpDetail', () => {
     expect(screen.queryByText('Ports')).not.toBeNull();
   });
 
-  // The action reads the pins past their cache and downloads only when they
-  // moved, so it is how you ask whether there is anything. Disabled until an
-  // update was already known, a build replaced without its version changing
-  // could never be taken from here.
-  it('leaves the native update action clickable with nothing known to fetch', async () => {
-    phpRuntimeStore.set('native');
-    render(PhpDetail, { props: { version: '8.4' } });
-    await tick();
-    expect(screen.getByText('Update build').closest('button')).not.toBeDisabled();
-    phpRuntimeStore.set('container');
-  });
 });
