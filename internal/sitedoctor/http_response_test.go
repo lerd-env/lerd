@@ -148,3 +148,45 @@ func TestRunWith_streamsEveryCheckThroughOnCheck(t *testing.T) {
 		}
 	}
 }
+
+// container.ssl makes nginx speak TLS to the app, so a dev server serving plain
+// HTTP answers 502 with nothing wrong in the app. The finding names that.
+func TestCheckHTTPResponse_namesContainerSSLOnABadGateway(t *testing.T) {
+	site := registerSite(t, config.Site{Name: "web", Domains: []string{"web.test"}, Secured: true, ContainerPort: 3000, ContainerSSL: true})
+	stubProbe(t, 502, nil)
+
+	c, _ := checkHTTPResponse(site.Path)
+	if c.Status != StatusFail {
+		t.Errorf("status = %q, want %q for a 502", c.Status, StatusFail)
+	}
+	for _, want := range []string{"502", "container.ssl", "port 3000", "plain HTTP", "lerd link"} {
+		if !strings.Contains(c.Detail, want) {
+			t.Errorf("detail = %q, want it to mention %q", c.Detail, want)
+		}
+	}
+	if strings.Contains(c.Detail, "the app is erroring") {
+		t.Errorf("detail = %q blames the app for nginx's handshake", c.Detail)
+	}
+}
+
+// A host-proxy dev server has the same ssl under proxy:, and the same trap.
+func TestCheckHTTPResponse_namesProxySSLOnABadGateway(t *testing.T) {
+	site := registerSite(t, config.Site{Name: "web", Domains: []string{"web.test"}, HostPort: 5173, HostSSL: true})
+	stubProbe(t, 502, nil)
+
+	c, _ := checkHTTPResponse(site.Path)
+	if !strings.Contains(c.Detail, "proxy.ssl") || !strings.Contains(c.Detail, "port 5173") {
+		t.Errorf("detail = %q, want proxy.ssl and the dev server's port", c.Detail)
+	}
+}
+
+// Without container.ssl a 502 keeps the plain finding.
+func TestCheckHTTPResponse_leavesOtherBadGatewaysAlone(t *testing.T) {
+	site := registerSite(t, config.Site{Name: "web", Domains: []string{"web.test"}, ContainerPort: 3000})
+	stubProbe(t, 502, nil)
+
+	c, _ := checkHTTPResponse(site.Path)
+	if strings.Contains(c.Detail, "container.ssl") {
+		t.Errorf("detail = %q names container.ssl on a site without it", c.Detail)
+	}
+}

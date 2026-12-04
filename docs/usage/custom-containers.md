@@ -60,7 +60,7 @@ The `container` section in `.lerd.yaml` accepts these fields:
 | `containerfile` | no | `Containerfile.lerd` | Path to the Containerfile (relative to project root) |
 | `build_context` | no | `.` | Build context directory (relative to project root) |
 | `target` | no | (last stage) | Stage to build in a multi-stage Containerfile, passed as `podman build --target`. Useful when your Containerfile has separate `development` and `production` stages and you want lerd to build the dev one locally. |
-| `ssl` | no | `false` | Set to `true` if the app serves HTTPS on its port (nginx will `proxy_pass https://` with `proxy_ssl_verify off`) |
+| `ssl` | no | `false` | Set to `true` only if the app itself serves HTTPS on its port (nginx will `proxy_pass https://` with `proxy_ssl_verify off`). Dev servers such as `next dev`, Vite or `nest start --watch` serve plain HTTP, so leave it off for them. The site's own HTTPS comes from `secured`, not from this. |
 | `trust_ca` | no | `false` | Add lerd's CA to the image's trust store, so code in the container can call other `.test` sites over HTTPS |
 
 ## How it works
@@ -106,7 +106,9 @@ container:
   ssl: true
 ```
 
-Nginx will use `proxy_pass https://` and skip certificate verification (`proxy_ssl_verify off`) since the container cert is self-signed. Run `lerd site:doctor` to confirm the setting is recognised.
+Nginx will use `proxy_pass https://` and skip certificate verification (`proxy_ssl_verify off`) since the container cert is self-signed. `lerd link` shows `(app serves HTTPS)` next to the port when it is set.
+
+Do not set it to get HTTPS for the site: with an app that answers plain HTTP, nginx's TLS handshake to it fails and every request returns **502 Bad Gateway**. `lerd site:doctor` names `container.ssl` when that happens. Remove it and run `lerd link` again, and keep `secured: true` for HTTPS.
 
 ### Calling other lerd sites over HTTPS
 

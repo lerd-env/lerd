@@ -49,7 +49,7 @@ The `proxy` section in `.lerd.yaml` is mutually exclusive with `container:` (a s
 |-------|----------|---------|-------------|
 | `command` | no | | Dev command lerd supervises, e.g. `npm run start:dev`, `python manage.py runserver`, `bin/rails server`. Empty means proxy-only: you run the server yourself and lerd only wires the proxy. |
 | `port` | yes, unless the framework declares it | | Port the dev server listens on. lerd injects this and proxies to it. |
-| `ssl` | no | `false` | Set to `true` if the dev server serves HTTPS on its port (nginx proxies via `https://` with `proxy_ssl_verify off`). |
+| `ssl` | no | `false` | Set to `true` only if the dev server itself serves HTTPS on its port (nginx proxies via `https://` with `proxy_ssl_verify off`). On a dev server that answers plain HTTP it makes every request a 502; the site's own HTTPS comes from `secured`. |
 | `port_env_key` | no | `PORT` | Environment variable the port is injected as. Most servers read `PORT`; set this if yours uses a different name. |
 | `host_env_key` | no | `HOST` | Environment variable the bind address is injected as. Most servers read `HOST`; set this if yours uses a different name, e.g. `HOSTNAME` for a Next.js standalone server. |
 | `inject_host` | no | `true` | Whether lerd injects the bind-address env (see [Binding](#binding)). Set `false` to opt out entirely, for a server that reads `HOST` for something else or manages its own bind. The port injection is unaffected. |

@@ -229,6 +229,8 @@ container:
   ssl: true
 ```
 
+Leave it off for a dev server that answers plain HTTP, which is most of them: nginx's TLS handshake to it fails and every request returns 502. The site's own HTTPS comes from `secured`.
+
 See [HTTPS / TLS](../features/https.md) for wildcard certs and git worktree support.
 
 ---

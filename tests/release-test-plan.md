@@ -935,6 +935,10 @@ lerd worktree add -b feat-x
       copy over it) is restarted by the next `lerd link` and serves **200**
 - [ ] A hand-written `.lerd.local.yaml` in a project inside a repository's
       subfolder, or in a worktree checkout, stays out of `git status` once linked
+- [ ] A custom container whose app answers plain HTTP, linked with `ssl: true`
+      under `container:`: `lerd link` shows `(app serves HTTPS)`, the site answers
+      502 and `lerd site:doctor` names `container.ssl` rather than the app;
+      without it the site answers **200** again
 
 ---
 

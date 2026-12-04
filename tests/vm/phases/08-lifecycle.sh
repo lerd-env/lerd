@@ -296,6 +296,17 @@ check "lerd rebuild" bash -c "cd $cc && lerd rebuild"
 wait_for 60 bash -c "[ \"\$(curl -ks -o /dev/null -w '%{http_code}' '$(eval echo "$(site_url "$cc")")')\" = 200 ]"
 expect_200 8.25 "$(site_url "$cc")"
 
+# ssl under container: on an app that answers plain HTTP fails nginx's TLS
+# handshake, and lerd names the setting rather than blaming the app.
+printf 'container:\n  port: 8000\n  ssl: true\n' >"$cc/.lerd.yaml"
+check_out "8.36 [partial] lerd link says the app serves HTTPS" 'app serves HTTPS' bash -c "cd $cc && lerd link"
+expect_code "8.36 [partial]" "$(site_url "$cc")" 502
+check_out "8.36 site:doctor names container.ssl on the 502" 'container\.ssl' bash -c "cd $cc && lerd site:doctor"
+printf 'container:\n  port: 8000\n' >"$cc/.lerd.yaml"
+check "the site re-links without ssl" bash -c "cd $cc && lerd link"
+wait_for 60 bash -c "[ \"\$(curl -ks -o /dev/null -w '%{http_code}' '$(eval echo "$(site_url "$cc")")')\" = 200 ]"
+expect_200 "$(site_url "$cc")"
+
 # A build context of its own: podman's cache decides what is out of date, and
 # the container restarts only when the image changed.
 ctx=$PROJECTS/ccbuild
