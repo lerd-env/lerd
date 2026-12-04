@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/geodro/lerd/internal/envfile"
 )
@@ -89,18 +88,25 @@ func LoadServiceUsage() *ServiceUsage {
 	return u
 }
 
+// EnvUsesService reports whether env content points at the service, by its
+// container name or by its own domain, which lerd env writes in its place.
+func EnvUsesService(env, name string) bool {
+	if envfile.ReferencesContainer(env, name) {
+		return true
+	}
+	domain := ServiceDomain(name)
+	return domain != "" && envfile.ReferencesHostWiring(env, nil, domain)
+}
+
 // Sites returns the sites using the service, by the rules SitesUsingService documents.
 func (u *ServiceUsage) Sites(name string) []Site {
-	domain := ServiceDomain(name)
 	var out []Site
 	for _, r := range u.sites {
-		// A loopback runtime or a service domain rewrites the host, so the env
-		// may no longer name the container and only lerd's record or the
-		// domain still ties the site to it.
+		// A loopback runtime rewrites the host to 127.0.0.1, so only lerd's
+		// record still ties such a site to the service.
 		if r.site.WiredOverLoopback(name) ||
 			slices.Contains(r.declared, name) ||
-			envfile.ReferencesContainer(r.env, name) ||
-			(domain != "" && strings.Contains(r.env, domain)) {
+			EnvUsesService(r.env, name) {
 			out = append(out, r.site)
 		}
 	}

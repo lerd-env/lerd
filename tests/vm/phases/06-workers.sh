@@ -234,6 +234,21 @@ check "6.44 the services list names the pinned site keeping mysql awake" wait_fo
 check "lerd idle unpin" lerd idle unpin "$name"
 check "6.44 and drops it once unpinned" wait_for 10 kept_awake_is mysql "$name" no
 
+# lerd env's record of what it wired must not outlive the env on a container
+# site: with MAIL_HOST commented out, a pin no longer keeps mailpit awake.
+wired_record() { awk -v n="$name" '$0 ~ "- name: "n"$" {f=1; next} f && /- name: / {f=0} f' "$HOME/.local/share/lerd/sites.yaml"; }
+check_out "the site's wired record lists mailpit" 'mailpit$' wired_record
+cp .env .env.vm-bak
+sed -i 's/^MAIL_HOST=/#MAIL_HOST=/' .env
+api GET /api/services >/dev/null
+check "lerd idle pin" lerd idle pin "$name"
+check "6.58 a stale wired record does not keep mailpit awake" wait_for 10 kept_awake_is mailpit "$name" no
+site_services() { api GET /api/sites | python3 -c 'import json,sys; print([s.get("services") for s in json.load(sys.stdin) if s["name"]==sys.argv[1]])' "$1"; }
+check_not "6.58 and the Overview drops mailpit" "'mailpit'" site_services "$name"
+check "lerd idle unpin" lerd idle unpin "$name"
+mv .env.vm-bak .env
+touch .env
+
 wait_for 240 asleep mysql
 check "lerd idle services off" lerd idle services off
 check "6.24 idle services off wakes mysql" wait_for 60 unit_active lerd-mysql
