@@ -7062,7 +7062,7 @@ SOFTWARE.
 | devalue | 6.0.4 | MIT |
 | dom-accessibility-api | 0.5.16 | MIT |
 | dom-accessibility-api | 0.6.3 | MIT |
-| dompurify | 3.4.17 | (MPL-2.0 OR Apache-2.0) |
+| dompurify | 3.5.1 | (MPL-2.0 OR Apache-2.0) |
 | enhanced-resolve | 5.26.1 | MIT |
 | entities | 9.0.0 | BSD-2-Clause |
 | es-module-lexer | 2.3.2 | MIT |
@@ -8839,7 +8839,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### dompurify 3.4.17
+### dompurify 3.5.1
 
 (MPL-2.0 OR Apache-2.0)
 
