@@ -202,3 +202,14 @@ func parseNodeConstraint(constraint string) string {
 	}
 	return ""
 }
+
+// IsProject reports whether dir is a Node project: a package.json, .nvmrc or
+// .node-version, none of which exist in a project in another language.
+func IsProject(dir string) bool {
+	for _, f := range []string{"package.json", ".nvmrc", ".node-version"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			return true
+		}
+	}
+	return false
+}

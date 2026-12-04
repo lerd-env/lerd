@@ -113,7 +113,7 @@ func writeWorkerHostUnit(unitName, sitePath, command, restart, nativePHPVersion 
 	if bun := bunRunnerFor(sitePath, false); bun != "" {
 		command = nodeDet.Bunify(command)
 		extraBinDirs = filepath.Dir(bun)
-	} else if isNodeProject(sitePath) {
+	} else if nodeDet.IsProject(sitePath) {
 		nodeVersion := resolveNodeVersionForHostWorker(sitePath)
 		if lerdManagesNode() {
 			// Pin via the manager only when lerd manages Node (after

@@ -189,7 +189,7 @@ func requiredServiceUnit(sitePath string, w config.FrameworkWorker) string {
 // for bun/yarn/pnpm projects too. Returns "" when the worker isn't a host node
 // worker, so callers keep their own generic dependency message.
 func hostWorkerNotReadyMsg(workerName, sitePath string, w config.FrameworkWorker) string {
-	if !w.Host || !isNodeProject(sitePath) {
+	if !w.Host || !nodeDet.IsProject(sitePath) {
 		return ""
 	}
 	return fmt.Sprintf("%s worker not started: JS dependencies are not installed. Run `lerd setup` to install them, then `lerd worker start %s`.", workerName, workerName)
@@ -201,7 +201,7 @@ func hostWorkerNotReadyMsg(workerName, sitePath string, w config.FrameworkWorker
 // would crash-loop on `npm: command not found`. Returns "" when the worker
 // isn't affected (managed Node, bun available, or a non-Node command).
 func hostWorkerNoNodeMsg(workerName, sitePath string, w config.FrameworkWorker) string {
-	if !w.Host || !isNodeProject(sitePath) || lerdManagesNode() {
+	if !w.Host || !nodeDet.IsProject(sitePath) || lerdManagesNode() {
 		return ""
 	}
 	if !nodeDet.CommandUsesNode(w.Command) || bunRunnerFor(sitePath, false) != "" {

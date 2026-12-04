@@ -487,19 +487,6 @@ func portFromCommand(command string) int {
 	return n
 }
 
-// isNodeProject reports whether dir is a Node project, used to decide whether a
-// host worker's command runs through fnm (Node) or directly (host-proxy sites in
-// Python, Ruby, Go, and other languages). A package.json, .nvmrc, or
-// .node-version all count; none of these exist in a non-Node project.
-func isNodeProject(dir string) bool {
-	for _, f := range []string{"package.json", ".nvmrc", ".node-version"} {
-		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
-			return true
-		}
-	}
-	return false
-}
-
 // hostToolDirs returns the toolDirs and fallbackDirs present on this machine for
 // every runtime whose manifest sitePath has, absolute ones under root. Host workers
 // run with a fixed PATH, so a toolchain outside it would otherwise not resolve.

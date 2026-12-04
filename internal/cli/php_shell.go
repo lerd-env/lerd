@@ -89,7 +89,7 @@ func shellHangUpScript(session string) string {
 // its status so a shell that ends on an error is not reported as a clean run.
 func runPhpShellExec(container, workDir string) error {
 	if workDir != "" {
-		ensureContainerNode(workDir, os.Stderr)
+		ensureContainerNode(workDir, cliReporter{})
 		ensureContainerBindings(workDir)
 	}
 	b := make([]byte, 8)

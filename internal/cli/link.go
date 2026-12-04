@@ -199,9 +199,6 @@ func runLink(args []string) error {
 	}
 	printLinkSummary(site, start, res.WroteIDEDataSource)
 	warnWindowsDrive(cwd)
-	if servesPHP && isNodeProject(cwd) {
-		ensureContainerNode(cwd, os.Stdout)
-	}
 
 	if plan.Mode != linker.ModeFPM {
 		return linkApplyProject(cwd, site, proj)

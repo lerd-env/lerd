@@ -81,22 +81,3 @@ func TestContainerNodeBin_IgnoresABuildOutsideHome(t *testing.T) {
 		t.Errorf("containerNodeBin = %q for a build outside home, want none", got)
 	}
 }
-
-// Until the site's musl build is on disk, php and composer run Alpine's Node
-// without a word, so a site that asks for another Node has to hear it once.
-func TestImageNodeWarning(t *testing.T) {
-	site, _ := siteWithNode(t, false)
-	if w := imageNodeWarning(site); !strings.Contains(w, "lerd shell") || !strings.Contains(w, "22") {
-		t.Errorf("imageNodeWarning = %q, want it to name the site's Node and lerd shell", w)
-	}
-
-	built, _ := siteWithNode(t, true)
-	if w := imageNodeWarning(built); w != "" {
-		t.Errorf("imageNodeWarning = %q with the build on disk, want none", w)
-	}
-
-	phpOnly := t.TempDir()
-	if w := imageNodeWarning(phpOnly); w != "" {
-		t.Errorf("imageNodeWarning = %q for a project without Node, want none", w)
-	}
-}

@@ -987,6 +987,7 @@ func execComposer(args map[string]any) (any, *rpcError) {
 	cmdArgs := composerExecArgs(container, projectPath, agentenv.MCPInject(os.Environ()), composerArgs)
 
 	var out bytes.Buffer
+	writeImageNodeWarning(&out, projectPath)
 	cmd := podman.Cmd(cmdArgs...)
 	cmd.Stdout = &out
 	cmd.Stderr = &out
@@ -1075,6 +1076,7 @@ func runProjectPHP(projectPath string, argv []string) (text string, errBody any,
 		return "", toolErr(err.Error()), nil
 	}
 
+	writeImageNodeWarning(&out, projectPath)
 	cmd := podman.Cmd(projectPHPArgs(container, projectPath, argv)...)
 	cmd.Stdout = &out
 	cmd.Stderr = &out
@@ -1094,6 +1096,14 @@ func projectPHPArgs(container, projectPath string, argv []string) []string {
 	args = append(args, container, "php")
 	args = append(args, config.CLIIniArgsForDir(projectPath)...)
 	return append(args, argv...)
+}
+
+// writeImageNodeWarning puts the image's-Node notice at the top of a run's
+// output, where the assistant reading it sees why node is not the site's.
+func writeImageNodeWarning(out *bytes.Buffer, dir string) {
+	if w := phpDet.ImageNodeWarning(dir); w != "" {
+		out.WriteString(w + "\n")
+	}
 }
 
 // containerNodeEnvArgs leads the exec's PATH with the site's Node when its musl

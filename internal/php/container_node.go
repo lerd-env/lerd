@@ -49,3 +49,16 @@ func ContainerSees(path string) bool {
 	home, err := os.UserHomeDir()
 	return err == nil && path != "" && strings.HasPrefix(path, home+string(os.PathSeparator))
 }
+
+// ImageNodeWarning names the fallback when dir asks for a Node whose musl build
+// is not on disk yet, so the image's Node running instead is never silent.
+func ImageNodeWarning(dir string) string {
+	if dir == "" || !nodeDet.IsProject(dir) || ContainerNodeBin(dir) != "" {
+		return ""
+	}
+	spec, _ := nodeDet.DetectVersion(dir)
+	if spec == "" {
+		return ""
+	}
+	return "lerd: Node in the PHP container is the image's own, not the site's " + spec + " yet; run `lerd shell` once to fetch it"
+}

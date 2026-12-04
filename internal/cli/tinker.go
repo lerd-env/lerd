@@ -172,6 +172,11 @@ func RunTinker(ctx context.Context, sitePath, siteName, branch, code string) (Ti
 	res.DurationMs = time.Since(start).Milliseconds()
 	res.Stdout = cleanTinkerOutput(stdout.String())
 	res.Stderr = cleanTinkerOutput(stderr.String())
+	if _, native := nativeRuntimeVersion(sitePath); !native {
+		if w := phpDet.ImageNodeWarning(sitePath); w != "" {
+			res.Stderr = strings.TrimSuffix(w+"\n"+res.Stderr, "\n")
+		}
+	}
 
 	if exit, ok := runErr.(*exec.ExitError); ok {
 		res.ExitCode = exit.ExitCode()
