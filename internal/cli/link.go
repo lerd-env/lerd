@@ -241,6 +241,16 @@ func writeNodeVersionFile(dir string, proj *config.ProjectConfig) {
 	}
 }
 
+// servingLabel says when nginx talks HTTPS to the app, so an ssl set by
+// mistake shows up at link time rather than as a 502.
+func servingLabel(kind string, port int, ssl bool) string {
+	label := fmt.Sprintf("%s · port %d", kind, port)
+	if ssl {
+		label += " (app serves HTTPS)"
+	}
+	return label
+}
+
 func printLinkSummary(site config.Site, start time.Time, wroteDataSource bool) {
 	// Reached on every successful link path, so this is where we record that the
 	// site is linked for this process (even when the summary itself is deferred).
@@ -257,9 +267,9 @@ func printLinkSummary(site config.Site, start time.Time, wroteDataSource bool) {
 	sum := feedback.NewSummary().Row("Site", feedback.Val(scheme+"://"+site.PrimaryDomain()))
 	switch {
 	case site.HostPort > 0:
-		sum.Row("Serving", fmt.Sprintf("host proxy · port %d", site.HostPort))
+		sum.Row("Serving", servingLabel("host proxy", site.HostPort, site.HostSSL))
 	case site.ContainerPort > 0:
-		sum.Row("Serving", fmt.Sprintf("custom container · port %d", site.ContainerPort))
+		sum.Row("Serving", servingLabel("custom container", site.ContainerPort, site.ContainerSSL))
 	case site.PHPVersion != "":
 		sum.Row("PHP", feedback.Val(site.PHPVersion)+" · "+linkRuntimeLabel(site))
 	}

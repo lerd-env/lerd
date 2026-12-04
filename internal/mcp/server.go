@@ -1488,7 +1488,7 @@ func execCheck(args map[string]any) (any, *rpcError) {
 			}
 		}
 		if cfg.Container.SSL {
-			add("container.ssl", "ok", "nginx will proxy_pass via HTTPS with ssl_verify off")
+			add("container.ssl", "ok", "nginx will proxy_pass via HTTPS with ssl_verify off; only right when the app serves TLS itself, the site's HTTPS is secured")
 		}
 	}
 
