@@ -49,6 +49,7 @@ var loopbackOnlyRoutes = []string{
 // drop and overwrite the data the "/env" gate already protects.
 var loopbackOnlyRoutePrefixes = []string{
 	"/api/databases",
+	"/api/snapshots",
 	"/api/entities",
 	// Replaces executables on the host's PATH, so it stays with the terminal
 	// and link routes rather than behind Basic auth alone.

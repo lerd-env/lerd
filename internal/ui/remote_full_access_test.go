@@ -241,6 +241,7 @@ func TestIsLoopbackOnlyPath(t *testing.T) {
 		{"/api/databases/mysql/export", true},
 		{"/api/databases/postgres/snapshots/nightly", true},
 		{"/api/databases-overview", false},
+		{"/api/snapshots", true},
 		{"/api/tools/composer/update", true},
 		{"/api/settings/mcp", true},
 		{"/api/share-tools", false},

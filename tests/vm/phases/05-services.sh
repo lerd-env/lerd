@@ -270,6 +270,7 @@ check "5.32 lerd db:import round trips" lerd db:import /tmp/lerd-vm-dump.sql
 rm -f /tmp/lerd-vm-dump.sql
 lerd artisan migrate --force </dev/null >/dev/null 2>&1
 lerd db:snapshot before-change </dev/null >/dev/null 2>&1
+check_out "5.33 Settings > Snapshots lists it with the engine it lives on" 'before-change-[0-9-]*","created":"[^"]*","service":"[a-z0-9-]+"' api GET /api/snapshots
 lerd artisan tinker --execute='DB::table("migrations")->delete();' </dev/null >/dev/null 2>&1
 check_out "5.33 snapshot, change, restore, list and rm" 'restored=[1-9].*listed.*removed' bash -c 'lerd db:restore before-change --force >/dev/null 2>&1; echo restored=$(lerd artisan tinker --execute="echo DB::table(\"migrations\")->count();" | tail -1); lerd db:snapshots | grep -q before-change && echo listed; lerd db:snapshot:rm before-change >/dev/null 2>&1; lerd db:snapshots | grep -q before-change || echo removed'
 check_out "5.34 [partial] db:snapshot:auto on, per site, and keep" 'enabled' bash -c "lerd db:snapshot:auto on >/dev/null 2>&1; lerd db:snapshot:auto site '$name' on >/dev/null 2>&1; lerd db:snapshot:auto status; lerd db:snapshot vm-keep >/dev/null 2>&1; lerd db:snapshot:keep vm-keep >/dev/null 2>&1 && echo kept"
