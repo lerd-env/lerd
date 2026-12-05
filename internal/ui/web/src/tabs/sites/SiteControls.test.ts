@@ -1,5 +1,11 @@
-import { describe, it, expect } from 'vitest';
-import { render } from '@testing-library/svelte';
+import { describe, it, expect, vi } from 'vitest';
+import { render, fireEvent } from '@testing-library/svelte';
+import { runtimes, setSiteRuntimeVersion } from '$stores/runtimes';
+
+vi.mock('$stores/runtimes', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('$stores/runtimes')>();
+  return { ...actual, loadRuntimes: vi.fn(), setSiteRuntimeVersion: vi.fn(async () => ({ ok: true })) };
+});
 import SiteControls from './SiteControls.svelte';
 import type { Site } from '$stores/sites';
 
@@ -38,5 +44,27 @@ describe('SiteControls proxy badge', () => {
   it('is the plain badge between builds', () => {
     const badge = render(SiteControls, { props: { site: proxy(), build: build('built', true) } }).getByTestId('proxy-badge');
     expect(badge.textContent?.trim()).toBe('Proxy :3000');
+  });
+});
+
+// Like Node's: a site picks one of the versions mise holds for each runtime it runs.
+describe('SiteControls runtime version', () => {
+  const rust = {
+    tool: 'rust@latest', name: 'rust', label: 'Rust', installed: true, frameworks: ['Axum'],
+    version: '1.82.0', other_versions: ['1.80.1'], sites: ['app.test'], sites_by_version: { '1.82.0': ['app.test'] }
+  };
+
+  it('shows the default and pins another version for the site', async () => {
+    runtimes.set([rust]);
+    const page = render(SiteControls, { props: { site: site({ custom_container: false, host_proxy: true, host_port: 3000 }) } });
+    await fireEvent.click(page.getByRole('button', { name: /Rust 1\.82\.0 \(default\)/ }));
+    await fireEvent.click(page.getByRole('option', { name: 'Rust 1.80.1' }));
+    expect(setSiteRuntimeVersion).toHaveBeenCalledWith('rust@latest', 'app.test', '1.80.1');
+  });
+
+  it('is not there for a site that does not run the runtime', () => {
+    runtimes.set([{ ...rust, sites: ['other.test'], sites_by_version: { '1.82.0': ['other.test'] } }]);
+    const page = render(SiteControls, { props: { site: site({ custom_container: false, host_proxy: true, host_port: 3000 }) } });
+    expect(page.queryByRole('button', { name: /Rust/ })).toBeNull();
   });
 });

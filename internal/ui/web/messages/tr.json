@@ -953,6 +953,7 @@
   "sites_controls_lanToggle_on": "LAN paylaşımını durdur",
   "sites_controls_nodeDefault": "Varsayılan Node",
   "sites_controls_nodeDefaultVersion": "Node {version} (varsayılan)",
+  "sites_controls_runtimeDefaultVersion": "{runtime} {version} (varsayılan)",
   "sites_controls_octane": "Octane",
   "sites_controls_octaneReloadFailed": "Octane otomatik yeniden yükleme değiştirilemedi: {error}",
   "sites_controls_octaneReloadToggle_off": "Dosya değişikliklerinde otomatik yeniden yükleme kapalı, açmak için tıklayın (octane:start --watch)",
@@ -2056,8 +2057,9 @@
   "system_runtimes_pinned": "{version} sürümüne sabit",
   "system_runtimes_checkTitle": "mise'a daha yeni bir sürüm olup olmadığını sor",
   "system_runtimes_checkUpToDate": "{runtime} en yeni sürümde",
+  "system_runtimes_installLineHint": "Seçtiğiniz serinin en yeni sürümünü {manager} ile kurar.",
   "system_runtimes_remove": "{runtime} kaldır",
   "system_runtimes_removeConfirm": "Lerd, {runtime} öğesini mise'nin genel yapılandırmasından çıkarır; mise, başka hiçbir projenin istemediği tüm sürümlerini siler.",
-  "system_runtimes_cannotRemoveSites": "Kaldırılamaz, bu çalışma ortamını kullanan siteler var",
-  "system_runtimes_cannotRemoveExternal": "lerd dışında kuruldu, bu yüzden lerd ona dokunmaz"
+  "system_runtimes_removeVersionConfirm": "mise {runtime} sürümünü siler; onu sabitleyen bir projenin yeniden kurması gerekir.",
+  "system_runtimes_cannotRemoveSites": "Kaldırılamaz, bu çalışma ortamını kullanan siteler var"
 }

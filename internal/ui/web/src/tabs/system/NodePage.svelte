@@ -3,13 +3,13 @@
   import DetailHeader from '$components/DetailHeader.svelte';
   import { onMount } from 'svelte';
   import { status, loadStatus } from '$stores/status';
-  import { nodeVersions, nodeVersionStatuses, loadNodeVersions, setDefaultNode, removeNode, installNode, updateNodeVersion, manageNode, unmanageNode, setNodeManager, checkNodeUpdates, type NodeVersionStatus } from '$stores/nodeVersions';
+  import { nodeVersions, nodeVersionStatuses, loadNodeVersions, nodeReleaseMajors, loadNodeReleaseMajors, setDefaultNode, removeNode, installNode, updateNodeVersion, manageNode, unmanageNode, setNodeManager, checkNodeUpdates, type NodeVersionStatus } from '$stores/nodeVersions';
   import { accessMode } from '$stores/accessMode';
   import NodeUpdateModal from '$components/NodeUpdateModal.svelte';
   import VersionRow from '$components/VersionRow.svelte';
   import DefaultRadio from '$components/DefaultRadio.svelte';
   import SettingsList from '$components/SettingsList.svelte';
-  import SettingRow from '$components/SettingRow.svelte';
+  import InstallLineRow from '$components/InstallLineRow.svelte';
   import Icon from '$components/Icon.svelte';
   import StatusPill from '$components/StatusPill.svelte';
   import CheckUpdatesButton from '$components/CheckUpdatesButton.svelte';
@@ -27,14 +27,16 @@
 
   // The list is otherwise fetched once at app start, so a version installed
   // from the CLI stays invisible in an open dashboard.
-  onMount(loadNodeVersions);
+  onMount(() => {
+    loadNodeVersions();
+    loadNodeReleaseMajors();
+  });
 
   let defaultBusy = $state<string | null>(null);
   let saveError = $state('');
   let removeBusy = $state<string | null>(null);
   let removeError = $state<Record<string, string>>({});
 
-  let newVersion = $state('');
   let installBusy = $state(false);
   let installDone = $state(false);
   let installError = $state('');
@@ -109,16 +111,15 @@
     }
   }
 
-  async function onInstall() {
-    if (!newVersion.trim()) return;
+  async function onInstall(major: string) {
+    if (!major) return;
     installBusy = true;
     installError = '';
     installDone = false;
     try {
-      const ok = await installNode(newVersion.trim());
+      const ok = await installNode(major);
       if (ok) {
         installDone = true;
-        newVersion = '';
         setTimeout(() => (installDone = false), 2000);
       } else {
         installError = m.system_node_installFailed();
@@ -317,30 +318,18 @@
         </VersionRow>
       {/each}
 
-      <SettingRow
-        title={m.system_node_installNewTitle()}
-        description={m.system_node_installNewHint({ major: '22', specific: '22.12.0', manager: $status.node_manager || 'mise' })}
-      >
-        {#snippet control()}
-          <input
-            type="text"
-            bind:value={newVersion}
-            onkeydown={(e) => e.key === 'Enter' && onInstall()}
-            placeholder={m.system_node_installPlaceholder()}
-            disabled={installBusy || !$status.node_managed_by_lerd}
-            title={!$status.node_managed_by_lerd ? m.system_node_managedBySystem() : ''}
-            class="text-sm bg-white dark:bg-lerd-card border border-gray-200 dark:border-lerd-border rounded-lg px-3 py-1.5 w-28 text-gray-700 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-600 focus:outline-hidden focus:border-lerd-red/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          />
-          <DetailButton
-            tone="primary"
-            onclick={onInstall}
-            disabled={installBusy || !newVersion.trim() || !$status.node_managed_by_lerd}
-            loading={installBusy}
-          >{m.common_install()}</DetailButton>
-        {/snippet}
-        {#if installDone}<p class="mt-1 text-xs text-emerald-600 dark:text-emerald-500">{m.system_node_installed()}</p>{/if}
-        {#if installError}<p class="mt-1 text-xs text-red-500 break-words">{installError}</p>{/if}
-      </SettingRow>
+      <InstallLineRow
+        lines={$nodeReleaseMajors}
+        held={$nodeVersions}
+        prefix="Node"
+        manager={$status.node_manager || 'mise'}
+        busy={installBusy}
+        disabled={!$status.node_managed_by_lerd}
+        disabledTitle={m.system_node_managedBySystem()}
+        oninstall={onInstall}
+      />
+      {#if installDone}<p class="text-xs text-emerald-600 dark:text-emerald-500">{m.system_node_installed()}</p>{/if}
+      {#if installError}<p class="text-xs text-red-500 break-words">{installError}</p>{/if}
     </SettingsList>
   </SettingsPage>
 </div>

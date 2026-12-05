@@ -953,6 +953,7 @@
   "sites_controls_lanToggle_on": "Arrêter le partage LAN",
   "sites_controls_nodeDefault": "Node par défaut",
   "sites_controls_nodeDefaultVersion": "Node {version} (par défaut)",
+  "sites_controls_runtimeDefaultVersion": "{runtime} {version} (par défaut)",
   "sites_controls_octane": "Octane",
   "sites_controls_octaneReloadFailed": "Impossible de modifier le rechargement automatique de Octane : {error}",
   "sites_controls_octaneReloadToggle_off": "Le rechargement automatique aux modifications de fichiers est désactivé, cliquer pour activer (octane:start --watch)",
@@ -2056,8 +2057,9 @@
   "system_runtimes_pinned": "fixé à {version}",
   "system_runtimes_checkTitle": "Demander à mise si une version plus récente est sortie",
   "system_runtimes_checkUpToDate": "{runtime} est à sa dernière version",
+  "system_runtimes_installLineHint": "Installe la dernière version de la branche choisie, via {manager}.",
   "system_runtimes_remove": "Supprimer {runtime}",
   "system_runtimes_removeConfirm": "Lerd retire {runtime} de la configuration globale de mise, et mise supprime toutes ses versions qu'aucun autre projet ne demande encore.",
-  "system_runtimes_cannotRemoveSites": "Suppression impossible, des sites utilisent ce runtime",
-  "system_runtimes_cannotRemoveExternal": "Installé hors de lerd, donc lerd n'y touche pas"
+  "system_runtimes_removeVersionConfirm": "mise supprime {runtime}, et un projet qui l'épingle devra la réinstaller.",
+  "system_runtimes_cannotRemoveSites": "Suppression impossible, des sites utilisent ce runtime"
 }

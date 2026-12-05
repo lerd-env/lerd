@@ -78,6 +78,16 @@ func TestRuntimeDefault_answersARefusalWithItsReason(t *testing.T) {
 	}
 }
 
+func TestSiteRuntimeVersion_refusesARemoteCaller(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/api/runtimes/site-version?name=go&domain=a.test&version=1.22.0", nil)
+	req.RemoteAddr = "192.168.1.20:5000"
+	rec := httptest.NewRecorder()
+	handleSiteRuntimeVersion(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("a LAN caller pinned a site's runtime: %d", rec.Code)
+	}
+}
+
 func TestRuntimesList_listsTheDeclaredRuntimes(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

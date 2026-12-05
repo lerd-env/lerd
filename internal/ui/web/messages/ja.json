@@ -953,6 +953,7 @@
   "sites_controls_lanToggle_on": "LAN 共有を停止",
   "sites_controls_nodeDefault": "Node デフォルト",
   "sites_controls_nodeDefaultVersion": "Node {version}（デフォルト）",
+  "sites_controls_runtimeDefaultVersion": "{runtime} {version}（デフォルト）",
   "sites_controls_octane": "Octane",
   "sites_controls_octaneReloadFailed": "Octane の自動リロードを変更できませんでした: {error}",
   "sites_controls_octaneReloadToggle_off": "ファイル変更時の自動リロードは無効です。クリックで有効化（octane:start --watch）",
@@ -2056,8 +2057,9 @@
   "system_runtimes_pinned": "{version} に固定",
   "system_runtimes_checkTitle": "新しいリリースが出ているか mise に確認する",
   "system_runtimes_checkUpToDate": "{runtime} は最新リリースです",
+  "system_runtimes_installLineHint": "選んだ系列の最新リリースを {manager} でインストールします。",
   "system_runtimes_remove": "{runtime} を削除",
   "system_runtimes_removeConfirm": "Lerd は mise のグローバル設定から {runtime} を外し、他のプロジェクトが必要としていないすべてのバージョンを mise が削除します。",
-  "system_runtimes_cannotRemoveSites": "削除できません。このランタイムを使うサイトがあります",
-  "system_runtimes_cannotRemoveExternal": "lerd 以外でインストールされたため、lerd は触れません"
+  "system_runtimes_removeVersionConfirm": "mise は {runtime} を削除します。これを固定しているプロジェクトは再インストールが必要です。",
+  "system_runtimes_cannotRemoveSites": "削除できません。このランタイムを使うサイトがあります"
 }

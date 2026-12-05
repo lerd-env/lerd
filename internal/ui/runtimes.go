@@ -49,7 +49,12 @@ func streamRuntimeCommand(w http.ResponseWriter, r *http.Request, command string
 		return
 	}
 	defer release()
-	streamRun(w, r.Context(), exec.Command(self, command, name), false)
+	args := []string{command, name}
+	// A version installs one beside the others, or removes one that is not the default.
+	if v := r.URL.Query().Get("version"); v != "" {
+		args = append(args, v)
+	}
+	streamRun(w, r.Context(), exec.Command(self, args...), false)
 }
 
 // handleRuntimes serves GET /api/runtimes: the runtimes the installed
@@ -85,6 +90,26 @@ func handleRuntimeDefault(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := lerdcli.SetRuntimeDefault(r.URL.Query().Get("name"), r.URL.Query().Get("version")); err != nil {
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+// handleSiteRuntimeVersion serves POST /api/runtimes/site-version?name=&domain=&version=:
+// it pins a version in the site's .tool-versions, or drops the pin when version
+// is empty, answering {ok, error}.
+func handleSiteRuntimeVersion(w http.ResponseWriter, r *http.Request) {
+	if !hasHostActionAuthority(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	q := r.URL.Query()
+	if err := lerdcli.SetSiteRuntimeVersion(q.Get("domain"), q.Get("name"), q.Get("version")); err != nil {
 		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}

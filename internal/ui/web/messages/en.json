@@ -953,6 +953,7 @@
   "sites_controls_lanToggle_on": "Stop LAN sharing",
   "sites_controls_nodeDefault": "Node default",
   "sites_controls_nodeDefaultVersion": "Node {version} (default)",
+  "sites_controls_runtimeDefaultVersion": "{runtime} {version} (default)",
   "sites_controls_octane": "Octane",
   "sites_controls_octaneReloadFailed": "Could not change Octane auto-reload: {error}",
   "sites_controls_octaneReloadToggle_off": "Auto-reload on file changes is off, click to turn on (octane:start --watch)",
@@ -2056,8 +2057,9 @@
   "system_runtimes_pinned": "pinned to {version}",
   "system_runtimes_checkTitle": "Ask mise whether a newer release is out",
   "system_runtimes_checkUpToDate": "{runtime} is on its newest release",
+  "system_runtimes_installLineHint": "Installs the newest release of the line you pick, via {manager}.",
   "system_runtimes_remove": "Remove {runtime}",
   "system_runtimes_removeConfirm": "Lerd drops {runtime} from mise's global config, and mise deletes every version of it that no other project still asks for.",
-  "system_runtimes_cannotRemoveSites": "Cannot remove, sites run on this runtime",
-  "system_runtimes_cannotRemoveExternal": "Installed outside lerd, so lerd leaves it alone"
+  "system_runtimes_removeVersionConfirm": "mise deletes {runtime}, and a project that pins it needs it installed again.",
+  "system_runtimes_cannotRemoveSites": "Cannot remove, sites run on this runtime"
 }

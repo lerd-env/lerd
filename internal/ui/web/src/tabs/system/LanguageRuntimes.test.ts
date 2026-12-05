@@ -2,14 +2,14 @@ import { render, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import SystemTab from '../SystemTab.svelte';
 import LanguageRuntimeDetail from './LanguageRuntimeDetail.svelte';
-import { runtimes, setRuntimeDefault, type RuntimeInfo } from '$stores/runtimes';
+import { runtimes, setRuntimeDefault, loadRuntimes, type RuntimeInfo } from '$stores/runtimes';
 import { statusLoaded } from '$stores/status';
 import { accessMode } from '$stores/accessMode';
-import { executeRuntimeRemove } from '$stores/commands';
+import { executeRuntimeRemove, executeRuntimeInstall } from '$stores/commands';
 
 vi.mock('$stores/commands', async (importOriginal) => {
   const actual = await importOriginal<typeof import('$stores/commands')>();
-  return { ...actual, executeRuntimeRemove: vi.fn() };
+  return { ...actual, executeRuntimeRemove: vi.fn(), executeRuntimeInstall: vi.fn() };
 });
 
 vi.mock('$stores/runtimes', async (importOriginal) => {
@@ -83,36 +83,71 @@ describe('language runtimes', () => {
     expect(external.queryByRole('button', { name: /Check for updates/ })).toBeNull();
   });
 
-  it('lists the sites that run on the runtime', async () => {
-    runtimes.set([{ ...rust, installed: true, sites: ['api.test', 'blog.test'] }]);
-    const used = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
-    expect(used.getByRole('button', { name: '2 sites' })).toBeTruthy();
-    used.unmount();
+  // Like Node: each version lists the sites on it, and only they hold its removal back.
+  it('lists each version its own sites', async () => {
+    runtimes.set([
+      {
+        ...rust,
+        installed: true,
+        version: '1.82.0',
+        other_versions: ['1.80.1'],
+        sites: ['api.test', 'blog.test'],
+        sites_by_version: { '1.82.0': ['api.test'], '1.80.1': ['blog.test'] }
+      }
+    ]);
+    const page = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(page.getAllByRole('button', { name: '1 sites' })).toHaveLength(2);
+    expect(page.queryByRole('button', { name: '2 sites' })).toBeNull();
+    page.unmount();
 
-    runtimes.set([{ ...rust, installed: true, sites: [] }]);
-    const unused = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
-    expect(unused.queryByRole('button', { name: /sites?$/ })).toBeNull();
+    // A version no site runs can go even while others are in use.
+    runtimes.set([
+      { ...rust, installed: true, version: '1.82.0', other_versions: ['1.80.1'], sites: ['api.test'], sites_by_version: { '1.82.0': ['api.test'] } }
+    ]);
+    const partly = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect((partly.getByRole('button', { name: 'Remove Rust 1.80.1' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((partly.getByRole('button', { name: 'Cannot remove, sites run on this runtime' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   // Only what lerd's mise installed is lerd's to remove, and never while a site runs on it.
-  it('removes a runtime mise installed once no site runs on it, after a confirm', async () => {
+  it('removes the default runtime once no site runs on it, after a confirm', async () => {
     runtimes.set([{ ...rust, installed: true, version: '1.82.0', sites: ['api.test'] }]);
     const used = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
     expect((used.getByRole('button', { name: 'Cannot remove, sites run on this runtime' }) as HTMLButtonElement).disabled).toBe(true);
     used.unmount();
 
+    // Installed some other way: no version row, nothing for lerd to remove.
     runtimes.set([{ ...rust, installed: true, sites: [] }]);
     const external = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
-    expect((external.getByRole('button', { name: 'Installed outside lerd, so lerd leaves it alone' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(external.queryByRole('button', { name: /Remove|Cannot remove/ })).toBeNull();
     external.unmount();
 
     runtimes.set([{ ...rust, installed: true, version: '1.82.0', sites: [] }]);
     const free = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
-    await fireEvent.click(free.getByRole('button', { name: 'Remove Rust' }));
+    await fireEvent.click(free.getByRole('button', { name: 'Remove Rust 1.82.0' }));
     expect(executeRuntimeRemove).not.toHaveBeenCalled();
-    const confirm = free.getAllByRole('button', { name: 'Remove Rust' }).at(-1)!;
-    await fireEvent.click(confirm);
+    await fireEvent.click(free.getByRole('button', { name: 'Remove Rust' }));
     expect(executeRuntimeRemove).toHaveBeenCalledWith('rust@latest', 'Remove Rust');
+  });
+
+  // Each version has its own trash; one that is not the default goes on its own.
+  it('removes just the version its row is for', async () => {
+    vi.mocked(executeRuntimeRemove).mockClear();
+    runtimes.set([{ ...rust, installed: true, version: '1.82.0', other_versions: ['1.80.1'], sites: [] }]);
+    const page = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    await fireEvent.click(page.getByRole('button', { name: 'Remove Rust 1.80.1' }));
+    const confirm = page.getAllByRole('button', { name: 'Remove Rust 1.80.1' }).at(-1)!;
+    await fireEvent.click(confirm);
+    expect(executeRuntimeRemove).toHaveBeenCalledWith('rust@latest', 'Remove Rust 1.80.1', '1.80.1');
+  });
+
+  // A project's pin without lerd's own copy: its row and trash, no title row above.
+  it('lists a version mise holds even with no default, under no second heading', () => {
+    runtimes.set([{ ...rust, installed: true, other_versions: ['3.4.11'], sites: [] }]);
+    const page = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(page.getByText('3.4.11')).toBeTruthy();
+    expect(page.getByRole('button', { name: 'Remove Rust 3.4.11' })).toBeTruthy();
+    expect(page.queryByText(/Installed outside lerd/)).toBeNull();
   });
 
   it('offers no remove for a runtime that is not installed', () => {
@@ -136,5 +171,34 @@ describe('language runtimes', () => {
     runtimes.set([{ ...rust, installed: true, version: '1.82.0', other_versions: [] }]);
     const page = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
     expect(page.queryAllByRole('radio')).toHaveLength(0);
+  });
+
+  it('installs a picked release line beside the others', async () => {
+    runtimes.set([{ ...rust, installed: true, version: '1.82.0', sites: [], lines: ['1.82', '1.80'] }]);
+    const page = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    await fireEvent.click(page.getByRole('button', { name: /Select/ }));
+    await fireEvent.click(page.getByRole('option', { name: 'Rust 1.80' }));
+    await fireEvent.click(page.getByRole('button', { name: 'Install' }));
+    expect(executeRuntimeInstall).toHaveBeenCalledWith('rust@latest', 'Install Rust 1.80', '1.80');
+  });
+
+  // With no version mise holds, the row names the program, never the title again.
+  it('names the program found, or the one missing, instead of the runtime twice', () => {
+    runtimes.set([{ ...rust, installed: true, binary: 'cargo', path: '/usr/bin/cargo' }]);
+    const system = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(system.getByText('/usr/bin/cargo')).toBeTruthy();
+    expect(system.getAllByText('Rust')).toHaveLength(1);
+    system.unmount();
+
+    runtimes.set([{ ...rust, installed: false, binary: 'cargo', path: '' }]);
+    const missing = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(missing.getByText('cargo')).toBeTruthy();
+  });
+
+  // A version installed from the terminal shows up as soon as the page opens.
+  it('refetches the runtimes when the page opens', () => {
+    vi.mocked(loadRuntimes).mockClear();
+    render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(loadRuntimes).toHaveBeenCalled();
   });
 });

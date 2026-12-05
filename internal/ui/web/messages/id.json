@@ -953,6 +953,7 @@
   "sites_controls_lanToggle_on": "Hentikan berbagi LAN",
   "sites_controls_nodeDefault": "Node bawaan",
   "sites_controls_nodeDefaultVersion": "Node {version} (bawaan)",
+  "sites_controls_runtimeDefaultVersion": "{runtime} {version} (bawaan)",
   "sites_controls_octane": "Octane",
   "sites_controls_octaneReloadFailed": "Tidak dapat mengubah auto-reload Octane: {error}",
   "sites_controls_octaneReloadToggle_off": "Auto-reload saat file berubah nonaktif, klik untuk mengaktifkan (octane:start --watch)",
@@ -2056,8 +2057,9 @@
   "system_runtimes_pinned": "dikunci ke {version}",
   "system_runtimes_checkTitle": "Tanya mise apakah ada rilis yang lebih baru",
   "system_runtimes_checkUpToDate": "{runtime} sudah di rilis terbaru",
+  "system_runtimes_installLineHint": "Memasang rilis terbaru dari jalur yang Anda pilih, lewat {manager}.",
   "system_runtimes_remove": "Hapus {runtime}",
   "system_runtimes_removeConfirm": "Lerd menghapus {runtime} dari konfigurasi global mise, dan mise menghapus setiap versinya yang tidak lagi diminta proyek lain.",
-  "system_runtimes_cannotRemoveSites": "Tidak bisa dihapus, ada situs yang memakai runtime ini",
-  "system_runtimes_cannotRemoveExternal": "Dipasang di luar lerd, jadi lerd membiarkannya"
+  "system_runtimes_removeVersionConfirm": "mise menghapus {runtime}, dan proyek yang mematoknya perlu memasangnya lagi.",
+  "system_runtimes_cannotRemoveSites": "Tidak bisa dihapus, ada situs yang memakai runtime ini"
 }

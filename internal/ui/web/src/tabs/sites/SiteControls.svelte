@@ -23,6 +23,7 @@
   import { loadServices } from '$stores/services';
   import { phpVersions, phpOptionsForSite } from '$stores/phpVersions';
   import { nodeVersions } from '$stores/nodeVersions';
+  import { runtimes, loadRuntimes, setSiteRuntimeVersion } from '$stores/runtimes';
   import { status } from '$stores/status';
   import WorktreeDBIsolateModal from './WorktreeDBIsolateModal.svelte';
   import WorktreeDBDropModal from './WorktreeDBDropModal.svelte';
@@ -304,6 +305,32 @@
     }
   }
 
+  // Each language runtime the site runs, with the versions mise holds, as Node's
+  // dropdown has; worktrees share the main checkout's .tool-versions, so only it shows.
+  const siteRuntimes = $derived(
+    activeWorktreeBranch
+      ? []
+      : $runtimes
+          .filter((r) => (r.sites ?? []).includes(site.domain))
+          .map((r) => {
+            const held = [...(r.version ? [r.version] : []), ...(r.other_versions ?? [])].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+            const on = Object.entries(r.sites_by_version ?? {}).find(([, ds]) => ds.includes(site.domain))?.[0] ?? '';
+            return { r, held, value: on && on !== r.version ? on : '' };
+          })
+          .filter((x) => x.held.length > 0)
+  );
+
+  async function onRuntimeVersionChange(tool: string, v: string) {
+    versionBusy = true;
+    try {
+      const r = await setSiteRuntimeVersion(tool, site.domain, v);
+      if (!r.ok) openErrorModal(m.sites_controls_versionChangeFailed({ error: r.error || '' }));
+      await loadRuntimes();
+    } finally {
+      versionBusy = false;
+    }
+  }
+
   async function onNodeChange(e: Event) {
     const v = (e.target as HTMLSelectElement).value;
     versionBusy = true;
@@ -378,6 +405,19 @@
         onchange={(v) => onNodeChange({ target: { value: v } } as unknown as Event)}
       />
     {/if}
+
+    {#each siteRuntimes as { r, held, value } (r.tool)}
+      <Dropdown
+        {value}
+        options={[
+          ...(r.version ? [{ value: '', label: m.sites_controls_runtimeDefaultVersion({ runtime: r.label, version: r.version }) }] : []),
+          ...held.map((v) => ({ value: v, label: r.label + ' ' + v }))
+        ]}
+        disabled={versionBusy}
+        placeholder={r.version ? m.sites_controls_runtimeDefaultVersion({ runtime: r.label, version: r.version }) : r.label}
+        onchange={(v) => onRuntimeVersionChange(r.tool, v)}
+      />
+    {/each}
 
     {#if site.runtime === 'frankenphp' && site.runtime_worker && site.is_laravel}
       <OctaneControl

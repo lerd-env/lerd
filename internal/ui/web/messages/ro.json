@@ -953,6 +953,7 @@
   "sites_controls_lanToggle_on": "Oprește partajarea LAN",
   "sites_controls_nodeDefault": "Node implicit",
   "sites_controls_nodeDefaultVersion": "Node {version} (implicit)",
+  "sites_controls_runtimeDefaultVersion": "{runtime} {version} (implicită)",
   "sites_controls_octane": "Octane",
   "sites_controls_octaneReloadFailed": "Nu s-a putut schimba reîncărcarea automată Octane: {error}",
   "sites_controls_octaneReloadToggle_off": "Reîncărcarea automată la modificarea fișierelor este dezactivată, clic pentru a o activa (octane:start --watch)",
@@ -2056,8 +2057,9 @@
   "system_runtimes_pinned": "fixat la {version}",
   "system_runtimes_checkTitle": "Întreabă mise dacă a apărut o versiune mai nouă",
   "system_runtimes_checkUpToDate": "{runtime} e la cea mai nouă versiune",
+  "system_runtimes_installLineHint": "Instalează cea mai nouă versiune a liniei alese, prin {manager}.",
   "system_runtimes_remove": "Elimină {runtime}",
   "system_runtimes_removeConfirm": "Lerd scoate {runtime} din configurația globală mise, iar mise șterge fiecare versiune pe care niciun alt proiect nu o mai cere.",
-  "system_runtimes_cannotRemoveSites": "Nu se poate elimina, există site-uri care rulează pe acest runtime",
-  "system_runtimes_cannotRemoveExternal": "Instalat în afara lerd, așa că lerd nu îl atinge"
+  "system_runtimes_removeVersionConfirm": "mise șterge {runtime}, iar un proiect care o fixează trebuie să o instaleze din nou.",
+  "system_runtimes_cannotRemoveSites": "Nu se poate elimina, există site-uri care rulează pe acest runtime"
 }

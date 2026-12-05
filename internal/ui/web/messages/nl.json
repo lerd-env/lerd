@@ -953,6 +953,7 @@
   "sites_controls_lanToggle_on": "LAN-delen stoppen",
   "sites_controls_nodeDefault": "Node-standaard",
   "sites_controls_nodeDefaultVersion": "Node {version} (standaard)",
+  "sites_controls_runtimeDefaultVersion": "{runtime} {version} (standaard)",
   "sites_controls_octane": "Octane",
   "sites_controls_octaneReloadFailed": "Kan Octane automatisch herladen niet wijzigen: {error}",
   "sites_controls_octaneReloadToggle_off": "Automatisch herladen bij bestandswijzigingen staat uit, klik om in te schakelen (octane:start --watch)",
@@ -2056,8 +2057,9 @@
   "system_runtimes_pinned": "vastgezet op {version}",
   "system_runtimes_checkTitle": "Vraag mise of er een nieuwere release is",
   "system_runtimes_checkUpToDate": "{runtime} staat op de nieuwste release",
+  "system_runtimes_installLineHint": "Installeert de nieuwste release van de gekozen lijn, via {manager}.",
   "system_runtimes_remove": "{runtime} verwijderen",
   "system_runtimes_removeConfirm": "Lerd haalt {runtime} uit de globale mise-configuratie, en mise verwijdert elke versie ervan waar geen ander project meer om vraagt.",
-  "system_runtimes_cannotRemoveSites": "Kan niet verwijderen, sites draaien op deze runtime",
-  "system_runtimes_cannotRemoveExternal": "Buiten lerd geïnstalleerd, dus lerd laat het met rust"
+  "system_runtimes_removeVersionConfirm": "mise verwijdert {runtime}, en een project dat het vastzet moet het opnieuw installeren.",
+  "system_runtimes_cannotRemoveSites": "Kan niet verwijderen, sites draaien op deze runtime"
 }

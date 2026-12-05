@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -207,4 +208,16 @@ func applyUpdate(m Manager, s VersionStatus, defaultVersion string) (string, err
 		}
 	}
 	return s.Latest, nil
+}
+
+// ReleaseMajors is the newest published majors, newest first and at most
+// eight, from the same day-long cache as the update check.
+func ReleaseMajors(ctx context.Context) []string {
+	latest := latestByMajor(ctx)
+	majors := make([]string, 0, len(latest))
+	for m := range latest {
+		majors = append(majors, m)
+	}
+	sort.Slice(majors, func(i, j int) bool { return versionLess(majors[j], majors[i]) })
+	return majors[:min(len(majors), 8)]
 }
