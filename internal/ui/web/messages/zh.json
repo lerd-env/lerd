@@ -2055,5 +2055,9 @@
   "system_runtimes_external": "在 lerd 之外安装，请用安装它的方式更新。",
   "system_runtimes_pinned": "固定为 {version}",
   "system_runtimes_checkTitle": "询问 mise 是否有更新的版本",
-  "system_runtimes_checkUpToDate": "{runtime} 已是最新版本"
+  "system_runtimes_checkUpToDate": "{runtime} 已是最新版本",
+  "system_runtimes_remove": "移除 {runtime}",
+  "system_runtimes_removeConfirm": "Lerd 会从 mise 全局配置中移除 {runtime}，mise 会删除其他项目不再需要的所有版本。",
+  "system_runtimes_cannotRemoveSites": "无法移除，有站点正在使用此运行时",
+  "system_runtimes_cannotRemoveExternal": "在 lerd 之外安装，lerd 不会改动它"
 }

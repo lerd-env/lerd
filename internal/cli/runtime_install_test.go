@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -379,5 +380,127 @@ func TestListRuntimes_offersNoStepBack(t *testing.T) {
 	fakeMiseQueries(t, []string{"1.83.0"}, "1.82.0")
 	if r := ListRuntimes()[0]; r.UpdateAvailable {
 		t.Fatalf("runtime = %+v", r)
+	}
+}
+
+func TestListRuntimes_namesTheSitesThatRunOnEachRuntime(t *testing.T) {
+	runtimeFixture(t)
+	for _, s := range []config.Site{
+		{Name: "app", Domains: []string{"app.test"}, Path: t.TempDir(), Framework: "rusty"},
+		{Name: "napping", Domains: []string{"napping.test"}, Path: t.TempDir(), Framework: "rusty", Paused: true},
+		{Name: "other", Domains: []string{"other.test"}, Path: t.TempDir(), Framework: "laravel"},
+		// Unlinked under a parked dir: kept only so it is not linked again.
+		{Name: "gone", Domains: []string{"gone.test"}, Path: t.TempDir(), Framework: "rusty", Ignored: true},
+	} {
+		if err := config.AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := ListRuntimes()
+	if len(list) != 1 {
+		t.Fatalf("runtimes = %+v", list)
+	}
+	// A paused site still needs the runtime the moment it is unpaused.
+	if got := strings.Join(list[0].Sites, ","); got != "app.test,napping.test" {
+		t.Fatalf("sites = %q", got)
+	}
+}
+
+// miseHolding makes the fixture's mise report the runtime installed until
+// unuse runs, which drops it unless keep is set, as when another config needs it.
+func miseHolding(t *testing.T, home, miseLog string, keep bool) {
+	t.Helper()
+	state := filepath.Join(home, "mise-holds")
+	if err := os.WriteFile(state, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	drop := "rm -f " + state
+	if keep {
+		drop = "true"
+	}
+	fake := filepath.Join(home, "fake-mise-holding")
+	script := "#!/bin/sh\necho \"$@\" >> " + miseLog + "\n" +
+		"case \"$1\" in\n" +
+		"ls) [ -e " + state + " ] && echo '[{\"version\":\"1.82.0\",\"installed\":true}]' || echo '[]' ;;\n" +
+		"unuse) " + drop + " ;;\n" +
+		"esac\n"
+	if err := os.WriteFile(fake, []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	runtimeMiseBin = func() string { return fake }
+}
+
+func TestRemoveRuntime_unusesTheVersionTheDefinitionDeclares(t *testing.T) {
+	home, miseLog := runtimeFixture(t)
+	miseHolding(t, home, miseLog, false)
+	if err := removeRuntime("lerdtest-rust", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	log, _ := os.ReadFile(miseLog)
+	if !strings.Contains(string(log), "unuse -g lerdtest-rust@latest\n") {
+		t.Fatalf("mise ran %q", log)
+	}
+}
+
+func TestRemoveRuntime_refusesWhileASiteRunsOnIt(t *testing.T) {
+	home, miseLog := runtimeFixture(t)
+	miseHolding(t, home, miseLog, false)
+	if err := config.AddSite(config.Site{Name: "app", Domains: []string{"app.test"}, Path: t.TempDir(), Framework: "rusty", Paused: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeRuntime("lerdtest-rust", io.Discard); err == nil || !strings.Contains(err.Error(), "app.test") {
+		t.Fatalf("err = %v", err)
+	}
+	if log, _ := os.ReadFile(miseLog); strings.Contains(string(log), "unuse") {
+		t.Fatal("mise unuse ran for a runtime a site needs")
+	}
+}
+
+func TestRemoveRuntime_leavesARuntimeInstalledOutsideLerd(t *testing.T) {
+	_, miseLog := runtimeFixture(t)
+	if err := removeRuntime("lerdtest-rust", io.Discard); err == nil || !strings.Contains(err.Error(), "outside lerd") {
+		t.Fatalf("err = %v", err)
+	}
+	if log, _ := os.ReadFile(miseLog); strings.Contains(string(log), "unuse") {
+		t.Fatal("mise unuse ran for a runtime lerd did not install")
+	}
+}
+
+func TestRemoveRuntime_saysSoWhenMiseKeepsIt(t *testing.T) {
+	home, miseLog := runtimeFixture(t)
+	miseHolding(t, home, miseLog, true)
+	if err := removeRuntime("lerdtest-rust", io.Discard); err == nil || !strings.Contains(err.Error(), "still") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// A site whose framework declares no runtime still runs on one when its
+// .lerd.yaml commands call a program that runtime provides.
+func TestListRuntimes_countsSitesWhoseCommandsCallTheRuntime(t *testing.T) {
+	runtimeFixture(t)
+	proxied, worker, plain := t.TempDir(), t.TempDir(), t.TempDir()
+	files := map[string]string{
+		proxied: "proxy:\n  command: sh -c 'b=lerdtest-cargo; exec $b run'\n",
+		worker:  "custom_workers:\n  tick:\n    command: /opt/bin/lerdtest-cargo run --bin tick\n",
+		plain:   "proxy:\n  command: npm run dev -- --cargo-like lerdtest-cargo-ish\n",
+	}
+	for dir, yml := range files {
+		if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(yml), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, dir := range map[string]string{"proxied": proxied, "worker": worker, "plain": plain} {
+		if err := config.AddSite(config.Site{Name: name, Domains: []string{name + ".test"}, Path: dir}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := ListRuntimes()
+	if len(list) != 1 {
+		t.Fatalf("runtimes = %+v", list)
+	}
+	got := append([]string(nil), list[0].Sites...)
+	sort.Strings(got)
+	if strings.Join(got, ",") != "proxied.test,worker.test" {
+		t.Fatalf("sites = %v", got)
 	}
 }

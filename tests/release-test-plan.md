@@ -1762,7 +1762,10 @@ compiler skips Rails. The lane needs at least one guest with all four.
       but unused tool on in the user-wide file, never the project's
 - [ ] System > Runtimes lists that runtime as not installed before the
       install, and with the version mise installed after it; a runtime mise
-      has a newer release of shows Update, which fetches it
+      has a newer release of shows Update, which fetches it; its sites button
+      lists the linked site that runs on it, and a site whose `.lerd.yaml`
+      command calls the runtime's program, remove is refused while that site
+      is linked and takes the runtime off the machine once it is unlinked
 
 ## Sign-off
 

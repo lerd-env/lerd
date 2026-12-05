@@ -2055,5 +2055,9 @@
   "system_runtimes_external": "Installato fuori da lerd, quindi si aggiorna come lo hai installato.",
   "system_runtimes_pinned": "fissato a {version}",
   "system_runtimes_checkTitle": "Chiedi a mise se è uscita una versione più recente",
-  "system_runtimes_checkUpToDate": "{runtime} è all'ultima versione"
+  "system_runtimes_checkUpToDate": "{runtime} è all'ultima versione",
+  "system_runtimes_remove": "Rimuovi {runtime}",
+  "system_runtimes_removeConfirm": "Lerd toglie {runtime} dalla configurazione globale di mise, e mise elimina ogni sua versione che nessun altro progetto richiede ancora.",
+  "system_runtimes_cannotRemoveSites": "Impossibile rimuovere, ci sono siti che usano questo runtime",
+  "system_runtimes_cannotRemoveExternal": "Installato fuori da lerd, quindi lerd non lo tocca"
 }

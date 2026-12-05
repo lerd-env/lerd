@@ -2055,5 +2055,9 @@
   "system_runtimes_external": "Installé hors de lerd, il se met à jour par le moyen qui l'a installé.",
   "system_runtimes_pinned": "fixé à {version}",
   "system_runtimes_checkTitle": "Demander à mise si une version plus récente est sortie",
-  "system_runtimes_checkUpToDate": "{runtime} est à sa dernière version"
+  "system_runtimes_checkUpToDate": "{runtime} est à sa dernière version",
+  "system_runtimes_remove": "Supprimer {runtime}",
+  "system_runtimes_removeConfirm": "Lerd retire {runtime} de la configuration globale de mise, et mise supprime toutes ses versions qu'aucun autre projet ne demande encore.",
+  "system_runtimes_cannotRemoveSites": "Suppression impossible, des sites utilisent ce runtime",
+  "system_runtimes_cannotRemoveExternal": "Installé hors de lerd, donc lerd n'y touche pas"
 }

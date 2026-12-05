@@ -7,10 +7,13 @@
   import SettingsList from '$components/SettingsList.svelte';
   import SettingRow from '$components/SettingRow.svelte';
   import VersionRow from '$components/VersionRow.svelte';
+  import SitesPopover from '$components/SitesPopover.svelte';
+  import ConfirmModal from '$components/ConfirmModal.svelte';
+  import Icon from '$components/Icon.svelte';
   import CheckUpdatesButton from '$components/CheckUpdatesButton.svelte';
   import { notifyLocalInfo } from '$lib/notify';
   import { runtimes, loadRuntimes, checkRuntimes } from '$stores/runtimes';
-  import { executeRuntimeInstall } from '$stores/commands';
+  import { executeRuntimeInstall, executeRuntimeRemove } from '$stores/commands';
   import { accessMode } from '$stores/accessMode';
   import { m } from '../../paraglide/messages.js';
 
@@ -22,6 +25,11 @@
     return v === 'latest' ? '' : v;
   });
   let busy = $state(false);
+  let confirmRemove = $state(false);
+  // Only what lerd's mise installed is lerd's to remove, and a paused site still needs it.
+  const removeBlocker = $derived(
+    (rt?.sites?.length ?? 0) > 0 ? m.system_runtimes_cannotRemoveSites() : !rt?.version ? m.system_runtimes_cannotRemoveExternal() : ''
+  );
   let checking = $state(false);
 
   // The toast answers the click; the row follows from what the check returns.
@@ -47,6 +55,18 @@
     busy = true;
     try {
       await executeRuntimeInstall(rt.tool, label);
+      await loadRuntimes();
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function remove() {
+    if (!rt) return;
+    confirmRemove = false;
+    busy = true;
+    try {
+      await executeRuntimeRemove(rt.tool, m.system_runtimes_remove({ runtime: rt.label }));
       await loadRuntimes();
     } finally {
       busy = false;
@@ -88,6 +108,7 @@
             {/if}
           {/snippet}
           {#snippet actions()}
+            <SitesPopover domains={rt.sites ?? []} />
             {#if $accessMode.localControl && !rt.installed}
               <DetailButton tone="primary" onclick={() => install(m.siteWizard_runtimeInstall({ runtime: rt.label }))} disabled={busy} loading={busy}>
                 {m.siteWizard_runtimeInstall({ runtime: rt.label })}
@@ -96,6 +117,15 @@
               <DetailButton tone="success" onclick={() => install(m.services_update() + ' ' + rt.label)} disabled={busy} loading={busy}>
                 {m.services_update()}
               </DetailButton>
+            {/if}
+            {#if $accessMode.localControl && rt.installed}
+              <DetailButton
+                tone="danger"
+                onclick={() => (confirmRemove = true)}
+                disabled={busy || removeBlocker !== ''}
+                title={removeBlocker || m.system_runtimes_remove({ runtime: rt.label })}
+                icon={trashIcon}
+              />
             {/if}
           {/snippet}
           {#if rt.installed && !rt.version}
@@ -107,3 +137,19 @@
     </SettingsPage>
   {/if}
 </DetailPanel>
+
+{#snippet trashIcon()}
+  <Icon name="trash" class="w-4 h-4" />
+{/snippet}
+
+{#if rt}
+  <ConfirmModal
+    open={confirmRemove}
+    title={m.system_runtimes_remove({ runtime: rt.label })}
+    body={m.system_runtimes_removeConfirm({ runtime: rt.label })}
+    confirmLabel={m.system_runtimes_remove({ runtime: rt.label })}
+    danger
+    onconfirm={remove}
+    onclose={() => (confirmRemove = false)}
+  />
+{/if}
