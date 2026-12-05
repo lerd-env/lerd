@@ -15,6 +15,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/geodro/lerd/internal/atomicfile"
 	"github.com/geodro/lerd/internal/config"
@@ -485,21 +486,19 @@ func siteRuntimes(s config.Site, all map[string]*declaredRuntime) ([]string, err
 	return out, projErr
 }
 
-// commandPrograms is the programs the commands run, by base name: the first
-// word of each part a shell would start, after quotes, ;, && and pipes, past
-// exec, env and VAR=value. An argument such as a path is never one.
+// commandPrograms is the programs the commands may run: every bare word, and
+// any path ending in bin/<name>. No shell parsing, so a wrapper such as
+// env -u X never hides one; a stray match only holds a removal back.
 func commandPrograms(cmds []string) map[string]bool {
-	prefixes := map[string]bool{"exec": true, "env": true, "nohup": true, "command": true, "time": true}
 	out := map[string]bool{}
 	for _, c := range cmds {
-		parts := strings.FieldsFunc(c, func(r rune) bool { return strings.ContainsRune(";&|()'\"`\n", r) })
-		for _, part := range parts {
-			for _, w := range strings.Fields(part) {
-				if prefixes[w] || strings.Contains(w, "=") {
-					continue
-				}
-				out[filepath.Base(w)] = true
-				break
+		words := strings.FieldsFunc(c, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._+-/", r)
+		})
+		for _, w := range words {
+			dir, name := filepath.Split(w)
+			if dir == "" || filepath.Base(dir) == "bin" {
+				out[name] = true
 			}
 		}
 	}
