@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/dns"
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
@@ -13,9 +14,10 @@ import (
 // Swappable for tests so the teardown order can be asserted without stopping
 // real units or shelling out to podman.
 var (
-	stopUnitFn          = podman.StopUnit
-	stopPodmanMachineFn = StopPodmanMachine
-	batchStopFn         = BatchStopContainers
+	stopUnitFn               = podman.StopUnit
+	stopPodmanMachineFn      = StopPodmanMachine
+	batchStopFn              = BatchStopContainers
+	restoreUpstreamRoutingFn = dns.RestoreUpstreamRouting
 )
 
 // Stop tears down every container, service, and worker unit, running the
@@ -74,7 +76,9 @@ func Quit(runner ParallelRunner, beforeMachineStop func(), skip ...string) error
 		quitOnly = append(quitOnly, podman.SSHAgentUnit)
 	}
 	_ = runner(stopJobs(quitOnly))
-	stopProcessUnits(QuitProcessUnits(skip...))
+	if err := stopProcessUnits(QuitProcessUnits(skip...)); err != nil {
+		return err
+	}
 	if beforeMachineStop != nil {
 		beforeMachineStop()
 	}
@@ -99,13 +103,17 @@ func ShutdownForLogout(runner ParallelRunner) error {
 	stopPodmanMachineFn()
 	// The watcher runs under lerd-supervisor on macOS, which launchd is
 	// already stopping, so it leaves its parent alone too.
-	stopProcessUnits(QuitProcessUnits(podman.WatcherUnit, "lerd-supervisor"))
-	return nil
+	return stopProcessUnits(QuitProcessUnits(podman.WatcherUnit, "lerd-supervisor"))
 }
 
 // stopProcessUnits stops host process units in order, reporting each one.
-func stopProcessUnits(units []string) {
+func stopProcessUnits(units []string) error {
 	for _, unit := range units {
+		if unit == "lerd-dns" {
+			if err := restoreUpstreamRoutingFn(); err != nil {
+				return err
+			}
+		}
 		s := feedback.Start("stopping " + unit)
 		if err := stopUnitFn(unit); err != nil {
 			s.Fail(err)
@@ -113,6 +121,7 @@ func stopProcessUnits(units []string) {
 			s.OK("")
 		}
 	}
+	return nil
 }
 
 // StopWorktreeWorkerUnits stops a worktree's worker units without removing

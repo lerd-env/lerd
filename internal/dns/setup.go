@@ -11,8 +11,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
@@ -132,7 +134,11 @@ WantedBy=multi-user.target
 // the lerd dnsmasq config and restarts lerd-dns so the new upstream DNS is picked up
 // immediately without requiring a manual lerd restart.
 func nmDispatcherScriptFor(tld string) string {
-	return strings.ReplaceAll(nmDispatcherTemplate, "@TLD@", tld)
+	return strings.NewReplacer(
+		"@TLD@", tld,
+		"@PINNED_UPSTREAM@", pinnedUpstreamMarker,
+		"@HOST_LOCAL_UPSTREAM@", hostLocalUpstreamMarker,
+	).Replace(nmDispatcherTemplate)
 }
 
 // nmDispatcherTemplate carries @TLD@ placeholders rather than %s verbs: the script
@@ -142,6 +148,8 @@ const nmDispatcherTemplate = `#!/bin/sh
 IFACE="$1"
 ACTION="$2"
 LERD_DNS=""
+ROUTE_UPLINK=false
+HOST_LOCAL_UPSTREAM=false
 
 # lerd0 is unmanaged, so NM never dispatches for it and never re-pushes DNS over
 # it. Its route is set by lerd-dns-link.service and stays put; nothing to do here.
@@ -161,8 +169,7 @@ if [ "$ACTION" = "up" ] || [ "$ACTION" = "dhcp4-change" ] || [ "$ACTION" = "dhcp
     # after one dropped query, stalling all DNS. lerd start re-applies this.
     # Only a listener 127.0.0.1 reaches counts, not one on ::1 or a LAN address.
     if ss -Hlnu 'sport = :5300' 2>/dev/null | awk '{print $4}' | grep -Eq '^(127\.0\.0\.1|0\.0\.0\.0|\*|\[::\]):5300$'; then
-        resolvectl dns "$IFACE" 127.0.0.1:5300 $LERD_DNS 2>/dev/null || true
-        resolvectl domain "$IFACE" ~@TLD@ ~. 2>/dev/null || true
+        ROUTE_UPLINK=true
     fi
 elif [ "$ACTION" = "down" ]; then
     # Interface went down: switch lerd-dns to the remaining default interface's DNS
@@ -194,17 +201,15 @@ for uid_dir in /run/user/[0-9]*/; do
     [ -f "$config_file" ] || continue
     tld=$(grep 'tld:' "$config_yaml" 2>/dev/null | sed 's/.*tld:[[:space:]]*//' | sed 's/[^a-zA-Z0-9._-]//g' | head -1)
     tld=${tld:-test}
-    # Prefer the user's pinned dns.upstream over the DHCP-detected servers.
-    upstream=$(awk '
-        /^[^[:space:]#]/ { indns = ($1 == "dns:"); inup = 0 }
-        indns && $1 == "upstream:" { inup = 1; next }
-        inup && /^[[:space:]]*#/ { next }
-        inup && /^[[:space:]]*-/ { sub(/^[[:space:]]*-[[:space:]]*/, ""); sub(/[[:space:]]+#.*/, ""); gsub(/["'\'']/, ""); if ($0 != "") print; next }
-        inup && /^[[:space:]]*[^[:space:]-]/ { inup = 0 }
-    ' "$config_yaml" 2>/dev/null | tr '\n' ' ')
-    dns_servers="$LERD_DNS"
-    [ -n "$upstream" ] && dns_servers="$upstream"
-    [ -n "$dns_servers" ] || continue
+    # Go validates the pins when it generates lerd.conf.
+    if $as_user grep -Fqx '@HOST_LOCAL_UPSTREAM@' "$config_file"; then
+        HOST_LOCAL_UPSTREAM=true
+        continue
+    fi
+    if $as_user grep -Fqx '@PINNED_UPSTREAM@' "$config_file"; then
+        continue
+    fi
+    [ -n "$LERD_DNS" ] || continue
     # Carry lerd's existing address records over untouched. They are lerd policy,
     # loopback normally and the host's LAN IP under lan:expose, and only the Go
     # side knows which applies; regenerating them here clobbered lan:expose back to
@@ -215,10 +220,8 @@ for uid_dir in /run/user/[0-9]*/; do
     [ -n "$addr_records" ] || addr_records=$(printf 'address=/.%s/127.0.0.1\naddress=/.%s/::1' "$tld" "$tld")
     {
         printf '# Lerd DNS configuration\nport=5300\nno-resolv\n'
-        for dns_ip in $dns_servers; do
-            # Defensive filter: emit only tokens shaped like an IP with an
-            # optional #port. The Go side validates dns.upstream, but the awk
-            # re-parse above does not, so reject anything outside IP/port chars.
+        for dns_ip in $LERD_DNS; do
+            # Only emit tokens shaped like an IP with an optional #port.
             case "$dns_ip" in
                 ''|*[!0-9A-Fa-f:.#]*) continue ;;
             esac
@@ -228,6 +231,15 @@ for uid_dir in /run/user/[0-9]*/; do
     } | $as_user tee "$config_file" >/dev/null
     $as_user systemctl --user restart lerd-dns 2>/dev/null || true
 done
+
+if "$ROUTE_UPLINK"; then
+    if "$HOST_LOCAL_UPSTREAM"; then
+        resolvectl dns "$IFACE" 127.0.0.1:5300 2>/dev/null || true
+    else
+        resolvectl dns "$IFACE" 127.0.0.1:5300 $LERD_DNS 2>/dev/null || true
+    fi
+    resolvectl domain "$IFACE" ~@TLD@ ~. 2>/dev/null || true
+fi
 `
 
 // isSystemdResolvedActive returns true if systemd-resolved is the active DNS resolver.
@@ -397,7 +409,7 @@ func ReadUpstreamDNS() []string {
 
 // readUpstreamDNS is the internal implementation.
 func readUpstreamDNS() []string {
-	if servers := configuredUpstreamDNS(); len(servers) > 0 {
+	if servers := slices.DeleteFunc(configuredUpstreamDNS(), isLoopbackUpstream); len(servers) > 0 {
 		return servers
 	}
 	for _, path := range resolvPaths {
@@ -408,13 +420,10 @@ func readUpstreamDNS() []string {
 	return nmcliDNSFunc()
 }
 
-// hostUpstreamDNS is what lerd-dns forwards to. It runs on the host, so unlike
+// detectHostUpstreamDNS discovers addresses for lerd-dns. It runs on the host, so unlike
 // the container network it can reach a local resolver on loopback; only
 // systemd-resolved's stubs are dropped, since resolved routes queries back here.
-func hostUpstreamDNS() []string {
-	if servers := configuredUpstreamDNS(); len(servers) > 0 {
-		return servers
-	}
+func detectHostUpstreamDNS() []string {
 	for _, path := range resolvPaths {
 		if servers := parseHostNameservers(path); len(servers) > 0 {
 			return servers
@@ -707,9 +716,8 @@ func setupNMWithResolved() error {
 		feedback.Line("WARN: offline ." + tld + " resolution unavailable: " + err.Error())
 	}
 
-	// Apply immediately to the current default interface.
-	// Include DHCP-assigned upstream DNS servers alongside lerd's so internet
-	// continues to work even when lerd-dns is not running.
+	// Apply immediately to the current default interface. A host-local pin
+	// routes the uplink exclusively through lerd-dns while it is running.
 	iface := defaultInterface()
 	if iface == "" {
 		return nil
@@ -726,22 +734,8 @@ func setupNMWithResolved() error {
 	revertCmd.Stderr = os.Stderr
 	revertCmd.Run() //nolint:errcheck
 
-	dnsArgs := []string{"sudo", "resolvectl", "dns", iface, "127.0.0.1:5300"}
-	dnsArgs = append(dnsArgs, readUpstreamDNS()...)
-	dnsCmd := exec.Command(dnsArgs[0], dnsArgs[1:]...)
-	dnsCmd.Stdin = os.Stdin
-	dnsCmd.Stdout = os.Stdout
-	dnsCmd.Stderr = os.Stderr
-	if err := dnsCmd.Run(); err != nil {
-		return fmt.Errorf("applying DNS to %s: %w", iface, err)
-	}
-
-	domainCmd := exec.Command("sudo", "resolvectl", "domain", iface, "~"+tld, "~.")
-	domainCmd.Stdin = os.Stdin
-	domainCmd.Stdout = os.Stdout
-	domainCmd.Stderr = os.Stderr
-	if err := domainCmd.Run(); err != nil {
-		return fmt.Errorf("applying domain routing to %s: %w", iface, err)
+	if err := applyResolvedUplink(iface, tld, nil); err != nil {
+		return err
 	}
 
 	// Keep dnsmasq config in sync with the upstream DNS servers now active on
@@ -757,6 +751,94 @@ func setupNMWithResolved() error {
 		}
 	}
 
+	return nil
+}
+
+// RefreshUpstreamRouting reapplies the NetworkManager uplink after a dashboard
+// change to the host-local upstream policy.
+func RefreshUpstreamRouting() error {
+	if HostOwnsResolver() || !isSystemdResolvedActive() || !isNetworkManagerActive() {
+		return nil
+	}
+	iface := defaultInterface()
+	if iface == "" {
+		return nil
+	}
+	if err := WaitReady(5 * time.Second); err != nil {
+		return err
+	}
+	return applyResolvedUplink(iface, ConfiguredTLD(), []string{"-n"})
+}
+
+// RestoreUpstreamRouting returns links exclusively routed through a pinned
+// lerd-dns to NetworkManager's current DNS settings before lerd-dns stops.
+func RestoreUpstreamRouting() error {
+	if HostOwnsResolver() || !isSystemdResolvedActive() || !isNetworkManagerActive() {
+		return nil
+	}
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		return fmt.Errorf("reading DNS policy before stopping lerd-dns: %w", err)
+	}
+	if cfg == nil || !cfg.DNSManaged() || !HasHostLocalUpstream(cfg.DNS.Upstream) {
+		return nil
+	}
+	out, err := exec.Command("resolvectl", "dns").Output()
+	if err != nil {
+		return fmt.Errorf("reading active DNS links: %w", err)
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		prefix, servers, ok := strings.Cut(line, "): ")
+		if !ok || !strings.HasPrefix(prefix, "Link ") || strings.TrimSpace(servers) != "127.0.0.1:5300" {
+			continue
+		}
+		_, iface, ok := strings.Cut(prefix, " (")
+		if !ok || iface == lerdDummyIface {
+			continue
+		}
+		if err := restoreResolvedUplink(iface); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func restoreResolvedUplink(iface string) error {
+	var settings [][]string
+	for _, fields := range []string{"IP4.DOMAIN,IP6.DOMAIN", "IP4.DNS,IP6.DNS"} {
+		out, err := exec.Command("nmcli", "-e", "no", "-g", fields, "device", "show", iface).Output()
+		if err != nil {
+			return fmt.Errorf("reading NetworkManager %s on %s: %w", fields, iface, err)
+		}
+		values := strings.Fields(strings.ReplaceAll(string(out), "|", " "))
+		if len(values) == 0 {
+			values = []string{""}
+		}
+		settings = append(settings, values)
+	}
+
+	// Remove lerd's routing domains first so a failure leaves the exclusive
+	// server visible to the next quit attempt.
+	for i, setting := range []string{"domain", "dns"} {
+		args := append([]string{"-n", "resolvectl", setting, iface}, settings[i]...)
+		if out, err := exec.Command("sudo", args...).CombinedOutput(); err != nil {
+			return fmt.Errorf("restoring %s on %s: %w: %s", setting, iface, err, strings.TrimSpace(string(out)))
+		}
+	}
+	return nil
+}
+
+func applyResolvedUplink(iface, tld string, sudoArgs []string) error {
+	dnsArgs := append(sudoArgs, "resolvectl", "dns", iface, "127.0.0.1:5300")
+	if !HasHostLocalUpstream(configuredUpstreamDNS()) {
+		dnsArgs = append(dnsArgs, readUpstreamDNS()...)
+	}
+	if err := exec.Command("sudo", dnsArgs...).Run(); err != nil {
+		return fmt.Errorf("applying DNS to %s: %w", iface, err)
+	}
+	if err := exec.Command("sudo", append(sudoArgs, "resolvectl", "domain", iface, "~"+tld, "~.")...).Run(); err != nil {
+		return fmt.Errorf("applying domain routing to %s: %w", iface, err)
+	}
 	return nil
 }
 

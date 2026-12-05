@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -200,24 +201,48 @@ func sanitizeDNSIP(ip string) string {
 	return ip
 }
 
-// NormalizeUpstreamEntry validates a single dns.upstream entry, an IP with an
-// optional dnsmasq-style "#port" suffix, and returns its cleaned form. ok is
-// false when the IP is missing, malformed, loopback/unspecified, or the port
-// is not a number, so callers can report the bad entry back to the user.
+const (
+	lerdDNSPort             = 5300
+	pinnedUpstreamMarker    = "# Lerd upstream: pinned"
+	hostLocalUpstreamMarker = "# Lerd upstream: host-local"
+)
+
+// NormalizeUpstreamEntry validates an IP with an optional DNS port. Loopback
+// targets require a custom port away from the system and Lerd DNS listeners.
 func NormalizeUpstreamEntry(entry string) (string, bool) {
 	ip, port, hasPort := strings.Cut(strings.TrimSpace(entry), "#")
-	clean := sanitizeDNSIP(ip)
-	if clean == "" {
+	parsed := net.ParseIP(ip)
+	if parsed == nil || parsed.IsUnspecified() {
 		return "", false
 	}
+	n := 53
 	if hasPort {
-		n, err := strconv.Atoi(port)
+		var err error
+		n, err = strconv.Atoi(port)
 		if err != nil || n < 1 || n > 65535 {
 			return "", false
 		}
-		clean += "#" + port
 	}
-	return clean, true
+	if parsed.IsLoopback() && (n == 53 || n == lerdDNSPort) {
+		return "", false
+	}
+	if hasPort {
+		return ip + "#" + strconv.Itoa(n), true
+	}
+	return ip, true
+}
+
+func isLoopbackUpstream(entry string) bool {
+	ip, _, _ := strings.Cut(strings.TrimSpace(entry), "#")
+	return net.ParseIP(ip).IsLoopback()
+}
+
+// HasHostLocalUpstream reports whether valid pins include a host-loopback proxy.
+func HasHostLocalUpstream(servers []string) bool {
+	return slices.ContainsFunc(servers, func(entry string) bool {
+		clean, ok := NormalizeUpstreamEntry(entry)
+		return ok && isLoopbackUpstream(clean)
+	})
 }
 
 // configuredUpstreamDNS returns the upstream DNS servers pinned in the global
@@ -400,14 +425,26 @@ func WriteDnsmasqConfigDual(dir, v4Target, v6Target string) error {
 		v4Target = "127.0.0.1"
 	}
 
-	upstreams := hostUpstreamDNS()
-	if len(upstreams) == 0 {
-		upstreams = defaultUpstreamFallback()
+	upstreams := configuredUpstreamDNS()
+	marker := ""
+	switch {
+	case HasHostLocalUpstream(upstreams):
+		marker = hostLocalUpstreamMarker
+	case len(upstreams) > 0:
+		marker = pinnedUpstreamMarker
+	default:
+		upstreams = detectHostUpstreamDNS()
+		if len(upstreams) == 0 {
+			upstreams = defaultUpstreamFallback()
+		}
 	}
 
 	var sb strings.Builder
 	sb.WriteString("# Lerd DNS configuration\n")
-	sb.WriteString("port=5300\n")
+	fmt.Fprintf(&sb, "port=%d\n", lerdDNSPort)
+	if marker != "" {
+		fmt.Fprintln(&sb, marker)
+	}
 	if len(upstreams) > 0 {
 		sb.WriteString("no-resolv\n")
 		for _, ip := range upstreams {
