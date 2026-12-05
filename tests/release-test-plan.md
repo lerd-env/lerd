@@ -804,6 +804,8 @@ The store's package layer sits under the definitions:
       byte-identical and records the choice under `worker_overrides` in
       `.lerd.local.yaml`; `lerd start`
       brings back the committed list with those exceptions applied
+- [ ] A worker started in a project with no `.lerd.yaml` yet writes the file
+      with that worker in its `workers:` list
 
 ---
 

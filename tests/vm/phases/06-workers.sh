@@ -371,3 +371,13 @@ check "lerd worker start schedule" lerd worker start schedule
 check "6.56 a started worker is wanted without touching .lerd.yaml" bash -c "grep -qx '  - schedule' .lerd.yaml || grep -q 'schedule: true' .lerd.local.yaml"
 check "lerd worker stop schedule" lerd worker stop schedule
 check "6.56 starting and stopping workers leaves .lerd.yaml as it was" bash -c "[ \"\$(sha256sum .lerd.yaml 2>/dev/null)\" = '$committed' ]"
+# Setup can start a worker before git or .lerd.yaml exist; the start must
+# write the file rather than be dropped. Both are set aside to get there.
+mv .lerd.yaml .lerd.yaml.vm-bak
+mv .git .git.vm-bak
+lerd worker stop queue </dev/null >/dev/null 2>&1
+check "lerd worker start queue with no .lerd.yaml" lerd worker start queue
+check_out "6.61 a worker started with no .lerd.yaml writes it with the worker listed" '^  - queue$' cat .lerd.yaml
+mv .git.vm-bak .git
+mv .lerd.yaml.vm-bak .lerd.yaml
+lerd worker start queue </dev/null >/dev/null 2>&1

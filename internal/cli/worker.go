@@ -1010,8 +1010,8 @@ func recordProjectWorker(dir, name string, conflicts []string) {
 		}
 		return
 	}
-	// The site's .lerd.yaml is the team's default, so this choice is kept in
-	// the local file, and the workers the start replaced are kept down with it.
+	// The workers the start replaced are kept down with it; where the choice
+	// lands, team list or local file, is SetProjectWorkerWanted's call.
 	if err := ensureLocalOverrideExcluded(dir); err != nil {
 		return
 	}

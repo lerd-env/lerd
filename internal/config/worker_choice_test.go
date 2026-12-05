@@ -89,13 +89,34 @@ func TestSetProjectWorkerWanted_matchingTeamDefaultDropsTheEntry(t *testing.T) {
 	}
 }
 
-func TestSetProjectWorkerWanted_noCommittedFileIsANoOp(t *testing.T) {
+// Setup can start workers before anything has written .lerd.yaml; the start
+// writes the file so the workers still reach the team.
+func TestSetProjectWorkerWanted_startWithoutProjectFileWritesIt(t *testing.T) {
 	dir := t.TempDir()
 	if err := SetProjectWorkerWanted(dir, "schedule", true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(LocalOverridePath(dir)); !os.IsNotExist(err) {
 		t.Errorf("a project without .lerd.yaml should get no .lerd.local.yaml, stat err = %v", err)
+	}
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"schedule"}; !slices.Equal(cfg.Workers, want) {
+		t.Errorf("team workers = %v, want %v", cfg.Workers, want)
+	}
+}
+
+func TestSetProjectWorkerWanted_stopWithoutProjectFileWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	if err := SetProjectWorkerWanted(dir, "schedule", false); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{filepath.Join(dir, ".lerd.yaml"), LocalOverridePath(dir)} {
+		if _, err := os.Stat(f); !os.IsNotExist(err) {
+			t.Errorf("%s was written, stat err = %v", filepath.Base(f), err)
+		}
 	}
 }
 
@@ -258,5 +279,28 @@ func TestSetProjectWorkerWanted_uncommittedProjectWithLegacyLocalList(t *testing
 
 	if got, want := wantedWorkers(t, dir), []string{"queue"}; !slices.Equal(got, want) {
 		t.Errorf("WantedWorkers() = %v, want %v", got, want)
+	}
+}
+
+// With no .lerd.yaml yet, a start goes through the same rules as with one: a
+// local workers list keeps it an override, and an earlier override gives way.
+func TestSetProjectWorkerWanted_startWithoutProjectFileKeepsLocalRules(t *testing.T) {
+	cases := map[string]string{
+		"local workers list":    "workers:\n  - queue\n",
+		"earlier stop recorded": "worker_overrides:\n  schedule: false\n",
+	}
+	for name, local := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(LocalOverridePath(dir), []byte(local), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := SetProjectWorkerWanted(dir, "schedule", true); err != nil {
+				t.Fatal(err)
+			}
+			if got := wantedWorkers(t, dir); !slices.Contains(got, "schedule") {
+				t.Errorf("WantedWorkers() = %v, want schedule in it", got)
+			}
+		})
 	}
 }
