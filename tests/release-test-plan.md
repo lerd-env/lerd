@@ -1768,6 +1768,9 @@ compiler skips Rails. The lane needs at least one guest with all four.
       lists the linked site that runs on it, and a site whose `.lerd.yaml`
       command calls the runtime's program, remove is refused while that site
       is linked and takes the runtime off the machine once it is unlinked
+- [ ] A runtime page installs a second release line beside the default, a
+      site pins it from its dropdown into its .tool-versions and back, and
+      the radio makes it mise's global default
 
 ## Sign-off
 

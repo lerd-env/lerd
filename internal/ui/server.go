@@ -315,6 +315,8 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/runtimes/check", withCORS(handleRuntimesCheck))
 	mux.HandleFunc("/api/runtimes/install", withCORS(publishAfter(handleRuntimeInstall, eventbus.KindStatus)))
 	mux.HandleFunc("/api/runtimes/remove", withCORS(publishAfter(handleRuntimeRemove, eventbus.KindStatus)))
+	mux.HandleFunc("/api/runtimes/default", withCORS(publishAfter(handleRuntimeDefault, eventbus.KindStatus)))
+	mux.HandleFunc("/api/runtimes/site-version", withCORS(publishAfter(handleSiteRuntimeVersion, eventbus.KindSites)))
 	mux.HandleFunc("/api/project/questions", withCORS(handleProjectQuestions))
 	mux.HandleFunc("/api/project/setup-steps", withCORS(handleProjectSetupSteps))
 	mux.HandleFunc("/api/services/presets/", withCORS(publishAfter(handleServicePresetInstall, eventbus.KindServices, eventbus.KindStatus)))
@@ -339,6 +341,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/php-versions/", withCORS(publishAfter(handlePHPVersionAction, eventbus.KindStatus, eventbus.KindSites)))
 	mux.HandleFunc("/api/node-versions", withCORS(handleNodeVersions))
 	mux.HandleFunc("/api/node-versions/status", withCORS(handleNodeVersionStatuses))
+	mux.HandleFunc("/api/node-versions/available", withCORS(handleNodeReleaseMajors))
 	mux.HandleFunc("/api/node-versions/check", withCORS(handleNodeVersionCheck))
 	mux.HandleFunc("/api/node-versions/install", withCORS(publishAfter(handleInstallNodeVersion, eventbus.KindStatus)))
 	mux.HandleFunc("/api/node-versions/", withCORS(publishAfter(handleNodeVersionAction, eventbus.KindStatus, eventbus.KindSites)))
@@ -5608,6 +5611,12 @@ var phpRuntimeSwitching atomic.Bool
 
 func handleNodeVersionStatuses(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, lerdNode.Statuses(r.Context()))
+}
+
+// handleNodeReleaseMajors serves GET /api/node-versions/available: the newest
+// published majors, for the install dropdown.
+func handleNodeReleaseMajors(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, lerdNode.ReleaseMajors(r.Context()))
 }
 
 // handleNodeVersionCheck re-reads the published releases with the cache bypassed

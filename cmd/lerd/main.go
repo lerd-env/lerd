@@ -160,6 +160,7 @@ func main() {
 	root.AddCommand(cli.NewNodeInstallCmd())
 	root.AddCommand(cli.NewRuntimeInstallCmd())
 	root.AddCommand(cli.NewRuntimeRemoveCmd())
+	root.AddCommand(cli.NewRuntimeUseCmd())
 	root.AddCommand(cli.NewRuntimeListCmd())
 	root.AddCommand(cli.NewNodeUpdateCmd())
 	root.AddCommand(cli.NewNodeUninstallCmd())

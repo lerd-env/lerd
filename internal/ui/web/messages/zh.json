@@ -953,6 +953,7 @@
   "sites_controls_lanToggle_on": "停止 LAN 共享",
   "sites_controls_nodeDefault": "Node 默认",
   "sites_controls_nodeDefaultVersion": "Node {version}（默认）",
+  "sites_controls_runtimeDefaultVersion": "{runtime} {version}（默认）",
   "sites_controls_octane": "Octane",
   "sites_controls_octaneReloadFailed": "无法更改 Octane 自动重载：{error}",
   "sites_controls_octaneReloadToggle_off": "文件变更时自动重载已关闭，点击开启（octane:start --watch）",
@@ -2056,8 +2057,9 @@
   "system_runtimes_pinned": "固定为 {version}",
   "system_runtimes_checkTitle": "询问 mise 是否有更新的版本",
   "system_runtimes_checkUpToDate": "{runtime} 已是最新版本",
+  "system_runtimes_installLineHint": "通过 {manager} 安装所选版本线的最新版本。",
   "system_runtimes_remove": "移除 {runtime}",
   "system_runtimes_removeConfirm": "Lerd 会从 mise 全局配置中移除 {runtime}，mise 会删除其他项目不再需要的所有版本。",
-  "system_runtimes_cannotRemoveSites": "无法移除，有站点正在使用此运行时",
-  "system_runtimes_cannotRemoveExternal": "在 lerd 之外安装，lerd 不会改动它"
+  "system_runtimes_removeVersionConfirm": "mise 会删除 {runtime}，固定使用它的项目需要重新安装。",
+  "system_runtimes_cannotRemoveSites": "无法移除，有站点正在使用此运行时"
 }

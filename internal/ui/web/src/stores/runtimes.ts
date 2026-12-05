@@ -15,6 +15,18 @@ export interface RuntimeInfo {
   version?: string;
   latest?: string;
   update_available?: boolean;
+  // The other versions mise holds, kept for projects' own configs.
+  other_versions?: string[] | null;
+  // The program the runtime is known by, and where it was found ('' when missing).
+  // Each version's sites: a site's own pin, or the default.
+  sites_by_version?: Record<string, string[]> | null;
+  // Release lines mise offers, newest first (1.27, 1.26), for the install dropdown.
+  lines?: string[] | null;
+  // Each site that pins a version itself, and the worktrees pinning one.
+  site_pins?: Record<string, string> | null;
+  worktrees_by_version?: Record<string, string[]> | null;
+  binary?: string;
+  path?: string;
 }
 
 export const runtimes = writable<RuntimeInfo[]>([]);
@@ -38,6 +50,31 @@ export async function checkRuntimes(): Promise<{ ok: boolean; runtimes?: Runtime
     return { ok: out.ok === true, runtimes: out.runtimes };
   } catch {
     return { ok: false };
+  }
+}
+
+// setRuntimeDefault makes a version mise holds its global default.
+export async function setRuntimeDefault(tool: string, version: string): Promise<boolean> {
+  try {
+    const q = `name=${encodeURIComponent(tool)}&version=${encodeURIComponent(version)}`;
+    const res = await apiFetch(`/api/runtimes/default?${q}`, { method: 'POST' });
+    const out = (await res.json().catch(() => ({}))) as { ok?: boolean };
+    return out.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+// setSiteRuntimeVersion pins a version in the site's .tool-versions, or drops
+// the pin with version '' so the site runs the default.
+export async function setSiteRuntimeVersion(tool: string, domain: string, version: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const q = new URLSearchParams({ name: tool, domain, version });
+    const res = await apiFetch(`/api/runtimes/site-version?${q}`, { method: 'POST' });
+    const out = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    return { ok: out.ok === true, error: out.error };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
 

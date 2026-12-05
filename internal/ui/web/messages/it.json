@@ -953,6 +953,7 @@
   "sites_controls_lanToggle_on": "Interrompi condivisione LAN",
   "sites_controls_nodeDefault": "Node predefinito",
   "sites_controls_nodeDefaultVersion": "Node {version} (predefinito)",
+  "sites_controls_runtimeDefaultVersion": "{runtime} {version} (predefinita)",
   "sites_controls_octane": "Octane",
   "sites_controls_octaneReloadFailed": "Impossibile cambiare il ricaricamento automatico di Octane: {error}",
   "sites_controls_octaneReloadToggle_off": "Il ricaricamento automatico alle modifiche dei file è disattivo, clicca per attivarlo (octane:start --watch)",
@@ -2056,8 +2057,9 @@
   "system_runtimes_pinned": "fissato a {version}",
   "system_runtimes_checkTitle": "Chiedi a mise se è uscita una versione più recente",
   "system_runtimes_checkUpToDate": "{runtime} è all'ultima versione",
+  "system_runtimes_installLineHint": "Installa l'ultima versione della linea scelta, tramite {manager}.",
   "system_runtimes_remove": "Rimuovi {runtime}",
   "system_runtimes_removeConfirm": "Lerd toglie {runtime} dalla configurazione globale di mise, e mise elimina ogni sua versione che nessun altro progetto richiede ancora.",
-  "system_runtimes_cannotRemoveSites": "Impossibile rimuovere, ci sono siti che usano questo runtime",
-  "system_runtimes_cannotRemoveExternal": "Installato fuori da lerd, quindi lerd non lo tocca"
+  "system_runtimes_removeVersionConfirm": "mise elimina {runtime}, e un progetto che la fissa dovrà reinstallarla.",
+  "system_runtimes_cannotRemoveSites": "Impossibile rimuovere, ci sono siti che usano questo runtime"
 }

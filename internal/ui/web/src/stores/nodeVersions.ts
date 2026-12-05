@@ -160,6 +160,17 @@ export async function setNodeManager(
   }
 }
 
+// The newest published majors, for the install dropdown; kept on a failed fetch.
+export const nodeReleaseMajors = writable<string[]>([]);
+export async function loadNodeReleaseMajors() {
+  try {
+    const list = await apiJson<string[]>('/api/node-versions/available');
+    if (Array.isArray(list)) nodeReleaseMajors.set(list);
+  } catch {
+    /* keep previous */
+  }
+}
+
 export async function installNode(v: string): Promise<boolean> {
   try {
     const res = await apiFetch('/api/node-versions/install', {

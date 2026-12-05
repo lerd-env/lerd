@@ -273,3 +273,11 @@ func TestLatestByMajor_FailureDoesNotOverwriteANewerCheck(t *testing.T) {
 		t.Fatalf("lost the saved answer: %v", got)
 	}
 }
+
+// The install dropdown offers the newest published majors, newest first.
+func TestReleaseMajors_ListsTheNewestMajorsFirst(t *testing.T) {
+	serveReleases(t, http.StatusOK, `[{"version":"v20.1.0"},{"version":"v26.0.1"},{"version":"v24.22.3"},{"version":"v22.23.4"},{"version":"v8.0.0"}]`)
+	if got := ReleaseMajors(context.Background()); !reflect.DeepEqual(got, []string{"26", "24", "22", "20", "8"}) {
+		t.Fatalf("got %v", got)
+	}
+}

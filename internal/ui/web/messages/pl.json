@@ -953,6 +953,7 @@
   "sites_controls_lanToggle_on": "Zatrzymaj udostępnianie w LAN",
   "sites_controls_nodeDefault": "Node domyślny",
   "sites_controls_nodeDefaultVersion": "Node {version} (domyślny)",
+  "sites_controls_runtimeDefaultVersion": "{runtime} {version} (domyślna)",
   "sites_controls_octane": "Octane",
   "sites_controls_octaneReloadFailed": "Nie udało się zmienić automatycznego przeładowania Octane: {error}",
   "sites_controls_octaneReloadToggle_off": "Automatyczne przeładowanie przy zmianach plików jest wyłączone, kliknij, aby włączyć (octane:start --watch)",
@@ -2056,8 +2057,9 @@
   "system_runtimes_pinned": "przypięte do {version}",
   "system_runtimes_checkTitle": "Zapytaj mise, czy jest nowsze wydanie",
   "system_runtimes_checkUpToDate": "{runtime} jest w najnowszym wydaniu",
+  "system_runtimes_installLineHint": "Instaluje najnowsze wydanie wybranej linii przez {manager}.",
   "system_runtimes_remove": "Usuń {runtime}",
   "system_runtimes_removeConfirm": "Lerd usuwa {runtime} z globalnej konfiguracji mise, a mise kasuje każdą jego wersję, której nie wymaga już żaden inny projekt.",
-  "system_runtimes_cannotRemoveSites": "Nie można usunąć, strony działają na tym środowisku",
-  "system_runtimes_cannotRemoveExternal": "Zainstalowane poza lerd, więc lerd go nie rusza"
+  "system_runtimes_removeVersionConfirm": "mise usuwa {runtime}, a projekt, który ją przypina, musi zainstalować ją ponownie.",
+  "system_runtimes_cannotRemoveSites": "Nie można usunąć, strony działają na tym środowisku"
 }
