@@ -5,6 +5,12 @@ import LanguageRuntimeDetail from './LanguageRuntimeDetail.svelte';
 import { runtimes, type RuntimeInfo } from '$stores/runtimes';
 import { statusLoaded } from '$stores/status';
 import { accessMode } from '$stores/accessMode';
+import { executeRuntimeRemove } from '$stores/commands';
+
+vi.mock('$stores/commands', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('$stores/commands')>();
+  return { ...actual, executeRuntimeRemove: vi.fn() };
+});
 
 vi.mock('$stores/runtimes', async (importOriginal) => {
   const actual = await importOriginal<typeof import('$stores/runtimes')>();
@@ -75,5 +81,42 @@ describe('language runtimes', () => {
     runtimes.set([{ ...rust, installed: true }]);
     const external = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
     expect(external.queryByRole('button', { name: /Check for updates/ })).toBeNull();
+  });
+
+  it('lists the sites that run on the runtime', async () => {
+    runtimes.set([{ ...rust, installed: true, sites: ['api.test', 'blog.test'] }]);
+    const used = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(used.getByRole('button', { name: '2 sites' })).toBeTruthy();
+    used.unmount();
+
+    runtimes.set([{ ...rust, installed: true, sites: [] }]);
+    const unused = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(unused.queryByRole('button', { name: /sites?$/ })).toBeNull();
+  });
+
+  // Only what lerd's mise installed is lerd's to remove, and never while a site runs on it.
+  it('removes a runtime mise installed once no site runs on it, after a confirm', async () => {
+    runtimes.set([{ ...rust, installed: true, version: '1.82.0', sites: ['api.test'] }]);
+    const used = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect((used.getByRole('button', { name: 'Cannot remove, sites run on this runtime' }) as HTMLButtonElement).disabled).toBe(true);
+    used.unmount();
+
+    runtimes.set([{ ...rust, installed: true, sites: [] }]);
+    const external = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect((external.getByRole('button', { name: 'Installed outside lerd, so lerd leaves it alone' }) as HTMLButtonElement).disabled).toBe(true);
+    external.unmount();
+
+    runtimes.set([{ ...rust, installed: true, version: '1.82.0', sites: [] }]);
+    const free = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    await fireEvent.click(free.getByRole('button', { name: 'Remove Rust' }));
+    expect(executeRuntimeRemove).not.toHaveBeenCalled();
+    const confirm = free.getAllByRole('button', { name: 'Remove Rust' }).at(-1)!;
+    await fireEvent.click(confirm);
+    expect(executeRuntimeRemove).toHaveBeenCalledWith('rust@latest', 'Remove Rust');
+  });
+
+  it('offers no remove for a runtime that is not installed', () => {
+    const missing = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(missing.queryByRole('button', { name: /Remove Rust|Cannot remove|outside lerd/ })).toBeNull();
   });
 });

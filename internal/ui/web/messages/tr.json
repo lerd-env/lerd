@@ -2055,5 +2055,9 @@
   "system_runtimes_external": "lerd dışında kuruldu, kurduğunuz yolla güncelleyin.",
   "system_runtimes_pinned": "{version} sürümüne sabit",
   "system_runtimes_checkTitle": "mise'a daha yeni bir sürüm olup olmadığını sor",
-  "system_runtimes_checkUpToDate": "{runtime} en yeni sürümde"
+  "system_runtimes_checkUpToDate": "{runtime} en yeni sürümde",
+  "system_runtimes_remove": "{runtime} kaldır",
+  "system_runtimes_removeConfirm": "Lerd, {runtime} öğesini mise'nin genel yapılandırmasından çıkarır; mise, başka hiçbir projenin istemediği tüm sürümlerini siler.",
+  "system_runtimes_cannotRemoveSites": "Kaldırılamaz, bu çalışma ortamını kullanan siteler var",
+  "system_runtimes_cannotRemoveExternal": "lerd dışında kuruldu, bu yüzden lerd ona dokunmaz"
 }

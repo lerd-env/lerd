@@ -545,6 +545,7 @@ else
 	check "18.26 the site's page names the missing runtime" wait_for 30 bash -c "curl -s http://$(site_host "$rtapp")/ | grep -q 'ShellCheck is not installed'"
 	check_out "18.26 doctor fails it with the install" 'fix: runtime_install_shellcheck@latest' bash -c "cd $rtapp && lerd site:doctor"
 	check_out "18.26 System > Runtimes lists it as missing" '"tool":"shellcheck@latest"[^}]*"installed":false' curl -s "$api/runtimes"
+	check_out "18.26 and names the site that runs on it" '"tool":"shellcheck@latest"[^}]*"sites":\[[^]]*"'"$(site_host "$rtapp")"'"' curl -s "$api/runtimes"
 	mkdir -p "$(dirname "$rt_mark")" && touch "$rt_mark"
 	check_out "18.26 the dashboard installs it through mise" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/install?name=shellcheck@latest' | tail -3"
 	check "18.26 and the site comes up by itself" wait_for 120 answers "$rtapp" 'runtime served'
@@ -552,7 +553,18 @@ else
 	check_out "18.26 doctor offers to turn an unused tool on for every project" 'fix: build_tool_snippet_vmlane_snip' bash -c "cd $rtapp && lerd site:doctor"
 	check_out "18.26 the fix writes the user-wide file" 'vmlane-marker' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/sites/$(site_host "$rtapp")/doctor/fix/build_tool_snippet_vmlane_snip/run' >/dev/null; cat ~/.config/lerd-vmlane/snip.toml"
 	check "18.26 and never the project's" test ! -e "$rtapp/.config"
+	# No framework at all: only its .lerd.yaml command calls the runtime's program.
+	rtcmdapp=$PROJECTS/vmrtcmd
+	rm -rf "$rtcmdapp" && mkdir -p "$rtcmdapp"
+	printf 'proxy:\n  command: sh -c '"'"'shellcheck --version >/dev/null; exec python3 -m http.server "$PORT"'"'"'\n  port: 43710\n' >"$rtcmdapp/.lerd.yaml"
+	(cd "$rtcmdapp" && lerd link --yes) </dev/null >/dev/null 2>&1
+	check_out "18.26 a site whose .lerd.yaml command calls it counts too" '"tool":"shellcheck@latest"[^}]*"sites":\[[^]]*"'"$(site_host "$rtcmdapp")"'"' curl -s "$api/runtimes"
+	(cd "$rtcmdapp" && lerd unlink) </dev/null >/dev/null 2>&1
+	rm -rf "$rtcmdapp"
+	check_out "18.26 remove refuses while a site runs on it" 'cannot remove ShellCheck, linked sites run on it' lerd runtime:remove shellcheck@latest
 	(cd "$rtapp" && lerd unlink) </dev/null >/dev/null 2>&1
+	check_out "18.26 the dashboard removes it once no site runs on it" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/remove?name=shellcheck@latest' | tail -3"
+	check_out "18.26 and System > Runtimes lists it as missing again" '"tool":"shellcheck@latest"[^}]*"installed":false' curl -s "$api/runtimes"
 	rt_reset
 	rm -rf "${PROJECTS:?}/vmrtapp" "$HOME/.config/lerd-vmlane" "$DEFS/vmrt.yaml"
 fi

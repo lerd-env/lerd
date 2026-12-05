@@ -130,9 +130,9 @@ export async function runDoctorFix(
   await readSSE(res, cb);
 }
 
-// runRuntimeInstall streams lerd runtime:install for a runtime a framework needs.
-export async function runRuntimeInstall(name: string, cb: RunCallbacks = {}): Promise<void> {
-  const res = await apiFetch(`/api/runtimes/install?name=${encodeURIComponent(name)}`, { method: 'POST', signal: cb.signal });
+// runRuntimeAction streams lerd runtime:install or runtime:remove for a runtime a framework declares.
+export async function runRuntimeAction(action: 'install' | 'remove', name: string, cb: RunCallbacks = {}): Promise<void> {
+  const res = await apiFetch(`/api/runtimes/${action}?name=${encodeURIComponent(name)}`, { method: 'POST', signal: cb.signal });
   if (!res.ok || !(res.headers.get('Content-Type') || '').startsWith('text/event-stream')) {
     try {
       const payload = await res.json();
@@ -284,7 +284,17 @@ export async function executeRuntimeInstall(name: string, label: string) {
     return;
   }
   const cmd: Command = { name: 'runtime-install-' + name, label, command: `lerd runtime:install ${name}` };
-  return runInModal('', cmd, '', (cb) => runRuntimeInstall(name, cb));
+  return runInModal('', cmd, '', (cb) => runRuntimeAction('install', name, cb));
+}
+
+// executeRuntimeRemove removes a runtime in the shared run modal.
+export async function executeRuntimeRemove(name: string, label: string) {
+  if (get(currentRun).kind === 'running') {
+    setToast('Another command is running. Wait for it to finish.', 2400);
+    return;
+  }
+  const cmd: Command = { name: 'runtime-remove-' + name, label, command: `lerd runtime:remove ${name}` };
+  return runInModal('', cmd, '', (cb) => runRuntimeAction('remove', name, cb));
 }
 
 // runInModal drives the shared CommandRunModal state for any streaming runner,

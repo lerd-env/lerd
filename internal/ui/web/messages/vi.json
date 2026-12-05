@@ -2055,5 +2055,9 @@
   "system_runtimes_external": "Được cài ngoài lerd, nên hãy cập nhật theo cách bạn đã cài.",
   "system_runtimes_pinned": "cố định ở {version}",
   "system_runtimes_checkTitle": "Hỏi mise xem có bản phát hành mới hơn không",
-  "system_runtimes_checkUpToDate": "{runtime} đang ở bản mới nhất"
+  "system_runtimes_checkUpToDate": "{runtime} đang ở bản mới nhất",
+  "system_runtimes_remove": "Gỡ {runtime}",
+  "system_runtimes_removeConfirm": "Lerd bỏ {runtime} khỏi cấu hình toàn cục của mise, và mise xóa mọi phiên bản của nó mà không dự án nào khác còn cần.",
+  "system_runtimes_cannotRemoveSites": "Không thể gỡ, có trang đang chạy trên runtime này",
+  "system_runtimes_cannotRemoveExternal": "Được cài ngoài lerd, nên lerd không động vào"
 }
