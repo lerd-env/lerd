@@ -344,6 +344,12 @@ cp "$ctx/Containerfile.good" "$ctx/.lerd/Containerfile"
 check "link after fixing the build" bash -c "cd $ctx && lerd link"
 check "8.27 a good build clears the mark" ctx_clean
 check "8.27 the fixed site is served" wait_for 60 ctx_serves 'second image'
+
+# Running the wizard again keeps what it does not ask about.
+init_defaults() { (cd "$ctx" && pty_defaults 300 lerd init --fresh); }
+check "lerd init --fresh with every default" init_defaults
+check_out "8.37 [partial] lerd init --fresh keeps containerfile and build_context" 'containerfile: \.lerd/Containerfile.*build_context: \.lerd' cat "$ctx/.lerd.yaml"
+check "8.37 the site still serves after lerd init --fresh" wait_for 60 ctx_serves 'second image'
 check "unlink the build_context site" bash -c "cd $ctx && lerd unlink"
 
 # trust_ca on one image of each family, with the HTTPS client it ships.

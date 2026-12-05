@@ -570,12 +570,7 @@ func projectConfigFromAnswers(cwd string, defaults *config.ProjectConfig, a Proj
 		}
 		cfg.Services = buildProjectServices(persistedServices(a.Database, a.Services), defaults)
 		cfg.Proxy = proxyConfigFor(detectedDevServer(cwd), a.ProxyCommand, a.ProxyPort)
-		if defaults.Proxy != nil {
-			cfg.Proxy.SSL = defaults.Proxy.SSL
-			cfg.Proxy.PortEnvKey = defaults.Proxy.PortEnvKey
-			cfg.Proxy.HostEnvKey = defaults.Proxy.HostEnvKey
-			cfg.Proxy.InjectHost = defaults.Proxy.InjectHost
-		}
+		keepProxySettings(cfg.Proxy, defaults.Proxy)
 		if repeatsDefinition(cfg.Proxy, detectedDevServer(cwd)) {
 			cfg.Proxy = nil
 		}
@@ -590,12 +585,7 @@ func projectConfigFromAnswers(cwd string, defaults *config.ProjectConfig, a Proj
 			containerfile = "Containerfile.lerd"
 		}
 		cfg.Services = buildProjectServices(persistedServices(a.Database, a.Services), defaults)
-		cfg.Container = &config.ContainerConfig{Port: a.ContainerPort, Containerfile: containerfile}
-		if defaults.Container != nil {
-			cfg.Container.BuildContext = defaults.Container.BuildContext
-			cfg.Container.Target = defaults.Container.Target
-			cfg.Container.SSL = defaults.Container.SSL
-		}
+		cfg.Container = containerConfigFor(defaults.Container, a.ContainerPort, containerfile)
 		return cfg, nil
 	}
 
