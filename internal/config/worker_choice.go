@@ -36,15 +36,21 @@ func (c *ProjectConfig) WantedWorkers() []string {
 }
 
 // SetProjectWorkerWanted records a worker start or stop under worker_overrides
-// in .lerd.local.yaml, dropping the entry when it matches the team list. No-op
-// without a .lerd.yaml, for which nothing was ever restored.
+// in .lerd.local.yaml, dropping the entry when it matches the team list.
 func SetProjectWorkerWanted(dir, name string, wanted bool) error {
 	name = strings.TrimSpace(name)
 	if name == "" || strings.ContainsAny(name, " \t\n\r") {
 		return fmt.Errorf("invalid worker name %q", name)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".lerd.yaml")); err != nil {
-		return nil
+		// Setup can start workers before anything wrote the file; a start
+		// begins the team list instead of being lost.
+		if !wanted {
+			return nil
+		}
+		err = SaveProjectConfig(dir, &ProjectConfig{Workers: []string{name}})
+		invalidateProjectConfigCache(dir)
+		return err
 	}
 	cfg, err := LoadProjectConfig(dir)
 	if err != nil {
