@@ -1262,6 +1262,9 @@ Other surfaces:
       awake
 - [ ] The site wizard's Create a project step and `lerd new` on a terminal list
       the frameworks alphabetically by name, and both open on Laravel
+- [ ] In `lerd tui` a service installed from a preset, phpMyAdmin or a second
+      MySQL version, carries no `custom` tag while one added with
+      `lerd service add` does
 
 ---
 

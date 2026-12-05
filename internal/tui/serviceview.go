@@ -67,7 +67,7 @@ func (m *Model) serviceHeader(svc *ServiceRow, cw int) []string {
 	} else if m.snap.IdleServices && len(svc.KeptAwakeBy) > 0 {
 		flags = append(flags, sp(glyphAwake+" ", colRunning), sp("kept awake by "+strings.Join(svc.KeptAwakeBy, ", "), colDim))
 	}
-	if svc.Custom {
+	if svc.HandDefined {
 		if len(flags) > 0 {
 			flags = append(flags, sp("     ", nil))
 		}

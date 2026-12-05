@@ -243,6 +243,17 @@ PATH=$fake:$PATH tui_screen 140 45 "wait:Dashboard" "keys:\\x10" "wait:Go to or 
 check_out "10.48 opening it hands the dashboard URL to the browser" 'http://localhost:8025' cat "$fake/opened"
 rm -rf "$HOME/lerd-vm-fakebin"
 
+# phpmyadmin comes from its preset, vmhand is written by hand.
+check_out "phpmyadmin is installed from its preset" "Installed preset|already" lerd service preset phpmyadmin
+# The page has to open for the tag's absence to mean anything.
+check_out "10.103 a preset-installed service carries no custom tag" '^untagged$' bash -c '
+	out=$(tui_screen 140 45 "wait:Dashboard" "keys:\\x10" "wait:Go to or do" "keys:open service phpmyadmin" "sleep:1" "keys:\\r" "wait:unit lerd-phpmyadmin") || exit 1
+	grep -q "unit lerd-phpmyadmin" <<<"$out" && ! grep -q custom <<<"$out" && echo untagged'
+lerd service add --name vmhand --image docker.io/library/nginx:alpine </dev/null >/dev/null 2>&1
+check_out "10.103 a service added by hand is tagged custom" 'custom' \
+	tui_screen 140 45 "wait:Dashboard" "keys:\\x10" "wait:Go to or do" "keys:open service vmhand" "sleep:1" "keys:\\r" "wait:unit lerd-vmhand"
+lerd service remove vmhand </dev/null >/dev/null 2>&1
+
 # dashboard_frames <seconds>: what lerd-ui pushes to one open dashboard socket in
 # that time. Idle that is the snapshot on connect and little else; a status that
 # rebuilt itself once a second while a page was open sent one a second (#2766).

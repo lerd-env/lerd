@@ -47,7 +47,10 @@ type ServiceRow struct {
 	Version string
 	State   ServiceState
 	Custom  bool
-	Pinned  bool
+	// HandDefined marks a custom service the user wrote rather than one
+	// installed from a preset, such as a non-default version.
+	HandDefined bool
+	Pinned      bool
 	// KeptAwakeBy names the pinned sites keeping the service from sleeping.
 	KeptAwakeBy []string
 	SiteCount   int
@@ -212,12 +215,19 @@ func loadServices() []ServiceRow {
 	customs, _ := config.ListCustomServices()
 	for _, svc := range customs {
 		r := buildServiceRow(svc.Name, true)
+		r.HandDefined = handDefined(*svc)
 		r.DependsOn = svc.DependsOn
 		r.Dashboard = svc.Dashboard
 		rows = append(rows, r)
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
 	return rows
+}
+
+// handDefined reads the saved origin, since a hand-written service may share a
+// preset's name.
+func handDefined(svc config.CustomService) bool {
+	return svc.Preset == ""
 }
 
 func buildServiceRow(name string, custom bool) ServiceRow {

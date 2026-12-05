@@ -368,7 +368,7 @@
     }
 
     if (!isWorker) {
-      const removeLabel = svc.is_default || svc.external ? m.common_remove() : m.services_removeCustom();
+      const removeLabel = m.common_remove();
       rest.push({
         id: 'remove',
         tone: 'danger',

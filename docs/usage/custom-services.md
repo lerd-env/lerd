@@ -9,6 +9,8 @@ Custom services let you define any OCI-based service (MongoDB, RabbitMQ, Soketi,
 
 Custom service configs live at `~/.config/lerd/services/<name>.yaml`.
 
+A preset install, including another version of a default service such as MySQL 5.7, is saved in the same folder with a `preset:` key naming where it came from. Only a service without that key is yours, and only those carry the `custom` tag in `lerd tui`.
+
 ## Adding a custom service
 
 **From a YAML file** (recommended for reuse or sharing):
