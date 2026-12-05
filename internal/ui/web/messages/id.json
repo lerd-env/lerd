@@ -2055,5 +2055,9 @@
   "system_runtimes_external": "Dipasang di luar lerd, jadi perbarui dengan cara Anda memasangnya.",
   "system_runtimes_pinned": "dikunci ke {version}",
   "system_runtimes_checkTitle": "Tanya mise apakah ada rilis yang lebih baru",
-  "system_runtimes_checkUpToDate": "{runtime} sudah di rilis terbaru"
+  "system_runtimes_checkUpToDate": "{runtime} sudah di rilis terbaru",
+  "system_runtimes_remove": "Hapus {runtime}",
+  "system_runtimes_removeConfirm": "Lerd menghapus {runtime} dari konfigurasi global mise, dan mise menghapus setiap versinya yang tidak lagi diminta proyek lain.",
+  "system_runtimes_cannotRemoveSites": "Tidak bisa dihapus, ada situs yang memakai runtime ini",
+  "system_runtimes_cannotRemoveExternal": "Dipasang di luar lerd, jadi lerd membiarkannya"
 }

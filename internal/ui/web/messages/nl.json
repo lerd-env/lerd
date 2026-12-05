@@ -2055,5 +2055,9 @@
   "system_runtimes_external": "Buiten lerd geïnstalleerd, dus bijwerken zoals je het hebt geïnstalleerd.",
   "system_runtimes_pinned": "vastgezet op {version}",
   "system_runtimes_checkTitle": "Vraag mise of er een nieuwere release is",
-  "system_runtimes_checkUpToDate": "{runtime} staat op de nieuwste release"
+  "system_runtimes_checkUpToDate": "{runtime} staat op de nieuwste release",
+  "system_runtimes_remove": "{runtime} verwijderen",
+  "system_runtimes_removeConfirm": "Lerd haalt {runtime} uit de globale mise-configuratie, en mise verwijdert elke versie ervan waar geen ander project meer om vraagt.",
+  "system_runtimes_cannotRemoveSites": "Kan niet verwijderen, sites draaien op deze runtime",
+  "system_runtimes_cannotRemoveExternal": "Buiten lerd geïnstalleerd, dus lerd laat het met rust"
 }

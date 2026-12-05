@@ -13,7 +13,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/geodro/lerd/internal/atomicfile"
 	"github.com/geodro/lerd/internal/config"
@@ -34,6 +36,8 @@ var (
 type declaredRuntime struct {
 	spec       *config.DevServerRuntime
 	frameworks []string
+	// binaries joins every declaring definition's programs, which may differ.
+	binaries []string
 }
 
 // declaredRuntimes collects the runtimes the installed definitions declare, by
@@ -56,6 +60,11 @@ func declaredRuntimes() map[string]*declaredRuntime {
 		}
 		if !slices.Contains(d.frameworks, info.Label) {
 			d.frameworks = append(d.frameworks, info.Label)
+		}
+		for _, b := range rt.Binary {
+			if !slices.Contains(d.binaries, b) {
+				d.binaries = append(d.binaries, b)
+			}
 		}
 	}
 	return out
@@ -95,6 +104,11 @@ func installRuntime(name string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	unlock, err := lockRuntimes()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if err := ensureRuntimeMise(w); err != nil {
 		return err
 	}
@@ -113,6 +127,67 @@ func installRuntime(name string, w io.Writer) error {
 	}
 	restartRuntimeSites(d.spec.Name)
 	return nil
+}
+
+// removeRuntime drops a runtime lerd's mise installed from mise's global
+// config, which prunes it unless another config still asks for it. It refuses
+// while a linked site runs on it, or when it came some other way.
+func removeRuntime(name string, w io.Writer) error {
+	d, err := resolveDeclaredRuntime(name)
+	if err != nil {
+		return err
+	}
+	unlock, err := lockRuntimes()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	tool := d.spec.Tool()
+	sites, err := runtimeSites(declaredRuntimes())
+	if err != nil {
+		return fmt.Errorf("cannot tell which sites run %s, so it stays: %w", d.spec.DisplayName(), err)
+	}
+	if sites := sites[tool]; len(sites) > 0 {
+		return fmt.Errorf("cannot remove %s, linked sites run on it: %s", d.spec.DisplayName(), strings.Join(sites, ", "))
+	}
+	if miseInstalledVersion(d.spec) == "" {
+		return fmt.Errorf("%s was installed outside lerd, so lerd leaves it alone", d.spec.DisplayName())
+	}
+	mise := runtimeMiseBin()
+	if mise == "" {
+		return fmt.Errorf("mise is not installed, so %s cannot be removed", d.spec.DisplayName())
+	}
+	// The tool as installed, so the request matches the one install wrote; mise
+	// then prunes every version of it no other config asks for.
+	for _, args := range [][]string{{"unuse", "-g", tool}, {"reshim"}} {
+		cmd := exec.Command(mise, args...)
+		cmd.Env = append(os.Environ(), "MISE_YES=1")
+		cmd.Stdout, cmd.Stderr = w, w
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("mise %s: %w", strings.Join(args, " "), err)
+		}
+	}
+	if v := miseInstalledVersion(d.spec); v != "" {
+		return fmt.Errorf("mise still holds %s %s, another mise config asks for it", d.spec.DisplayName(), v)
+	}
+	return nil
+}
+
+// lockRuntimes serialises runtime installs and removals across the CLI, the
+// dashboard and link, which all edit mise's global config.
+func lockRuntimes() (unlock func(), err error) {
+	if err := os.MkdirAll(config.RunDir(), 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(config.RunDir(), "runtimes.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return func() { _ = f.Close() }, nil
 }
 
 // resolveDeclaredRuntime finds the declared runtime a tool (rust@1.80) or a
@@ -176,6 +251,18 @@ func NewRuntimeInstallCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return installRuntime(args[0], cmd.OutOrStdout())
+		},
+	}
+}
+
+// NewRuntimeRemoveCmd returns the runtime:remove command.
+func NewRuntimeRemoveCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "runtime:remove <name|name@version>",
+		Short: "Remove a language runtime lerd installed through mise, when no site runs on it",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return removeRuntime(args[0], cmd.OutOrStdout())
 		},
 	}
 }
@@ -265,6 +352,8 @@ type RuntimeInfo struct {
 	Label      string   `json:"label"`
 	Installed  bool     `json:"installed"`
 	Frameworks []string `json:"frameworks"`
+	// Sites are the domains of the linked sites whose framework runs on it.
+	Sites []string `json:"sites"`
 	// Version is what lerd's mise installed; empty when the runtime came
 	// some other way, which lerd then leaves the user to update.
 	Version         string `json:"version"`
@@ -331,11 +420,95 @@ func miseLatestVersion(rt *config.DevServerRuntime) (string, error) {
 	return v, nil
 }
 
+// runtimeSites maps each runtime tool to the linked sites that run on it,
+// paused ones included since unpausing needs it. An error means a site could
+// not be read, so the map may miss one.
+func runtimeSites(all map[string]*declaredRuntime) (map[string][]string, error) {
+	out := map[string][]string{}
+	reg, err := config.LoadSites()
+	if err != nil {
+		return out, err
+	}
+	var readErr error
+	for _, s := range reg.Sites {
+		if s.Ignored {
+			continue
+		}
+		tools, err := siteRuntimes(s, all)
+		if err != nil {
+			readErr = fmt.Errorf("reading %s: %w", s.PrimaryDomain(), err)
+		}
+		for _, tool := range tools {
+			out[tool] = append(out[tool], s.PrimaryDomain())
+		}
+	}
+	return out, readErr
+}
+
+// siteRuntimes is the runtimes a site runs on: the one its framework declares,
+// and any whose programs its dev server or worker commands call, so a project
+// that only names `cargo run` in .lerd.yaml still counts toward Rust.
+func siteRuntimes(s config.Site, all map[string]*declaredRuntime) ([]string, error) {
+	tools := map[string]bool{}
+	cmds := []string{s.HostCommand}
+	proj, projErr := config.LoadProjectConfig(s.Path)
+	if fw, ok := config.GetFrameworkForDirLocal(s.Framework, s.Path); ok {
+		if fw.DevServer != nil {
+			if rt, _ := fw.DevServer.RuntimeSpec(); rt != nil {
+				tools[rt.Tool()] = true
+			}
+		}
+		for _, w := range fw.Workers {
+			cmds = append(cmds, w.Command)
+		}
+	}
+	if proj != nil {
+		for _, w := range proj.CustomWorkers {
+			cmds = append(cmds, w.Command)
+		}
+		if proxy := config.ProjectProxy(s.Path, proj); proxy != nil {
+			cmds = append(cmds, proxy.Command)
+		}
+	}
+	called := commandPrograms(cmds)
+	for tool, d := range all {
+		for _, b := range d.binaries {
+			if called[b] {
+				tools[tool] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(tools))
+	for tool := range tools {
+		out = append(out, tool)
+	}
+	sort.Strings(out)
+	return out, projErr
+}
+
+// commandPrograms is the base name of every word in the commands. No shell
+// parsing, so no wrapper or path hides a program; a stray match, such as an
+// argument named like one, only holds a removal back.
+func commandPrograms(cmds []string) map[string]bool {
+	out := map[string]bool{}
+	for _, c := range cmds {
+		words := strings.FieldsFunc(c, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._+-/", r)
+		})
+		for _, w := range words {
+			out[filepath.Base(w)] = true
+		}
+	}
+	return out
+}
+
 // ListRuntimes returns the runtimes the installed definitions declare, by tool.
 func ListRuntimes() []RuntimeInfo {
 	_ = refreshRuntimeLatest(false)
 	latest := readRuntimeReleases().Latest
 	all := declaredRuntimes()
+	// The page shows what it could read; removal is what refuses on an error.
+	sites, _ := runtimeSites(all)
 	out := make([]RuntimeInfo, 0, len(all))
 	for tool, d := range all {
 		info := RuntimeInfo{
@@ -344,6 +517,7 @@ func ListRuntimes() []RuntimeInfo {
 			Label:      d.spec.DisplayName(),
 			Installed:  runtimeInstalled(d.spec),
 			Frameworks: d.frameworks,
+			Sites:      sites[tool],
 			Version:    miseInstalledVersion(d.spec),
 		}
 		if info.Version != "" {

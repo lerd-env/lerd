@@ -2055,5 +2055,9 @@
   "system_runtimes_external": "lerd の外でインストールされたため、インストールした方法で更新してください。",
   "system_runtimes_pinned": "{version} に固定",
   "system_runtimes_checkTitle": "新しいリリースが出ているか mise に確認する",
-  "system_runtimes_checkUpToDate": "{runtime} は最新リリースです"
+  "system_runtimes_checkUpToDate": "{runtime} は最新リリースです",
+  "system_runtimes_remove": "{runtime} を削除",
+  "system_runtimes_removeConfirm": "Lerd は mise のグローバル設定から {runtime} を外し、他のプロジェクトが必要としていないすべてのバージョンを mise が削除します。",
+  "system_runtimes_cannotRemoveSites": "削除できません。このランタイムを使うサイトがあります",
+  "system_runtimes_cannotRemoveExternal": "lerd 以外でインストールされたため、lerd は触れません"
 }

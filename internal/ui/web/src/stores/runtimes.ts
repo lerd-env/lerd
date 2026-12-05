@@ -9,6 +9,8 @@ export interface RuntimeInfo {
   label: string;
   installed: boolean;
   frameworks: string[];
+  // Domains of the linked sites whose framework runs on it.
+  sites?: string[] | null;
   // What lerd's mise installed; empty when the runtime came some other way.
   version?: string;
   latest?: string;
