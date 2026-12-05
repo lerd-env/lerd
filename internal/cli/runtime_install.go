@@ -13,8 +13,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
-	"unicode"
 
 	"github.com/geodro/lerd/internal/atomicfile"
 	"github.com/geodro/lerd/internal/config"
@@ -35,6 +35,8 @@ var (
 type declaredRuntime struct {
 	spec       *config.DevServerRuntime
 	frameworks []string
+	// binaries joins every declaring definition's programs, which may differ.
+	binaries []string
 }
 
 // declaredRuntimes collects the runtimes the installed definitions declare, by
@@ -57,6 +59,11 @@ func declaredRuntimes() map[string]*declaredRuntime {
 		}
 		if !slices.Contains(d.frameworks, info.Label) {
 			d.frameworks = append(d.frameworks, info.Label)
+		}
+		for _, b := range rt.Binary {
+			if !slices.Contains(d.binaries, b) {
+				d.binaries = append(d.binaries, b)
+			}
 		}
 	}
 	return out
@@ -96,6 +103,11 @@ func installRuntime(name string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	unlock, err := lockRuntimes()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if err := ensureRuntimeMise(w); err != nil {
 		return err
 	}
@@ -124,8 +136,17 @@ func removeRuntime(name string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	unlock, err := lockRuntimes()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	tool := d.spec.Tool()
-	if sites := runtimeSites(declaredRuntimes())[tool]; len(sites) > 0 {
+	sites, err := runtimeSites(declaredRuntimes())
+	if err != nil {
+		return fmt.Errorf("cannot tell which sites run %s, so it stays: %w", d.spec.DisplayName(), err)
+	}
+	if sites := sites[tool]; len(sites) > 0 {
 		return fmt.Errorf("cannot remove %s, linked sites run on it: %s", d.spec.DisplayName(), strings.Join(sites, ", "))
 	}
 	if miseInstalledVersion(d.spec) == "" {
@@ -149,6 +170,23 @@ func removeRuntime(name string, w io.Writer) error {
 		return fmt.Errorf("mise still holds %s %s, another mise config asks for it", d.spec.DisplayName(), v)
 	}
 	return nil
+}
+
+// lockRuntimes serialises runtime installs and removals across the CLI, the
+// dashboard and link, which all edit mise's global config.
+func lockRuntimes() (unlock func(), err error) {
+	if err := os.MkdirAll(config.RunDir(), 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(config.RunDir(), "runtimes.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return func() { _ = f.Close() }, nil
 }
 
 // resolveDeclaredRuntime finds the declared runtime a tool (rust@1.80) or a
@@ -381,33 +419,38 @@ func miseLatestVersion(rt *config.DevServerRuntime) (string, error) {
 	return v, nil
 }
 
-// runtimeSites maps each runtime tool (name@version) to the domains of the
-// linked sites that run on it, paused ones included since unpausing needs the
-// runtime again.
-func runtimeSites(all map[string]*declaredRuntime) map[string][]string {
+// runtimeSites maps each runtime tool to the linked sites that run on it,
+// paused ones included since unpausing needs it. An error means a site could
+// not be read, so the map may miss one.
+func runtimeSites(all map[string]*declaredRuntime) (map[string][]string, error) {
 	out := map[string][]string{}
 	reg, err := config.LoadSites()
 	if err != nil {
-		return out
+		return out, err
 	}
+	var readErr error
 	for _, s := range reg.Sites {
 		if s.Ignored {
 			continue
 		}
-		for _, tool := range siteRuntimes(s, all) {
+		tools, err := siteRuntimes(s, all)
+		if err != nil {
+			readErr = fmt.Errorf("reading %s: %w", s.PrimaryDomain(), err)
+		}
+		for _, tool := range tools {
 			out[tool] = append(out[tool], s.PrimaryDomain())
 		}
 	}
-	return out
+	return out, readErr
 }
 
 // siteRuntimes is the runtimes a site runs on: the one its framework declares,
 // and any whose programs its dev server or worker commands call, so a project
 // that only names `cargo run` in .lerd.yaml still counts toward Rust.
-func siteRuntimes(s config.Site, all map[string]*declaredRuntime) []string {
+func siteRuntimes(s config.Site, all map[string]*declaredRuntime) ([]string, error) {
 	tools := map[string]bool{}
 	cmds := []string{s.HostCommand}
-	proj, _ := config.LoadProjectConfig(s.Path)
+	proj, projErr := config.LoadProjectConfig(s.Path)
 	if fw, ok := config.GetFrameworkForDirLocal(s.Framework, s.Path); ok {
 		if fw.DevServer != nil {
 			if rt, _ := fw.DevServer.RuntimeSpec(); rt != nil {
@@ -428,7 +471,7 @@ func siteRuntimes(s config.Site, all map[string]*declaredRuntime) []string {
 	}
 	called := commandPrograms(cmds)
 	for tool, d := range all {
-		for _, b := range d.spec.Binary {
+		for _, b := range d.binaries {
 			if called[b] {
 				tools[tool] = true
 			}
@@ -439,19 +482,25 @@ func siteRuntimes(s config.Site, all map[string]*declaredRuntime) []string {
 		out = append(out, tool)
 	}
 	sort.Strings(out)
-	return out
+	return out, projErr
 }
 
-// commandPrograms is every word of the commands that could name a program,
-// by base name, so `sh -c 'p=python3; exec $p'` and /usr/bin/cargo both count.
+// commandPrograms is the programs the commands run, by base name: the first
+// word of each part a shell would start, after quotes, ;, && and pipes, past
+// exec, env and VAR=value. An argument such as a path is never one.
 func commandPrograms(cmds []string) map[string]bool {
+	prefixes := map[string]bool{"exec": true, "env": true, "nohup": true, "command": true, "time": true}
 	out := map[string]bool{}
 	for _, c := range cmds {
-		words := strings.FieldsFunc(c, func(r rune) bool {
-			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._+-/", r)
-		})
-		for _, w := range words {
-			out[filepath.Base(w)] = true
+		parts := strings.FieldsFunc(c, func(r rune) bool { return strings.ContainsRune(";&|()'\"`\n", r) })
+		for _, part := range parts {
+			for _, w := range strings.Fields(part) {
+				if prefixes[w] || strings.Contains(w, "=") {
+					continue
+				}
+				out[filepath.Base(w)] = true
+				break
+			}
 		}
 	}
 	return out
@@ -462,7 +511,8 @@ func ListRuntimes() []RuntimeInfo {
 	_ = refreshRuntimeLatest(false)
 	latest := readRuntimeReleases().Latest
 	all := declaredRuntimes()
-	sites := runtimeSites(all)
+	// The page shows what it could read; removal is what refuses on an error.
+	sites, _ := runtimeSites(all)
 	out := make([]RuntimeInfo, 0, len(all))
 	for tool, d := range all {
 		info := RuntimeInfo{

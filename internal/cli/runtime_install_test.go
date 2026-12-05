@@ -480,9 +480,10 @@ func TestListRuntimes_countsSitesWhoseCommandsCallTheRuntime(t *testing.T) {
 	runtimeFixture(t)
 	proxied, worker, plain := t.TempDir(), t.TempDir(), t.TempDir()
 	files := map[string]string{
-		proxied: "proxy:\n  command: sh -c 'b=lerdtest-cargo; exec $b run'\n",
+		proxied: "proxy:\n  command: sh -c 'cd app && exec lerdtest-cargo run'\n",
 		worker:  "custom_workers:\n  tick:\n    command: /opt/bin/lerdtest-cargo run --bin tick\n",
-		plain:   "proxy:\n  command: npm run dev -- --cargo-like lerdtest-cargo-ish\n",
+		// Only an argument names it, a path the server serves from.
+		plain: "proxy:\n  command: python3 -m http.server --directory /srv/lerdtest-cargo\n",
 	}
 	for dir, yml := range files {
 		if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(yml), 0644); err != nil {
@@ -502,5 +503,44 @@ func TestListRuntimes_countsSitesWhoseCommandsCallTheRuntime(t *testing.T) {
 	sort.Strings(got)
 	if strings.Join(got, ",") != "proxied.test,worker.test" {
 		t.Fatalf("sites = %v", got)
+	}
+}
+
+// A sites.yaml lerd cannot read says nothing about what runs on the runtime,
+// so removal stops rather than reading it as no sites.
+func TestRemoveRuntime_refusesWhenTheSitesCannotBeRead(t *testing.T) {
+	home, miseLog := runtimeFixture(t)
+	miseHolding(t, home, miseLog, false)
+	if err := os.MkdirAll(config.DataDir(), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(config.DataDir(), "sites.yaml"), []byte("sites: [unclosed\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeRuntime("lerdtest-rust", io.Discard); err == nil {
+		t.Fatal("removed a runtime without knowing which sites need it")
+	}
+	if log, _ := os.ReadFile(miseLog); strings.Contains(string(log), "unuse") {
+		t.Fatal("mise unuse ran")
+	}
+}
+
+// Two definitions declaring one runtime with different programs: a site
+// calling either program runs on it.
+func TestListRuntimes_takesEveryDefinitionsPrograms(t *testing.T) {
+	runtimeFixture(t)
+	def := "name: rustier\nversion: \"1\"\nlabel: Rustier\ndev_server:\n  command: lerdtest-rustc main.rs\n  create: sh -c true\n  runtime: {name: lerdtest-rust, label: LerdRust, binary: [lerdtest-rustc]}\n"
+	if err := os.WriteFile(filepath.Join(config.StoreFrameworksDir(), "rustier@1.yaml"), []byte(def), 0644); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("proxy:\n  command: lerdtest-rustc main.rs\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "solo", Domains: []string{"solo.test"}, Path: dir}); err != nil {
+		t.Fatal(err)
+	}
+	if list := ListRuntimes(); len(list) != 1 || strings.Join(list[0].Sites, ",") != "solo.test" {
+		t.Fatalf("runtimes = %+v", list)
 	}
 }
