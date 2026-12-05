@@ -89,13 +89,34 @@ func TestSetProjectWorkerWanted_matchingTeamDefaultDropsTheEntry(t *testing.T) {
 	}
 }
 
-func TestSetProjectWorkerWanted_noCommittedFileIsANoOp(t *testing.T) {
+// Setup can start workers before anything has written .lerd.yaml; the start
+// writes the file so the workers still reach the team.
+func TestSetProjectWorkerWanted_startWithoutProjectFileWritesIt(t *testing.T) {
 	dir := t.TempDir()
 	if err := SetProjectWorkerWanted(dir, "schedule", true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(LocalOverridePath(dir)); !os.IsNotExist(err) {
 		t.Errorf("a project without .lerd.yaml should get no .lerd.local.yaml, stat err = %v", err)
+	}
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"schedule"}; !slices.Equal(cfg.Workers, want) {
+		t.Errorf("team workers = %v, want %v", cfg.Workers, want)
+	}
+}
+
+func TestSetProjectWorkerWanted_stopWithoutProjectFileWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	if err := SetProjectWorkerWanted(dir, "schedule", false); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{filepath.Join(dir, ".lerd.yaml"), LocalOverridePath(dir)} {
+		if _, err := os.Stat(f); !os.IsNotExist(err) {
+			t.Errorf("%s was written, stat err = %v", filepath.Base(f), err)
+		}
 	}
 }
 
