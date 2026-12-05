@@ -138,7 +138,7 @@
           <VersionRow name={rt.label} version={v}>
             {#snippet leading()}
               {#if versions.length > 1}
-                <DefaultRadio checked={selected === v} label={rt.label + ' ' + v} disabled={defaultBusy !== null} onpick={() => pickDefault(v)} />
+                <DefaultRadio checked={selected === v} label={rt.label + ' ' + v} disabled={defaultBusy !== null || !$accessMode.localControl} onpick={() => pickDefault(v)} />
               {:else}
                 <span class="w-2 h-2 rounded-full shrink-0 bg-emerald-500" role="img" aria-label={m.common_installed()}></span>
               {/if}

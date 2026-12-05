@@ -199,6 +199,10 @@ func setRuntimeDefault(name, version string) error {
 	if !slices.Contains(miseOtherVersions(d.spec, ""), version) {
 		return fmt.Errorf("mise holds no %s %s", d.spec.DisplayName(), version)
 	}
+	// Outside the definition's pin the page could not show it as lerd's default.
+	if pin := d.spec.Version; pin != "" && pin != "latest" && version != pin && !strings.HasPrefix(version, pin+".") {
+		return fmt.Errorf("%s is pinned to %s, so %s cannot be its default", d.spec.DisplayName(), pin, version)
+	}
 	mise := runtimeMiseBin()
 	if mise == "" {
 		return fmt.Errorf("mise is not installed")

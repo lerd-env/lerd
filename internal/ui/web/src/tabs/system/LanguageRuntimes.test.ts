@@ -201,4 +201,12 @@ describe('language runtimes', () => {
     render(LanguageRuntimeDetail, { tool: 'rust@latest' });
     expect(loadRuntimes).toHaveBeenCalled();
   });
+
+  // Only someone at the machine can change its default.
+  it('disables the default radios for a remote viewer', () => {
+    accessMode.set({ localControl: false } as never);
+    runtimes.set([{ ...rust, installed: true, version: '1.82.0', other_versions: ['1.80.1'] }]);
+    const page = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(page.getAllByRole('radio').every((r) => (r as HTMLButtonElement).disabled)).toBe(true);
+  });
 });

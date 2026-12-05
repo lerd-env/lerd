@@ -849,3 +849,20 @@ func TestListRuntimes_offersReleaseLinesFromMise(t *testing.T) {
 		t.Fatalf("lines = %q", got)
 	}
 }
+
+// A definition pinned to a line only takes a default within it, which is all
+// its page can show as lerd's.
+func TestSetRuntimeDefault_staysWithinTheDefinitionsPin(t *testing.T) {
+	home, miseLog := runtimeFixture(t)
+	def := "name: rusty\nversion: \"1\"\nlabel: Rusty\ndev_server:\n  command: lerdtest-cargo run\n  create: sh -c true\n  runtime: {name: lerdtest-rust, version: \"1.80\", label: LerdRust, binary: [lerdtest-cargo]}\n"
+	if err := os.WriteFile(filepath.Join(config.StoreFrameworksDir(), "rusty@1.yaml"), []byte(def), 0644); err != nil {
+		t.Fatal(err)
+	}
+	miseHolding(t, home, miseLog, false)
+	if err := setRuntimeDefault("lerdtest-rust", "3.0.0"); err == nil || !strings.Contains(err.Error(), "1.80") {
+		t.Fatalf("err = %v", err)
+	}
+	if log, _ := os.ReadFile(miseLog); strings.Contains(string(log), "use -g") {
+		t.Fatalf("mise ran %q", log)
+	}
+}
