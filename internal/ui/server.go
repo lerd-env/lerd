@@ -329,6 +329,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/auto-snapshot", withCORS(handleAutoSnapshot))
 	mux.HandleFunc("/api/auto-snapshot/", withCORS(handleAutoSnapshotSite))
 	mux.HandleFunc("/api/databases", withCORS(handleDatabases))
+	mux.HandleFunc("/api/snapshots", withCORS(handleSnapshots))
 	mux.HandleFunc("/api/databases/", withCORS(handleDatabaseAction))
 	mux.HandleFunc("/api/entities/", withCORS(handleEntities))
 	mux.HandleFunc("/api/version", withCORS(func(w http.ResponseWriter, r *http.Request) {

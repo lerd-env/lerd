@@ -1,3 +1,6 @@
+import type { Snapshot } from '$stores/databases';
+import type { AutoSnapshotSite } from '$stores/autoSnapshot';
+
 // Snapshot names carry a trailing UTC stamp, e.g. "nightly-20260719-135558".
 // These helpers read the time back off the name and strip it for display.
 const TS_RE = /-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/;
@@ -40,4 +43,35 @@ export function intervalParts(every: string): { amount: number; unit: SnapshotUn
 export function intervalDuration(amount: number, unit: SnapshotUnit): string {
   const n = Math.min(999, Math.max(1, Math.round(amount || 1)));
   return n * SNAPSHOT_UNIT_HOURS[unit] + 'h';
+}
+
+// SnapshotRow is one line of a snapshot table: the snapshot plus where it lives
+// and who it belongs to, keyed across engines since two can hold the same name.
+export interface SnapshotRow {
+  snap: Snapshot;
+  service: string;
+  database: string;
+  site: string;
+  key: string;
+  at: Date | null;
+}
+
+// snapshotRow names a row's site the one way every table spells it: the site
+// owning the database now wins over whatever the snapshot recorded, which only
+// answers for a database no site claims any more.
+export function snapshotRow(
+  snap: Snapshot,
+  service: string,
+  database: string,
+  sites: AutoSnapshotSite[]
+): SnapshotRow {
+  const owner = sites.find((s) => s.service === service && s.database === database);
+  return {
+    snap,
+    service,
+    database,
+    site: owner?.site ?? snap.site ?? '',
+    key: service + '/' + database + '/' + snap.name,
+    at: parseSnapshotTimestamp(snap.name) ?? (snap.created ? new Date(snap.created) : null)
+  };
 }

@@ -605,6 +605,8 @@ Database operations:
 - [ ] `lerd db:snapshot before-change`, change data, `lerd db:restore
       before-change` puts it back, `lerd db:snapshots` lists it,
       `lerd db:snapshot:rm` removes it
+- [ ] Settings > Snapshots lists every engine's snapshots with a Service
+      column, filters by service, and acts on the right engine
 - [ ] `lerd db:snapshot:auto` schedules snapshots globally and per site,
       retention drops the oldest past the window, and `lerd db:snapshot:keep`
       exempts one from it for good

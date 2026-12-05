@@ -6,6 +6,8 @@ import { m } from '../paraglide/messages.js';
 export interface Snapshot {
   name: string;
   created: string;
+  // The engine holding it; every snapshot carries it, older fixtures may not.
+  service?: string;
   database: string;
   size_bytes: number;
   // The site the snapshot was taken for, when one was known at the time.
@@ -93,6 +95,12 @@ export async function loadEngine(service: string): Promise<void> {
   } catch {
     engineLoads.settle(service, true);
   }
+}
+
+// listAllSnapshots reads every engine's snapshots off disk, so a stopped or
+// sleeping engine's are listed too, without waking it.
+export function listAllSnapshots(): Promise<Snapshot[]> {
+  return apiJson<Snapshot[]>('/api/snapshots');
 }
 
 // ImportIssue is one complaint the engine made while swallowing a dump, with

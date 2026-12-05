@@ -82,6 +82,8 @@ The site column names the site that owns the database, so a snapshot taken by ha
 
 The tab's header says how many of the engine's databases are on the schedule and opens the **snapshot settings** dialog, the same one reachable from any database's snapshots dialog and from **System → Snapshots**: the schedule, whether databases are opted in or opted out by default, how many snapshots to keep per database, and an optional maximum age. It is one global policy, so it reads the same wherever it is opened.
 
+**System → Snapshots** carries the same table for every engine at once, with an extra **Service** column and a service filter beside the site and time ones. It reads the snapshots straight off disk, so a stopped or sleeping engine's snapshots are listed without waking it; keeping and downloading work on them as they are, while restoring and deleting still need the engine running.
+
 **Which databases are covered is set per database**, and the quickest way is the clock next to a database's size on the Databases grid: it is lit while the schedule covers that database, dimmed while it does not, and clicking it includes or excludes it in one go. The same switch, with a line saying when the schedule last ran and next runs, is in that database's snapshots dialog. A database no linked site points at carries neither, since the schedule resolves its targets through sites.
 
 Clicking that switch records an explicit yes or no for the database, so changing the selection mode afterwards leaves it where you put it. `lerd db:snapshot:auto site <name> default` hands one back to the policy.
