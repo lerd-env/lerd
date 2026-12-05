@@ -422,11 +422,9 @@ func miseHolding(t *testing.T, home, miseLog string, keep bool) {
 	script := "#!/bin/sh\necho \"$@\" >> " + miseLog + "\n" +
 		"case \"$1\" in\n" +
 		// A project's own pin (3.0.0) stays installed whatever lerd's global request does.
-		"ls) case \"$*\" in *--global*) [ -e " + state + " ] && echo '[{\"version\":\"1.82.0\",\"installed\":true}]' || echo '[]' ;; *) if [ -e " + state + ".new ]; then echo '[{\"version\":\"3.0.0\",\"installed\":true},{\"version\":\"3.3.7\",\"installed\":true}]'; elif [ -e " + state + ".gone ]; then echo '[]'; else echo '[{\"version\":\"3.0.0\",\"installed\":true}]'; fi ;; esac ;;\n" +
+		"ls) case \"$*\" in *--current*) if [ -e .pin ]; then printf '[{\"version\":\"%s\",\"source\":{\"path\":\"%s/.tool-versions\"}}]' \"$(cat .pin)\" \"$PWD\"; else echo '[{\"version\":\"1.82.0\",\"source\":{\"path\":\"/global/config.toml\"}}]'; fi ;; *--global*) [ -e " + state + " ] && echo '[{\"version\":\"1.82.0\",\"installed\":true}]' || echo '[]' ;; *) if [ -e " + state + ".new ]; then echo '[{\"version\":\"3.0.0\",\"installed\":true},{\"version\":\"3.3.7\",\"installed\":true}]'; elif [ -e " + state + ".gone ]; then echo '[]'; else echo '[{\"version\":\"3.0.0\",\"installed\":true}]'; fi ;; esac ;;\n" +
 		"install) touch " + state + ".new ;;\n" +
-		"ls-remote) printf '3.0.0\\n3.3.7\\n3.4.1\\n3.5.0rc1\\n' ;;\n" +
-		// mise current answers a project's own pin, read from the site's folder.
-		"current) cat .pin 2>/dev/null ;;\n" +
+		"ls-remote) [ -e " + state + ".lsfail ] && exit 1; printf '3.0.0\\n3.3.7\\n3.4.1\\n3.5.0rc1\\n' ;;\n" +
 		"unuse) " + drop + " ;;\n" +
 		"uninstall) touch " + state + ".gone ;;\n" +
 		"esac\n"
@@ -864,5 +862,87 @@ func TestSetRuntimeDefault_staysWithinTheDefinitionsPin(t *testing.T) {
 	}
 	if log, _ := os.ReadFile(miseLog); strings.Contains(string(log), "use -g") {
 		t.Fatalf("mise ran %q", log)
+	}
+}
+
+// gitWorktree lays out a worktree of sitePath the way git does, enough for
+// DetectWorktrees, and returns its checkout dir.
+func gitWorktree(t *testing.T, sitePath, branch string) string {
+	t.Helper()
+	wt := t.TempDir()
+	meta := filepath.Join(sitePath, ".git", "worktrees", branch)
+	if err := os.MkdirAll(meta, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(meta, "HEAD"), []byte("ref: refs/heads/"+branch+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(meta, "gitdir"), []byte(filepath.Join(wt, ".git")+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	return wt
+}
+
+// A worktree's own pin counts like a site's: it lists under that version and
+// holds its removal back.
+func TestRemoveRuntimeVersion_refusesWhileAWorktreeRunsOnIt(t *testing.T) {
+	home, miseLog := runtimeFixture(t)
+	miseHolding(t, home, miseLog, false)
+	main := t.TempDir()
+	if err := config.AddSite(config.Site{Name: "app", Domains: []string{"app.test"}, Path: main, Framework: "rusty"}); err != nil {
+		t.Fatal(err)
+	}
+	wt := gitWorktree(t, main, "feat")
+	if err := os.WriteFile(filepath.Join(wt, ".pin"), []byte("3.0.0\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if got := ListRuntimes()[0].WorktreesByVersion["3.0.0"]; strings.Join(got, ",") != "feat.app.test" {
+		t.Fatalf("3.0.0 held by worktrees %v", got)
+	}
+	if err := removeRuntimeVersion("lerdtest-rust", "3.0.0", io.Discard); err == nil || !strings.Contains(err.Error(), "feat.app.test") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// A site pinned to the very version that is the default still reads as pinned,
+// so its dropdown can drop the pin.
+func TestListRuntimes_tellsAPinFromTheDefault(t *testing.T) {
+	home, miseLog := runtimeFixture(t)
+	miseHolding(t, home, miseLog, false)
+	pinned, plain := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(pinned, ".pin"), []byte("1.82.0\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for name, dir := range map[string]string{"pinned": pinned, "plain": plain} {
+		if err := config.AddSite(config.Site{Name: name, Domains: []string{name + ".test"}, Path: dir, Framework: "rusty"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pins := ListRuntimes()[0].SitePins
+	if pins["pinned.test"] != "1.82.0" || pins["plain.test"] != "" {
+		t.Fatalf("pins = %v", pins)
+	}
+}
+
+// A release list mise could not give is not kept as an empty one: once an
+// install brings mise up, the next look has the lines.
+func TestListRuntimes_retriesReleaseLinesAfterAFailure(t *testing.T) {
+	home, miseLog := runtimeFixture(t)
+	miseHolding(t, home, miseLog, false)
+	fail := filepath.Join(home, "mise-holds.lsfail")
+	if err := os.WriteFile(fail, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if got := ListRuntimes()[0].Lines; len(got) != 0 {
+		t.Fatalf("lines with mise failing = %v", got)
+	}
+	if err := os.Remove(fail); err != nil {
+		t.Fatal(err)
+	}
+	if err := installRuntimeVersion("lerdtest-rust", "3.3", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(ListRuntimes()[0].Lines, ","); got != "3.4,3.3,3.0" {
+		t.Fatalf("lines after the install = %q", got)
 	}
 }

@@ -209,4 +209,18 @@ describe('language runtimes', () => {
     const page = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
     expect(page.getAllByRole('radio').every((r) => (r as HTMLButtonElement).disabled)).toBe(true);
   });
+
+  // A lone version that is not the default can still be made it.
+  it('offers the radio for a single version that is not the default', () => {
+    runtimes.set([{ ...rust, installed: true, other_versions: ['1.80.1'] }]);
+    const page = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(page.getAllByRole('radio')).toHaveLength(1);
+  });
+
+  // A worktree pinning a version holds its trash back like a site does.
+  it('keeps a version a worktree pins', () => {
+    runtimes.set([{ ...rust, installed: true, version: '1.82.0', other_versions: ['1.80.1'], sites: [], worktrees_by_version: { '1.80.1': ['feat.app.test'] } }]);
+    const page = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(page.queryByRole('button', { name: 'Remove Rust 1.80.1' })).toBeNull();
+  });
 });

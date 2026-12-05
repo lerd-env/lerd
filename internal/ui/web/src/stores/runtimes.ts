@@ -22,6 +22,9 @@ export interface RuntimeInfo {
   sites_by_version?: Record<string, string[]> | null;
   // Release lines mise offers, newest first (1.27, 1.26), for the install dropdown.
   lines?: string[] | null;
+  // Each site that pins a version itself, and the worktrees pinning one.
+  site_pins?: Record<string, string> | null;
+  worktrees_by_version?: Record<string, string[]> | null;
   binary?: string;
   path?: string;
 }

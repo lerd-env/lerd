@@ -67,4 +67,14 @@ describe('SiteControls runtime version', () => {
     const page = render(SiteControls, { props: { site: site({ custom_container: false, host_proxy: true, host_port: 3000 }) } });
     expect(page.queryByRole('button', { name: /Rust/ })).toBeNull();
   });
+
+  // A pin that equals the default still reads as a pin, so it can be dropped.
+  it('shows a pin to the default version as a pin and drops it', async () => {
+    vi.mocked(setSiteRuntimeVersion).mockClear();
+    runtimes.set([{ ...rust, site_pins: { 'app.test': '1.82.0' } }]);
+    const page = render(SiteControls, { props: { site: site({ custom_container: false, host_proxy: true, host_port: 3000 }) } });
+    await fireEvent.click(page.getByRole('button', { name: /^Rust 1\.82\.0$/ }));
+    await fireEvent.click(page.getByRole('option', { name: /Rust 1\.82\.0 \(default\)/ }));
+    expect(setSiteRuntimeVersion).toHaveBeenCalledWith('rust@latest', 'app.test', '');
+  });
 });

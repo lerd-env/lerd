@@ -133,11 +133,12 @@
         {#each versions as v (v)}
           {@const isDefault = v === rt.version}
           {@const rowSites = rt.sites_by_version?.[v] ?? []}
+          {@const rowWorktrees = rt.worktrees_by_version?.[v] ?? []}
           <!-- The default's trash removes the whole runtime, so any site holds it back. -->
-          {@const rowBlock = isDefault ? sitesBlock : rowSites.length > 0}
+          {@const rowBlock = isDefault ? sitesBlock : rowSites.length + rowWorktrees.length > 0}
           <VersionRow name={rt.label} version={v}>
             {#snippet leading()}
-              {#if versions.length > 1}
+              {#if versions.length > 1 || v !== rt.version}
                 <DefaultRadio checked={selected === v} label={rt.label + ' ' + v} disabled={defaultBusy !== null || !$accessMode.localControl} onpick={() => pickDefault(v)} />
               {:else}
                 <span class="w-2 h-2 rounded-full shrink-0 bg-emerald-500" role="img" aria-label={m.common_installed()}></span>

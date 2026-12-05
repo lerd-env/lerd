@@ -21,4 +21,14 @@ describe('InstallLineRow', () => {
     const none = render(InstallLineRow, { lines: [], held: [], prefix: 'Node', manager: 'mise', oninstall: vi.fn() });
     expect(none.queryByRole('button', { name: 'Install' })).toBeNull();
   });
+
+  // Moving to another runtime's page drops a pick made for the last one.
+  it('forgets the pick when the runtime changes', async () => {
+    const oninstall = vi.fn();
+    const row = render(InstallLineRow, { lines: ['1.27', '1.26'], held: [], prefix: 'Go', manager: 'mise', oninstall });
+    await fireEvent.click(row.getByRole('button', { name: /Select/ }));
+    await fireEvent.click(row.getByRole('option', { name: 'Go 1.26' }));
+    await row.rerender({ lines: ['1.100', '1.99'], held: [], prefix: 'Rust', manager: 'mise', oninstall });
+    expect((row.getByRole('button', { name: 'Install' }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });

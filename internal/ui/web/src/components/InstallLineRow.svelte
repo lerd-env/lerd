@@ -21,6 +21,13 @@
   // A line is installed once any version held is that line or within it.
   const offered = $derived(lines.filter((l) => !held.some((v) => v === l || v.startsWith(l + '.'))));
   let picked = $state('');
+  // The pick belongs to one runtime: another page's lines start empty again.
+  $effect(() => {
+    void prefix;
+    void lines;
+    picked = '';
+  });
+  const pickable = $derived(offered.includes(picked));
 </script>
 
 {#if offered.length > 0}
@@ -39,7 +46,7 @@
           oninstall(picked);
           picked = '';
         }}
-        disabled={busy || disabled || !picked}
+        disabled={busy || disabled || !pickable}
         loading={busy}
       >{m.common_install()}</DetailButton>
     {/snippet}

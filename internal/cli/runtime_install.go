@@ -21,6 +21,7 @@ import (
 
 	"github.com/geodro/lerd/internal/atomicfile"
 	"github.com/geodro/lerd/internal/config"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/linker"
 	nodeDet "github.com/geodro/lerd/internal/node"
 	"github.com/geodro/lerd/internal/podman"
@@ -142,6 +143,7 @@ func installRuntime(name string, w io.Writer) error {
 		return fmt.Errorf("mise installed %s but %s is still not found", d.spec.Tool(), strings.Join(d.spec.Binary, " or "))
 	}
 	restartRuntimeSites(d.spec.Name)
+	forgetRuntimeReleases()
 	return nil
 }
 
@@ -223,7 +225,8 @@ func refuseWhileSitesRun(d *declaredRuntime, version string) error {
 	}
 	using := siteDomains(all[d.spec.Tool()])
 	if version != "" {
-		using = sitesByVersion(d, all[d.spec.Tool()], miseInstalledVersion(d.spec), miseOtherVersions(d.spec, ""))[version]
+		u := runtimeUsage(d, all[d.spec.Tool()], miseInstalledVersion(d.spec), miseOtherVersions(d.spec, ""))
+		using = append(u.sites[version], u.worktrees[version]...)
 	}
 	if len(using) > 0 {
 		return fmt.Errorf("cannot remove %s, linked sites run on it: %s", strings.TrimSpace(d.spec.DisplayName()+" "+version), strings.Join(using, ", "))
@@ -301,6 +304,7 @@ func installRuntimeVersion(name, version string, w io.Writer) error {
 	for _, v := range miseOtherVersions(d.spec, "") {
 		if v == version || strings.HasPrefix(v, version+".") {
 			// mise warns that no config selects it yet, which is the point here.
+			forgetRuntimeReleases()
 			fmt.Fprintf(w, "\n%s %s is installed beside the default. Pick it as the default on the runtime's page, or with lerd runtime:use %s %s, or pin it in a project's .tool-versions.\n", d.spec.DisplayName(), v, d.spec.Name, v)
 			return nil
 		}
@@ -636,6 +640,10 @@ type RuntimeInfo struct {
 	SitesByVersion map[string][]string `json:"sites_by_version"`
 	// Lines are the release lines mise offers, newest first, for the install dropdown.
 	Lines []string `json:"lines"`
+	// SitePins is each site domain that pins a version itself.
+	SitePins map[string]string `json:"site_pins"`
+	// WorktreesByVersion is the worktrees pinning a version, which hold its removal back.
+	WorktreesByVersion map[string][]string `json:"worktrees_by_version"`
 }
 
 // runtimeMiseQuery runs a read-only mise command; a seam so tests answer it.
@@ -745,36 +753,63 @@ func runtimeSites(all map[string]*declaredRuntime) (map[string][]config.Site, er
 	return out, readErr
 }
 
-// runtimeMiseCurrent is the version mise resolves for the runtime in a site's
-// folder, its own pin or the global default; a seam so tests answer it.
-var runtimeMiseCurrent = func(dir, name string) string {
+// runtimeMiseCurrent is the version mise resolves for the runtime in a
+// checkout and the config that sets it; a seam so tests answer it.
+var runtimeMiseCurrent = func(dir, name string) (version, source string) {
 	mise := runtimeMiseBin()
 	if mise == "" {
-		return ""
+		return "", ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, mise, "current", name)
+	cmd := exec.CommandContext(ctx, mise, "ls", "--current", "--json", name)
 	cmd.Dir = dir
 	out, _ := cmd.Output()
-	if f := strings.Fields(string(out)); len(f) > 0 {
-		return f[0]
+	var rows []struct {
+		Version string `json:"version"`
+		Source  struct {
+			Path string `json:"path"`
+		} `json:"source"`
 	}
-	return ""
+	if json.Unmarshal(out, &rows) != nil || len(rows) == 0 {
+		return "", ""
+	}
+	return rows[0].Version, rows[0].Source.Path
 }
 
-// sitesByVersion files each site under the version it runs, as Node's lists
-// do: its own pin when mise holds it, otherwise the default.
-func sitesByVersion(d *declaredRuntime, sites []config.Site, def string, held []string) map[string][]string {
-	out := map[string][]string{}
+// runtimeUse is where each site and its served worktrees run a runtime.
+type runtimeUse struct {
+	sites     map[string][]string // version -> site domains, a pin or the default
+	worktrees map[string][]string // version -> worktree domains pinning it
+	pins      map[string]string   // site domain -> the version it pins itself
+}
+
+// runtimeUsage files each site under the version it runs, as Node's lists do:
+// its own pin when mise holds it, otherwise the default. A worktree counts
+// only when it pins a version itself, since otherwise it runs what its site does.
+func runtimeUsage(d *declaredRuntime, sites []config.Site, def string, held []string) runtimeUse {
+	u := runtimeUse{sites: map[string][]string{}, worktrees: map[string][]string{}, pins: map[string]string{}}
+	pinnedIn := func(dir string) (string, bool) {
+		v, src := runtimeMiseCurrent(dir, d.spec.Name)
+		return v, src != "" && strings.HasPrefix(src, dir+string(os.PathSeparator))
+	}
 	for _, s := range sites {
-		v := runtimeMiseCurrent(s.Path, d.spec.Name)
+		v, pinned := pinnedIn(s.Path)
+		if pinned {
+			u.pins[s.PrimaryDomain()] = v
+		}
 		if !slices.Contains(held, v) {
 			v = def
 		}
-		out[v] = append(out[v], s.PrimaryDomain())
+		u.sites[v] = append(u.sites[v], s.PrimaryDomain())
+		wts, _ := gitpkg.ServableWorktrees(s.Path, s.PrimaryDomain())
+		for _, wt := range wts {
+			if v, pinned := pinnedIn(wt.Path); pinned {
+				u.worktrees[v] = append(u.worktrees[v], wt.Domain)
+			}
+		}
 	}
-	return out
+	return u
 }
 
 func siteDomains(sites []config.Site) []string {
@@ -864,7 +899,8 @@ func ListRuntimes() []RuntimeInfo {
 		info.OtherVersions = miseOtherVersions(d.spec, info.Version)
 		info.Binary, info.Path = runtimeProgram(d)
 		info.Lines = releases.Lines[tool]
-		info.SitesByVersion = sitesByVersion(d, sites[tool], info.Version, append([]string{info.Version}, info.OtherVersions...))
+		u := runtimeUsage(d, sites[tool], info.Version, append([]string{info.Version}, info.OtherVersions...))
+		info.SitesByVersion, info.WorktreesByVersion, info.SitePins = u.sites, u.worktrees, u.pins
 		if info.Version != "" {
 			info.Latest = latest[tool]
 			info.UpdateAvailable = info.Latest != "" && nodeDet.VersionLess(info.Version, info.Latest)
@@ -937,10 +973,12 @@ func refreshRuntimeLatest(force bool) error {
 	latest := map[string]string{}
 	lines := map[string][]string{}
 	var failed error
+	listed := true
 	for tool, d := range declaredRuntimes() {
-		// A runtime mise cannot list simply offers no lines.
 		if out, err := runtimeMiseQuery("ls-remote", d.spec.Name); err == nil {
 			lines[tool] = releaseLines(strings.Fields(string(out)))
+		} else {
+			listed = false
 		}
 		if miseInstalledVersion(d.spec) == "" {
 			continue
@@ -961,8 +999,22 @@ func refreshRuntimeLatest(force bool) error {
 		writeRuntimeReleases(cache)
 		return failed
 	}
-	writeRuntimeReleases(runtimeReleaseCache{CheckedAt: time.Now(), Latest: latest, Lines: lines})
+	checked := time.Now()
+	// A list mise could not give, offline or before mise is set up, is asked
+	// for again within the hour rather than kept empty for a day.
+	if !listed {
+		checked = checked.Add(runtimeReleaseRetryAfter - runtimeReleaseTTL)
+	}
+	writeRuntimeReleases(runtimeReleaseCache{CheckedAt: checked, Latest: latest, Lines: lines})
 	return nil
+}
+
+// forgetRuntimeReleases drops the saved release lists after an install, which
+// may have just set mise up, so the next look asks it afresh.
+func forgetRuntimeReleases() {
+	runtimeReleaseMu.Lock()
+	defer runtimeReleaseMu.Unlock()
+	_ = os.Remove(runtimeReleaseFile())
 }
 
 // stableVersionPattern is a plain release: digits and dots, no rc, dev or build.

@@ -314,8 +314,8 @@
           .filter((r) => (r.sites ?? []).includes(site.domain))
           .map((r) => {
             const held = [...(r.version ? [r.version] : []), ...(r.other_versions ?? [])].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-            const on = Object.entries(r.sites_by_version ?? {}).find(([, ds]) => ds.includes(site.domain))?.[0] ?? '';
-            return { r, held, value: on && on !== r.version ? on : '' };
+            // The site's own pin, even one equal to the default, so it can be dropped.
+            return { r, held, value: r.site_pins?.[site.domain] ?? '' };
           })
           .filter((x) => x.held.length > 0)
   );
