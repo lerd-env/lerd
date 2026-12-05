@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/siteinfo"
 )
 
@@ -71,5 +72,16 @@ func TestSiteHasFailingWorker(t *testing.T) {
 		if got := siteHasFailingWorker(c.s); got != c.want {
 			t.Errorf("siteHasFailingWorker(%s) = %v, want %v", c.s.Name, got, c.want)
 		}
+	}
+}
+
+// A hand-written service may share a preset's name, so only the saved origin
+// tells the two apart.
+func TestHandDefinedFollowsTheSavedPreset(t *testing.T) {
+	if !handDefined(config.CustomService{Name: "mysql"}) {
+		t.Error("hand-written service named like a preset lost its custom tag")
+	}
+	if handDefined(config.CustomService{Name: "mysql-5-7", Preset: "mysql"}) {
+		t.Error("preset-installed version is tagged custom")
 	}
 }

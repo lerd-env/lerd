@@ -215,13 +215,19 @@ func loadServices() []ServiceRow {
 	customs, _ := config.ListCustomServices()
 	for _, svc := range customs {
 		r := buildServiceRow(svc.Name, true)
-		r.HandDefined = svc.Preset == "" && !config.PresetExists(svc.Name)
+		r.HandDefined = handDefined(*svc)
 		r.DependsOn = svc.DependsOn
 		r.Dashboard = svc.Dashboard
 		rows = append(rows, r)
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
 	return rows
+}
+
+// handDefined reads the saved origin, since a hand-written service may share a
+// preset's name.
+func handDefined(svc config.CustomService) bool {
+	return svc.Preset == ""
 }
 
 func buildServiceRow(name string, custom bool) ServiceRow {
