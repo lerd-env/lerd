@@ -502,12 +502,10 @@ func runCustomContainerWizard(cwd string, defaults *config.ProjectConfig, gcfg *
 		}
 	}
 
-	containerCfg := &config.ContainerConfig{
-		Port: port,
+	if containerfile == "Containerfile.lerd" {
+		containerfile = ""
 	}
-	if containerfile != "Containerfile.lerd" && containerfile != "" {
-		containerCfg.Containerfile = containerfile
-	}
+	containerCfg := containerConfigFor(defaults.Container, port, containerfile)
 
 	return &config.ProjectConfig{
 		Secured:       persistedSecured(secured, httpsAvailable, defaults.Secured),
@@ -696,6 +694,7 @@ func runHostProxyWizard(cwd string, defaults *config.ProjectConfig, gcfg *config
 	}
 
 	proxy := proxyConfigFor(devServer, command, port)
+	keepProxySettings(proxy, defaults.Proxy)
 	if repeatsDefinition(proxy, devServer) {
 		proxy = nil
 	}
@@ -1036,6 +1035,26 @@ func proxyConfigFor(d *config.FrameworkDevServer, command string, port int) *con
 		proxy.PortEnvKey, proxy.HostEnvKey = d.PortEnvKey, d.HostEnvKey
 	}
 	return proxy
+}
+
+// keepProxySettings carries over what init doesn't ask about from the project's
+// own proxy block, so running it again changes only its answers.
+func keepProxySettings(p, prev *config.ProxyConfig) {
+	if prev == nil {
+		return
+	}
+	p.SSL, p.PortEnvKey, p.HostEnvKey, p.InjectHost = prev.SSL, prev.PortEnvKey, prev.HostEnvKey, prev.InjectHost
+}
+
+// containerConfigFor is the container block init saves: its answers on top of
+// the rest of the project's own block.
+func containerConfigFor(prev *config.ContainerConfig, port int, containerfile string) *config.ContainerConfig {
+	var c config.ContainerConfig
+	if prev != nil {
+		c = *prev
+	}
+	c.Port, c.Containerfile = port, containerfile
+	return &c
 }
 
 func devServerStartPort(d *config.FrameworkDevServer) int {

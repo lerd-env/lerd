@@ -242,6 +242,32 @@ sys.exit("pty_answers: no prompt matched: " + seen[-300:])
 PY
 }
 
+# pty_defaults <secs> <cmd...>: runs a command on a terminal and accepts every
+# question's default, pressing Enter whenever the output goes quiet.
+pty_defaults() {
+	python3 - "$@" <<'PY'
+import fcntl, os, pty, select, struct, sys, termios, time
+secs = float(sys.argv[1]); pid, fd = pty.fork()
+if pid == 0:
+    fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+    os.environ["TERM"] = "xterm-256color"
+    os.execvp(sys.argv[2], sys.argv[2:])
+end = time.time() + secs
+while time.time() < end:
+    r, _, _ = select.select([fd], [], [], 3)
+    if not r:
+        os.write(fd, b"\r")
+        continue
+    try: data = os.read(fd, 65536)
+    except OSError: data = b""
+    if not data:
+        sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+    sys.stdout.write(data.decode(errors="replace")); sys.stdout.flush()
+os.kill(pid, 9)
+sys.exit("pty_defaults: still running after %ds" % secs)
+PY
+}
+
 # reinstall: puts the build under test back with the installer phase 1 ran.
 reinstall() {
 	if [ -x "$HOME/rc/lerd" ]; then

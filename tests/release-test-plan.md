@@ -955,6 +955,9 @@ lerd worktree add -b feat-x
       under `container:`: `lerd link` shows `(app serves HTTPS)`, the site answers
       502 and `lerd site:doctor` names `container.ssl` rather than the app;
       without it the site answers **200** again
+- [ ] `lerd init --fresh` on a custom container with its own `containerfile` and
+      `build_context`, every answer left at its default, keeps both in
+      `.lerd.yaml` and the site still serves
 
 ---
 
