@@ -157,9 +157,9 @@ func removeRuntime(name string, w io.Writer) error {
 	if mise == "" {
 		return fmt.Errorf("mise is not installed, so %s cannot be removed", d.spec.DisplayName())
 	}
-	// The tool as installed, so the request matches the one install wrote; mise
-	// then prunes every version of it no other config asks for.
-	for _, args := range [][]string{{"unuse", "-g", tool}, {"reshim"}} {
+	// By name, since the default may be a version picked on the page; mise then
+	// prunes every version of it no other config asks for.
+	for _, args := range [][]string{{"unuse", "-g", d.spec.Name}, {"reshim"}} {
 		cmd := exec.Command(mise, args...)
 		cmd.Env = append(os.Environ(), "MISE_YES=1")
 		cmd.Stdout, cmd.Stderr = w, w
@@ -168,7 +168,33 @@ func removeRuntime(name string, w io.Writer) error {
 		}
 	}
 	if v := miseInstalledVersion(d.spec); v != "" {
-		return fmt.Errorf("mise still holds %s %s, another mise config asks for it", d.spec.DisplayName(), v)
+		return fmt.Errorf("mise's global config still asks for %s %s", d.spec.DisplayName(), v)
+	}
+	return nil
+}
+
+// setRuntimeDefault makes a version mise already holds the global default,
+// the one a project without its own pin runs.
+func setRuntimeDefault(name, version string) error {
+	d, err := resolveDeclaredRuntime(name)
+	if err != nil {
+		return err
+	}
+	unlock, err := lockRuntimes()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if !slices.Contains(miseOtherVersions(d.spec, ""), version) {
+		return fmt.Errorf("mise holds no %s %s", d.spec.DisplayName(), version)
+	}
+	mise := runtimeMiseBin()
+	if mise == "" {
+		return fmt.Errorf("mise is not installed")
+	}
+	out, err := exec.Command(mise, "use", "-g", d.spec.Name+"@"+version).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("mise use -g %s@%s: %w\n%s", d.spec.Name, version, err, lastLines(string(out), 5))
 	}
 	return nil
 }
@@ -267,6 +293,21 @@ func NewRuntimeRemoveCmd() *cobra.Command {
 	}
 }
 
+// NewRuntimeUseCmd returns the runtime:use command.
+func NewRuntimeUseCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "runtime:use <name> <version>",
+		Short: "Make an installed version of a language runtime mise's global default",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return setRuntimeDefault(args[0], args[1])
+		},
+	}
+}
+
+// SetRuntimeDefault is setRuntimeDefault for the dashboard.
+func SetRuntimeDefault(name, version string) error { return setRuntimeDefault(name, version) }
+
 // NewRuntimeListCmd returns the runtime:list command.
 func NewRuntimeListCmd() *cobra.Command {
 	return &cobra.Command{
@@ -359,6 +400,8 @@ type RuntimeInfo struct {
 	Version         string `json:"version"`
 	Latest          string `json:"latest"`
 	UpdateAvailable bool   `json:"update_available"`
+	// OtherVersions are what mise holds for projects' own configs.
+	OtherVersions []string `json:"other_versions"`
 }
 
 // runtimeMiseQuery runs a read-only mise command; a seam so tests answer it.
@@ -373,11 +416,11 @@ var runtimeMiseQuery = func(args ...string) ([]byte, error) {
 	return exec.CommandContext(ctx, mise, args...).Output()
 }
 
-// miseInstalledVersion is the newest version lerd's mise holds within what the
-// definition pins, "" when it holds none. A pin of 1.80 only counts 1.80.x, so
-// a newer line installed for another definition is not read as this one's.
+// miseInstalledVersion is the newest version mise's global config, the one
+// install writes, holds within the definition's pin; a project's own pin is
+// not lerd's. A pin of 1.80 only counts 1.80.x.
 func miseInstalledVersion(rt *config.DevServerRuntime) string {
-	out, err := runtimeMiseQuery("ls", "--installed", "--json", rt.Name)
+	out, err := runtimeMiseQuery("ls", "--global", "--installed", "--json", rt.Name)
 	if err != nil {
 		return ""
 	}
@@ -400,6 +443,29 @@ func miseInstalledVersion(rt *config.DevServerRuntime) string {
 		}
 	}
 	return v
+}
+
+// miseOtherVersions is every version mise holds of the runtime besides own,
+// the ones projects' own mise configs keep, oldest first as mise lists them.
+func miseOtherVersions(rt *config.DevServerRuntime, own string) []string {
+	out, err := runtimeMiseQuery("ls", "--installed", "--json", rt.Name)
+	if err != nil {
+		return nil
+	}
+	var rows []struct {
+		Version   string `json:"version"`
+		Installed bool   `json:"installed"`
+	}
+	if json.Unmarshal(out, &rows) != nil {
+		return nil
+	}
+	var vs []string
+	for _, r := range rows {
+		if r.Installed && r.Version != own && !slices.Contains(vs, r.Version) {
+			vs = append(vs, r.Version)
+		}
+	}
+	return vs
 }
 
 // miseLatestVersion is the newest release mise would install for the runtime
@@ -520,6 +586,7 @@ func ListRuntimes() []RuntimeInfo {
 			Sites:      sites[tool],
 			Version:    miseInstalledVersion(d.spec),
 		}
+		info.OtherVersions = miseOtherVersions(d.spec, info.Version)
 		if info.Version != "" {
 			info.Latest = latest[tool]
 			info.UpdateAvailable = info.Latest != "" && nodeDet.VersionLess(info.Version, info.Latest)

@@ -15,6 +15,8 @@ export interface RuntimeInfo {
   version?: string;
   latest?: string;
   update_available?: boolean;
+  // The other versions mise holds, kept for projects' own configs.
+  other_versions?: string[] | null;
 }
 
 export const runtimes = writable<RuntimeInfo[]>([]);
@@ -38,6 +40,18 @@ export async function checkRuntimes(): Promise<{ ok: boolean; runtimes?: Runtime
     return { ok: out.ok === true, runtimes: out.runtimes };
   } catch {
     return { ok: false };
+  }
+}
+
+// setRuntimeDefault makes a version mise holds its global default.
+export async function setRuntimeDefault(tool: string, version: string): Promise<boolean> {
+  try {
+    const q = `name=${encodeURIComponent(tool)}&version=${encodeURIComponent(version)}`;
+    const res = await apiFetch(`/api/runtimes/default?${q}`, { method: 'POST' });
+    const out = (await res.json().catch(() => ({}))) as { ok?: boolean };
+    return out.ok === true;
+  } catch {
+    return false;
   }
 }
 

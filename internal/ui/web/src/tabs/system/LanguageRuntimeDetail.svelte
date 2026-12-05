@@ -10,9 +10,10 @@
   import SitesPopover from '$components/SitesPopover.svelte';
   import ConfirmModal from '$components/ConfirmModal.svelte';
   import Icon from '$components/Icon.svelte';
+  import DefaultRadio from '$components/DefaultRadio.svelte';
   import CheckUpdatesButton from '$components/CheckUpdatesButton.svelte';
   import { notifyLocalInfo } from '$lib/notify';
-  import { runtimes, loadRuntimes, checkRuntimes } from '$stores/runtimes';
+  import { runtimes, loadRuntimes, checkRuntimes, setRuntimeDefault } from '$stores/runtimes';
   import { executeRuntimeInstall, executeRuntimeRemove } from '$stores/commands';
   import { accessMode } from '$stores/accessMode';
   import { m } from '../../paraglide/messages.js';
@@ -25,6 +26,24 @@
     return v === 'latest' ? '' : v;
   });
   let busy = $state(false);
+  // Newest first, as Node's versions read.
+  const others = $derived([...(rt?.other_versions ?? [])].sort((a, b) => b.localeCompare(a, undefined, { numeric: true })));
+  // The pick shows while it saves, then what mise reports decides.
+  let defaultBusy = $state<string | null>(null);
+  let defaultError = $state('');
+  const selected = $derived(defaultBusy ?? rt?.version ?? '');
+
+  async function pickDefault(v: string) {
+    if (!rt || v === rt.version || defaultBusy !== null) return;
+    defaultBusy = v;
+    defaultError = '';
+    try {
+      if (!(await setRuntimeDefault(rt.tool, v))) defaultError = m.common_failed();
+      await loadRuntimes();
+    } finally {
+      defaultBusy = null;
+    }
+  }
   let confirmRemove = $state(false);
   // Only what lerd's mise installed is lerd's to remove, and a paused site still needs it.
   const removeBlocker = $derived(
@@ -88,13 +107,20 @@
       <SettingsList>
         <VersionRow name={rt.label} version={rt.version ?? ''}>
           {#snippet leading()}
-            <span
-              class="w-2 h-2 rounded-full shrink-0 {rt.installed ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-600'}"
-              role="img"
-              aria-label={rt.installed ? m.common_installed() : m.services_notInstalled()}
-            ></span>
+            {#if rt.version && others.length}
+              <DefaultRadio checked={selected === rt.version} label={rt.label + ' ' + rt.version} disabled={defaultBusy !== null} onpick={() => pickDefault(rt.version ?? '')} />
+            {:else}
+              <span
+                class="w-2 h-2 rounded-full shrink-0 {rt.installed ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-600'}"
+                role="img"
+                aria-label={rt.installed ? m.common_installed() : m.services_notInstalled()}
+              ></span>
+            {/if}
           {/snippet}
           {#snippet badges()}
+            {#if rt.version && others.length}
+              <span class="text-[10px] font-medium text-lerd-red bg-red-50 dark:bg-red-900/20 px-1.5 py-0.5 rounded-sm">{m.common_default()}</span>
+            {/if}
             {#if pinned}
               <span class="text-xs text-gray-500 dark:text-gray-400">{m.system_runtimes_pinned({ version: pinned })}</span>
             {/if}
@@ -132,6 +158,14 @@
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{m.system_runtimes_external()}</p>
           {/if}
         </VersionRow>
+        {#each others as v (v)}
+          <VersionRow name={rt.label} version={v}>
+            {#snippet leading()}
+              <DefaultRadio checked={selected === v} label={rt.label + ' ' + v} disabled={defaultBusy !== null} onpick={() => pickDefault(v)} />
+            {/snippet}
+          </VersionRow>
+        {/each}
+        {#if defaultError}<p class="text-xs text-red-500">{defaultError}</p>{/if}
         <SettingRow title={m.system_runtimes_usedBy()} description={rt.frameworks.join(', ')} />
       </SettingsList>
     </SettingsPage>

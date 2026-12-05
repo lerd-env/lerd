@@ -2,7 +2,7 @@ import { render, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import SystemTab from '../SystemTab.svelte';
 import LanguageRuntimeDetail from './LanguageRuntimeDetail.svelte';
-import { runtimes, type RuntimeInfo } from '$stores/runtimes';
+import { runtimes, setRuntimeDefault, type RuntimeInfo } from '$stores/runtimes';
 import { statusLoaded } from '$stores/status';
 import { accessMode } from '$stores/accessMode';
 import { executeRuntimeRemove } from '$stores/commands';
@@ -14,7 +14,7 @@ vi.mock('$stores/commands', async (importOriginal) => {
 
 vi.mock('$stores/runtimes', async (importOriginal) => {
   const actual = await importOriginal<typeof import('$stores/runtimes')>();
-  return { ...actual, loadRuntimes: vi.fn() };
+  return { ...actual, loadRuntimes: vi.fn(), setRuntimeDefault: vi.fn(async () => true) };
 });
 
 const rust: RuntimeInfo = { tool: 'rust@latest', name: 'rust', label: 'Rust', installed: false, frameworks: ['Rocket', 'Axum'] };
@@ -118,5 +118,23 @@ describe('language runtimes', () => {
   it('offers no remove for a runtime that is not installed', () => {
     const missing = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
     expect(missing.queryByRole('button', { name: /Remove Rust|Cannot remove|outside lerd/ })).toBeNull();
+  });
+
+  // Each version mise holds gets its own row, and a radio makes it the default.
+  it('lists every version mise holds and switches the default', async () => {
+    runtimes.set([{ ...rust, installed: true, version: '1.82.0', other_versions: ['1.80.1'] }]);
+    const page = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    const radios = page.getAllByRole('radio');
+    expect(radios).toHaveLength(2);
+    expect(radios[0].getAttribute('aria-checked')).toBe('true');
+    expect(page.getByText('1.80.1')).toBeTruthy();
+    await fireEvent.click(radios[1]);
+    expect(setRuntimeDefault).toHaveBeenCalledWith('rust@latest', '1.80.1');
+  });
+
+  it('shows no radio while mise holds a single version', () => {
+    runtimes.set([{ ...rust, installed: true, version: '1.82.0', other_versions: [] }]);
+    const page = render(LanguageRuntimeDetail, { tool: 'rust@latest' });
+    expect(page.queryAllByRole('radio')).toHaveLength(0);
   });
 });

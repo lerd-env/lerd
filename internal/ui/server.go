@@ -315,6 +315,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/runtimes/check", withCORS(handleRuntimesCheck))
 	mux.HandleFunc("/api/runtimes/install", withCORS(publishAfter(handleRuntimeInstall, eventbus.KindStatus)))
 	mux.HandleFunc("/api/runtimes/remove", withCORS(publishAfter(handleRuntimeRemove, eventbus.KindStatus)))
+	mux.HandleFunc("/api/runtimes/default", withCORS(publishAfter(handleRuntimeDefault, eventbus.KindStatus)))
 	mux.HandleFunc("/api/project/questions", withCORS(handleProjectQuestions))
 	mux.HandleFunc("/api/project/setup-steps", withCORS(handleProjectSetupSteps))
 	mux.HandleFunc("/api/services/presets/", withCORS(publishAfter(handleServicePresetInstall, eventbus.KindServices, eventbus.KindStatus)))

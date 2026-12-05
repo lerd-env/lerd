@@ -421,7 +421,8 @@ func miseHolding(t *testing.T, home, miseLog string, keep bool) {
 	fake := filepath.Join(home, "fake-mise-holding")
 	script := "#!/bin/sh\necho \"$@\" >> " + miseLog + "\n" +
 		"case \"$1\" in\n" +
-		"ls) [ -e " + state + " ] && echo '[{\"version\":\"1.82.0\",\"installed\":true}]' || echo '[]' ;;\n" +
+		// A project's own pin (3.0.0) stays installed whatever lerd's global request does.
+		"ls) case \"$*\" in *--global*) [ -e " + state + " ] && echo '[{\"version\":\"1.82.0\",\"installed\":true}]' || echo '[]' ;; *) echo '[{\"version\":\"3.0.0\",\"installed\":true}]' ;; esac ;;\n" +
 		"unuse) " + drop + " ;;\n" +
 		"esac\n"
 	if err := os.WriteFile(fake, []byte(script), 0755); err != nil {
@@ -437,7 +438,8 @@ func TestRemoveRuntime_unusesTheVersionTheDefinitionDeclares(t *testing.T) {
 		t.Fatal(err)
 	}
 	log, _ := os.ReadFile(miseLog)
-	if !strings.Contains(string(log), "unuse -g lerdtest-rust@latest\n") {
+	// By name: the default may be any version picked on the page, not the definition's.
+	if !strings.Contains(string(log), "unuse -g lerdtest-rust\n") {
 		t.Fatalf("mise ran %q", log)
 	}
 }
@@ -543,5 +545,45 @@ func TestListRuntimes_takesEveryDefinitionsPrograms(t *testing.T) {
 	}
 	if list := ListRuntimes(); len(list) != 1 || strings.Join(list[0].Sites, ",") != "solo.test" {
 		t.Fatalf("runtimes = %+v", list)
+	}
+}
+
+// A version a project's own mise config keeps is not lerd's: once lerd's
+// global request is gone the page offers no update or removal for it.
+func TestRemoveRuntime_leavesAProjectsOwnVersionAlone(t *testing.T) {
+	home, miseLog := runtimeFixture(t)
+	miseHolding(t, home, miseLog, false)
+	if err := removeRuntime("lerdtest-rust", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	list := ListRuntimes()
+	if len(list) != 1 || list[0].Version != "" {
+		t.Fatalf("runtimes = %+v", list)
+	}
+	// Still shown, so the page says the machine has it.
+	if strings.Join(list[0].OtherVersions, ",") != "3.0.0" {
+		t.Fatalf("other versions = %v", list[0].OtherVersions)
+	}
+}
+
+func TestSetRuntimeDefault_makesAnInstalledVersionTheGlobalOne(t *testing.T) {
+	home, miseLog := runtimeFixture(t)
+	miseHolding(t, home, miseLog, false)
+	if err := setRuntimeDefault("lerdtest-rust", "3.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	if log, _ := os.ReadFile(miseLog); !strings.Contains(string(log), "use -g lerdtest-rust@3.0.0\n") {
+		t.Fatalf("mise ran %q", log)
+	}
+}
+
+func TestSetRuntimeDefault_refusesAVersionMiseDoesNotHold(t *testing.T) {
+	home, miseLog := runtimeFixture(t)
+	miseHolding(t, home, miseLog, false)
+	if err := setRuntimeDefault("lerdtest-rust", "9.9.9"); err == nil || !strings.Contains(err.Error(), "9.9.9") {
+		t.Fatalf("err = %v", err)
+	}
+	if log, _ := os.ReadFile(miseLog); strings.Contains(string(log), "use -g") {
+		t.Fatalf("mise ran %q", log)
 	}
 }

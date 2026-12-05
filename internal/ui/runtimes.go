@@ -72,3 +72,21 @@ func handleRuntimesCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]any{"ok": true, "runtimes": runtimes})
 }
+
+// handleRuntimeDefault serves POST /api/runtimes/default?name=&version=: it
+// makes a version mise holds the global default, answering {ok, error}.
+func handleRuntimeDefault(w http.ResponseWriter, r *http.Request) {
+	if !hasHostActionAuthority(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if err := lerdcli.SetRuntimeDefault(r.URL.Query().Get("name"), r.URL.Query().Get("version")); err != nil {
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}

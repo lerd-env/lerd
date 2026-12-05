@@ -56,6 +56,28 @@ func TestRuntimeRemove_refusesARuntimeNoDefinitionDeclares(t *testing.T) {
 	}
 }
 
+func TestRuntimeDefault_refusesARemoteCaller(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/api/runtimes/default?name=go&version=1.22.0", nil)
+	req.RemoteAddr = "192.168.1.20:5000"
+	rec := httptest.NewRecorder()
+	handleRuntimeDefault(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("a LAN caller changed a runtime default: %d", rec.Code)
+	}
+}
+
+func TestRuntimeDefault_answersARefusalWithItsReason(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	req := httptest.NewRequest(http.MethodPost, "/api/runtimes/default?name=go&version=1.22.0", nil)
+	req.RemoteAddr = "127.0.0.1:5000"
+	rec := httptest.NewRecorder()
+	handleRuntimeDefault(rec, req)
+	if !strings.Contains(rec.Body.String(), `"ok":false`) || !strings.Contains(rec.Body.String(), "no framework") {
+		t.Fatalf("body = %q", rec.Body.String())
+	}
+}
+
 func TestRuntimesList_listsTheDeclaredRuntimes(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
