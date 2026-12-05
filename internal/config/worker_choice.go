@@ -44,13 +44,13 @@ func SetProjectWorkerWanted(dir, name string, wanted bool) error {
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".lerd.yaml")); err != nil {
 		// Setup can start workers before anything wrote the file; a start
-		// begins the team list instead of being lost.
+		// creates it and then follows the same rules, instead of being lost.
 		if !wanted {
 			return nil
 		}
-		err = SaveProjectConfig(dir, &ProjectConfig{Workers: []string{name}})
-		invalidateProjectConfigCache(dir)
-		return err
+		if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), nil, 0o644); err != nil {
+			return err
+		}
 	}
 	cfg, err := LoadProjectConfig(dir)
 	if err != nil {

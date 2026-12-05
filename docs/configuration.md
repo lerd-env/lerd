@@ -431,7 +431,7 @@ worker_overrides:
   schedule: true   # the team list doesn't, start it for me
 ```
 
-Starting or stopping a worker sets its entry, and putting it back to match `.lerd.yaml` removes the entry. A project with no `.lerd.yaml` records nothing, as before.
+Starting or stopping a worker sets its entry, and putting it back to match `.lerd.yaml` removes the entry. In a project with no `.lerd.yaml` yet, starting a worker creates the file with that worker in its list, and stopping one records nothing.
 
 Because the committed file stays the source of truth for everything else, commands that persist a setting still write `.lerd.yaml`, and a save never leaks a locally overridden value into it. Changing a setting the local file owns, say running `lerd runtime frankenphp` while the local file pins `runtime`, is refused before anything is written: the local file has to change for that value to change. That includes the pins that also have a dotfile of their own, so `lerd isolate` and `lerd isolate:node` refuse rather than writing a `.php-version` or `.node-version` the next link would undo.
 

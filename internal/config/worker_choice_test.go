@@ -281,3 +281,26 @@ func TestSetProjectWorkerWanted_uncommittedProjectWithLegacyLocalList(t *testing
 		t.Errorf("WantedWorkers() = %v, want %v", got, want)
 	}
 }
+
+// With no .lerd.yaml yet, a start goes through the same rules as with one: a
+// local workers list keeps it an override, and an earlier override gives way.
+func TestSetProjectWorkerWanted_startWithoutProjectFileKeepsLocalRules(t *testing.T) {
+	cases := map[string]string{
+		"local workers list":    "workers:\n  - queue\n",
+		"earlier stop recorded": "worker_overrides:\n  schedule: false\n",
+	}
+	for name, local := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(LocalOverridePath(dir), []byte(local), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := SetProjectWorkerWanted(dir, "schedule", true); err != nil {
+				t.Fatal(err)
+			}
+			if got := wantedWorkers(t, dir); !slices.Contains(got, "schedule") {
+				t.Errorf("WantedWorkers() = %v, want schedule in it", got)
+			}
+		})
+	}
+}
