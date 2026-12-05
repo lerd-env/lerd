@@ -77,4 +77,13 @@ describe('SiteControls runtime version', () => {
     await fireEvent.click(page.getByRole('option', { name: /Rust 1\.82\.0 \(default\)/ }));
     expect(setSiteRuntimeVersion).toHaveBeenCalledWith('rust@latest', 'app.test', '');
   });
+
+  // The default appears once, as the default, unless the site pins that very version.
+  it('lists the default version once', async () => {
+    runtimes.set([rust]);
+    const page = render(SiteControls, { props: { site: site({ custom_container: false, host_proxy: true, host_port: 3000 }) } });
+    await fireEvent.click(page.getByRole('button', { name: /Rust 1\.82\.0 \(default\)/ }));
+    expect(page.getAllByRole('option', { name: /Rust 1\.82\.0/ })).toHaveLength(1);
+    expect(page.getByRole('option', { name: 'Rust 1.80.1' })).toBeTruthy();
+  });
 });
