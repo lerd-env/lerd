@@ -486,9 +486,9 @@ func siteRuntimes(s config.Site, all map[string]*declaredRuntime) ([]string, err
 	return out, projErr
 }
 
-// commandPrograms is the programs the commands may run: every bare word, and
-// any path ending in bin/<name>. No shell parsing, so a wrapper such as
-// env -u X never hides one; a stray match only holds a removal back.
+// commandPrograms is the base name of every word in the commands. No shell
+// parsing, so no wrapper or path hides a program; a stray match, such as an
+// argument named like one, only holds a removal back.
 func commandPrograms(cmds []string) map[string]bool {
 	out := map[string]bool{}
 	for _, c := range cmds {
@@ -496,10 +496,7 @@ func commandPrograms(cmds []string) map[string]bool {
 			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._+-/", r)
 		})
 		for _, w := range words {
-			dir, name := filepath.Split(w)
-			if dir == "" || filepath.Base(dir) == "bin" {
-				out[name] = true
-			}
+			out[filepath.Base(w)] = true
 		}
 	}
 	return out

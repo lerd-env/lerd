@@ -478,20 +478,20 @@ func TestRemoveRuntime_saysSoWhenMiseKeepsIt(t *testing.T) {
 // .lerd.yaml commands call a program that runtime provides.
 func TestListRuntimes_countsSitesWhoseCommandsCallTheRuntime(t *testing.T) {
 	runtimeFixture(t)
-	proxied, worker, wrapped, plain := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	proxied, worker, wrapped, shim, plain := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	files := map[string]string{
 		proxied: "proxy:\n  command: sh -c 'cd app && exec lerdtest-cargo run'\n",
 		worker:  "custom_workers:\n  tick:\n    command: /opt/bin/lerdtest-cargo run --bin tick\n",
 		wrapped: "proxy:\n  command: env -u RUST_LOG lerdtest-cargo run\n",
-		// Only an argument names it, a path the server serves from.
-		plain: "proxy:\n  command: python3 -m http.server --directory /srv/lerdtest-cargo\n",
+		shim:    "proxy:\n  command: /home/someone/.local/share/mise/shims/lerdtest-cargo run\n",
+		plain:   "proxy:\n  command: npm run dev -- --cargo-like lerdtest-cargo-ish\n",
 	}
 	for dir, yml := range files {
 		if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(yml), 0644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for name, dir := range map[string]string{"proxied": proxied, "worker": worker, "wrapped": wrapped, "plain": plain} {
+	for name, dir := range map[string]string{"proxied": proxied, "worker": worker, "wrapped": wrapped, "shim": shim, "plain": plain} {
 		if err := config.AddSite(config.Site{Name: name, Domains: []string{name + ".test"}, Path: dir}); err != nil {
 			t.Fatal(err)
 		}
@@ -502,7 +502,7 @@ func TestListRuntimes_countsSitesWhoseCommandsCallTheRuntime(t *testing.T) {
 	}
 	got := append([]string(nil), list[0].Sites...)
 	sort.Strings(got)
-	if strings.Join(got, ",") != "proxied.test,worker.test,wrapped.test" {
+	if strings.Join(got, ",") != "proxied.test,shim.test,worker.test,wrapped.test" {
 		t.Fatalf("sites = %v", got)
 	}
 }
