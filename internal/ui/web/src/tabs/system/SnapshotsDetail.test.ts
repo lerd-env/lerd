@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import SnapshotsDetail from './SnapshotsDetail.svelte';
 import { autoSnapshot, type AutoSnapshotPolicy } from '$stores/autoSnapshot';
 import type { Snapshot } from '$stores/databases';
+import { status } from '$stores/status';
+import { get } from 'svelte/store';
 
 const policy: AutoSnapshotPolicy = {
   enabled: false,
@@ -64,6 +66,7 @@ describe('SnapshotsDetail', () => {
     listAllSnapshots.mockResolvedValue(structuredClone(snaps));
     deleteSnapshot.mockClear();
     autoSnapshot.set(structuredClone(policy));
+    status.update((st) => ({ ...st, streaming_mode: false }));
   });
 
   it('lists the snapshots of every engine with the service each belongs to', async () => {
@@ -105,5 +108,44 @@ describe('SnapshotsDetail', () => {
     listAllSnapshots.mockRejectedValue(new Error('daemon unreachable'));
     const { findByText } = render(SnapshotsDetail);
     expect(await findByText(/daemon unreachable/)).toBeInTheDocument();
+  });
+  // A site picked under one engine must not leave another engine's list empty.
+  it('drops a site filter the newly picked service has no snapshots for', async () => {
+    const { findByText, queryByText, getByRole } = render(SnapshotsDetail);
+    await findByText('nightly');
+    await pick(/All sites/, 'shop', getByRole);
+    await waitFor(() => expect(queryByText('before-upgrade')).toBeNull());
+    await pick(/All services/, 'postgres', getByRole);
+    await waitFor(() => expect(queryByText('before-upgrade')).toBeInTheDocument());
+  });
+
+  // Starting a screen share elsewhere must take private rows off this page at
+  // once, and a list fetched before the share must never land after it.
+  it('clears the list when streaming starts and ignores a stale reply', async () => {
+    let lateReply: (v: Snapshot[]) => void = () => {};
+    listAllSnapshots.mockImplementationOnce(() => new Promise((r) => (lateReply = r)));
+    listAllSnapshots.mockImplementationOnce(async () => [structuredClone(snaps[1])]);
+    const { findByText, queryByText } = render(SnapshotsDetail);
+    await waitFor(() => expect(listAllSnapshots).toHaveBeenCalledTimes(1));
+
+    // An unrelated status update does not refetch.
+    status.update((st) => ({ ...st, version: 'x' }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(listAllSnapshots).toHaveBeenCalledTimes(1);
+
+    status.update((st) => ({ ...st, streaming_mode: true }));
+    await findByText('before-upgrade');
+    // The list asked for before the share answers last, with the private row.
+    lateReply(structuredClone(snaps));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(queryByText('nightly')).toBeNull();
+  });
+
+  it('takes the rows down the moment streaming starts', async () => {
+    const { findByText, queryByText } = render(SnapshotsDetail);
+    await findByText('nightly');
+    listAllSnapshots.mockImplementationOnce(() => new Promise(() => {}));
+    status.update((st) => ({ ...st, streaming_mode: true }));
+    await waitFor(() => expect(queryByText('nightly')).toBeNull());
   });
 });

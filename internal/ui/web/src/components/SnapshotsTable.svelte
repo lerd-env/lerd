@@ -136,8 +136,8 @@
 
   function setServiceFilter(v: string) {
     serviceFilter = v;
-    // A site picked under another service would leave the table empty.
-    if (siteFilter && !siteOptions.some((o) => o.value === siteFilter)) siteFilter = '';
+    // A site with nothing on the new service would leave the table empty.
+    if (siteFilter && !rows.some((r) => (!v || r.service === v) && ownedBy(r, siteFilter))) siteFilter = '';
     page = 0;
   }
 
