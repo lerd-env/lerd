@@ -809,7 +809,7 @@ interactive, lerd prompts for the version:
   lerd service preset mysql --version 5.7
   lerd service preset mysql           # interactive picker
 
-Presets are installed as ordinary custom services. They can then be started,
+Installed presets are ordinary services. They can then be started,
 stopped, removed, exposed, or pinned with the usual service subcommands.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {

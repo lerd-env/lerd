@@ -110,3 +110,17 @@ func TestServiceHeaderNamesItsUnit(t *testing.T) {
 		t.Fatalf("service header leaves out its systemd unit:\n%s", out)
 	}
 }
+
+// A version installed from a preset is a preset service, so only a service
+// the user defined by hand carries the custom flag.
+func TestOnlyHandDefinedServicesSayCustom(t *testing.T) {
+	m := serviceModel()
+	m.svcCursor = 1
+	if out := ansi.Strip(m.renderServiceView(140, 40)); strings.Contains(out, "custom") {
+		t.Errorf("preset-installed service is flagged custom:\n%s", out)
+	}
+	m.snap.Services[1].HandDefined = true
+	if out := ansi.Strip(m.renderServiceView(140, 40)); !strings.Contains(out, "custom") {
+		t.Errorf("hand-defined service lost its custom flag:\n%s", out)
+	}
+}
