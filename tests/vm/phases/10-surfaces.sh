@@ -244,9 +244,11 @@ check_out "10.48 opening it hands the dashboard URL to the browser" 'http://loca
 rm -rf "$HOME/lerd-vm-fakebin"
 
 # phpmyadmin comes from its preset, vmhand is written by hand.
-lerd service preset phpmyadmin </dev/null >/dev/null 2>&1
-check_not "10.103 a preset-installed service carries no custom tag" 'custom' \
-	tui_screen 140 45 "wait:Dashboard" "keys:\\x10" "wait:Go to or do" "keys:open service phpmyadmin" "sleep:1" "keys:\\r" "wait:unit lerd-phpmyadmin"
+check_out "phpmyadmin is installed from its preset" "Installed preset|already" lerd service preset phpmyadmin
+# The page has to open for the tag's absence to mean anything.
+check_out "10.103 a preset-installed service carries no custom tag" '^untagged$' bash -c '
+	out=$(tui_screen 140 45 "wait:Dashboard" "keys:\\x10" "wait:Go to or do" "keys:open service phpmyadmin" "sleep:1" "keys:\\r" "wait:unit lerd-phpmyadmin") || exit 1
+	grep -q "unit lerd-phpmyadmin" <<<"$out" && ! grep -q custom <<<"$out" && echo untagged'
 lerd service add --name vmhand --image docker.io/library/nginx:alpine </dev/null >/dev/null 2>&1
 check_out "10.103 a service added by hand is tagged custom" 'custom' \
 	tui_screen 140 45 "wait:Dashboard" "keys:\\x10" "wait:Go to or do" "keys:open service vmhand" "sleep:1" "keys:\\r" "wait:unit lerd-vmhand"
