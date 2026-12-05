@@ -393,6 +393,20 @@
       {/if}
     {/if}
 
+    {#each siteRuntimes as { r, held, value } (r.tool)}
+      <Dropdown
+        {value}
+        options={[
+          ...(r.version ? [{ value: '', label: m.sites_controls_runtimeDefaultVersion({ runtime: r.label, version: r.version }) }] : []),
+          // The default already has its entry above; only a pin to it needs a second one.
+          ...held.filter((v) => v !== r.version || value === v).map((v) => ({ value: v, label: r.label + ' ' + v }))
+        ]}
+        disabled={versionBusy}
+        placeholder={r.version ? m.sites_controls_runtimeDefaultVersion({ runtime: r.label, version: r.version }) : r.label}
+        onchange={(v) => onRuntimeVersionChange(r.tool, v)}
+      />
+    {/each}
+
     {#if $status.node_managed_by_lerd && $nodeVersions.length > 0}
       <Dropdown
         value={nodeValue}
@@ -406,18 +420,6 @@
       />
     {/if}
 
-    {#each siteRuntimes as { r, held, value } (r.tool)}
-      <Dropdown
-        {value}
-        options={[
-          ...(r.version ? [{ value: '', label: m.sites_controls_runtimeDefaultVersion({ runtime: r.label, version: r.version }) }] : []),
-          ...held.map((v) => ({ value: v, label: r.label + ' ' + v }))
-        ]}
-        disabled={versionBusy}
-        placeholder={r.version ? m.sites_controls_runtimeDefaultVersion({ runtime: r.label, version: r.version }) : r.label}
-        onchange={(v) => onRuntimeVersionChange(r.tool, v)}
-      />
-    {/each}
 
     {#if site.runtime === 'frankenphp' && site.runtime_worker && site.is_laravel}
       <OctaneControl

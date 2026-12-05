@@ -742,7 +742,11 @@ func TestDropNotActivatedWarning_keepsEverythingElse(t *testing.T) {
 func siteVersionFixture(t *testing.T) (dir, miseLog string, restarted *[]string) {
 	home, miseLog := runtimeFixture(t)
 	miseHolding(t, home, miseLog, false)
-	dir = t.TempDir()
+	// macOS hands out /var temp dirs that lerd stores resolved, under /private/var.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := config.AddSite(config.Site{Name: "app", Domains: []string{"app.test"}, Path: dir, Framework: "rusty"}); err != nil {
 		t.Fatal(err)
 	}
