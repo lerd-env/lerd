@@ -1498,15 +1498,12 @@ skipped rather than quietly passing it.
       binaries it deletes and the command that fetches them back
 - [ ] The Debug lenses fill on the native runtime from the capture seams under
       the data directory
-- [ ] The Resources card gives memory two bars, the native pools' and lerd's
-      own against the Mac's first, under the headline they add up to, then the
-      containers' against the memory the Podman machine was given, and the VM
-      bar fills as the containers use it
-- [ ] The TUI gives memory two bars, the containers' against the Podman
-      machine's memory (its `MemTotal`) and the native pools' and lerd's own
-      against the Mac's
-- [ ] With every service asleep the Resources card still shows the VM bar,
-      empty, against the memory the machine was given
+- [ ] The Resources card and the TUI give memory two bars, the native pools'
+      and lerd's own against the Mac's first, then the containers' against the
+      memory the Podman machine was given, and the VM bar fills as the
+      containers use it
+- [ ] With every service asleep the Resources card and the TUI still show the
+      VM bar, empty, against the memory the machine was given
 - [ ] A container's memory in the Resources card is what
       `podman stats --no-stream` reports for it in binary units, so podman's
       `915.5MB` reads 873 MB, and its limit matches the VM's `MemTotal`

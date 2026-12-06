@@ -50,7 +50,7 @@ The dashboard leads with **Needs attention**: a stopped DNS, nginx or watcher, a
 
 Under it, **Resources** fills the first column and **System** sits in the second with **Recent** below it, both columns ending on the same row. System pairs its facts into two columns when the panel is wide enough. On a narrow pane the three stack, System first:
 
-- **Resources**: a CPU sparkline over the last few minutes, memory against the host total (on macOS a bar for the containers against the Podman machine's memory and one for lerd's own processes and the machine itself against the Mac's), and the three largest containers. Memory excludes reclaimable page cache and CPU is a share of the whole machine, the same figures the web dashboard shows, polled every 3 seconds.
+- **Resources**: a CPU sparkline over the last few minutes, memory against the host total (on macOS a bar for lerd's own processes and the machine itself against the Mac's, then one for the containers against the memory the Podman machine was given, which stays with every service asleep), and the three largest containers. Memory excludes reclaimable page cache and CPU is a share of the whole machine, the same figures the web dashboard shows, polled every 3 seconds.
 - **System**: DNS, nginx and the watcher, workers running, asleep and crashed, autostart, LAN, the lerd version with any available update, and the platform.
 
 **Recent** lists site link, pause, resume, start and stop, service add, remove, start and stop, worker fail and heal, and DNS transitions, derived live from successive snapshots since the TUI opened.
