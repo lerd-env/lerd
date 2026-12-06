@@ -16,6 +16,8 @@ export interface ContainerStat {
   // A worker row's worker, and the worktree it runs for if not the site's own.
   worker?: string;
   worktree?: string;
+  // Runs in the Podman VM, so it fills the VM's memory rather than the host's.
+  in_vm?: boolean;
 }
 
 export interface StatsResponse {

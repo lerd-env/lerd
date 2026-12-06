@@ -37,8 +37,9 @@ type ContainerStat struct {
 	// for, empty on the site's own checkout.
 	Worker   string `json:"worker,omitempty"`
 	Worktree string `json:"worktree,omitempty"`
-	// inVM marks a container running in the Podman VM, measured against the VM.
-	inVM bool
+	// InVM marks a container running in the Podman VM, measured against the VM,
+	// so the dashboard can split the VM's memory apart from the host's.
+	InVM bool `json:"in_vm,omitempty"`
 }
 
 // Snapshot is the aggregated view returned by Read. Totals are summed
@@ -133,7 +134,7 @@ func Read() Snapshot {
 		r := out.Containers[i]
 		out.TotalCPUPercent += r.CPUPercent
 		out.TotalMemBytes += r.MemBytes
-		if r.inVM {
+		if r.InVM {
 			out.VMUsedBytes += r.MemBytes
 			out.VMMemBytes = max(out.VMMemBytes, r.MemLimit)
 		} else {
@@ -371,7 +372,7 @@ func parseStatLine(line string) (ContainerStat, bool) {
 		MemBytes:   used,
 		MemLimit:   limit,
 		MemPercent: memPerc,
-		inVM:       containersInVM,
+		InVM:       containersInVM,
 	}, true
 }
 

@@ -1,7 +1,9 @@
 package stats
 
 import (
+	"encoding/json"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -360,8 +362,8 @@ func TestRead_MeasuresVMContainersAgainstTheVM(t *testing.T) {
 	vm, mac := int64(12_000_000_000), int64(48_000_000_000)
 	t.Cleanup(SetHostReader(func() ([]ContainerStat, error) {
 		return []ContainerStat{
-			{Name: "lerd-mysql", MemBytes: 900_000_000, MemLimit: vm, inVM: true},
-			{Name: "lerd-nginx", MemBytes: 100_000_000, MemLimit: vm, inVM: true},
+			{Name: "lerd-mysql", MemBytes: 900_000_000, MemLimit: vm, InVM: true},
+			{Name: "lerd-nginx", MemBytes: 100_000_000, MemLimit: vm, InVM: true},
 			{Name: "lerd-native-php84", MemBytes: 300_000_000, MemLimit: mac},
 			{Name: "lerd-ui", MemBytes: 50_000_000, MemLimit: mac},
 		}, nil
@@ -376,6 +378,16 @@ func TestRead_MeasuresVMContainersAgainstTheVM(t *testing.T) {
 	}
 	if resp.TotalMemBytes != 1_350_000_000 {
 		t.Errorf("total mem = %d, want every row", resp.TotalMemBytes)
+	}
+}
+
+// The dashboard splits each memory bar by what fills it, so it has to know
+// which rows sit in the VM and which on the host.
+func TestContainerStatJSON_SaysWhichRowsRunInTheVM(t *testing.T) {
+	vm, _ := json.Marshal(ContainerStat{Name: "lerd-mysql", InVM: true})
+	host, _ := json.Marshal(ContainerStat{Name: "lerd-ui"})
+	if !strings.Contains(string(vm), `"in_vm":true`) || strings.Contains(string(host), "in_vm") {
+		t.Errorf("vm row = %s, host row = %s", vm, host)
 	}
 }
 

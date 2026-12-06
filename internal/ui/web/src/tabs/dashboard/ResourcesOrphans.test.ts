@@ -48,7 +48,7 @@ describe('ResourcesWidget orphaned containers', () => {
     const section = heading.parentElement!;
     expect(section.textContent).toContain('phpmyadmin');
     expect(section.textContent).not.toContain('mysql');
-    const top = container.querySelector('.max-h-44')!;
+    const top = container.querySelector('[data-resources-list]')!;
     expect(top.querySelector('[data-resource-row="mysql"]')).toBeTruthy();
     expect(top.querySelector('[data-resource-row="phpmyadmin"]')).toBeNull();
 
