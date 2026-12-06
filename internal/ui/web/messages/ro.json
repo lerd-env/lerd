@@ -148,7 +148,7 @@
   "dashboard_resources_kindServices": "Servicii",
   "dashboard_resources_kindSites": "Site-uri",
   "dashboard_resources_kindLerd": "lerd",
-  "dashboard_resources_kindVm": "VM Podman",
+  "dashboard_resources_kindVm": "Overhead VM",
   "dashboard_resources_kindOther": "Altele",
   "dashboard_resources_showAll": "Arată toate ({count})",
   "dashboard_resources_allTitle": "Tot ce rulează",

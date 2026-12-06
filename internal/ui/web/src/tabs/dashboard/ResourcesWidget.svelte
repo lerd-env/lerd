@@ -61,7 +61,8 @@
   const share = (used: number, total: number) => (total > 0 ? (used / total) * 100 : 0);
   const memMeters = $derived.by(() => {
     const s = $stats;
-    const vm = s.vm_mem_bytes ?? 0;
+    // With every service asleep no container reports the VM's size, so its allocation stands in.
+    const vm = s.vm_mem_bytes || s.vm?.memory_bytes || 0;
     if (vm <= 0) {
       const pct = share(s.total_mem_bytes, s.host_mem_bytes);
       const caption = s.host_mem_bytes > 0 ? `${pct.toFixed(1)}% ${m.dashboard_resources_ofHost()} ${formatBytes(s.host_mem_bytes)}` : '';
@@ -69,13 +70,14 @@
     }
     const caption = (used: number, total: number, label: typeof m.dashboard_resources_vmShare) =>
       label({ used: formatBytes(used), percent: share(used, total).toFixed(1), total: formatBytes(total) });
-    const meters = [{ caption: caption(s.vm_used_bytes ?? 0, vm, m.dashboard_resources_vmShare), vm: true, segments: memorySegments(kindTotals(s.containers.filter((c) => c.in_vm)), vm) }];
+    // The host bar leads because the headline is the host total. The VM bar reads
+    // against what the VM was given, the size its settings and the footer show.
+    const given = s.vm?.memory_bytes || vm;
+    const vmMeter = { caption: caption(s.vm_used_bytes ?? 0, given, m.dashboard_resources_vmShare), vm: true, segments: memorySegments(kindTotals(s.containers.filter((c) => c.in_vm)), given) };
+    if (s.host_mem_bytes <= 0) return [vmMeter];
     const hostUsed = s.host_used_bytes ?? s.total_mem_bytes - (s.vm_used_bytes ?? 0);
     const onHost = kindTotals(s.containers.some((c) => c.kind === 'vm') ? s.containers : s.containers.filter((c) => !c.in_vm));
-    if (s.host_mem_bytes > 0) {
-      meters.push({ caption: caption(hostUsed, s.host_mem_bytes, m.dashboard_resources_hostShare), vm: false, segments: memorySegments(onHost, s.host_mem_bytes) });
-    }
-    return meters;
+    return [{ caption: caption(hostUsed, s.host_mem_bytes, m.dashboard_resources_hostShare), vm: false, segments: memorySegments(onHost, s.host_mem_bytes) }, vmMeter];
   });
 
   // Removing an orphan goes through the normal service removal, which the

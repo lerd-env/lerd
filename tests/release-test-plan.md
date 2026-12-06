@@ -1507,10 +1507,12 @@ skipped rather than quietly passing it.
       binaries it deletes and the command that fetches them back
 - [ ] The Debug lenses fill on the native runtime from the capture seams under
       the data directory
-- [ ] The Resources card and the TUI give memory two bars, the containers'
-      against the Podman machine's memory (its `MemTotal`) and the native
-      pools' and lerd's own against the Mac's, and the VM bar fills as the
+- [ ] The Resources card and the TUI give memory two bars, the native pools'
+      and lerd's own against the Mac's first, then the containers' against the
+      memory the Podman machine was given, and the VM bar fills as the
       containers use it
+- [ ] With every service asleep the Resources card and the TUI still show the
+      VM bar, empty, against the memory the machine was given
 - [ ] A container's memory in the Resources card is what
       `podman stats --no-stream` reports for it in binary units, so podman's
       `915.5MB` reads 873 MB, and its limit matches the VM's `MemTotal`
@@ -1594,7 +1596,7 @@ skipped rather than quietly passing it.
       `lerd machine memory <GB>` fix, `r` on it does nothing, and the card goes
       once the VM restarts
 - [ ] The Resources card's VM bar is split by the containers' kinds, the
-      Podman VM's kind row shows its footprint less the containers in it so
+      VM overhead kind row shows the machine's footprint less the containers in it so
       the kinds add up to the memory headline, and the host bar splits the
       same way as the kinds
 

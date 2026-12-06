@@ -386,19 +386,25 @@ func sparkline(samples []float64, w int) string {
 // fill the Podman VM and lerd's own processes the Mac, so each has its own.
 func memRows(s stats.Snapshot, w int) [][]seg {
 	label := func(l string) []seg { return []seg{sp(padRight(l, 9), colDim)} }
-	if s.VMMemBytes <= 0 {
+	// The VM's allocation is what its settings show, and it stays known with
+	// every service asleep, when no container is left to report the VM's size.
+	vmMem := s.VMMemBytes
+	if s.VM != nil && s.VM.MemoryBytes > 0 {
+		vmMem = s.VM.MemoryBytes
+	}
+	if vmMem <= 0 {
 		return [][]seg{append(label("memory"), memBar(s.TotalMemBytes, s.HostMemBytes, w)...)}
 	}
-	rows := [][]seg{append(label("vm mem"), memBar(s.VMUsedBytes, s.VMMemBytes, w)...)}
-	if s.HostMemBytes > 0 {
-		// The VM's own footprint, once known, already holds the containers.
-		hostUsed := s.TotalMemBytes - s.VMUsedBytes
-		if s.HostUsedBytes > 0 {
-			hostUsed = s.HostUsedBytes
-		}
-		rows = append(rows, append(label("host mem"), memBar(hostUsed, s.HostMemBytes, w)...))
+	vmRow := append(label("vm mem"), memBar(s.VMUsedBytes, vmMem, w)...)
+	if s.HostMemBytes <= 0 {
+		return [][]seg{vmRow}
 	}
-	return rows
+	// The VM's own footprint, once known, already holds the containers.
+	hostUsed := s.TotalMemBytes - s.VMUsedBytes
+	if s.HostUsedBytes > 0 {
+		hostUsed = s.HostUsedBytes
+	}
+	return [][]seg{append(label("host mem"), memBar(hostUsed, s.HostMemBytes, w)...), vmRow}
 }
 
 func memBar(used, total int64, w int) []seg {

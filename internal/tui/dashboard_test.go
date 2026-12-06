@@ -97,6 +97,27 @@ func TestDashResources_HostBarCountsTheVMOnce(t *testing.T) {
 	}
 }
 
+// The host bar leads, and the VM bar reads against what the machine was given,
+// which stays known with every service asleep and no container reporting it.
+func TestDashResources_HostFirstAndVMAgainstItsAllocation(t *testing.T) {
+	m := NewModel("test")
+	m.stats = stats.Snapshot{
+		Available:     true,
+		TotalMemBytes: 2 << 30,
+		HostUsedBytes: 2 << 30,
+		HostMemBytes:  48 << 30,
+		VM:            &stats.VMInfo{MemoryBytes: 2 << 30},
+	}
+	joined := stripANSI(strings.Join(m.dashResources(70), "\n"))
+	host, vm := strings.Index(joined, "host mem"), strings.Index(joined, "vm mem")
+	if host < 0 || vm < 0 || host > vm {
+		t.Fatalf("expected the host bar before the VM bar:\n%s", joined)
+	}
+	if !strings.Contains(joined, " / 2.0GB") {
+		t.Errorf("expected the VM bar against its allocation:\n%s", joined)
+	}
+}
+
 func TestDashResources_PlaceholderWhenCollecting(t *testing.T) {
 	m := NewModel("test")
 	joined := stripANSI(strings.Join(m.dashResources(60), "\n"))

@@ -148,7 +148,7 @@
   "dashboard_resources_kindServices": "Servisler",
   "dashboard_resources_kindSites": "Siteler",
   "dashboard_resources_kindLerd": "lerd",
-  "dashboard_resources_kindVm": "Podman VM",
+  "dashboard_resources_kindVm": "VM ek yükü",
   "dashboard_resources_kindOther": "Diğer",
   "dashboard_resources_showAll": "Tümünü göster ({count})",
   "dashboard_resources_allTitle": "Çalışan her şey",

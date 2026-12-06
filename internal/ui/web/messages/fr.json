@@ -148,7 +148,7 @@
   "dashboard_resources_kindServices": "Services",
   "dashboard_resources_kindSites": "Sites",
   "dashboard_resources_kindLerd": "lerd",
-  "dashboard_resources_kindVm": "VM Podman",
+  "dashboard_resources_kindVm": "Surcoût de la VM",
   "dashboard_resources_kindOther": "Autres",
   "dashboard_resources_showAll": "Tout afficher ({count})",
   "dashboard_resources_allTitle": "Tout ce qui tourne",

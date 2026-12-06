@@ -148,7 +148,7 @@
   "dashboard_resources_kindServices": "Layanan",
   "dashboard_resources_kindSites": "Situs",
   "dashboard_resources_kindLerd": "lerd",
-  "dashboard_resources_kindVm": "VM Podman",
+  "dashboard_resources_kindVm": "Overhead VM",
   "dashboard_resources_kindOther": "Lainnya",
   "dashboard_resources_showAll": "Tampilkan semua {count}",
   "dashboard_resources_allTitle": "Semua yang berjalan",
