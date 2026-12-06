@@ -5917,6 +5917,7 @@ func handleSettingsDNSUpstream(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
+	refreshRouting := dns.HasHostLocalUpstream(cfg.DNS.Upstream) || dns.HasHostLocalUpstream(cleaned)
 	cfg.DNS.Upstream = cleaned
 	if err := config.SaveGlobal(cfg); err != nil {
 		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
@@ -5930,6 +5931,12 @@ func handleSettingsDNSUpstream(w http.ResponseWriter, r *http.Request) {
 		if err := podman.RestartUnit("lerd-dns"); err != nil {
 			writeJSON(w, map[string]any{"ok": false, "error": "saved, but restarting lerd-dns failed: " + err.Error()})
 			return
+		}
+		if refreshRouting {
+			if err := dns.RefreshUpstreamRouting(); err != nil {
+				writeJSON(w, map[string]any{"ok": false, "error": "saved, but applying upstream DNS routing failed: " + err.Error()})
+				return
+			}
 		}
 	}
 	writeJSON(w, map[string]any{"ok": true, "upstream": cleaned})

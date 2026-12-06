@@ -43,6 +43,50 @@ uplink=$(ip route show default | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(
 conn=$(nmcli -g GENERAL.CONNECTION device show "$uplink" 2>/dev/null)
 on_uplink() { resolvectl dns "$uplink" | grep -q '127\.0\.0\.1:5300'; }
 off_uplink() { ! on_uplink; }
+only_lerd_on_uplink() { resolvectl dns "$uplink" | grep -Eq ':[[:space:]]+127\.0\.0\.1:5300[[:space:]]*$'; }
+
+host_local_upstream_roundtrip() (
+	set -e
+	scratch=$(mktemp -d)
+	api=http://127.0.0.1:7073/api/settings
+	proxy_pid=
+	save_upstream() {
+		curl -fsS -H 'X-Lerd-CSRF: 1' -H 'Content-Type: application/json' \
+			-d "$1" "$api/dns-upstream" | python3 -c 'import json, sys; result = json.load(sys.stdin); print(result); sys.exit(not result["ok"])'
+	}
+	prior=$(curl -fsS "$api" | python3 -c 'import json, sys; print(json.dumps({"upstream": json.load(sys.stdin).get("dns_upstream") or []}))')
+	cleanup_upstream() {
+		systemctl --user is-active --quiet lerd-ui || lerd start || true
+		save_upstream "$prior" || true
+		if [ -n "$proxy_pid" ]; then
+			kill "$proxy_pid" 2>/dev/null || true
+			wait "$proxy_pid" 2>/dev/null || true
+		fi
+		rm -rf "$scratch"
+	}
+	trap cleanup_upstream EXIT
+	mkdir -p "$scratch/lerd/dnsmasq"
+	printf 'port=55354\naddress=/external.example.org/203.0.113.7\n' > "$scratch/lerd/dnsmasq/lerd.conf"
+	XDG_DATA_HOME="$scratch" lerd dns-serve > "$scratch/proxy.log" 2>&1 &
+	proxy_pid=$!
+	proxy_ready() { grep -q 'answering on 127.0.0.1:55354' "$scratch/proxy.log"; }
+	wait_for 10 proxy_ready
+	save_upstream '{"upstream":["127.0.0.1#55354"]}'
+	only_lerd_on_uplink
+	lerd start
+	only_lerd_on_uplink
+	sudo nmcli connection up "$conn"
+	wait_for 15 only_lerd_on_uplink
+	resolvectl query --legend=no --cache=no --type=A external.example.org | grep -F 203.0.113.7
+	test "$(code "https://$(site_host "$DEMO_DIR")")" = 200
+	lerd quit
+	off_uplink
+	! systemctl --user is-active --quiet lerd-dns || exit 1
+	resolvectl query --legend=no --cache=no example.org
+	lerd start
+	only_lerd_on_uplink
+)
+
 if [ -f /etc/NetworkManager/dispatcher.d/99-lerd-dns ] && systemctl is-active --quiet systemd-resolved && [ -n "$conn" ]; then
 	sudo nmcli connection up "$conn" >/dev/null 2>&1
 	wait_for 15 on_uplink
@@ -57,8 +101,9 @@ if [ -f /etc/NetworkManager/dispatcher.d/99-lerd-dns ] && systemctl is-active --
 	check "lerd start" lerd start
 	check_out "3.16 lerd start routes the uplink back at lerd-dns" '127\.0\.0\.1:5300' resolvectl dns "$uplink"
 	expect_200 3.17 "https://$(site_host "$DEMO_DIR")"
+	check "3.18 host-local upstream survives start and reconnect, and quit restores network DNS" host_local_upstream_roundtrip
 else
-	for id in 3.13 3.14 3.15 3.16 3.17; do skip "$id the NetworkManager hook leaves a stopped lerd-dns off the uplink" "needs NetworkManager with systemd-resolved"; done
+	for id in 3.13 3.14 3.15 3.16 3.17 3.18; do skip "$id the NetworkManager hook leaves a stopped lerd-dns off the uplink" "needs NetworkManager with systemd-resolved"; done
 fi
 
 if [ "$start_mode" = localhost ]; then
