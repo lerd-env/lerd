@@ -21,9 +21,9 @@ func stubWakeHold(t *testing.T, asleepPolls int) (pinged *[]string) {
 	if err := config.AddSite(config.Site{Name: "shop", Path: "/srv/shop", Domains: []string{"shop.test"}}); err != nil {
 		t.Fatal(err)
 	}
-	prevPing, prevAsleep, prevPoll, prevMax, prevSettle, prevRePing := wakeHoldPing, wakeHoldAsleep, wakeHoldPoll, wakeHoldMax, wakeHoldSettle, wakeHoldRePing
+	prevPing, prevAsleep, prevPoll, prevMax, prevSettle, prevRePing, prevPause := wakeHoldPing, wakeHoldAsleep, wakeHoldPoll, wakeHoldMax, wakeHoldSettle, wakeHoldRePing, wakeHoldRetryPause
 	t.Cleanup(func() {
-		wakeHoldPing, wakeHoldAsleep, wakeHoldPoll, wakeHoldMax, wakeHoldSettle, wakeHoldRePing = prevPing, prevAsleep, prevPoll, prevMax, prevSettle, prevRePing
+		wakeHoldPing, wakeHoldAsleep, wakeHoldPoll, wakeHoldMax, wakeHoldSettle, wakeHoldRePing, wakeHoldRetryPause = prevPing, prevAsleep, prevPoll, prevMax, prevSettle, prevRePing, prevPause
 	})
 	pinged = &[]string{}
 	wakeHoldPing = func(s string) { *pinged = append(*pinged, s) }
@@ -160,14 +160,62 @@ func TestWakeHold_refusesAPeerThatIsNotTheHost(t *testing.T) {
 	}
 }
 
-// A replay landing back in the hold (nginx not serving the restored vhost yet)
-// falls back to the waking page instead of replaying forever.
+// A replay back in the hold means nginx's new workers were not serving yet; it
+// says so with its own code, which nginx passes through, instead of replaying.
 func TestWakeHold_neverReplaysAReplay(t *testing.T) {
 	stubWakeHold(t, 0)
 	r := httptest.NewRequest(http.MethodGet, webserver.WakeHoldPath, nil)
 	r.Header.Set(wakeHoldReplayed, "1")
-	if w := wakeRequestWith(r, "shop.test", "/"); w.Code != wakeHoldFailed {
-		t.Fatalf("got %d, want %d", w.Code, wakeHoldFailed)
+	if w := wakeRequestWith(r, "shop.test", "/"); w.Code != wakeHoldReplayLanded {
+		t.Fatalf("got %d, want %d", w.Code, wakeHoldReplayLanded)
+	}
+}
+
+// fakeReloadingNginx answers like nginx still on its old workers for the first
+// stale replays, then like the restored site, and counts the requests.
+func fakeReloadingNginx(t *testing.T, stale int) *[]string {
+	t.Helper()
+	bodies := &[]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		*bodies = append(*bodies, string(b))
+		if len(*bodies) <= stale {
+			w.WriteHeader(wakeHoldReplayLanded)
+			return
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("Rebuilding"))
+	}))
+	t.Cleanup(srv.Close)
+	prev := wakeHoldAddr
+	t.Cleanup(func() { wakeHoldAddr = prev })
+	wakeHoldAddr = func(string) string { return strings.TrimPrefix(srv.URL, "http://") }
+	return bodies
+}
+
+// The reload signal returns before nginx's new workers take over, so a replay
+// can reach the old ones and land back in the hold. It is sent again, body and
+// all, and the client gets the site's answer, not the waking page.
+func TestWakeHold_replaysAgainWhileNginxStillServesTheHold(t *testing.T) {
+	stubWakeHold(t, 0)
+	wakeHoldRetryPause = time.Millisecond
+	bodies := fakeReloadingNginx(t, 2)
+	r := httptest.NewRequest(http.MethodPost, webserver.WakeHoldPath, strings.NewReader("payload"))
+	w := wakeRequestWith(r, "shop.test", "/")
+	if w.Code != http.StatusServiceUnavailable || w.Body.String() != "Rebuilding" {
+		t.Fatalf("got %d %q, want the site's own 503", w.Code, w.Body.String())
+	}
+	if len(*bodies) != 3 || (*bodies)[2] != "payload" {
+		t.Fatalf("replays saw %q, want three carrying the body", *bodies)
+	}
+}
+
+func TestWakeHold_givesUpWhenNginxNeverServesTheSite(t *testing.T) {
+	stubWakeHold(t, 0)
+	wakeHoldRetryPause = time.Millisecond
+	fakeReloadingNginx(t, 1<<30)
+	if w := wakeRequest("shop.test", "/"); w.Code != wakeHoldFailed {
+		t.Fatalf("got %d, want %d so nginx serves the waking page", w.Code, wakeHoldFailed)
 	}
 }
 
@@ -248,5 +296,22 @@ func TestWakeHold_wakesTheSiteBehindAWorkerSubdomain(t *testing.T) {
 	}
 	if len(*pinged) == 0 || (*pinged)[0] != "shop" {
 		t.Fatalf("pinged %v, want shop", *pinged)
+	}
+}
+
+// A body too large to keep goes through once, whole, and is not sent again.
+func TestWakeHold_streamsALargeBodyOnceWithoutRetrying(t *testing.T) {
+	stubWakeHold(t, 0)
+	wakeHoldRetryPause = time.Millisecond
+	prev := wakeHoldMaxRetryBody
+	t.Cleanup(func() { wakeHoldMaxRetryBody = prev })
+	wakeHoldMaxRetryBody = 4
+	bodies := fakeReloadingNginx(t, 1)
+	r := httptest.NewRequest(http.MethodPost, webserver.WakeHoldPath, strings.NewReader("0123456789"))
+	if w := wakeRequestWith(r, "shop.test", "/upload"); w.Code != wakeHoldFailed {
+		t.Fatalf("got %d, want %d", w.Code, wakeHoldFailed)
+	}
+	if len(*bodies) != 1 || (*bodies)[0] != "0123456789" {
+		t.Fatalf("replays saw %q, want one carrying the whole body", *bodies)
 	}
 }
