@@ -98,10 +98,6 @@ lerd-postgres|0.5|10MB / 33GB|0.03%
 	}
 }
 
-// Read ranks containers by combined CPU+memory load so the dashboard's top-N
-// reflects both headline totals. A CPU-heavy container with little memory (a busy
-// php-fpm) must outrank a memory-heavy idle one; a pure memory sort hid it, which
-// made the CPU total look unexplained against the listed consumers.
 // noHostProcesses stubs the host-process reader so Read tests stay hermetic and
 // fast (no systemctl, no CPU-sample sleep).
 func noHostProcesses(t *testing.T) {
@@ -117,6 +113,8 @@ func pinNumCPU(t *testing.T, n int) {
 	t.Cleanup(func() { numCPU = prev })
 }
 
+// The API ranks rows by combined load, so a CPU-heavy container holding little
+// memory outranks a memory-heavy idle one.
 func TestRead_SortsByCombinedLoad(t *testing.T) {
 	pinNumCPU(t, 1)
 	noHostProcesses(t)
