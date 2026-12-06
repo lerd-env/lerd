@@ -3,17 +3,18 @@
   import DashboardCard from './DashboardCard.svelte';
   import DetailButton from '$components/DetailButton.svelte';
   import Icon from '$components/Icon.svelte';
-  import ServiceIcon from '$components/ServiceIcon.svelte';
-  import WorkerIcon from '$components/WorkerIcon.svelte';
   import CleanupModal from './CleanupModal.svelte';
   import UsageModal from './UsageModal.svelte';
-  import { stats, statsLoaded, startStatsPolling, formatBytes, type ContainerStat } from '$stores/stats';
-  import { sites } from '$stores/sites';
+  import ResourceKinds, { KIND_LABELS } from './ResourceKinds.svelte';
+  import ResourceRow, { shortName } from './ResourceRow.svelte';
+  import ResourcesListModal from './ResourcesListModal.svelte';
+  import { stats, statsLoaded, startStatsPolling, formatBytes } from '$stores/stats';
   import { tooltip } from '$lib/tooltip';
-  import { goToTab, type TabId } from '$stores/route';
+  import { goToTab } from '$stores/route';
   import { disk, startDiskPolling, runCleanup } from '$stores/disk';
   import { serviceAction } from '$stores/services';
   import { accessMode } from '$stores/accessMode';
+  import { KIND_COLORS, kindTotals, memorySegments, type KindGroup } from '$lib/resourceKinds';
   import { m } from '../../paraglide/messages.js';
 
   let stop: (() => void) | null = null;
@@ -54,8 +55,9 @@
   const orphans = $derived($stats.containers.filter((c) => c.orphaned));
   const cpuBarWidth = $derived(Math.min(100, $stats.total_cpu_percent));
 
-  // A bar per pool of memory lerd draws on. On macOS the containers fill the
-  // Podman VM and lerd's own processes the Mac, so each is measured on its own.
+  // A bar per pool of memory lerd draws on, split by the kinds that fill it. On
+  // macOS the containers fill the Podman VM, and the Mac holds lerd's own
+  // processes and the VM, whose footprint holds the containers once it is known.
   const share = (used: number, total: number) => (total > 0 ? (used / total) * 100 : 0);
   const memMeters = $derived.by(() => {
     const s = $stats;
@@ -63,17 +65,16 @@
     if (vm <= 0) {
       const pct = share(s.total_mem_bytes, s.host_mem_bytes);
       const caption = s.host_mem_bytes > 0 ? `${pct.toFixed(1)}% ${m.dashboard_resources_ofHost()} ${formatBytes(s.host_mem_bytes)}` : '';
-      return [{ pct, caption, vm: false }];
+      return [{ caption, vm: false, segments: memorySegments(kindTotals(s.containers), s.host_mem_bytes) }];
     }
-    const meter = (used: number, total: number, label: typeof m.dashboard_resources_vmShare) => {
-      const pct = share(used, total);
-      return { pct, caption: label({ used: formatBytes(used), percent: pct.toFixed(1), total: formatBytes(total) }), vm: false };
-    };
-    const vmUsed = s.vm_used_bytes ?? 0;
-    const meters = [{ ...meter(vmUsed, vm, m.dashboard_resources_vmShare), vm: true }];
-    // The VM's own footprint, once known, already holds the containers.
-    const hostUsed = s.host_used_bytes ?? s.total_mem_bytes - vmUsed;
-    if (s.host_mem_bytes > 0) meters.push(meter(hostUsed, s.host_mem_bytes, m.dashboard_resources_hostShare));
+    const caption = (used: number, total: number, label: typeof m.dashboard_resources_vmShare) =>
+      label({ used: formatBytes(used), percent: share(used, total).toFixed(1), total: formatBytes(total) });
+    const meters = [{ caption: caption(s.vm_used_bytes ?? 0, vm, m.dashboard_resources_vmShare), vm: true, segments: memorySegments(kindTotals(s.containers.filter((c) => c.in_vm)), vm) }];
+    const hostUsed = s.host_used_bytes ?? s.total_mem_bytes - (s.vm_used_bytes ?? 0);
+    const onHost = kindTotals(s.containers.some((c) => c.kind === 'vm') ? s.containers : s.containers.filter((c) => !c.in_vm));
+    if (s.host_mem_bytes > 0) {
+      meters.push({ caption: caption(hostUsed, s.host_mem_bytes, m.dashboard_resources_hostShare), vm: false, segments: memorySegments(onHost, s.host_mem_bytes) });
+    }
     return meters;
   });
 
@@ -89,62 +90,16 @@
     }
   }
 
-  function shortName(n: string): string {
-    return n.startsWith('lerd-') ? n.slice(5) : n;
+  // Orphans keep their own section and stay out of the kinds, but their memory
+  // still fills the bars, in grey with anything lerd cannot place.
+  const kinds = $derived(kindTotals(rows, $stats.containers));
+  let allOpen = $state(false);
+  let allKind = $state<KindGroup | 'all'>('all');
+  function showAll(kind: KindGroup | 'all') {
+    allKind = kind;
+    allOpen = true;
   }
-
-  // The page that manages what a row is, or null for a row lerd cannot place.
-  const LERD_PAGES: Record<string, string> = { nginx: 'nginx', watcher: 'watcher', dns: 'dns' };
-  function rowTarget(c: ContainerStat): [TabId, string] | null {
-    const name = shortName(c.name);
-    const domain = c.site ? $sites.find((s) => s.name === c.site)?.domain : undefined;
-    if (domain && (c.kind === 'worker' || c.kind === 'site_runtime')) return ['sites', domain];
-    if (c.kind === 'service' || c.kind === 'orphaned') return ['services', name];
-    if (c.kind === 'lerd') return ['system', LERD_PAGES[name] ?? 'lerd'];
-    if (c.kind === 'vm') return ['system', 'runtime'];
-    // A shared FPM container is lerd-php85-fpm and a native pool lerd-native-php85, both PHP 8.5.
-    const fpm = /^php(\d)(\d+)-fpm$/.exec(name);
-    const native = /^native-php(\d)(\d+)$/.exec(name);
-    const php = (c.kind === 'site_runtime' && fpm) || (c.kind === 'native_php' && native);
-    if (php) return ['system', `php-${php[1]}.${php[2]}`];
-    return null;
-  }
-
-  // A worker's icon already says which worker it is, so its row names only the
-  // site (and worktree) it runs for; the worker's name moves to the tooltip.
-  function rowLabel(c: ContainerStat): string {
-    if (!c.worker || !c.site) return shortName(c.name);
-    return c.worktree ? `${c.site}-${c.worktree}` : c.site;
-  }
-
-  // The row is a button, so its name has to carry the figures it holds too.
-  function rowName(c: ContainerStat): string {
-    return `${shortName(c.name)}, ${m.dashboard_resources_memory()} ${formatBytes(c.mem_bytes)}, ${m.dashboard_resources_cpu()} ${c.cpu_percent.toFixed(2)}%`;
-  }
-
-  // The worker's tooltip hangs off the focusable row but points at its icon.
-  let iconEls = $state<Record<string, HTMLElement>>({});
 </script>
-
-{#snippet rowIcon(c: ContainerStat)}
-  <span data-resource-icon class="shrink-0 inline-flex gap-1" bind:this={iconEls[c.name]}>
-    {#if c.kind === 'service' || c.kind === 'orphaned'}
-      <ServiceIcon name={shortName(c.name)} heading />
-    {:else if c.kind === 'worker'}
-      <WorkerIcon worker={c.worker ?? ''} framework={$sites.find((s) => s.name === c.site)?.framework} heading />
-      {#if c.worktree}
-        <span data-worktree class="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-md bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-gray-400">
-          <Icon name="branch" class="w-3 h-3" />
-        </span>
-      {/if}
-    {:else}
-      <!-- lerd's own units and the PHP runtimes ship no mark of their own -->
-      <span class="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-md bg-gray-100 dark:bg-white/5 text-gray-500 dark:text-gray-400">
-        <Icon name={c.kind === 'lerd' ? 'system' : c.kind === 'vm' ? 'monitor' : 'cube'} class="w-3 h-3" />
-      </span>
-    {/if}
-  </span>
-{/snippet}
 
 <DashboardCard title={m.dashboard_resources_title()}>
   {#if $statsLoaded && !$stats.available}
@@ -210,8 +165,17 @@
           <span class="text-sm font-semibold text-gray-900 dark:text-white tabular-nums">{formatBytes($stats.total_mem_bytes)}</span>
         </div>
         {#each memMeters as meter, i (i)}
-          <div class="h-1.5 rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden {i > 0 ? 'mt-1.5' : ''}">
-            <div class="h-full bg-sky-500 transition-[width] duration-500 ease-out" style="width: {Math.min(100, meter.pct)}%"></div>
+          <div data-memory-bar class="h-1.5 flex rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden {i > 0 ? 'mt-1.5' : ''}">
+            <!-- The separator is a border inside each segment's own width, so a full bar never overflows its track.
+                 A minimum keeps a sliver's colour beside its separator; the wider segments shrink to make room. -->
+            {#each meter.segments as seg, j (seg.group)}
+              <div
+                data-memory-segment={seg.group}
+                use:tooltip={`${KIND_LABELS[seg.group]()} ${formatBytes(seg.bytes)}`}
+                class="h-full {j > 0 ? 'min-w-1.5 border-l-2 border-white dark:border-lerd-card' : 'min-w-1'} {KIND_COLORS[seg.group]} transition-[width] duration-500 ease-out"
+                style="width: {Math.min(100, seg.pct)}%"
+              ></div>
+            {/each}
           </div>
           {#if meter.vm}
             <!-- The VM's size is set on System > Runtime, so its bar leads there. -->
@@ -238,33 +202,17 @@
       </div>
     {/if}
 
-    {#if rows.length > 0}
+    {#if kinds.length > 0}
       <div class="pt-2 border-t border-gray-100 dark:border-lerd-border space-y-1">
-        <div data-resources-head class="flex items-center gap-2 text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
-          <span class="flex-1">{m.dashboard_resources_top()}</span>
-          <span class="shrink-0 w-16 text-right">{m.dashboard_resources_memory()}</span>
-          <span class="shrink-0 w-14 text-right">{m.dashboard_resources_cpu()}</span>
-        </div>
-        <div class="-mx-3 max-h-44 xl:max-h-none overflow-y-auto">
-          {#each rows as c (c.name)}
-            {@const target = rowTarget(c)}
-            <svelte:element
-              this={target ? 'button' : 'div'}
-              type={target ? 'button' : undefined}
-              role={target ? 'button' : undefined}
-              data-resource-row={shortName(c.name)}
-              aria-label={rowName(c)}
-              use:tooltip={c.worker ? { label: c.worker, anchor: iconEls[c.name] } : null}
-              onclick={target ? () => goToTab(...target) : undefined}
-              class="w-full flex items-center gap-2 px-3 py-1 text-xs text-left odd:bg-gray-50/50 dark:odd:bg-white/[0.015] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors {target ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lerd-red/40' : ''}"
-            >
-              {@render rowIcon(c)}
-              <span class="flex-1 truncate text-gray-600 dark:text-gray-300">{rowLabel(c)}</span>
-              <span class="shrink-0 font-mono tabular-nums text-gray-500 dark:text-gray-400 w-16 text-right">{formatBytes(c.mem_bytes)}</span>
-              <span class="shrink-0 font-mono tabular-nums text-gray-500 dark:text-gray-400 w-14 text-right">{c.cpu_percent.toFixed(2)}%</span>
-            </svelte:element>
-          {/each}
-        </div>
+        <ResourceKinds {kinds} onpick={showAll} />
+        <button
+          type="button"
+          data-resources-all
+          class="text-[10px] text-gray-500 dark:text-gray-400 underline decoration-dotted underline-offset-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-lerd-red/40"
+          onclick={() => showAll('all')}
+        >
+          {m.dashboard_resources_showAll({ count: rows.length })}
+        </button>
       </div>
     {/if}
 
@@ -276,30 +224,37 @@
         >{m.dashboard_resources_orphaned()}</div>
         <div class="-mx-3">
         {#each orphans as c (c.name)}
-          <div class="flex items-center gap-2 px-3 py-1 text-xs odd:bg-gray-50/50 dark:odd:bg-white/[0.015] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors">
-            {@render rowIcon(c)}
-            <span class="flex-1 truncate text-gray-600 dark:text-gray-300" title={m.dashboard_resources_orphanedHint()}>{shortName(c.name)}</span>
-            <span class="shrink-0 font-mono tabular-nums text-gray-500 dark:text-gray-400 w-16 text-right">{formatBytes(c.mem_bytes)}</span>
-            <span class="shrink-0 font-mono tabular-nums text-gray-500 dark:text-gray-400 w-14 text-right">{c.cpu_percent.toFixed(2)}%</span>
-            {#if $accessMode.localControl}
-              <button
-                type="button"
-                class="shrink-0 flex items-center justify-center w-7 h-7 -my-1 rounded-md text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors disabled:opacity-50"
-                title={m.dashboard_resources_orphanedHint()}
-                aria-label={m.common_remove() + ' ' + shortName(c.name)}
-                disabled={removing === shortName(c.name)}
-                onclick={() => removeOrphan(shortName(c.name))}
-              >
-                <Icon name="trash" class="w-4 h-4" />
-              </button>
-            {/if}
-          </div>
+          <ResourceRow {c} linked={false} hint={m.dashboard_resources_orphanedHint()}>
+            {#snippet trailing()}
+              {#if $accessMode.localControl}
+                <button
+                  type="button"
+                  class="shrink-0 flex items-center justify-center w-7 h-7 -my-1 rounded-md text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors disabled:opacity-50"
+                  title={m.dashboard_resources_orphanedHint()}
+                  aria-label={m.common_remove() + ' ' + shortName(c.name)}
+                  disabled={removing === shortName(c.name)}
+                  onclick={() => removeOrphan(shortName(c.name))}
+                >
+                  <Icon name="trash" class="w-4 h-4" />
+                </button>
+              {/if}
+            {/snippet}
+          </ResourceRow>
         {/each}
         </div>
       </div>
     {/if}
   {/if}
 </DashboardCard>
+
+<ResourcesListModal
+  open={allOpen}
+  {rows}
+  kinds={kinds.map((k) => k.group)}
+  kind={allKind}
+  onkind={(k) => (allKind = k)}
+  onclose={() => (allOpen = false)}
+/>
 
 <UsageModal
   open={usageOpen}

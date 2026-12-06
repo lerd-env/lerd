@@ -3,9 +3,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import ResourcesWidget from './ResourcesWidget.svelte';
 import { disk, type DiskSnapshot } from '$stores/disk';
 import { stats, statsLoaded, type StatsResponse, type ContainerStat } from '$stores/stats';
-import { serviceIcons } from '$stores/serviceIcons';
-import { workerMarks } from '$stores/workerMarks';
-import { sites, type Site } from '$stores/sites';
 import { tick } from 'svelte';
 
 // The widget polls both endpoints on mount; a failed fetch would reset the very
@@ -165,9 +162,7 @@ describe('ResourcesWidget memory', () => {
     await fireEvent.click(getByRole('button', { name: 'VM 9.00 GB, 75.0% of 12.00 GB' }));
     expect(location.hash).toBe('#system/runtime');
   });
-});
 
-describe('ResourcesWidget row icons', () => {
   const row = (name: string, over: Partial<ContainerStat> = {}): ContainerStat => ({
     name,
     cpu_percent: 0,
@@ -176,116 +171,204 @@ describe('ResourcesWidget row icons', () => {
     mem_percent: 0,
     ...over
   });
+  const segments = (bar: Element) =>
+    [...bar.querySelectorAll('[data-memory-segment]')].map((s) => [s.getAttribute('data-memory-segment'), (s as HTMLElement).style.width]);
 
-  beforeEach(() => {
+  // One bar says how full memory is; its segments say what fills it.
+  it('splits the host bar by the kinds that fill it', () => {
+    seed({
+      host_mem_bytes: 10 * GB,
+      total_mem_bytes: 4 * GB,
+      containers: [
+        row('lerd-mysql', { kind: 'service', mem_bytes: 2 * GB }),
+        row('lerd-php85-fpm', { kind: 'site_runtime', mem_bytes: GB }),
+        row('lerd-ui', { kind: 'lerd', mem_bytes: GB })
+      ]
+    });
+    const { container } = render(ResourcesWidget);
+    const bars = container.querySelectorAll('[data-memory-bar]');
+    expect(bars.length).toBe(1);
+    expect(segments(bars[0])).toEqual([
+      ['services', '20%'],
+      ['sites', '10%'],
+      ['lerd', '10%']
+    ]);
+  });
+
+  // A nearly full pool fills the track exactly: space added between segments
+  // would push the last one past the edge and hide it, tooltip and all.
+  it('draws the separators inside the segments rather than between them', () => {
+    seed({
+      host_mem_bytes: 10 * GB,
+      total_mem_bytes: 10 * GB,
+      containers: [
+        row('lerd-mysql', { kind: 'service', mem_bytes: 9 * GB }),
+        row('lerd-ui', { kind: 'lerd', mem_bytes: GB / 2 }),
+        row('lerd-mystery', { mem_bytes: GB / 2 })
+      ]
+    });
+    const { container } = render(ResourcesWidget);
+    const bar = container.querySelector('[data-memory-bar]')!;
+    expect(bar.className).not.toMatch(/\bgap-/);
+    const segs = [...bar.querySelectorAll<HTMLElement>('[data-memory-segment]')];
+    expect(segs.map((s) => s.className.includes('shrink-0'))).toEqual([false, false, false]);
+    expect(segs.map((s) => s.className.includes('border-l-2'))).toEqual([false, true, true]);
+    expect(segs.reduce((sum, s) => sum + parseFloat(s.style.width), 0)).toBe(100);
+  });
+
+  // The caption counts an orphan, so the bar has to as well, or a large orphan
+  // leaves it near empty beside a caption reporting real use.
+  it('fills the bar with orphaned memory too, in grey', () => {
+    seed({
+      host_mem_bytes: 10 * GB,
+      total_mem_bytes: 3 * GB,
+      containers: [
+        row('lerd-mysql', { kind: 'service', mem_bytes: GB }),
+        row('lerd-ghost', { kind: 'orphaned', orphaned: true, mem_bytes: 2 * GB })
+      ]
+    });
+    const { container } = render(ResourcesWidget);
+    expect(segments(container.querySelector('[data-memory-bar]')!)).toEqual([
+      ['services', '10%'],
+      ['other', '20%']
+    ]);
+    expect(container.querySelector('[data-resource-kind="other"]')).toBeNull();
+  });
+
+  // A kind far smaller than the bar would be all separator and read as a gap,
+  // so every segment keeps room for its colour beyond the separator.
+  it('keeps a sliver wide enough to show its colour', () => {
+    seed({
+      host_mem_bytes: 48 * GB,
+      total_mem_bytes: 2 * GB,
+      containers: [
+        row('lerd-mysql', { kind: 'service', mem_bytes: 2 * GB }),
+        row('lerd-ui', { kind: 'lerd', mem_bytes: GB / 100 })
+      ]
+    });
+    const { container } = render(ResourcesWidget);
+    const segs = [...container.querySelectorAll<HTMLElement>('[data-memory-segment]')];
+    expect(segs.map((s) => s.className.match(/\bmin-w-\S+/)?.[0])).toEqual(['min-w-1', 'min-w-1.5']);
+  });
+
+  // The containers fill the VM. The Mac holds the VM, whose footprint holds
+  // those containers, so its bar splits the same way as the kinds below it.
+  it('splits the VM bar by its containers and the host bar the way the kinds add up', () => {
+    seed({
+      vm_mem_bytes: 10 * GB,
+      vm_used_bytes: 3 * GB,
+      host_mem_bytes: 40 * GB,
+      host_used_bytes: 8 * GB,
+      containers: [
+        row('lerd-mysql', { kind: 'service', mem_bytes: 2 * GB, in_vm: true }),
+        row('lerd-nginx', { kind: 'lerd', mem_bytes: GB, in_vm: true }),
+        row('podman-machine-default', { kind: 'vm', mem_bytes: 4 * GB }),
+        row('lerd-native-php85', { kind: 'native_php', mem_bytes: 4 * GB })
+      ]
+    });
+    const { container } = render(ResourcesWidget);
+    const [vm, host] = container.querySelectorAll('[data-memory-bar]');
+    expect(segments(vm)).toEqual([
+      ['services', '20%'],
+      ['lerd', '10%']
+    ]);
+    expect(segments(host)).toEqual([
+      ['services', '5%'],
+      ['sites', '10%'],
+      ['lerd', '2.5%'],
+      ['vm', '2.5%']
+    ]);
+  });
+});
+
+describe('ResourcesWidget kinds', () => {
+  const row = (name: string, over: Partial<ContainerStat>): ContainerStat => ({
+    name,
+    cpu_percent: 0,
+    mem_bytes: 0,
+    mem_limit_bytes: 0,
+    mem_percent: 0,
+    ...over
+  });
+  const listed = (root: ParentNode) =>
+    [...root.querySelectorAll('[data-resources-list] [data-resource-row]')].map((r) => r.getAttribute('data-resource-row'));
+  const kindRow = (root: ParentNode, kind: string) => root.querySelector(`[data-resource-kind="${kind}"]`)?.textContent?.replace(/\s+/g, ' ').trim();
+
+  const containers = [
+    row('lerd-mysql', { kind: 'service', mem_bytes: 300, cpu_percent: 1 }),
+    row('lerd-redis', { kind: 'service', mem_bytes: 100, cpu_percent: 3 }),
+    row('lerd-php85-fpm', { kind: 'site_runtime', mem_bytes: 200, cpu_percent: 2 }),
+    row('lerd-ui', { kind: 'lerd', mem_bytes: 50, cpu_percent: 0.5 }),
+    row('lerd-ghost', { kind: 'orphaned', orphaned: true, mem_bytes: 900 })
+  ];
+  function seed(rows = containers) {
     statsLoaded.set(true);
     disk.set(snap());
-    serviceIcons.set({ mysql: '<svg data-mark="mysql"></svg>', 'stripe-mock': '<svg data-mark="stripe"></svg>' });
-    workerMarks.set({ workers: { 'laravel/vite': { icon: 'vite' } }, marks: { vite: '<svg data-mark="vite"></svg>' } });
-    sites.set([{ name: 'shop', framework: 'laravel', domain: 'shop.test' } as Site]);
-    stats.set({
-      containers: [
-        row('lerd-mysql', { kind: 'service' }),
-        row('lerd-vite-shop', { kind: 'worker', site: 'shop', worker: 'vite' }),
-        row('lerd-vite-shop-feature-x', { kind: 'worker', site: 'shop', worker: 'vite', worktree: 'feature-x' }),
-        row('lerd-stripe-shop', { kind: 'worker', site: 'shop', worker: 'stripe' }),
-        row('lerd-send-mail-shop', { kind: 'worker', site: 'shop', worker: 'send-mail' }),
-        row('lerd-ui', { kind: 'lerd' }),
-        row('lerd-php85-fpm', { kind: 'site_runtime' }),
-        row('lerd-nginx', { kind: 'lerd' }),
-        row('lerd-native-php85', { kind: 'native_php' }),
-        row('podman-machine-default', { kind: 'vm' }),
-        row('lerd-mystery')
-      ],
-      total_cpu_percent: 0,
-      total_mem_bytes: 0,
-      host_mem_bytes: 0,
-      updated_at: '',
-      available: true
-    } satisfies StatsResponse);
-  });
+    stats.set({ containers: rows, total_cpu_percent: 0, total_mem_bytes: 0, host_mem_bytes: 0, updated_at: '', available: true });
+  }
 
-  const iconOf = (container: HTMLElement, label: string) =>
-    container.querySelector(`[data-resource-row="${label}"] [data-resource-icon]`);
-
-  it('draws a service with its preset mark', () => {
+  // The card lists kinds rather than containers, so it stays the same size however many run.
+  it('lists each kind with its memory, CPU and how many it holds', () => {
+    seed();
     const { container } = render(ResourcesWidget);
-    expect(iconOf(container, 'mysql')?.querySelector('[data-mark="mysql"]')).toBeTruthy();
-  });
-
-  // A worktree's unit carries the worktree after the site, so the worker is
-  // what comes before the site, not what comes before the last hyphen.
-  it('draws a worker with its mark', () => {
-    const { container } = render(ResourcesWidget);
-    expect(iconOf(container, 'vite-shop')?.querySelector('[data-mark="vite"]')).toBeTruthy();
-    expect(iconOf(container, 'stripe-shop')?.querySelector('[data-mark="stripe"]')).toBeTruthy();
-  });
-
-  // The worktree is the one thing that tells two vite rows apart at a glance.
-  it("adds a branch glyph beside a worktree worker's own mark", () => {
-    const { container } = render(ResourcesWidget);
-    const icon = iconOf(container, 'vite-shop-feature-x');
-    expect(icon?.querySelector('[data-mark="vite"]')).toBeTruthy();
-    expect(icon?.querySelector('[data-worktree]')).toBeTruthy();
-    expect(iconOf(container, 'vite-shop')?.querySelector('[data-worktree]')).toBeNull();
-  });
-
-  // The icon says which worker it is, so the row names only the site it runs for.
-  it('drops the worker prefix from a worker row', () => {
-    const { container } = render(ResourcesWidget);
-    const label = (n: string) => container.querySelector(`[data-resource-row="${n}"]`)?.textContent;
-    expect(label('vite-shop')).toContain('shop');
-    expect(label('vite-shop')).not.toContain('vite');
-    expect(label('vite-shop-feature-x')).toContain('shop-feature-x');
-    expect(label('send-mail-shop')).not.toContain('mail');
-    expect(label('mysql')).toContain('mysql');
-  });
-
-  // A screen reader hears the figures too, not only the unit's name.
-  it('names a row with its memory and CPU', () => {
-    const { container } = render(ResourcesWidget);
-    const name = container.querySelector('[data-resource-row="mysql"]')?.getAttribute('aria-label');
-    expect(name).toBe('mysql, Memory 0 B, CPU 0.00%');
+    expect([...container.querySelectorAll('[data-resource-kind]')].map((k) => k.getAttribute('data-resource-kind'))).toEqual(['services', 'sites', 'lerd']);
+    expect(kindRow(container, 'services')).toBe('Services 2 400 B 4.00%');
+    expect(kindRow(container, 'sites')).toBe('Sites 1 200 B 2.00%');
+    expect(container.querySelector('[data-resource-row="mysql"]')).toBeNull();
   });
 
   it('labels the memory and CPU columns', () => {
+    seed();
     const { container } = render(ResourcesWidget);
     const head = container.querySelector('[data-resources-head]')?.textContent ?? '';
     expect(head).toContain('Memory');
     expect(head).toContain('CPU');
   });
 
-  // Each row opens the page that manages what it is.
-  it('opens the page of what a row is on click', async () => {
-    const { container } = render(ResourcesWidget);
-    const click = async (n: string) => {
-      (container.querySelector(`[data-resource-row="${n}"]`) as HTMLElement).click();
-      await tick();
-      return location.hash;
-    };
-    expect(await click('mysql')).toBe('#services/mysql');
-    expect(await click('vite-shop-feature-x')).toBe('#sites/shop.test');
-    expect(await click('php85-fpm')).toBe('#system/php-8.5');
-    expect(await click('nginx')).toBe('#system/nginx');
-    expect(await click('ui')).toBe('#system/lerd');
-    expect(await click('native-php85')).toBe('#system/php-8.5');
-    expect(await click('podman-machine-default')).toBe('#system/runtime');
-    expect(container.querySelector('[data-resource-row="mystery"]')?.tagName).not.toBe('BUTTON');
+  it('opens every container from show all, heaviest first', async () => {
+    seed();
+    const { getByText } = render(ResourcesWidget);
+    await fireEvent.click(getByText('Show all 4'));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(listed(dialog)).toEqual(['mysql', 'php85-fpm', 'redis', 'ui']);
   });
 
-  // The VM is no unit of lerd's, so it gets the machine glyph rather than the cube.
-  it('draws the Podman VM with its own glyph', () => {
-    const { container } = render(ResourcesWidget);
-    const vm = iconOf(container, 'podman-machine-default')?.querySelector('svg')?.innerHTML;
-    const cube = iconOf(container, 'mystery')?.querySelector('svg')?.innerHTML;
-    expect(vm).toBeTruthy();
-    expect(vm).not.toBe(cube);
+  it('ranks the full list by CPU instead when asked', async () => {
+    seed();
+    const { getByText } = render(ResourcesWidget);
+    await fireEvent.click(getByText('Show all 4'));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const cpu = dialog.querySelector('[data-resources-sort="cpu"]') as HTMLElement;
+    await fireEvent.click(cpu);
+    expect(cpu.getAttribute('aria-pressed')).toBe('true');
+    expect(listed(dialog)).toEqual(['redis', 'php85-fpm', 'mysql', 'ui']);
   });
 
-  it('gives rows with no mark of their own a plain plate', () => {
+  // A kind's row is the way to the containers it adds up, the heavy one included.
+  it('opens the full list on a kind, and its filter widens it again', async () => {
+    seed();
+    const { container, getByRole } = render(ResourcesWidget);
+    await fireEvent.click(container.querySelector('[data-resource-kind="services"]')!);
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(listed(dialog)).toEqual(['mysql', 'redis']);
+    await fireEvent.click(getByRole('button', { name: 'All' }));
+    expect(listed(dialog)).toEqual(['mysql', 'php85-fpm', 'redis', 'ui']);
+  });
+
+  // Picking a row in the full list goes to its page, so the list gets out of the way.
+  it('closes the full list once a row is picked', async () => {
+    seed();
+    const { getByText } = render(ResourcesWidget);
+    await fireEvent.click(getByText('Show all 4'));
+    await fireEvent.click(document.querySelector('[role="dialog"] [data-resource-row="redis"]')!);
+    expect(location.hash).toBe('#services/redis');
+    await tick();
+    expect(document.querySelector('[role="dialog"] [data-resource-row="redis"]')).toBeNull();
+  });
+
+  it('explains that the VM counts only what it holds beyond its containers', () => {
+    seed([row('lerd-mysql', { kind: 'service', mem_bytes: 300, in_vm: true }), row('podman-machine-default', { kind: 'vm', mem_bytes: 1000 })]);
     const { container } = render(ResourcesWidget);
-    for (const label of ['ui', 'php85-fpm', 'mystery']) {
-      expect(iconOf(container, label)?.querySelector('svg')).toBeTruthy();
-    }
+    expect(kindRow(container, 'vm')).toBe('Podman VM 1 700 B 0.00%');
   });
 });

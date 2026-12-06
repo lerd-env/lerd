@@ -1267,6 +1267,12 @@ Other surfaces:
 - [ ] In `lerd tui` a service installed from a preset, phpMyAdmin or a second
       MySQL version, carries no `custom` tag while one added with
       `lerd service add` does
+- [ ] The Resources card's memory bar is split by kind, services, sites and
+      lerd, and under it the card lists those kinds with their count, memory
+      and CPU instead of individual containers; clicking a kind opens the full
+      list filtered to it, Show all opens every row heaviest first, the CPU
+      column header there ranks by CPU, and a row opens its page and closes
+      the list
 
 ---
 
@@ -1578,6 +1584,10 @@ skipped rather than quietly passing it.
       dashboard shows a Podman Machine card naming the killed processes and the
       `lerd machine memory <GB>` fix, `r` on it does nothing, and the card goes
       once the VM restarts
+- [ ] The Resources card's VM bar is split by the containers' kinds, the
+      Podman VM's kind row shows its footprint less the containers in it so
+      the kinds add up to the memory headline, and the host bar splits the
+      same way as the kinds
 
 ## Phase 15 — plugins
 

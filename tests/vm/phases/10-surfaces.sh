@@ -354,3 +354,8 @@ import json,sys
 fw=json.load(sys.stdin)[\"frameworks\"]
 labels=[f[\"label\"].lower() for f in fw]
 sys.exit(0 if labels==sorted(labels) and [f[\"name\"] for f in fw if f.get(\"default\")]==[\"laravel\"] else 1)'"
+# The card splits memory by each row's kind; on Linux every row sits on the host, so it draws one bar.
+check "10.104 [partial] the stats rows carry no VM pool on Linux" bash -c "curl -s http://127.0.0.1:7073/api/stats | python3 -c '
+import json,sys
+rows=json.load(sys.stdin)[\"containers\"]
+sys.exit(0 if rows and not any(r.get(\"in_vm\") for r in rows) else 1)'"

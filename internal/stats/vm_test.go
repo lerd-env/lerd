@@ -48,7 +48,7 @@ func TestReadCountsTheVMOnceOnTheMac(t *testing.T) {
 	vm, mac := int64(12_000_000_000), int64(48_000_000_000)
 	t.Cleanup(SetHostReader(func() ([]ContainerStat, error) {
 		return []ContainerStat{
-			{Name: "lerd-mysql", MemBytes: 900_000_000, MemLimit: vm, CPUPercent: 5, inVM: true},
+			{Name: "lerd-mysql", MemBytes: 900_000_000, MemLimit: vm, CPUPercent: 5, InVM: true},
 			{Name: "lerd-ui", MemBytes: 50_000_000, MemLimit: mac, CPUPercent: 1},
 		}, nil
 	}))
@@ -81,7 +81,7 @@ func TestReadKeepsTotalsWithoutTheVMProcess(t *testing.T) {
 	pinNumCPU(t, 1)
 	t.Cleanup(SetHostReader(func() ([]ContainerStat, error) {
 		return []ContainerStat{
-			{Name: "lerd-mysql", MemBytes: 900_000_000, MemLimit: 12_000_000_000, inVM: true},
+			{Name: "lerd-mysql", MemBytes: 900_000_000, MemLimit: 12_000_000_000, InVM: true},
 			{Name: "lerd-ui", MemBytes: 50_000_000, MemLimit: 48_000_000_000},
 		}, nil
 	}))
