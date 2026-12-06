@@ -57,3 +57,12 @@ func TestEnsureFPMImageReportsAFailedBuild(t *testing.T) {
 		t.Fatalf("got %v, want the build error", err)
 	}
 }
+
+func TestLastLinesKeepsTheEndOfTheBuildOutput(t *testing.T) {
+	if got := lastLines("a\nb\nc\nd\n", 2); got != "c\nd" {
+		t.Fatalf("got %q", got)
+	}
+	if got := lastLines("only", 5); got != "only" {
+		t.Fatalf("got %q", got)
+	}
+}

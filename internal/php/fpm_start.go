@@ -1,9 +1,9 @@
 package php
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -65,16 +65,28 @@ func StartFPM(version, container string) error {
 var (
 	fpmImageExists = func(version string) bool { return podman.ImageExists(podman.FPMImageName(version)) }
 	buildFPMImage  = func(version string) error {
-		_, err := podman.BuildFPMImageTo(version, false, io.Discard)
-		return err
+		var out bytes.Buffer
+		if _, err := podman.BuildFPMImageTo(version, false, &out); err != nil {
+			return fmt.Errorf("%w\n%s", err, lastLines(out.String(), 10))
+		}
+		return nil
 	}
 )
+
+// lastLines keeps the end of a build's output, where its error is.
+func lastLines(s string, n int) string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}
 
 // ensureFPMImage builds a version's image when its unit outlived it (install
 // writes the unit before a build that can fail, and podman rmi leaves it), so
 // the start does not die on a missing image. A custom-FPM one has its own.
 func ensureFPMImage(version, container string) error {
-	if container != "lerd-php"+strings.ReplaceAll(version, ".", "")+"-fpm" || fpmImageExists(version) {
+	if container != podman.SharedFPMContainerName(version) || fpmImageExists(version) {
 		return nil
 	}
 	if err := buildFPMImage(version); err != nil {
