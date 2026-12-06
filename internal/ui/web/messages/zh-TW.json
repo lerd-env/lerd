@@ -148,7 +148,7 @@
   "dashboard_resources_kindServices": "服務",
   "dashboard_resources_kindSites": "網站",
   "dashboard_resources_kindLerd": "lerd",
-  "dashboard_resources_kindVm": "Podman 虛擬機",
+  "dashboard_resources_kindVm": "虛擬機開銷",
   "dashboard_resources_kindOther": "其他",
   "dashboard_resources_showAll": "顯示全部 ({count})",
   "dashboard_resources_allTitle": "所有執行中的項目",

@@ -148,7 +148,7 @@
   "dashboard_resources_kindServices": "Usługi",
   "dashboard_resources_kindSites": "Witryny",
   "dashboard_resources_kindLerd": "lerd",
-  "dashboard_resources_kindVm": "VM Podmana",
+  "dashboard_resources_kindVm": "Narzut VM",
   "dashboard_resources_kindOther": "Inne",
   "dashboard_resources_showAll": "Pokaż wszystkie ({count})",
   "dashboard_resources_allTitle": "Wszystko, co działa",

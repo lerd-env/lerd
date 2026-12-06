@@ -146,13 +146,28 @@ describe('ResourcesWidget memory', () => {
       total_mem_bytes: 5 * GB,
       host_used_bytes: 5 * GB,
       vm_used_bytes: 2 * GB,
-      vm_mem_bytes: 12 * GB,
+      vm_mem_bytes: 11 * GB,
       host_mem_bytes: 48 * GB,
       vm: { name: 'podman-machine-default', cpus: 7, memory_bytes: 12 * GB, disk_bytes: 100 * GB }
     });
     const { getByText } = render(ResourcesWidget);
     expect(getByText('Host 5.00 GB, 10.4% of 48.00 GB')).toBeTruthy();
+    expect(getByText('VM 2.00 GB, 16.7% of 12.00 GB')).toBeTruthy();
     expect(getByText('Podman VM given 7 CPUs, 12.00 GB memory, 100.00 GB disk')).toBeTruthy();
+  });
+
+  // With every service asleep no container reports the VM's size, but the VM
+  // still runs and still holds the Mac's memory, so its bar stays.
+  it('keeps the VM bar when nothing runs in the VM', () => {
+    seed({
+      total_mem_bytes: 2 * GB,
+      host_used_bytes: 2 * GB,
+      host_mem_bytes: 48 * GB,
+      vm: { name: 'podman-machine-default', cpus: 8, memory_bytes: 2 * GB, disk_bytes: 100 * GB }
+    });
+    const { getByText } = render(ResourcesWidget);
+    expect(getByText('Host 2.00 GB, 4.2% of 48.00 GB')).toBeTruthy();
+    expect(getByText('VM 0 B, 0.0% of 2.00 GB')).toBeTruthy();
   });
 
   // The VM's size is set on System > Runtime, so its bar is the way there.
@@ -267,7 +282,7 @@ describe('ResourcesWidget memory', () => {
       ]
     });
     const { container } = render(ResourcesWidget);
-    const [vm, host] = container.querySelectorAll('[data-memory-bar]');
+    const [host, vm] = container.querySelectorAll('[data-memory-bar]');
     expect(segments(vm)).toEqual([
       ['services', '20%'],
       ['lerd', '10%']
@@ -369,6 +384,6 @@ describe('ResourcesWidget kinds', () => {
   it('explains that the VM counts only what it holds beyond its containers', () => {
     seed([row('lerd-mysql', { kind: 'service', mem_bytes: 300, in_vm: true }), row('podman-machine-default', { kind: 'vm', mem_bytes: 1000 })]);
     const { container } = render(ResourcesWidget);
-    expect(kindRow(container, 'vm')).toBe('Podman VM 1 700 B 0.00%');
+    expect(kindRow(container, 'vm')).toBe('VM overhead 1 700 B 0.00%');
   });
 });

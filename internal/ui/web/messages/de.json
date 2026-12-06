@@ -148,7 +148,7 @@
   "dashboard_resources_kindServices": "Dienste",
   "dashboard_resources_kindSites": "Sites",
   "dashboard_resources_kindLerd": "lerd",
-  "dashboard_resources_kindVm": "Podman-VM",
+  "dashboard_resources_kindVm": "VM-Overhead",
   "dashboard_resources_kindOther": "Sonstiges",
   "dashboard_resources_showAll": "Alle {count} anzeigen",
   "dashboard_resources_allTitle": "Alles, was läuft",

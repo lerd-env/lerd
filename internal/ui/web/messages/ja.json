@@ -148,7 +148,7 @@
   "dashboard_resources_kindServices": "サービス",
   "dashboard_resources_kindSites": "サイト",
   "dashboard_resources_kindLerd": "lerd",
-  "dashboard_resources_kindVm": "Podman VM",
+  "dashboard_resources_kindVm": "VM オーバーヘッド",
   "dashboard_resources_kindOther": "その他",
   "dashboard_resources_showAll": "すべて表示 ({count})",
   "dashboard_resources_allTitle": "実行中のすべて",

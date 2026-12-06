@@ -148,7 +148,7 @@
   "dashboard_resources_kindServices": "Dịch vụ",
   "dashboard_resources_kindSites": "Trang web",
   "dashboard_resources_kindLerd": "lerd",
-  "dashboard_resources_kindVm": "VM Podman",
+  "dashboard_resources_kindVm": "Chi phí VM",
   "dashboard_resources_kindOther": "Khác",
   "dashboard_resources_showAll": "Hiện tất cả ({count})",
   "dashboard_resources_allTitle": "Mọi thứ đang chạy",

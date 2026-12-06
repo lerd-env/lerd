@@ -148,7 +148,7 @@
   "dashboard_resources_kindServices": "Serviços",
   "dashboard_resources_kindSites": "Sites",
   "dashboard_resources_kindLerd": "lerd",
-  "dashboard_resources_kindVm": "VM do Podman",
+  "dashboard_resources_kindVm": "Sobrecarga da VM",
   "dashboard_resources_kindOther": "Outros",
   "dashboard_resources_showAll": "Mostrar todos ({count})",
   "dashboard_resources_allTitle": "Tudo em execução",
