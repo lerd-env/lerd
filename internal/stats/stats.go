@@ -149,11 +149,9 @@ func Read() Snapshot {
 		out.HostUsedBytes, out.TotalMemBytes = hostUsed, hostUsed
 		out.TotalCPUPercent = hostCPU
 	}
-	// Rank by combined load — each container's share of the total CPU plus its
-	// share of the total memory — so the top-N the dashboard shows reflects both
-	// headline numbers. Sorting by memory alone hid the containers actually
-	// driving CPU (a busy php-fpm uses little RAM), making the CPU total look
-	// unexplained against the listed consumers. Memory breaks ties.
+	// /api/stats hands plugins and widgets its rows by combined load, each row's
+	// share of total CPU plus its share of total memory, so a busy php-fpm holding
+	// little memory still ranks near the top. Memory breaks ties.
 	score := func(c ContainerStat) float64 {
 		var s float64
 		if out.TotalCPUPercent > 0 {
