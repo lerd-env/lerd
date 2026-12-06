@@ -216,6 +216,25 @@ describe('ResourcesWidget memory', () => {
     expect(segs.reduce((sum, s) => sum + parseFloat(s.style.width), 0)).toBe(100);
   });
 
+  // The caption counts an orphan, so the bar has to as well, or a large orphan
+  // leaves it near empty beside a caption reporting real use.
+  it('fills the bar with orphaned memory too, in grey', () => {
+    seed({
+      host_mem_bytes: 10 * GB,
+      total_mem_bytes: 3 * GB,
+      containers: [
+        row('lerd-mysql', { kind: 'service', mem_bytes: GB }),
+        row('lerd-ghost', { kind: 'orphaned', orphaned: true, mem_bytes: 2 * GB })
+      ]
+    });
+    const { container } = render(ResourcesWidget);
+    expect(segments(container.querySelector('[data-memory-bar]')!)).toEqual([
+      ['services', '10%'],
+      ['other', '20%']
+    ]);
+    expect(container.querySelector('[data-resource-kind="other"]')).toBeNull();
+  });
+
   // A kind far smaller than the bar would be all separator and read as a gap,
   // so every segment keeps room for its colour beyond the separator.
   it('keeps a sliver wide enough to show its colour', () => {

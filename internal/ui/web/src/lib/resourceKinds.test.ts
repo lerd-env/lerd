@@ -56,6 +56,14 @@ describe('kindTotals', () => {
     expect(kindTotals(rows).reduce((sum, t) => sum + t.bytes, 0)).toBe(4070);
   });
 
+  // An orphan in the VM is still held by its footprint, so a list that leaves
+  // the orphan out must not hand its memory to the VM instead.
+  it('takes every container in the VM out of its share, even one left off the list', () => {
+    const ghost = row('lerd-ghost', { kind: 'orphaned', orphaned: true, mem_bytes: 600, in_vm: true });
+    const listed = [row('lerd-mysql', { kind: 'service', mem_bytes: 400, in_vm: true }), row('podman-machine-default', { kind: 'vm', mem_bytes: 1500 })];
+    expect(kindTotals(listed, [...listed, ghost]).find((t) => t.group === 'vm')?.bytes).toBe(500);
+  });
+
   it('never takes the VM below nothing', () => {
     const rows = [row('lerd-mysql', { kind: 'service', mem_bytes: 900, in_vm: true }), row('podman-machine-default', { kind: 'vm', mem_bytes: 800 })];
     expect(kindTotals(rows).find((t) => t.group === 'vm')?.bytes).toBe(0);

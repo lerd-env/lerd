@@ -65,13 +65,13 @@
     if (vm <= 0) {
       const pct = share(s.total_mem_bytes, s.host_mem_bytes);
       const caption = s.host_mem_bytes > 0 ? `${pct.toFixed(1)}% ${m.dashboard_resources_ofHost()} ${formatBytes(s.host_mem_bytes)}` : '';
-      return [{ caption, vm: false, segments: memorySegments(kinds, s.host_mem_bytes) }];
+      return [{ caption, vm: false, segments: memorySegments(kindTotals(s.containers), s.host_mem_bytes) }];
     }
     const caption = (used: number, total: number, label: typeof m.dashboard_resources_vmShare) =>
       label({ used: formatBytes(used), percent: share(used, total).toFixed(1), total: formatBytes(total) });
-    const meters = [{ caption: caption(s.vm_used_bytes ?? 0, vm, m.dashboard_resources_vmShare), vm: true, segments: memorySegments(kindTotals(rows.filter((c) => c.in_vm)), vm) }];
+    const meters = [{ caption: caption(s.vm_used_bytes ?? 0, vm, m.dashboard_resources_vmShare), vm: true, segments: memorySegments(kindTotals(s.containers.filter((c) => c.in_vm)), vm) }];
     const hostUsed = s.host_used_bytes ?? s.total_mem_bytes - (s.vm_used_bytes ?? 0);
-    const onHost = rows.some((c) => c.kind === 'vm') ? kinds : kindTotals(rows.filter((c) => !c.in_vm));
+    const onHost = kindTotals(s.containers.some((c) => c.kind === 'vm') ? s.containers : s.containers.filter((c) => !c.in_vm));
     if (s.host_mem_bytes > 0) {
       meters.push({ caption: caption(hostUsed, s.host_mem_bytes, m.dashboard_resources_hostShare), vm: false, segments: memorySegments(onHost, s.host_mem_bytes) });
     }
@@ -90,8 +90,9 @@
     }
   }
 
-  // Orphans keep their own section, so the kinds and the bars leave them out.
-  const kinds = $derived(kindTotals(rows));
+  // Orphans keep their own section and stay out of the kinds, but their memory
+  // still fills the bars, in grey with anything lerd cannot place.
+  const kinds = $derived(kindTotals(rows, $stats.containers));
   let allOpen = $state(false);
   let allKind = $state<KindGroup | 'all'>('all');
   function showAll(kind: KindGroup | 'all') {

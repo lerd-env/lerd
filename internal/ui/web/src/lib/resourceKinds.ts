@@ -38,9 +38,9 @@ export interface KindTotal {
 }
 
 // The VM's own row is its whole footprint, which already holds the containers
-// running in it, so the VM counts only what it holds beyond them. That way the
-// kinds add up to the card's headline instead of counting those containers twice.
-export function kindTotals(rows: ContainerStat[]): KindTotal[] {
+// running in it (all of them, `held`, orphans included), so the VM counts only
+// what it holds beyond them instead of counting those containers twice.
+export function kindTotals(rows: ContainerStat[], held: ContainerStat[] = rows): KindTotal[] {
   const sums = new Map<KindGroup, KindTotal>();
   let inVMBytes = 0;
   let inVMCPU = 0;
@@ -51,10 +51,11 @@ export function kindTotals(rows: ContainerStat[]): KindTotal[] {
     t.cpu += r.cpu_percent;
     t.count++;
     sums.set(group, t);
-    if (r.in_vm) {
-      inVMBytes += r.mem_bytes;
-      inVMCPU += r.cpu_percent;
-    }
+  }
+  for (const r of held) {
+    if (!r.in_vm) continue;
+    inVMBytes += r.mem_bytes;
+    inVMCPU += r.cpu_percent;
   }
   const vm = sums.get('vm');
   if (vm) {
