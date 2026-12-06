@@ -173,7 +173,8 @@ cmd_run() {
 	# A phase run alone keeps whatever lerd the guest has, so a stale one would
 	# be tested in place of the build in ~/rc. Phases 1 and 12 install their own.
 	if [[ ! $(basename "${phases[0]}") =~ ^(01|12)- ]]; then
-		ssh "${SSH_OPTS[@]}" "$t" 'test ! -e ~/.local/bin/lerd || test ! -e ~/rc/lerd || cmp -s ~/.local/bin/lerd ~/rc/lerd' ||
+		# The lerd the phases resolve, as lib.sh sets PATH: a packaged one counts too.
+		ssh "${SSH_OPTS[@]}" "$t" 'l=$(PATH=$HOME/.local/bin:$PATH command -v lerd); test -z "$l" || test ! -e ~/rc/lerd || cmp -s "$l" ~/rc/lerd' ||
 			die "$guest runs a different lerd than ~/rc/lerd; vm.sh push it, then: vm.sh ssh $guest bash rc/install.sh --local rc/lerd"
 	fi
 	mkdir -p "$LOGS"
