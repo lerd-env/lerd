@@ -15,6 +15,13 @@ check, with the full output in `tests/vm/logs/`. Phase 10 (browser, tray) and
 phase 14 (macOS) stay by hand. See `tests/vm/guests.example` to describe your
 own machines; the scripts need no particular VM.
 
+While developing, run only the phases a change touches, as a list in order
+(`vm.sh run <guest> 05,06`); a long phase is cut into parts, so `6b` runs only
+phase 6's sleeping services. A phase run alone refuses a guest whose installed
+lerd differs from the pushed build in `~/rc`. `vm.sh timings <guest>` shows how
+long each phase of the last run took and its slowest checks. A release still
+runs `all`.
+
 ---
 
 ## Execution rules
@@ -1212,7 +1219,7 @@ Other surfaces:
 - [ ] `lerd open demo` opens the browser
 - [ ] Node: `node:install`, `node:use`, `isolate:node`, `lerd npm run build`
 - [ ] `lerd link` and `isolate:node` fetch the site's Node for the PHP
-      container, so `lerd composer exec -- node --version` matches the host's,
+      container, so `lerd composer exec -- node --version` matches the host's major,
       and while that build is missing `lerd php` says it runs the image's Node
 - [ ] The Node version a project pins in `mise.toml`, `.mise.toml` or
       `.tool-versions` is the one `lerd which`, `lerd npm` and the link use,

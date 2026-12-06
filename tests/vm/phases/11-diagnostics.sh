@@ -2,7 +2,7 @@
 # Phase 11, diagnostics and housekeeping. The reboot and the late-NIC rig are
 # tier 3 and need a guest that can reboot unattended.
 source "$(dirname "$0")/../lib.sh"
-need_demo
+need_demo_mysql
 need_shop
 cd "$DEMO_DIR" || exit 1
 api=http://127.0.0.1:7073/api
@@ -134,6 +134,7 @@ check "11.14 no in-use image was touched" bash -c "for i in $(echo $before_use);
 expect_200 "$url"
 check "the database survived cleanup" bash -c "podman exec \$(grep -m1 ^DB_HOST= $DEMO_DIR/.env | cut -d= -f2) mysql -h127.0.0.1 -uroot -plerd -e 'SHOW DATABASES' 2>/dev/null | grep -q '^$db\$'"
 cc=$PROJECTS/ccapp
+need_ccapp
 if [ -d "$cc" ]; then
 	ccunit=$(systemctl --user list-units 'lerd-custom-*' --no-legend --plain | awk '/ccapp/ {print $1; exit}')
 	ccimage=$(podman images --format '{{.Repository}}:{{.Tag}}' | grep -m1 ccapp)

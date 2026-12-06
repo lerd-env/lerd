@@ -134,7 +134,8 @@ wait_for 120 serves "$SELF_HOST" vmmu-self
 expect_200 "16.5" "http://$SELF_HOST/"
 wait_for 30 owns_ports "$(id -u)"
 check "16.5 our lerd holds the ports again" owns_ports "$(id -u)"
-check_out "16.5 our dashboard lists our site again" "\"path\":\"$SELF_DIR\"" sites_api
+# lerd reports the resolved path; on ostree /home is a link to /var/home.
+check_out "16.5 our dashboard lists our site again" "\"path\":\"$(readlink -f "$SELF_DIR")\"" sites_api
 check_out "16.5 the second user's lerd start is refused while we are on screen" "another user's desktop is on screen" \
 	as_u2 lerd start
 check "16.5 and it left our ports alone" owns_ports "$(id -u)"

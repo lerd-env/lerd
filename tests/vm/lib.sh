@@ -172,8 +172,41 @@ need_shop() {
 	need_lerd
 	[ -d "$SHOP_DIR" ] && return
 	echo "--- setup: creating shop"
-	(mkdir -p "$PROJECTS" && cd "$PROJECTS" && lerd new shop --framework=symfony) </dev/null >/dev/null 2>&1 || {
+	(mkdir -p "$PROJECTS" && cd "$PROJECTS" && lerd new shop --framework=symfony && cd shop && lerd setup --all --skip-open) </dev/null >/dev/null 2>&1 || {
 		_fail "setup: create shop"
+		exit 1
+	}
+}
+
+# need_demo_mysql: demo on MySQL, created and migrated, as phase 5 leaves it.
+# A fresh Laravel defaults to SQLite, and phases 6, 7, 8 and 11 need a server.
+need_demo_mysql() {
+	need_demo
+	grep -q '^DB_CONNECTION=mysql' "$DEMO_DIR/.env" && return
+	echo "--- setup: moving demo to mysql"
+	(cd "$DEMO_DIR" && lerd service start mysql && wait_for 60 podman exec lerd-mysql mysql -h127.0.0.1 -uroot -plerd -e 'SELECT 1' &&
+		sed -i 's/^DB_CONNECTION=.*/DB_CONNECTION=mysql/' .env && lerd env &&
+		lerd db:create "$(grep '^DB_DATABASE=' .env | cut -d= -f2)" && lerd artisan migrate --force) </dev/null >/dev/null 2>&1 || {
+		_fail "setup: move demo to mysql"
+		exit 1
+	}
+}
+
+# write_ccapp <dir>: a non-PHP project served from its own Containerfile.
+write_ccapp() {
+	mkdir -p "$1/site"
+	echo 'vm custom container' >"$1/site/index.html"
+	printf 'FROM docker.io/library/busybox:latest\nCOPY site /srv\nCMD ["httpd", "-f", "-p", "8000", "-h", "/srv"]\n' >"$1/Containerfile.lerd"
+	printf 'container:\n  port: 8000\n' >"$1/.lerd.yaml"
+}
+# need_ccapp: the custom container site phase 8 creates, linked.
+need_ccapp() {
+	need_lerd
+	[ -d "$PROJECTS/ccapp" ] && return
+	echo "--- setup: creating ccapp"
+	write_ccapp "$PROJECTS/ccapp"
+	(cd "$PROJECTS/ccapp" && lerd link) </dev/null >/dev/null 2>&1 || {
+		_fail "setup: link ccapp"
 		exit 1
 	}
 }
