@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Phase 8, site lifecycle and sharing.
 source "$(dirname "$0")/../lib.sh"
-need_demo
+need_demo_mysql
 cd "$DEMO_DIR" || exit 1
 # site_url <dir>: the site's URL on the scheme it is actually served on.
 site_url() {
@@ -108,9 +108,7 @@ fi
 sed -i 's/^DB_CONNECTION=.*/DB_CONNECTION=mysql/' "$DEMO_DIR/.env"
 (cd "$DEMO_DIR" && lerd env </dev/null >/dev/null 2>&1)
 (cd "$grp" && sed -i 's/^DB_CONNECTION=.*/DB_CONNECTION=mysql/' .env && lerd env </dev/null >/dev/null 2>&1)
-# A switch to MySQL needs that database created and migrated, as a user would;
-# phase 5 has done it for demo already, a phase 8 run on its own has not.
-(cd "$DEMO_DIR" && lerd db:create "$(grep '^DB_DATABASE=' .env | cut -d= -f2)" </dev/null >/dev/null 2>&1; lerd artisan migrate --force </dev/null >/dev/null 2>&1)
+# A switch to MySQL needs that database created and migrated, as a user would.
 (cd "$grp" && lerd db:create "$(grep '^DB_DATABASE=' .env | cut -d= -f2)" </dev/null >/dev/null 2>&1 && lerd artisan migrate --force </dev/null >/dev/null 2>&1)
 check "lerd group add $name admin" bash -c "cd $grp && lerd group add '$name' admin"
 expect_200 "$scheme://admin.$(site_host "$DEMO_DIR")"
@@ -285,10 +283,7 @@ skip "8.24 lerd sail / lerd import sail" "skipped by the maintainer for this rel
 
 # A non-PHP project served from its own Containerfile.
 cc=$PROJECTS/ccapp
-mkdir -p "$cc/site"
-echo 'vm custom container' >"$cc/site/index.html"
-printf 'FROM docker.io/library/busybox:latest\nCOPY site /srv\nCMD ["httpd", "-f", "-p", "8000", "-h", "/srv"]\n' >"$cc/Containerfile.lerd"
-printf 'container:\n  port: 8000\n' >"$cc/.lerd.yaml"
+write_ccapp "$cc"
 check "a Containerfile.lerd project links" bash -c "cd $cc && lerd link"
 expect_200 "$(site_url "$cc")"
 check "lerd rebuild" bash -c "cd $cc && lerd rebuild"

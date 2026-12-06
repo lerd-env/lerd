@@ -6,11 +6,13 @@
 #   vm.sh down <guest>               sync and stop it (destroy when ACPI is ignored)
 #   vm.sh reset <guest> [snapshot]   revert to the phase 0 baseline (default clean-no-lerd)
 #   vm.sh push <guest> [repo-dir]    copy build/lerd, build/lerd-tray, build/lerd.exe and install.sh to ~/rc
-#   vm.sh run <guest> <phase|all>    run phases/NN-*.sh there; PASS/FAIL lines here, the rest in logs/
-#                                    (a phase run alone builds the lerd and sites it needs first)
+#   vm.sh run <guest> <phases|all>   run phases/NN-*.sh there, one or a list in order (5, 6b or 05,06,18;
+#                                    6 runs every part of phase 6); PASS/FAIL lines here, the rest in
+#                                    logs/ (a phase run alone builds the lerd and sites it needs first)
 #   vm.sh ssh <guest> <cmd...>       run one command there
 #   vm.sh status <guest>             where a run is now (phase, checks done, failures) and the finished phases
 #   vm.sh coverage <guest>           plan checkboxes that guest's logs cover, and the ones they don't
+#   vm.sh timings <guest> [phase]    the slowest checks of the last run, and the time each phase took
 #
 # Each finished phase raises a short-lived desktop notification (notify-send)
 # with its summary, and the run ends with one that stays when anything failed;
@@ -131,6 +133,14 @@ cmd_push() {
 	echo "pushed $("$repo/build/lerd" --version | head -1) to $t:~/rc"
 }
 
+# phase_glob <n> [suffix]: the phase files a number names. 6 is every part of
+# phase 6 (06a-, 06b-...), 6b only that part.
+phase_glob() {
+	local num=${1%%[a-z]} part=${1##*[0-9]}
+	num=$(printf '%02d' "$((10#$num))")
+	if [ -n "$part" ]; then echo "$num$part-*$2"; else echo "$num-*$2 $num[a-z]-*$2"; fi
+}
+
 # passthrough: the knobs phase scripts read, forwarded from this shell.
 passthrough() {
 	local v
@@ -143,9 +153,15 @@ cmd_run() {
 	local guest=$1 which=$2 t rc=0 phases=()
 	t=$(target "$guest")
 	if [ "$which" = all ]; then
-		mapfile -t phases < <(ls "$HERE"/phases/[0-9][0-9]-*.sh)
+		mapfile -t phases < <(ls "$HERE"/phases/[0-9][0-9]*-*.sh)
 	else
-		mapfile -t phases < <(ls "$HERE"/phases/"$(printf '%02d' "$((10#$which))")"-*.sh 2>/dev/null)
+		local one found
+		for one in ${which//,/ }; do
+			[[ $one =~ ^[0-9]+[a-z]?$ ]] || die "not a phase number: $one"
+			mapfile -t found < <(cd "$HERE/phases" && ls $(phase_glob "$one" .sh) 2>/dev/null | sed "s|^|$HERE/phases/|")
+			[ ${#found[@]} -gt 0 ] || die "no phase script for $one"
+			phases+=("${found[@]}")
+		done
 	fi
 	[ ${#phases[@]} -gt 0 ] || die "no phase script for $which"
 	# Phase 1 is a fresh install: a leftover lerd or demo project turns every
@@ -153,6 +169,13 @@ cmd_run() {
 	if [[ $(basename "${phases[0]}") == 01-* ]]; then
 		ssh "${SSH_OPTS[@]}" "$t" 'test ! -e ~/.local/bin/lerd && test ! -e ~/Projects/demo' ||
 			die "$guest is not clean (lerd installed or ~/Projects/demo exists); vm.sh reset it first"
+	fi
+	# A phase run alone keeps whatever lerd the guest has, so a stale one would
+	# be tested in place of the build in ~/rc. Phases 1 and 12 install their own.
+	if [[ ! $(basename "${phases[0]}") =~ ^(01|12)- ]]; then
+		# The lerd the phases resolve, as lib.sh sets PATH: a packaged one counts too.
+		ssh "${SSH_OPTS[@]}" "$t" 'l=$(PATH=$HOME/.local/bin:$PATH command -v lerd); test -z "$l" || test ! -e ~/rc/lerd || cmp -s "$l" ~/rc/lerd' ||
+			die "$guest runs a different lerd than ~/rc/lerd; vm.sh push it, then: vm.sh ssh $guest bash rc/install.sh --local rc/lerd"
 	fi
 	mkdir -p "$LOGS"
 	ssh "${SSH_OPTS[@]}" "$t" 'mkdir -p ~/lerd-vm/phases'
@@ -170,7 +193,7 @@ cmd_run() {
 		notify brief "$guest: phase $n of $total" "$name started"
 		progress_watcher "$guest" &
 		watcher=$!
-		ssh "${SSH_OPTS[@]}" "$t" "cd ~/lerd-vm && PHASE=$name $(passthrough) bash phases/$name.sh" >"$log" 2>&1
+		ssh "${SSH_OPTS[@]}" "$t" "cd ~/lerd-vm && PHASE=$name $(passthrough) bash phases/$name.sh" 2>&1 | stamp "$log"
 		kill "$watcher" 2>/dev/null
 		grep -E '^(PASS|FAIL|SKIP|TODO|SUMMARY) ' "$log"
 		local summary
@@ -208,6 +231,36 @@ cmd_coverage() {
 	python3 "$HERE/checkboxes.py" coverage "$LOGS/$g"-*.log
 }
 
+# stamp <log>: copies the phase output into the log unchanged, and writes
+# "<epoch> <line>" for every result line to <log>.times, for vm.sh timings.
+stamp() {
+	local line
+	: >"$1.times"
+	printf '%(%s)T START\n' -1 >>"$1.times"
+	while IFS= read -r line; do
+		printf '%s\n' "$line" >>"$1"
+		[[ $line =~ ^(PASS|FAIL|SKIP|TODO|SUMMARY)\  ]] && printf '%(%s)T %s\n' -1 "$line" >>"$1.times"
+	done
+	return 0
+}
+
+# cmd_timings <guest> [phase]: how long each phase of the last run took, then
+# its slowest checks (seconds since the result before each; TOP=25 of them).
+cmd_timings() {
+	local g=${1//[@\/]/_} pat='*.log.times' files=() one
+	[ -n "${2:-}" ] && pat=$(phase_glob "$2" .log.times)
+	for one in $pat; do
+		compgen -G "$LOGS/$g-$one" >/dev/null && files+=("$LOGS/$g"-$one)
+	done
+	[ ${#files[@]} -gt 0 ] || die "no timings for $1${2:+ phase $2}"
+	for f in "${files[@]}"; do
+		awk -v n="$(basename "$f" .log.times | sed "s/^$g-//")" 'NR == 1 { t0 = $1 } END { printf "%6ds  %s\n", $1 - t0, n }' "$f"
+	done
+	echo
+	awk 'FNR == 1 { prev = $1; next } { d = $1 - prev; prev = $1; $1 = ""; printf "%6ds %s\n", d, substr($0, 2) }' "${files[@]}" |
+		grep -v ' SUMMARY ' | sort -n -r | head -n "${TOP:-25}"
+}
+
 # expected_checks <script>: roughly how many results a phase prints, from the
 # calls in it (a loop can print more, so it is an estimate).
 expected_checks() { grep -cE '^[[:space:]]*(check|check_out|check_not|expect_200|expect_code|skip|todo|_pass|_fail|not_fresh)[[:space:]]' "$1"; }
@@ -239,7 +292,7 @@ cmd_status() {
 	tail -n 20 "$f"
 }
 
-[ $# -ge 1 ] || die "usage: vm.sh list|up|down|reset|push|run|status|coverage|ssh <guest> ..."
+[ $# -ge 1 ] || die "usage: vm.sh list|up|down|reset|push|run|status|coverage|timings|ssh <guest> ..."
 sub=$1
 shift
 # A guest's port=N flag applies to every ssh and scp to it.
@@ -257,6 +310,7 @@ push) cmd_push "${1:?guest}" "${2:-}" ;;
 run) cmd_run "${1:?guest}" "${2:?phase or all}" ;;
 status) cmd_status "${1:?guest}" ;;
 coverage) cmd_coverage "${1:?guest}" ;;
+timings) cmd_timings "${1:?guest}" "${2:-}" ;;
 ssh)
 	t=$(target "${1:?guest}")
 	shift

@@ -75,6 +75,8 @@ rm -f /tmp/lerd-vm-wp-config.php
 drup=$PROJECTS/drupvm
 fresh_drupal=0
 if [ ! -d "$drup" ]; then
+	# A rerun keeps the database an earlier install filled, and the installer refuses it.
+	podman exec lerd-mysql mysql -h127.0.0.1 -uroot -plerd -e 'DROP DATABASE IF EXISTS drupvm' >/dev/null 2>&1
 	(cd "$PROJECTS" && lerd new drupvm --framework=drupal </dev/null >/dev/null 2>&1)
 	(cd "$drup" && lerd link </dev/null >/dev/null 2>&1)
 	fresh_drupal=1
@@ -117,6 +119,8 @@ if [ ! -d "$wk/vendor" ]; then
 	check "scaffold the package project" bash -c "cd '$PROJECTS' && lerd new vmworkers && cd vmworkers && lerd setup --all --skip-open"
 fi
 (cd "$wk" && grep -q laravel/horizon composer.json || lerd composer require laravel/horizon -W --no-interaction </dev/null >/dev/null 2>&1)
+# Horizon's worker only applies when the site queues to Redis, as phase 6 sets it (#2429).
+sed -i 's/^QUEUE_CONNECTION=.*/QUEUE_CONNECTION=redis/' "$wk/.env"
 check_out "a required package contributes its worker" 'horizon' bash -c "cd $wk && lerd worker list"
 check_not "a package scoped to Laravel stays out of Symfony" 'horizon' bash -c "cd $SHOP_DIR && lerd worker list"
 check_not "9.10 and a Symfony package stays out of Laravel" 'messenger' bash -c "cd $wk && lerd worker list"
