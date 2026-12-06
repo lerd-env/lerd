@@ -48,9 +48,8 @@ describe('ResourcesWidget orphaned containers', () => {
     const section = heading.parentElement!;
     expect(section.textContent).toContain('phpmyadmin');
     expect(section.textContent).not.toContain('mysql');
-    const top = container.querySelector('[data-resources-list]')!;
-    expect(top.querySelector('[data-resource-row="mysql"]')).toBeTruthy();
-    expect(top.querySelector('[data-resource-row="phpmyadmin"]')).toBeNull();
+    // The kinds above leave the orphan out: it is counted only in its own section.
+    expect(container.querySelector('[data-resource-kind="other"]')?.textContent).toContain('1.0 KB');
 
     const trash = getByRole('button', { name: 'Remove phpmyadmin' });
     expect(trash.className).toContain('w-7');

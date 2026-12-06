@@ -5,7 +5,7 @@
   import Icon from '$components/Icon.svelte';
   import CleanupModal from './CleanupModal.svelte';
   import UsageModal from './UsageModal.svelte';
-  import ResourceList from './ResourceList.svelte';
+  import ResourceKinds, { KIND_LABELS } from './ResourceKinds.svelte';
   import ResourceRow, { shortName } from './ResourceRow.svelte';
   import ResourcesListModal from './ResourcesListModal.svelte';
   import { stats, statsLoaded, startStatsPolling, formatBytes } from '$stores/stats';
@@ -14,7 +14,7 @@
   import { disk, startDiskPolling, runCleanup } from '$stores/disk';
   import { serviceAction } from '$stores/services';
   import { accessMode } from '$stores/accessMode';
-  import { KIND_COLORS, kindTotals, memorySegments, sortRows, type KindGroup, type ResourceSort } from '$lib/resourceKinds';
+  import { KIND_COLORS, kindTotals, memorySegments, type KindGroup } from '$lib/resourceKinds';
   import { m } from '../../paraglide/messages.js';
 
   let stop: (() => void) | null = null;
@@ -56,7 +56,8 @@
   const cpuBarWidth = $derived(Math.min(100, $stats.total_cpu_percent));
 
   // A bar per pool of memory lerd draws on, split by the kinds that fill it. On
-  // macOS the containers fill the Podman VM and lerd's own processes the Mac.
+  // macOS the containers fill the Podman VM, and the Mac holds lerd's own
+  // processes and the VM, whose footprint holds the containers once it is known.
   const share = (used: number, total: number) => (total > 0 ? (used / total) * 100 : 0);
   const memMeters = $derived.by(() => {
     const s = $stats;
@@ -64,15 +65,13 @@
     if (vm <= 0) {
       const pct = share(s.total_mem_bytes, s.host_mem_bytes);
       const caption = s.host_mem_bytes > 0 ? `${pct.toFixed(1)}% ${m.dashboard_resources_ofHost()} ${formatBytes(s.host_mem_bytes)}` : '';
-      return [{ caption, vm: false, segments: memorySegments(s.containers, s.host_mem_bytes) }];
+      return [{ caption, vm: false, segments: memorySegments(kinds, s.host_mem_bytes) }];
     }
     const caption = (used: number, total: number, label: typeof m.dashboard_resources_vmShare) =>
       label({ used: formatBytes(used), percent: share(used, total).toFixed(1), total: formatBytes(total) });
-    const inVM = s.containers.filter((c) => c.in_vm);
-    const onHost = s.containers.filter((c) => !c.in_vm);
-    const meters = [{ caption: caption(s.vm_used_bytes ?? 0, vm, m.dashboard_resources_vmShare), vm: true, segments: memorySegments(inVM, vm) }];
-    // The VM's own footprint, once known, already holds the containers.
+    const meters = [{ caption: caption(s.vm_used_bytes ?? 0, vm, m.dashboard_resources_vmShare), vm: true, segments: memorySegments(kindTotals(rows.filter((c) => c.in_vm)), vm) }];
     const hostUsed = s.host_used_bytes ?? s.total_mem_bytes - (s.vm_used_bytes ?? 0);
+    const onHost = rows.some((c) => c.kind === 'vm') ? kinds : kindTotals(rows.filter((c) => !c.in_vm));
     if (s.host_mem_bytes > 0) {
       meters.push({ caption: caption(hostUsed, s.host_mem_bytes, m.dashboard_resources_hostShare), vm: false, segments: memorySegments(onHost, s.host_mem_bytes) });
     }
@@ -91,18 +90,14 @@
     }
   }
 
-  const TOP = 5;
-  let sortBy = $state<ResourceSort>('memory');
+  // Orphans keep their own section, so the kinds and the bars leave them out.
+  const kinds = $derived(kindTotals(rows));
   let allOpen = $state(false);
-  const sorted = $derived(sortRows(rows, sortBy));
-  const legend = $derived(kindTotals($stats.containers));
-  const kindLabel: Record<KindGroup, () => string> = {
-    services: m.dashboard_resources_kindServices,
-    sites: m.dashboard_resources_kindSites,
-    lerd: m.dashboard_resources_kindLerd,
-    vm: m.dashboard_resources_kindVm,
-    other: m.dashboard_resources_kindOther
-  };
+  let allKind = $state<KindGroup | 'all'>('all');
+  function showAll(kind: KindGroup | 'all') {
+    allKind = kind;
+    allOpen = true;
+  }
 </script>
 
 <DashboardCard title={m.dashboard_resources_title()}>
@@ -169,12 +164,14 @@
           <span class="text-sm font-semibold text-gray-900 dark:text-white tabular-nums">{formatBytes($stats.total_mem_bytes)}</span>
         </div>
         {#each memMeters as meter, i (i)}
-          <div data-memory-bar class="h-1.5 flex gap-0.5 rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden {i > 0 ? 'mt-1.5' : ''}">
-            {#each meter.segments as seg (seg.group)}
+          <div data-memory-bar class="h-1.5 flex rounded-full bg-gray-100 dark:bg-white/5 overflow-hidden {i > 0 ? 'mt-1.5' : ''}">
+            <!-- The separator is a border inside each segment's own width, so a full bar never overflows its track.
+                 A minimum keeps a sliver's colour beside its separator; the wider segments shrink to make room. -->
+            {#each meter.segments as seg, j (seg.group)}
               <div
                 data-memory-segment={seg.group}
-                use:tooltip={`${kindLabel[seg.group]()} ${formatBytes(seg.bytes)}`}
-                class="h-full shrink-0 {KIND_COLORS[seg.group]} transition-[width] duration-500 ease-out"
+                use:tooltip={`${KIND_LABELS[seg.group]()} ${formatBytes(seg.bytes)}`}
+                class="h-full {j > 0 ? 'min-w-1.5 border-l-2 border-white dark:border-lerd-card' : 'min-w-1'} {KIND_COLORS[seg.group]} transition-[width] duration-500 ease-out"
                 style="width: {Math.min(100, seg.pct)}%"
               ></div>
             {/each}
@@ -192,16 +189,6 @@
             <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">{meter.caption}</div>
           {/if}
         {/each}
-        {#if legend.length > 0}
-          <ul data-memory-legend class="flex flex-wrap gap-x-3 gap-y-0.5 mt-1.5 text-[10px] text-gray-500 dark:text-gray-400">
-            {#each legend as k (k.group)}
-              <li class="inline-flex items-center gap-1">
-                <span class="w-2 h-2 rounded-sm {KIND_COLORS[k.group]}"></span>
-                {kindLabel[k.group]()} <span class="tabular-nums">{formatBytes(k.bytes)}</span>
-              </li>
-            {/each}
-          </ul>
-        {/if}
       </div>
     </div>
     {#if $stats.vm}
@@ -214,19 +201,17 @@
       </div>
     {/if}
 
-    {#if rows.length > 0}
+    {#if kinds.length > 0}
       <div class="pt-2 border-t border-gray-100 dark:border-lerd-border space-y-1">
-        <ResourceList rows={sorted.slice(0, TOP)} by={sortBy} onsort={(by) => (sortBy = by)} />
-        {#if rows.length > TOP}
-          <button
-            type="button"
-            data-resources-all
-            class="text-[10px] text-gray-500 dark:text-gray-400 underline decoration-dotted underline-offset-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-lerd-red/40"
-            onclick={() => (allOpen = true)}
-          >
-            {m.dashboard_resources_showAll({ count: rows.length })}
-          </button>
-        {/if}
+        <ResourceKinds {kinds} onpick={showAll} />
+        <button
+          type="button"
+          data-resources-all
+          class="text-[10px] text-gray-500 dark:text-gray-400 underline decoration-dotted underline-offset-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-lerd-red/40"
+          onclick={() => showAll('all')}
+        >
+          {m.dashboard_resources_showAll({ count: rows.length })}
+        </button>
       </div>
     {/if}
 
@@ -263,9 +248,10 @@
 
 <ResourcesListModal
   open={allOpen}
-  rows={sorted}
-  by={sortBy}
-  onsort={(by) => (sortBy = by)}
+  {rows}
+  kinds={kinds.map((k) => k.group)}
+  kind={allKind}
+  onkind={(k) => (allKind = k)}
   onclose={() => (allOpen = false)}
 />
 

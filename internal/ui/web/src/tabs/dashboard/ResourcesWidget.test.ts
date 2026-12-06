@@ -193,14 +193,48 @@ describe('ResourcesWidget memory', () => {
       ['sites', '10%'],
       ['lerd', '10%']
     ]);
-    const legend = container.querySelector('[data-memory-legend]')?.textContent?.replace(/\s+/g, ' ');
-    expect(legend).toContain('Services 2.00 GB');
-    expect(legend).toContain('Sites 1.00 GB');
-    expect(legend).toContain('lerd 1.00 GB');
   });
 
-  // The containers fill the VM, and the Mac holds the VM itself plus lerd's own processes.
-  it('splits the VM bar by its containers and the host bar by what runs on the Mac', () => {
+  // A nearly full pool fills the track exactly: space added between segments
+  // would push the last one past the edge and hide it, tooltip and all.
+  it('draws the separators inside the segments rather than between them', () => {
+    seed({
+      host_mem_bytes: 10 * GB,
+      total_mem_bytes: 10 * GB,
+      containers: [
+        row('lerd-mysql', { kind: 'service', mem_bytes: 9 * GB }),
+        row('lerd-ui', { kind: 'lerd', mem_bytes: GB / 2 }),
+        row('lerd-mystery', { mem_bytes: GB / 2 })
+      ]
+    });
+    const { container } = render(ResourcesWidget);
+    const bar = container.querySelector('[data-memory-bar]')!;
+    expect(bar.className).not.toMatch(/\bgap-/);
+    const segs = [...bar.querySelectorAll<HTMLElement>('[data-memory-segment]')];
+    expect(segs.map((s) => s.className.includes('shrink-0'))).toEqual([false, false, false]);
+    expect(segs.map((s) => s.className.includes('border-l-2'))).toEqual([false, true, true]);
+    expect(segs.reduce((sum, s) => sum + parseFloat(s.style.width), 0)).toBe(100);
+  });
+
+  // A kind far smaller than the bar would be all separator and read as a gap,
+  // so every segment keeps room for its colour beyond the separator.
+  it('keeps a sliver wide enough to show its colour', () => {
+    seed({
+      host_mem_bytes: 48 * GB,
+      total_mem_bytes: 2 * GB,
+      containers: [
+        row('lerd-mysql', { kind: 'service', mem_bytes: 2 * GB }),
+        row('lerd-ui', { kind: 'lerd', mem_bytes: GB / 100 })
+      ]
+    });
+    const { container } = render(ResourcesWidget);
+    const segs = [...container.querySelectorAll<HTMLElement>('[data-memory-segment]')];
+    expect(segs.map((s) => s.className.match(/\bmin-w-\S+/)?.[0])).toEqual(['min-w-1', 'min-w-1.5']);
+  });
+
+  // The containers fill the VM. The Mac holds the VM, whose footprint holds
+  // those containers, so its bar splits the same way as the kinds below it.
+  it('splits the VM bar by its containers and the host bar the way the kinds add up', () => {
     seed({
       vm_mem_bytes: 10 * GB,
       vm_used_bytes: 3 * GB,
@@ -220,90 +254,102 @@ describe('ResourcesWidget memory', () => {
       ['lerd', '10%']
     ]);
     expect(segments(host)).toEqual([
+      ['services', '5%'],
       ['sites', '10%'],
-      ['vm', '10%']
+      ['lerd', '2.5%'],
+      ['vm', '2.5%']
     ]);
   });
 });
 
-describe('ResourcesWidget top list', () => {
-  const row = (name: string, mem: number, cpu: number): ContainerStat => ({
+describe('ResourcesWidget kinds', () => {
+  const row = (name: string, over: Partial<ContainerStat>): ContainerStat => ({
     name,
-    cpu_percent: cpu,
-    mem_bytes: mem,
+    cpu_percent: 0,
+    mem_bytes: 0,
     mem_limit_bytes: 0,
     mem_percent: 0,
-    kind: 'service'
+    ...over
   });
   const listed = (root: ParentNode) =>
     [...root.querySelectorAll('[data-resources-list] [data-resource-row]')].map((r) => r.getAttribute('data-resource-row'));
+  const kindRow = (root: ParentNode, kind: string) => root.querySelector(`[data-resource-kind="${kind}"]`)?.textContent?.replace(/\s+/g, ' ').trim();
 
-  function seed(containers: ContainerStat[]) {
+  const containers = [
+    row('lerd-mysql', { kind: 'service', mem_bytes: 300, cpu_percent: 1 }),
+    row('lerd-redis', { kind: 'service', mem_bytes: 100, cpu_percent: 3 }),
+    row('lerd-php85-fpm', { kind: 'site_runtime', mem_bytes: 200, cpu_percent: 2 }),
+    row('lerd-ui', { kind: 'lerd', mem_bytes: 50, cpu_percent: 0.5 }),
+    row('lerd-ghost', { kind: 'orphaned', orphaned: true, mem_bytes: 900 })
+  ];
+  function seed(rows = containers) {
     statsLoaded.set(true);
     disk.set(snap());
-    stats.set({ containers, total_cpu_percent: 0, total_mem_bytes: 0, host_mem_bytes: 0, updated_at: '', available: true });
+    stats.set({ containers: rows, total_cpu_percent: 0, total_mem_bytes: 0, host_mem_bytes: 0, updated_at: '', available: true });
   }
 
-  const seven = [
-    row('lerd-a', 700, 1),
-    row('lerd-b', 600, 2),
-    row('lerd-c', 500, 3),
-    row('lerd-d', 400, 4),
-    row('lerd-e', 300, 5),
-    row('lerd-f', 200, 6),
-    row('lerd-g', 100, 7)
-  ];
-
-  // The card never scrolls: it shows the heaviest five and leaves the rest to the full list.
-  it('shows the five heaviest by memory', () => {
-    seed(seven);
+  // The card lists kinds rather than containers, so it stays the same size however many run.
+  it('lists each kind with its memory, CPU and how many it holds', () => {
+    seed();
     const { container } = render(ResourcesWidget);
-    expect(listed(container)).toEqual(['a', 'b', 'c', 'd', 'e']);
-  });
-
-  it('ranks by CPU instead when asked', async () => {
-    seed(seven);
-    const { container } = render(ResourcesWidget);
-    const cpu = container.querySelector('[data-resources-sort="cpu"]') as HTMLElement;
-    expect(cpu.getAttribute('aria-pressed')).toBe('false');
-    await fireEvent.click(cpu);
-    expect(cpu.getAttribute('aria-pressed')).toBe('true');
-    expect(listed(container)).toEqual(['g', 'f', 'e', 'd', 'c']);
-  });
-
-  it('opens every row from show all, in the same order', async () => {
-    seed(seven);
-    const { container, getByText } = render(ResourcesWidget);
-    await fireEvent.click(getByText('Show all 7'));
-    const dialog = document.querySelector('[role="dialog"]')!;
-    expect(listed(dialog)).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
-    expect(container.querySelector('[data-resources-all]')).toBeTruthy();
-  });
-
-  // Picking a row in the full list goes to its page, so the list gets out of the way.
-  it('closes the full list once a row is picked', async () => {
-    seed(seven);
-    const { getByText } = render(ResourcesWidget);
-    await fireEvent.click(getByText('Show all 7'));
-    const dialog = document.querySelector('[role="dialog"]')!;
-    await fireEvent.click(dialog.querySelector('[data-resource-row="g"]')!);
-    expect(location.hash).toBe('#services/g');
-    await tick();
-    expect(document.querySelector('[role="dialog"] [data-resource-row="g"]')).toBeNull();
+    expect([...container.querySelectorAll('[data-resource-kind]')].map((k) => k.getAttribute('data-resource-kind'))).toEqual(['services', 'sites', 'lerd']);
+    expect(kindRow(container, 'services')).toBe('Services 2 400 B 4.00%');
+    expect(kindRow(container, 'sites')).toBe('Sites 1 200 B 2.00%');
+    expect(container.querySelector('[data-resource-row="mysql"]')).toBeNull();
   });
 
   it('labels the memory and CPU columns', () => {
-    seed(seven);
+    seed();
     const { container } = render(ResourcesWidget);
     const head = container.querySelector('[data-resources-head]')?.textContent ?? '';
     expect(head).toContain('Memory');
     expect(head).toContain('CPU');
   });
 
-  it('offers no full list when everything already fits', () => {
-    seed(seven.slice(0, 5));
+  it('opens every container from show all, heaviest first', async () => {
+    seed();
+    const { getByText } = render(ResourcesWidget);
+    await fireEvent.click(getByText('Show all 4'));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(listed(dialog)).toEqual(['mysql', 'php85-fpm', 'redis', 'ui']);
+  });
+
+  it('ranks the full list by CPU instead when asked', async () => {
+    seed();
+    const { getByText } = render(ResourcesWidget);
+    await fireEvent.click(getByText('Show all 4'));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    const cpu = dialog.querySelector('[data-resources-sort="cpu"]') as HTMLElement;
+    await fireEvent.click(cpu);
+    expect(cpu.getAttribute('aria-pressed')).toBe('true');
+    expect(listed(dialog)).toEqual(['redis', 'php85-fpm', 'mysql', 'ui']);
+  });
+
+  // A kind's row is the way to the containers it adds up, the heavy one included.
+  it('opens the full list on a kind, and its filter widens it again', async () => {
+    seed();
+    const { container, getByRole } = render(ResourcesWidget);
+    await fireEvent.click(container.querySelector('[data-resource-kind="services"]')!);
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(listed(dialog)).toEqual(['mysql', 'redis']);
+    await fireEvent.click(getByRole('button', { name: 'All' }));
+    expect(listed(dialog)).toEqual(['mysql', 'php85-fpm', 'redis', 'ui']);
+  });
+
+  // Picking a row in the full list goes to its page, so the list gets out of the way.
+  it('closes the full list once a row is picked', async () => {
+    seed();
+    const { getByText } = render(ResourcesWidget);
+    await fireEvent.click(getByText('Show all 4'));
+    await fireEvent.click(document.querySelector('[role="dialog"] [data-resource-row="redis"]')!);
+    expect(location.hash).toBe('#services/redis');
+    await tick();
+    expect(document.querySelector('[role="dialog"] [data-resource-row="redis"]')).toBeNull();
+  });
+
+  it('explains that the VM counts only what it holds beyond its containers', () => {
+    seed([row('lerd-mysql', { kind: 'service', mem_bytes: 300, in_vm: true }), row('podman-machine-default', { kind: 'vm', mem_bytes: 1000 })]);
     const { container } = render(ResourcesWidget);
-    expect(container.querySelector('[data-resources-all]')).toBeNull();
+    expect(kindRow(container, 'vm')).toBe('Podman VM 1 700 B 0.00%');
   });
 });
-

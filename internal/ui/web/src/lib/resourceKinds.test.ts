@@ -28,39 +28,51 @@ describe('kindGroup', () => {
   });
 });
 
-describe('memorySegments', () => {
-  it('sizes each kind by its share of the pool, in a fixed order', () => {
+describe('kindTotals', () => {
+  it('adds up memory, CPU and members per kind, in a fixed order', () => {
     const rows = [
-      row('lerd-ui', { kind: 'lerd', mem_bytes: 100 }),
-      row('lerd-mysql', { kind: 'service', mem_bytes: 300 }),
-      row('lerd-php85-fpm', { kind: 'site_runtime', mem_bytes: 50 }),
-      row('lerd-vite-shop', { kind: 'worker', mem_bytes: 50 })
+      row('lerd-ui', { kind: 'lerd', mem_bytes: 100, cpu_percent: 1 }),
+      row('lerd-mysql', { kind: 'service', mem_bytes: 300, cpu_percent: 2 }),
+      row('lerd-php85-fpm', { kind: 'site_runtime', mem_bytes: 50, cpu_percent: 0.5 }),
+      row('lerd-vite-shop', { kind: 'worker', mem_bytes: 50, cpu_percent: 0.5 })
     ];
-    expect(memorySegments(rows, 1000)).toEqual([
-      { group: 'services', bytes: 300, pct: 30 },
-      { group: 'sites', bytes: 100, pct: 10 },
-      { group: 'lerd', bytes: 100, pct: 10 }
+    expect(kindTotals(rows)).toEqual([
+      { group: 'services', bytes: 300, cpu: 2, count: 1 },
+      { group: 'sites', bytes: 100, cpu: 1, count: 2 },
+      { group: 'lerd', bytes: 100, cpu: 1, count: 1 }
     ]);
   });
 
-  it('draws nothing against an unknown pool size', () => {
-    expect(memorySegments([row('lerd-mysql', { kind: 'service', mem_bytes: 300 })], 0)).toEqual([]);
+  // The VM's footprint already holds its containers, so listed beside them it
+  // counts only its own share, and the kinds add up to the headline.
+  it("counts only the VM's own share beyond the containers in it", () => {
+    const rows = [
+      row('lerd-mysql', { kind: 'service', mem_bytes: 2000, cpu_percent: 3, in_vm: true }),
+      row('lerd-nginx', { kind: 'lerd', mem_bytes: 500, cpu_percent: 1, in_vm: true }),
+      row('lerd-native-php85', { kind: 'native_php', mem_bytes: 70, cpu_percent: 1 }),
+      row('podman-machine-default', { kind: 'vm', mem_bytes: 4000, cpu_percent: 5 })
+    ];
+    expect(kindTotals(rows).find((t) => t.group === 'vm')).toEqual({ group: 'vm', bytes: 1500, cpu: 1, count: 1 });
+    expect(kindTotals(rows).reduce((sum, t) => sum + t.bytes, 0)).toBe(4070);
+  });
+
+  it('never takes the VM below nothing', () => {
+    const rows = [row('lerd-mysql', { kind: 'service', mem_bytes: 900, in_vm: true }), row('podman-machine-default', { kind: 'vm', mem_bytes: 800 })];
+    expect(kindTotals(rows).find((t) => t.group === 'vm')?.bytes).toBe(0);
   });
 });
 
-// The legend names each kind once across both bars, so a native pool on the Mac
-// and a php-fpm container in the VM add up under sites.
-describe('kindTotals', () => {
-  it('adds each kind up across every row and skips the empty ones', () => {
-    const rows = [
-      row('lerd-php85-fpm', { kind: 'site_runtime', mem_bytes: 50, in_vm: true }),
-      row('lerd-native-php85', { kind: 'native_php', mem_bytes: 70 }),
-      row('podman-machine-default', { kind: 'vm', mem_bytes: 900 })
-    ];
-    expect(kindTotals(rows)).toEqual([
-      { group: 'sites', bytes: 120 },
-      { group: 'vm', bytes: 900 }
+describe('memorySegments', () => {
+  it('sizes each kind by its share of the pool and skips the empty ones', () => {
+    const totals = kindTotals([
+      row('lerd-mysql', { kind: 'service', mem_bytes: 300 }),
+      row('lerd-ui', { kind: 'lerd', mem_bytes: 0 })
     ]);
+    expect(memorySegments(totals, 1000)).toEqual([{ group: 'services', bytes: 300, pct: 30 }]);
+  });
+
+  it('draws nothing against an unknown pool size', () => {
+    expect(memorySegments(kindTotals([row('lerd-mysql', { kind: 'service', mem_bytes: 300 })]), 0)).toEqual([]);
   });
 });
 

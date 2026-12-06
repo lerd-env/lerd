@@ -30,15 +30,43 @@ export function kindGroup(c: ContainerStat): KindGroup {
   }
 }
 
-export function kindTotals(rows: ContainerStat[]): { group: KindGroup; bytes: number }[] {
-  const sums = new Map<KindGroup, number>();
-  for (const r of rows) sums.set(kindGroup(r), (sums.get(kindGroup(r)) ?? 0) + r.mem_bytes);
-  return KIND_GROUPS.filter((g) => (sums.get(g) ?? 0) > 0).map((group) => ({ group, bytes: sums.get(group)! }));
+export interface KindTotal {
+  group: KindGroup;
+  bytes: number;
+  cpu: number;
+  count: number;
 }
 
-export function memorySegments(rows: ContainerStat[], total: number): { group: KindGroup; bytes: number; pct: number }[] {
+// The VM's own row is its whole footprint, which already holds the containers
+// running in it, so the VM counts only what it holds beyond them. That way the
+// kinds add up to the card's headline instead of counting those containers twice.
+export function kindTotals(rows: ContainerStat[]): KindTotal[] {
+  const sums = new Map<KindGroup, KindTotal>();
+  let inVMBytes = 0;
+  let inVMCPU = 0;
+  for (const r of rows) {
+    const group = kindGroup(r);
+    const t = sums.get(group) ?? { group, bytes: 0, cpu: 0, count: 0 };
+    t.bytes += r.mem_bytes;
+    t.cpu += r.cpu_percent;
+    t.count++;
+    sums.set(group, t);
+    if (r.in_vm) {
+      inVMBytes += r.mem_bytes;
+      inVMCPU += r.cpu_percent;
+    }
+  }
+  const vm = sums.get('vm');
+  if (vm) {
+    vm.bytes = Math.max(0, vm.bytes - inVMBytes);
+    vm.cpu = Math.max(0, vm.cpu - inVMCPU);
+  }
+  return KIND_GROUPS.filter((g) => sums.has(g)).map((g) => sums.get(g)!);
+}
+
+export function memorySegments(totals: KindTotal[], total: number): { group: KindGroup; bytes: number; pct: number }[] {
   if (total <= 0) return [];
-  return kindTotals(rows).map((t) => ({ ...t, pct: (t.bytes / total) * 100 }));
+  return totals.filter((t) => t.bytes > 0).map((t) => ({ group: t.group, bytes: t.bytes, pct: (t.bytes / total) * 100 }));
 }
 
 export type ResourceSort = 'memory' | 'cpu';
