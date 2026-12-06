@@ -298,3 +298,20 @@ func TestWakeHold_wakesTheSiteBehindAWorkerSubdomain(t *testing.T) {
 		t.Fatalf("pinged %v, want shop", *pinged)
 	}
 }
+
+// A body too large to keep goes through once, whole, and is not sent again.
+func TestWakeHold_streamsALargeBodyOnceWithoutRetrying(t *testing.T) {
+	stubWakeHold(t, 0)
+	wakeHoldRetryPause = time.Millisecond
+	prev := wakeHoldMaxRetryBody
+	t.Cleanup(func() { wakeHoldMaxRetryBody = prev })
+	wakeHoldMaxRetryBody = 4
+	bodies := fakeReloadingNginx(t, 1)
+	r := httptest.NewRequest(http.MethodPost, webserver.WakeHoldPath, strings.NewReader("0123456789"))
+	if w := wakeRequestWith(r, "shop.test", "/upload"); w.Code != wakeHoldFailed {
+		t.Fatalf("got %d, want %d", w.Code, wakeHoldFailed)
+	}
+	if len(*bodies) != 1 || (*bodies)[0] != "0123456789" {
+		t.Fatalf("replays saw %q, want one carrying the whole body", *bodies)
+	}
+}

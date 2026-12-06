@@ -79,8 +79,9 @@ const wakeHoldReplayLanded = 598
 
 // The replay retries a landed replay this often, up to wakeHoldRetries times.
 var (
-	wakeHoldRetryPause = 100 * time.Millisecond
-	wakeHoldRetries    = 30
+	wakeHoldRetryPause   = 100 * time.Millisecond
+	wakeHoldRetries      = 30
+	wakeHoldMaxRetryBody = 1 << 20
 )
 
 // handleWakeHold is where a sleeping site's vhost sends each request. It wakes
@@ -177,11 +178,17 @@ func replayToSite(w http.ResponseWriter, r *http.Request, host, uri, scheme stri
 			TLSClientConfig: &tls.Config{ServerName: host, InsecureSkipVerify: true}, //nolint:gosec // loopback to lerd's own nginx
 		},
 	}
-	// The body is read once so each retry can send it again.
-	body, err := io.ReadAll(r.Body)
+	// A body small enough to keep is sent again on each retry; a larger one
+	// streams once, so an upload never sits in lerd-ui's memory.
+	body, err := io.ReadAll(io.LimitReader(r.Body, int64(wakeHoldMaxRetryBody)+1))
 	if err != nil {
 		w.WriteHeader(wakeHoldFailed)
 		return
+	}
+	retries := wakeHoldRetries
+	var rest io.Reader
+	if len(body) > wakeHoldMaxRetryBody {
+		retries, rest = 0, r.Body
 	}
 	for attempt := 0; ; attempt++ {
 		landed := false
@@ -192,14 +199,18 @@ func replayToSite(w http.ResponseWriter, r *http.Request, host, uri, scheme stri
 			return nil
 		}
 		proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
-			if errors.Is(err, errReplayLanded) && attempt < wakeHoldRetries {
+			if errors.Is(err, errReplayLanded) && attempt < retries {
 				landed = true
 				return
 			}
 			w.WriteHeader(wakeHoldFailed)
 		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		r.ContentLength = int64(len(body))
+		if rest != nil {
+			r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), rest))
+		} else {
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			r.ContentLength = int64(len(body))
+		}
 		proxy.ServeHTTP(w, r)
 		if !landed {
 			return
