@@ -1,8 +1,11 @@
 package ui
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -69,6 +72,17 @@ const wakeHoldFailed = 599
 // the hold (nginx not serving the restored vhost yet) is not replayed again.
 const wakeHoldReplayed = "X-Lerd-Replayed"
 
+// wakeHoldReplayLanded is what the hold answers a replay that reached it again:
+// the reload signal returns before nginx's new workers take over, so an old one
+// still had the waking vhost. nginx passes it through for the replay to retry.
+const wakeHoldReplayLanded = 598
+
+// The replay retries a landed replay this often, up to wakeHoldRetries times.
+var (
+	wakeHoldRetryPause = 100 * time.Millisecond
+	wakeHoldRetries    = 30
+)
+
 // handleWakeHold is where a sleeping site's vhost sends each request. It wakes
 // the site (the access log only records a request once it finishes, so the
 // watcher would not hear of a held one otherwise), waits until nginx serves the
@@ -80,7 +94,11 @@ func handleWakeHold(w http.ResponseWriter, r *http.Request) {
 	uri := r.Header.Get("X-Lerd-Wake-Uri")
 	// A relative path only, so the request can never leave the site. Browsers
 	// read /\ as //, so that prefix is refused along with it.
-	if host == "" || !strings.HasPrefix(uri, "/") || strings.HasPrefix(uri, "//") || strings.HasPrefix(uri, `/\`) || r.Header.Get(wakeHoldReplayed) != "" {
+	if r.Header.Get(wakeHoldReplayed) != "" {
+		w.WriteHeader(wakeHoldReplayLanded)
+		return
+	}
+	if host == "" || !strings.HasPrefix(uri, "/") || strings.HasPrefix(uri, "//") || strings.HasPrefix(uri, `/\`) {
 		w.WriteHeader(wakeHoldFailed)
 		return
 	}
@@ -158,12 +176,43 @@ func replayToSite(w http.ResponseWriter, r *http.Request, host, uri, scheme stri
 			},
 			TLSClientConfig: &tls.Config{ServerName: host, InsecureSkipVerify: true}, //nolint:gosec // loopback to lerd's own nginx
 		},
-		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
-			w.WriteHeader(wakeHoldFailed)
-		},
 	}
-	proxy.ServeHTTP(w, r)
+	// The body is read once so each retry can send it again.
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		w.WriteHeader(wakeHoldFailed)
+		return
+	}
+	for attempt := 0; ; attempt++ {
+		landed := false
+		proxy.ModifyResponse = func(resp *http.Response) error {
+			if resp.StatusCode == wakeHoldReplayLanded {
+				return errReplayLanded
+			}
+			return nil
+		}
+		proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+			if errors.Is(err, errReplayLanded) && attempt < wakeHoldRetries {
+				landed = true
+				return
+			}
+			w.WriteHeader(wakeHoldFailed)
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.ContentLength = int64(len(body))
+		proxy.ServeHTTP(w, r)
+		if !landed {
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(wakeHoldRetryPause):
+		}
+	}
 }
+
+var errReplayLanded = errors.New("the replay landed back in the wake hold")
 
 // siteVhostWaking reports whether requests to the site still land in the wake
 // hold: its vhost still hands them here, or it has been restored but nginx has
