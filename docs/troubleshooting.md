@@ -523,7 +523,7 @@ systemctl --user start lerd-php84-fpm
 podman logs lerd-php84-fpm
 ```
 
-If the image is missing (e.g. after `podman rmi`):
+If the image is missing (e.g. after `podman rmi`, or an install whose image build failed), the next command that needs that PHP version builds it again before starting the container, from the CLI and from AI assistants alike. To rebuild it yourself:
 
 ```bash
 lerd php:rebuild
