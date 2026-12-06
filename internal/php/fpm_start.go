@@ -3,6 +3,8 @@ package php
 import (
 	"errors"
 	"fmt"
+	"io"
+	"strings"
 	"time"
 
 	"github.com/geodro/lerd/internal/podman"
@@ -41,6 +43,9 @@ func StartFPM(version, container string) error {
 	if !FPMInstalled(version, container) {
 		return fmt.Errorf("PHP %s: %w", version, ErrFPMNotInstalled)
 	}
+	if err := ensureFPMImage(version, container); err != nil {
+		return err
+	}
 	if err := podman.StartUnit(container); err != nil {
 		return fmt.Errorf("starting PHP %s FPM: %w", version, err)
 	}
@@ -54,4 +59,26 @@ func StartFPM(version, container string) error {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
+}
+
+// Seams for the image check, so a test needs no podman.
+var (
+	fpmImageExists = func(version string) bool { return podman.ImageExists(podman.FPMImageName(version)) }
+	buildFPMImage  = func(version string) error {
+		_, err := podman.BuildFPMImageTo(version, false, io.Discard)
+		return err
+	}
+)
+
+// ensureFPMImage builds a version's image when its unit outlived it (install
+// writes the unit before a build that can fail, and podman rmi leaves it), so
+// the start does not die on a missing image. A custom-FPM one has its own.
+func ensureFPMImage(version, container string) error {
+	if container != "lerd-php"+strings.ReplaceAll(version, ".", "")+"-fpm" || fpmImageExists(version) {
+		return nil
+	}
+	if err := buildFPMImage(version); err != nil {
+		return fmt.Errorf("building the PHP %s image: %w", version, err)
+	}
+	return nil
 }

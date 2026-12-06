@@ -437,4 +437,12 @@ check_out "4.37 lerd php says it runs the image's Node while the site's build is
 check "lerd link" bash -c "cd $DEMO_DIR && lerd link </dev/null"
 # The site pins a major (22); the container's build of it may be a newer minor than the host's.
 check_out "4.37 after lerd link, composer in the container runs the site's Node" '^same$' bash -c "cd $DEMO_DIR && h=\$(node --version) && c=\$(lerd composer exec -- node --version 2>/dev/null) && if [ \"\${h%%.*}\" = \"\${c%%.*}\" ]; then echo same; else echo \"host \$h container \$c\"; fi"
+# A version whose unit outlived its image (a failed build, a podman rmi) builds it on start.
+img=$PROJECTS/vmphpimg
+mkdir -p "$img" && echo 8.3 >"$img/.php-version"
+systemctl --user stop lerd-php83-fpm 2>/dev/null
+podman rm -f lerd-php83-fpm >/dev/null 2>&1
+podman rmi -f localhost/lerd-php83-fpm:local >/dev/null 2>&1
+check_out "4.37 an installed version whose image is gone builds it on the next lerd php" '^PHP 8\.3' bash -c "cd '$img' && lerd php -v </dev/null 2>&1 | grep '^PHP '"
+rm -rf "$img"
 reclaim
