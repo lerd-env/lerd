@@ -95,6 +95,8 @@ Lerd is built for PHP developers who want frictionless local development, on a L
 
 - 🧪 **Tinker tab.** An in-browser PHP REPL per site with project-aware autocomplete, hover and diagnostics powered by [phpantom_lsp](https://github.com/PHPantom-dev/phpantom_lsp), so your models and Builder chains resolve as you type. Works on Laravel, Symfony and any composer project.
 
+- ✅ **Run the tests.** `lerd test` runs the test runner the framework store declares for the project, such as Pest or PHPUnit, and the MCP `test` tool lets an assistant do the same.
+
 ### Interfaces
 
 - 🖥️ **Built-in Web UI.** Sites and services dashboards, live widgets and a Cmd+K palette, in fifteen languages and twelve themes, or your desktop's own colours on Omarchy, Noctalia, Plasma, GNOME, macOS and Windows, carried into every embedded admin dashboard. Screen reader friendly, with a streaming mode.
@@ -297,13 +299,13 @@ Prefer a dedicated window to a browser tab? [Lerd Desktop](https://github.com/le
 flatpak install --user https://lerd.sh/lerd.flatpakref
 ```
 
-Once it's installed, `lerd dashboard` opens the app instead of the browser.
+`lerd install` offers it too when it is missing, and remembers a no. Once it's installed, `lerd dashboard` opens the app instead of the browser.
 
 ## Code signing
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-Lerd's application to the program is pending and Windows artifacts are not signed yet. See the [Code signing policy](CODE_SIGNING_POLICY.md).
+The macOS `lerd` and `lerd-tray` binaries are signed with the project's Developer ID and notarized by Apple. Lerd's application to the program is pending and Windows artifacts are not signed yet. See the [Code signing policy](CODE_SIGNING_POLICY.md).
 
 ## Quick Start
 

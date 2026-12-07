@@ -28,7 +28,7 @@ With the native PHP runtime on macOS, nginx now runs on the host beside PHP, so 
 For anyone updating from 1.39:
 
 - **Idle-suspend is on.** Earlier releases never recorded turning it off, so if you ran `lerd idle off` before, it comes back on once after the update; `lerd idle off` now sticks.
-- **fnm is no longer installed.** mise manages Node. An install already set to fnm keeps the fnm it has, and a fnm you installed yourself is still used, but lerd never fetches one again.
+- **fnm is no longer installed.** mise manages Node. An install already set to fnm keeps the fnm it has, which `lerd tools:update` still updates, and a fnm you installed yourself is still used, but lerd no longer installs one.
 - **macOS: the pf rule for nginx is replaced** by two root-owned launchd port-forward jobs on the next `lerd install`, which `lerd update` runs. It asks for your password once; if that is declined, the pf rule stays. Ports 80 and 443 then listen on every interface, but with LAN exposure off the relay closes any connection that did not arrive on loopback, so a port scan shows them open while nothing is served.
 - **macOS: lerd's launchd jobs move under lerd-supervisor** on upgrade, which then becomes lerd's only launchd job and Login Item. Containers keep running through the move.
 - **macOS: a first install with the one-line installer asks whether PHP runs in containers or natively.** Existing installs are not asked and keep their runtime.

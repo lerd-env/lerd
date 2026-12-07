@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lerd 2.0: PHP first and not only PHP, shared Linux machines, signed on every platform</title>
-<meta name="description" content="Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, plugin tunnel tools and signed releases on every platform">
+<meta name="description" content="Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, and signed releases on every platform">
 <meta name="theme-color" content="#ffffff">
 <script>
   // Blocked storage only loses the saved choice; the system's theme still applies.
@@ -22,7 +22,7 @@
 <meta property="og:site_name" content="Lerd">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="Lerd 2.0: PHP first and not only PHP, shared Linux machines, signed on every platform">
-<meta property="og:description" content="Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, plugin tunnel tools and signed releases on every platform">
+<meta property="og:description" content="Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, and signed releases on every platform">
 <meta property="og:url" content="https://lerd.sh/digest/v2.0.0.html">
 <meta property="og:image" content="https://lerd.sh/assets/digest/v2.0.0.png">
 <meta property="og:image:width" content="1280">
@@ -30,7 +30,7 @@
 <meta property="og:image:alt" content="Lerd v2.0.0 dev digest">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Lerd 2.0: PHP first and not only PHP, shared Linux machines, signed on every platform">
-<meta name="twitter:description" content="Database servers lerd does not run as services of their own, plugins that run on a schedule once allowed, the first signed release, and a new container logo.">
+<meta name="twitter:description" content="Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, and signed releases on every platform">
 <meta name="twitter:image" content="https://lerd.sh/assets/digest/v2.0.0.png">
 <meta name="twitter:image:alt" content="Lerd v2.0.0 dev digest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -406,7 +406,7 @@
   "@context": "https://schema.org",
   "@type": "Article",
   "headline": "lerd v2.0.0 \u2014 dev digest",
-  "description": "Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, plugin tunnel tools and signed releases on every platform",
+  "description": "Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, and signed releases on every platform",
   "image": "https://lerd.sh/assets/digest/v2.0.0.png",
   "datePublished": "2026-12-07",
   "dateModified": "2026-12-07",
@@ -507,7 +507,7 @@
 <p class="ch-intro">What changes for you when you update from 1.39. <b>Nothing here needs doing by hand</b> unless you rely on what it describes.</p>
 <div class="cards three">
 <div class="card"><div class="card-pills"><span class="pill ref">NOTE</span></div><h4>Idle-suspend is on</h4><p>Earlier releases never recorded turning it off, so if you ran <code>lerd idle off</code> before, <b>it comes back on once</b> after the update. <code>lerd idle off</code> now sticks.</p></div>
-<div class="card"><div class="card-pills"><span class="pill ref">NOTE</span></div><h4>fnm is no longer installed</h4><p>mise manages Node. An install already set to fnm keeps the fnm it has, and a fnm you installed yourself is still used, but <b>lerd never fetches one again</b>.</p></div>
+<div class="card"><div class="card-pills"><span class="pill ref">NOTE</span></div><h4>fnm is no longer installed</h4><p>mise manages Node. An install already set to fnm keeps the fnm it has, which <code>lerd tools:update</code> still updates, and a fnm you installed yourself is still used, but <b>lerd no longer installs one</b>.</p></div>
 <div class="card"><div class="card-pills"><span class="pill ref">NOTE</span><span class="pill sec">MACOS</span></div><h4>pf gives way to launchd</h4><p>The next <code>lerd install</code>, which <code>lerd update</code> runs, replaces the pf rule with two root-owned port-forward jobs and <b>asks for your password once</b>. If you decline, the pf rule stays.</p></div>
 </div>
 <div class="cards three">
