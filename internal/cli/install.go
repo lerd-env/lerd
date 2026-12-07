@@ -694,6 +694,10 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		if changed {
 			changedQuadlets = append(changedQuadlets, podman.WebServerUnit)
 		}
+		// Clears a disabled marker an older uninstall could leave behind.
+		if lerdSystemd.IsAutostartEnabled() {
+			_ = services.Mgr.Enable(podman.WebServerUnit)
+		}
 	} else {
 		step("Writing nginx quadlet")
 		if err := rewriteEmbedded(podman.WebServerUnit); err != nil {
@@ -832,6 +836,18 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	}
 	ok()
 
+	// Read once: with autostart disabled, install must not enable or start a
+	// unit the user keeps off, or `lerd update` would flip them all back on.
+	autostartOn := lerdSystemd.IsAutostartEnabled()
+
+	// On macOS dns, nginx, the watcher and the UI all run under the supervisor,
+	// so it has to exist before any of them is started below.
+	if platform.Current.WorkerSupervisor {
+		if err := installSupervisor(autostartOn); err != nil {
+			return err
+		}
+	}
+
 	// Start containers removed by the network recreate. Runs after the
 	// quadlet refresh + DaemonReload so they come up on fresh quadlets.
 	migratedSet := make(map[string]bool, len(migrated))
@@ -885,14 +901,6 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		}
 	}
 
-	// Read the autostart flag once. When disabled (set explicitly via
-	// `lerd autostart disable`), install must not enable or start any
-	// service that the user has chosen to keep off — otherwise running
-	// `lerd update` would silently flip every disabled unit back on.
-	// The zero value (Disabled=false) is the historical autostart-on
-	// path, so existing users see no behaviour change.
-	autostartOn := lerdSystemd.IsAutostartEnabled()
-
 	var nginxErr error
 	if autostartOn || nginxRestartOwed {
 		running := webserver.Running()
@@ -943,12 +951,6 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 			fmt.Printf("    WARN: %v\n", err)
 		}
 		ok()
-	}
-
-	if platform.Current.WorkerSupervisor {
-		if err := installSupervisor(autostartOn); err != nil {
-			return err
-		}
 	}
 
 	step("Writing UI service")
@@ -1075,6 +1077,9 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 				RunParallel(fpmJobs) //nolint:errcheck
 			}
 		}
+		// The native counterpart: uninstall removes the pools' units, so bring
+		// them back the way lerd start does. Does nothing in container mode.
+		startNativeRuntime()
 		// Left running by an install that predates this, and revived by the
 		// quadlet's restart policy ever since.
 		for _, v := range fpmStop {
@@ -1289,7 +1294,7 @@ func installSupervisor(autostartOn bool) error {
 	ok()
 	if shouldRestartDaemon(services.SupervisorUnit, autostartOn) {
 		step("Restarting supervisor service")
-		if err := services.Mgr.Restart(services.SupervisorUnit); err != nil {
+		if err := services.RestartSupervisor(); err != nil {
 			fmt.Printf("    WARN: %v\n", err)
 		}
 		ok()
