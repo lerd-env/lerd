@@ -190,6 +190,16 @@ rm -f /tmp/lerd-vm-bleed.txt "$site/public/bleed.php"
 sed -i 's/^LERD_VM_SHARED=from-phpsite$/LERD_VM_SHARED=rotated/' "$site/lerd-vm-provider.sh"
 lerd env --yes </dev/null >/dev/null 2>&1
 check_out "4.25 a rotated value reaches the next request" '^rotated\|' curl -sk "$url/env.php"
+# The watcher runs providers under systemd's bare PATH; a CLI in ~/.local/bin
+# still has to be found, so lerd env runs here under that PATH alone.
+mkdir -p "$HOME/.local/bin"
+printf '#!/bin/sh\nprintf "LERD_VM_SHARED=from-local-bin\\n"\n' >"$HOME/.local/bin/lerd-vm-secrets"
+chmod +x "$HOME/.local/bin/lerd-vm-secrets"
+sed -i 's/^env_provider: .*/env_provider: lerd-vm-secrets/' "$site/.lerd.yaml"
+(cd "$site" && env -i HOME="$HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" PATH=/usr/bin:/bin "$(command -v lerd)" env --yes) </dev/null >/dev/null 2>&1
+check_out "4.25 a provider in ~/.local/bin runs under a daemon's bare PATH" '^from-local-bin\|' curl -sk "$url/env.php"
+rm -f "$HOME/.local/bin/lerd-vm-secrets"
+sed -i 's/^env_provider: .*/env_provider: sh lerd-vm-provider.sh/' "$site/.lerd.yaml"
 
 # A command of its own for the worker to run, since a queued closure cannot be
 # serialised from tinker's eval'd code. The worker loads the provided env when

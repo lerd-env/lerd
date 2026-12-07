@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/hostbin"
 	"github.com/geodro/lerd/internal/siteops"
 )
 
@@ -190,5 +191,32 @@ func TestRestoreProvidedEnv_UnreadableRegistryKeepsFile(t *testing.T) {
 
 	if _, err := os.Stat(config.ProvidedEnvFile(site.Name)); err != nil {
 		t.Errorf("an unreadable registry dropped the restored file: %v", err)
+	}
+}
+
+// The provider finds a CLI in an install dir hostbin knows, as the watcher's
+// start on boot, with systemd's bare PATH, has to.
+func TestRefreshProvidedEnv_FindsACLIOutsideADaemonsPath(t *testing.T) {
+	provider := "fake-secrets"
+	site := providerSite(t, provider)
+	bin := filepath.Join(os.Getenv("HOME"), ".local", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "fake-secrets"), []byte("#!/bin/sh\nprintf 'SECRET=found\\n'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", "/usr/bin:/bin")
+	prev := hostbin.ExtraDirs
+	hostbin.ExtraDirs = func() []string { return []string{bin} }
+	t.Cleanup(func() { hostbin.ExtraDirs = prev })
+	if err := config.ApproveSiteCommand(site.Name, provider); err != nil {
+		t.Fatal(err)
+	}
+	if err := refreshProvidedEnv(site, false); err != nil {
+		t.Fatalf("refreshProvidedEnv: %v", err)
+	}
+	if body, _ := os.ReadFile(config.ProvidedEnvFile(site.Name)); !strings.Contains(string(body), "SECRET=found") {
+		t.Errorf("provided env = %q, want the toolchain CLI's output", body)
 	}
 }
