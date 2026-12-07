@@ -2,9 +2,11 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/winshim"
@@ -39,22 +41,27 @@ func rememberWindowsSide() error {
 	return os.WriteFile(windowsSideMarkerPath(), nil, 0o644)
 }
 
-// restoreOrRefreshWindowsSide sets the Windows side up again when an uninstall
-// that kept data took it, and otherwise refreshes the one in place.
+// restoreOrRefreshWindowsSide sets the Windows side up again after an uninstall
+// that kept data, else refreshes it. The marker stays until a setup completes,
+// since a declined admin prompt still writes the config.
 func restoreOrRefreshWindowsSide() error {
-	_, err := os.Stat(windowsSideMarkerPath())
-	marked := err == nil
-	if !marked || windowsSideConfigured() {
-		if marked {
-			os.Remove(windowsSideMarkerPath()) //nolint:errcheck // a stale marker only costs a refresh
-		}
+	if _, err := os.Stat(windowsSideMarkerPath()); err != nil {
 		return refreshWindowsSideFn()
 	}
 	if err := setupWindowsSide(); err != nil {
-		return err
+		return windowsSideSetupErr(err)
 	}
 	if err := os.Remove(windowsSideMarkerPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
+}
+
+// windowsSideSetupErr names what to do next. A declined administrator prompt
+// comes back as PowerShell's raw error, which says nothing useful to a user.
+func windowsSideSetupErr(err error) error {
+	if strings.Contains(err.Error(), "canceled by the user") {
+		return errors.New("the administrator prompt was declined, so Windows does not resolve .test yet; run lerd wsl:setup to finish")
+	}
+	return fmt.Errorf("%w; run lerd wsl:setup to finish", err)
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -69,20 +70,36 @@ func TestAFailedSetupKeepsTheMarker(t *testing.T) {
 	}
 }
 
-// A Windows side still in place, from a Windows installer that ran wsl:setup
-// itself, is refreshed, not set up a second time.
-func TestASetUpWindowsSideIsRefreshedEvenWithTheMarker(t *testing.T) {
-	ran := stubWindowsSide(t, true, nil)
+// A setup that failed after writing the config, a declined admin prompt, is
+// tried again on the next install instead of being taken for done.
+func TestASetupThatLeftTheConfigBehindIsTriedAgain(t *testing.T) {
+	ran := stubWindowsSide(t, false, errors.New("canceled by the user"))
 	if err := rememberWindowsSide(); err != nil {
 		t.Fatal(err)
 	}
+	_ = restoreOrRefreshWindowsSide()
+	windowsSideConfigured = func() bool { return true }
+	setupWindowsSide = func() error { *ran = append(*ran, "setup"); return nil }
 	if err := restoreOrRefreshWindowsSide(); err != nil {
 		t.Fatal(err)
 	}
-	if len(*ran) != 1 || (*ran)[0] != "refresh" {
-		t.Fatalf("ran %v, want refresh", *ran)
+	if len(*ran) != 2 || (*ran)[1] != "setup" {
+		t.Fatalf("ran %v, want setup twice", *ran)
 	}
 	if _, err := os.Stat(filepath.Join(config.ConfigDir(), windowsSideMarker)); !os.IsNotExist(err) {
-		t.Fatal("the marker stayed for a Windows side that is already back")
+		t.Fatal("the marker outlived the completed setup")
+	}
+}
+
+// A declined administrator prompt reads as what happened and what to run, not
+// as PowerShell's error dump.
+func TestADeclinedPromptSaysWhatToRun(t *testing.T) {
+	stubWindowsSide(t, false, errors.New(`exit status 1: #< CLIXML <S S="Error">Start-Process : The operation was canceled by the user.</S>`))
+	if err := rememberWindowsSide(); err != nil {
+		t.Fatal(err)
+	}
+	err := restoreOrRefreshWindowsSide()
+	if err == nil || strings.Contains(err.Error(), "CLIXML") || !strings.Contains(err.Error(), "lerd wsl:setup") {
+		t.Fatalf("got %v", err)
 	}
 }
