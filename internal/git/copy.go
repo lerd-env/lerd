@@ -84,6 +84,13 @@ func copyFileWithMode(src, dst string, mode os.FileMode) error {
 // only when its marker is older than its lockfile, and joins their errors for the
 // caller to log: the worktree still works on the trees copied from main.
 func InstallDependencies(projectPath string, out io.Writer) error {
+	return installDependencies(projectPath, out, true)
+}
+
+// installDependencies is InstallDependencies with the pass's failed-lockfile
+// memo optional: an install of its own, outside a pass, neither reads nor
+// writes it, so it cannot skip on or poison another worktree's attempt.
+func installDependencies(projectPath string, out io.Writer, inPass bool) error {
 	var errs []error
 
 	if composerNeedsInstall(projectPath) {
@@ -95,10 +102,12 @@ func InstallDependencies(projectPath string, out io.Writer) error {
 	if jsNeedsInstall(projectPath) {
 		marker, ref := jsInstallPaths(projectPath)
 		digest := fileDigest(ref)
-		if jsInstallAlreadyFailed(digest) {
+		if inPass && jsInstallAlreadyFailed(digest) {
 			errs = append(errs, fmt.Errorf("js install: skipped, %s already failed to install earlier in this pass", filepath.Base(ref)))
 		} else if err := jsInstaller(projectPath, out); err != nil {
-			recordJSInstallFailure(digest)
+			if inPass {
+				recordJSInstallFailure(digest)
+			}
 			errs = append(errs, err)
 		} else {
 			stampInstallMarker(marker)

@@ -618,3 +618,31 @@ func TestNodeOnPath_PutsLerdBinDirFirst(t *testing.T) {
 		t.Errorf("with no PATH, got %v", got)
 	}
 }
+
+// A worktree added between passes is a pass of its own: a lockfile that failed
+// for an earlier worktree, as a broken mise.toml there makes it, must not leave
+// this one on the stale node_modules seeded from main until the watcher restarts.
+func TestEnsureNewWorktreeDeps_doesNotInheritAnEarlierFailure(t *testing.T) {
+	attempts := countJSInstalls(t)
+	InstallDependencies(jsProject(t, `{"lockfileVersion":3}`), io.Discard)
+
+	main, worktree := t.TempDir(), jsProject(t, `{"lockfileVersion":3}`)
+	EnsureNewWorktreeDeps(main, worktree, "feat.app.test", false, io.Discard)
+
+	if *attempts != 2 {
+		t.Errorf("ran the install %d times, want 2: the new worktree was skipped on an earlier failure", *attempts)
+	}
+}
+
+// Nor does a new worktree's own failure poison the next one: installs that run
+// side by side, as worktree adds do, each get their attempt.
+func TestEnsureNewWorktreeDeps_doesNotRecordItsFailureForOthers(t *testing.T) {
+	attempts := countJSInstalls(t)
+	main := t.TempDir()
+	EnsureNewWorktreeDeps(main, jsProject(t, `{"lockfileVersion":3}`), "a.app.test", false, io.Discard)
+	InstallDependencies(jsProject(t, `{"lockfileVersion":3}`), io.Discard)
+
+	if *attempts != 2 {
+		t.Errorf("ran the install %d times, want 2: a new worktree's failure skipped a later install", *attempts)
+	}
+}
