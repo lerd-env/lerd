@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bufio"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,15 +36,14 @@ func TestKillWorkerInContainer_UnknownSiteIsQuiet(t *testing.T) {
 // sh -c is not its own argv once the shell execs, so only the tag tells them
 // apart. The worker's child carries the tag too and goes with it.
 func TestInContainerReapSnippet_ReapsOnlyTheTaggedWorker(t *testing.T) {
-	site := reapSite(t)
-	own := startWorker(t, site, "lerd-a-demo", "sleep 3011 & exec sleep 3010")
+	site, unit := reapSite(t), reapUnit("a")
+	own, child := startWorker(t, site, unit, "sleep 3011 & echo $!; exec sleep 3010")
 	// A worktree's unit extends its site's name, so a substring match takes it.
-	sibling := startWorker(t, site, "lerd-a-demo-feat", "exec sleep 3010")
-	child := waitForPID(t, "sleep", "3011")
+	sibling, _ := startWorker(t, site, unit+"-feat", "exec sleep 3010")
 
-	runReap(t, inContainerReapSnippet("lerd-a-demo", `sh -c "FOO=bar sleep 3010"`, site))
+	runReap(t, inContainerReapSnippet(unit, `sh -c "FOO=bar sleep 3010"`, site))
 
-	if alive(own) || alive(child) {
+	if survives(own) || survives(child) {
 		t.Errorf("worker %d or its child %d survived its reap", own, child)
 	}
 	if !alive(sibling) {
@@ -54,14 +55,13 @@ func TestInContainerReapSnippet_ReapsOnlyTheTaggedWorker(t *testing.T) {
 // command in its own directory, its group with it; a tagged one never is.
 func TestInContainerReapSnippet_ReapsAnUntaggedWorkerByCommand(t *testing.T) {
 	site, elsewhere := reapSite(t), t.TempDir()
-	legacy := startWorker(t, site, "", "sleep 3021 & exec sleep 3020")
-	child := waitForPID(t, "sleep", "3021")
-	otherSite := startWorker(t, elsewhere, "", "exec sleep 3020")
-	tagged := startWorker(t, site, "lerd-b-demo", "exec sleep 3020")
+	legacy, child := startWorker(t, site, "", "sleep 3021 & echo $!; exec sleep 3020")
+	otherSite, _ := startWorker(t, elsewhere, "", "exec sleep 3020")
+	tagged, _ := startWorker(t, site, reapUnit("b"), "exec sleep 3020")
 
-	runReap(t, inContainerReapSnippet("lerd-a-demo", "sleep '3020'", site))
+	runReap(t, inContainerReapSnippet(reapUnit("a"), "sleep '3020'", site))
 
-	if alive(legacy) || alive(child) {
+	if survives(legacy) || survives(child) {
 		t.Errorf("untagged worker %d or its child %d survived its reap", legacy, child)
 	}
 	if !alive(otherSite) || !alive(tagged) {
@@ -69,17 +69,36 @@ func TestInContainerReapSnippet_ReapsAnUntaggedWorkerByCommand(t *testing.T) {
 	}
 }
 
+// Once an untagged worker exits on SIGTERM nothing matches its command, so a
+// child in its group that ignores the signal still has to get the SIGKILL.
+func TestInContainerReapSnippet_KillsWhatOutlivesAnUntaggedWorker(t *testing.T) {
+	site := reapSite(t)
+	legacy, child := startWorker(t, site, "", `(trap "" TERM; exec sleep 3051) & echo $!; exec sleep 3050`)
+
+	runReap(t, inContainerReapSnippet(reapUnit("a"), "sleep 3050", site))
+
+	if survives(legacy) || survives(child) {
+		t.Errorf("untagged worker %d or its child %d, which ignores SIGTERM, survived its reap", legacy, child)
+	}
+}
+
 // A command quoting part of a word, as php -r 'error_log("hi");' does, is a
 // process without those quotes, and an untagged one is still found by it.
 func TestInContainerReapSnippet_ReapsAnUntaggedWorkerWithQuotesInAWord(t *testing.T) {
 	site := reapSite(t)
-	legacy := startWorker(t, site, "", `sleep 3040; : say="hello world"`)
+	legacy, _ := startWorker(t, site, "", `sleep 3040; : say="hello world"`)
 
-	runReap(t, inContainerReapSnippet("lerd-a-demo", `sh -c 'sleep 3040; : say="hello world"'`, site))
+	runReap(t, inContainerReapSnippet(reapUnit("a"), `sh -c 'sleep 3040; : say="hello world"'`, site))
 
-	if alive(legacy) {
+	if survives(legacy) {
 		t.Errorf("untagged worker %d survived its reap", legacy)
 	}
+}
+
+// reapUnit names a unit no other test run on this host uses, since the tagged
+// path scans every process the reap can see.
+func reapUnit(name string) string {
+	return "lerd-" + name + "-test" + strconv.Itoa(os.Getpid())
 }
 
 // reapSite is a directory whose name carries a quote, so a path that ends the
@@ -96,42 +115,34 @@ func reapSite(t *testing.T) string {
 	return dir
 }
 
-func startWorker(t *testing.T, dir, unit, script string) int {
+// startWorker runs script as a group leader, as podman exec does. A script that
+// forks a child prints its pid first, which is returned with the leader's.
+func startWorker(t *testing.T, dir, unit, script string) (pid, child int) {
 	t.Helper()
 	cmd := exec.Command("sh", "-c", script)
 	cmd.Dir = dir
-	// Every podman exec leads a group of its own, and a reap signals one.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(e string) bool { return strings.HasPrefix(e, workerTagEnv+"=") })
 	if unit != "" {
 		cmd.Env = append(cmd.Env, workerTagEnv+"="+unit)
 	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = cmd.Wait() }()
-	t.Cleanup(func() { _ = cmd.Process.Kill() })
-	time.Sleep(100 * time.Millisecond) // the shell's exec has replaced it
-	return cmd.Process.Pid
-}
-
-// waitForPID finds a process by its argv, for one the test did not start itself.
-func waitForPID(t *testing.T, argv ...string) int {
-	t.Helper()
-	want := strings.Join(argv, "\x00") + "\x00"
-	for range 50 {
-		dirs, _ := filepath.Glob("/proc/[0-9]*")
-		for _, d := range dirs {
-			if b, _ := os.ReadFile(d + "/cmdline"); string(b) == want {
-				pid, _ := strconv.Atoi(filepath.Base(d))
-				t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
-				return pid
-			}
+	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) })
+	if strings.Contains(script, "echo $!") {
+		line, _ := bufio.NewReader(out).ReadString('\n')
+		if child, err = strconv.Atoi(strings.TrimSpace(line)); err != nil {
+			t.Fatalf("no child pid from %q: %q", script, line)
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("no process %q", argv)
-	return 0
+	go func() { _, _ = io.Copy(io.Discard, out); _ = cmd.Wait() }()
+	time.Sleep(100 * time.Millisecond) // the shell's exec has replaced it
+	return cmd.Process.Pid, child
 }
 
 func runReap(t *testing.T, snippet string) {
@@ -139,6 +150,18 @@ func runReap(t *testing.T, snippet string) {
 	if out, err := exec.Command("sh", "-c", snippet).CombinedOutput(); err != nil {
 		t.Fatalf("reap failed: %v\n%s", err, out)
 	}
+}
+
+// survives allows a killed process the moment the kernel takes to end it, which
+// a loaded host stretches past the reap's return.
+func survives(pid int) bool {
+	for range 50 {
+		if !alive(pid) {
+			return false
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return true
 }
 
 // alive counts a zombie as gone: it has exited and only waits to be collected.

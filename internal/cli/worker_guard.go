@@ -27,10 +27,13 @@ func inContainerReapSnippet(unitName, workerCmd, sitePath string) string {
 		`[ "$(readlink /proc/$p/cwd 2>/dev/null)" = ` + podman.ShellQuote(sitePath) + ` ] || continue; ` +
 		`case "$(tr "\0" " " 2>/dev/null < "$f" | tr -d "\047\042")" in ` + podman.ShellQuote(cmd) + `*) ` +
 		`g=$(awk "{print \$5}" /proc/$p/stat 2>/dev/null); [ -n "$g" ] && echo "-$g";; esac; done; }; ` +
-		`for p in $(m); do kill -TERM "$p" 2>/dev/null; done; ` +
+		// A group found on the first pass is waited on and killed even after the
+		// process that matched has left it, since its children carry no tag.
+		`s=$(m); for p in $s; do kill -TERM "$p" 2>/dev/null; done; ` +
+		`left() { m; for p in $s; do case "$p" in -*) kill -0 "$p" 2>/dev/null && echo "$p";; esac; done; }; ` +
 		`read u _ < /proc/uptime; end=$((${u%.*}${u#*.}+500)); ` +
-		`while [ -n "$(m)" ]; do read u _ < /proc/uptime; [ $((${u%.*}${u#*.})) -lt "$end" ] || break; sleep 0.1; done; ` +
-		`for p in $(m); do kill -KILL "$p" 2>/dev/null; done`
+		`while [ -n "$(left)" ]; do read u _ < /proc/uptime; [ $((${u%.*}${u#*.})) -lt "$end" ] || break; sleep 0.1; done; ` +
+		`for p in $(left); do kill -KILL "$p" 2>/dev/null; done`
 }
 
 // longestWord is the most telling word of a command that a process running it
