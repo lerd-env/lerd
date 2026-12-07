@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,30 +74,57 @@ func TestReconcileDefaultService_noRestartWhenTheUnitIsCurrent(t *testing.T) {
 // config, resolving the preset afresh picked the newest minor from the registry.
 func TestEnsureDefaultPresetQuadletDiff_keepsTheInstalledImage(t *testing.T) {
 	reconcileEnv(t)
-	cacheDir := t.TempDir()
-	t.Setenv("LERD_REGISTRY_CACHE_DIR", cacheDir)
 	const installed = "docker.io/library/mysql:8.4.1"
-	ref, err := registry.ParseImage(installed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := sha256.Sum256([]byte(ref.Registry + "/" + ref.Repo))
-	tags := `{"fetched_at":"` + time.Now().UTC().Format(time.RFC3339) + `","tags":[{"name":"8.4.1"},{"name":"8.4.13"}]}`
-	if err := os.WriteFile(filepath.Join(cacheDir, hex.EncodeToString(key[:])+".json"), []byte(tags), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(config.QuadletDir(), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	unit := filepath.Join(config.QuadletDir(), "lerd-mysql.container")
-	if err := os.WriteFile(unit, []byte("[Container]\nImage="+installed+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	plantInstalledImage(t, "mysql", installed, "8.4.1", "8.4.13")
 
 	if _, err := ensureDefaultPresetQuadletDiff("mysql"); err != nil {
 		t.Fatal(err)
 	}
 	if got := podman.InstalledImage("lerd-mysql"); got != installed {
 		t.Fatalf("lerd start moved mysql to %s, want it left on %s", got, installed)
+	}
+}
+
+// lerd update rewrites every default unit, and Meilisearch's patch strategy is
+// what keeps an existing install on its minor when the preset moves on (v1.42 to
+// v1.60): the new binary can't open the old data dir.
+func TestEnsureDefaultPresetQuadlet_keepsMeilisearchOnItsMinor(t *testing.T) {
+	reconcileEnv(t)
+	const installed = "docker.io/getmeili/meilisearch:v1.42.1"
+	plantInstalledImage(t, "meilisearch", installed, "v1.42.1", "v1.60.0", "v1.60.1")
+
+	if err := EnsureDefaultPresetQuadlet("meilisearch"); err != nil {
+		t.Fatal(err)
+	}
+	if got := podman.InstalledImage("lerd-meilisearch"); got != installed {
+		t.Fatalf("lerd update moved meilisearch to %s, want it left on %s", got, installed)
+	}
+}
+
+// plantInstalledImage writes name's unit on image and seeds the registry tag
+// cache for its repository with tags, so resolving the preset never goes online.
+func plantInstalledImage(t *testing.T, name, image string, tags ...string) {
+	t.Helper()
+	cacheDir := t.TempDir()
+	t.Setenv("LERD_REGISTRY_CACHE_DIR", cacheDir)
+	ref, err := registry.ParseImage(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := make([]string, len(tags))
+	for i, tag := range tags {
+		items[i] = `{"name":"` + tag + `"}`
+	}
+	key := sha256.Sum256([]byte(ref.Registry + "/" + ref.Repo))
+	cache := `{"fetched_at":"` + time.Now().UTC().Format(time.RFC3339) + `","tags":[` + strings.Join(items, ",") + `]}`
+	if err := os.WriteFile(filepath.Join(cacheDir, hex.EncodeToString(key[:])+".json"), []byte(cache), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(config.QuadletDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unit := filepath.Join(config.QuadletDir(), "lerd-"+name+".container")
+	if err := os.WriteFile(unit, []byte("[Container]\nImage="+image+"\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

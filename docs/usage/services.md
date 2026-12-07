@@ -24,7 +24,7 @@
 
 `stop` and `remove` refuse a name lerd has nothing installed under, with the same `unknown service` error `start` gives, so a mistyped name is never reported as stopped or removed. `remove --purge` still reaches a service you removed without it, to wipe the data that remove kept.
 
-Available services: `mysql` (8.4 LTS canonical, 9.7 LTS / 5.7 alternates), `redis` (7-alpine), `postgres` (16 canonical with PostGIS, 17 / 18 alternates), `meilisearch` (v1.42), `rustfs` (S3-compatible), `mailpit` (SMTP catcher).
+Available services: `mysql` (8.4 LTS canonical, 9.7 LTS / 5.7 alternates), `redis` (7-alpine), `postgres` (16 canonical with PostGIS, 17 / 18 alternates), `meilisearch` (v1.60), `rustfs` (S3-compatible), `mailpit` (SMTP catcher).
 
 Default services are defined as YAML presets with `default: true` in the lerd binary. Adding or replacing a default service is a YAML edit, not a code change. Each preset declares its own `update_strategy` (patch / minor / rolling), whether `track_latest` should auto-bump fresh installs to the current upstream, whether `allow_major_upgrade` lets the cross-strategy upgrade button cross numeric majors, and where the engine records the version that wrote its data (`data_version_file`) so a data dir that outlives its config still gets a server that can open it. See [Service updates](service-updates.md) for the full update / upgrade / migrate / rollback flow.
 
@@ -35,7 +35,7 @@ Default services are defined as YAML presets with `default: true` in the lerd bi
 │ Service     │ Version │ Status │ Update │
 ├─────────────┼─────────┼────────┼────────┤
 │ mailpit     │ latest  │ active │        │
-│ meilisearch │ v1.42.1 │ active │        │
+│ meilisearch │ v1.60.0 │ active │        │
 │ mysql       │ v8.4.9  │ active │        │
 │ postgres    │ v16     │ active │        │
 │ redis       │ v7.4.8  │ active │        │
@@ -212,7 +212,7 @@ Opting out does not stop a lerd service that is already running. Leave it (the t
 
 Use `host.containers.internal` as the host, never `127.0.0.1` or `localhost`. The app runs inside the PHP-FPM container, where loopback is the container itself; `host.containers.internal` is an entry lerd maintains that points at an address it has probed and found routable back to your machine. `lerd doctor` prints the one in force under **Container → Host connectivity**.
 
-A site on the [native runtime](../features/native-runtime.md) is the exception: its PHP runs on your machine, not in a container, so it reaches your server at `127.0.0.1` like any other local program, and `host.containers.internal` does not resolve there.
+A site on the [native runtime](../features/native-runtime.md) is the exception: its PHP runs on your machine, not in a container, so it reaches your server at `127.0.0.1` like any other local program, and `host.containers.internal` does not resolve there. Once nginx runs on the host as well, `lerd doctor` skips the Container → Host probe, since there is no nginx container to probe from.
 
 ### What the host server has to allow
 
@@ -252,7 +252,7 @@ Services run as Podman containers on the `lerd` network. Two hostnames apply dep
 | MySQL | 8.4 LTS (`mysql:8.4`) | 127.0.0.1 | lerd-mysql | 3306 | root | `lerd` | `lerd` |
 | PostgreSQL | 16 + PostGIS 3.5 | 127.0.0.1 | lerd-postgres | 5432 | postgres | `lerd` | `lerd` |
 | Redis | 7-alpine | 127.0.0.1 | lerd-redis | 6379 | - | - | - |
-| Meilisearch | v1.42 | 127.0.0.1 | lerd-meilisearch | 7700 | - | - | per-site index prefix |
+| Meilisearch | v1.60 | 127.0.0.1 | lerd-meilisearch | 7700 | - | - | per-site index prefix |
 | RustFS | latest | 127.0.0.1 | lerd-rustfs | 9000 | `lerd` | `lerdpassword` | per-site bucket |
 | Mailpit SMTP | latest | 127.0.0.1 | lerd-mailpit | 1025 | - | - | - |
 

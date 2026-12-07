@@ -137,7 +137,10 @@ api GET /api/services >/dev/null
 check "lerd idle pin" lerd idle pin "$name"
 check "6.58 a stale wired record does not keep mailpit awake" wait_for 10 kept_awake_is mailpit "$name" no
 site_services() { api GET /api/sites | python3 -c 'import json,sys; print([s.get("services") for s in json.load(sys.stdin) if s["name"]==sys.argv[1]])' "$1"; }
-check_not "6.58 and the Overview drops mailpit" "'mailpit'" site_services "$name"
+overview_drops() { ! site_services "$1" | grep -q "'$2'"; }
+export -f site_services overview_drops api
+# The sites snapshot catches up a moment after the env change, as the list above.
+check "6.58 and the Overview drops mailpit" wait_for 10 overview_drops "$name" mailpit
 check "lerd idle unpin" lerd idle unpin "$name"
 mv .env.vm-bak .env
 touch .env

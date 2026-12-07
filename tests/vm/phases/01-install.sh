@@ -144,3 +144,5 @@ else
 	skip "1.19 the Linux application entry cold-starts lerd" "no desktop session on this guest (only omarchy has one)"
 fi
 skip "1.20 the macOS app splash" "macOS only"
+# Install's desktop app question needs a person at a terminal, as the MCP one does.
+check_not "1.21 lerd install with no terminal asks nothing about the desktop app" 'Install the Lerd desktop app' lerd install

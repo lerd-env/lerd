@@ -1270,7 +1270,13 @@ func syncWorktree(sitePath, worktreeName, action string, pruneStale bool) bool {
 		// it is running composer/npm install with streamed output and
 		// would race the watcher's vendor seed otherwise.
 		if release, ok, _ := gitpkg.TryLockInstall(wt.Path); ok {
-			gitpkg.EnsureWorktreeDeps(sitePath, wt.Path, wt.Domain, site.Secured, nil)
+			// A new worktree gets its own attempt; a checkout in one keeps
+			// the memo, so a failing install is not rerun on every HEAD write.
+			if action == "added" {
+				gitpkg.EnsureNewWorktreeDeps(sitePath, wt.Path, wt.Domain, site.Secured, nil)
+			} else {
+				gitpkg.EnsureWorktreeDeps(sitePath, wt.Path, wt.Domain, site.Secured, nil)
+			}
 			release()
 		}
 		// Provision the isolated DB for a worktree that committed

@@ -436,7 +436,9 @@ rm -rf "$HOME/.local/share/lerd/node-musl"
 check_out "4.37 lerd php says it runs the image's Node while the site's build is missing" 'lerd shell' bash -c "cd $DEMO_DIR && lerd php -r '' 2>&1"
 check "lerd link" bash -c "cd $DEMO_DIR && lerd link </dev/null"
 # The site pins a major (22); the container's build of it may be a newer minor than the host's.
-check_out "4.37 after lerd link, composer in the container runs the site's Node" '^same$' bash -c "cd $DEMO_DIR && h=\$(node --version) && c=\$(lerd composer exec -- node --version 2>/dev/null) && if [ \"\${h%%.*}\" = \"\${c%%.*}\" ]; then echo same; else echo \"host \$h container \$c\"; fi"
+# lerd node runs the site's Node: a bare node is the guest's, or none at all, and
+# the shim is absent when nvm or fnm manages Node.
+check_out "4.37 after lerd link, composer in the container runs the site's Node" '^same$' bash -c "cd $DEMO_DIR && h=\$(lerd node --version) && c=\$(lerd composer exec -- node --version 2>/dev/null) && if [ \"\${h%%.*}\" = \"\${c%%.*}\" ]; then echo same; else echo \"host \$h container \$c\"; fi"
 # A version whose unit outlived its image (a failed build, a podman rmi) builds it on start.
 img=$PROJECTS/vmphpimg
 mkdir -p "$img" && echo 8.3 >"$img/.php-version"

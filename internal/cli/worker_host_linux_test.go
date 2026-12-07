@@ -77,6 +77,10 @@ func TestWriteHostWorkerUnitFile_useFnmExec(t *testing.T) {
 	if !strings.Contains(unit, "Wants=lerd-php84-fpm.service") {
 		t.Errorf("host worker must pull up the FPM unit at boot; got:\n%s", unit)
 	}
+	// What the worker's shims start in the container is found by this tag.
+	if !strings.Contains(unit, "Environment=LERD_WORKER=lerd-vite-mysite\n") {
+		t.Errorf("host worker must tag its processes with its unit; got:\n%s", unit)
+	}
 }
 
 // A bun project (bun.lockb present, bun installed at ~/.bun/bin) must run its
@@ -409,6 +413,11 @@ func TestWriteWorkerUnitFile_hostFalse_usesPodman(t *testing.T) {
 	}
 	if !strings.Contains(unit, "BindsTo=lerd-php84-fpm.service") {
 		t.Error("container worker must bind to FPM unit")
+	}
+	// A host worker's stop finds what it left in the container by tag, and must
+	// not take this one, whose command may start with the same words.
+	if !strings.Contains(unit, "--env=LERD_SITE=mysite --env=LERD_WORKER=lerd-horizon-mysite ") {
+		t.Errorf("container worker must tag its exec with its unit:\n%s", unit)
 	}
 }
 

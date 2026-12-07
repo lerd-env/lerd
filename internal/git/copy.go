@@ -80,28 +80,17 @@ func copyFileWithMode(src, dst string, mode os.FileMode) error {
 	return nil
 }
 
-// InstallDependencies runs composer install and the JS package manager
-// matching whatever lockfile the project ships so vendor/ and node_modules/
-// match that checkout's own lockfiles. composer goes through the lerd
-// shim (which routes into the project's PHP-FPM container); JS tooling
-// goes through whichever of pnpm/yarn/bun/npm is on PATH, preferring the
-// npm shim from BinDir when the project uses npm so the fnm Node version
-// is picked up.
-//
-// Each install is skipped when the relevant install marker
-// (vendor/composer/installed.json for composer, the package manager's own
-// marker under node_modules for JS) is at-or-newer than the lockfile —
-// nothing has drifted, so re-running install would just burn cycles on
-// post-autoload-dump scripts (Laravel package:discover, Filament asset
-// publish, etc.) for no observable change.
-//
-// Errors are aggregated and returned; callers should log them rather than
-// treat them as fatal since the worktree is still usable with the copied
-// trees from main. out receives both stdout and stderr from composer and
-// the JS package manager; pass nil to fall back to the watcher daemon's
-// own stdout/stderr (which the original launchd unit captures into
-// lerd-watcher.log).
+// InstallDependencies runs composer install and the project's JS install, each
+// only when its marker is older than its lockfile, and joins their errors for the
+// caller to log: the worktree still works on the trees copied from main.
 func InstallDependencies(projectPath string, out io.Writer) error {
+	return installDependencies(projectPath, out, true)
+}
+
+// installDependencies is InstallDependencies with the pass's failed-lockfile
+// memo optional: an install of its own, outside a pass, neither reads nor
+// writes it, so it cannot skip on or poison another worktree's attempt.
+func installDependencies(projectPath string, out io.Writer, inPass bool) error {
 	var errs []error
 
 	if composerNeedsInstall(projectPath) {
@@ -113,10 +102,12 @@ func InstallDependencies(projectPath string, out io.Writer) error {
 	if jsNeedsInstall(projectPath) {
 		marker, ref := jsInstallPaths(projectPath)
 		digest := fileDigest(ref)
-		if jsInstallAlreadyFailed(digest) {
+		if inPass && jsInstallAlreadyFailed(digest) {
 			errs = append(errs, fmt.Errorf("js install: skipped, %s already failed to install earlier in this pass", filepath.Base(ref)))
 		} else if err := jsInstaller(projectPath, out); err != nil {
-			recordJSInstallFailure(digest)
+			if inPass {
+				recordJSInstallFailure(digest)
+			}
 			errs = append(errs, err)
 		} else {
 			stampInstallMarker(marker)
@@ -162,26 +153,19 @@ func JSInstallCommandAt(dir, ref, prefix string) string {
 	return name + " " + args[0]
 }
 
-// RunNpmScript executes `<package-manager> run <script>` in projectPath,
-// using the lerd npm shim for npm projects so fnm's current Node version
-// wins and falling back to PATH for pnpm/yarn/bun. Exported for callers like
-// `lerd worktree add` that opt into a build step interactively. out receives
-// both stdout and stderr from the build; pass os.Stdout for CLI use or an
-// SSE writer to surface vite/webpack failures in the dashboard modal.
+// RunNpmScript runs `<package-manager> run <script>` in projectPath, for callers
+// such as `lerd worktree add` that opt into a build. out receives stdout and
+// stderr, os.Stdout when nil.
 func RunNpmScript(projectPath, script string, out io.Writer) error {
 	name, _ := jsPackageManager(projectPath)
-	var bin string
-	if name == "npm" {
-		bin = filepath.Join(config.BinDir(), "npm")
-	} else if p, ok := lookJSBin(name); ok {
-		bin = p
-	} else {
+	bin, args, ok := jsCommand(name, "run", script)
+	if !ok {
 		return fmt.Errorf("%s not found on PATH", name)
 	}
 	if out == nil {
 		out = os.Stdout
 	}
-	cmd := exec.Command(bin, "run", script)
+	cmd := exec.Command(bin, args...)
 	cmd.Dir = projectPath
 	cmd.Stdout = out
 	cmd.Stderr = out
@@ -419,27 +403,35 @@ func fileDigest(path string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// runJSInstall resolves the chosen package manager's binary and runs the
-// install. For npm we use the lerd shim from BinDir so fnm's current Node
-// version wins; other managers go through PATH since lerd doesn't shim
-// them. Missing binary is logged and returned so the caller aggregates it
-// with other setup errors. out is forwarded to runIn.
+// runJSInstall resolves the chosen package manager as jsCommand does and runs
+// the install. Missing binary is returned so the caller aggregates it with
+// other setup errors. out is forwarded to runIn.
 func runJSInstall(projectPath string, out io.Writer) error {
 	name, args := jsPackageManager(projectPath)
 
-	var bin string
-	if name == "npm" {
-		bin = filepath.Join(config.BinDir(), "npm")
-	} else if p, ok := lookJSBin(name); ok {
-		bin = p
-	} else {
+	bin, binArgs, ok := jsCommand(name, args...)
+	if !ok {
 		return fmt.Errorf("%s (lockfile present) not found on PATH — install it to hydrate node_modules", name)
 	}
 
-	if err := runInEnv(projectPath, out, nodeOnPath(os.Environ()), bin, args...); err != nil {
+	if err := runInEnv(projectPath, out, nodeOnPath(os.Environ()), bin, binArgs...); err != nil {
 		return fmt.Errorf("%s %s: %w", name, args[0], err)
 	}
 	return nil
+}
+
+// lerdBinary is the lerd that `lerd npm` runs from. A var so tests can override it.
+var lerdBinary = config.LerdBinary
+
+// jsCommand is the binary and arguments that run a JS package manager with args.
+// npm runs as `lerd npm`, under the active Node manager, since lerd puts no npm
+// shim on PATH for nvm. The others resolve through lookJSBin, false when absent.
+func jsCommand(name string, args ...string) (string, []string, bool) {
+	if name == "npm" {
+		return lerdBinary(), append([]string{"npm"}, args...), true
+	}
+	bin, ok := lookJSBin(name)
+	return bin, args, ok
 }
 
 // nodeOnPath puts lerd's bin dir, which holds the node shim, at the front of

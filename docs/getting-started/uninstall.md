@@ -46,7 +46,7 @@ On Fedora and Ubuntu 26.04, which build the initramfs with dracut, run the `sudo
 
 ## macOS
 
-`lerd uninstall` removes the launchd agents, the `.test` resolver, the containers, the Lerd app in `~/Applications` and the binary. With Homebrew, finish with:
+`lerd uninstall` removes the launchd agents, the units lerd-supervisor runs (nginx, DNS, the dashboard, the watcher, the native PHP pools and every worker), the `.test` resolver, the containers, the Lerd app in `~/Applications` and the binary. A later `lerd install` writes them all back and starts them, the native PHP pools your sites use included, so a reinstall serves your sites without a `lerd start`. A reinstall over an uninstall from an older lerd, which left those units behind marked disabled, turns nginx back on when autostart is on. With Homebrew, finish with:
 
 ```bash
 brew uninstall lerd
@@ -60,7 +60,7 @@ The Podman machine stays. Remove it with `podman machine rm` if nothing else use
 
 ## Windows (WSL2)
 
-Run `lerd uninstall` inside the distro. It also cleans the Windows side: `lerd.exe` and the `php`, `composer` and `node` shims with their `PATH` entry, the start at login, the Quick access pins, the desktop app's autostart and `lerd://` handler, and, in one administrator prompt, the `.test` DNS rule and the `lerd LAN` firewall rule.
+Run `lerd uninstall` inside the distro. It also cleans the Windows side: `lerd.exe` and the `php`, `composer` and `node` shims with their `PATH` entry, the start at login, the Quick access pins, the desktop app's autostart and `lerd://` handler, and, in one administrator prompt, the `.test` DNS rule and the `lerd LAN` firewall rule. After a `--keep-data` uninstall, installing again inside the distro sets that Windows side back up, so `lerd.exe` works from Windows as before.
 
 Two things are left for you:
 

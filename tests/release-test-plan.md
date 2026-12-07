@@ -323,6 +323,7 @@ Then the ways in that are not a terminal:
       start streams back unit by unit rather than leaving a dead page
 - [ ] The Linux application entry cold-starts lerd and reports its progress
 - [ ] macOS: the Lerd app's splash reads the same stream
+- [ ] `lerd install` with no terminal asks nothing about the desktop app
 
 ---
 
@@ -817,6 +818,13 @@ The store's package layer sits under the definitions:
       brings back the committed list with those exceptions applied
 - [ ] A worker started in a project with no `.lerd.yaml` yet writes the file
       with that worker in its `workers:` list
+- [ ] Two host workers and a container worker running the same command in one
+      directory, and a host worker whose command is wrapped in `sh -c`: stopping
+      one leaves the others running in the container, and the stopped one leaves
+      nothing behind there
+- [ ] macOS: a custom worker whose command is `sh -c "FOO=bar php artisan
+      queue:work"`: kill its host-side `podman exec` and one `queue:work` comes
+      back in the container, not two; `lerd worker stop` leaves none
 
 ---
 
@@ -890,6 +898,11 @@ lerd worktree add -b feat-x
 - [ ] Switching the main checkout to a branch whose composer.json requires a
       newer installed PHP moves the site onto it before composer install runs,
       prints `PHP switched to <version> for this branch`, **200**
+- [ ] With nvm as the Node manager, a worktree's `npm ci` and `npm run build`
+      run through the manager: `lerd worktree setup` reports no failure, the
+      worktree's `node_modules` is freshly installed and its Vite manifest built
+- [ ] `lerd worktree setup` on a plain git worktree returns only once the
+      watcher's `npm ci` for it is done, also where `/home` is a symlink
 
 ---
 
@@ -1439,10 +1452,20 @@ Run last on each guest, because it is destructive.
 - [ ] `lerd uninstall --force` skips prompts on a second guest
 - [ ] Reinstall on top of the uninstalled machine and **https → 200** again on a
       re-linked existing project, with its data intact
+- [ ] On macOS, by hand: after `lerd uninstall`, a reinstall prints no
+      `lerd-supervisor` WARN, nginx, lerd-dns and under the native runtime the
+      PHP pools the sites use come up, and no
+      `~/.local/share/lerd/runner/*.disabled` marker is left behind
+- [ ] On macOS, by hand: `lerd install` with no desktop app asks to install it,
+      a yes installs the signed app and switches notifications to native, a no
+      is not asked again, and the one-line installer's own question is not
+      repeated by the `lerd install` it runs
 - [ ] On macOS, by hand: `lerd uninstall` asks to remove the desktop app, quits
       it and deletes `Lerd.app`; its `~/Library/Application Support/Lerd` goes
       only with **remove my data**, and an app that will not quit is left in
       place with a note. No other `Lerd.app`, the launcher included, is touched
+- [ ] On WSL, an uninstall that keeps data and the reinstall on top leave
+      `lerd.exe` working from Windows again
 
 ---
 
@@ -1570,6 +1593,8 @@ skipped rather than quietly passing it.
       after pausing and resuming it on the host; once it has a worktree, `lerd install`
       keeps nginx in its container and `lerd status` names the site as the reason,
       and the worktree still answers after `lerd php:runtime native` and `lerd start`
+- [ ] With nginx on the host, `lerd doctor` reports the container → host
+      probe as skipped (nginx runs on the host), not as a failure
 - [ ] With nginx on the host, `lerd lan:expose` and `lerd lan:unexpose` leave
       `lerd status` on `nginx (host)` with no `lerd-nginx` container restarting,
       and `http://lerd.localhost` opens the dashboard in both states

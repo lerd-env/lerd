@@ -474,8 +474,8 @@ func dumpNetwork(w io.Writer) {
 	fmt.Fprintln(w)
 
 	fmt.Fprintln(w, "── host gateway probe (host.containers.internal)")
-	if !services.Mgr.IsActive(podman.WebServerUnit) || !services.Mgr.IsActive("lerd-ui") {
-		fmt.Fprintln(w, "skipped: lerd-nginx and/or lerd-ui not running")
+	if skip, _ := hostProbeSkipReason(services.Mgr.IsActive(podman.WebServerUnit), config.NginxOnHost(), services.Mgr.IsActive("lerd-ui")); skip != "" {
+		fmt.Fprintln(w, skip)
 	} else if ip := podman.DetectHostGatewayIPProbeOnly(); ip != "" {
 		fmt.Fprintf(w, "reachable via %s\n", ip)
 	} else {

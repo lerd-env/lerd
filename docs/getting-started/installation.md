@@ -376,3 +376,5 @@ flatpak install --user https://lerd.sh/lerd.flatpakref
 ```
 
 Update it with `flatpak update`, or let your software centre do it. Once it is installed, `lerd dashboard` and the tray's **Open Dashboard** open the app instead of a browser tab, and clicking a native notification opens it through its `lerd://` scheme. On a fresh Linux install with Flatpak available, the one-line installer offers to install it for you.
+
+`lerd install` asks the same question when the app is missing, so an install that never went through the one-line installer, such as `brew install lerd`, is offered it too. On macOS it does the same signature check and copy the one-line installer does, and on Linux it needs Flatpak and is never asked under WSL. It asks nothing when the one-line installer already asked during the same run, on an `--unattended` install, or with no terminal to answer. A no is remembered, so `lerd install` and `lerd update` stop asking.

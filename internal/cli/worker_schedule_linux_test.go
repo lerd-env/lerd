@@ -40,6 +40,9 @@ func TestWriteWorkerUnitFile_ScheduleEmitsTimer(t *testing.T) {
 	if strings.Contains(string(svc), "Restart=") {
 		t.Errorf("scheduled worker service must not declare Restart=:\n%s", svc)
 	}
+	if !strings.Contains(string(svc), "--env=LERD_WORKER=lerd-schedule-mysite ") {
+		t.Errorf("scheduled worker service must tag its exec with its unit:\n%s", svc)
+	}
 
 	timer, err := os.ReadFile(filepath.Join(systemdDir, "lerd-schedule-mysite.timer"))
 	if err != nil {

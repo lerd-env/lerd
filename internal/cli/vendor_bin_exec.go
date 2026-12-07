@@ -71,6 +71,11 @@ func containerExecEnvArgs(cwd string) []string {
 	// manager, direnv) injected into lerd's own process. Names only: podman
 	// reads each value out of lerd's environment, so no secret is in argv.
 	args = append(args, envpass.Args(cwd, os.Environ())...)
+	// A host worker's unit tags the shims it runs, so what they start in the
+	// container is found by that tag when the worker stops.
+	if _, ok := os.LookupEnv(workerTagEnv); ok {
+		args = append(args, "--env", workerTagEnv)
+	}
 	// Point composer/git at the shared ssh-agent when it's running, so private
 	// packages with passphrase-protected keys authenticate over SSH. No-op when
 	// the agent isn't up (falls back to the bind-mounted on-disk keys).

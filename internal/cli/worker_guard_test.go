@@ -12,7 +12,7 @@ import (
 // `true` is used as the podman binary so the orphan-cleanup step always
 // succeeds quickly without contacting a real podman machine.
 type guardArgs struct {
-	pidFile, podmanBin, container, sitePath, workerCmd, runCmd string
+	pidFile, podmanBin, container, unitName, sitePath, workerCmd, runCmd string
 }
 
 func defaultGuardArgs(pidFile, runCmd string) guardArgs {
@@ -20,6 +20,7 @@ func defaultGuardArgs(pidFile, runCmd string) guardArgs {
 		pidFile:   pidFile,
 		podmanBin: "true",
 		container: "lerd-php84-fpm",
+		unitName:  "lerd-queue-site",
 		sitePath:  "/Users/test/site",
 		workerCmd: "php artisan queue:work",
 		runCmd:    runCmd,
@@ -27,14 +28,14 @@ func defaultGuardArgs(pidFile, runCmd string) guardArgs {
 }
 
 func (a guardArgs) build() string {
-	return buildWorkerGuard(a.pidFile, a.podmanBin, a.container, a.sitePath, a.workerCmd, a.runCmd)
+	return buildWorkerGuard(a.pidFile, a.podmanBin, a.container, a.unitName, a.sitePath, a.workerCmd, a.runCmd)
 }
 
 func TestBuildWorkerGuard_WrapsCommand(t *testing.T) {
 	a := defaultGuardArgs("/tmp/lerd-queue-alpha.pid", "podman exec -w /site lerd-php84-fpm php artisan queue:work")
 	got := a.build()
 
-	for _, want := range []string{a.pidFile, a.runCmd, "kill -0", "exec ", "pgrep -f", "readlink /proc/$p/cwd", "'php artisan queue:work'", "'/Users/test/site'"} {
+	for _, want := range []string{a.pidFile, a.runCmd, "kill -0", "exec ", "'LERD_WORKER=lerd-queue-site'", "'php artisan queue:work'", "'/Users/test/site'"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("guard missing %q:\n%s", want, got)
 		}
@@ -112,12 +113,9 @@ func TestBuildWorkerGuard_WritesPIDFileBeforeExec(t *testing.T) {
 	}
 }
 
-// TestBuildWorkerGuard_RunsOrphanCleanupBeforeExec verifies the orphan
-// cleanup step (step 2) runs even when the pid file is missing — this is
-// the suspend/wake codepath. We swap `podman` for a stub that records
-// each argument so the test asserts the inner sh -c script contains
-// both the worker command and the site path (the cwd-scoping that
-// keeps cross-site sibling workers from being killed).
+// The orphan cleanup runs even when the pid file is missing, which is the
+// suspend/wake path: a stub podman records the script it was handed, and that
+// script looks for the worker's own tag.
 func TestBuildWorkerGuard_RunsOrphanCleanupBeforeExec(t *testing.T) {
 	tmp := t.TempDir()
 	pidFile := filepath.Join(tmp, "worker.pid")
@@ -133,6 +131,7 @@ func TestBuildWorkerGuard_RunsOrphanCleanupBeforeExec(t *testing.T) {
 		pidFile:   pidFile,
 		podmanBin: stub,
 		container: "lerd-php84-fpm",
+		unitName:  "lerd-queue-parkapp",
 		sitePath:  "/Users/u/parkapp",
 		workerCmd: "php artisan queue:work --queue=default",
 		runCmd:    "true",
@@ -147,18 +146,14 @@ func TestBuildWorkerGuard_RunsOrphanCleanupBeforeExec(t *testing.T) {
 		t.Fatalf("orphan cleanup did not invoke podman: %v", err)
 	}
 	// The first three args are the literal `exec`, container name, and
-	// `sh -c`. The fourth is the inner script (one shell arg) — must
-	// contain both the worker command and the site path so the cwd
-	// scoping is in effect.
+	// `sh -c`. The fourth is the inner script (one shell arg).
 	gotStr := string(got)
 	for _, want := range []string{
 		"<exec>",
 		"<lerd-php84-fpm>",
 		"<sh>",
 		"<-c>",
-		"php artisan queue:work --queue=default",
-		"/Users/u/parkapp",
-		"readlink /proc/$p/cwd",
+		"LERD_WORKER=lerd-queue-parkapp",
 	} {
 		if !strings.Contains(gotStr, want) {
 			t.Errorf("orphan cleanup missing %q in args:\n%s", want, gotStr)
@@ -187,6 +182,7 @@ func TestBuildWorkerGuard_SkipsOrphanCleanupWhenOuterAlive(t *testing.T) {
 		pidFile:   pidFile,
 		podmanBin: stub,
 		container: "lerd-php84-fpm",
+		unitName:  "lerd-queue-parkapp",
 		sitePath:  "/Users/u/parkapp",
 		workerCmd: "php artisan queue:work",
 		runCmd:    "false",
@@ -199,11 +195,10 @@ func TestBuildWorkerGuard_SkipsOrphanCleanupWhenOuterAlive(t *testing.T) {
 	}
 }
 
-// TestBuildWorkerReapCommand_TargetsContainerAndCwd verifies the stop-time reap
-// (persisted as a worker's .reap sidecar) invokes `podman exec <container> sh -c`
-// with the same cwd-scoped kill the launch guard uses, so a stop terminates the
-// in-container worker (and its file-watcher child) instead of orphaning it.
-func TestBuildWorkerReapCommand_TargetsContainerAndCwd(t *testing.T) {
+// The stop-time reap, persisted as a worker's .reap sidecar, runs the guard's
+// tagged kill in the container, so a stop takes the in-container worker and its
+// children instead of orphaning them.
+func TestBuildWorkerReapCommand_TargetsContainerAndTag(t *testing.T) {
 	tmp := t.TempDir()
 	marker := filepath.Join(tmp, "podman-ran")
 	stub := filepath.Join(tmp, "podman-stub")
@@ -212,7 +207,7 @@ func TestBuildWorkerReapCommand_TargetsContainerAndCwd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reap := buildWorkerReapCommand(stub, "lerd-php85-fpm", "/Users/u/lferp", "php artisan horizon:listen")
+	reap := buildWorkerReapCommand(stub, "lerd-php85-fpm", "lerd-horizon-lferp", "/Users/u/lferp", "php artisan horizon:listen")
 	if err := exec.Command("sh", "-c", reap).Run(); err != nil {
 		t.Fatalf("reap run failed: %v", err)
 	}
@@ -227,9 +222,7 @@ func TestBuildWorkerReapCommand_TargetsContainerAndCwd(t *testing.T) {
 		"<lerd-php85-fpm>",
 		"<sh>",
 		"<-c>",
-		"php artisan horizon:listen",
-		"/Users/u/lferp",
-		"readlink /proc/$p/cwd",
+		"LERD_WORKER=lerd-horizon-lferp",
 	} {
 		if !strings.Contains(gotStr, want) {
 			t.Errorf("reap command missing %q in podman args:\n%s", want, gotStr)

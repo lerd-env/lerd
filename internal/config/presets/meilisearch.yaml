@@ -8,7 +8,10 @@ update_strategy: patch
 track_latest: true
 description: Meilisearch search engine
 family: meilisearch
-image: docker.io/getmeili/meilisearch:v1.42
+# Fallback for a fresh install when the registry can't be reached. Keep it at
+# v1.60 or later: v1.42 stops matching typo queries for a word once a later
+# document-addition task adds another document containing it.
+image: docker.io/getmeili/meilisearch:v1.60
 ports:
   - "7700:7700"
 data_dir: /meili_data

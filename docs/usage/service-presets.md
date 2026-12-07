@@ -48,7 +48,7 @@ Static files are declared inline with `content`. A file whose body must be compu
 | `mysql` | `docker.io/library/mysql:8.4` (LTS) | `minor` (track_latest) | Multi-version: 8.4 canonical + 9.7 LTS, 5.7 alternates. Every version defaults to the family port `3306`; the guard shifts a later sibling off it when one is already installed. SQL migration supported. |
 | `postgres` | `docker.io/postgis/postgis:16-3.5-alpine` | `minor` (track_latest) | Multi-version: 16 canonical + 17, 18 alternates. Every version defaults to the family port `5432`; the guard shifts a later sibling off it when one is already installed. SQL migration supported. |
 | `redis` | `docker.io/library/redis:7-alpine` | `minor` (track_latest) | Forward-compat across 7.x patches. |
-| `meilisearch` | `docker.io/getmeili/meilisearch:v1.42` | `patch` (track_latest) | Cross-minor upgrades require manual dump/restore, automated migration is **not** offered for Meilisearch (binary dump format is version-specific). |
+| `meilisearch` | `docker.io/getmeili/meilisearch:v1.60` | `patch` (track_latest) | Cross-minor upgrades require manual dump/restore, automated migration is **not** offered for Meilisearch (binary dump format is version-specific). Existing installs stay on their minor. Move one off v1.42, which loses typo matching, as [Service updates](service-updates.md#meilisearch-across-minor-lines) shows. |
 | `rustfs` | `docker.io/rustfs/rustfs:latest` | `rolling` | S3-compatible. |
 | `mailpit` | `docker.io/axllent/mailpit:latest` | `rolling` | SMTP catcher. |
 

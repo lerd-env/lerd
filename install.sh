@@ -183,6 +183,11 @@ ask_dns_mode() {
   fi
 }
 
+# Set once this script has offered the desktop app, so `lerd install` does not
+# ask again, and to "declined" on a no, which it remembers. An older binary
+# ignores LERD_DESKTOP_APP_ASKED.
+DESKTOP_APP_ASKED=""
+
 # PHP runtime chosen on a first macOS install. Applied after `lerd install`
 # through `lerd php:runtime`, the same switch the dashboard runs.
 PHP_RUNTIME="container"
@@ -216,9 +221,9 @@ ask_php_runtime() {
 # services only.
 run_lerd_install() {
   if have_tty; then
-    LERD_PHP_RUNTIME="$PHP_RUNTIME" "${INSTALL_DIR}/${BINARY}" install "$@" </dev/tty
+    LERD_PHP_RUNTIME="$PHP_RUNTIME" LERD_DESKTOP_APP_ASKED="$DESKTOP_APP_ASKED" "${INSTALL_DIR}/${BINARY}" install "$@" </dev/tty
   else
-    LERD_PHP_RUNTIME="$PHP_RUNTIME" "${INSTALL_DIR}/${BINARY}" install "$@"
+    LERD_PHP_RUNTIME="$PHP_RUNTIME" LERD_DESKTOP_APP_ASKED="$DESKTOP_APP_ASKED" "${INSTALL_DIR}/${BINARY}" install "$@"
   fi
 }
 
@@ -837,6 +842,7 @@ is_wsl() {
 # whether notifications go native or stay in the browser.
 offer_desktop_app() {
   header "Desktop app"
+  DESKTOP_APP_ASKED=1
   if command -v flatpak >/dev/null 2>&1 && flatpak info "$DESKTOP_APP_ID" >/dev/null 2>&1; then
     "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
     success "Lerd desktop app found, native desktop notifications enabled"
@@ -846,7 +852,9 @@ offer_desktop_app() {
     info "Lerd has a desktop app: a dedicated window with native desktop notifications,"
     info "no browser tab needed."
     echo ""
+    DESKTOP_APP_ASKED=declined
     if ask_yes "Install the Lerd desktop app?"; then
+      DESKTOP_APP_ASKED=1
       # Split on purpose, the command is overridable as one string. stdin is the
       # piped script under curl|bash, so flatpak must never read it.
       # shellcheck disable=SC2086
@@ -875,6 +883,7 @@ offer_desktop_app() {
 # macOS has no native notifier, so there is no second question to ask.
 offer_desktop_app_macos() {
   header "Desktop app"
+  DESKTOP_APP_ASKED=1
   if desktop_app_macos_path >/dev/null; then
     "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
     success "Lerd desktop app found, native desktop notifications enabled"
@@ -883,7 +892,9 @@ offer_desktop_app_macos() {
   info "Lerd has a desktop app: a dedicated window with native desktop notifications,"
   info "no browser tab needed."
   echo ""
+  DESKTOP_APP_ASKED=declined
   if ask_yes "Install the Lerd desktop app?"; then
+    DESKTOP_APP_ASKED=1
     if install_desktop_app_macos; then
       "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
       success "Lerd desktop app installed, native desktop notifications enabled"
@@ -932,9 +943,19 @@ install_desktop_app_macos() {
   fi
   # Gatekeeper never sees a file curl downloaded, so the signature is checked here.
   local ok=0
-  if codesign --verify --deep --strict "${tmp}/mnt/Lerd.app" 2>/dev/null \
-    && codesign -dv "${tmp}/mnt/Lerd.app" 2>&1 | grep -q "TeamIdentifier=${DESKTOP_TEAM_ID}"; then
-    mkdir -p "$dest" && rm -rf "${dest}/Lerd.app" && ditto "${tmp}/mnt/Lerd.app" "${dest}/Lerd.app" && ok=1
+  # A code requirement, not a grep of codesign's output, which an ad hoc
+  # signature could pass by carrying the team ID as its identifier.
+  if codesign --verify --deep --strict \
+    -R="anchor apple generic and certificate leaf[subject.OU] = \"${DESKTOP_TEAM_ID}\"" \
+    "${tmp}/mnt/Lerd.app" 2>/dev/null; then
+    # Copied beside it first, so a copy that fails leaves the launcher in place,
+    # into a folder of this run's own so an overlapping install has another.
+    local stage=""
+    if mkdir -p "$dest" && stage="$(mktemp -d "${dest}/.Lerd.app.partial-XXXXXX")" \
+      && ditto "${tmp}/mnt/Lerd.app" "${stage}/Lerd.app"; then
+      rm -rf "${dest}/Lerd.app" && mv "${stage}/Lerd.app" "${dest}/Lerd.app" && ok=1
+    fi
+    [ -n "$stage" ] && rm -rf "$stage"
   else
     warn "The downloaded app is not signed by Lerd, not installing it."
   fi

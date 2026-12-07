@@ -864,6 +864,10 @@ func (m *darwinServiceManager) ContainerUnitInstalled(name string) bool {
 // goes through StopUnit rather than booting out here so the stop stays on the one
 // funnel that already refuses to reach a real launchd from a test.
 func (m *darwinServiceManager) RemoveContainerUnit(name string) error {
+	// Uninstall reaches every unit through here, as ListContainerUnits lists them all.
+	if IsRunnerUnit(name) {
+		return m.RemoveServiceUnit(name)
+	}
 	_ = podman.StopUnit(name)
 	if err := os.Remove(containerUnitPath(name)); err != nil && !os.IsNotExist(err) {
 		return err
