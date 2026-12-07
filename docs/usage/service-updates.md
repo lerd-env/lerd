@@ -53,7 +53,7 @@ lerd service update meilisearch v1.60
 lerd service reinstall meilisearch --reset-data   # renames the old data dir aside
 ```
 
-The update is expected to fail at the restart, since v1.60 can't open the old data dir. It keeps the new image anyway, so run the reinstall next: it starts v1.60 on an empty data dir. Then rebuild the indexes, with Laravel Scout `php artisan scout:sync-index-settings` and `php artisan scout:import "App\Models\Post"` for each model, or your app's own reindex command.
+The update may report success, but the service stops a moment later, since v1.60 can't open the old data dir. The new image is kept either way, so run the reinstall next: it starts v1.60 on an empty data dir. Then rebuild the indexes, with Laravel Scout `php artisan scout:sync-index-settings` and `php artisan scout:import "App\Models\Post"` for each model, or your app's own reindex command.
 
 ::: warning Meilisearch v1.42
 v1.42 has a typo-tolerance regression. A typo query (`radiatr`) stops matching a word once a later document-addition task adds another document containing that word; exact and prefix queries keep working. An app that indexes in batches or syncs documents as they change loses typo matching. v1.60 does not have the bug, but upgrading an index v1.42 wrote keeps the damage, and so does importing the same documents again. Empty each index first (`php artisan scout:flush "App\Models\Post"`, then `scout:import`), or start over as shown above.
