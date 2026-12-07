@@ -116,3 +116,23 @@ check_out "the site now runs 8.5" 'PHP +8\.5' lerd which
 expect_200 "7.28 [partial]" "$parent_url"
 git switch -q "$home" && git checkout -q -- .php-version .lerd.yaml && git branch -q -D "vmphp$tag"
 lerd isolate "${was:-8.3}" </dev/null >/dev/null 2>&1
+
+# nvm gets no npm shim in lerd's bin dir, so a worktree's npm has to go through
+# the manager. A fresh install marker shows npm ci ran rather than being seeded.
+node_manager() { lerd node:manager </dev/null 2>/dev/null | awk '/manager:/ {print $NF}'; }
+if [ -s "$HOME/.nvm/nvm.sh" ]; then
+	manager_before=$(node_manager)
+	# Under mise or fnm npm already worked, so 7.29 means nothing unless nvm is active.
+	if lerd node:manager nvm </dev/null >/dev/null 2>&1 && [ "$(node_manager)" = nvm ]; then
+		git worktree add -q "$(wt "vmn$tag")" -b "vmn$tag"
+		check_not "with nvm, lerd worktree setup runs npm without a failure" 'failed|timed out' bash -c "cd '$(wt "vmn$tag")' && lerd worktree setup --db share --build script:build"
+		check "7.29 with nvm, a worktree's npm install and asset build run" bash -c "cd '$(wt "vmn$tag")' && test node_modules/.package-lock.json -nt package-lock.json && test -f public/build/manifest.json"
+		lerd worktree remove --force "$(wt "vmn$tag")" </dev/null >/dev/null 2>&1
+		git branch -q -D "vmn$tag" 2>/dev/null
+	else
+		_fail "7.29 with nvm, a worktree's npm install and asset build run" "lerd node:manager nvm did not make nvm the manager"
+	fi
+	lerd node:manager "${manager_before:-mise}" </dev/null >/dev/null 2>&1
+else
+	skip "7.29 with nvm, a worktree's npm install and asset build run" "nvm is not installed; phase 2 installs it"
+fi

@@ -898,6 +898,9 @@ lerd worktree add -b feat-x
 - [ ] Switching the main checkout to a branch whose composer.json requires a
       newer installed PHP moves the site onto it before composer install runs,
       prints `PHP switched to <version> for this branch`, **200**
+- [ ] With nvm as the Node manager, a worktree's `npm ci` and `npm run build`
+      run through the manager: `lerd worktree setup` reports no failure, the
+      worktree's `node_modules` is freshly installed and its Vite manifest built
 
 ---
 
@@ -1447,6 +1450,10 @@ Run last on each guest, because it is destructive.
 - [ ] `lerd uninstall --force` skips prompts on a second guest
 - [ ] Reinstall on top of the uninstalled machine and **https → 200** again on a
       re-linked existing project, with its data intact
+- [ ] On macOS, by hand: after `lerd uninstall`, a reinstall prints no
+      `lerd-supervisor` WARN, nginx, lerd-dns and under the native runtime the
+      PHP pools the sites use come up, and no
+      `~/.local/share/lerd/runner/*.disabled` marker is left behind
 - [ ] On macOS, by hand: `lerd install` with no desktop app asks to install it,
       a yes installs the signed app and switches notifications to native, a no
       is not asked again, and the one-line installer's own question is not

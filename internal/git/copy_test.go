@@ -572,6 +572,39 @@ func TestLookJSBin_findsAGlobalShimInLerdsBinDir(t *testing.T) {
 	}
 }
 
+// Under nvm lerd's bin dir holds no npm shim, so the worktree install and build
+// run npm as `lerd npm`, which goes through the active Node manager (#2928).
+func TestNpmRunsThroughLerdWithoutAnNpmShim(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	record := filepath.Join(t.TempDir(), "argv")
+	fakeLerd := filepath.Join(t.TempDir(), "lerd")
+	script := "#!/bin/sh\necho \"$(pwd -P) $*\" >>" + record + "\n"
+	if err := os.WriteFile(fakeLerd, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prev := lerdBinary
+	lerdBinary = func() string { return fakeLerd }
+	t.Cleanup(func() { lerdBinary = prev })
+
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	for _, f := range []string{"package.json", "package-lock.json"} {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := InstallJS(dir, io.Discard); err != nil {
+		t.Fatalf("InstallJS: %v", err)
+	}
+	if err := RunNpmScript(dir, "build", io.Discard); err != nil {
+		t.Fatalf("RunNpmScript: %v", err)
+	}
+	got, _ := os.ReadFile(record)
+	want := dir + " npm ci --no-progress\n" + dir + " npm run build\n"
+	if string(got) != want {
+		t.Errorf("lerd ran:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 // pnpm and yarn run through `#!/usr/bin/env node`, and the watcher daemon's
 // launchd PATH holds no node, so lerd's bin dir with its node shim has to lead
 // PATH for the install, or every worktree install exits 127 and is retried.
