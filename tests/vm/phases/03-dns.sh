@@ -77,7 +77,7 @@ host_local_upstream_roundtrip() (
 	only_lerd_on_uplink
 	sudo nmcli connection up "$conn"
 	wait_for 15 only_lerd_on_uplink
-	resolvectl query --legend=no --cache=no --type=A external.example.org | grep -F 203.0.113.7
+	resolvectl query --legend=no --cache=no --type=A probe.external.example.org | grep -F 203.0.113.7
 	test "$(code "https://$(site_host "$DEMO_DIR")")" = 200
 	lerd quit
 	off_uplink
