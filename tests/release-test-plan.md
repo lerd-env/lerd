@@ -1593,6 +1593,8 @@ skipped rather than quietly passing it.
       after pausing and resuming it on the host; once it has a worktree, `lerd install`
       keeps nginx in its container and `lerd status` names the site as the reason,
       and the worktree still answers after `lerd php:runtime native` and `lerd start`
+- [ ] With nginx on the host, `lerd doctor` reports the container → host
+      probe as skipped (nginx runs on the host), not as a failure
 - [ ] With nginx on the host, `lerd lan:expose` and `lerd lan:unexpose` leave
       `lerd status` on `nginx (host)` with no `lerd-nginx` container restarting,
       and `http://lerd.localhost` opens the dashboard in both states

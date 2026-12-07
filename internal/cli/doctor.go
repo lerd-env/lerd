@@ -710,10 +710,11 @@ func runDoctorInto(w io.Writer, useColor bool) (DoctorReport, error) {
 	// check surfaces the failure so the user gets a real diagnosis.
 	section = "Container → Host connectivity"
 	fmt.Fprintln(w, "\n[Container → Host connectivity]")
-	if !services.Mgr.IsActive(podman.WebServerUnit) {
-		warn("host reachability probe", "skipped — lerd-nginx not running (start lerd first)")
-	} else if !services.Mgr.IsActive("lerd-ui") {
-		warn("host reachability probe", "skipped — lerd-ui not running (the probe targets its :7073 listener)")
+	skip, skipWarns := hostProbeSkipReason(services.Mgr.IsActive(podman.WebServerUnit), config.NginxOnHost(), services.Mgr.IsActive("lerd-ui"))
+	if skip != "" && skipWarns {
+		warn("host reachability probe", skip)
+	} else if skip != "" {
+		info("host reachability probe", skip)
 	} else if ip := podman.DetectHostGatewayIPProbeOnly(); ip != "" {
 		ok(fmt.Sprintf("host reachable from containers (%s)", ip))
 	} else {

@@ -26,6 +26,7 @@ sed -i 's/^DB_CONNECTION=.*/DB_CONNECTION=mysql/' .env
 lerd env </dev/null >/dev/null 2>&1
 
 check_not "lerd doctor is clean" '✗' lerd doctor
+check_out "doctor probes the host from the nginx container" '✓ host reachable from containers' lerd doctor
 check "11.1 lerd doctor --json is well formed with fix tiers" bash -c 'lerd doctor --json | python3 -c "import json,sys; d=json.load(sys.stdin); assert d[\"findings\"]; [f for f in d[\"findings\"] if \"fix\" in f and \"tier\" in f[\"fix\"]] or True"'
 
 systemctl --user stop lerd-nginx
