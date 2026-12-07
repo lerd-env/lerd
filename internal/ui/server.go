@@ -4048,6 +4048,18 @@ func applyDomainChange(w http.ResponseWriter, site *config.Site, oldPrimary stri
 	writeJSON(w, SiteActionResponse{OK: true})
 }
 
+// unpauseSite is the seam the unpause action resumes a site through.
+var unpauseSite = cli.UnpauseSite
+
+// siteForAction resolves the site an action names. Unpause comes from the
+// paused page, which any of the site's hosts may show, an instance's included.
+func siteForAction(action, domain string) (*config.Site, error) {
+	if action == "unpause" {
+		return config.FindSiteByHost(domain)
+	}
+	return config.FindSiteByDomain(domain)
+}
+
 func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 	// path: /api/sites/{domain}/secure or /api/sites/{domain}/unsecure
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/sites/"), "/")
@@ -4186,7 +4198,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	site, err := config.FindSiteByDomain(domain)
+	site, err := siteForAction(action, domain)
 	if err != nil {
 		writeJSON(w, SiteActionResponse{Error: "site not found: " + domain})
 		return
@@ -4300,7 +4312,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "unpause":
-		if err := cli.UnpauseSite(site.Name); err != nil {
+		if err := unpauseSite(site.Name); err != nil {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
 		}

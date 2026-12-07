@@ -406,7 +406,8 @@ func WorkerSubdomainHosts(s Site) []string {
 }
 
 // FindSiteByHost is FindSiteByDomain that also resolves a worker's subdomain
-// host to its site, loading only definitions of sites the host sits under.
+// host or an instance's domain to its site, loading only definitions of sites
+// the host sits under.
 func FindSiteByHost(host string) (*Site, error) {
 	if s, err := FindSiteByDomain(host); err == nil {
 		return s, nil
@@ -417,6 +418,9 @@ func FindSiteByHost(host string) (*Site, error) {
 	}
 	for _, s := range reg.Sites {
 		if strings.HasSuffix(host, "."+s.PrimaryDomain()) && slices.Contains(WorkerSubdomainHosts(s), host) {
+			return &s, nil
+		}
+		if slices.Contains(s.InstanceDomains(), host) {
 			return &s, nil
 		}
 	}

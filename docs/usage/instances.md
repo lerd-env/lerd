@@ -42,6 +42,14 @@ An instance name is a DNS label: lowercase letters, digits and hyphens. An insta
 
 `.lerd.local.yaml` can change single fields of an instance, such as one value under its `env_overrides`, and the committed fields stay.
 
+## Serving the instances
+
+Each instance is served on its own domains, and every request names its instance to PHP as `LERD_INSTANCE`, next to `LERD_SITE`. The app's own domain no longer boots the app, since a request there would belong to no instance. It serves a page that lists the instances and links to each.
+
+A secured app covers its instances with its own certificate. After you add an instance with a domain outside the app's domain, run `lerd link` again so the certificate carries it. A TLD change moves the instances' declared domains to the new TLD in the certificate too.
+
+A worktree cannot take an instance's name as its branch label, since both would answer on the same domain. Pausing the app pauses every instance, and an instance domain that another linked site already serves stays with that site.
+
 ## What instances need
 
 Instances run on the shared PHP-FPM runtime, where one pool serves all of them and each request carries its instance. lerd refuses `instances:` on a FrankenPHP site, a custom container and a host-proxy site, and says which runtime is in the way. On macOS, the native PHP runtime refuses `instances:` as it refuses `env_provider`, since both reach PHP through a file the FPM containers mount.

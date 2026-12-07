@@ -50,13 +50,13 @@ func applySite(site config.Site) error {
 		return writeNonFPMConf(site, name, rendered)
 	}
 	php := sitePHPVersion(site)
-	rendered, err := renderFPMVhost(site, php, site.Secured)
+	rendered, err := renderServedFPMVhost(site, php, site.Secured)
 	if err != nil {
 		return err
 	}
 	if err := writeSiteConf(name, keepWaking(site, rendered)); err != nil {
 		return err
 	}
-	syncWorkerSubdomainVhosts(site, php, site.Secured)
+	syncSubVhosts(site, php, site.Secured)
 	return nil
 }

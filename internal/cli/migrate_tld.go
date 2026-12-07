@@ -67,6 +67,14 @@ func migrateSiteTLD(oldTLD, newTLD string, forceUnsecure bool) []string {
 	}
 	oldSuffix := "." + oldTLD
 	newSuffix := "." + newTLD
+	// An instance's declared domains take the configured TLD, so it moves first
+	// for the certificates and vhosts below; the caller saves it again.
+	if cfg, err := config.LoadGlobal(); err == nil {
+		cfg.DNS.TLD = newTLD
+		if err := config.SaveGlobal(cfg); err != nil {
+			fmt.Printf("    WARN: saving TLD .%s: %v\n", newTLD, err)
+		}
+	}
 
 	reg, err := config.LoadSites()
 	if err != nil || reg == nil {

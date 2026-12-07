@@ -77,17 +77,17 @@ func EnsureCert(site config.Site) error {
 }
 
 // siteCertDomains assembles the cert output directory and the full SAN list (the
-// site's own domains plus every current worktree domain) shared by the reuse and
-// force reissue paths so they cannot drift.
+// site's own domains plus every instance and current worktree domain) shared by
+// the reuse and force reissue paths so they cannot drift.
 func siteCertDomains(site config.Site) (certsDir string, domains []string) {
 	certsDir = filepath.Join(config.CertsDir(), "sites")
-	var wtDomains []string
+	extra := site.InstanceDomains()
 	if worktrees, err := gitpkg.ServableWorktrees(site.Path, site.PrimaryDomain()); err == nil {
 		for _, wt := range worktrees {
-			wtDomains = append(wtDomains, wt.Domain)
+			extra = append(extra, wt.Domain)
 		}
 	}
-	return certsDir, WorktreeCertDomains(site.Domains, wtDomains)
+	return certsDir, WorktreeCertDomains(site.Domains, extra)
 }
 
 // issueCertWithWorktrees detects all worktrees for the site and issues a

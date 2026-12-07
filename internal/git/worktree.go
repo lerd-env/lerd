@@ -108,8 +108,8 @@ func ServableWorktrees(sitePath, siteDomain string) ([]Worktree, error) {
 	return FilterReservedWorktrees(wts), nil
 }
 
-// FilterReservedWorktrees drops any worktree whose domain a group secondary or
-// a worker subdomain of the main site already serves, since its vhost would
+// FilterReservedWorktrees drops any worktree whose domain a group secondary, a
+// worker subdomain or an instance of the main site already serves, since its vhost would
 // collide with theirs on the same server_name.
 func FilterReservedWorktrees(wts []Worktree) []Worktree {
 	if len(wts) == 0 {
@@ -129,6 +129,9 @@ func FilterReservedWorktrees(wts []Worktree) []Worktree {
 		if hasDomainUnder(wts, s.PrimaryDomain()) {
 			for _, h := range config.WorkerSubdomainHosts(s) {
 				reserved[h] = true
+			}
+			for _, d := range s.InstanceDomains() {
+				reserved[d] = true
 			}
 		}
 	}

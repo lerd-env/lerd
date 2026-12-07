@@ -110,3 +110,22 @@ func TestSiteInstances_sqliteNeedsAFileEach(t *testing.T) {
 		})
 	}
 }
+
+// A request to an instance's domain, even one outside the site's own, belongs
+// to the site, so idle tracking and the wake hold count it.
+func TestFindSiteByHost_resolvesAnInstanceDomain(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  us: {}\n  eu:\n    domains: [acme-europe]\n")
+	if err := AddSite(Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}); err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"us.acme.test", "acme-europe.test"} {
+		if s, err := FindSiteByHost(host); err != nil || s.Name != "acme" {
+			t.Errorf("FindSiteByHost(%s) = %v, %v, want acme", host, s, err)
+		}
+	}
+	if _, err := FindSiteByHost("ap.acme.test"); err == nil {
+		t.Error("an undeclared instance resolved to the site")
+	}
+}

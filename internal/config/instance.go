@@ -195,6 +195,17 @@ func (s *Site) Instance(name string) (Instance, error) {
 	return Instance{}, &UnknownInstanceError{Site: s.Name, Name: name, Names: InstanceNames(all)}
 }
 
+// InstanceDomains lists every domain the site's instances serve, or none when
+// lerd refused them.
+func (s *Site) InstanceDomains() []string {
+	all, _ := s.Instances()
+	var out []string
+	for _, inst := range all {
+		out = append(out, inst.Domains...)
+	}
+	return out
+}
+
 // InstanceNames lists the names of instances, in their order.
 func InstanceNames(all []Instance) []string {
 	names := make([]string, len(all))

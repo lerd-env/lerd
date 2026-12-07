@@ -1,0 +1,189 @@
+package nginx
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/geodro/lerd/internal/config"
+)
+
+// instanceSite is a Laravel site whose .lerd.yaml carries yaml under it.
+func instanceSite(t *testing.T, yaml string) config.Site {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("framework: laravel\n"+yaml), 0644); err != nil {
+		t.Fatal(err)
+	}
+	return config.Site{Name: "app", Domains: []string{"app.test"}, Path: dir, Framework: "laravel"}
+}
+
+const twoInstances = `instances:
+  us: {}
+  eu:
+    domains: [europe]
+`
+
+// Each instance gets the whole app on its own domains, tagged with its name,
+// and the bare domain lists them instead of booting the app with no instance.
+func TestGenerateVhost_instancesGetAVhostEachAndTheBareDomainListsThem(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, twoInstances)
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatalf("GenerateVhost: %v", err)
+	}
+	main := readConf(t, filepath.Join(confD, "app.test.conf"))
+	if !strings.Contains(main, "try_files /instances-app.test.html =503;") || strings.Contains(main, "fastcgi_pass") {
+		t.Errorf("bare domain should serve the instance list, got:\n%s", main)
+	}
+	for name, want := range map[string][]string{
+		"eu": {"server_name europe.test *.europe.test;", "fastcgi_param LERD_INSTANCE eu;", "fastcgi_param LERD_SITE app;"},
+		"us": {"server_name us.app.test *.us.app.test;", "fastcgi_param LERD_INSTANCE us;"},
+	} {
+		conf := readConf(t, filepath.Join(confD, "app.test.instance-"+name+".conf"))
+		for _, w := range want {
+			if !strings.Contains(conf, w) {
+				t.Errorf("instance %s: expected %q in:\n%s", name, w, conf)
+			}
+		}
+	}
+	page := readConf(t, filepath.Join(config.PausedDir(), "instances-app.test.html"))
+	for _, w := range []string{`data-host="europe.test"`, `data-host="us.app.test"`} {
+		if !strings.Contains(page, w) {
+			t.Errorf("expected %q in the instance list:\n%s", w, page)
+		}
+	}
+}
+
+// Secured, an instance is served under the site's certificate, which carries
+// the instances' domains.
+func TestGenerateSSLVhost_instanceUsesTheSiteCert(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, twoInstances)
+	if err := GenerateSSLVhost(site, "8.4"); err != nil {
+		t.Fatalf("GenerateSSLVhost: %v", err)
+	}
+	conf := readConf(t, filepath.Join(confD, "app.test.instance-eu.conf"))
+	if !strings.Contains(conf, "ssl_certificate /etc/nginx/certs/app.test.crt;") {
+		t.Errorf("instance not under the site certificate:\n%s", conf)
+	}
+}
+
+// A site without instances keeps serving the app on its own domain.
+func TestGenerateVhost_noInstancesServesTheApp(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, "")
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatalf("GenerateVhost: %v", err)
+	}
+	if main := readConf(t, filepath.Join(confD, "app.test.conf")); !strings.Contains(main, "fastcgi_pass") || strings.Contains(main, "LERD_INSTANCE") {
+		t.Errorf("site without instances changed:\n%s", main)
+	}
+}
+
+// Dropping the instances drops their vhosts and the list, and the app is back
+// on the bare domain.
+func TestGenerateVhost_droppedInstancesAreRemoved(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, twoInstances)
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(site.Path, ".lerd.yaml"), []byte("framework: laravel\n# no instances any more\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := filepath.Glob(filepath.Join(confD, "app.test.instance-*.conf")); len(m) != 0 {
+		t.Errorf("dropped instances still served: %v", m)
+	}
+	if _, err := os.Stat(filepath.Join(config.PausedDir(), "instances-app.test.html")); !os.IsNotExist(err) {
+		t.Errorf("instance list left behind: %v", err)
+	}
+	if main := readConf(t, filepath.Join(confD, "app.test.conf")); !strings.Contains(main, "fastcgi_pass") {
+		t.Errorf("bare domain does not serve the app again:\n%s", main)
+	}
+}
+
+// An instance domain another site serves stays with that site.
+func TestGenerateVhost_instanceYieldsToARegisteredSite(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, twoInstances)
+	if err := config.AddSite(config.Site{Name: "europe", Domains: []string{"europe.test"}, Path: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(confD, "app.test.instance-eu.conf")); !os.IsNotExist(err) {
+		t.Errorf("instance eu took europe.test from its site: %v", err)
+	}
+	readConf(t, filepath.Join(confD, "app.test.instance-us.conf"))
+}
+
+// A paused site's page answers on the instances' domains too.
+func TestGeneratePausedVhost_coversInstanceDomains(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, twoInstances)
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := GeneratePausedVhost(site); err != nil {
+		t.Fatal(err)
+	}
+	main := readConf(t, filepath.Join(confD, "app.test.conf"))
+	if !strings.Contains(main, "europe.test *.europe.test") || !strings.Contains(main, "paused.html") {
+		t.Errorf("paused page does not cover the instances:\n%s", main)
+	}
+	if m, _ := filepath.Glob(filepath.Join(confD, "app.test.instance-*.conf")); len(m) != 0 {
+		t.Errorf("instances still served while paused: %v", m)
+	}
+}
+
+// A missing instance vhost is drift, and regenerating restores it.
+func TestVhostDrift_reportsAMissingInstanceVhost(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, twoInstances)
+	if err := ApplySite(site); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := VhostDrift(site); err != nil || r.Drifted {
+		t.Fatalf("fresh vhosts drifted: %+v %v", r, err)
+	}
+	path := filepath.Join(confD, "app.test.instance-us.conf")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	r, err := VhostDrift(site)
+	if err != nil || !r.Drifted || r.Path != path {
+		t.Fatalf("missing instance vhost not reported: %+v %v", r, err)
+	}
+	if err := RegenerateVhost(site); err != nil {
+		t.Fatal(err)
+	}
+	readConf(t, path)
+}
+
+// A domain that names a path outside the paused pages, read back from a
+// sites.yaml no link checked, never reaches a file: none is written or removed.
+func TestInstancesPage_refusesADomainThatNamesAnotherPath(t *testing.T) {
+	setupConfD(t)
+	victim := filepath.Join(filepath.Dir(config.PausedDir()), "victim.html")
+	if err := os.MkdirAll(config.PausedDir(), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(victim, []byte("keep"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, domain := range []string{"x/../../victim", `x\y`, "../x", ""} {
+		if err := writeInstancesPage(domain, nil); err == nil {
+			t.Errorf("%q: page written, want it refused", domain)
+		}
+		removeSubVhosts(domain)
+	}
+	if _, err := os.Stat(victim); err != nil {
+		t.Errorf("a file outside the paused pages was removed: %v", err)
+	}
+}

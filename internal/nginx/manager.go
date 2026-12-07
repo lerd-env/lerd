@@ -196,6 +196,9 @@ type VhostData struct {
 	// with stable identifiers instead of guessing from DOCUMENT_ROOT.
 	LerdSite   string
 	LerdBranch string
+	// LerdInstance names the instance a vhost serves, so the prepend loads
+	// that instance's values and the app can tell its instances apart.
+	LerdInstance string
 	// Profiling arms the SPX profiler for the site: when true the .php
 	// location injects SPX_ENABLED=1 into HTTP_COOKIE so every request is
 	// profiled. SPX_KEY is injected regardless (gated by the $spx_key map)
@@ -362,6 +365,7 @@ func (d VhostData) validate() error {
 		"upstream host":    d.UpstreamHost,
 		"site":             d.LerdSite,
 		"branch":           d.LerdBranch,
+		"instance":         d.LerdInstance,
 	} {
 		if i := strings.IndexAny(v, nginxValueForbidden); i >= 0 {
 			return fmt.Errorf("nginx %s %q contains %q, which would end the directive it lands in", name, v, string(v[i]))
@@ -652,6 +656,12 @@ func writeSiteConf(name string, rendered []byte) error {
 // with ssl set, HTTPS. Both are the same document root, upstream and framework
 // snippet; only the template and the certificate differ.
 func renderFPMVhost(site config.Site, phpVersion string, ssl bool) ([]byte, error) {
+	return renderFPMVhostAs(site, phpVersion, ssl, nil)
+}
+
+// renderFPMVhostAs is renderFPMVhost for one instance of the site when inst is
+// set: the instance's domains and name, under the site's certificate.
+func renderFPMVhostAs(site config.Site, phpVersion string, ssl bool, inst *config.Instance) ([]byte, error) {
 	name := "vhost.conf.tmpl"
 	if ssl {
 		name = "vhost-ssl.conf.tmpl"
@@ -690,6 +700,11 @@ func renderFPMVhost(site config.Site, phpVersion string, ssl bool) ([]byte, erro
 		FrameworkFastCGI: frameworkFastCGI,
 		FrontController:  resolveFrontController(site),
 	}
+	if inst != nil {
+		data.Domain = inst.PrimaryDomain()
+		data.ServerNames = serverNamesWithWildcards(inst.Domains)
+		data.LerdInstance = inst.Name
+	}
 	data.PageInjectConf = pageInjectConf(site.Name, "")
 	if ssl {
 		data.CertDomain = site.PrimaryDomain()
@@ -699,27 +714,27 @@ func renderFPMVhost(site config.Site, phpVersion string, ssl bool) ([]byte, erro
 
 // GenerateVhost renders the HTTP vhost template and writes it to conf.d.
 func GenerateVhost(site config.Site, phpVersion string) error {
-	rendered, err := renderFPMVhost(site, phpVersion, false)
+	rendered, err := renderServedFPMVhost(site, phpVersion, false)
 	if err != nil {
 		return err
 	}
 	if err := writeSiteConf(site.PrimaryDomain()+".conf", keepWaking(site, rendered)); err != nil {
 		return err
 	}
-	syncWorkerSubdomainVhosts(site, phpVersion, false)
+	syncSubVhosts(site, phpVersion, false)
 	return nil
 }
 
 // GenerateSSLVhost renders the SSL vhost template and writes it to conf.d.
 func GenerateSSLVhost(site config.Site, phpVersion string) error {
-	rendered, err := renderFPMVhost(site, phpVersion, true)
+	rendered, err := renderServedFPMVhost(site, phpVersion, true)
 	if err != nil {
 		return err
 	}
 	if err := writeSiteConf(site.PrimaryDomain()+"-ssl.conf", keepWaking(site, rendered)); err != nil {
 		return err
 	}
-	syncWorkerSubdomainVhosts(site, phpVersion, true)
+	syncSubVhosts(site, phpVersion, true)
 	return nil
 }
 
@@ -734,7 +749,7 @@ func keepWaking(site config.Site, rendered []byte) []byte {
 	if !siteWaitsOnSleepingService(site.Name) {
 		return rendered
 	}
-	return []byte(landingVhostConf(site, config.PausedDir(), "waking.html"))
+	return []byte(landingVhostConf(withInstanceDomains(site), config.PausedDir(), "waking.html"))
 }
 
 // InstallSSLVhost moves the -ssl.conf every Generate*SSLVhost writes onto the
@@ -792,7 +807,7 @@ func renderContainerVhost(site config.Site, container string, port int, backendS
 // writeNonFPMConf writes the vhost of a site not served by FPM, which drops any
 // worker subdomain vhost it had as an FPM site: only that shape serves them.
 func writeNonFPMConf(site config.Site, name string, rendered []byte) error {
-	removeWorkerSubdomainVhosts(site.PrimaryDomain())
+	removeSubVhosts(site.PrimaryDomain())
 	return writeSiteConf(name, rendered)
 }
 
@@ -1196,7 +1211,7 @@ func writeLandingVhost(site config.Site, htmlFile string) error {
 	if err := os.MkdirAll(config.NginxConfD(), 0755); err != nil {
 		return err
 	}
-	conf := landingVhostConf(site, config.PausedDir(), htmlFile)
+	conf := landingVhostConf(withInstanceDomains(site), config.PausedDir(), htmlFile)
 	confPath := filepath.Join(config.NginxConfD(), site.PrimaryDomain()+".conf")
 	config.GuardRealWrite(confPath)
 	if err := writeConf(confPath, []byte(conf)); err != nil {
@@ -1205,7 +1220,7 @@ func writeLandingVhost(site config.Site, htmlFile string) error {
 	if site.Secured {
 		_ = os.Remove(filepath.Join(config.NginxConfD(), site.PrimaryDomain()+"-ssl.conf"))
 	}
-	removeWorkerSubdomainVhosts(site.PrimaryDomain())
+	removeSubVhosts(site.PrimaryDomain())
 	return nil
 }
 
@@ -1284,7 +1299,7 @@ func RemoveVhost(domain string) error {
 			return err
 		}
 	}
-	removeWorkerSubdomainVhosts(domain)
+	removeSubVhosts(domain)
 	return nil
 }
 
