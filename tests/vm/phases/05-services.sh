@@ -163,7 +163,9 @@ elif hub_limited; then
 	skip "5.48 db:use keeps an external server's port" "Docker Hub is rate-limiting this network (HTTP 429)"
 else
 	podman run -d --replace --name vmextdb -p 127.0.0.1:3306:3306 -e MARIADB_ROOT_PASSWORD=vmext docker.io/library/mariadb:11 >/dev/null 2>&1
-	check "the external server answers on 3306" wait_for 120 podman exec vmextdb mariadb -uroot -pvmext -e 'SELECT 1'
+	# Over TCP: a first boot answers on the socket from a temporary server with
+	# networking off, then restarts, and a connection then gets reset.
+	check "the external server answers on 3306" wait_for 120 podman exec vmextdb mariadb -h127.0.0.1 -P3306 -uroot -pvmext -e 'SELECT 1'
 	mkdir -p "$ext"
 	printf '#!/usr/bin/env php\n' >"$ext/artisan"
 	echo '{"require":{"laravel/framework":"^13.0"}}' >"$ext/composer.json"
