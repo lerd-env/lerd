@@ -1,10 +1,14 @@
 package cli
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 func TestReadEnvOverride_MissingFile(t *testing.T) {
@@ -170,5 +174,218 @@ func TestDropServerKeysFromOverrides_NothingToDrop(t *testing.T) {
 	overrides := map[string]string{"MAIL_HOST": "kept"}
 	if dropped := dropServerKeys(overrides, []string{"DB_HOST=new"}, "DB_DATABASE"); len(dropped) != 0 {
 		t.Errorf("dropped = %v, want none", dropped)
+	}
+}
+
+// The project's env_overrides reach the main checkout over lerd's own APP_URL,
+// under the personal override, and without a value that names a worktree.
+// A worktree still holding the parent's old value is left to resolve its own.
+func TestRunEnv_AppliesProjectEnvOverridesInTheMainCheckout(t *testing.T) {
+	dir, _ := foreignDBSite(t, "APP_KEY=base64:x\nAPP_URL=http://old.test\nSESSION_DOMAIN=null\nBRANCH_DB=main_db\nSITE_DB=main_site\nPERSONAL=env\n")
+	checkout := t.TempDir()
+	meta := filepath.Join(dir, ".git", "worktrees", "feat")
+	if err := os.MkdirAll(meta, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range map[string]string{
+		filepath.Join(meta, "HEAD"):         "ref: refs/heads/feat\n",
+		filepath.Join(meta, "gitdir"):       filepath.Join(checkout, ".git") + "\n",
+		filepath.Join(checkout, ".env"):     "SESSION_DOMAIN=null\n",
+		filepath.Join(dir, envOverrideFile): "PERSONAL=mine\n",
+		filepath.Join(dir, ".lerd.yaml"): `env_overrides:
+  APP_URL: "{{scheme}}://app.{{domain}}"
+  SESSION_DOMAIN: ".{{domain}}"
+  CACHE_PREFIX: "{{parent}}_"
+  STATIC_KEY: static
+  BRANCH_DB: "{{parent}}_{{branch}}"
+  SITE_DB: "{{site}}"
+  PERSONAL: from-yaml
+`,
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := runEnv(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	got := envOf(t, dir)
+	for _, line := range []string{"APP_URL=http://app.shop.test\n", "SESSION_DOMAIN=.shop.test\n", "CACHE_PREFIX=shop_\n", "STATIC_KEY=static\n", "BRANCH_DB=main_db\n", "SITE_DB=main_site\n", "PERSONAL=mine\n"} {
+		if !strings.Contains(got, line) {
+			t.Errorf("main .env lacks %q:\n%s", line, got)
+		}
+	}
+	if wt, _ := os.ReadFile(filepath.Join(checkout, ".env")); !strings.Contains(string(wt), "SESSION_DOMAIN=null\n") {
+		t.Errorf("the parent's resolved value was carried into the worktree:\n%s", wt)
+	}
+}
+
+// An application key env_overrides declares is the key, not one to generate
+// over. The console path takes the same check, so the fallback stands for both.
+func TestRunEnv_KeepsAnAppKeyEnvOverridesDeclare(t *testing.T) {
+	dir, _ := foreignDBSite(t, "APP_KEY=\n")
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("env_overrides:\n  APP_KEY: base64:declared\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runEnv(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := envOf(t, dir); !strings.Contains(got, "APP_KEY=base64:declared\n") {
+		t.Errorf("the declared key was replaced:\n%s", got)
+	}
+}
+
+// Reverb wired through env_overrides gets its keys, as one wired in .env does.
+func TestRunEnv_WiresReverbWhenEnvOverridesPickIt(t *testing.T) {
+	for _, value := range []string{"reverb", "' reverb '"} {
+		dir, _ := foreignDBSite(t, "APP_KEY=base64:x\nBROADCAST_CONNECTION=log\n")
+		for name, body := range map[string]string{
+			"composer.json": `{"require": {"laravel/framework": "^12.0", "laravel/reverb": "^1.0"}}`,
+			".lerd.yaml":    "env_overrides:\n  BROADCAST_CONNECTION: " + value + "\n",
+		} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := runEnv(nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := envOf(t, dir); !strings.Contains(got, "REVERB_APP_ID=") {
+			t.Errorf("BROADCAST_CONNECTION: %s, reverb not wired:\n%s", value, got)
+		}
+	}
+}
+
+// Reverb's derived keys follow the declared ones on the first run, whether the
+// project's env_overrides or .env.lerd_override declare them.
+func TestRunEnv_DerivesReverbKeysFromDeclaredValues(t *testing.T) {
+	for _, files := range []map[string]string{
+		{".lerd.yaml": "env_overrides:\n  BROADCAST_CONNECTION: reverb\n  REVERB_APP_KEY: declared\n  REVERB_SERVER_PORT: \"8099\"\n"},
+		{".lerd.yaml": "env_overrides:\n  BROADCAST_CONNECTION: reverb\n", envOverrideFile: "REVERB_APP_KEY=declared\nREVERB_SERVER_PORT=8099\n"},
+	} {
+		dir, _ := foreignDBSite(t, "APP_KEY=base64:x\nBROADCAST_CONNECTION=log\n")
+		files["composer.json"] = `{"require": {"laravel/framework": "^12.0", "laravel/reverb": "^1.0"}}`
+		for name, body := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := runEnv(nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		got := envOf(t, dir)
+		for _, line := range []string{"REVERB_APP_KEY=declared\n", "VITE_REVERB_APP_KEY=declared\n", "REVERB_SERVER_PORT=8099\n", "REVERB_PORT=8099\n"} {
+			if !strings.Contains(got, line) {
+				t.Errorf("with %v, .env lacks %q:\n%s", slices.Sorted(maps.Keys(files)), line, got)
+			}
+		}
+	}
+}
+
+// A declared value is compared the way dotenv reads it back, so a quoted empty
+// key is still empty.
+func TestRunEnv_ReadsAQuotedEmptyDeclaredKeyAsEmpty(t *testing.T) {
+	dir, _ := foreignDBSite(t, "APP_KEY=\n")
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("env_overrides:\n  APP_KEY: '\"\"'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runEnv(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := envOf(t, dir); !strings.Contains(got, "APP_KEY=base64:") {
+		t.Errorf("an empty key was taken as set:\n%s", got)
+	}
+}
+
+// A service the map's values name is detected and wired like one .env names.
+func TestRunEnv_DetectsAServiceEnvOverridesName(t *testing.T) {
+	dir, _ := foreignDBSite(t, "APP_KEY=base64:x\n")
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("env_overrides:\n  CACHE_STORE: redis\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runEnv(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := envOf(t, dir); !strings.Contains(got, "REDIS_HOST=") {
+		t.Errorf("redis not wired:\n%s", got)
+	}
+}
+
+// A key .env.lerd_override sets is the user's, so the map's value for it starts
+// nothing, on the first run or any later one.
+func TestRunEnv_DetectsNoServiceFromAMapKeyThePersonalFileSets(t *testing.T) {
+	dir, calls := foreignDBSite(t, "APP_KEY=base64:x\nCACHE_STORE=file\n")
+	for name, body := range map[string]string{
+		".lerd.yaml":    "env_overrides:\n  CACHE_STORE: redis\n",
+		envOverrideFile: "CACHE_STORE=file\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if err := runEnv(nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := envOf(t, dir); strings.Contains(got, "REDIS_HOST=") || slices.Contains(calls.started, "redis") {
+		t.Errorf("redis wired, started %v:\n%s", calls.started, got)
+	}
+}
+
+// An installed database service's keys are the database connection too.
+func TestRunEnv_SkipsAnInstalledDatabaseServiceKeyEnvOverridesSet(t *testing.T) {
+	dir, calls := foreignDBSite(t, "APP_KEY=base64:x\nDB_CONNECTION=sqlite\n")
+	if err := config.SaveCustomService(&config.CustomService{
+		Name:      "mongo",
+		Family:    "mongo",
+		Image:     "docker.io/library/mongo:7",
+		EnvVars:   []string{"MONGO_DSN=mongodb://root:lerd@lerd-mongo:27017/{{site}}?authSource=admin"},
+		EnvDetect: &config.EnvDetect{Key: "MONGO_DSN", ValuePrefix: "mongodb://"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("env_overrides:\n  MONGO_DSN: \"mongodb://root:lerd@lerd-mongo:27017/{{parent}}_other\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := captureStdout(t, func() {
+		if err := runEnv(nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(out, "env_overrides sets MONGO_DSN, skipped in the main checkout") {
+		t.Errorf("no line names the skipped key:\n%s", out)
+	}
+	if got := envOf(t, dir); strings.Contains(got, "MONGO_DSN=") || slices.Contains(calls.started, "mongo") {
+		t.Errorf("the map set the database, started %v:\n%s", calls.started, got)
+	}
+}
+
+// The main checkout's database is chosen by services, db:use and .env.lerd_override,
+// so the map's connection keys are skipped there, with a line naming them.
+func TestRunEnv_SkipsTheConnectionKeysEnvOverridesSet(t *testing.T) {
+	dir, calls := foreignDBSite(t, "APP_KEY=base64:x\nDB_CONNECTION=mysql\nDB_HOST=lerd-mysql\nDB_PORT=3306\nDB_DATABASE=shop\nDB_USERNAME=root\nDB_PASSWORD=lerd\n")
+	yaml := "services:\n  - mysql\nenv_overrides:\n  DB_CONNECTION: pgsql\n  DB_HOST: lerd-postgres\n  DB_PORT: \"5432\"\n  DB_DATABASE: \"{{parent}}_local\"\n  DB_USERNAME: postgres\n  DB_PASSWORD: secret\n  SESSION_DOMAIN: \".{{domain}}\"\n"
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(yaml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := captureStdout(t, func() {
+		if err := runEnv(nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(out, "env_overrides sets DB_CONNECTION, DB_DATABASE, DB_HOST, DB_PASSWORD, DB_PORT, DB_USERNAME, skipped in the main checkout") {
+		t.Errorf("no line names the skipped keys:\n%s", out)
+	}
+	got := envOf(t, dir)
+	for _, line := range []string{"DB_CONNECTION=mysql\n", "DB_PORT=3306\n", "DB_DATABASE=shop\n", "DB_USERNAME=root\n", "DB_PASSWORD=lerd\n", "SESSION_DOMAIN=.shop.test\n"} {
+		if !strings.Contains(got, line) {
+			t.Errorf(".env lacks %q:\n%s", line, got)
+		}
+	}
+	if strings.Contains(got, "postgres") || slices.Contains(calls.started, "postgres") || !slices.Contains(calls.databases, "mysql/shop") {
+		t.Errorf("started %v, created %v, want mysql with shop", calls.started, calls.databases)
 	}
 }

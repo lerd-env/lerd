@@ -346,3 +346,99 @@ func equalStrings(a, b []string) bool {
 
 // Silence unused-import warning if certs becomes irrelevant after stubbing.
 var _ = certs.SecureSite
+
+// The values env_overrides owns in the main checkout follow the new scheme,
+// short of one naming a worktree and one the personal override pins.
+func TestSetSecured_rewritesTheMainCheckoutsEnvOverrides(t *testing.T) {
+	stubSecureDeps(t)
+	projectDir := withTempEnv(t)
+	for name, body := range map[string]string{
+		"artisan": "",
+		".env":    "APP_URL=http://app.myapp.test\nASSET_URL=http://cdn.myapp.test\nBRANCH_DB=main_db\nPERSONAL=mine\n",
+		".lerd.yaml": `env_overrides:
+  APP_URL: "{{scheme}}://app.{{domain}}"
+  ASSET_URL: "{{scheme}}://cdn.{{domain}}"
+  BRANCH_DB: "{{parent}}_{{branch}}"
+  PERSONAL: "{{scheme}}://yaml"
+`,
+		".env.lerd_override": "PERSONAL=mine\n",
+	} {
+		if err := os.WriteFile(filepath.Join(projectDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	site := &config.Site{Name: "myapp", Domains: []string{"myapp.test"}, Path: projectDir}
+	if err := config.AddSite(*site); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SetSecured(site, true); err != nil {
+		t.Fatal(err)
+	}
+
+	body, _ := os.ReadFile(filepath.Join(projectDir, ".env"))
+	for _, line := range []string{"APP_URL=https://app.myapp.test\n", "ASSET_URL=https://cdn.myapp.test\n", "BRANCH_DB=main_db\n", "PERSONAL=mine\n"} {
+		if !strings.Contains(string(body), line) {
+			t.Errorf(".env lacks %q:\n%s", line, body)
+		}
+	}
+}
+
+// The database keys the map sets are left for lerd env, which starts and creates
+// what they name; securing must not point the site at a missing server or database.
+func TestSetSecured_leavesADatabaseEnvOverridesDeriveAlone(t *testing.T) {
+	stubSecureDeps(t)
+	projectDir := withTempEnv(t)
+	for name, body := range map[string]string{
+		"artisan":    "",
+		".env":       "APP_URL=http://app.myapp.test\nDB_CONNECTION=mysql\nDB_HOST=lerd-mysql\nDB_PORT=3306\nDB_DATABASE=myapp_http\nDB_USERNAME=root\n",
+		".lerd.yaml": "env_overrides:\n  APP_URL: \"{{scheme}}://app.{{domain}}\"\n  DB_CONNECTION: pgsql\n  DB_HOST: lerd-postgres\n  DB_PORT: \"5432\"\n  DB_USERNAME: postgres\n  DB_DATABASE: \"{{parent}}_{{scheme}}\"\n",
+	} {
+		if err := os.WriteFile(filepath.Join(projectDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	site := &config.Site{Name: "myapp", Domains: []string{"myapp.test"}, Path: projectDir}
+	if err := config.AddSite(*site); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetSecured(site, true); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := os.ReadFile(filepath.Join(projectDir, ".env"))
+	for _, line := range []string{"APP_URL=https://app.myapp.test\n", "DB_CONNECTION=mysql\n", "DB_HOST=lerd-mysql\n", "DB_PORT=3306\n", "DB_USERNAME=root\n", "DB_DATABASE=myapp_http\n"} {
+		if !strings.Contains(string(body), line) {
+			t.Errorf(".env lacks %q:\n%s", line, body)
+		}
+	}
+}
+
+// A site lerd env writes no env file for is left alone, as lerd env leaves it.
+func TestSetSecured_leavesASiteWithoutAnEnvFrameworkAlone(t *testing.T) {
+	// No framework, and one naming only an example file, which lerd env refuses.
+	for _, framework := range []string{"", "exampleonly"} {
+		stubSecureDeps(t)
+		projectDir := withTempEnv(t)
+		if err := config.SaveFramework(&config.Framework{Name: "exampleonly", Label: "Example only", Env: config.FrameworkEnvConf{ExampleFile: ".env.example"}}); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string]string{
+			".env":       "SESSION_DOMAIN=null\n",
+			".lerd.yaml": "env_overrides:\n  SESSION_DOMAIN: \".{{domain}}\"\n",
+		} {
+			if err := os.WriteFile(filepath.Join(projectDir, name), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		site := &config.Site{Name: "myapp", Domains: []string{"myapp.test"}, Path: projectDir, Framework: framework}
+		if err := config.AddSite(*site); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetSecured(site, true); err != nil {
+			t.Fatal(err)
+		}
+		if body, _ := os.ReadFile(filepath.Join(projectDir, ".env")); !strings.Contains(string(body), "SESSION_DOMAIN=null\n") {
+			t.Errorf("framework %q: the map reached a site lerd env does not write:\n%s", framework, body)
+		}
+	}
+}

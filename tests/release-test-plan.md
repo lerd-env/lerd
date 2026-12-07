@@ -903,6 +903,12 @@ lerd worktree add -b feat-x
       worktree's `node_modules` is freshly installed and its Vite manifest built
 - [ ] `lerd worktree setup` on a plain git worktree returns only once the
       watcher's `npm ci` for it is done, also where `/home` is a symlink
+- [ ] With `env_overrides` in `.lerd.yaml`, `lerd env` writes a `{{domain}}`
+      value into the main checkout's `.env` resolved for the parent and leaves
+      a value naming `{{branch}}` out, while a new worktree still gets both
+      resolved for its own domain; `lerd unsecure` then moves a `{{scheme}}`
+      value in the main checkout to `http`, and a connection key lerd writes for the
+      database, set by the map, is skipped in the main checkout with a line naming it
 
 ---
 
