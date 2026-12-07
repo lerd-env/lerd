@@ -1008,8 +1008,9 @@ EOF
 # ── install_desktop_app_macos ─────────────────────────────────────────────────
 
 # _fake_macos_tools writes stand-ins for the macOS tools and prints their dir:
-# the DMG mounts with a Lerd.app inside, and codesign reports team $1 and
-# exits $2 on verify. Callers put the dir on PATH themselves.
+# the DMG mounts with a Lerd.app inside, and codesign, signed by team $1,
+# passes only a verify that asks for Apple's certificate for Lerd's team, and
+# exits $2 when that verify fails anyway. Callers put the dir on PATH themselves.
 _fake_macos_tools() {
   local team="$1" verify_rc="$2"
   local d="$BATS_TMPDIR/macbin-$$"; rm -rf "$d"; mkdir -p "$d"
@@ -1023,8 +1024,12 @@ fi
 EOF
   cat > "$d/codesign" <<EOF
 #!/usr/bin/env bash
-[ "\$1" = --verify ] && exit $verify_rc
-echo "TeamIdentifier=$team" >&2
+[ "$verify_rc" = 0 ] || exit $verify_rc
+[ "$team" = "$DESKTOP_TEAM_ID" ] || exit 3
+for a in "\$@"; do
+  [ "\$a" = '-R=anchor apple generic and certificate leaf[subject.OU] = "$DESKTOP_TEAM_ID"' ] && exit 0
+done
+exit 3
 EOF
   printf '#!/usr/bin/env bash\ncp -R "$1" "$2"\n' > "$d/ditto"
   chmod +x "$d/hdiutil" "$d/codesign" "$d/ditto"
@@ -1063,6 +1068,18 @@ _macos_apps() {
   run install_desktop_app_macos
   [ "$status" -ne 0 ]
   [ ! -e "$MACOS_APPS_DIR/Lerd.app" ]
+}
+
+@test "install_desktop_app_macos leaves the launcher in place when the copy fails" {
+  local d; d="$(_fake_macos_tools "$DESKTOP_TEAM_ID" 0)"; PATH="$d:$PATH"; _macos_apps
+  printf '#!/usr/bin/env bash\nmkdir -p "$2/Contents"; exit 1\n' > "$d/ditto"
+  mkdir -p "$MACOS_APPS_DIR/Lerd.app/launcher"
+  desktop_app_slot() { return 0; }
+  fetch() { echo dmg > "$2"; }
+  run install_desktop_app_macos
+  [ "$status" -ne 0 ]
+  [ -d "$MACOS_APPS_DIR/Lerd.app/launcher" ]
+  [ ! -e "$MACOS_APPS_DIR/.Lerd.app.partial" ]
 }
 
 @test "install_desktop_app_macos stops when the download fails, mounting nothing" {

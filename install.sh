@@ -943,9 +943,18 @@ install_desktop_app_macos() {
   fi
   # Gatekeeper never sees a file curl downloaded, so the signature is checked here.
   local ok=0
-  if codesign --verify --deep --strict "${tmp}/mnt/Lerd.app" 2>/dev/null \
-    && codesign -dv "${tmp}/mnt/Lerd.app" 2>&1 | grep -q "TeamIdentifier=${DESKTOP_TEAM_ID}"; then
-    mkdir -p "$dest" && rm -rf "${dest}/Lerd.app" && ditto "${tmp}/mnt/Lerd.app" "${dest}/Lerd.app" && ok=1
+  # A code requirement, not a grep of codesign's output, which an ad hoc
+  # signature could pass by carrying the team ID as its identifier.
+  if codesign --verify --deep --strict \
+    -R="anchor apple generic and certificate leaf[subject.OU] = \"${DESKTOP_TEAM_ID}\"" \
+    "${tmp}/mnt/Lerd.app" 2>/dev/null; then
+    # Copied beside it first, so a copy that fails leaves the launcher in place.
+    rm -rf "${dest}/.Lerd.app.partial"
+    if mkdir -p "$dest" && ditto "${tmp}/mnt/Lerd.app" "${dest}/.Lerd.app.partial"; then
+      rm -rf "${dest}/Lerd.app" && mv "${dest}/.Lerd.app.partial" "${dest}/Lerd.app" && ok=1
+    else
+      rm -rf "${dest}/.Lerd.app.partial"
+    fi
   else
     warn "The downloaded app is not signed by Lerd, not installing it."
   fi

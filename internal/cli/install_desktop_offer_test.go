@@ -104,3 +104,16 @@ func TestDesktopAppSkip_WhenTheScriptAlreadyAsked(t *testing.T) {
 		t.Error("want the question skipped once install.sh asked it")
 	}
 }
+
+// A system-wide Flatpak is not one uninstall can remove, but it is installed,
+// so the launcher already defers to it and install must not offer a second copy.
+func TestDesktopAppSkip_WhenTheAppIsRegisteredSystemWide(t *testing.T) {
+	t.Setenv("LERD_DESKTOP_APP_ASKED", "")
+	prevInstalled, prevRegistered := desktopAppInstalled, desktopAppRegistered
+	t.Cleanup(func() { desktopAppInstalled, desktopAppRegistered = prevInstalled, prevRegistered })
+	desktopAppInstalled = func() bool { return false }
+	desktopAppRegistered = func() bool { return true }
+	if desktopAppAvailable() && !desktopAppSkip() {
+		t.Error("want no offer while a system-wide app is registered")
+	}
+}

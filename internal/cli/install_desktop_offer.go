@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/desktopnotify"
 	"github.com/geodro/lerd/internal/feedback"
 )
 
@@ -43,8 +44,12 @@ func defaultDesktopAppOffer() desktopAppOffer {
 // asked (it passes LERD_DESKTOP_APP_ASKED), the app is there, or this machine
 // cannot run it.
 func desktopAppSkip() bool {
-	return os.Getenv("LERD_DESKTOP_APP_ASKED") != "" || !desktopAppAvailable() || desktopAppInstalled()
+	return os.Getenv("LERD_DESKTOP_APP_ASKED") != "" || !desktopAppAvailable() || desktopAppInstalled() || desktopAppRegistered()
 }
+
+// desktopAppRegistered also counts an app installed system-wide, which the
+// uninstall check leaves out as one it cannot remove.
+var desktopAppRegistered = desktopnotify.AppInstalled
 
 func saveDesktopAppDeclined() {
 	cfg, err := config.LoadGlobal()

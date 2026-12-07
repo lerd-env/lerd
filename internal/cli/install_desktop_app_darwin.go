@@ -17,6 +17,9 @@ const (
 	desktopDMGBase         = "https://github.com/lerd-env/lerd-desktop/releases/latest/download"
 	desktopTeamID          = "ZY476R7D97"
 	launcherBundleID       = "sh.lerd.launcher"
+	// An Apple-issued certificate for Lerd's team. Matching the team in codesign's
+	// printed output would also pass an ad hoc signature carrying it as identifier.
+	desktopSignedBy = `anchor apple generic and certificate leaf[subject.OU] = "` + desktopTeamID + `"`
 )
 
 // Seams so a test runs the install without the network, hdiutil or /Applications.
@@ -72,20 +75,24 @@ func installDesktopApp() error {
 // copySignedApp checks the signature first: Gatekeeper never sees a file lerd
 // downloaded itself, so this is the only check the app gets.
 func copySignedApp(src, dest, app string) error {
-	if _, err := runMacTool("codesign", "--verify", "--deep", "--strict", src); err != nil {
-		return fmt.Errorf("the downloaded app is not signed by Lerd, not installing it")
-	}
-	if out, _ := runMacTool("codesign", "-dv", src); !strings.Contains(string(out), "TeamIdentifier="+desktopTeamID) {
+	if _, err := runMacTool("codesign", "--verify", "--deep", "--strict", "-R="+desktopSignedBy, src); err != nil {
 		return fmt.Errorf("the downloaded app is not signed by Lerd, not installing it")
 	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
 	}
+	// Copied beside it first, so a copy that fails leaves the launcher in place.
+	partial := filepath.Join(dest, ".Lerd.app.partial")
+	_ = os.RemoveAll(partial)
+	if out, err := runMacTool("ditto", src, partial); err != nil {
+		_ = os.RemoveAll(partial)
+		return fmt.Errorf("copying the app: %v %s", err, out)
+	}
 	if err := os.RemoveAll(app); err != nil {
 		return err
 	}
-	if out, err := runMacTool("ditto", src, app); err != nil {
-		return fmt.Errorf("copying the app: %v %s", err, out)
+	if err := os.Rename(partial, app); err != nil {
+		return err
 	}
 	// Registered now so lerd:// opens it, and the launcher step sees it.
 	_, _ = runMacTool("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", "-f", app)
