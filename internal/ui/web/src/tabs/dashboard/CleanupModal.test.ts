@@ -28,7 +28,7 @@ describe('CleanupModal', () => {
         img({ id: 'docker.io/library/php:8.4-cli', desc: 'unused image', owner: 'other', bytes: 500 })
       ])
     });
-    expect(getByText('lerd images (1)')).toBeTruthy();
+    expect(getByText('Lerd images (1)')).toBeTruthy();
     expect(getByText('Other images (2)')).toBeTruthy();
   });
 
