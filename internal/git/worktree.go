@@ -349,7 +349,7 @@ func EnsureWorktreeEnv(mainRepoPath, worktreePath, worktreeDomain string, secure
 		scheme = "https"
 	}
 
-	envFile, format, fw, ok := worktreeEnvTarget(mainRepoPath)
+	envFile, format, fw, ok := config.EnvWriteTarget(mainRepoPath)
 	if !ok {
 		return
 	}
@@ -388,19 +388,17 @@ func EnsureWorktreeEnv(mainRepoPath, worktreePath, worktreeDomain string, secure
 
 	// env_overrides are dotenv KEY=VALUE templates (Laravel multi-tenancy and
 	// similar); they don't apply to the php-config formats.
-	if format == "dotenv" {
-		cfg, _ := config.LoadProjectConfig(mainRepoPath)
-		if cfg != nil && len(cfg.EnvOverrides) > 0 {
-			tmpl := worktreeTemplate(mainRepoPath, worktreeDomain, scheme)
+	if format == envfile.FormatDotenv {
+		if overrides := config.EnvOverrides(mainRepoPath, worktreeDomain, scheme, true); len(overrides) > 0 {
 			// An isolated worktree's database key belongs to SetWorktreeDBIsolated,
 			// and a template for it would clobber it on the next watcher tick.
 			dbIsolated := config.WorktreeDBIsolated(worktreePath)
 			binding := config.DBEnvBindingFor(mainRepoPath)
-			for k, v := range cfg.EnvOverrides {
-				if dbIsolated && (k == "DB_DATABASE" || k == binding.NameKey || k == binding.URLKey) {
+			for k, v := range overrides {
+				if dbIsolated && binding.NamesDatabase(k) {
 					continue
 				}
-				updates[k] = tmpl.Replace(v)
+				updates[k] = v
 			}
 		}
 	}
@@ -417,49 +415,11 @@ func EnsureWorktreeEnv(mainRepoPath, worktreePath, worktreeDomain string, secure
 	_ = envfile.ApplyUpdatesIn(worktreeEnv, format, updates)
 }
 
-// worktreeEnvTarget resolves the env file and format a worktree writes, through
-// the framework definition the Env tab, doctor and env wiring use too. ok is
-// false for a file outside the checkout.
-func worktreeEnvTarget(mainRepoPath string) (envFile, format string, fw *config.Framework, ok bool) {
-	envFile, format = ".env", "dotenv"
-	if fwName, found := config.DetectFrameworkForDir(mainRepoPath); found {
-		if f, found := config.GetFrameworkForDir(fwName, mainRepoPath); found {
-			file, ff := f.Env.ResolveWrite(mainRepoPath)
-			if !filepath.IsLocal(file) {
-				return "", "", nil, false
-			}
-			envFile, format, fw = file, ff, f
-		}
-	}
-	return envFile, format, fw, true
-}
-
-// worktreeTemplate expands the worktree placeholders. {{site}} is the legacy
-// slug of the full domain (feat_a_acme_test), {{branch}} the domain's first
-// label (feat-a) and {{parent}} the parent site's slug (acme).
-func worktreeTemplate(mainRepoPath, worktreeDomain, scheme string) *strings.Replacer {
-	branch := worktreeDomain
-	if i := strings.IndexByte(worktreeDomain, '.'); i > 0 {
-		branch = worktreeDomain[:i]
-	}
-	parent := ""
-	if s, err := config.FindSiteByPath(mainRepoPath); err == nil && s != nil {
-		parent = config.SiteSlug(s.Name)
-	}
-	return strings.NewReplacer(
-		"{{domain}}", worktreeDomain,
-		"{{scheme}}", scheme,
-		"{{site}}", config.SiteSlug(worktreeDomain),
-		"{{branch}}", branch,
-		"{{parent}}", parent,
-	)
-}
-
 // ApplyWorktreeWorkerEnv writes a framework's worktree worker_env into the
 // worktree's env file before a worker it names starts there, so the worker
 // stops sharing the parent's queue. Keys the project's env_overrides set win.
 func ApplyWorktreeWorkerEnv(mainRepoPath, worktreePath, worktreeDomain string, secured bool, env map[string]string) error {
-	envFile, format, _, ok := worktreeEnvTarget(mainRepoPath)
+	envFile, format, _, ok := config.EnvWriteTarget(mainRepoPath)
 	if !ok {
 		return nil
 	}
@@ -470,7 +430,7 @@ func ApplyWorktreeWorkerEnv(mainRepoPath, worktreePath, worktreeDomain string, s
 	if secured {
 		scheme = "https"
 	}
-	tmpl := worktreeTemplate(mainRepoPath, worktreeDomain, scheme)
+	tmpl := config.EnvTemplate(mainRepoPath, worktreeDomain, scheme)
 	cfg, _ := config.LoadProjectConfig(mainRepoPath)
 	updates := map[string]string{}
 	for k, v := range env {

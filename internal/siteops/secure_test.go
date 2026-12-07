@@ -346,3 +346,67 @@ func equalStrings(a, b []string) bool {
 
 // Silence unused-import warning if certs becomes irrelevant after stubbing.
 var _ = certs.SecureSite
+
+// The values env_overrides owns in the main checkout follow the new scheme,
+// short of one naming a worktree and one the personal override pins.
+func TestSetSecured_rewritesTheMainCheckoutsEnvOverrides(t *testing.T) {
+	stubSecureDeps(t)
+	projectDir := withTempEnv(t)
+	for name, body := range map[string]string{
+		".env": "APP_URL=http://app.myapp.test\nASSET_URL=http://cdn.myapp.test\nBRANCH_DB=main_db\nPERSONAL=mine\n",
+		".lerd.yaml": `env_overrides:
+  APP_URL: "{{scheme}}://app.{{domain}}"
+  ASSET_URL: "{{scheme}}://cdn.{{domain}}"
+  BRANCH_DB: "{{parent}}_{{branch}}"
+  PERSONAL: "{{scheme}}://yaml"
+`,
+		".env.lerd_override": "PERSONAL=mine\n",
+	} {
+		if err := os.WriteFile(filepath.Join(projectDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	site := &config.Site{Name: "myapp", Domains: []string{"myapp.test"}, Path: projectDir}
+	if err := config.AddSite(*site); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SetSecured(site, true); err != nil {
+		t.Fatal(err)
+	}
+
+	body, _ := os.ReadFile(filepath.Join(projectDir, ".env"))
+	for _, line := range []string{"APP_URL=https://app.myapp.test\n", "ASSET_URL=https://cdn.myapp.test\n", "BRANCH_DB=main_db\n", "PERSONAL=mine\n"} {
+		if !strings.Contains(string(body), line) {
+			t.Errorf(".env lacks %q:\n%s", line, body)
+		}
+	}
+}
+
+// A database key the map derives from the scheme is left for lerd env, which
+// creates what it names; securing must not point the site at a missing one.
+func TestSetSecured_leavesADatabaseEnvOverridesDeriveAlone(t *testing.T) {
+	stubSecureDeps(t)
+	projectDir := withTempEnv(t)
+	for name, body := range map[string]string{
+		".env":       "APP_URL=http://app.myapp.test\nDB_DATABASE=myapp_http\n",
+		".lerd.yaml": "env_overrides:\n  APP_URL: \"{{scheme}}://app.{{domain}}\"\n  DB_DATABASE: \"{{parent}}_{{scheme}}\"\n",
+	} {
+		if err := os.WriteFile(filepath.Join(projectDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	site := &config.Site{Name: "myapp", Domains: []string{"myapp.test"}, Path: projectDir}
+	if err := config.AddSite(*site); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetSecured(site, true); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := os.ReadFile(filepath.Join(projectDir, ".env"))
+	for _, line := range []string{"APP_URL=https://app.myapp.test\n", "DB_DATABASE=myapp_http\n"} {
+		if !strings.Contains(string(body), line) {
+			t.Errorf(".env lacks %q:\n%s", line, body)
+		}
+	}
+}

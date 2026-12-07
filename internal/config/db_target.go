@@ -50,6 +50,20 @@ func (b DBEnvBinding) Database(read func(string) string) string {
 	return read(b.NameKey)
 }
 
+// Host is the database server this binding reads from an env.
+func (b DBEnvBinding) Host(read func(string) string) string {
+	if b.URLKey != "" {
+		return endpointFromURL(read(b.URLKey)).Host
+	}
+	return read(b.HostKey)
+}
+
+// NamesDatabase reports whether key picks the database this binding reads, the
+// one key a template must not move without the database being made for it.
+func (b DBEnvBinding) NamesDatabase(key string) bool {
+	return key == "DB_DATABASE" || key == b.NameKey || key == b.URLKey
+}
+
 // NameUpdate is the env change that points this binding at another database.
 func (b DBEnvBinding) NameUpdate(read func(string) string, name string) map[string]string {
 	if b.URLKey != "" {
@@ -402,11 +416,7 @@ func WorktreeDBService(projectDir string) string {
 	}
 	binding := DBEnvBindingFor(projectDir)
 	read := envfile.Reader(filepath.Join(projectDir, binding.File), binding.Format)
-	host := read(binding.HostKey)
-	if binding.URLKey != "" {
-		host = endpointFromURL(read(binding.URLKey)).Host
-	}
-	service := DBServiceFor(projectDir, host)
+	service := DBServiceFor(projectDir, binding.Host(read))
 	if service == "" {
 		return ""
 	}
@@ -591,6 +601,10 @@ func atoiOr(s string) int {
 	n, _ := strconv.Atoi(strings.TrimSpace(s))
 	return n
 }
+
+// IsLoopbackHost reports whether a host value from an env file points back at
+// this machine.
+func IsLoopbackHost(host string) bool { return isLoopbackHost(host) }
 
 // isLoopbackHost reports whether a host value from an env file points back at
 // this machine, in any of the spellings a project writes: with or without a

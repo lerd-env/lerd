@@ -69,6 +69,65 @@ func externalDBPicked(external map[string]bool) bool {
 	return false
 }
 
+// declaresDBConnection reports whether values declared over the env file say which
+// server the database is on: they set its host or URL, or a key the detect rules
+// of one of the framework's databases read.
+func declaresDBConnection(fw *config.Framework, binding config.DBEnvBinding, declared map[string]string) bool {
+	keys := connectionKeys(binding)
+	if len(fw.Env.Services) == 0 {
+		keys = append(keys, "DB_CONNECTION")
+	}
+	for name, def := range fw.Env.Services {
+		if config.IsDBServiceName(name) {
+			for _, rule := range def.Detect {
+				keys = append(keys, rule.Key)
+			}
+		}
+	}
+	if fw.Env.SQLite != nil {
+		for _, rule := range fw.Env.SQLite.Detect {
+			keys = append(keys, rule.Key)
+		}
+	}
+	return slices.ContainsFunc(keys, func(k string) bool { _, ok := declared[k]; return ok })
+}
+
+// listedDBMatches reports whether a database listed in .lerd.yaml is the one the
+// env names, by its own detection or by the role it fills, so a declaration that
+// agrees with the list leaves the list in charge.
+func listedDBMatches(fw *config.Framework, cwd string, listed map[string]bool, env map[string]string) bool {
+	for name := range listed {
+		if !config.IsDBServiceName(name) {
+			continue
+		}
+		if name == "sqlite" {
+			if strings.EqualFold(env["DB_CONNECTION"], "sqlite") || (fw.Env.SQLite != nil && frameworkServiceDetected(*fw.Env.SQLite, env)) {
+				return true
+			}
+			continue
+		}
+		role := name
+		if svc, err := config.LoadCustomService(name); err == nil && svc != nil {
+			if customServiceDetected(svc, cwd, env) {
+				return true
+			}
+			role = config.FamilyOf(svc)
+			if r, ok := frameworkServiceRole(fw, svc); ok {
+				role = r
+			} else if r := builtinEnvRole(role); r != "" {
+				role = r
+			}
+		}
+		if def, ok := fw.Env.Services[role]; ok && frameworkServiceDetected(def, env) {
+			return true
+		}
+		if detect, ok := serviceDetectors[role]; ok && len(fw.Env.Services) == 0 && detect(env) {
+			return true
+		}
+	}
+	return false
+}
+
 // dropServerKeys removes from overrides the connection keys of a server the site
 // chose, since a stale host or password there would quietly beat that choice. The
 // database name stays, it is what the developer's own data is called.

@@ -965,26 +965,48 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("reading %s: %w", envRelPath, err)
 	}
 
-	kept := foreignDBToKeep(cwd, envKeepForeignDB)
-	if kept != nil {
-		envInfo("  Keeping the database connection to %s, it is not one of lerd's\n", kept.host)
+	// Personal, gitignored per-project overrides (.env.lerd_override). envOverrides
+	// are layered on last so they win over every computed value; extServices names
+	// services lerd writes connection vars for but must not start or provision.
+	envOverrides, extServices := readEnvOverride(cwd)
+	if branch != "" && len(envOverrides) == 0 && len(extServices) == 0 {
+		envOverrides, extServices = worktreeExternalDB(site, branch, cwd)
+	}
+	if _, statErr := os.Stat(filepath.Join(cwd, envOverrideFile)); statErr == nil {
+		_ = gitpkg.ExcludeFile(cwd, envOverrideFile)
 	}
 
 	// 3. Detect services and build the set of key→value updates to apply
 	updates := map[string]string{}
 	dbName, domain := projectDBName(cwd), site.PrimaryDomain()
 	bucket := s3BucketName(dbName)
+	scheme := "http"
+	if site.Secured {
+		scheme = "https"
+	}
+	var projectOverrides map[string]string
+	declaredDB := ""
 	if branch != "" {
 		dbName, domain = worktreeEnvTarget(site, branch)
 		bucket = s3BucketName(dbName)
 	} else {
 		dbName = keptDBName(cwd, dbName, envKeepForeignDB)
+		if envFormat == envfile.FormatDotenv {
+			projectOverrides = config.EnvOverrides(cwd, domain, scheme, false)
+		}
+		if declaredDB = declaredDBName(cwd, envfile.Unquoted(projectOverrides), envOverrides); declaredDB != "" {
+			dbName, bucket = declaredDB, s3BucketName(declaredDB)
+		}
+	}
+	// Services are detected on the env as 4e and 4f leave it, personal values
+	// last, so the server started and provisioned is the one the site names.
+	detectEnv := envfile.Unquoted(envWithUpdates(envWithUpdates(envMap, projectOverrides), envOverrides))
+	declaredConn := envfile.Unquoted(envWithUpdates(projectOverrides, envOverrides))
+	kept := declaredDBToKeep(cwd, envKeepForeignDB, declaredConn, detectEnv)
+	if kept != nil {
+		envInfo("  Keeping the database connection to %s, it is not one of lerd's\n", kept.host)
 	}
 
-	scheme := "http"
-	if site.Secured {
-		scheme = "https"
-	}
 	tplCtx := siteTemplateCtx{
 		site:   dbName,
 		bucket: bucket,
@@ -1013,16 +1035,13 @@ func runEnv(_ *cobra.Command, _ []string) error {
 			lerdYAMLServices[svc.Name] = true
 		}
 	}
-
-	// Personal, gitignored per-project overrides (.env.lerd_override). envOverrides
-	// are layered on last so they win over every computed value; extServices names
-	// services lerd writes connection vars for but must not start or provision.
-	envOverrides, extServices := readEnvOverride(cwd)
-	if branch != "" && len(envOverrides) == 0 && len(extServices) == 0 {
-		envOverrides, extServices = worktreeExternalDB(site, branch, cwd)
-	}
-	if _, statErr := os.Stat(filepath.Join(cwd, envOverrideFile)); statErr == nil {
-		_ = gitpkg.ExcludeFile(cwd, envOverrideFile)
+	// A connection declared over the env file is the site's database choice,
+	// ahead of the list, so the database is the one detection finds in it.
+	if declaresDBConnection(fw, config.DBEnvBindingFor(cwd), declaredConn) && !listedDBMatches(fw, cwd, lerdYAMLServices, detectEnv) {
+		maps.DeleteFunc(lerdYAMLServices, func(name string, _ bool) bool { return config.IsDBServiceName(name) })
+		if len(fw.Env.Services) == 0 && strings.EqualFold(detectEnv["DB_CONNECTION"], "sqlite") {
+			lerdYAMLServices["sqlite"] = true
+		}
 	}
 
 	// Laravel ships .env / .env.example with DB_CONNECTION=sqlite. If the user
@@ -1034,7 +1053,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	// still switch later with `lerd db set mysql` or the db_set MCP tool.
 	if len(fw.Env.Services) == 0 &&
 		!userPickedDBFromYAML(lerdYAMLServices) && !externalDBPicked(extServices) &&
-		strings.EqualFold(strings.TrimSpace(envMap["DB_CONNECTION"]), "sqlite") {
+		strings.EqualFold(strings.TrimSpace(detectEnv["DB_CONNECTION"]), "sqlite") {
 
 		dbChoice := "sqlite"
 		if isInteractive() {
@@ -1073,7 +1092,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		lerdYAMLServices[dbChoice] = true
 	}
 
-	defaultSvc, err := defaultServiceFor(fw, envMap, lerdYAMLServices, extServices)
+	defaultSvc, err := defaultServiceFor(fw, detectEnv, lerdYAMLServices, extServices)
 	if err != nil {
 		return err
 	}
@@ -1111,7 +1130,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	customFromYAML := make(map[string]bool, len(customs))
 	for _, svc := range customs {
 		fromYAML := lerdYAMLServices[svc.Name] || extServices[svc.Name]
-		if !fromYAML && (site.DeclinesService(svc.Name) || !customServiceDetected(svc, cwd, envMap)) {
+		if !fromYAML && (site.DeclinesService(svc.Name) || !customServiceDetected(svc, cwd, detectEnv)) {
 			continue
 		}
 		// A database picked in .lerd.yaml wins over the one the env still names.
@@ -1133,7 +1152,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		for svc, def := range fw.Env.Services {
 			// A service taken off the site keeps its keys at the example values,
 			// which still match detection; only .lerd.yaml brings it back.
-			detectedFromEnv := frameworkServiceDetected(def, envMap) && !site.DeclinesService(svc)
+			detectedFromEnv := frameworkServiceDetected(def, detectEnv) && !site.DeclinesService(svc)
 			pickedFromYAML := lerdYAMLServices[svc] || extServices[svc]
 
 			if kept.writtenBy(def.Vars) {
@@ -1169,7 +1188,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 				continue
 			}
 			wired[svc] = true
-			provisionErrs = append(provisionErrs, provisionWiredService(cwd, svc, dbName, envMap, updates)...)
+			provisionErrs = append(provisionErrs, provisionWiredService(cwd, svc, dbName, detectEnv, updates)...)
 		}
 	} else {
 		// Default Laravel-style detection.
@@ -1181,7 +1200,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		// credentials.
 		for _, svc := range knownServices() {
 			detector, ok := serviceDetectors[svc]
-			detectedFromEnv := ok && detector(envMap) && !site.DeclinesService(svc)
+			detectedFromEnv := ok && detector(detectEnv) && !site.DeclinesService(svc)
 			pickedFromYAML := lerdYAMLServices[svc] || extServices[svc]
 
 			if !shouldApplyService(svc, detectedFromEnv, pickedFromYAML, userPickedDB, valkeyPicked) {
@@ -1208,7 +1227,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 				continue
 			}
 			wired[svc] = true
-			provisionErrs = append(provisionErrs, provisionWiredService(cwd, svc, dbName, envMap, updates)...)
+			provisionErrs = append(provisionErrs, provisionWiredService(cwd, svc, dbName, detectEnv, updates)...)
 		}
 	}
 
@@ -1216,7 +1235,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	// the init wizard / runtime DB prompt. Apply the framework's sqlite env vars;
 	// the database file itself is created after step 4e, once every value that
 	// can name it, the personal override included, has had its say.
-	sqliteWired := kept == nil && projectUsesSQLite(lerdYAMLServices, envMap, fw, externalDBPicked(extServices))
+	sqliteWired := kept == nil && projectUsesSQLite(lerdYAMLServices, detectEnv, fw, externalDBPicked(extServices))
 	if sqliteWired {
 		envApplyLine("sqlite", !lerdYAMLServices["sqlite"])
 		for _, kv := range sqliteVarsFor(fw) {
@@ -1275,7 +1294,9 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		vars := wiredVarsFor(fw, svc, role, knownEnvKeys, mapped, external, dottedEnv)
 		siteDB := dbName
 		if svc.External != nil {
-			siteDB = externalSiteDB(cwd, dbName)
+			if declaredDB == "" {
+				siteDB = externalSiteDB(cwd, dbName)
+			}
 			wiredVars, err := externalDBVars(svc, site, vars, siteDB)
 			if err != nil {
 				provisionErrs = append(provisionErrs, err)
@@ -1375,12 +1396,17 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		}
 	}
 
+	// The values the env file holds once 4e and 4f land, personal ones last.
+	declared := map[string]string{}
+	maps.Copy(declared, projectOverrides)
+	maps.Copy(declared, envOverrides)
+
 	// 3d. Generate REVERB_ env vars if a worker with proxy config is detected and
 	// BROADCAST_CONNECTION=reverb is set.
 	if fw.HasWorker("reverb", cwd) &&
-		strings.ToLower(strings.Trim(overrideOr(envOverrides, envMap, "BROADCAST_CONNECTION"), `"'`)) == "reverb" {
+		strings.ToLower(strings.Trim(overrideOr(declared, envMap, "BROADCAST_CONNECTION"), `"'`)) == "reverb" {
 		envApplyLine("reverb", true)
-		for k, v := range reverbEnvUpdates(envMap, domain, site.Secured, cwd) {
+		for k, v := range reverbEnvUpdates(envWithUpdates(envMap, declared), domain, site.Secured, cwd) {
 			updates[k] = v
 		}
 	}
@@ -1424,7 +1450,14 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		keepPickedDrivers(fw, cwd, envMap, updates)
 	}
 
-	// 4e. Apply personal .env.lerd_override values last so they win over lerd's
+	// 4e. The project's env_overrides win over lerd's computed values, as they
+	// do in a worktree, which resolves its own from them on its watcher pass.
+	if len(projectOverrides) > 0 {
+		envInfo("  Applying %d value(s) from env_overrides in .lerd.yaml\n", len(projectOverrides))
+		maps.Copy(updates, projectOverrides)
+	}
+
+	// 4f. Apply personal .env.lerd_override values last so they win over lerd's
 	// defaults and every computed value (DB_DATABASE, APP_URL, reverb, …).
 	if len(envOverrides) > 0 {
 		envInfo("  Applying %d override(s) from %s\n", len(envOverrides), envOverrideFile)
@@ -1499,7 +1532,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	}
 
 	// 6. Generate application key if the framework defines key generation and the key is missing.
-	if kg := fw.Env.KeyGeneration; kg != nil && strings.TrimSpace(overrideOr(envOverrides, envMap, kg.EnvKey)) == "" {
+	if kg := fw.Env.KeyGeneration; kg != nil && overrideOr(envfile.Unquoted(declared), envMap, kg.EnvKey) == "" {
 		if kg.Command != "" {
 			if _, statErr := os.Stat(filepath.Join(cwd, "vendor")); statErr == nil {
 				envInfo("  Generating %s...\n", kg.EnvKey)
@@ -1525,7 +1558,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	// sites a sweep can reach, so whatever this run moved in the parent has to
 	// be carried into them from here.
 	if branch == "" {
-		alignWorktreeEnvs(site, fw, envPath, envRelPath, envFormat, envMap, envOverrides, kept, envKeepForeignDB)
+		alignWorktreeEnvs(site, fw, envPath, envRelPath, envFormat, envMap, declared, kept, envKeepForeignDB)
 	}
 
 	// The connection a JetBrains project points at is rebuilt from the same
@@ -1663,6 +1696,19 @@ func carriedDBURL(key string, parent map[string]string, mine, isolatedDB string)
 	return url, true
 }
 
+// declaredDBName is the database the project's env_overrides name for the main
+// checkout, created like a db.database one. A name .env.lerd_override pins is
+// left uncreated, as it is without the map.
+func declaredDBName(dir string, project, personal map[string]string) string {
+	b := config.DBEnvBindingFor(dir)
+	for _, k := range []string{b.NameKey, b.URLKey} {
+		if _, pinned := personal[k]; k != "" && pinned {
+			return ""
+		}
+	}
+	return strings.Trim(b.Database(func(k string) string { return project[k] }), `"'`)
+}
+
 // worktreeEnvTarget is the database and domain a worktree's env names. A
 // worktree is not a registered site, so deriving them from its folder, as for
 // a site, would rename its database after the checkout: it keeps its isolated
@@ -1675,8 +1721,9 @@ func worktreeEnvTarget(site *config.Site, branch string) (dbName, domain string)
 	return dbName, branch + "." + site.PrimaryDomain()
 }
 
-// carriedToWorktrees is the parent's env values, less the keys its
-// .env.lerd_override sets: an override is personal to the checkout it sits in.
+// carriedToWorktrees is the parent's env values, less the keys its overrides
+// set: .env.lerd_override is personal to the checkout it sits in, and each
+// worktree resolves env_overrides for its own domain.
 func carriedToWorktrees(vals, overrides map[string]string) map[string]string {
 	carried := maps.Clone(vals)
 	for k := range overrides {

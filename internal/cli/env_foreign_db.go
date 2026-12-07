@@ -38,6 +38,23 @@ func foreignDBToKeep(dir string, keep bool) *keptDB {
 	return &keptDB{host: host, keys: connectionKeys(config.DBEnvBindingFor(dir))}
 }
 
+// declaredDBToKeep is foreignDBToKeep for the connection the env holds once the
+// declared values are over it. A host they set decides: lerd-* is lerd's and any
+// other is kept, while on loopback the login decides, read as before.
+func declaredDBToKeep(dir string, keep bool, declared, env map[string]string) *keptDB {
+	binding := config.DBEnvBindingFor(dir)
+	keys := connectionKeys(binding)
+	host := strings.TrimSpace(binding.Host(func(k string) string { return env[k] }))
+	if !keep || config.ExternalDBServiceFor(dir) != nil || config.IsLoopbackHost(host) ||
+		!slices.ContainsFunc(keys, func(k string) bool { _, ok := declared[k]; return ok }) {
+		return foreignDBToKeep(dir, keep)
+	}
+	if host == "" || strings.HasPrefix(host, "lerd-") {
+		return nil
+	}
+	return &keptDB{host: host, keys: keys}
+}
+
 // keptDBName is the database an automatic run leaves the project on. Such a run
 // only follows where lerd's server is reached, so it renames no database.
 func keptDBName(dir, fallback string, keep bool) string {
