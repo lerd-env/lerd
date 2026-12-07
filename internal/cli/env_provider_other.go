@@ -56,7 +56,7 @@ func dropInstanceEnv(siteName string, keep []string) {
 	if dir == "" || !validProvidedEnvSite(siteName) {
 		return
 	}
-	matches, _ := filepath.Glob(filepath.Join(dir, config.ProvidedEnvKey(siteName, "*")+".env"))
+	matches, _ := filepath.Glob(filepath.Join(dir, config.ProvidedEnvKey(siteName, "*", "")+".env"))
 	for _, m := range matches {
 		if !slices.Contains(keep, strings.TrimSuffix(filepath.Base(m), ".env")) {
 			_ = os.Remove(m)

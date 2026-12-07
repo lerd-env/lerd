@@ -54,6 +54,7 @@ func SecureSite(site config.Site) error {
 			config.SyncSiteURL(wt.Path, wt.Domain, true) //nolint:errcheck
 		}
 	}
+	config.RefreshInstanceValues(&https)
 
 	return nil
 }
@@ -139,6 +140,7 @@ func UnsecureSite(site config.Site) error {
 			config.SyncSiteURL(wt.Path, wt.Domain, false) //nolint:errcheck
 		}
 	}
+	config.RefreshInstanceValues(&plain)
 
 	RemoveSiteCerts(site.PrimaryDomain())
 

@@ -303,9 +303,13 @@ func ProvidedEnvFile(key string) string {
 	return filepath.Join(dir, key+".env")
 }
 
-// ProvidedEnvKey names an instance's provided env file. "@" is outside the
+// ProvidedEnvKey names an instance's provided env file, and with a worktree's
+// branch slug, the file of the instance in that worktree. "@" is outside the
 // characters a site's own key may hold, so the two never collide.
-func ProvidedEnvKey(site, instance string) string {
+func ProvidedEnvKey(site, instance, branch string) string {
+	if branch != "" {
+		return site + "@" + instance + "@" + branch
+	}
 	return site + "@" + instance
 }
 

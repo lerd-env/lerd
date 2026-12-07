@@ -31,18 +31,21 @@ func TestRemoveWorktreeVhosts_dropsBranchVhostsButNotTheSiteOrOtherSites(t *test
 	feature := writeConf(t, "feat-login.acme.test.conf")
 	release := writeConf(t, "release-2.acme.test.conf")
 	other := writeConf(t, "shop.test.conf")
+	// A worktree of an app with instances serves each under its own vhost.
+	featureEU := writeConf(t, "feat-login.acme.test.instance-eu.conf")
+	siteEU := writeConf(t, "acme.test.instance-eu.conf")
 
 	removed := RemoveWorktreeVhosts("acme.test")
 
 	if len(removed) != 2 {
 		t.Errorf("removed = %v, want both branch domains", removed)
 	}
-	for _, p := range []string{feature, release} {
+	for _, p := range []string{feature, release, featureEU} {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Errorf("%s survived", filepath.Base(p))
 		}
 	}
-	for _, p := range []string{site, other} {
+	for _, p := range []string{site, other, siteEU} {
 		if _, err := os.Stat(p); err != nil {
 			t.Errorf("%s must not be touched: %v", filepath.Base(p), err)
 		}

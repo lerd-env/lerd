@@ -1,12 +1,19 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/geodro/lerd/internal/certs"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/grouping"
 	"github.com/geodro/lerd/internal/linker"
 	"github.com/geodro/lerd/internal/podman"
@@ -105,16 +112,14 @@ func runInstanceAdd(name string, inst config.InstanceConfig) error {
 	if err := refreshProvidedEnv(*site, false); err != nil {
 		feedback.Warn("%v", err)
 	}
-	if err := applyInstanceChange(site); err != nil {
+	if err := applyInstanceChangeFn(site); err != nil {
 		return err
 	}
 	added, err := site.Instance(name)
 	if err != nil {
 		return err
 	}
-	if db, service := instanceServerDatabase(site, name); db != "" {
-		createInstanceDatabase(service, db)
-	}
+	instanceAdded(site, name)
 	feedback.Begin()
 	feedback.Done("added instance " + feedback.Val(name) + " to " + site.Name + " at " + feedback.Val(added.PrimaryDomain()))
 	return nil
@@ -126,10 +131,11 @@ func runInstanceRemove(name string) error {
 		return err
 	}
 	db, service := instanceServerDatabase(site, name)
+	dbs := removedInstanceDBs(site.Name, db)
 	if err := removeInstance(site, name); err != nil {
 		return err
 	}
-	if err := applyInstanceChange(site); err != nil {
+	if err := applyInstanceChangeFn(site); err != nil {
 		return err
 	}
 	feedback.Begin()
@@ -137,7 +143,16 @@ func runInstanceRemove(name string) error {
 	if db == "" {
 		return nil
 	}
-	return promptDropInstanceDB(name, db, service)
+	return promptDropInstanceDB(site.Name, name, service, dbs)
+}
+
+// instanceAdded creates a newly declared instance's database on a database
+// server, and each worktree's copy of it, so the instance answers at once.
+func instanceAdded(site *config.Site, name string) {
+	if db, service := instanceServerDatabase(site, name); db != "" {
+		createInstanceDatabase(service, db)
+		copyInstanceDBToWorktrees(site, service, db)
+	}
 }
 
 // instanceServerDatabase names an instance's database and the service holding
@@ -168,57 +183,131 @@ func createInstanceDatabase(service, db string) {
 	}
 }
 
-// instanceDBPromptPlan is worktreeDBPromptPlan for a removed instance: without
-// a terminal the database is kept, and the reader is told how to drop it.
-func instanceDBPromptPlan(interactive bool, instance, db, service string) (string, bool) {
+// copyInstanceDBToWorktrees gives each worktree with databases of its own a
+// copy of a new instance's, as isolating it gave the instances it had then.
+func copyInstanceDBToWorktrees(site *config.Site, service, db string) {
+	entries, _ := config.WorktreeDBsForSite(site.Name)
+	for _, e := range entries {
+		if e.Provider != "" || e.Leftover {
+			continue
+		}
+		copyDB := config.WorktreeDBName(db, e.Branch)
+		createInstanceDatabase(service, copyDB)
+		if err := config.AddWorktreeInstanceDB(site.Name, e.Branch, copyDB); err != nil {
+			feedback.Warn("recording database %q of worktree %s: %v", copyDB, e.Branch, err)
+		}
+	}
+}
+
+// instanceDBPromptPlan is worktreeDBPromptPlan for a removed instance's
+// databases, its own then its worktrees' copies: without a terminal they are
+// kept, and the reader is told how to drop them.
+func instanceDBPromptPlan(interactive bool, instance, service string, dbs []string) (string, bool) {
 	if interactive {
 		return "", true
 	}
-	return fmt.Sprintf("no terminal to ask on, keeping instance %s's database %q in %q. Drop it with DROP DATABASE %s in 'lerd db:shell' when you no longer need it", instance, db, service, db), false
+	drops := make([]string, len(dbs))
+	for i, db := range dbs {
+		drops[i] = "DROP DATABASE " + db
+	}
+	return fmt.Sprintf("no terminal to ask on, keeping instance %s's databases %s in %q. Drop them with %s in 'lerd db:shell' when you no longer need them", instance, quotedList(dbs), service, strings.Join(drops, "; ")), false
 }
 
-// promptDropInstanceDB asks whether to drop a removed instance's database, as
-// lerd worktree remove asks for a worktree's, keeping it by default.
-func promptDropInstanceDB(instance, db, service string) error {
-	if msg, ask := instanceDBPromptPlan(promptableTTY(), instance, db, service); !ask {
+// promptDropInstanceDB asks whether to drop a removed instance's databases, as
+// lerd worktree remove asks for a worktree's, keeping them by default.
+func promptDropInstanceDB(siteName, instance, service string, dbs []string) error {
+	if msg, ask := instanceDBPromptPlan(promptableTTY(), instance, service, dbs); !ask {
 		feedback.Note(msg)
 		return nil
 	}
-	drop, err := askDropDatabase(fmt.Sprintf("Delete instance %s's database %q in service %q?", instance, db, service),
-		"Skipping keeps the database, so adding the instance again reuses the same data.", db)
+	drop, err := askDropDatabase(fmt.Sprintf("Delete instance %s's databases %s in service %q?", instance, quotedList(dbs), service),
+		"Skipping keeps them, so adding the instance again reuses the same data.", strings.Join(dbs, ", "))
 	if err != nil || !drop {
 		return err
 	}
-	if _, err := DropDatabase(service, db); err != nil {
-		return fmt.Errorf("dropping %q: %w", db, err)
+	return dropInstanceDBs(siteName, service, dbs)
+}
+
+// removedInstanceDBs are the databases a removed instance leaves: its own,
+// then each copy a worktree made of it.
+func removedInstanceDBs(siteName, db string) []string {
+	copies, _ := config.WorktreeInstanceCopies(siteName, db)
+	return append([]string{db}, copies...)
+}
+
+// dropInstanceDBs drops a removed instance's databases, its own first, and
+// takes each worktree's copy out of the record of the worktree that made it.
+func dropInstanceDBs(siteName, service string, dbs []string) error {
+	var errs []error
+	for i, db := range dbs {
+		if _, err := dropDatabaseFn(service, db); err != nil {
+			errs = append(errs, fmt.Errorf("dropping %q: %w", db, err))
+			continue
+		}
+		feedback.Note("dropped database " + db)
+		if i > 0 {
+			errs = append(errs, config.ForgetWorktreeInstanceDB(siteName, db))
+		}
 	}
-	feedback.Note("dropped database " + db)
-	return nil
+	return errors.Join(errs...)
+}
+
+// dropDatabaseFn drops a database in a lerd service; a seam for tests.
+var dropDatabaseFn = DropDatabase
+
+// quotedList quotes each name and joins them with commas.
+func quotedList(names []string) string {
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = strconv.Quote(n)
+	}
+	return strings.Join(quoted, ", ")
 }
 
 // removeInstance takes the instance out of .lerd.yaml and tears down what lerd
 // keeps for it beside the vhosts, which applyInstanceChange rewrites.
 func removeInstance(site *config.Site, name string) error {
+	inst, _ := site.Instance(name)
 	if err := site.RemoveInstance(name); err != nil {
 		return err
 	}
-	remaining, _ := site.Instances()
-	keep := make([]string, len(remaining))
-	for i, inst := range remaining {
-		keep[i] = config.ProvidedEnvKey(site.Name, inst.Name)
-	}
-	dropInstanceEnv(site.Name, keep)
-	stopInstanceWorkers(site.Name, name)
+	instanceRemoved(site, name, inst.Workers)
 	return nil
 }
 
-// stopInstanceWorkers stops and removes every worker unit the instance ran,
-// found by its files, so a worker the definition has since dropped goes too.
-func stopInstanceWorkers(siteName, instance string) {
+// instanceRemoved drops what lerd keeps for an instance .lerd.yaml no longer
+// declares, its values files and its worker units; listed are its workers.
+func instanceRemoved(site *config.Site, name string, listed []string) {
+	remaining, _ := site.Instances()
+	var keep []string
+	for _, c := range siteCheckouts(*site) {
+		for _, inst := range remaining {
+			keep = append(keep, config.ProvidedEnvKey(site.Name, inst.Name, c.Branch))
+		}
+	}
+	dropInstanceEnv(site.Name, keep)
+	stopInstanceWorkers(site, name, listed)
+}
+
+// stopInstanceWorkers stops and removes the instance's unit of every worker
+// the site declares, runs or the instance listed, by exact name, since a glob
+// would also match another site's units, shop-acme's lerd-queue-shop-acme-eu.
+func stopInstanceWorkers(site *config.Site, instance string, listed []string) {
+	fw, _ := config.GetFrameworkForDir(siteFrameworkName(site.Name), site.Path)
+	names, _ := config.DeclaredWorkerNames(*site, fw)
+	if names == nil {
+		names = map[string]bool{}
+	}
+	if proj, err := config.LoadProjectConfig(site.Path); err == nil {
+		listed = append(listed, proj.RunWorkers()...)
+	}
+	for _, w := range listed {
+		names[w] = true
+	}
 	removed := false
-	for _, unit := range services.Mgr.ListServiceUnits(config.InstanceWorkerUnit("*", siteName, instance)) {
-		worker, _, ok := config.SplitInstanceWorkerUnit(strings.TrimPrefix(unit, "lerd-"), siteName, []string{instance})
-		if !ok {
+	for _, worker := range slices.Sorted(maps.Keys(names)) {
+		unit := config.InstanceWorkerUnit(worker, site.Name, instance)
+		if len(services.Mgr.ListServiceUnits(unit)) == 0 {
 			continue
 		}
 		if step, err := removeWorkerUnit(unit, worker); err == nil {
@@ -237,6 +326,14 @@ func stopInstanceWorkers(siteName, instance string) {
 func applyInstanceChange(site *config.Site) error {
 	if site.Paused {
 		return applyPausedInstanceChange(site)
+	}
+	// Ahead of the change's reload: each worktree serves every instance too.
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	for _, wt := range wts {
+		php := config.WorktreePHPVersion(wt.Path, site.PHPVersion)
+		if err := webserver.ApplyWorktree(wt.Domain, wt.Path, php, site.PrimaryDomain(), site.Name, wt.Branch, site.Secured); err != nil {
+			feedback.Warn("worktree %s: %v", wt.Branch, err)
+		}
 	}
 	warnings, err := instanceDomainChangeFn(site, site.PrimaryDomain())
 	if err != nil {
@@ -278,3 +375,78 @@ func applyPausedInstanceChange(site *config.Site) error {
 	}
 	return nil
 }
+
+// InstanceWatch remembers each site's instances as lerd last applied them, so
+// the watcher applies an edit lerd did not make, such as a pull, as lerd
+// instance add and remove would.
+type InstanceWatch struct {
+	mu   sync.Mutex
+	seen map[string][]config.Instance
+}
+
+// Seed records a site's instances, unless they already are, without applying them.
+func (w *InstanceWatch) Seed(site config.Site) {
+	w.swap(&site, false)
+}
+
+// Apply brings lerd in line with the site's instances when they changed since
+// they were recorded, and reports whether they had. A refused set is left to
+// the refusal, so lerd keeps serving what it served.
+func (w *InstanceWatch) Apply(site *config.Site) (bool, error) {
+	was, now, changed := w.swap(site, true)
+	if !changed {
+		// The values carry the checkout's .env, such as its DATABASE_URL, and
+		// the watcher restarts the workers next.
+		RefreshInstanceValues(site)
+		return false, nil
+	}
+	for _, inst := range was {
+		if !slices.ContainsFunc(now, func(i config.Instance) bool { return i.Name == inst.Name }) {
+			instanceRemoved(site, inst.Name, inst.Workers)
+		}
+	}
+	if err := refreshProvidedEnv(*site, false); err != nil {
+		feedback.Warn("%v", err)
+	}
+	if err := applyInstanceChangeFn(site); err != nil {
+		return true, err
+	}
+	// A database db.database now names is created as a new instance's is.
+	for _, inst := range now {
+		i := slices.IndexFunc(was, func(i config.Instance) bool { return i.Name == inst.Name })
+		if i < 0 || site.InstanceDatabase(was[i]) != site.InstanceDatabase(inst) {
+			instanceAdded(site, inst.Name)
+		}
+	}
+	return true, nil
+}
+
+// swap records the site's instances and returns them beside the ones held
+// before; changed is false for a first sight, or when only workers moved.
+func (w *InstanceWatch) swap(site *config.Site, replace bool) (was, now []config.Instance, changed bool) {
+	now, err := site.Instances()
+	if err != nil {
+		return nil, nil, false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	was, seen := w.seen[site.Name]
+	if seen && !replace {
+		return nil, nil, false
+	}
+	if w.seen == nil {
+		w.seen = map[string][]config.Instance{}
+	}
+	w.seen[site.Name] = now
+	return was, now, seen && !slices.EqualFunc(was, now, sameServedInstance)
+}
+
+// sameServedInstance compares what add and remove apply, leaving out workers,
+// which a worker start or stop changes and lerd start brings in line.
+func sameServedInstance(a, b config.Instance) bool {
+	a.Workers, b.Workers = nil, nil
+	return reflect.DeepEqual(a, b)
+}
+
+// applyInstanceChangeFn is applyInstanceChange; a seam so tests skip nginx.
+var applyInstanceChangeFn = applyInstanceChange

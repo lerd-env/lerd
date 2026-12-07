@@ -44,13 +44,13 @@ func providedEnvDropInstancesScript(siteName string, keep []string) string {
 		kept += k + ".env|"
 	}
 	return "sudo sh -c 'cd " + podman.ProvidedEnvVMDir + " 2>/dev/null || exit 0; for f in " +
-		config.ProvidedEnvKey(siteName, "*") + ".env; do case \"$f\" in " + kept + "\"\") ;; *) rm -f -- \"$f\" ;; esac; done'"
+		config.ProvidedEnvKey(siteName, "*", "") + ".env; do case \"$f\" in " + kept + "\"\") ;; *) rm -f -- \"$f\" ;; esac; done'"
 }
 
 // hasStaleInstanceEnv reports whether files holds an instance file of the site
 // that keep does not name.
 func hasStaleInstanceEnv(files []string, siteName string, keep []string) bool {
-	prefix := config.ProvidedEnvKey(siteName, "")
+	prefix := config.ProvidedEnvKey(siteName, "", "")
 	for _, f := range files {
 		key, ok := strings.CutSuffix(f, ".env")
 		if ok && strings.HasPrefix(key, prefix) && !slices.Contains(keep, key) {

@@ -5,6 +5,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -132,12 +133,16 @@ func TestRefreshProvidedEnv_RunsTakeTurns(t *testing.T) {
 }
 
 // hangingProvider is a provider that signals when it runs and then waits for
-// release, so a test can act while a refresh is in progress.
-func hangingProvider(t *testing.T) (site config.Site, release func(), done <-chan error) {
+// release, so a test can act while a refresh of the site and instances is in progress.
+func hangingProvider(t *testing.T, instances config.Instances) (site config.Site, release func(), done <-chan error) {
 	t.Helper()
 	d := t.TempDir()
 	provider := fmt.Sprintf(`touch %[1]q/started; while [ ! -e %[1]q/release ]; do sleep 0.01; done; printf 'SECRET=x\\n'`, d)
 	site = providerSite(t, provider)
+	site.Domains = []string{"app.test"}
+	if err := config.SaveProjectConfig(site.Path, &config.ProjectConfig{EnvProvider: provider, Instances: instances}); err != nil {
+		t.Fatal(err)
+	}
 	if err := config.ApproveSiteCommand(site.Name, provider); err != nil {
 		t.Fatal(err)
 	}
@@ -154,11 +159,10 @@ func hangingProvider(t *testing.T) (site config.Site, release func(), done <-cha
 // Unlink never waits on the provider lock, so a provider that hangs cannot
 // hold an unlink, or the watcher behind it, after the site left the registry.
 func TestTeardownSite_ReturnsWhileAProviderHangs(t *testing.T) {
-	site, release, run := hangingProvider(t)
+	site, release, run := hangingProvider(t, nil)
 	stop := siteops.StopSiteWorkers
 	siteops.StopSiteWorkers = nil
 	t.Cleanup(func() { siteops.StopSiteWorkers = stop })
-	site.Domains = []string{"app.test"}
 	torn := make(chan struct{})
 	go func() { siteops.TeardownSite(&site, nil); close(torn) }()
 	select {
@@ -174,7 +178,7 @@ func TestTeardownSite_ReturnsWhileAProviderHangs(t *testing.T) {
 // A run the unlink overtook drops what it wrote, so its secrets cannot
 // outlive a site that left the registry while the provider ran.
 func TestRefreshProvidedEnv_SiteUnregisteredMidRunLeavesNoFile(t *testing.T) {
-	site, release, run := hangingProvider(t)
+	site, release, run := hangingProvider(t, nil)
 	if err := config.RemoveSite(site.Name); err != nil {
 		t.Fatal(err)
 	}
@@ -187,19 +191,58 @@ func TestRefreshProvidedEnv_SiteUnregisteredMidRunLeavesNoFile(t *testing.T) {
 	}
 }
 
-// A run whose command .lerd.yaml no longer names drops what it wrote, so a
-// removed or changed provider cannot have its old output served.
+// A run whose command .lerd.yaml no longer names drops what it wrote, its
+// instances' files too, so a changed provider's old output is never served.
 func TestRefreshProvidedEnv_ProviderChangedMidRunLeavesNoFile(t *testing.T) {
-	site, release, run := hangingProvider(t)
-	if err := config.SaveProjectConfig(site.Path, &config.ProjectConfig{EnvProvider: "printf 'NEWER=1\\n'"}); err != nil {
+	site, release, run := hangingProvider(t, config.Instances{"eu": {}})
+	if err := config.SaveProjectConfig(site.Path, &config.ProjectConfig{EnvProvider: "printf 'NEWER=1\\n'", Instances: config.Instances{"eu": {}}}); err != nil {
 		t.Fatal(err)
 	}
 	release()
 	if err := <-run; err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
-	if _, err := os.Stat(config.ProvidedEnvFile(site.Name)); !os.IsNotExist(err) {
-		t.Errorf("the old command's file outlived it: %v", err)
+	for _, key := range []string{site.Name, config.ProvidedEnvKey("app", "eu", "")} {
+		if _, err := os.Stat(config.ProvidedEnvFile(key)); !os.IsNotExist(err) {
+			t.Errorf("the old command's file %s outlived it: %v", key, err)
+		}
+	}
+}
+
+// Instance remove never waits on the provider lock either, so a provider that
+// hangs cannot hold it.
+func TestRemoveInstance_ReturnsWhileAProviderHangs(t *testing.T) {
+	site, release, run := hangingProvider(t, config.Instances{"eu": {}, "us": {}})
+	removed := make(chan error, 1)
+	go func() { removed <- removeInstance(&site, "eu") }()
+	select {
+	case err := <-removed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("instance remove waited on a provider run that had not finished")
+	}
+	release()
+	<-run
+}
+
+// A run the instance remove overtook drops what it wrote for that instance,
+// and only that, since the instance left .lerd.yaml while the provider ran.
+func TestRefreshProvidedEnv_InstanceRemovedMidRunLeavesNoFile(t *testing.T) {
+	site, release, run := hangingProvider(t, config.Instances{"eu": {}, "us": {}})
+	if err := removeInstance(&site, "eu"); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if err := <-run; err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if _, err := os.Stat(config.ProvidedEnvFile(config.ProvidedEnvKey("app", "eu", ""))); !os.IsNotExist(err) {
+		t.Errorf("the run's file outlived the instance: %v", err)
+	}
+	if _, err := os.Stat(config.ProvidedEnvFile(config.ProvidedEnvKey("app", "us", ""))); err != nil {
+		t.Errorf("the remaining instance lost its file: %v", err)
 	}
 }
 
@@ -250,7 +293,6 @@ func TestTeardownSite_RemovesProvidedEnv(t *testing.T) {
 	stop := siteops.StopSiteWorkers
 	siteops.StopSiteWorkers = nil
 	t.Cleanup(func() { siteops.StopSiteWorkers = stop })
-	site.Domains = []string{"app.test"}
 	siteops.TeardownSite(&site, nil)
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Errorf("provided env should be removed on unlink: %v", err)
@@ -402,14 +444,14 @@ func TestRefreshProvidedEnv_WritesAFilePerInstance(t *testing.T) {
 	if err := config.ApproveSiteCommand(site.Name, provider); err != nil {
 		t.Fatal(err)
 	}
-	stale := config.ProvidedEnvFile(config.ProvidedEnvKey(site.Name, "gone"))
+	stale := config.ProvidedEnvFile(config.ProvidedEnvKey(site.Name, "gone", ""))
 	if err := writeProvidedEnv(stale, []byte("OLD=1\n")); err != nil {
 		t.Fatal(err)
 	}
 	if err := refreshProvidedEnv(site, false); err != nil {
 		t.Fatalf("refreshProvidedEnv: %v", err)
 	}
-	body, err := os.ReadFile(config.ProvidedEnvFile(config.ProvidedEnvKey(site.Name, "eu")))
+	body, err := os.ReadFile(config.ProvidedEnvFile(config.ProvidedEnvKey(site.Name, "eu", "")))
 	if err != nil {
 		t.Fatalf("instance file not written: %v", err)
 	}
@@ -431,7 +473,7 @@ func TestRefreshProvidedEnv_WritesAFilePerInstance(t *testing.T) {
 func TestRefreshProvidedEnv_InstanceValuesWithoutProvider(t *testing.T) {
 	site := providerSite(t, "")
 	site.Domains = []string{"app.test"}
-	file := config.ProvidedEnvFile(config.ProvidedEnvKey(site.Name, "us"))
+	file := config.ProvidedEnvFile(config.ProvidedEnvKey(site.Name, "us", ""))
 	write := func(proj *config.ProjectConfig) {
 		t.Helper()
 		if err := config.SaveProjectConfig(site.Path, proj); err != nil {
@@ -464,10 +506,10 @@ func TestRemoveInstance_dropsItsProvidedEnv(t *testing.T) {
 	if err := removeInstance(&site, "eu"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(config.ProvidedEnvFile(config.ProvidedEnvKey("app", "eu"))); !os.IsNotExist(err) {
+	if _, err := os.Stat(config.ProvidedEnvFile(config.ProvidedEnvKey("app", "eu", ""))); !os.IsNotExist(err) {
 		t.Errorf("the removed instance's file is still there: %v", err)
 	}
-	if _, err := os.Stat(config.ProvidedEnvFile(config.ProvidedEnvKey("app", "us"))); err != nil {
+	if _, err := os.Stat(config.ProvidedEnvFile(config.ProvidedEnvKey("app", "us", ""))); err != nil {
 		t.Errorf("the remaining instance lost its file: %v", err)
 	}
 }
@@ -484,7 +526,7 @@ func TestRefreshProvidedEnv_FailingInstanceDropsOnlyItsFile(t *testing.T) {
 	if err := config.ApproveSiteCommand(site.Name, provider); err != nil {
 		t.Fatal(err)
 	}
-	eu := config.ProvidedEnvFile(config.ProvidedEnvKey("app", "eu"))
+	eu := config.ProvidedEnvFile(config.ProvidedEnvKey("app", "eu", ""))
 	if err := writeProvidedEnv(eu, []byte("OLD=1\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -495,7 +537,7 @@ func TestRefreshProvidedEnv_FailingInstanceDropsOnlyItsFile(t *testing.T) {
 	if _, err := os.Stat(eu); !os.IsNotExist(err) {
 		t.Errorf("eu's old file survived its failed run: %v", err)
 	}
-	for _, f := range []string{config.ProvidedEnvFile("app"), config.ProvidedEnvFile(config.ProvidedEnvKey("app", "us"))} {
+	for _, f := range []string{config.ProvidedEnvFile("app"), config.ProvidedEnvFile(config.ProvidedEnvKey("app", "us", ""))} {
 		if body, _ := os.ReadFile(f); !strings.Contains(string(body), "SECRET=x") {
 			t.Errorf("%s = %q, want its provider output", f, body)
 		}
@@ -511,7 +553,7 @@ func TestRefreshProvidedEnv_UnapprovedDropsInstanceFiles(t *testing.T) {
 	if err := config.SaveProjectConfig(site.Path, &config.ProjectConfig{EnvProvider: provider, Instances: config.Instances{"eu": {}}}); err != nil {
 		t.Fatal(err)
 	}
-	eu := config.ProvidedEnvFile(config.ProvidedEnvKey("app", "eu"))
+	eu := config.ProvidedEnvFile(config.ProvidedEnvKey("app", "eu", ""))
 	if err := writeProvidedEnv(eu, []byte("SECRET=old\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -520,6 +562,83 @@ func TestRefreshProvidedEnv_UnapprovedDropsInstanceFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(eu); !os.IsNotExist(err) {
 		t.Errorf("an unapproved provider must leave no instance file: %v", err)
+	}
+}
+
+// Each instance has a file per checkout, the provider run in that checkout
+// with its branch named, and each names its own checkout alone as its root,
+// so a worktree's script never reads the main checkout's values.
+func TestRefreshProvidedEnv_writesAFilePerInstanceAndWorktree(t *testing.T) {
+	provider := `printf 'REGION=%s-%s\nDIR=%s\n' "${LERD_INSTANCE:-none}" "${LERD_BRANCH:-main}" "$(pwd -P)"`
+	site := providerSite(t, provider)
+	site.Path = gitRepo(t, ".lerd.yaml\n")
+	site.Domains = []string{"app.test"}
+	for _, args := range [][]string{
+		{"add", ".gitignore"},
+		{"commit", "-qm", "init"},
+		{"worktree", "add", "-q", "-b", "feat", filepath.Join(site.Path, "app-feat")},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = site.Path
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v (%s)", args, err, out)
+		}
+	}
+	wt, _ := filepath.EvalSymlinks(filepath.Join(site.Path, "app-feat"))
+	main, _ := filepath.EvalSymlinks(site.Path)
+	if err := config.SaveSites(&config.SiteRegistry{Sites: []config.Site{site}}); err != nil {
+		t.Fatal(err)
+	}
+	proj := &config.ProjectConfig{EnvProvider: provider, Instances: config.Instances{"eu": {}}}
+	if err := config.SaveProjectConfig(site.Path, proj); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.ApproveSiteCommand(site.Name, provider); err != nil {
+		t.Fatal(err)
+	}
+	if err := refreshProvidedEnv(site, false); err != nil {
+		t.Fatalf("refreshProvidedEnv: %v", err)
+	}
+
+	for key, want := range map[string][2]string{
+		config.ProvidedEnvKey("app", "eu", ""):     {main, "REGION=eu-main\n"},
+		config.ProvidedEnvKey("app", "eu", "feat"): {wt, "REGION=eu-feat\n"},
+	} {
+		body, err := os.ReadFile(config.ProvidedEnvFile(key))
+		if err != nil {
+			t.Fatalf("%s not written: %v", key, err)
+		}
+		got := string(body)
+		roots := strings.Count(got, "#lerd-root=")
+		if !strings.Contains(got, "#lerd-root="+want[0]+"\n") || !strings.Contains(got, want[1]) || !strings.Contains(got, "DIR="+want[0]+"\n") {
+			t.Errorf("%s = %q, want the provider run in %s and %q", key, got, want[0], want[1])
+		}
+		if other := map[string]string{main: wt, wt: main}[want[0]]; strings.Contains(got, "#lerd-root="+other+"\n") || roots == 0 {
+			t.Errorf("%s names %s as a root too:\n%s", key, other, got)
+		}
+	}
+}
+
+// A TLD move rewrites the instances' values for their new domains, as it does
+// the checkout's .env.
+func TestMigrateSiteTLD_rewritesInstanceValues(t *testing.T) {
+	site := providerSite(t, "")
+	site.Domains = []string{"app.test"}
+	if err := config.SaveSites(&config.SiteRegistry{Sites: []config.Site{site}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveProjectConfig(site.Path, &config.ProjectConfig{Instances: config.Instances{"us": {}, "eu": {Domains: []string{"europe"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := refreshProvidedEnv(site, false); err != nil {
+		t.Fatal(err)
+	}
+	migrateSiteTLD("test", "localhost", true)
+	for inst, want := range map[string]string{"us": "http://us.app.localhost", "eu": "http://europe.localhost"} {
+		body, _ := os.ReadFile(config.ProvidedEnvFile(config.ProvidedEnvKey("app", inst, "")))
+		if !strings.Contains(string(body), "APP_URL=\""+want+"\"") {
+			t.Errorf("%s values = %q, want APP_URL %s", inst, body, want)
+		}
 	}
 }
 
@@ -551,7 +670,7 @@ func TestRunEnv_instancesFollowAMoveOffSQLite(t *testing.T) {
 			t.Errorf("created %v, want %s among them", calls.databases, db)
 		}
 	}
-	body, _ := os.ReadFile(config.ProvidedEnvFile(config.ProvidedEnvKey("shop", "eu")))
+	body, _ := os.ReadFile(config.ProvidedEnvFile(config.ProvidedEnvKey("shop", "eu", "")))
 	if !strings.Contains(string(body), "DB_DATABASE=\"shop_eu\"") {
 		t.Errorf("eu's values = %q, want its own database", body)
 	}

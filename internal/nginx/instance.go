@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"text/template"
 
 	"github.com/geodro/lerd/internal/config"
 )
@@ -55,10 +56,18 @@ func syncSubVhosts(site config.Site, phpVersion string, ssl bool) {
 // page that lists its instances.
 func removeSubVhosts(primary string) {
 	removeSubVhostsOf(primary, "worker")
-	if page, err := instancesPageFile(primary); err == nil {
-		removeSubVhostsOf(primary, "instance")
-		_ = os.Remove(filepath.Join(config.PausedDir(), page))
+	removeInstanceVhosts(primary)
+}
+
+// removeInstanceVhosts drops the instances' vhosts written beside primary's
+// own and the page listing them.
+func removeInstanceVhosts(primary string) {
+	page, err := instancesPageFile(primary)
+	if err != nil {
+		return
 	}
+	removeSubVhostsOf(primary, "instance")
+	_ = os.Remove(filepath.Join(config.PausedDir(), page))
 }
 
 // syncInstanceVhosts writes one vhost per instance and the page listing them,
@@ -66,13 +75,11 @@ func removeSubVhosts(primary string) {
 // host is removed, since nginx would keep answering from it.
 func syncInstanceVhosts(site config.Site, phpVersion string, ssl bool) {
 	primary := site.PrimaryDomain()
-	page, err := instancesPageFile(primary)
-	if err != nil {
+	if _, err := instancesPageFile(primary); err != nil {
 		fmt.Fprintf(os.Stderr, "lerd: instances of %s not served: %v\n", site.Name, err)
 		return
 	}
-	removeSubVhostsOf(primary, "instance")
-	_ = os.Remove(filepath.Join(config.PausedDir(), page))
+	removeInstanceVhosts(primary)
 	vhosts, refused := instanceVhosts(site, phpVersion, ssl)
 	for _, msg := range refused {
 		fmt.Fprintln(os.Stderr, "lerd: "+msg)
@@ -131,6 +138,59 @@ func instanceVhostDrift(site config.Site) (path, detail string) {
 		want[name] = asHost(rendered)
 	}
 	return subVhostDrift(site.PrimaryDomain(), "instance", want)
+}
+
+// writeWorktreeInstanceVhosts serves a worktree of an app with instances as the
+// app is served: its own domain lists the instances, and each answers on its
+// own domain with the worktree's label in front, <label>.<instance domain>.
+func writeWorktreeInstanceVhosts(tmpl *template.Template, data VhostData, parent config.Site, insts []config.Instance) error {
+	domain := data.Domain
+	page, err := instancesPageFile(domain)
+	if err != nil {
+		return err
+	}
+	removeSubVhostsOf(domain, "instance")
+	served := make([]config.Instance, 0, len(insts))
+	for _, inst := range insts {
+		inst = parent.WorktreeInstance(inst, data.LerdBranch)
+		host := inst.PrimaryDomain()
+		if hostServedBySite(host) {
+			continue
+		}
+		vh := data
+		vh.Domain, vh.ServerNames, vh.LerdInstance = host, host+" *."+host, inst.Name
+		rendered, err := renderVhost(tmpl, vh)
+		if err != nil {
+			return err
+		}
+		if err := writeSiteConf(subVhostConf(domain, "instance", inst.Name), rendered); err != nil {
+			return err
+		}
+		served = append(served, inst)
+	}
+	if err := writeInstancesPage(domain, served); err != nil {
+		return err
+	}
+	return writeConfD(domain, []byte(landingVhostConfFor(domain+" *."+domain, data.CertDomain, data.CertDomain != "", config.PausedDir(), page)))
+}
+
+// pausedWorktreeInstanceHosts drops the vhosts of the instances a worktree on
+// domain serves and names their hosts, for its paused page to answer on.
+func pausedWorktreeInstanceHosts(domain, parentDomain string) []string {
+	removeInstanceVhosts(domain)
+	parent, err := config.FindSiteByDomain(parentDomain)
+	if err != nil {
+		return nil
+	}
+	label := strings.TrimSuffix(domain, "."+parentDomain)
+	var names []string
+	for _, inst := range servedInstances(*parent) {
+		host := inst.WorktreeDomain(label)
+		if !hostServedBySite(host) {
+			names = append(names, host, "*."+host)
+		}
+	}
+	return names
 }
 
 // instancesPageFile names the page listing a site's instances, beside its paused

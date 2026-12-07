@@ -217,6 +217,102 @@ func TestGenerateVhost_perInstanceWorkerIsServedPerInstance(t *testing.T) {
 	}
 }
 
+// A worktree of an app with instances is served as the app is: its own domain
+// lists the instances, and each answers under the worktree's label with its
+// instance and branch named; removing the worktree's vhost takes them all.
+func TestGenerateWorktreeSSLVhost_servesEachInstance(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, twoInstances)
+	if err := config.AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateWorktreeSSLVhost("feat.app.test", t.TempDir(), "8.4", "app.test", "app", "feat"); err != nil {
+		t.Fatal(err)
+	}
+	own := readConf(t, filepath.Join(confD, "feat.app.test.conf"))
+	if !strings.Contains(own, "try_files /instances-feat.app.test.html =503;") || !strings.Contains(own, "ssl_certificate /etc/nginx/certs/app.test.crt;") || strings.Contains(own, "fastcgi_pass") {
+		t.Errorf("the worktree's own domain should list its instances under the app's certificate:\n%s", own)
+	}
+	for name, host := range map[string]string{"eu": "feat.europe.test", "us": "feat.us.app.test"} {
+		conf := readConf(t, filepath.Join(confD, "feat.app.test.instance-"+name+".conf"))
+		for _, w := range []string{"server_name " + host + " *." + host + ";", "fastcgi_param LERD_INSTANCE " + name + ";", "fastcgi_param LERD_BRANCH feat;", "ssl_certificate /etc/nginx/certs/app.test.crt;"} {
+			if !strings.Contains(conf, w) {
+				t.Errorf("worktree instance %s: expected %q in:\n%s", name, w, conf)
+			}
+		}
+	}
+	if page := readConf(t, filepath.Join(config.PausedDir(), "instances-feat.app.test.html")); !strings.Contains(page, `data-host="feat.europe.test"`) {
+		t.Errorf("the worktree's page should link its instances:\n%s", page)
+	}
+
+	if err := RemoveVhost("feat.app.test"); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(confD, "feat.app.test*")); len(left) != 0 {
+		t.Errorf("removing the worktree left %v", left)
+	}
+}
+
+// Pausing a worktree pauses its instances: their hosts get the paused page, and
+// unpausing serves them again.
+func TestGeneratePausedWorktreeVhost_pausesEachInstance(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, twoInstances)
+	if err := config.AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	wt := t.TempDir()
+	if err := GenerateWorktreeVhost("feat.app.test", wt, "8.4", "app", "feat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := GeneratePausedWorktreeVhost("feat.app.test", "app.test", t.TempDir(), false); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := filepath.Glob(filepath.Join(confD, "feat.app.test.instance-*.conf")); len(m) != 0 {
+		t.Errorf("worktree instances still served while paused: %v", m)
+	}
+	if own := readConf(t, filepath.Join(confD, "feat.app.test.conf")); !strings.Contains(own, "feat.europe.test *.feat.europe.test") || !strings.Contains(own, "feat.us.app.test *.feat.us.app.test") || !strings.Contains(own, "paused.html") {
+		t.Errorf("paused page does not cover the worktree's instances:\n%s", own)
+	}
+	if err := GenerateWorktreeVhost("feat.app.test", wt, "8.4", "app", "feat"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"eu", "us"} {
+		if conf := readConf(t, filepath.Join(confD, "feat.app.test.instance-"+name+".conf")); !strings.Contains(conf, "LERD_INSTANCE "+name) {
+			t.Errorf("unpause did not serve instance %s again:\n%s", name, conf)
+		}
+	}
+}
+
+// A worktree of an app that drops its instances serves the app again on its
+// own domain, and its instance hosts are no longer answered.
+func TestGenerateWorktreeVhost_droppedInstancesAreRemoved(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, twoInstances)
+	if err := config.AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	wt := t.TempDir()
+	if err := GenerateWorktreeVhost("feat.app.test", wt, "8.4", "app", "feat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(site.Path, ".lerd.yaml"), []byte("framework: laravel\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateWorktreeVhost("feat.app.test", wt, "8.4", "app", "feat"); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := filepath.Glob(filepath.Join(confD, "feat.app.test.instance-*.conf")); len(m) != 0 {
+		t.Errorf("dropped worktree instances still served: %v", m)
+	}
+	if _, err := os.Stat(filepath.Join(config.PausedDir(), "instances-feat.app.test.html")); !os.IsNotExist(err) {
+		t.Errorf("worktree instance list left behind: %v", err)
+	}
+	if own := readConf(t, filepath.Join(confD, "feat.app.test.conf")); !strings.Contains(own, "fastcgi_pass") {
+		t.Errorf("worktree does not serve the app again:\n%s", own)
+	}
+}
+
 // A domain that names a path outside the paused pages, read back from a
 // sites.yaml no link checked, never reaches a file: none is written or removed.
 func TestInstancesPage_refusesADomainThatNamesAnotherPath(t *testing.T) {

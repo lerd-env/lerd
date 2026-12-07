@@ -2,6 +2,7 @@ package php
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -224,6 +225,18 @@ func TestInstanceEnv(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	wt := filepath.Join(root, "app-feat")
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"},
+		{"worktree", "add", "-q", "-b", "feat", wt},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = app
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v (%s)", args, err, out)
+		}
+	}
 	migrate, test := []string{"artisan", "migrate"}, []string{"artisan", "test"}
 	cases := []struct {
 		dir, name, fallback string
@@ -232,6 +245,8 @@ func TestInstanceEnv(t *testing.T) {
 		wantErr             bool
 	}{
 		{app, "eu", "us", migrate, "LERD_INSTANCE=eu", false},
+		// A worktree's run names its branch, which picks that checkout's values.
+		{wt, "eu", "", migrate, "LERD_INSTANCE=eu LERD_BRANCH=feat", false},
 		{filepath.Join(app, "sub"), "", "us", migrate, "LERD_INSTANCE=us", false},
 		{app, "", "", migrate, "", true},
 		{app, "ap", "", migrate, "", true},

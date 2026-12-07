@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/envfile"
+	"github.com/geodro/lerd/internal/feedback"
 	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
@@ -93,9 +95,9 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 	if parentDB == "" || service == "" {
 		return fmt.Errorf("the database in %s is not on a lerd service, so this worktree cannot get its own", binding.File)
 	}
-	dbName := WorktreeDBName(parentDB, branch)
+	dbName := config.WorktreeDBName(parentDB, branch)
 	wtEnv := filepath.Join(wt.Path, binding.File)
-	readWorktree := worktreeEnvReader(binding, site.Path, wt.Path)
+	readWorktree := config.WorktreeEnvReader(binding, site.Path, wt.Path)
 
 	if isolated {
 		if err := worktreeOnParentServer(binding, site, wt.Path); err != nil {
@@ -106,6 +108,9 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 			return reconnectKeptDB(p, site, wt.Path, kept)
 		}
 		if p != nil {
+			if insts, _ := site.Instances(); len(insts) > 0 {
+				return fmt.Errorf("plugin %s makes one database per worktree, and each of %s's instances needs a copy of its own, so this worktree cannot get its own", p.Name, site.Name)
+			}
 			return isolateWithPlugin(p, site, wt.Path, branch, source, service, parentDB, dbName)
 		}
 		if err := serviceops.EnsureFamilyPreset(service); err != nil {
@@ -113,6 +118,9 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 		}
 		if !serviceops.DatabaseActionDeclared(service, "create") || !serviceops.DatabaseActionDeclared(service, "drop") {
 			return fmt.Errorf("%s declares no way to create and drop databases, so this worktree cannot get its own", service)
+		}
+		if err := site.WorktreeDatabaseFree(branch, service, dbName); err != nil {
+			return err
 		}
 		if _, err := createDatabaseFn(service, dbName); err != nil {
 			return fmt.Errorf("creating database %q in %s: %w", dbName, service, err)
@@ -123,11 +131,17 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 				return err
 			}
 		}
+		instanceDBs, err := isolateInstanceDBs(site, branch, source, service)
+		if err != nil {
+			_, _ = DropDatabase(service, dbName)
+			return err
+		}
 		if err := config.AddWorktreeDB(config.WorktreeDBEntry{
-			Site:    site.Name,
-			Branch:  branch,
-			Service: service,
-			DBName:  dbName,
+			Site:        site.Name,
+			Branch:      branch,
+			Service:     service,
+			DBName:      dbName,
+			InstanceDBs: instanceDBs,
 		}); err != nil {
 			return fmt.Errorf("recording worktree db: %w", err)
 		}
@@ -137,6 +151,7 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 		if err := applyDBEnvUpdate(wtEnv, binding.Format, binding.NameUpdate(readWorktree, dbName)); err != nil {
 			return fmt.Errorf("rewriting worktree env: %w", err)
 		}
+		RefreshInstanceValues(site)
 		return restartWorktreeWorkersFn(site, wt.Path)
 	}
 
@@ -155,12 +170,76 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 	if err := setWorktreeDBIsolatedFlag(site.Path, wt.Path, false); err != nil {
 		return err
 	}
+	RefreshInstanceValues(site)
 	if _, err := os.Stat(wtEnv); err == nil {
 		if err := applyDBEnvUpdate(wtEnv, binding.Format, restore); err != nil {
 			return fmt.Errorf("restoring worktree env: %w", err)
 		}
 	}
 	return restartWorktreeWorkersFn(site, wt.Path)
+}
+
+// isolateInstanceDBs gives the worktree a copy of each instance's database on
+// the service, cloned as its own is, so a branch's migrations reach no instance.
+// A failure drops the copies this run created, never one that was already there.
+func isolateInstanceDBs(site *config.Site, branch, source, service string) ([]string, error) {
+	if _, onServer := config.DBTargetFor(site.Path); !onServer {
+		return nil, nil
+	}
+	insts, _ := site.Instances()
+	var made, created []string
+	for _, inst := range insts {
+		instDB := site.InstanceDatabase(inst)
+		copyDB := config.WorktreeDBName(instDB, branch)
+		isNew, err := createDatabaseFn(service, copyDB)
+		if err == nil {
+			made = append(made, copyDB)
+			if isNew {
+				created = append(created, copyDB)
+			}
+			if src := instanceCloneSource(site, branch, source, instDB); src != "" {
+				err = CloneDatabase(service, src, copyDB)
+			}
+		}
+		if err != nil {
+			for _, d := range created {
+				_, _ = dropDatabaseFn(service, d)
+			}
+			return nil, fmt.Errorf("copying instance %s's database %q to %q: %w", inst.Name, instDB, copyDB, err)
+		}
+	}
+	return made, nil
+}
+
+func init() { config.OnInstanceURLChange = RefreshInstanceValues }
+
+// RefreshInstanceValues rewrites the instances' values once a worktree came,
+// went or changed databases, or the site's scheme or domain moved; a site
+// without instances has none to rewrite.
+func RefreshInstanceValues(site *config.Site) {
+	if insts, _ := site.Instances(); len(insts) == 0 {
+		return
+	}
+	if err := refreshProvidedEnv(*site, false); err != nil {
+		feedback.Warn("%v", err)
+	}
+}
+
+// instanceCloneSource is resolveCloneSource for an instance's database: the
+// instance's own for "main", or another worktree's copy of it.
+func instanceCloneSource(site *config.Site, branch, source, instDB string) string {
+	switch source {
+	case "", "empty":
+		return ""
+	case "main":
+		return instDB
+	}
+	if e, ok, err := config.FindWorktreeDB(site.Name, source); err == nil && ok && source != branch {
+		if c := config.WorktreeDBName(instDB, source); slices.Contains(e.InstanceDBs, c) {
+			return c
+		}
+	}
+	return ""
 }
 
 // providedDB is what a plugin in charge of worktree databases answers create
@@ -232,7 +311,7 @@ func connectWorktreeDB(site *config.Site, wtPath string, entry config.WorktreeDB
 		return err
 	}
 	binding := config.DBEnvBindingFor(site.Path)
-	updates := binding.NameUpdate(worktreeEnvReader(binding, site.Path, wtPath), entry.DBName)
+	updates := binding.NameUpdate(config.WorktreeEnvReader(binding, site.Path, wtPath), entry.DBName)
 	if entry.Host != "" {
 		updates[binding.HostKey] = entry.Host
 	}
@@ -265,19 +344,6 @@ func worktreeOnParentServer(binding config.DBEnvBinding, site *config.Site, wtPa
 	return fmt.Errorf("this worktree's %s points at another server than %s, so it cannot reach a copy made there", binding.URLKey, site.Name)
 }
 
-// worktreeEnvReader reads the worktree's own value, so its connection options
-// survive a rename, and the parent's when it has none yet.
-func worktreeEnvReader(binding config.DBEnvBinding, sitePath, wtPath string) func(string) string {
-	parent := envfile.Reader(filepath.Join(sitePath, binding.File), binding.Format)
-	mine := envfile.Reader(filepath.Join(wtPath, binding.File), binding.Format)
-	return func(key string) string {
-		if v := mine(key); v != "" {
-			return v
-		}
-		return parent(key)
-	}
-}
-
 // dropWorktreeDB drops a worktree's isolated database through whoever made it.
 func dropWorktreeDB(e config.WorktreeDBEntry) error {
 	if e.Provider == "" {
@@ -288,6 +354,11 @@ func dropWorktreeDB(e config.WorktreeDBEntry) error {
 			return fmt.Errorf("%s declares no way to drop a database, so %q is still there; drop it with DROP DATABASE in 'lerd db:shell'", e.Service, e.DBName)
 		}
 		_, err := DropDatabase(e.Service, e.DBName)
+		for _, d := range e.InstanceDBs {
+			if _, dropErr := DropDatabase(e.Service, d); dropErr != nil {
+				err = errors.Join(err, fmt.Errorf("dropping %q: %w", d, dropErr))
+			}
+		}
 		return err
 	}
 	p, err := plugins.Find(e.Provider)
@@ -343,12 +414,6 @@ func EnsureWorktreeIsolatedDB(site *config.Site, branch, worktreePath string) (b
 		return false, err
 	}
 	return true, nil
-}
-
-// WorktreeDBName mirrors the projectDBName convention so a parent named
-// "acme_app" with branch "feat-x" becomes "acme_app_feat_x".
-func WorktreeDBName(parentDB, branch string) string {
-	return parentDB + "_" + config.SiteSlug(branch)
 }
 
 func resolveCloneSource(site *config.Site, branch, source, parentDB string) string {

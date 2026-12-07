@@ -38,7 +38,7 @@ An instance name is a DNS label: lowercase letters, digits and hyphens. An insta
 | `workers` | The workers the instance runs, in place of the top-level list |
 | `env_overrides` | Values set on the instance's requests, workers and commands |
 
-`lerd instance add <name>` declares a new instance in the committed `.lerd.yaml` and serves it at once. It takes `--domain`, `--database` and `--env KEY=VALUE`, each repeatable where it makes sense, and it checks the instance as lerd would resolve it, so it refuses what a link would then ignore. `lerd instance remove <name>` takes an instance out of `.lerd.yaml` and stops serving it: its server blocks go, and a secured app's certificate is reissued without its domains. An instance that `.lerd.local.yaml` also declares is refused, since it would stay; remove it there. `lerd instance list` shows the instances and their domains.
+`lerd instance add <name>` declares a new instance in the committed `.lerd.yaml` and serves it at once. It takes `--domain`, `--database` and `--env KEY=VALUE`, each repeatable where it makes sense, and it checks the instance as lerd would resolve it, so it refuses what a link would then ignore. `lerd instance remove <name>` takes an instance out of `.lerd.yaml` and stops serving it: its server blocks go, and a secured app's certificate is reissued without its domains. An instance that `.lerd.local.yaml` also declares is refused, since it would stay; remove it there. `lerd instance list` shows the instances and their domains. An edit to `instances:` that lerd did not make, such as a pull that adds, removes or renames one, is applied by the watcher the same way: the vhosts, the values and the databases follow, a changed `db.database` creates the database it now names, and a removed instance's workers stop.
 
 ```bash
 lerd instance add ap --database acme_ap --env APP_REGION=ap
@@ -60,13 +60,15 @@ A worktree cannot take an instance's name as its branch label, since both would 
 
 Each instance's requests get values on top of the checkout's env file: the app's base URL on the instance's domain, the project's `env_overrides` except its database connection keys, which never pick an instance's database, the framework definition's `instance_env`, such as Laravel's cache paths per instance, then the instance's own `env_overrides`. A later one wins. `env_overrides` values take <code v-pre>{{instance}}</code> for the instance's name and <code v-pre>{{domain}}</code> for its domain.
 
-The values travel the way an [`env_provider`](php.md#keeping-secrets-off-disk-env-provider) does: lerd writes them to a file of the instance's own in tmpfs, and the PHP prepend loads it before the framework boots. A variable the process already has still wins. With a provider, lerd runs it once per instance with the instance in its environment, and the instance's values follow its output. `lerd env`, `lerd start` and `lerd instance add` write the files, and `lerd instance remove` drops the instance's.
+The values travel the way an [`env_provider`](php.md#keeping-secrets-off-disk-env-provider) does: lerd writes them to a file of the instance's own in tmpfs, and the PHP prepend loads it before the framework boots. A variable the process already has still wins. With a provider, lerd runs it once per instance with the instance in its environment, and the instance's values follow its output. `lerd env`, `lerd start` and `lerd instance add` write the files, and `lerd instance remove` drops the instance's. Since the values carry the instance's URL, lerd rewrites them too when the app is secured or unsecured, when its primary domain changes and when the TLD moves. They carry the checkout's database connection too, such as its `DATABASE_URL`, so the watcher rewrites them when the checkout's `.env` changes, before it restarts the workers.
 
 Dumps carry the instance in `ctx.instance`, and request grouping and search use it, so one instance's requests never merge into another's. Logs stay with the checkout.
 
 ## Workers of an instance
 
 Each instance runs its own copy of the app's workers, as its own unit named `lerd-<worker>-<site>-<instance>`, with `LERD_INSTANCE` set, so its queue works its own database with its own values. An instance's `workers:` list, when it has one, replaces the top-level list for that instance; an instance without one runs exactly the top-level list, and `workers: []` runs none. `lerd start` restores the top-level workers and every worker an instance's list names, each on the instances that run it, and stops the copy of an instance whose list has dropped the worker. A worker the instances share, such as Vite, runs once for the app: the framework definition marks it `per_instance: false`, and a worker that runs on the host always runs once. A worker's `when_env` conditions read the instance's values before the checkout's `.env`, so an instance whose `env_overrides` set `QUEUE_CONNECTION: redis` runs Horizon while another instance does not.
+
+A change to the checkout's `.env` or `composer.lock` restarts each instance's queue, as it restarts an app's own.
 
 `lerd worker start queue` and `lerd worker stop queue` act on every instance, as `lerd start`, `lerd pause` and the idle engine do. A start that one instance refuses, such as Horizon on an instance off Redis, still starts the others and names the instance it refused. A start that replaces another worker, as Horizon replaces the queue, keeps that worker on for the instances that still run it. On an instance that runs both, the one whose definition declares `conflicts_with` wins: `lerd start`, `lerd link` and a runtime switch leave the other down there, as starting the winner stops it. A start without `-i` adds the worker to the top-level list, so every instance without a list of its own runs it. `-i` narrows them to one, and changes no list:
 
@@ -88,7 +90,17 @@ lerd db:export -i eu -o eu.sql
 lerd db:snapshot -i us before-import
 ```
 
-`lerd instance remove` asks whether to drop the instance's database, keeping it by default, as `lerd worktree remove` does for a worktree's. Without a terminal it keeps the database and prints the `DROP DATABASE` command for it.
+`lerd instance remove` asks whether to drop the instance's database and the copies worktrees made of it, keeping them by default, as `lerd worktree remove` does for a worktree's. Without a terminal it keeps them and prints the `DROP DATABASE` commands.
+
+## Worktrees of an app with instances
+
+A worktree of an app with instances is served the way the app is. Its own domain lists the instances, and each instance answers under the worktree's label, `feat.eu.acme.test`, with `LERD_INSTANCE` and `LERD_BRANCH` set. The app's certificate already covers those names, since it carries each instance domain with its wildcard. Requests to those names count as the worktree's, in its request stats and for idle-suspend. Pausing the app serves the paused page on those names too, and when the app drops its instances the worktree's own domain serves the app again and the instance names stop answering.
+
+Each instance has a values file per checkout. In a worktree, the instance's URL names the worktree's domain, and `env_overrides` values that take <code v-pre>{{branch}}</code> apply. A provider runs in the worktree, with `LERD_BRANCH` in its environment. A worktree's processes never read the main checkout's values. An instance whose values a checkout lacks, because a provider failed there or `lerd env` has not run since a reboot, stops with an error that names the instance and the worktree, rather than run as no instance against the checkout's own database. `lerd artisan -i eu` in a worktree runs as that worktree's `eu`.
+
+A worktree with a database of its own gets a copy of each instance's database too, named `<instance database>_<branch>`, such as `acme_eu_feat`, and cloned from the instance's own when you clone from main. Adding an instance later gives each such worktree a copy of the new instance's database. lerd refuses a name that two checkouts would hold on the same database service, such as instance `eu-feat`'s `acme_eu_feat` beside worktree `feat`'s copy of `eu`'s, whichever comes second, since removing one would drop the other. `lerd worktree remove` drops the copies with the worktree's own database, and `lerd instance remove` asks once about the instance's database and its copies in every worktree. A plugin in charge of worktree databases makes one database per worktree, so it cannot isolate a worktree of an app with instances.
+
+Workers stay with the main checkout: an instance's queue and schedule run there, as a worktree's do today.
 
 ## Running a command as an instance
 

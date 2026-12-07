@@ -123,9 +123,9 @@ func TestFPMQuadlet_ProvidedEnvLinesPerPlatform(t *testing.T) {
 	}
 }
 
-// With LERD_INSTANCE set, the prepend loads that instance's file alone, where
-// lerd's values follow the provider's and the last of a repeated key wins. A
-// name that is no instance name loads nothing, not the site's file.
+// With LERD_INSTANCE set, the prepend loads that instance's file for the
+// checkout alone, where the last of a repeated key wins. An instance with no
+// file for its checkout stops the script rather than run it as no instance.
 func TestDumpBridge_LoadsTheInstanceFile(t *testing.T) {
 	php, err := exec.LookPath("php")
 	if err != nil {
@@ -140,11 +140,16 @@ func TestDumpBridge_LoadsTheInstanceFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	bridgePath, envDir := filepath.Join(dir, "dump-bridge.php"), filepath.Join(dir, "env")
+	main, wt := filepath.Join(dir, "app"), filepath.Join(dir, "app-feat")
+	probe := `<?php echo json_encode(getenv("REGION"));`
 	files := map[string]string{
-		bridgePath:                          bridge,
-		filepath.Join(envDir, "app.env"):    "#lerd-root=" + dir + "\nREGION=site\n",
-		filepath.Join(envDir, "app@eu.env"): "#lerd-root=" + dir + "\nREGION=provider\nREGION=\"eu\"\n",
-		filepath.Join(dir, "probe.php"):     `<?php echo json_encode(getenv("REGION"));`,
+		bridgePath:                               bridge,
+		filepath.Join(envDir, "app.env"):         "#lerd-root=" + main + "\n#lerd-root=" + wt + "\nREGION=site\n",
+		filepath.Join(envDir, "app@eu.env"):      "#lerd-root=" + main + "\nREGION=provider\nREGION=\"eu\"\n",
+		filepath.Join(envDir, "app@us.env"):      "#lerd-root=" + main + "\nREGION=us\n",
+		filepath.Join(envDir, "app@eu@feat.env"): "#lerd-root=" + wt + "\nREGION=eu-feat\n",
+		filepath.Join(main, "probe.php"):         probe,
+		filepath.Join(wt, "probe.php"):           probe,
 	}
 	for path, body := range files {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -161,15 +166,33 @@ func TestDumpBridge_LoadsTheInstanceFile(t *testing.T) {
 	if out, _ := exec.Command(php, "-n", preflight).CombinedOutput(); !strings.Contains(string(out), "Y") {
 		t.Skip("php cannot read host files (containerised/sandboxed wrapper); native php needed")
 	}
-	for instance, want := range map[string]string{"": `"site"`, "eu": `"eu"`, "us": "false", "../app": "false"} {
-		cmd := exec.Command(php, "-n", "-d", "auto_prepend_file="+bridgePath, "-d", "lerd.provided_env_dir="+envDir, filepath.Join(dir, "probe.php"))
-		cmd.Env = append(os.Environ(), "LERD_SITE=app", "LERD_INSTANCE="+instance)
+	cases := []struct {
+		checkout, instance, branch, want string
+	}{
+		{main, "", "", `"site"`},
+		{wt, "", "feat", `"site"`},
+		{main, "eu", "", `"eu"`},
+		{wt, "eu", "feat", `"eu-feat"`},
+		// us has values for the main checkout only, and eu's are the main
+		// checkout's without the branch: neither is served to the worktree.
+		{wt, "us", "feat", ""},
+		{wt, "eu", "", ""},
+		{main, "../app", "", ""},
+		{wt, "eu", "Feat/x", ""},
+	}
+	for _, c := range cases {
+		cmd := exec.Command(php, "-n", "-d", "auto_prepend_file="+bridgePath, "-d", "lerd.provided_env_dir="+envDir, filepath.Join(c.checkout, "probe.php"))
+		cmd.Env = append(os.Environ(), "LERD_SITE=app", "LERD_INSTANCE="+c.instance, "LERD_BRANCH="+c.branch)
 		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("php: %v\n%s", err, out)
+		got := strings.TrimSpace(string(out))
+		if c.want == "" {
+			if err == nil || !strings.Contains(got, "has no values for") {
+				t.Errorf("instance %q branch %q in %s: want a refusal, got %v %s", c.instance, c.branch, filepath.Base(c.checkout), err, got)
+			}
+			continue
 		}
-		if got := strings.TrimSpace(string(out)); got != want {
-			t.Errorf("LERD_INSTANCE=%q: REGION = %s, want %s", instance, got, want)
+		if err != nil || got != c.want {
+			t.Errorf("instance %q branch %q in %s: REGION = %s (%v), want %s", c.instance, c.branch, filepath.Base(c.checkout), got, err, c.want)
 		}
 	}
 }

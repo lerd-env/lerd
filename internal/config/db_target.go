@@ -118,6 +118,23 @@ func (b DBEnvBinding) NameUpdate(read func(string) string, name string) map[stri
 	return map[string]string{b.NameKey: name}
 }
 
+// WorktreeEnvReader reads the worktree's own value, so its connection options
+// survive a rename, and the parent's when it has none yet. An empty wtPath
+// reads the parent's file alone.
+func WorktreeEnvReader(binding DBEnvBinding, sitePath, wtPath string) func(string) string {
+	parent := envfile.Reader(filepath.Join(sitePath, binding.File), binding.Format)
+	if wtPath == "" {
+		return parent
+	}
+	mine := envfile.Reader(filepath.Join(wtPath, binding.File), binding.Format)
+	return func(key string) string {
+		if v := mine(key); v != "" {
+			return v
+		}
+		return parent(key)
+	}
+}
+
 // DBTarget is a database a project points at: the lerd service holding it and
 // the name of the database inside that service.
 type DBTarget struct {

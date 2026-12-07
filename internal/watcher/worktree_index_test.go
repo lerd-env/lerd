@@ -2,6 +2,8 @@ package watcher
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -110,5 +112,33 @@ func TestWorktreeIndex_ReservedSubdomainResolvesToTheSecondary(t *testing.T) {
 	}
 	if len(idx.forSite("myapp")) != 1 {
 		t.Error("reserved worktree dropped from the per-site view, so idle-suspend would stop tracking it")
+	}
+}
+
+// A worktree of an app with instances serves each instance under its label, so
+// that traffic is the worktree's too, for request stats and idle tracking.
+func TestWorktreeIndex_ResolvesAWorktreeInstanceHost(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("instances:\n  eu: {}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "myapp", Path: dir, PHPVersion: "8.4", Domains: []string{"myapp.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	prevDetect, prevIndex := detectWorktrees, wtIndex
+	detectWorktrees = func(string, string) ([]gitpkg.Worktree, error) {
+		return []gitpkg.Worktree{{Branch: "feat", Path: "/srv/myapp-feat", Domain: "feat.myapp.test"}}, nil
+	}
+	wtIndex = newWorktreeIndex()
+	t.Cleanup(func() { detectWorktrees, wtIndex = prevDetect, prevIndex })
+	wtIndex.refresh()
+
+	if got, ok := resolveHostToStatsKey("feat.eu.myapp.test"); !ok || got != reqstats.Key("myapp", "feat") {
+		t.Errorf("stats key = %q (ok=%v), want %q", got, ok, reqstats.Key("myapp", "feat"))
+	}
+	if got, ok := resolveHostToSite("feat.eu.myapp.test"); !ok || got != wtKey("myapp", "myapp-feat") {
+		t.Errorf("idle key = %q (ok=%v), want %q", got, ok, wtKey("myapp", "myapp-feat"))
 	}
 }

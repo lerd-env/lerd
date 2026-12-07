@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/geodro/lerd/internal/config"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/podman"
 )
 
@@ -95,7 +96,27 @@ func InstanceEnv(dir, name, fallback string, argv []string) ([]string, error) {
 	if !ok {
 		return nil, err
 	}
-	return []string{"LERD_INSTANCE=" + inst.Name}, nil
+	env := []string{"LERD_INSTANCE=" + inst.Name}
+	if branch := worktreeBranch(dir, site); branch != "" {
+		env = append(env, "LERD_BRANCH="+branch)
+	}
+	return env, nil
+}
+
+// worktreeBranch is the branch slug of the site's worktree holding dir, which
+// picks the instance's values for that checkout, or "" in the main checkout.
+func worktreeBranch(dir string, site *config.Site) string {
+	root, _, ok := WorktreeRootFor(dir)
+	if !ok {
+		return ""
+	}
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	for _, wt := range wts {
+		if config.SamePath(wt.Path, root) {
+			return wt.Branch
+		}
+	}
+	return ""
 }
 
 // owningSite is the registered site whose checkout holds dir, the parent site

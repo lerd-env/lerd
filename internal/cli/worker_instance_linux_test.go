@@ -87,12 +87,19 @@ func TestWorkerStopForSite_stopsEveryInstanceUnit(t *testing.T) {
 	}
 }
 
-// Removing an instance stops the units it ran and leaves the other's alone.
+// Removing an instance stops the units it ran by their exact names, leaving
+// another instance's alone, and site shop-acme's instance eu too.
 func TestRemoveInstance_stopsItsWorkers(t *testing.T) {
 	dir := instanceSite(t)
-	mgr := &stopTrackingMgr{listResults: map[string][]string{
-		"lerd-*-acme-eu": {"lerd-queue-acme-eu", "lerd-schedule-acme-eu"},
-	}}
+	acmeFramework(t, dir)
+	if err := config.AddSite(config.Site{Name: "acme", Path: dir, Domains: []string{"acme.test"}, PHPVersion: "8.4", Framework: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := &exactListMgr{stopTrackingMgr{listResults: map[string][]string{
+		"lerd-*-acme-eu":       {"lerd-horizon-acme-eu", "lerd-queue-acme-eu", "lerd-queue-shop-acme-eu"},
+		"lerd-horizon-acme-eu": {"lerd-horizon-acme-eu"},
+		"lerd-queue-acme-eu":   {"lerd-queue-acme-eu"},
+	}}}
 	swapMgr(t, mgr)
 	prev := podman.DaemonReloadFn
 	podman.DaemonReloadFn = func() error { return nil }
@@ -102,7 +109,7 @@ func TestRemoveInstance_stopsItsWorkers(t *testing.T) {
 	if err := removeInstance(&site, "eu"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"lerd-queue-acme-eu", "lerd-schedule-acme-eu"}
+	want := []string{"lerd-horizon-acme-eu", "lerd-queue-acme-eu"}
 	if !slices.Equal(mgr.removeServiceCalls, want) {
 		t.Errorf("removed %v, want %v", mgr.removeServiceCalls, want)
 	}
@@ -317,5 +324,93 @@ func acmeFramework(t *testing.T, dir string) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, "acme.lock"), nil, 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// An edit to .lerd.yaml's instances lerd did not make, such as a pull, is
+// applied as lerd instance add and remove apply it: a removed instance's units
+// stop, and the vhosts follow every change.
+func TestInstanceWatch_appliesAnEditLerdDidNotMake(t *testing.T) {
+	dir := instanceSite(t)
+	site, err := config.FindSite("acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr := &exactListMgr{stopTrackingMgr{listResults: map[string][]string{"lerd-queue-acme-eu": {"lerd-queue-acme-eu"}}}}
+	swapMgr(t, mgr)
+	stubFPMEnsure(t)
+	applied := 0
+	prev := applyInstanceChangeFn
+	t.Cleanup(func() { applyInstanceChangeFn = prev })
+	applyInstanceChangeFn = func(*config.Site) error { applied++; return nil }
+
+	var w InstanceWatch
+	w.Seed(*site)
+	if changed, _ := w.Apply(site); changed || applied != 0 {
+		t.Fatalf("nothing changed, yet changed=%v applied=%d", changed, applied)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  apac: {}\n  us:\n    workers: [horizon]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := w.Apply(site); !changed || err != nil || applied != 1 {
+		t.Errorf("rename of eu to apac: changed=%v err=%v applied=%d, want it applied once", changed, err, applied)
+	}
+	if !slices.Equal(mgr.removeServiceCalls, []string{"lerd-queue-acme-eu"}) {
+		t.Errorf("removed %v, want eu's queue", mgr.removeServiceCalls)
+	}
+}
+
+// A db.database edit lerd did not make creates the database now named, as for
+// a new instance, so the instance does not boot on one that does not exist.
+func TestInstanceWatch_createsAChangedDatabase(t *testing.T) {
+	site := isolateInstanceSite(t)
+	swapMgr(t, &exactListMgr{})
+	stubFPMEnsure(t)
+	prevApply, prevRun, prevCreate := applyInstanceChangeFn, ensureServiceRunning, createDatabase
+	t.Cleanup(func() { applyInstanceChangeFn, ensureServiceRunning, createDatabase = prevApply, prevRun, prevCreate })
+	applyInstanceChangeFn = func(*config.Site) error { return nil }
+	ensureServiceRunning = func(string) error { return nil }
+	var created []string
+	createDatabase = func(svc, name string) (bool, error) { created = append(created, svc+"/"+name); return true, nil }
+
+	var w InstanceWatch
+	w.Seed(site)
+	if err := os.WriteFile(filepath.Join(site.Path, ".lerd.yaml"), []byte("framework: acme\ninstances:\n  eu: {}\n  us:\n    db: {database: shop_america}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := w.Apply(&site); !changed || err != nil {
+		t.Fatalf("changed=%v err=%v, want the edit applied", changed, err)
+	}
+	if !slices.Equal(created, []string{"mysql/shop_america"}) {
+		t.Errorf("created %v, want us's new database alone", created)
+	}
+}
+
+// A change to the checkout's .env alone rewrites each instance's values, whose
+// DATABASE_URL carries the rest of the connection, before the workers restart.
+func TestInstanceWatch_refreshesValuesFromTheCheckoutsEnv(t *testing.T) {
+	site := isolateInstanceSite(t)
+	def := "name: acme\nlabel: Acme\ndetect:\n  - file: acme.lock\nenv:\n  file: .env\n  services:\n    mysql:\n      detect:\n        - key: DATABASE_URL\n          value_prefix: mysql\n      vars: [\"DATABASE_URL=mysql://root:lerd@lerd-mysql:3306/{{site}}\"]\n"
+	if err := os.WriteFile(filepath.Join(config.StoreFrameworksDir(), "acme.yaml"), []byte(def), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env := filepath.Join(site.Path, ".env")
+	if err := os.WriteFile(env, []byte("DATABASE_URL=mysql://root:lerd@lerd-mysql:3306/acme\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var w InstanceWatch
+	w.Seed(site)
+	if err := refreshProvidedEnv(site, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(env, []byte("DATABASE_URL=mysql://root:lerd@lerd-mysql-9-7:3306/acme?charset=utf8mb4\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := w.Apply(&site); changed || err != nil {
+		t.Fatalf("changed=%v err=%v, want no instance change", changed, err)
+	}
+	body, err := os.ReadFile(config.ProvidedEnvFile(config.ProvidedEnvKey("acme", "eu", "")))
+	if want := `DATABASE_URL="mysql://root:lerd@lerd-mysql-9-7:3306/acme_eu?charset=utf8mb4"`; err != nil || !strings.Contains(string(body), want) {
+		t.Errorf("eu's values = %q, %v; want %s", body, err, want)
 	}
 }

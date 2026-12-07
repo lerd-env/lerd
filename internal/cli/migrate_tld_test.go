@@ -492,6 +492,11 @@ func TestApplyDNSTLDMigration_CustomTLDDisableUnsecures(t *testing.T) {
 		t.Fatalf("AddSite: %v", err)
 	}
 
+	var refreshed []config.Site
+	prevRefresh := config.OnInstanceURLChange
+	t.Cleanup(func() { config.OnInstanceURLChange = prevRefresh })
+	config.OnInstanceURLChange = func(s *config.Site) { refreshed = append(refreshed, *s) }
+
 	if got := applyDNSTLDMigration("dev", false); got != "dev" {
 		t.Fatalf("custom TLD must be preserved on disable, got %q", got)
 	}
@@ -501,6 +506,10 @@ func TestApplyDNSTLDMigration_CustomTLDDisableUnsecures(t *testing.T) {
 	}
 	if site.Secured {
 		t.Errorf("a custom-TLD site must be unsecured when DNS is disabled")
+	}
+	// The instances' values carry the scheme, so they follow without an edit.
+	if len(refreshed) != 1 || refreshed[0].Name != "alpha" || refreshed[0].Secured {
+		t.Errorf("instance values refreshed for %+v, want alpha once, on http", refreshed)
 	}
 	if _, err := os.Stat(filepath.Join(certsDir, "alpha.dev.crt")); !os.IsNotExist(err) {
 		t.Errorf("cert should be removed when the site is unsecured on DNS disable")

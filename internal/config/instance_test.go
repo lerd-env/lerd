@@ -667,6 +667,27 @@ func TestSiteInstances_emptyWorkersListRunsNone(t *testing.T) {
 // A framework that addresses its database by one URL, as Symfony's DATABASE_URL
 // does, gets that URL with the instance's database in it.
 func TestSiteInstanceValues_nameTheInstancesDatabaseInTheURL(t *testing.T) {
+	site, inst := urlInstanceSite(t)
+	if got, want := site.InstanceValues(inst)["DATABASE_URL"], "mysql://root:lerd@lerd-mysql:3306/acme_eu"; got != want {
+		t.Errorf("DATABASE_URL = %q, want %q", got, want)
+	}
+}
+
+// A worktree whose own DATABASE_URL carries other credentials keeps them in its
+// instance values, and only the database name changes.
+func TestSiteWorktreeInstanceValues_keepTheWorktreesConnection(t *testing.T) {
+	site, inst := urlInstanceSite(t)
+	wt := t.TempDir()
+	writeProjectFile(t, wt, ".env", "DATABASE_URL=mysql://feat:secret@lerd-mysql:3306/acme_feat?charset=utf8mb4\n")
+	if got, want := site.WorktreeInstanceValues(inst, "feat", wt)["DATABASE_URL"], "mysql://feat:secret@lerd-mysql:3306/acme_eu?charset=utf8mb4"; got != want {
+		t.Errorf("DATABASE_URL = %q, want %q", got, want)
+	}
+}
+
+// urlInstanceSite is acme, which addresses its database by DATABASE_URL as
+// Symfony does, with the instance eu.
+func urlInstanceSite(t *testing.T) (Site, Instance) {
+	t.Helper()
 	setConfigDir(t)
 	installStoreFramework(t, &Framework{
 		Name:   "acme",
@@ -684,7 +705,5 @@ func TestSiteInstanceValues_nameTheInstancesDatabaseInTheURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := site.InstanceValues(inst)["DATABASE_URL"], "mysql://root:lerd@lerd-mysql:3306/acme_eu"; got != want {
-		t.Errorf("DATABASE_URL = %q, want %q", got, want)
-	}
+	return site, inst
 }

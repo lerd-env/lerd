@@ -106,7 +106,7 @@ func TestProvidedEnvHeader_namesTheHomeSpellingWhenHomeIsASymlink(t *testing.T) 
 	}
 	t.Setenv("HOME", home)
 
-	got := string(providedEnvHeader(config.Site{Name: "app", Path: config.CanonicalPath(site), Domains: []string{"app.test"}}))
+	got := string(providedEnvHeader(siteEnvRoots(config.Site{Name: "app", Path: config.CanonicalPath(site), Domains: []string{"app.test"}})...))
 	for _, want := range []string{
 		"#lerd-root=" + config.CanonicalPath(site) + "\n",
 		"#lerd-root=" + filepath.Join(home, "Projects", "app") + "\n",
@@ -138,7 +138,7 @@ func TestProvidedEnvHeader_namesEveryHomeSpellingTheContainersMount(t *testing.T
 	homeSpellingsFn = func(home string) []string { return config.HomeSpellingsUnder(home, homeRoot) }
 	t.Cleanup(func() { homeSpellingsFn = prev })
 
-	got := string(providedEnvHeader(config.Site{Name: "app", Path: config.CanonicalPath(site), Domains: []string{"app.test"}}))
+	got := string(providedEnvHeader(siteEnvRoots(config.Site{Name: "app", Path: config.CanonicalPath(site), Domains: []string{"app.test"}})...))
 	want := "#lerd-root=" + filepath.Join(homeRoot, "me", "Projects", "app") + "\n"
 	if !strings.Contains(got, want) {
 		t.Errorf("header %q is missing %q", got, want)
@@ -155,7 +155,7 @@ func TestProvidedEnvHeader_namesLerdsToolDirAfterTheRoots(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", data)
 	site := config.CanonicalPath(t.TempDir())
 
-	got := string(providedEnvHeader(config.Site{Name: "app", Path: site, Domains: []string{"app.test"}}))
+	got := string(providedEnvHeader(siteEnvRoots(config.Site{Name: "app", Path: site, Domains: []string{"app.test"}})...))
 	want := "#lerd-tools=" + filepath.Join(data, "lerd", "phars") + "\n"
 	if !strings.HasPrefix(got, "#lerd-root="+site+"\n") || !strings.HasSuffix(got, want) {
 		t.Errorf("header = %q, want the root first and %q last", got, want)

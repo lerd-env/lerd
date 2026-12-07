@@ -251,6 +251,8 @@ The isolated database survives `lerd worktree remove` by default, the wrapper as
 
 The same toggle is available on the dashboard for already-active worktrees: flipping **Isolated DB** off opens a confirmation modal naming the database that is about to go, and on confirm it drops the database and restores the parent's database-name value in the worktree's env file. The toggle only appears when the parent uses a lerd-managed mysql/mariadb/postgres service. A SQLite project needs no opt-in: every worktree starts with its own copy of main's database file (step 2 of the [auto-setup pipeline](#auto-setup-pipeline-any-git-worktree-add)), so `lerd worktree add` skips the database prompt and the dashboard's Add worktree form offers only that copy.
 
+On an app with [instances](../usage/instances.md#worktrees-of-an-app-with-instances), isolating a worktree also copies each instance's database, as `<instance database>_<branch>`, and dropping the worktree's database drops those copies. Each instance then answers in the worktree under `<branch>.<instance domain>`.
+
 ### Per-worktree LAN share
 
 LAN share has a separate toggle that's worktree-aware: when a worktree is active in the dashboard, the toggle controls a proxy bound to a per-worktree port (next free `>= 9100` across all sites and worktrees). The proxy targets the worktree's vhost domain so devices on your network reach the worktree's URL directly, no DNS setup on the client. Removing the worktree releases the port via the watcher's cleanup pass; the dashboard QR-code popover honours `?branch=` so the QR encodes the worktree's URL. Running `lerd lan:share` from inside the checkout does the same thing from the CLI.

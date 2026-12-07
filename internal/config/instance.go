@@ -89,6 +89,11 @@ func (i Instance) PrimaryDomain() string {
 	return ""
 }
 
+// WorktreeDomain is the domain the instance answers on in the worktree on branch.
+func (i Instance) WorktreeDomain(branch string) string {
+	return branch + "." + i.PrimaryDomain()
+}
+
 var instanceNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,48}[a-z0-9])?$`)
 
 var envKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -325,6 +330,9 @@ func (s *Site) Instances() ([]Instance, error) {
 	if err := serverInstancesKeepDB(s.Path, out); err != nil {
 		return nil, err
 	}
+	if err := s.instanceDatabasesFree(out); err != nil {
+		return nil, err
+	}
 	if err := s.instanceUnitsFree(out); err != nil {
 		return nil, err
 	}
@@ -433,6 +441,9 @@ func (s *Site) AddInstance(name string, inst InstanceConfig) error {
 	if err := serverInstancesKeepDB(s.Path, all); err != nil {
 		return err
 	}
+	if err := s.instanceDatabasesFree(all); err != nil {
+		return err
+	}
 	if err := s.instanceUnitsFree(all); err != nil {
 		return err
 	}
@@ -526,14 +537,50 @@ func (s *Site) RemoveInstance(name string) error {
 	return SaveProjectConfig(s.Path, cfg)
 }
 
-// warnedInstanceEnv holds the instance_env keys already reported for an
-// unknown placeholder, since lerd resolves the values many times in one run.
-var warnedInstanceEnv sync.Map
+// OnInstanceURLChange, when set, rewrites the site's instance values after its
+// scheme or domain changed, since they bake both in; cli wires it, as writing
+// them may run the site's env provider.
+var OnInstanceURLChange func(site *Site)
+
+// RefreshInstanceValues hands the site to OnInstanceURLChange when cli set it.
+func RefreshInstanceValues(site *Site) {
+	if OnInstanceURLChange != nil {
+		OnInstanceURLChange(site)
+	}
+}
 
 // InstanceValues are the values one instance's processes get on top of the
 // checkout's env file: the base URL and database name, the project's env_overrides,
 // the framework's instance_env, then its own env_overrides, a later one winning.
 func (s *Site) InstanceValues(inst Instance) map[string]string {
+	return s.instanceValues(inst, "")
+}
+
+// WorktreeInstance is the instance as the worktree on branch serves it: under
+// the worktree's label, and on a copy of its database named for the branch
+// when the worktree has a database of its own.
+func (s *Site) WorktreeInstance(inst Instance, branch string) Instance {
+	inst.Domains = []string{inst.WorktreeDomain(branch)}
+	if e, ok, _ := FindWorktreeDB(s.Name, branch); ok && e.Provider == "" && !e.Leftover {
+		inst.DB.Database = WorktreeDBName(s.InstanceDatabase(inst), branch)
+	}
+	return inst
+}
+
+// WorktreeInstanceValues are InstanceValues for the instance as the worktree
+// on branch, checked out at wtPath, serves it, with the env_overrides a
+// worktree takes, {{branch}} too, and the worktree's own connection options.
+func (s *Site) WorktreeInstanceValues(inst Instance, branch, wtPath string) map[string]string {
+	return s.instanceValues(s.WorktreeInstance(inst, branch), wtPath)
+}
+
+// warnedInstanceEnv holds the instance_env keys already reported for an
+// unknown placeholder, since lerd resolves the values many times in one run.
+var warnedInstanceEnv sync.Map
+
+// instanceValues resolves an instance's values; wtPath is the worktree's
+// checkout, or "" for the main checkout.
+func (s *Site) instanceValues(inst Instance, wtPath string) map[string]string {
 	scheme := "http"
 	if s.Secured {
 		scheme = "https"
@@ -550,12 +597,12 @@ func (s *Site) InstanceValues(inst Instance) map[string]string {
 	if _, onServer := DBTargetFor(s.Path); onServer {
 		b := DBEnvBindingFor(s.Path)
 		if b.URLKey != "" || b.NameKey != "" {
-			maps.Copy(values, b.NameUpdate(envfile.Reader(filepath.Join(s.Path, b.File), b.Format), s.InstanceDatabase(inst)))
+			maps.Copy(values, b.NameUpdate(WorktreeEnvReader(b, s.Path, wtPath), s.InstanceDatabase(inst)))
 		}
 	}
 	// The project's map never picks the database, as in the main checkout, so
 	// each instance keeps its own.
-	shared := EnvOverrides(s.Path, domain, scheme, false)
+	shared := EnvOverrides(s.Path, domain, scheme, wtPath != "")
 	DropDBConnectionKeys(frameworkFor(s.Path), DBEnvBindingFor(s.Path), shared)
 	for k, v := range shared {
 		values[k] = strings.ReplaceAll(v, "{{instance}}", inst.Name)

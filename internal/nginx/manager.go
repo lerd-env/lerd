@@ -1063,11 +1063,16 @@ func writeWorktreeVhost(tmplName, domain, path, phpVersion, certDomain, siteName
 	}
 	data.PageInjectConf = pageInjectConf(siteName, branch)
 
+	if parent, _ := config.FindSite(siteName); parent != nil {
+		if insts := servedInstances(*parent); len(insts) > 0 {
+			return writeWorktreeInstanceVhosts(tmpl, data, *parent, insts)
+		}
+	}
 	rendered, err := renderVhost(tmpl, data)
 	if err != nil {
 		return err
 	}
-
+	removeInstanceVhosts(domain)
 	return writeConfD(domain, rendered)
 }
 
@@ -1123,7 +1128,12 @@ func GenerateWorktreeHostProxyVhostFor(domain, path, parentDomain string, upstre
 // landing pages. Secured sites get an 80->443 redirect plus a TLS server block;
 // plain sites a single 80 server.
 func landingVhostConf(site config.Site, pausedDir, htmlFile string) string {
-	serverNames := serverNamesWithWildcards(site.Domains)
+	return landingVhostConfFor(serverNamesWithWildcards(site.Domains), site.PrimaryDomain(), site.Secured, pausedDir, htmlFile)
+}
+
+// landingVhostConfFor is landingVhostConf for server names under a certificate
+// of another domain's, as a worktree serves under its parent's.
+func landingVhostConfFor(serverNames, certDomain string, secured bool, pausedDir, htmlFile string) string {
 	location := fmt.Sprintf(`    location / {
         try_files /%s =503;
         default_type text/html;
@@ -1131,7 +1141,7 @@ func landingVhostConf(site config.Site, pausedDir, htmlFile string) string {
 	if htmlFile == "waking.html" {
 		location = wakeHoldLocations()
 	}
-	if site.Secured {
+	if secured {
 		return fmt.Sprintf(`server {
     listen 80;
     listen [::]:80;
@@ -1148,7 +1158,7 @@ server {
     root %s;
 %s
 }
-`, serverNames, serverNames, site.PrimaryDomain(), site.PrimaryDomain(), nginxQuote(pausedDir), location)
+`, serverNames, serverNames, certDomain, certDomain, nginxQuote(pausedDir), location)
 	}
 	return fmt.Sprintf(`server {
     listen 80;
@@ -1246,6 +1256,7 @@ func GeneratePausedWorktreeVhost(domain, certDomain, pausedDir string, secured b
 	if err := os.MkdirAll(config.NginxConfD(), 0755); err != nil {
 		return err
 	}
+	names := strings.Join(append([]string{domain}, pausedWorktreeInstanceHosts(domain, certDomain)...), " ")
 
 	var conf string
 	if secured {
@@ -1268,7 +1279,7 @@ server {
         default_type text/html;
     }
 }
-`, domain, domain, certDomain, certDomain, nginxQuote(pausedDir))
+`, names, names, certDomain, certDomain, nginxQuote(pausedDir))
 	} else {
 		conf = fmt.Sprintf(`server {
     listen 80;
@@ -1280,7 +1291,7 @@ server {
         default_type text/html;
     }
 }
-`, domain, nginxQuote(pausedDir))
+`, names, nginxQuote(pausedDir))
 	}
 
 	confPath := filepath.Join(config.NginxConfD(), domain+".conf")

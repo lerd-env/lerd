@@ -125,3 +125,27 @@ func TestRegenerateSecondary_certFailureAbortsBeforeVhost(t *testing.T) {
 		t.Errorf("call order = %v, want the cert issued first and no vhost written", order)
 	}
 }
+
+// Grouping moves the secondary's domain, and may secure it, so its instances'
+// values, which carry both, are rewritten with the .env.
+func TestRegenerateSecondary_refreshesInstanceValues(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	origReissue, origVhost, origRefresh := reissueCertFn, regenerateVhostFn, config.OnInstanceURLChange
+	t.Cleanup(func() {
+		reissueCertFn, regenerateVhostFn, config.OnInstanceURLChange = origReissue, origVhost, origRefresh
+	})
+	reissueCertFn = func(config.Site) error { return nil }
+	regenerateVhostFn = func(*config.Site, string) error { return nil }
+	var refreshed []string
+	config.OnInstanceURLChange = func(s *config.Site) { refreshed = append(refreshed, s.PrimaryDomain()) }
+
+	sec := &config.Site{Name: "blog", Domains: []string{"blog.astrolov.test"}, Path: t.TempDir()}
+	if err := regenerateSecondary(sec, "blog.test"); err != nil {
+		t.Fatal(err)
+	}
+	if len(refreshed) != 1 || refreshed[0] != "blog.astrolov.test" {
+		t.Errorf("refreshed %v, want the secondary once, on its new domain", refreshed)
+	}
+}

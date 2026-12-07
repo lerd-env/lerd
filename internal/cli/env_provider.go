@@ -57,40 +57,77 @@ func refreshProvidedEnv(site config.Site, approve bool) error {
 			return err
 		}
 		// Stale secrets would serve silently; a missing one fails loudly.
-		if out, err := runEnvProvider(site, proj.EnvProvider, nil); err != nil {
+		if out, err := runEnvProvider(site.Path, proj.EnvProvider, nil); err != nil {
 			dropProvidedEnv(site.Name)
 			failed = append(failed, err)
-		} else if err := storeProvidedEnv(site.Name, append(providedEnvHeader(site), out...)); err != nil {
+		} else if err := storeProvidedEnv(site.Name, append(providedEnvHeader(siteEnvRoots(site)...), out...)); err != nil {
 			return err
 		}
 	}
-	keep := make([]string, 0, len(instances))
+	checkouts := siteCheckouts(site)
+	keep := make([]string, 0, len(instances)*len(checkouts))
 	for _, inst := range instances {
-		values := site.InstanceValues(inst)
-		var out []byte
-		if proj.EnvProvider != "" {
+		for _, c := range checkouts {
 			env := []string{"LERD_SITE=" + site.Name, "LERD_INSTANCE=" + inst.Name}
-			for _, k := range slices.Sorted(maps.Keys(values)) {
-				env = append(env, k+"="+values[k])
+			var values map[string]string
+			if c.Branch == "" {
+				values = site.InstanceValues(inst)
+			} else {
+				values = site.WorktreeInstanceValues(inst, c.Branch, c.Path)
+				env = append(env, "LERD_BRANCH="+c.Branch)
 			}
-			if out, err = runEnvProvider(site, proj.EnvProvider, env); err != nil {
-				failed = append(failed, fmt.Errorf("instance %s: %w", inst.Name, err))
-				continue
+			var out []byte
+			if proj.EnvProvider != "" {
+				for _, k := range slices.Sorted(maps.Keys(values)) {
+					env = append(env, k+"="+values[k])
+				}
+				if out, err = runEnvProvider(c.Path, proj.EnvProvider, env); err != nil {
+					failed = append(failed, fmt.Errorf("instance %s: %w", instanceCheckoutLabel(inst.Name, c.Branch), err))
+					continue
+				}
 			}
+			key := config.ProvidedEnvKey(site.Name, inst.Name, c.Branch)
+			if err := storeProvidedEnv(key, instanceEnvFile(providedEnvHeader(c.Path), out, values)); err != nil {
+				return err
+			}
+			keep = append(keep, key)
 		}
-		key := config.ProvidedEnvKey(site.Name, inst.Name)
-		if err := storeProvidedEnv(key, instanceEnvFile(providedEnvHeader(site), out, values)); err != nil {
-			return err
-		}
-		keep = append(keep, key)
 	}
-	dropInstanceEnv(site.Name, keep)
+	// Instance remove never waits on a run either, and it updates .lerd.yaml
+	// before its own drop, so this reread after the writes leaves nothing behind.
+	dropInstanceEnv(site.Name, stillDeclared(site, checkouts, keep))
 	// Unlink and an edit never wait on a run, so one they overtook drops what it
 	// wrote here; each saves its change before its own drop, so either order is safe.
 	if !siteStillServed(site.Name) || !providerStillCurrent(site.Path, proj.EnvProvider) {
 		dropSiteEnv(site.Name)
 	}
 	return errors.Join(failed...)
+}
+
+// siteCheckouts are the checkouts the site is served from: the main one, with
+// no branch, then every worktree. Each instance has a file per checkout.
+func siteCheckouts(site config.Site) []gitpkg.Worktree {
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	return append([]gitpkg.Worktree{{Path: site.Path}}, wts...)
+}
+
+// siteEnvRoots are the checkouts the site's own file serves: all of them share
+// its env_provider output.
+func siteEnvRoots(site config.Site) []string {
+	var roots []string
+	for _, c := range siteCheckouts(site) {
+		roots = append(roots, c.Path)
+	}
+	return roots
+}
+
+// instanceCheckoutLabel names an instance in a message, with the worktree's
+// branch when it is served from one.
+func instanceCheckoutLabel(instance, branch string) string {
+	if branch == "" {
+		return instance
+	}
+	return instance + " in worktree " + branch
 }
 
 // dropSiteEnv removes every provided env file of the site, its instances' too.
@@ -102,11 +139,11 @@ func dropSiteEnv(siteName string) {
 // runEnvProvider runs the provider in the checkout and returns its stdout. The
 // watcher runs it under a daemon's bare PATH, so the dirs hostbin knows a CLI
 // is installed to follow the project's own.
-func runEnvProvider(site config.Site, provider string, env []string) ([]byte, error) {
+func runEnvProvider(dir, provider string, env []string) ([]byte, error) {
 	var stdout bytes.Buffer
 	cmd := exec.Command("/bin/sh", "-c", provider)
-	cmd.Dir = site.Path
-	path := strings.Join(append([]string{HostCommandPath(site.Path)}, hostbin.ExtraDirs()...), string(os.PathListSeparator))
+	cmd.Dir = dir
+	path := strings.Join(append([]string{HostCommandPath(dir)}, hostbin.ExtraDirs()...), string(os.PathListSeparator))
 	cmd.Env = append(append(os.Environ(), "PATH="+path), env...)
 	cmd.Stdout = &stdout
 	cmd.Stderr = os.Stderr
@@ -114,6 +151,22 @@ func runEnvProvider(site config.Site, provider string, env []string) ([]byte, er
 		return nil, fmt.Errorf("env_provider failed: %w", err)
 	}
 	return stdout.Bytes(), nil
+}
+
+// stillDeclared keeps the files of the instances .lerd.yaml still declares. One
+// that cannot be read proves nothing, so every file stays.
+func stillDeclared(site config.Site, checkouts []gitpkg.Worktree, keep []string) []string {
+	now, err := site.Instances()
+	if err != nil {
+		return keep
+	}
+	declared := map[string]bool{}
+	for _, inst := range now {
+		for _, c := range checkouts {
+			declared[config.ProvidedEnvKey(site.Name, inst.Name, c.Branch)] = true
+		}
+	}
+	return slices.DeleteFunc(keep, func(key string) bool { return !declared[key] })
 }
 
 // instanceEnvFile puts the instance's values after the provider's output, so
@@ -179,16 +232,10 @@ func validProvidedEnvSite(name string) bool {
 	return true
 }
 
-// providedEnvHeader names the directories the file may be loaded from: the site
-// and its worktrees, then lerd's tool directory, whose scripts count only when
-// run from inside one. Any other script, whatever its LERD_SITE, loads nothing.
-func providedEnvHeader(site config.Site) []byte {
-	roots := []string{site.Path}
-	if wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain()); len(wts) > 0 {
-		for _, wt := range wts {
-			roots = append(roots, wt.Path)
-		}
-	}
+// providedEnvHeader names the checkouts the file may be loaded from, then
+// lerd's tool directory, whose scripts count only when run from inside one.
+// Any other script, whatever its LERD_SITE, loads nothing.
+func providedEnvHeader(roots ...string) []byte {
 	var b bytes.Buffer
 	for _, r := range roots {
 		writeHeaderDir(&b, "root", r)
