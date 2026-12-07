@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -106,12 +107,17 @@ func appendLostSuspended(site *config.Site, suspended []string) []string {
 		// declared worker and resume ones the user never had running.
 		return suspended
 	}
-	for _, w := range proj.WantedWorkers() {
+	insts := config.DeclaredInstanceNames(site.Path)
+	for _, w := range proj.RunWorkers() {
 		if containsString(suspended, w) {
 			continue
 		}
-		if _, unitExists := states[config.WorkerUnit(w, site.Name, "")]; unitExists {
-			continue // unit still present -> not idle-suspend's doing, leave it alone
+		units := []string{config.WorkerUnit(w, site.Name, "")}
+		for _, inst := range insts {
+			units = append(units, config.InstanceWorkerUnit(w, site.Name, inst))
+		}
+		if slices.ContainsFunc(units, func(u string) bool { _, ok := states[u]; return ok }) {
+			continue // a unit still present -> not idle-suspend's doing, leave it alone
 		}
 		if idleWorkerResumable(site, w) {
 			suspended = append(suspended, w)

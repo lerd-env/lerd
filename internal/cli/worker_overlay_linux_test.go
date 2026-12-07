@@ -48,7 +48,7 @@ func TestRunWorkerStart_partialOverlayLeavesProjectConfigAlone(t *testing.T) {
 			os.WriteFile(filepath.Join(config.FrameworksDir(), "laravel.yaml"), []byte(tc.overlay), 0644)
 
 			t.Chdir(sitePath)
-			err := runWorkerStart(tc.worker, nil)
+			err := runWorkerStart(tc.worker, "", nil)
 			t.Logf("runWorkerStart: %v", err)
 
 			got, _ := os.ReadFile(lerdYAML)

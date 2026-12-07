@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -71,7 +72,7 @@ func cloneWorkers(w *[]string) *[]string {
 }
 
 // Instance is one instance of a site, resolved against the site: its domains
-// carry the TLD, and a nil Workers means the project's own list.
+// carry the TLD, and its Workers are its workers: list, else the project's.
 type Instance struct {
 	Name         string
 	Domains      []string
@@ -170,6 +171,114 @@ func (e *UnknownInstanceError) Error() string {
 	return fmt.Sprintf("%s has no instance %q, its instances are: %s", e.Site, e.Name, strings.Join(e.Names, ", "))
 }
 
+// DeclaredInstanceNames lists the instances dir's .lerd.yaml declares, sorted,
+// whether or not lerd can run them, for finding what they left behind.
+func DeclaredInstanceNames(dir string) []string {
+	proj, err := LoadProjectConfig(dir)
+	if err != nil {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(proj.Instances))
+}
+
+// WorkerInstances lists the instances that run a worker, by their workers:
+// lists less any that a conflicting worker supersedes. ok is false when the
+// worker runs once for the site: it is not per instance, or there are none.
+func (s *Site) WorkerInstances(name string, w FrameworkWorker) (insts []Instance, ok bool) {
+	if !w.IsPerInstance() {
+		return nil, false
+	}
+	all, _ := s.Instances()
+	if len(all) == 0 {
+		return nil, false
+	}
+	for _, inst := range all {
+		if inst.RunsWorker(name) && !s.supersededOn(inst, name) {
+			insts = append(insts, inst)
+		}
+	}
+	return insts, true
+}
+
+// supersededOn reports whether another worker the instance runs replaces name
+// there: one saved on and allowed by its values whose conflicts_with names it,
+// so lerd start keeps name down where starting that worker stopped it.
+func (s *Site) supersededOn(inst Instance, name string) bool {
+	fw, ok := GetFrameworkForDirLocal(s.Framework, s.Path)
+	if !ok {
+		return false
+	}
+	proj, _ := LoadProjectConfig(s.Path)
+	for _, other := range inst.Workers {
+		def, ok := fw.Workers[other]
+		if other == name || !ok || !slices.Contains(def.ConflictsWith, name) {
+			continue
+		}
+		if wanted, set := proj.WorkerOverrides[other]; set && !wanted {
+			continue
+		}
+		if def.RulesHold(s.Path, s.InstanceValues(inst)) {
+			return true
+		}
+	}
+	return false
+}
+
+// InstancesRunningWorker is WorkerInstances narrowed to the instances where the
+// worker's rules hold in their own values, as the start preflight reads them,
+// so a surface shows and serves only the copies that can run.
+func (s *Site) InstancesRunningWorker(name string, w FrameworkWorker) (insts []Instance, ok bool) {
+	on, ok := s.WorkerInstances(name, w)
+	for _, inst := range on {
+		if w.RulesHold(s.Path, s.InstanceValues(inst)) {
+			insts = append(insts, inst)
+		}
+	}
+	return insts, ok
+}
+
+// ProxyTargets is where a worker's proxy is served: onSite, on the site's own
+// domain, for a worker run once whose check holds in .env, and insts, each
+// instance whose values let it run a worker run per instance.
+func (s *Site) ProxyTargets(fw *Framework, np NamedProxy) (onSite bool, insts []Instance) {
+	insts, perInstance := s.InstancesRunningWorker(np.Worker, fw.Workers[np.Worker])
+	return !perInstance && fw.HasWorker(np.Worker, s.Path), insts
+}
+
+// WorkerProxyPort is the port a worker's server listens on: the one lerd pinned,
+// else its port key from the instance's values or the checkout's .env, else the
+// definition's default. inst is nil for the site's own worker.
+func (s *Site) WorkerProxyPort(np NamedProxy, inst *Instance) int {
+	if np.Proxy.PinnedPort() {
+		if p := s.WorkerPorts[np.Worker]; p > 0 {
+			return p
+		}
+	}
+	port := np.Proxy.DefaultPort
+	if port == 0 {
+		port = 8080
+	}
+	key := np.Proxy.PortEnvKey
+	if key == "" {
+		return port
+	}
+	v := envfile.ReadKey(filepath.Join(s.Path, ".env"), key)
+	if inst != nil {
+		if own := s.InstanceValues(*inst)[key]; own != "" {
+			v = own
+		}
+	}
+	if p, err := strconv.Atoi(v); err == nil && p > 0 {
+		port = p
+	}
+	return port
+}
+
+// RunsWorker reports whether the instance runs the named worker.
+func (i Instance) RunsWorker(name string) bool {
+	return slices.Contains(i.Workers, name)
+}
+
 // Instances resolves the site's instances from its .lerd.yaml, sorted by name.
 // A site without instances: returns none. A site lerd cannot run as instances
 // returns an error that says why, and no instances.
@@ -181,20 +290,50 @@ func (s *Site) Instances() ([]Instance, error) {
 	if err := s.instancesSupported(); err != nil {
 		return nil, err
 	}
-	out := s.resolveInstances(proj.Instances)
+	out := s.resolveInstances(proj)
 	if err := sqliteInstancesSeparate(s.Path, out); err != nil {
+		return nil, err
+	}
+	if err := s.instanceUnitsFree(out); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// resolveInstances gives each declared instance its domains under the TLD.
-func (s *Site) resolveInstances(declared Instances) []Instance {
+// instanceUnitsFree refuses an instance whose units, lerd-<worker>-<site>-<inst>,
+// another registered site would also run: as its own, or as one of its instances.
+func (s *Site) instanceUnitsFree(all []Instance) error {
+	reg, err := LoadSites()
+	if err != nil {
+		return nil
+	}
+	owner := map[string]string{}
+	for _, o := range reg.Sites {
+		if o.Name == s.Name {
+			continue
+		}
+		owner[o.Name] = o.Name
+		for _, inst := range DeclaredInstanceNames(o.Path) {
+			owner[o.Name+"-"+inst] = o.Name
+		}
+	}
+	for _, inst := range all {
+		if other, ok := owner[s.Name+"-"+inst.Name]; ok {
+			return fmt.Errorf("instance %s of %s would share its worker units with site %s, rename one", inst.Name, s.Name, other)
+		}
+	}
+	return nil
+}
+
+// resolveInstances gives each declared instance its domains under the TLD, and
+// the project's workers when it lists none, since its list replaces them.
+func (s *Site) resolveInstances(proj *ProjectConfig) []Instance {
 	tld := EffectiveTLD()
+	declared := proj.Instances
 	out := make([]Instance, 0, len(declared))
 	for _, name := range slices.Sorted(maps.Keys(declared)) {
 		cfg := declared[name]
-		inst := Instance{Name: name, DB: cfg.DB, EnvOverrides: cfg.EnvOverrides}
+		inst := Instance{Name: name, DB: cfg.DB, Workers: proj.WantedWorkers(), EnvOverrides: cfg.EnvOverrides}
 		if cfg.Workers != nil {
 			inst.Workers = *cfg.Workers
 		}
@@ -248,7 +387,7 @@ func (s *Site) AddInstance(name string, inst InstanceConfig) error {
 		cfg.Instances = Instances{}
 	}
 	cfg.Instances[name] = inst
-	all := s.resolveInstances(cfg.Instances)
+	all := s.resolveInstances(cfg)
 	for _, resolved := range all {
 		if resolved.Name != name {
 			continue
@@ -258,6 +397,9 @@ func (s *Site) AddInstance(name string, inst InstanceConfig) error {
 		}
 	}
 	if err := sqliteInstancesSeparate(s.Path, all); err != nil {
+		return err
+	}
+	if err := s.instanceUnitsFree(all); err != nil {
 		return err
 	}
 	return SaveProjectConfig(s.Path, cfg)

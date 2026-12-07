@@ -10,6 +10,7 @@ import (
 	"github.com/geodro/lerd/internal/grouping"
 	"github.com/geodro/lerd/internal/linker"
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/services"
 	"github.com/geodro/lerd/internal/webserver"
 	"github.com/spf13/cobra"
 )
@@ -144,7 +145,27 @@ func removeInstance(site *config.Site, name string) error {
 		keep[i] = config.ProvidedEnvKey(site.Name, inst.Name)
 	}
 	dropInstanceEnv(site.Name, keep)
+	stopInstanceWorkers(site.Name, name)
 	return nil
+}
+
+// stopInstanceWorkers stops and removes every worker unit the instance ran,
+// found by its files, so a worker the definition has since dropped goes too.
+func stopInstanceWorkers(siteName, instance string) {
+	removed := false
+	for _, unit := range services.Mgr.ListServiceUnits(config.InstanceWorkerUnit("*", siteName, instance)) {
+		worker, _, ok := config.SplitInstanceWorkerUnit(strings.TrimPrefix(unit, "lerd-"), siteName, []string{instance})
+		if !ok {
+			continue
+		}
+		if step, err := removeWorkerUnit(unit, worker); err == nil {
+			step.OK("")
+			removed = true
+		}
+	}
+	if err := podman.DaemonReloadIfNeeded(removed); err != nil {
+		feedback.Warn("daemon-reload: %v", err)
+	}
 }
 
 // applyInstanceChange brings lerd in line with the site's declared instances.

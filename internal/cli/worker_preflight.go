@@ -80,7 +80,7 @@ func validateRestartPolicy(unitName, restart string) error {
 // the dashboard, the self-heal watcher) can surface verbatim. The
 // watcher's per-unit cooldown then prevents thrashing on a permanent
 // failure.
-func workerStartPreflight(sitePath, workerName string, w config.FrameworkWorker) error {
+func workerStartPreflight(sitePath string, values map[string]string, workerName string, w config.FrameworkWorker) error {
 	// Every one of these reaches a line of the generated unit, and a cloned
 	// repo's .lerd.yaml custom_workers entry can set them all. The unit writer
 	// checks the same set again at its own boundary; this one is here so a
@@ -97,20 +97,20 @@ func workerStartPreflight(sitePath, workerName string, w config.FrameworkWorker)
 	if msg := hostWorkerNoNodeMsg(workerName, sitePath, w); msg != "" {
 		return errors.New(msg)
 	}
-	if msg := missingRequiredServiceMsg(workerName, sitePath, w); msg != "" {
+	if msg := missingRequiredServiceMsg(workerName, sitePath, values, w); msg != "" {
 		return errors.New(msg)
 	}
 	if msg := missingWorkerProgramMsg(workerName, sitePath, w); msg != "" {
 		return errors.New(msg)
 	}
-	return workerRulesBlock(sitePath, workerName, w)
+	return workerRulesBlock(sitePath, values, workerName, w)
 }
 
-// workerRulesBlock reports why check or exclude_check rule the worker out here.
-// lerd start asks too: a saved worker can stop applying (Horizon after a switch
-// away from Redis) and would otherwise start from its old unit.
-func workerRulesBlock(sitePath, workerName string, w config.FrameworkWorker) error {
-	if w.Check != nil && !config.MatchesRule(sitePath, *w.Check) {
+// workerRulesBlock reports why check or exclude_check rule the worker out here,
+// in an instance's values before .env. lerd start asks too: a saved worker can
+// stop applying (Horizon off Redis) and would otherwise start from its old unit.
+func workerRulesBlock(sitePath string, values map[string]string, workerName string, w config.FrameworkWorker) error {
+	if w.Check != nil && !config.MatchesInstanceRule(sitePath, values, *w.Check) {
 		if msg := hostWorkerNotReadyMsg(workerName, sitePath, w); msg != "" {
 			return errors.New(msg)
 		}
@@ -118,7 +118,7 @@ func workerRulesBlock(sitePath, workerName string, w config.FrameworkWorker) err
 			"worker %q skipped: required dependency not satisfied (rule: %s)",
 			workerName, describeRule(*w.Check))
 	}
-	if w.ExcludeCheck != nil && config.MatchesRule(sitePath, *w.ExcludeCheck) {
+	if w.ExcludeCheck != nil && config.MatchesInstanceRule(sitePath, values, *w.ExcludeCheck) {
 		return fmt.Errorf(
 			"worker %q skipped: superseded by another package on this site (rule: %s)",
 			workerName, describeRule(*w.ExcludeCheck))
@@ -132,8 +132,8 @@ func workerRulesBlock(sitePath, workerName string, w config.FrameworkWorker) err
 // gate it boots and dies on a PHP "getaddrinfo for lerd-redis failed", which
 // says nothing about what to start. The requirement and the env condition that
 // scopes it both come from the definition; core only reads them.
-func missingRequiredServiceMsg(workerName, sitePath string, w config.FrameworkWorker) string {
-	name := requiredServiceFor(sitePath, w)
+func missingRequiredServiceMsg(workerName, sitePath string, values map[string]string, w config.FrameworkWorker) string {
+	name := requiredServiceFor(sitePath, values, w)
 	if name == "" {
 		return ""
 	}
@@ -144,13 +144,13 @@ func missingRequiredServiceMsg(workerName, sitePath string, w config.FrameworkWo
 }
 
 // requiredServiceFor returns the service the worker needs on this site, or ""
-// when it declares none, its env condition doesn't hold here, or an external
-// server the project picked fills that role instead of lerd's container.
-func requiredServiceFor(sitePath string, w config.FrameworkWorker) string {
+// when it declares none, its env condition doesn't hold here, in an instance's
+// values before .env, or an external server the project picked fills that role.
+func requiredServiceFor(sitePath string, values map[string]string, w config.FrameworkWorker) string {
 	if w.RequiresService == nil || w.RequiresService.Name == "" {
 		return ""
 	}
-	if cond := w.RequiresService.WhenEnv; cond != "" && !config.EnvHolds(sitePath, cond) {
+	if cond := w.RequiresService.WhenEnv; cond != "" && !config.EnvHolds(sitePath, values, cond) {
 		return ""
 	}
 	if config.ExternalServiceFilling(sitePath, w.RequiresService.Name) != nil {
@@ -184,8 +184,8 @@ func missingWorkerProgramMsg(workerName, sitePath string, w config.FrameworkWork
 // needs, so the worker's own unit can be ordered after it. Without the ordering
 // a boot starts the two together and the worker crash-loops until the service it
 // is talking to comes up.
-func requiredServiceUnit(sitePath string, w config.FrameworkWorker) string {
-	name := requiredServiceFor(sitePath, w)
+func requiredServiceUnit(sitePath string, values map[string]string, w config.FrameworkWorker) string {
+	name := requiredServiceFor(sitePath, values, w)
 	if name == "" {
 		return ""
 	}

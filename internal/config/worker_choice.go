@@ -91,3 +91,21 @@ func localSetsWorkers(dir string) bool {
 	root, err := loadMapping(LocalOverridePath(dir))
 	return err == nil && root != nil && mappingValue(root, "workers") != nil
 }
+
+// RunWorkers is every worker lerd runs for the checkout: WantedWorkers and
+// each one an instance's workers: list names, unless worker_overrides turns it off.
+func (c *ProjectConfig) RunWorkers() []string {
+	out := slices.Clone(c.WantedWorkers())
+	for _, inst := range c.Instances {
+		if inst.Workers == nil {
+			continue
+		}
+		for _, w := range *inst.Workers {
+			if wanted, set := c.WorkerOverrides[w]; (!set || wanted) && !slices.Contains(out, w) {
+				out = append(out, w)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}

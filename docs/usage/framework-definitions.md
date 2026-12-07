@@ -524,6 +524,11 @@ workers:
     per_worktree: false           # run independently per git worktree under
                                   # lerd-<wname>-<site>-<wt> (optional, default:
                                   # false). Required for worktree auto-start.
+    per_instance: true            # run once per instance of an app with instances
+                                  # under lerd-<wname>-<site>-<instance> (optional,
+                                  # default: true). Set false on a worker the
+                                  # instances share, such as an asset dev server.
+                                  # A host worker always runs once.
     replaces_build: false         # while running, provides the asset manifest;
                                   # `lerd worktree add` skips the build prompt for
                                   # opted-in workers (optional, default: false).

@@ -466,10 +466,11 @@ func collectRunningWorkers(site *config.Site) []string {
 		sort.Strings(names)
 		states := siteinfo.AllUnitStates()
 		for _, wName := range names {
-			unit := config.WorkerUnit(wName, site.Name, "")
+			units := append([]string{config.WorkerUnit(wName, site.Name, "")}, instanceWorkerUnits(site.Name, site.Path, wName)...)
 			// Scheduled workers' .service sits at inactive between timer firings.
-			if unitIsActiveOrActivating(unit) ||
-				timerIsActive(states, unit) {
+			if slices.ContainsFunc(units, func(unit string) bool {
+				return unitIsActiveOrActivating(unit) || timerIsActive(states, unit)
+			}) {
 				active = append(active, wName)
 			}
 		}
@@ -537,7 +538,7 @@ func stopWorkersByName(site *config.Site, workers []string) {
 	removed := false
 	for _, w := range workers {
 		if w != "stripe" {
-			removed = tearDownWorker(site.Name, site.Path, w) || removed
+			removed = tearDownWorker(site.Name, site.Path, "", w) || removed
 			continue
 		}
 		if step, err := removeWorkerUnit("lerd-stripe-"+site.Name, "stripe listener"); err == nil {
@@ -583,30 +584,34 @@ func resumeWorkersByName(site *config.Site, workers []string, phpVersion string)
 			batch = append(batch, start)
 			continue
 		}
-		var l *workerLaunch
-		if name == hostProxyWorkerName {
-			proj, _ := config.LoadProjectConfig(site.Path)
-			if proxy := config.ProjectProxy(site.Path, proj); proxy != nil {
-				var err error
-				if l, err = prepareHostProxyStart(site, proxy); err != nil {
-					feedback.Warn("dev server not started: %v", err)
-				}
-			}
-		} else {
+		if name != hostProxyWorkerName {
 			fw, _ := config.GetFrameworkForDir(site.Framework, site.Path)
-			l, _ = prepareWorkerStart(site.Name, site.Path, phpVersion, name, fw.Workers[name])
+			for _, inst := range workerInstances(site.Name, site.Path, name, fw.Workers[name]) {
+				l, _ := prepareWorkerStart(site.Name, site.Path, inst, phpVersion, name, fw.Workers[name])
+				if l == nil {
+					continue
+				}
+				reload = reload || l.reload
+				// Waking restores what was running, which is not a new choice to record.
+				batch = append(batch, func() error { return launchWorker(l, false) })
+			}
+			continue
+		}
+		// The dev server comes from the proxy block, not the project's worker list.
+		proj, _ := config.LoadProjectConfig(site.Path)
+		proxy := config.ProjectProxy(site.Path, proj)
+		if proxy == nil {
+			continue
+		}
+		l, err := prepareHostProxyStart(site, proxy)
+		if err != nil {
+			feedback.Warn("dev server not started: %v", err)
 		}
 		if l == nil {
 			continue
 		}
 		reload = reload || l.reload
-		// The dev server comes from the proxy block, not the project's worker list.
-		if name == hostProxyWorkerName {
-			devServer = func() error { return launchWorker(l, false) }
-			continue
-		}
-		// Waking restores what was running, which is not a new choice to record.
-		batch = append(batch, func() error { return launchWorker(l, false) })
+		devServer = func() error { return launchWorker(l, false) }
 	}
 	if err := podman.DaemonReloadIfNeeded(reload); err != nil {
 		feedback.Warn("daemon-reload: %v", err)

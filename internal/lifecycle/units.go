@@ -188,11 +188,23 @@ func RegisteredFrameworkWorkerUnits() []string {
 		if err != nil || proj == nil {
 			continue
 		}
-		for _, w := range proj.WantedWorkers() {
+		fw, _ := config.GetFrameworkForDirLocal(s.Framework, s.Path)
+		for _, w := range proj.RunWorkers() {
 			if w == "stripe" {
 				continue
 			}
-			out = append(out, config.WorkerUnit(w, s.Name, ""))
+			var def config.FrameworkWorker
+			if fw != nil {
+				def = fw.Workers[w]
+			}
+			// A worker run per instance has no unit of the site's own, as lerd worker start writes none.
+			if _, perInstance := s.WorkerInstances(w, def); !perInstance {
+				out = append(out, config.WorkerUnit(w, s.Name, ""))
+			}
+			// An instance's unit exists only for a worker that runs per instance.
+			for _, inst := range config.DeclaredInstanceNames(s.Path) {
+				out = append(out, services.Mgr.ListServiceUnits(config.InstanceWorkerUnit(w, s.Name, inst))...)
+			}
 		}
 		// Enumerate the dev-server unit unconditionally: this list also drives
 		// stop/quit, so a drifted unit must stay visible to be stoppable. The

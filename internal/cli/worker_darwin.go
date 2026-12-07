@@ -45,7 +45,7 @@ const defaultMacOSNodeVersion = "22"
 // isn't wired through services.Mgr yet.
 // requiresUnit is accepted for parity with the Linux writer and ignored:
 // launchd has no ordering directive, so the preflight is the only gate here.
-func writeWorkerUnitFile(unitName, label, siteName, sitePath, phpVersion, command, restart, schedule, fpmUnit, requiresUnit string, host bool) (bool, error) {
+func writeWorkerUnitFile(unitName, label, siteName, sitePath, instance, phpVersion, command, restart, schedule, fpmUnit, requiresUnit string, host bool) (bool, error) {
 	_ = requiresUnit
 	// Generation-boundary guard so every caller is covered (incl. the boot
 	// restore path): every value below is a line of the unit, and a cloned
@@ -60,6 +60,7 @@ func writeWorkerUnitFile(unitName, label, siteName, sitePath, phpVersion, comman
 		"schedule":    schedule,
 		"site name":   siteName,
 		"site path":   sitePath,
+		"instance":    instance,
 		"PHP version": phpVersion,
 		"FPM unit":    fpmUnit,
 	}); err != nil {
@@ -88,9 +89,12 @@ func writeWorkerUnitFile(unitName, label, siteName, sitePath, phpVersion, comman
 
 	switch mode {
 	case config.WorkerExecModeContainer:
+		if instance != "" {
+			return false, fmt.Errorf("worker %s: the container worker mode cannot hand an instance its values, set worker_exec_mode to exec", unitName)
+		}
 		return writeWorkerContainerUnit(unitName, siteName, sitePath, phpVersion, command, restart)
 	default:
-		return writeWorkerExecUnit(unitName, siteName, sitePath, phpVersion, command, restart, fpmUnit)
+		return writeWorkerExecUnit(unitName, siteName, sitePath, instance, phpVersion, command, restart, fpmUnit)
 	}
 }
 
@@ -187,7 +191,7 @@ func resolveNodeVersionForHostWorker(sitePath string) string {
 // writeWorkerExecUnit is the `exec` macOS path: write a guard script and a
 // service unit whose ExecStart invokes it. services.Mgr translates the
 // service unit into a launchd plist.
-func writeWorkerExecUnit(unitName, siteName, sitePath, phpVersion, command, restart, fpmUnit string) (bool, error) {
+func writeWorkerExecUnit(unitName, siteName, sitePath, instance, phpVersion, command, restart, fpmUnit string) (bool, error) {
 	workersDir := filepath.Join(config.RunDir(), "workers")
 	if err := os.MkdirAll(workersDir, 0755); err != nil {
 		return false, fmt.Errorf("creating worker run dir: %w", err)
@@ -202,7 +206,7 @@ func writeWorkerExecUnit(unitName, siteName, sitePath, phpVersion, command, rest
 	_ = fpmUnit
 	container := resolveWorkerFPMUnit(siteName, phpVersion)
 
-	podmanExec := buildWorkerExecCommand(podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, unitName, container, command, workerExecEnvArgs(sitePath))
+	podmanExec := buildWorkerExecCommand(podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, unitName, container, command, append(instanceEnvArgs(instance), workerExecEnvArgs(sitePath)...))
 	script := buildDarwinExecWorkerGuardScript(pidFile, podman.PodmanBin(), container, unitName, sitePath, command, podmanExec)
 	if err := os.WriteFile(scriptPath, []byte(script), 0755); err != nil {
 		return false, fmt.Errorf("writing worker guard script: %w", err)
@@ -308,11 +312,10 @@ func reapInContainerWorker(reapPath string) {
 	_ = exec.CommandContext(ctx, "sh", "-c", string(cmd)).Run()
 }
 
-// restoreWorker is called from restoreSiteInfrastructure during `lerd start`.
-// On macOS we only write the unit file; the actual start is deferred to
-// phase 2 of runStart so we don't saturate the Podman Machine SSH connection
-// before containers are ready.
-func restoreWorker(siteName, sitePath, phpVersion, workerName string, w config.FrameworkWorker) {
+// restoreWorkerAs writes one unit of a worker for `lerd start`, and leaves the
+// start to phase 2 of runStart, so the Podman Machine's SSH connection is not
+// saturated before the containers are ready.
+func restoreWorkerAs(siteName, sitePath, instance, phpVersion, workerName string, w config.FrameworkWorker) {
 	// Resolve the same way WorkerStartForSite does so a project opted into
 	// auto-reload keeps its reload command across lerd start and reboots.
 	command := resolveWorkerCommand(sitePath, workerName, w)
@@ -331,11 +334,19 @@ func restoreWorker(siteName, sitePath, phpVersion, workerName string, w config.F
 	// The unit is rewritten here on every `lerd start`, so the proxy port and
 	// the dev server flags have to be rebuilt with it or the worker comes back
 	// on its own port and the site's page is refused the assets it asks for.
-	command = withWorkerProxyPort(siteName, sitePath, workerName, w, command)
+	if instance == "" {
+		command = withWorkerProxyPort(siteName, sitePath, workerName, w, command)
+	} else {
+		var err error
+		if command, err = withInstanceProxyPort(siteName, instance, workerName, w, command); err != nil {
+			feedback.Warn("%v", err)
+			return
+		}
+	}
 	command = devServerCommand(siteName, sitePath, workerName, command, w)
 
 	fpmUnit := resolveWorkerFPMUnit(siteName, phpVersion)
-	unitName, displaySite := workerNames(siteName, sitePath, workerName)
+	unitName, displaySite := instanceWorkerNames(siteName, sitePath, instance, workerName)
 	restart := w.Restart
 	if restart == "" {
 		restart = "always"
@@ -344,7 +355,7 @@ func restoreWorker(siteName, sitePath, phpVersion, workerName string, w config.F
 	if label == "" {
 		label = workerName
 	}
-	writeWorkerUnitFile(unitName, label, displaySite, sitePath, phpVersion, command, restart, w.Schedule, fpmUnit, requiredServiceUnit(sitePath, w), w.Host) //nolint:errcheck
+	writeWorkerUnitFile(unitName, label, displaySite, sitePath, instance, phpVersion, command, restart, w.Schedule, fpmUnit, requiredServiceUnit(sitePath, instanceEnv(siteName, instance), w), w.Host) //nolint:errcheck
 }
 
 // workerBinDirs puts a native site's php ahead of any language-manager dirs on

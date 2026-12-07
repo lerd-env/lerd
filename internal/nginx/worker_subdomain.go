@@ -37,16 +37,18 @@ func syncWorkerSubdomainVhosts(site config.Site, phpVersion string, ssl bool) {
 		fmt.Fprintln(os.Stderr, "lerd: "+msg)
 	}
 	for _, label := range slices.Sorted(maps.Keys(vhosts)) {
-		_ = RemoveVhost(label + "." + site.PrimaryDomain())
+		if !strings.Contains(label, ".") {
+			_ = RemoveVhost(label + "." + site.PrimaryDomain())
+		}
 		if err := writeSiteConf(subVhostConf(site.PrimaryDomain(), "worker", label), vhosts[label]); err != nil {
 			fmt.Fprintf(os.Stderr, "lerd: worker subdomain %q not served: %v\n", label, err)
 		}
 	}
 }
 
-// workerSubdomainVhosts renders the vhost of each worker served on its own
-// subdomain, keyed by label, and names every claim refused. While the site
-// waits on a sleeping service its wildcard serves the waking page instead.
+// workerSubdomainVhosts renders each worker's subdomain vhost, keyed by label or
+// <label>.<instance>, and names every claim refused. While the site waits on a
+// sleeping service its wildcard serves the waking page instead.
 func workerSubdomainVhosts(site config.Site, phpVersion string, ssl bool) (map[string][]byte, []string) {
 	if !site.ServesWorkerSubdomains() || siteWaitsOnSleepingService(site.Name) {
 		return nil, nil
@@ -58,34 +60,49 @@ func workerSubdomainVhosts(site config.Site, phpVersion string, ssl bool) (map[s
 	vhosts := map[string][]byte{}
 	owners := map[string]string{}
 	var refused []string
-	for _, np := range fw.DetectProxies(site.Path) {
+	for _, np := range fw.Proxies() {
 		label := np.Proxy.Subdomain
-		if label == "" {
+		onSite, insts := site.ProxyTargets(fw, np)
+		if label == "" || (!onSite && len(insts) == 0) {
 			continue
 		}
 		if first, taken := owners[label]; taken {
 			refused = append(refused, fmt.Sprintf("worker %q subdomain not served: %q is already claimed by worker %q", np.Worker, label, first))
 			continue
 		}
-		rendered, err := renderWorkerSubdomainVhost(site, np, phpVersion, ssl)
-		if err != nil {
-			refused = append(refused, fmt.Sprintf("worker %q subdomain not served: %v", np.Worker, err))
-			continue
-		}
 		owners[label] = np.Worker
-		vhosts[label] = rendered
+		targets := map[string]*config.Instance{}
+		if onSite {
+			targets[label] = nil
+		}
+		for i := range insts {
+			targets[label+"."+insts[i].Name] = &insts[i]
+		}
+		for key, inst := range targets {
+			rendered, err := renderWorkerSubdomainVhost(site, np, inst, phpVersion, ssl)
+			if err != nil {
+				refused = append(refused, fmt.Sprintf("worker %q subdomain not served: %v", np.Worker, err))
+				continue
+			}
+			vhosts[key] = rendered
+		}
 	}
 	return vhosts, refused
 }
 
 // renderWorkerSubdomainVhost proxies the whole of <label>.<primary> to the
-// worker, under the site's certificate, which already carries *.<primary>.
-func renderWorkerSubdomainVhost(site config.Site, np config.NamedProxy, phpVersion string, ssl bool) ([]byte, error) {
+// worker, or <label>.<instance domain> to an instance's, under the site's
+// certificate, which already carries both wildcards.
+func renderWorkerSubdomainVhost(site config.Site, np config.NamedProxy, inst *config.Instance, phpVersion string, ssl bool) ([]byte, error) {
 	label := np.Proxy.Subdomain
 	if err := config.ValidateSubdomainLabel(label); err != nil {
 		return nil, err
 	}
-	host := label + "." + site.PrimaryDomain()
+	parent := site.PrimaryDomain()
+	if inst != nil {
+		parent = inst.PrimaryDomain()
+	}
+	host := label + "." + parent
 	if owner, err := config.FindSiteByDomain(host); err == nil {
 		return nil, fmt.Errorf("%s is served by site %q", host, owner.Name)
 	}
@@ -109,7 +126,7 @@ func renderWorkerSubdomainVhost(site config.Site, np config.NamedProxy, phpVersi
 		Domain:          host,
 		ServerNames:     host,
 		CustomContainer: upstream,
-		CustomPort:      proxyPort(site, np),
+		CustomPort:      site.WorkerProxyPort(np, inst),
 		RequestTimeout:  resolveRequestTimeout(site.Path, phpVersion),
 	}
 	if ssl {

@@ -652,7 +652,7 @@ func planSetupSteps(cwd string, skipOpen bool) []setupStep {
 				steps = append(steps, setupStep{
 					label:   wn + ":start",
 					enabled: savedWorkers[wn],
-					service: requiredServiceFor(cwd, wd),
+					service: requiredServiceFor(cwd, nil, wd),
 					run: func() error {
 						phpVersion := ownerSite.PHPVersion
 						if phpVersion == "" {

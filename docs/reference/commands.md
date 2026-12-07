@@ -305,8 +305,8 @@ Importing a Laravel Sail project's database and MinIO files is the sail plugin's
 
 | Command | Description |
 |---|---|
-| `lerd worker start <name>` | Start any named framework worker for the current project |
-| `lerd worker stop <name>` | Stop a named framework worker |
+| `lerd worker start <name>` | Start any named framework worker for the current project, once per [instance](../usage/instances.md) on an app with instances, or for one with `-i <instance>` |
+| `lerd worker stop <name>` | Stop a named framework worker, every instance's, or one instance's with `-i <instance>` |
 | `lerd worker list` | List all workers defined for the current project's framework |
 
 Each worker also gets commands under its own name, generated from the current project's framework definition, in both the `name:verb` and `name verb` spellings:
@@ -323,7 +323,7 @@ Each worker also gets commands under its own name, generated from the current pr
 | `lerd schedule:start` | Start the task scheduler (`schedule:work`) for the current project as a persistent background service |
 | `lerd schedule:stop` | Stop the task scheduler |
 
-Which of these exist depends on what the project's framework declares, so a Symfony project gets `lerd messenger:start` and a Laravel one without `laravel/reverb` still gets `reverb:start` (it refuses with the missing package). A `:reload` command appears for workers whose definition has a reload variant, and start commands carry a flag per `tune_command` placeholder, so `lerd queue:start --help` is the authority on what your project accepts. See [framework workers](../usage/framework-workers.md).
+Which of these exist depends on what the project's framework declares, so a Symfony project gets `lerd messenger:start` and a Laravel one without `laravel/reverb` still gets `reverb:start` (it refuses with the missing package). A `:reload` command appears for workers whose definition has a reload variant, and start and stop commands take `-i` for one instance, start commands carry a flag per `tune_command` placeholder, so `lerd queue:start --help` is the authority on what your project accepts. See [framework workers](../usage/framework-workers.md).
 
 ## Idle-suspend
 

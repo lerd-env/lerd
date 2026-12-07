@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -35,21 +36,54 @@ func NewWorkerCmd() *cobra.Command {
 }
 
 func newWorkerStartCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "start <name>",
 		Short: "Start a framework worker as a systemd service",
 		Args:  cobra.ExactArgs(1),
-		RunE:  func(_ *cobra.Command, args []string) error { return runWorkerStart(args[0], nil) },
 	}
+	instance := addWorkerInstanceFlag(cmd)
+	cmd.RunE = func(_ *cobra.Command, args []string) error { return runWorkerStart(args[0], *instance, nil) }
+	return cmd
 }
 
 func newWorkerStopCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "stop <name>",
 		Short: "Stop a framework worker",
 		Args:  cobra.ExactArgs(1),
-		RunE:  func(_ *cobra.Command, args []string) error { return runWorkerStop(args[0]) },
 	}
+	instance := addWorkerInstanceFlag(cmd)
+	cmd.RunE = func(_ *cobra.Command, args []string) error { return runWorkerStop(args[0], *instance) }
+	return cmd
+}
+
+// addWorkerInstanceFlag gives a worker command -i, unless the definition took
+// the name for a tune flag, since a store must never make cobra panic.
+func addWorkerInstanceFlag(cmd *cobra.Command) *string {
+	instance := new(string)
+	if cmd.Flags().Lookup("instance") == nil {
+		cmd.Flags().StringVarP(instance, "instance", "i", "", "act on one instance of an app with instances, instead of all of them")
+	}
+	return instance
+}
+
+// checkWorkerInstance refuses an instance -i names that does not run the
+// worker on this checkout, so a start or stop never misses quietly.
+func checkWorkerInstance(site *config.Site, cwd, name string, w config.FrameworkWorker, instance string) error {
+	if !config.SamePath(site.Path, cwd) {
+		return fmt.Errorf("a worktree's workers run without an instance, so they take no -i")
+	}
+	if !w.IsPerInstance() {
+		return fmt.Errorf("%s runs once for %s, so it takes no -i", name, site.Name)
+	}
+	inst, ok, err := site.ResolveInstance(instance)
+	if !ok {
+		return err
+	}
+	if !inst.RunsWorker(name) {
+		return fmt.Errorf("instance %s does not run %s, its workers: list, or the site's when it has none, leaves it out", instance, name)
+	}
+	return nil
 }
 
 func newWorkerListCmd() *cobra.Command {
@@ -217,6 +251,23 @@ func workerExecEnvArgs(sitePath string) []string {
 	return []string{"--env=" + env}
 }
 
+// instanceEnvArgs hands an instance's worker its name, as LERD_SITE hands it
+// the site, so the prepend loads that instance's values.
+func instanceEnvArgs(instance string) []string {
+	if instance == "" {
+		return nil
+	}
+	return []string{"--env=LERD_INSTANCE=" + instance}
+}
+
+// instanceEnvFlag is instanceEnvArgs spliced into a unit's command.
+func instanceEnvFlag(instance string) string {
+	if instance == "" {
+		return ""
+	}
+	return " " + instanceEnvArgs(instance)[0]
+}
+
 // workerExecEnvFlags is workerExecEnvArgs rendered for the unit templates, with
 // a leading space so it can be interpolated straight into the command. Mirrors
 // workerColorArgs, which splices the same way for the colour flags.
@@ -257,14 +308,83 @@ func InstallChokidar(sitePath string) error {
 	return nil
 }
 
-// WorkerStartForSite writes a systemd unit for the given framework worker and starts it.
-// The unit name is lerd-{workerName}-{siteName}.
-// If the worker has a Proxy config, the proxy port is auto-assigned and the
-// nginx vhost is regenerated to include the WebSocket/HTTP proxy block.
-// When persist is false the worker is not added to .lerd.yaml, used by the
-// auto-start path so worktree vite workers don't appear as user-opted entries.
+// WorkerStartForSite writes and starts a worker's unit, one per instance for a
+// per-instance worker on an app with instances. persist false keeps it out of
+// .lerd.yaml, so auto-started worktree workers never read as the user's choice.
 func WorkerStartForSite(siteName, sitePath, phpVersion, workerName string, w config.FrameworkWorker, persist bool) error {
-	l, err := prepareWorkerStart(siteName, sitePath, phpVersion, workerName, w)
+	insts := workerInstances(siteName, sitePath, workerName, w)
+	if persist && !slices.Contains(insts, "") {
+		// The start makes it the site's worker, which instances without a
+		// workers: list run too, so it is recorded before they are chosen.
+		recordProjectWorker(sitePath, workerName, nil)
+		insts = workerInstances(siteName, sitePath, workerName, w)
+	}
+	retireStrayWorkerUnits(siteName, sitePath, workerName, insts)
+	// Each instance is tried, so one whose rules fail does not leave the rest down.
+	var errs []error
+	for _, inst := range insts {
+		if err := startWorkerAs(siteName, sitePath, inst, phpVersion, workerName, w, persist); err != nil {
+			errs = append(errs, instanceErr(inst, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// instanceErr names the instance an error came from, none for the site's own.
+func instanceErr(instance string, err error) error {
+	if instance == "" {
+		return err
+	}
+	return fmt.Errorf("instance %s: %w", instance, err)
+}
+
+// restoreWorker writes a worker's units for lerd start, one per instance for a
+// per-instance worker, as WorkerStartForSite starts them.
+func restoreWorker(siteName, sitePath, phpVersion, workerName string, w config.FrameworkWorker) {
+	insts := workerInstances(siteName, sitePath, workerName, w)
+	retireStrayWorkerUnits(siteName, sitePath, workerName, insts)
+	for _, inst := range insts {
+		restoreWorkerAs(siteName, sitePath, inst, phpVersion, workerName, w)
+	}
+}
+
+// retireStrayWorkerUnits removes the units of a worker that insts no longer
+// run it as: the site's own once it runs per instance, which would boot the app
+// as no instance, and those of instances whose workers: list dropped it.
+func retireStrayWorkerUnits(siteName, sitePath, workerName string, insts []string) {
+	siteUnit := config.WorkerUnit(workerName, siteName, "")
+	stray := instanceWorkerUnits(siteName, sitePath, workerName)
+	if !slices.Contains(insts, "") {
+		stray = append(stray, siteUnit)
+	}
+	for _, unit := range stray {
+		inst, _ := strings.CutPrefix(unit, siteUnit+"-")
+		if unit != siteUnit && slices.Contains(insts, inst) {
+			continue
+		}
+		if len(services.Mgr.ListServiceUnits(unit)) > 0 {
+			_ = stopWorkerUnit(unit, instanceWorkerLabel(siteUnit, unit, workerName), siteName)
+		}
+	}
+}
+
+// workerInstances lists the instances a worker runs as on the checkout at
+// sitePath, or one empty name for a worker that runs once there.
+func workerInstances(siteName, sitePath, workerName string, w config.FrameworkWorker) []string {
+	site, _ := config.FindSite(siteName)
+	if site == nil || (sitePath != "" && !config.SamePath(site.Path, sitePath)) {
+		return []string{""}
+	}
+	insts, ok := site.WorkerInstances(workerName, w)
+	if !ok {
+		return []string{""}
+	}
+	return config.InstanceNames(insts)
+}
+
+// startWorkerAs starts one unit of a worker, the instance's when one is named.
+func startWorkerAs(siteName, sitePath, instance, phpVersion, workerName string, w config.FrameworkWorker, persist bool) error {
+	l, err := prepareWorkerStart(siteName, sitePath, instance, phpVersion, workerName, w)
 	if err != nil || l == nil {
 		return err
 	}
@@ -291,8 +411,9 @@ type workerLaunch struct {
 // prepareWorkerStart writes a worker's unit without reloading or starting it,
 // so a batch of workers can share one daemon-reload. Nil means the platform
 // cannot run this worker and there is nothing to start.
-func prepareWorkerStart(siteName, sitePath, phpVersion, workerName string, w config.FrameworkWorker) (*workerLaunch, error) {
-	if err := workerStartPreflight(sitePath, workerName, w); err != nil {
+func prepareWorkerStart(siteName, sitePath, instance, phpVersion, workerName string, w config.FrameworkWorker) (*workerLaunch, error) {
+	values := instanceEnv(siteName, instance)
+	if err := workerStartPreflight(sitePath, values, workerName, w); err != nil {
 		return nil, err
 	}
 
@@ -338,18 +459,29 @@ func prepareWorkerStart(siteName, sitePath, phpVersion, workerName string, w con
 		}
 	}
 
+	// An instance's port is settled before any conflict is torn down, so a
+	// refused start stops nothing.
+	if instance != "" {
+		var err error
+		if command, err = withInstanceProxyPort(siteName, instance, workerName, w, command); err != nil {
+			return nil, err
+		}
+	}
+
 	// Stop conflicting workers before starting. Match the new worker's
 	// path so a per-worktree start tears down only the same worktree's
 	// conflicting unit and doesn't touch the parent's.
 	conflictRemoved := false
 	for _, conflict := range w.ConflictsWith {
-		conflictRemoved = tearDownWorker(siteName, sitePath, conflict) || conflictRemoved
+		conflictRemoved = tearDownWorker(siteName, sitePath, instance, conflict) || conflictRemoved
 		// Replaced rather than put to sleep, so waking the site must not bring it back.
 		ClearIdleSuspendOnStart(siteName, sitePath, conflict)
 	}
 
 	// Handle proxy port assignment and command augmentation.
-	command = withWorkerProxyPort(siteName, sitePath, workerName, w, command)
+	if instance == "" {
+		command = withWorkerProxyPort(siteName, sitePath, workerName, w, command)
+	}
 
 	// A host worker that starts a known dev server is pinned to a port and
 	// pointed at a generated config, so it answers on the site's own domain.
@@ -360,7 +492,7 @@ func prepareWorkerStart(siteName, sitePath, phpVersion, workerName string, w con
 	// owns the per-runtime mapping; restoreWorker / writeWorkerExecUnit
 	// share the same helper.
 	fpmUnit := resolveWorkerFPMUnit(siteName, phpVersion)
-	unitName, unitSiteName := workerNames(siteName, sitePath, workerName)
+	unitName, unitSiteName := instanceWorkerNames(siteName, sitePath, instance, workerName)
 
 	restart := w.Restart
 	if restart == "" {
@@ -371,7 +503,7 @@ func prepareWorkerStart(siteName, sitePath, phpVersion, workerName string, w con
 		label = workerName
 	}
 
-	changed, err := writeWorkerUnitFile(unitName, label, unitSiteName, sitePath, phpVersion, command, restart, w.Schedule, fpmUnit, requiredServiceUnit(sitePath, w), w.Host)
+	changed, err := writeWorkerUnitFile(unitName, label, unitSiteName, sitePath, instance, phpVersion, command, restart, w.Schedule, fpmUnit, requiredServiceUnit(sitePath, values, w), w.Host)
 	if err != nil {
 		return nil, fmt.Errorf("writing worker unit: %w", err)
 	}
@@ -647,6 +779,32 @@ func workerNames(siteName, sitePath, workerName string) (unit, display string) {
 	return config.WorkerUnit(workerName, siteName, wtBase), display + "/" + wtBase
 }
 
+// instanceWorkerNames is workerNames for one instance's unit, whose display
+// site stays the site's own, since the unit hands it to PHP as LERD_SITE.
+func instanceWorkerNames(siteName, sitePath, instance, workerName string) (unit, display string) {
+	if instance == "" {
+		return workerNames(siteName, sitePath, workerName)
+	}
+	return config.InstanceWorkerUnit(workerName, siteName, instance), siteName
+}
+
+// instanceEnv is the values an instance's worker reads before the checkout's
+// .env, or none for the site's own worker.
+func instanceEnv(siteName, instance string) map[string]string {
+	if instance == "" {
+		return nil
+	}
+	site, err := config.FindSite(siteName)
+	if err != nil {
+		return nil
+	}
+	inst, err := site.Instance(instance)
+	if err != nil {
+		return nil
+	}
+	return site.InstanceValues(inst)
+}
+
 // WorkerUnitName is a thin wrapper around workerNames for callers that only
 // need the unit name, including callers outside this package, so the naming
 // rule (and its worktree suffix) is never re-spelled by hand.
@@ -704,11 +862,40 @@ func resolveWorkerFPMUnit(siteName, phpVersion string) string {
 func WorkerStopForSite(siteName, sitePath, workerName string) error {
 	unitName, displaySite := workerNames(siteName, sitePath, workerName)
 	err := stopWorkerUnit(unitName, workerName, displaySite)
+	for _, unit := range instanceWorkerUnits(siteName, sitePath, workerName) {
+		err = errors.Join(err, stopWorkerUnit(unit, instanceWorkerLabel(unitName, unit, workerName), siteName))
+	}
 	// The unit is down, so whatever is still running in the container is a
 	// leftover rather than a worker anything supervises.
 	killWorkerInContainer(siteName, sitePath, workerName)
 	ClearStoppedWorkerURLFile(siteName, sitePath, workerName)
 	return err
+}
+
+// instanceWorkerUnits lists the units the site's instances run a worker as on
+// the checkout at sitePath, by the files written, so a stop needs no definition.
+func instanceWorkerUnits(siteName, sitePath, workerName string) []string {
+	site, _ := config.FindSite(siteName)
+	if site == nil || (sitePath != "" && !config.SamePath(site.Path, sitePath)) {
+		return nil
+	}
+	var units []string
+	for _, inst := range config.DeclaredInstanceNames(site.Path) {
+		unit := config.InstanceWorkerUnit(workerName, siteName, inst)
+		if len(services.Mgr.ListServiceUnits(unit)) > 0 {
+			units = append(units, unit)
+		}
+	}
+	return units
+}
+
+// instanceWorkerLabel names an instance's unit after its worker and instance,
+// queue (eu), so stopping every instance reads as more than one worker.
+func instanceWorkerLabel(siteUnit, unit, workerName string) string {
+	if inst, ok := strings.CutPrefix(unit, siteUnit+"-"); ok {
+		return workerName + " (" + inst + ")"
+	}
+	return workerName
 }
 
 // ClearStoppedWorkerURLFile removes the file a stopped worker's server advertised
@@ -796,13 +983,22 @@ func removeWorkerUnit(unitName, label string) (*feedback.Step, error) {
 	return step, nil
 }
 
-// tearDownWorker stops and removes a site's worker unit without the
-// daemon-reload, which the caller owes systemd. Reports whether it went.
-func tearDownWorker(siteName, sitePath, workerName string) bool {
-	unitName, _ := workerNames(siteName, sitePath, workerName)
-	step, err := removeWorkerUnit(unitName, workerName)
-	if err == nil {
-		step.OK("")
+// tearDownWorker stops and removes a worker's unit, or with no instance named
+// every instance's too, without the daemon-reload, which the caller owes
+// systemd. Reports whether they went.
+func tearDownWorker(siteName, sitePath, instance, workerName string) bool {
+	unitName, _ := instanceWorkerNames(siteName, sitePath, instance, workerName)
+	units := []string{unitName}
+	if instance == "" {
+		units = append(units, instanceWorkerUnits(siteName, sitePath, workerName)...)
+	}
+	var err error
+	for _, unit := range units {
+		step, uerr := removeWorkerUnit(unit, instanceWorkerLabel(unitName, unit, workerName))
+		if uerr == nil {
+			step.OK("")
+		}
+		err = errors.Join(err, uerr)
 	}
 	killWorkerInContainer(siteName, sitePath, workerName)
 	return err == nil
@@ -1024,8 +1220,27 @@ func recordProjectWorker(dir, name string, conflicts []string) {
 	}
 	_ = config.SetProjectWorkerWanted(dir, name, true)
 	for _, c := range conflicts {
-		_ = config.SetProjectWorkerWanted(dir, c, false)
+		// The choice is the site's, so one instance's start never turns off a
+		// worker another instance still runs.
+		if !instanceRunsWorker(dir, c) {
+			_ = config.SetProjectWorkerWanted(dir, c, false)
+		}
 	}
+}
+
+// instanceRunsWorker reports whether an instance of the site checked out at dir
+// runs the named worker, by its workers: list and its own values.
+func instanceRunsWorker(dir, name string) bool {
+	site, err := config.FindSiteByPath(dir)
+	if err != nil || site == nil {
+		return false
+	}
+	fw, ok := config.GetFrameworkForDir(site.Framework, site.Path)
+	if !ok {
+		return false
+	}
+	insts, _ := site.InstancesRunningWorker(name, fw.Workers[name])
+	return len(insts) > 0
 }
 
 // RecordWorkerStopped keeps a worker the user stopped from coming back on the

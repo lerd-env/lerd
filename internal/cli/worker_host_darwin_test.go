@@ -366,7 +366,7 @@ func TestWriteWorkerUnitFile_nativeWorktreeWorkerRunsOnHost(t *testing.T) {
 	}
 
 	unit, display := workerNames("shipnitro", wtPath, "horizon")
-	if _, err := writeWorkerUnitFile(unit, "Horizon", display, wtPath, "8.4", "php artisan horizon", "always", "", "lerd-php84-fpm", "", false); err != nil {
+	if _, err := writeWorkerUnitFile(unit, "Horizon", display, wtPath, "", "8.4", "php artisan horizon", "always", "", "lerd-php84-fpm", "", false); err != nil {
 		t.Fatalf("writeWorkerUnitFile: %v", err)
 	}
 

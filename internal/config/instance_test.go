@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -459,4 +460,171 @@ func TestIsTestCommand(t *testing.T) {
 			t.Errorf("IsTestCommand(%q) = %v, want %v", argv, got, want)
 		}
 	}
+}
+
+// A worker runs once per instance unless the store opts it out, and a host
+// worker never does, since an instance's values reach only the PHP container.
+func TestFrameworkWorkerIsPerInstance(t *testing.T) {
+	no := false
+	for _, c := range []struct {
+		w    FrameworkWorker
+		want bool
+	}{
+		{FrameworkWorker{}, true},
+		{FrameworkWorker{PerInstance: &no}, false},
+		{FrameworkWorker{Host: true}, false},
+	} {
+		if got := c.w.IsPerInstance(); got != c.want {
+			t.Errorf("%+v.IsPerInstance() = %v, want %v", c.w, got, c.want)
+		}
+	}
+}
+
+// The parser reads the unit the builder writes back to its worker and instance,
+// a hyphenated worker included, and leaves a unit no declared instance ends.
+func TestInstanceWorkerUnit_splitsBackToWorkerAndInstance(t *testing.T) {
+	declared := []string{"eu", "us"}
+	if got := InstanceWorkerUnit("send-mail", "demo", "us"); got != "lerd-send-mail-demo-us" {
+		t.Fatalf("InstanceWorkerUnit = %q", got)
+	}
+	worker, inst, ok := SplitInstanceWorkerUnit("send-mail-demo-us", "demo", declared)
+	if !ok || worker != "send-mail" || inst != "us" {
+		t.Errorf("split = %q, %q, %v; want send-mail, us", worker, inst, ok)
+	}
+	for _, body := range []string{"queue-demo", "queue-demo-ap", "demo-eu"} {
+		if w, i, ok := SplitInstanceWorkerUnit(body, "demo", declared); ok {
+			t.Errorf("split(%q) = %q, %q; want no match", body, w, i)
+		}
+	}
+}
+
+// An instance's workers: list replaces the site's; one without a list runs
+// exactly the site's, so a worker only another instance lists stays off it.
+func TestSiteWorkerInstances_listReplacesTheSites(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".lerd.yaml", "workers: [queue]\ninstances:\n  eu:\n    workers: [horizon]\n  us: {}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	for worker, want := range map[string][]string{"queue": {"us"}, "horizon": {"eu"}, "reverb": nil} {
+		insts, ok := site.WorkerInstances(worker, FrameworkWorker{})
+		if got := InstanceNames(insts); !ok || !slices.Equal(got, want) {
+			t.Errorf("%s runs on %v (%v), want %v", worker, got, ok, want)
+		}
+	}
+	proj, err := LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := proj.RunWorkers(); !slices.Equal(got, []string{"horizon", "queue"}) {
+		t.Errorf("RunWorkers = %v, want the site's list and every instance's", got)
+	}
+}
+
+// An instance's units, lerd-<worker>-acme-eu, would be site acme-eu's own, so
+// an instance named so is refused while that site is registered.
+func TestSiteInstances_refusesUnitsAnotherSiteOwns(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n  us: {}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	if err := AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddSite(Site{Name: "acme-eu", Domains: []string{"acme-eu.test"}, Path: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := site.Instances(); err == nil || !strings.Contains(err.Error(), "acme-eu") {
+		t.Errorf("Instances err = %v, want a refusal naming site acme-eu", err)
+	}
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  us: {}\n")
+	if err := site.AddInstance("eu", InstanceConfig{}); err == nil || !strings.Contains(err.Error(), "acme-eu") {
+		t.Errorf("AddInstance err = %v, want a refusal naming site acme-eu", err)
+	}
+}
+
+// Site acme's instance eu-x and site acme-eu's instance x would both run
+// lerd-queue-acme-eu-x, so the full names are compared, not just site names.
+func TestSiteInstances_refusesUnitsAnotherSitesInstanceOwns(t *testing.T) {
+	setConfigDir(t)
+	dir, other := t.TempDir(), t.TempDir()
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu-x: {}\n")
+	writeProjectFile(t, other, ".lerd.yaml", "instances:\n  x: {}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	for _, s := range []Site{site, {Name: "acme-eu", Domains: []string{"acme-eu.test"}, Path: other}} {
+		if err := AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := site.Instances(); err == nil || !strings.Contains(err.Error(), "acme-eu") {
+		t.Errorf("Instances err = %v, want a refusal naming site acme-eu", err)
+	}
+}
+
+// A per-instance worker's subdomain sits under each instance's domain, so the
+// paused page and the idle engine find the site from it, and not the site's own.
+func TestFindSiteByHost_resolvesAnInstanceWorkerSubdomain(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	proj := &ProjectConfig{Framework: "laravel", Workers: []string{"ws"}, Instances: Instances{"us": {}, "eu": {Domains: []string{"europe"}}},
+		CustomWorkers: map[string]FrameworkWorker{"ws": {Command: "php artisan ws:serve", Proxy: &WorkerProxy{Subdomain: "ws"}}}}
+	if err := SaveProjectConfig(dir, proj); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddSite(Site{Name: "app", Domains: []string{"app.test"}, Path: dir, Framework: "laravel"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"ws.us.app.test", "ws.europe.test"} {
+		if s, err := FindSiteByHost(host); err != nil || s.Name != "app" {
+			t.Errorf("FindSiteByHost(%q) = %v, %v, want site app", host, s, err)
+		}
+	}
+	if s, err := FindSiteByHost("ws.app.test"); err == nil {
+		t.Errorf("FindSiteByHost(ws.app.test) = %s, want not found, since ws runs per instance", s.Name)
+	}
+}
+
+// An instance's worker listens on the port its own values name, else the
+// checkout's, else the definition's default.
+func TestSiteWorkerProxyPort_readsTheInstancesValues(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".env", "WS_PORT=6005\n")
+	site := Site{Name: "app", Domains: []string{"app.test"}, Path: dir}
+	np := NamedProxy{Worker: "ws", Proxy: &WorkerProxy{PortEnvKey: "WS_PORT", DefaultPort: 6001}}
+	eu := Instance{Name: "eu", Domains: []string{"eu.app.test"}, EnvOverrides: map[string]string{"WS_PORT": "6002"}}
+	us := Instance{Name: "us", Domains: []string{"us.app.test"}}
+	for name, c := range map[string]struct {
+		inst *Instance
+		want int
+	}{"site": {nil, 6005}, "eu": {&eu, 6002}, "us": {&us, 6005}} {
+		if got := site.WorkerProxyPort(np, c.inst); got != c.want {
+			t.Errorf("%s: port = %d, want %d", name, got, c.want)
+		}
+	}
+}
+
+// An instance's explicit workers: [] runs no worker, where a left-out list
+// takes the project's, and a save keeps the difference.
+func TestSiteInstances_emptyWorkersListRunsNone(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".lerd.yaml", "workers: [queue]\ninstances:\n  eu:\n    workers: []\n  us: {}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	check := func(when string) {
+		t.Helper()
+		for name, want := range map[string][]string{"eu": {}, "us": {"queue"}} {
+			inst, err := site.Instance(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(inst.Workers, want) {
+				t.Errorf("%s: %s workers = %v, want %v", when, name, inst.Workers, want)
+			}
+		}
+	}
+	check("loaded")
+	if err := site.AddInstance("ap", InstanceConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	check("saved")
 }

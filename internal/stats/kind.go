@@ -36,8 +36,9 @@ type rowContext struct {
 	orphaned  func(string) bool
 }
 
-// unitOwner is the site, worker and worktree a declared worker unit runs for.
-type unitOwner struct{ site, worker, worktree string }
+// unitOwner is the site, worker, and worktree or instance a declared worker
+// unit runs for.
+type unitOwner struct{ site, worker, worktree, instance string }
 
 // siteIdent is a registered site and the unit slugs of its worktrees.
 type siteIdent struct {
@@ -103,13 +104,15 @@ func workerUnitsIn(dir, site, worktree string) map[string]unitOwner {
 			workers = append(workers, w)
 		}
 	}
-	suffix := ""
-	if worktree != "" {
-		suffix = "-" + worktree
-	}
 	units := map[string]unitOwner{}
 	for _, w := range workers {
-		units["lerd-"+w+"-"+site+suffix] = unitOwner{site: site, worker: w, worktree: worktree}
+		units[config.WorkerUnit(w, site, worktree)] = unitOwner{site: site, worker: w, worktree: worktree}
+		if worktree != "" {
+			continue
+		}
+		for _, inst := range config.DeclaredInstanceNames(dir) {
+			units[config.InstanceWorkerUnit(w, site, inst)] = unitOwner{site: site, worker: w, instance: inst}
+		}
 	}
 	return units
 }
@@ -203,12 +206,12 @@ func workerTails(body string) []string {
 	return tails
 }
 
-// workerParts splits a worker row of site into its worker and worktree: from the
-// unit the site declares, else at the first tail that is the site or a worktree
-// of it, so worker send-mail on site mail is not read as worker send.
-func workerParts(name, site string, rc rowContext) (worker, worktree string) {
+// workerParts splits a worker row of site into its worker, and its worktree or
+// instance: from the unit the site declares, else at the first tail that is the
+// site or a worktree of it, so worker send-mail on site mail is not read as send.
+func workerParts(name, site string, rc rowContext) (worker, worktree, instance string) {
 	if u, ok := rc.units[name]; ok && u.site == site {
-		return u.worker, u.worktree
+		return u.worker, u.worktree, u.instance
 	}
 	body := strings.TrimPrefix(name, "lerd-")
 	for _, s := range rc.sites {
@@ -218,9 +221,9 @@ func workerParts(name, site string, rc rowContext) (worker, worktree string) {
 		for _, tail := range workerTails(body) {
 			if s.owns(tail) {
 				wt, _ := strings.CutPrefix(tail, site)
-				return body[:len(body)-len(tail)-1], strings.TrimPrefix(wt, "-")
+				return body[:len(body)-len(tail)-1], strings.TrimPrefix(wt, "-"), ""
 			}
 		}
 	}
-	return "", ""
+	return "", "", ""
 }

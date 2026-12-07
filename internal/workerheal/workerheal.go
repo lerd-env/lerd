@@ -118,7 +118,7 @@ func defaultWorkerReachable(sitePath string, fw *config.Framework, worker string
 // so only a working directory that is not a site path can be a worktree's — and that
 // has to be settled before the suffix match, which cannot tell a worktree directory
 // named after another registered site from that site's own worker.
-func resolveWorkerUnit(body string, sitePaths map[string]string, workingDir string) (site, worker, probePath string) {
+func resolveWorkerUnit(body string, sitePaths map[string]string, instances map[string][]string, workingDir string) (site, worker, probePath string) {
 	// A container worker sets no WorkingDirectory, so systemd reports the inherited
 	// home with a "!" prefix. That is not a checkout.
 	if strings.HasPrefix(workingDir, "!") {
@@ -128,6 +128,16 @@ func resolveWorkerUnit(body string, sitePaths map[string]string, workingDir stri
 		if s, w := resolveWorktreeUnit(body, sitePaths, workingDir); s != "" {
 			return s, w, workingDir
 		}
+	}
+	// Before the suffix match too, which would hand queue-acme-eu to a site eu.
+	// The longest site wins, so shop-app's queue-shop-app-eu is never app's.
+	for s, names := range instances {
+		if w, _, ok := config.SplitInstanceWorkerUnit(body, s, names); ok && (len(s) > len(site) || len(s) == len(site) && s < site) {
+			site, worker = s, w
+		}
+	}
+	if site != "" {
+		return site, worker, ""
 	}
 	for s := range sitePaths {
 		if strings.HasSuffix(body, "-"+s) && len(s) > len(site) {
@@ -273,6 +283,8 @@ func Detect() ([]UnhealthyWorker, error) {
 	// The site record per name, for resolving a health-probed worker's block and
 	// the set of workers the site still declares.
 	meta := make(map[string]config.Site, len(reg.Sites))
+	// The instances each site declares, whose units name the instance last.
+	instances := make(map[string][]string)
 	// Workers a site has intentionally idle-suspended must never be reported as
 	// failing or drifted — they are asleep on purpose and resume on the next
 	// request, so flagging or healing them would be noise (and a heal would wake
@@ -284,6 +296,9 @@ func Detect() ([]UnhealthyWorker, error) {
 		}
 		sitePaths[s.Name] = s.Path
 		meta[s.Name] = s
+		if names := config.DeclaredInstanceNames(s.Path); len(names) > 0 {
+			instances[s.Name] = names
+		}
 		if len(s.IdleSuspendedWorkers) > 0 {
 			set := make(map[string]bool, len(s.IdleSuspendedWorkers))
 			for _, w := range s.IdleSuspendedWorkers {
@@ -347,7 +362,7 @@ func Detect() ([]UnhealthyWorker, error) {
 		// Resolve site + worker (longest site suffix for parents; the unit's
 		// WorkingDirectory disambiguates worktree units). probePath is the
 		// worktree checkout for a worktree unit, else "" (use the site path).
-		site, worker, probePath := resolveWorkerUnit(body, sitePaths, unitMeta[unit].WorkingDir)
+		site, worker, probePath := resolveWorkerUnit(body, sitePaths, instances, unitMeta[unit].WorkingDir)
 		if site == "" || worker == "" {
 			continue
 		}

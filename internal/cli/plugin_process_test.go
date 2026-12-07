@@ -689,7 +689,7 @@ func TestPrepareWorkerStart_RefusesAPluginProcessNameBeforeStoppingConflicts(t *
 	f.units["lerd-queue-server"] = "x"
 	f.states["lerd-queue-server"] = "active"
 	w := config.FrameworkWorker{Command: "true", ConflictsWith: []string{"queue"}}
-	if _, err := prepareWorkerStart("server", t.TempDir(), "", "plugin-relay", w); err == nil || !strings.Contains(err.Error(), "plugin process") {
+	if _, err := prepareWorkerStart("server", t.TempDir(), "", "", "plugin-relay", w); err == nil || !strings.Contains(err.Error(), "plugin process") {
 		t.Fatalf("err = %v, want the plugin process name refused", err)
 	}
 	if len(f.calls) != 0 || f.states["lerd-queue-server"] != "active" {

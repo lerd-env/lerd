@@ -166,6 +166,57 @@ func TestVhostDrift_reportsAMissingInstanceVhost(t *testing.T) {
 	readConf(t, path)
 }
 
+const instanceWorkerSubdomain = `custom_workers:
+  ws:
+    command: php artisan ws:serve
+    proxy: {path: /ws, subdomain: ws, port_env_key: WS_PORT, default_port: 6001}
+workers: [ws]
+instances:
+  us:
+    workers: [queue]
+  eu:
+    domains: [europe]
+    env_overrides: {WS_PORT: "6002"}
+`
+
+// A worker run per instance is served on each instance's domain, on the port
+// that instance's values give it, and not at all where the instance leaves it
+// out; its subdomain vhost goes with the instance.
+func TestGenerateVhost_perInstanceWorkerIsServedPerInstance(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, instanceWorkerSubdomain)
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatalf("GenerateVhost: %v", err)
+	}
+	sub := readConf(t, filepath.Join(confD, "app.test.worker-ws.eu.conf"))
+	for _, w := range []string{"server_name ws.europe.test;", "proxy_pass http://$backend:6002;"} {
+		if !strings.Contains(sub, w) {
+			t.Errorf("expected %q in eu's worker vhost:\n%s", w, sub)
+		}
+	}
+	for _, gone := range []string{"app.test.worker-ws.conf", "app.test.worker-ws.us.conf"} {
+		if _, err := os.Stat(filepath.Join(confD, gone)); !os.IsNotExist(err) {
+			t.Errorf("%s should not be written: %v", gone, err)
+		}
+	}
+	if eu := readConf(t, filepath.Join(confD, "app.test.instance-eu.conf")); !strings.Contains(eu, "proxy_pass http://$proxybackend:6002;") {
+		t.Errorf("eu's vhost should proxy /ws to its own port:\n%s", eu)
+	}
+	if us := readConf(t, filepath.Join(confD, "app.test.instance-us.conf")); strings.Contains(us, "$proxybackend") {
+		t.Errorf("us runs no ws, so its vhost proxies nothing:\n%s", us)
+	}
+
+	if err := os.WriteFile(filepath.Join(site.Path, ".lerd.yaml"), []byte("framework: laravel\n"+strings.Split(instanceWorkerSubdomain, "  eu:")[0]), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatalf("GenerateVhost: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(confD, "app.test.worker-ws.eu.conf")); !os.IsNotExist(err) {
+		t.Errorf("the removed instance's worker vhost is still there: %v", err)
+	}
+}
+
 // A domain that names a path outside the paused pages, read back from a
 // sites.yaml no link checked, never reaches a file: none is written or removed.
 func TestInstancesPage_refusesADomainThatNamesAnotherPath(t *testing.T) {
@@ -185,5 +236,44 @@ func TestInstancesPage_refusesADomainThatNamesAnotherPath(t *testing.T) {
 	}
 	if _, err := os.Stat(victim); err != nil {
 		t.Errorf("a file outside the paused pages was removed: %v", err)
+	}
+}
+
+// A worker whose rule holds only in an instance's values is served on that
+// instance, on its path and its subdomain, though .env rules it out.
+func TestGenerateVhost_instanceValuesDecideAProxiedWorker(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, `custom_workers:
+  ws:
+    command: php artisan ws:serve
+    check: {file: ws.php, when_env: WS_ENABLED=true}
+    proxy: {path: /ws, subdomain: ws, port_env_key: WS_PORT, default_port: 6001}
+workers: [ws]
+instances:
+  us: {}
+  eu:
+    env_overrides: {WS_ENABLED: "true", WS_PORT: "6002"}
+`)
+	for name, body := range map[string]string{".env": "WS_ENABLED=false\n", "ws.php": ""} {
+		if err := os.WriteFile(filepath.Join(site.Path, name), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatalf("GenerateVhost: %v", err)
+	}
+	if eu := readConf(t, filepath.Join(confD, "app.test.instance-eu.conf")); !strings.Contains(eu, "proxy_pass http://$proxybackend:6002;") {
+		t.Errorf("eu's vhost should proxy /ws to its own port:\n%s", eu)
+	}
+	if sub := readConf(t, filepath.Join(confD, "app.test.worker-ws.eu.conf")); !strings.Contains(sub, "server_name ws.eu.app.test;") {
+		t.Errorf("eu's worker vhost should answer on ws.eu.app.test:\n%s", sub)
+	}
+	if us := readConf(t, filepath.Join(confD, "app.test.instance-us.conf")); strings.Contains(us, "$proxybackend") {
+		t.Errorf("us's values rule ws out, so its vhost proxies nothing:\n%s", us)
+	}
+	for _, gone := range []string{"app.test.worker-ws.conf", "app.test.worker-ws.us.conf"} {
+		if _, err := os.Stat(filepath.Join(confD, gone)); !os.IsNotExist(err) {
+			t.Errorf("%s should not be written: %v", gone, err)
+		}
 	}
 }

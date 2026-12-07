@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
-	"github.com/geodro/lerd/internal/envfile"
 	"github.com/geodro/lerd/internal/nativephp"
 	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/plugins"
@@ -58,46 +57,45 @@ type VhostProxy struct {
 	OnHost bool
 }
 
-func detectSiteProxies(site config.Site) []VhostProxy {
+// detectSiteProxies lists the proxies of a vhost, the site's own or, with inst
+// set, an instance's, which proxies a per-instance worker to that instance's
+// port and leaves out one the instance does not run.
+func detectSiteProxies(site config.Site, inst *config.Instance) []VhostProxy {
 	fw, fwOK := config.GetFrameworkForDir(site.Framework, site.Path)
 	if !fwOK {
 		return nil
 	}
 	var out []VhostProxy
-	for _, np := range fw.DetectProxies(site.Path) {
+	for _, np := range fw.Proxies() {
 		paths := proxyPaths(np.Proxy)
 		if len(paths) == 0 {
 			continue
 		}
+		at, runs := proxyInstance(site, fw, np, inst)
+		if !runs {
+			continue
+		}
 		out = append(out, VhostProxy{
 			Paths:  paths,
-			Port:   proxyPort(site, np),
+			Port:   site.WorkerProxyPort(np, at),
 			OnHost: np.Proxy.OnHost(),
 		})
 	}
 	return out
 }
 
-// proxyPort is the port this worker's server listens on: the one lerd pinned
-// for it, the one the site's .env names, or the definition's default.
-func proxyPort(site config.Site, np config.NamedProxy) int {
-	if np.Proxy.PinnedPort() {
-		if p := site.WorkerPorts[np.Worker]; p > 0 {
-			return p
-		}
+// proxyInstance names the instance whose worker serves np on inst's vhost: inst
+// for a worker run per instance, none for one run once. runs is false when the
+// worker's rules fail where it runs, in .env or in inst's values.
+func proxyInstance(site config.Site, fw *config.Framework, np config.NamedProxy, inst *config.Instance) (at *config.Instance, runs bool) {
+	if inst == nil {
+		return nil, fw.HasWorker(np.Worker, site.Path)
 	}
-	port := np.Proxy.DefaultPort
-	if port == 0 {
-		port = 8080
+	insts, perInstance := site.InstancesRunningWorker(np.Worker, fw.Workers[np.Worker])
+	if !perInstance {
+		return nil, fw.HasWorker(np.Worker, site.Path)
 	}
-	if np.Proxy.PortEnvKey != "" {
-		if v := envfile.ReadKey(filepath.Join(site.Path, ".env"), np.Proxy.PortEnvKey); v != "" {
-			if p, err := strconv.Atoi(v); err == nil && p > 0 {
-				port = p
-			}
-		}
-	}
-	return port
+	return inst, slices.ContainsFunc(insts, func(i config.Instance) bool { return i.Name == inst.Name })
 }
 
 // proxyPaths normalises and escapes the declared paths.
@@ -676,7 +674,7 @@ func renderFPMVhostAs(site config.Site, phpVersion string, ssl bool, inst *confi
 	}
 
 	publicDir := resolvePublicDir(site)
-	proxies := detectSiteProxies(site)
+	proxies := detectSiteProxies(site, inst)
 	devBase, devPort := detectSiteDevServer(site)
 	fpmContainer, fpmPort := fpmUpstream(&site, phpVersion)
 	frameworkNginx, frameworkFastCGI := resolveFrameworkNginx(site, publicDir, fpmContainer)
@@ -914,7 +912,7 @@ func renderHostProxyVhost(site config.Site, tmplName string, ssl bool) ([]byte, 
 	compiledTimeouts(&data, site.Framework, site.Path)
 	// Its workers run on the host too, so a worker's server and Vite are
 	// routed on the site's domain the way a PHP site's are.
-	data.Proxies = detectSiteProxies(site)
+	data.Proxies = detectSiteProxies(site, nil)
 	data.DevServerBase, data.DevServerPort = detectSiteDevServer(site)
 	if ssl {
 		data.CertDomain = site.PrimaryDomain()

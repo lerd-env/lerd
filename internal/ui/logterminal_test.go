@@ -28,6 +28,8 @@ func TestUnitForLogPath(t *testing.T) {
 		{"/api/worker/alpha/all_queue/logs", "lerd-all_queue-alpha"},
 		{"/api/worker/my_app/all_queue/logs", "lerd-all_queue-my_app"},
 		{"/api/worker/alpha/AllQueue/logs", "lerd-AllQueue-alpha"},
+		// An instance's unit carries the instance after the site.
+		{"/api/worker/alpha/queue/eu/logs", "lerd-queue-alpha-eu"},
 	}
 	for _, c := range cases {
 		got, ok := unitForLogPath(c.path)
@@ -46,6 +48,8 @@ func TestUnitForLogPath_Rejects(t *testing.T) {
 		"/api/logs/lerd-nginx/../etc",
 		"/api/queue//logs",
 		"/api/worker/alpha/logs",
+		"/api/worker/alpha/queue/EU/logs", // not an instance name
+		"/api/worker/alpha/queue/eu/x/logs",
 		"/api/app-logs/alpha",
 		"http://evil/api/logs/lerd-nginx",
 	} {

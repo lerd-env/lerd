@@ -64,6 +64,19 @@ The values travel the way an [`env_provider`](php.md#keeping-secrets-off-disk-en
 
 Dumps carry the instance in `ctx.instance`, and request grouping and search use it, so one instance's requests never merge into another's. Logs stay with the checkout.
 
+## Workers of an instance
+
+Each instance runs its own copy of the app's workers, as its own unit named `lerd-<worker>-<site>-<instance>`, with `LERD_INSTANCE` set, so its queue works its own database with its own values. An instance's `workers:` list, when it has one, replaces the top-level list for that instance; an instance without one runs exactly the top-level list, and `workers: []` runs none. `lerd start` restores the top-level workers and every worker an instance's list names, each on the instances that run it, and stops the copy of an instance whose list has dropped the worker. A worker the instances share, such as Vite, runs once for the app: the framework definition marks it `per_instance: false`, and a worker that runs on the host always runs once. A worker's `when_env` conditions read the instance's values before the checkout's `.env`, so an instance whose `env_overrides` set `QUEUE_CONNECTION: redis` runs Horizon while another instance does not.
+
+`lerd worker start queue` and `lerd worker stop queue` act on every instance, as `lerd start`, `lerd pause` and the idle engine do. A start that one instance refuses, such as Horizon on an instance off Redis, still starts the others and names the instance it refused. A start that replaces another worker, as Horizon replaces the queue, keeps that worker on for the instances that still run it. On an instance that runs both, the one whose definition declares `conflicts_with` wins: `lerd start`, `lerd link` and a runtime switch leave the other down there, as starting the winner stops it. A start without `-i` adds the worker to the top-level list, so every instance without a list of its own runs it. `-i` narrows them to one, and changes no list:
+
+```bash
+lerd worker stop queue -i eu     # us keeps running
+lerd queue:start -i eu
+```
+
+A worker served on its own subdomain, such as Reverb's, is served under each instance's domain, `ws.eu.acme.test`, on the port its instance's values name, from its `env_overrides` or the framework's `instance_env`. lerd refuses to start an instance's copy that would share a port with another, and says which key to set. `lerd instance remove` stops the instance's workers and drops their vhosts.
+
 ## Running a command as an instance
 
 A command that boots the app needs to know which instance it is, since each has its own database and values. The console, Tinker, the dashboard's Tinker and the MCP `exec` tool's `artisan` and `console` actions take one, and refuse to run without it on an app with instances, listing the names, so a migration never reaches the wrong database by accident.
@@ -82,3 +95,5 @@ Everything else belongs to the checkout and takes no instance: `lerd php`, Compo
 Instances run on the shared PHP-FPM runtime, where one pool serves all of them and each request carries its instance. lerd refuses `instances:` on a FrankenPHP site, a custom container and a host-proxy site, and says which runtime is in the way. On macOS, the native PHP runtime refuses `instances:` as it refuses `env_provider`, since both reach PHP through a file the FPM containers mount.
 
 A project on SQLite keeps its database in a file, so each instance must name its own file under its `env_overrides`, such as `DB_DATABASE: database/eu.sqlite`. lerd refuses instances that name no file or share one, since they would otherwise share one database with no warning.
+
+An instance's workers are named after the app and the instance, so an instance `eu` of `acme` is refused while a site named `acme-eu` is linked, since both would claim `lerd-queue-acme-eu`. The same holds across instances: `acme`'s instance `eu-x` and `acme-eu`'s instance `x` would both claim `lerd-queue-acme-eu-x`, so lerd refuses them.
