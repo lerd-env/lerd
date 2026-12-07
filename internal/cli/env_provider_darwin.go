@@ -20,8 +20,8 @@ import (
 // Mac's disk or an argv. lerd's containers run rootful in the VM, hence sudo.
 
 func providedEnvSupported() error {
-	if cfg, err := config.LoadGlobal(); err == nil && cfg.PHPRuntimeMode() == config.PHPRuntimeNative {
-		return errors.New("env_provider is not supported on the native PHP runtime yet")
+	if err := config.NativePHPUnsupported("env_provider"); err != nil {
+		return err
 	}
 	if selectedMachineName() == "" {
 		return errors.New("env_provider needs the Podman Machine to be set up")

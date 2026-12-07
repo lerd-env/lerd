@@ -1,6 +1,9 @@
 package config
 
-import "runtime"
+import (
+	"fmt"
+	"runtime"
+)
 
 // PHP runtime modes. Container is the default and the only mode on Linux,
 // where a project already shares a filesystem with PHP. Native runs PHP-FPM,
@@ -16,6 +19,15 @@ const (
 // mistyped value can never leave sites pointed at a runtime nothing serves.
 func (c *GlobalConfig) PHPRuntimeMode() string {
 	return c.phpRuntimeModeOn(runtime.GOOS, runtime.GOARCH)
+}
+
+// NativePHPUnsupported refuses a feature, named as its .lerd.yaml key, that
+// reaches PHP through the FPM containers' tmpfs, which the native runtime lacks.
+func NativePHPUnsupported(feature string) error {
+	if cfg, err := LoadGlobal(); err == nil && cfg.PHPRuntimeMode() == PHPRuntimeNative {
+		return fmt.Errorf("%s is not supported on the native PHP runtime yet", feature)
+	}
+	return nil
 }
 
 // phpRuntimeModeOn is PHPRuntimeMode with the platform passed in. The native

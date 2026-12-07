@@ -265,6 +265,10 @@ func printLinkSummary(site config.Site, start time.Time, wroteDataSource bool) {
 		scheme = "https"
 	}
 	sum := feedback.NewSummary().Row("Site", feedback.Val(scheme+"://"+site.PrimaryDomain()))
+	instances, instErr := site.Instances()
+	for _, inst := range instances {
+		sum.Row("Instance", inst.Name+" · "+feedback.Val(scheme+"://"+inst.PrimaryDomain()))
+	}
 	switch {
 	case site.HostPort > 0:
 		sum.Row("Serving", servingLabel("host proxy", site.HostPort, site.HostSSL))
@@ -290,6 +294,9 @@ func printLinkSummary(site config.Site, start time.Time, wroteDataSource bool) {
 		sum.Row("IDE", "database connection written to .idea")
 	}
 	sum.Print()
+	if instErr != nil {
+		feedback.Warn("%v, so its instances are not served", instErr)
+	}
 }
 
 // summaryEnvReader reads the site's live env file, resolved through the

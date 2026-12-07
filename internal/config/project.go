@@ -154,6 +154,9 @@ type ProjectConfig struct {
 	// AppName titles the site on the dashboard and in the TUI, for a project
 	// whose framework gives lerd no name to read. Wins over a framework's own.
 	AppName string `yaml:"app_name,omitempty"`
+	// Instances run the checkout as several sites, each with its own domain,
+	// database, workers and values. See Site.Instances.
+	Instances Instances `yaml:"instances,omitempty"`
 }
 
 // MCPInjectDisabled reports whether the project opted out of automatic MCP
@@ -176,7 +179,7 @@ func (c *ProjectConfig) IsEmpty() bool {
 		!c.DBIsolated && len(c.EnvOverrides) == 0 && len(c.WorktreeInclude) == 0 &&
 		len(c.EnvPassthrough) == 0 && c.EnvProvider == "" &&
 		c.RequestTimeout == 0 && !c.FrontController && c.Stripe == nil &&
-		c.MCPInject == nil && c.AppName == ""
+		c.MCPInject == nil && c.AppName == "" && len(c.Instances) == 0
 }
 
 // Validate reports configuration that can't be honoured. A site is either a
@@ -463,6 +466,8 @@ func LoadProjectConfig(dir string) (*ProjectConfig, error) {
 		}
 	}
 
+	validateInstances(path, &cfg)
+
 	if err := cfg.Validate(); err != nil {
 		fmt.Printf("[WARN] %s: %v, ignoring proxy:\n", path, err)
 		cfg.Proxy = nil
@@ -581,6 +586,7 @@ func cloneProjectConfig(in *ProjectConfig) *ProjectConfig {
 	if in.FrameworkDef != nil {
 		out.FrameworkDef = cloneFrameworkMutable(in.FrameworkDef)
 	}
+	out.Instances = in.Instances.clone()
 	return &out
 }
 
