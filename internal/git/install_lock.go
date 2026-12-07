@@ -29,6 +29,14 @@ func installLockFile(worktreePath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// One directory, one lock: the watcher names a worktree by its site's
+	// registered path and the CLI by its cwd, which differ where /home is a link.
+	// The dashboard locks before git creates the directory, so resolve its parent.
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = real
+	} else if parent, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
+		abs = filepath.Join(parent, filepath.Base(abs))
+	}
 	sum := sha1.Sum([]byte(abs))
 	dir := filepath.Join(config.DataDir(), "install-locks")
 	if err := os.MkdirAll(dir, 0755); err != nil {

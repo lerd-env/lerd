@@ -1,6 +1,8 @@
 package git
 
 import (
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -113,4 +115,64 @@ func TestInstallInFlight_leavesLockAcquirable(t *testing.T) {
 		t.Fatalf("an installer must still acquire right after a probe: %v", err)
 	}
 	release2()
+}
+
+// The watcher names a worktree by its site's registered path and lerd worktree
+// setup by its cwd, which differ where /home links to /var/home (Fedora Atomic);
+// setup must still see the watcher's install in flight.
+func TestInstallInFlight_seesTheLockThroughASymlinkedPath(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	real := filepath.Join(t.TempDir(), "var-home", "demo-feat")
+	if err := os.MkdirAll(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "home")
+	if err := os.Symlink(filepath.Dir(real), link); err != nil {
+		t.Fatal(err)
+	}
+
+	release, ok, err := TryLockInstall(real)
+	if err != nil || !ok {
+		t.Fatalf("lock: ok=%v err=%v", ok, err)
+	}
+	defer release()
+
+	held, err := InstallInFlight(filepath.Join(link, "demo-feat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !held {
+		t.Fatal("an install locked under the real path reads as idle through the symlinked one")
+	}
+}
+
+// The dashboard takes the lock before git worktree add creates the directory;
+// that lock must still be the one the watcher and setup find afterwards.
+func TestInstallLock_isTheSameBeforeAndAfterTheDirectoryExists(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	parent := filepath.Join(t.TempDir(), "var-home")
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "home")
+	if err := os.Symlink(parent, link); err != nil {
+		t.Fatal(err)
+	}
+
+	release, ok, err := TryLockInstall(filepath.Join(link, "demo-feat"))
+	if err != nil || !ok {
+		t.Fatalf("lock: ok=%v err=%v", ok, err)
+	}
+	defer release()
+	if err := os.Mkdir(filepath.Join(parent, "demo-feat"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	held, err := InstallInFlight(filepath.Join(parent, "demo-feat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !held {
+		t.Fatal("a lock taken before the directory existed is not found once it does")
+	}
 }
