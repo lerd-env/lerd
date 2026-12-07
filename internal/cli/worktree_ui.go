@@ -218,7 +218,7 @@ func RunWorktreeAdd(site *config.Site, req WorktreeAddRequest, log io.Writer) (s
 	worktreeDomain := branch + "." + site.PrimaryDomain()
 	logf(log, "Installing dependencies (composer + JS)...")
 	warnsBefore := len(capturer.warnings)
-	gitpkg.EnsureWorktreeDeps(site.Path, checkoutPath, worktreeDomain, site.Secured, log)
+	gitpkg.EnsureNewWorktreeDeps(site.Path, checkoutPath, worktreeDomain, site.Secured, log)
 	if len(capturer.warnings) == warnsBefore {
 		logf(log, "Dependencies installed.")
 	}

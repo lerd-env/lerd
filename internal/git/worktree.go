@@ -554,3 +554,11 @@ func SanitizeBranch(branch string) string {
 	}
 	return s
 }
+
+// EnsureNewWorktreeDeps provisions one worktree outside a reconcile pass, as
+// the watcher does when a worktree appears. It is a pass of its own, so an
+// install that failed for an earlier worktree does not skip this one.
+func EnsureNewWorktreeDeps(mainRepoPath, worktreePath, worktreeDomain string, secured bool, out io.Writer) {
+	ResetJSInstallFailures()
+	EnsureWorktreeDeps(mainRepoPath, worktreePath, worktreeDomain, secured, out)
+}
