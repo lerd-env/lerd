@@ -188,6 +188,10 @@ func runUninstall(force, keepData bool) error {
 
 	if platform.Current.WindowsSide {
 		step("Removing lerd from Windows")
+		// Data kept for a reinstall keeps the Windows side's place too.
+		if !removeData && windowsSideConfigured() {
+			_ = rememberWindowsSide()
+		}
 		if err := removeWindowsSide(); err != nil {
 			fmt.Printf(" %v\n", err)
 		} else {

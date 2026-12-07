@@ -1130,7 +1130,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		fmt.Printf("    WARN: %v\n", err)
 	}
 	if platform.Current.WindowsSide {
-		if err := refreshWindowsSide(); err != nil {
+		if err := restoreOrRefreshWindowsSide(); err != nil {
 			fmt.Printf("    WARN: Windows side: %v\n", err)
 		}
 	}

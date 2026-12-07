@@ -1443,6 +1443,8 @@ Run last on each guest, because it is destructive.
       it and deletes `Lerd.app`; its `~/Library/Application Support/Lerd` goes
       only with **remove my data**, and an app that will not quit is left in
       place with a note. No other `Lerd.app`, the launcher included, is touched
+- [ ] On WSL, an uninstall that keeps data and the reinstall on top leave
+      `lerd.exe` working from Windows again
 
 ---
 

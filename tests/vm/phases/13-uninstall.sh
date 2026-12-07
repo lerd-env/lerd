@@ -49,6 +49,13 @@ check "re-link the project" bash -c "cd '$DEMO_DIR' && lerd link"
 expect_200 "$scheme://$(site_host "$DEMO_DIR")"
 check_out "13.13 reinstalled: the re-linked project serves with its data intact" '[1-9]' bash -c "cd '$DEMO_DIR' && lerd artisan tinker --execute='echo DB::table(\"migrations\")->count();'"
 echo "database: $db"
+# On WSL the uninstall took the Windows side; the reinstall on top brings it back.
+if grep -qi microsoft /proc/version; then
+	# An ssh session has no Windows PATH, so cmd.exe is named in full.
+	check_out "13.15 lerd.exe works from Windows again after the reinstall" '^lerd version' bash -c '/mnt/c/Windows/System32/cmd.exe /c "%LOCALAPPDATA%\lerd\bin\lerd.exe --version" 2>/dev/null | tr -d "\r"'
+else
+	skip "13.15 WSL: lerd.exe back after the reinstall" "not a WSL guest"
+fi
 
 
 # --force wipes the data, so it runs last, after the keep-data checks above.
