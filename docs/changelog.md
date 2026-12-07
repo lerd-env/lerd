@@ -7,7 +7,7 @@ Lerd uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [2.0.0] - RELEASE_DATE
+## [2.0.0] - 2026-12-07
 
 PHP first, and not only PHP. A framework definition can now describe a project that is not PHP. A NestJS, Django, Rails, Go or Rust app keeps its framework when linked, runs its own dev server on the host with its env wiring, workers, commands and doctor checks, moves to a free port when its own is taken, and sleeps and wakes with idle-suspend.
 
