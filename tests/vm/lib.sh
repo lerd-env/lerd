@@ -190,6 +190,8 @@ need_demo_mysql() {
 		_fail "setup: move demo to mysql"
 		exit 1
 	}
+	# A running worker keeps the database it booted with, so restart what runs.
+	systemctl --user try-restart "lerd-*-$(site_name "$DEMO_DIR").service" 2>/dev/null
 }
 
 # write_ccapp <dir>: a non-PHP project served from its own Containerfile.
