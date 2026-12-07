@@ -60,7 +60,7 @@ The Podman machine stays. Remove it with `podman machine rm` if nothing else use
 
 ## Windows (WSL2)
 
-Run `lerd uninstall` inside the distro. It also cleans the Windows side: `lerd.exe` and the `php`, `composer` and `node` shims with their `PATH` entry, the start at login, the Quick access pins, the desktop app's autostart and `lerd://` handler, and, in one administrator prompt, the `.test` DNS rule and the `lerd LAN` firewall rule.
+Run `lerd uninstall` inside the distro. It also cleans the Windows side: `lerd.exe` and the `php`, `composer` and `node` shims with their `PATH` entry, the start at login, the Quick access pins, the desktop app's autostart and `lerd://` handler, and, in one administrator prompt, the `.test` DNS rule and the `lerd LAN` firewall rule. After a `--keep-data` uninstall, installing again inside the distro sets that Windows side back up, so `lerd.exe` works from Windows as before.
 
 Two things are left for you:
 

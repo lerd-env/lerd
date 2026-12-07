@@ -188,6 +188,12 @@ func runUninstall(force, keepData bool) error {
 
 	if platform.Current.WindowsSide {
 		step("Removing lerd from Windows")
+		// Data kept for a reinstall keeps the Windows side's place too.
+		if !removeData && windowsSideConfigured() {
+			if err := rememberWindowsSide(); err != nil {
+				fmt.Printf("\n    WARN: could not note the Windows side for a reinstall (%v); run lerd wsl:setup after it\n", err)
+			}
+		}
 		if err := removeWindowsSide(); err != nil {
 			fmt.Printf(" %v\n", err)
 		} else {
