@@ -112,6 +112,9 @@ func runInstanceAdd(name string, inst config.InstanceConfig) error {
 	if err != nil {
 		return err
 	}
+	if db, service := instanceServerDatabase(site, name); db != "" {
+		createInstanceDatabase(service, db)
+	}
 	feedback.Begin()
 	feedback.Done("added instance " + feedback.Val(name) + " to " + site.Name + " at " + feedback.Val(added.PrimaryDomain()))
 	return nil
@@ -122,6 +125,7 @@ func runInstanceRemove(name string) error {
 	if err != nil {
 		return err
 	}
+	db, service := instanceServerDatabase(site, name)
 	if err := removeInstance(site, name); err != nil {
 		return err
 	}
@@ -130,6 +134,65 @@ func runInstanceRemove(name string) error {
 	}
 	feedback.Begin()
 	feedback.Done("removed instance " + feedback.Val(name) + " from " + site.Name)
+	if db == "" {
+		return nil
+	}
+	return promptDropInstanceDB(name, db, service)
+}
+
+// instanceServerDatabase names an instance's database and the service holding
+// it, read before the instance is gone, or nothing for one on SQLite.
+func instanceServerDatabase(site *config.Site, name string) (db, service string) {
+	inst, err := site.Instance(name)
+	if err != nil {
+		return "", ""
+	}
+	target, onServer := config.DBTargetFor(site.Path)
+	if !onServer {
+		return "", ""
+	}
+	return site.InstanceDatabase(inst), target.Service
+}
+
+// createInstanceDatabase creates a new instance's database, as lerd env does,
+// so the instance answers at once; a failure leaves lerd env to retry it.
+func createInstanceDatabase(service, db string) {
+	if err := ensureServiceRunning(service); err != nil {
+		feedback.Warn("%s did not start, so database %q was not created: %v", service, db, err)
+		return
+	}
+	if created, err := createDatabase(service, db); err != nil {
+		feedback.Warn("database %q: %v", db, err)
+	} else if created {
+		feedback.Note("created database " + db)
+	}
+}
+
+// instanceDBPromptPlan is worktreeDBPromptPlan for a removed instance: without
+// a terminal the database is kept, and the reader is told how to drop it.
+func instanceDBPromptPlan(interactive bool, instance, db, service string) (string, bool) {
+	if interactive {
+		return "", true
+	}
+	return fmt.Sprintf("no terminal to ask on, keeping instance %s's database %q in %q. Drop it with DROP DATABASE %s in 'lerd db:shell' when you no longer need it", instance, db, service, db), false
+}
+
+// promptDropInstanceDB asks whether to drop a removed instance's database, as
+// lerd worktree remove asks for a worktree's, keeping it by default.
+func promptDropInstanceDB(instance, db, service string) error {
+	if msg, ask := instanceDBPromptPlan(promptableTTY(), instance, db, service); !ask {
+		feedback.Note(msg)
+		return nil
+	}
+	drop, err := askDropDatabase(fmt.Sprintf("Delete instance %s's database %q in service %q?", instance, db, service),
+		"Skipping keeps the database, so adding the instance again reuses the same data.", db)
+	if err != nil || !drop {
+		return err
+	}
+	if _, err := DropDatabase(service, db); err != nil {
+		return fmt.Errorf("dropping %q: %w", db, err)
+	}
+	feedback.Note("dropped database " + db)
 	return nil
 }
 

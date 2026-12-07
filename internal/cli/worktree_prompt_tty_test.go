@@ -29,3 +29,15 @@ func TestWorktreePromptFallbackWithoutATTY(t *testing.T) {
 		t.Error("a terminal must still get the prompt")
 	}
 }
+
+// A removed instance's database follows the worktree's: kept without a
+// terminal, with the command that drops it.
+func TestInstancePromptFallbackWithoutATTY(t *testing.T) {
+	msg, prompt := instanceDBPromptPlan(false, "eu", "acme_eu", "mysql")
+	if prompt || !strings.Contains(msg, "keeping instance eu's database \"acme_eu\"") || !strings.Contains(msg, "DROP DATABASE acme_eu in 'lerd db:shell'") {
+		t.Errorf("no terminal: %q, %v; want the database kept and the drop command named", msg, prompt)
+	}
+	if _, prompt := instanceDBPromptPlan(true, "eu", "acme_eu", "mysql"); !prompt {
+		t.Error("a terminal must still get the prompt")
+	}
+}

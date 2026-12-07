@@ -123,26 +123,14 @@ func promptDeleteIsolatedDB(site *config.Site, branch string) error {
 		return nil
 	}
 
-	var picked string
-	form := huh.NewForm(huh.NewGroup(
-		huh.NewSelect[string]().
-			Title(fmt.Sprintf("Delete isolated database %q in service %q?", entry.DBName, entry.Service)).
-			Description("Skipping keeps the database and the registry entry, so a future `lerd worktree add` of this branch reuses the same data.").
-			Options(
-				huh.NewOption("Keep the database", ""),
-				huh.NewOption(fmt.Sprintf("Drop %q (data is gone)", entry.DBName), "drop"),
-			).
-			Value(&picked),
-	))
 	if msg, ask := worktreeDBPromptPlan(promptableTTY(), entry.DBName, entry.Service); !ask {
 		feedback.Note(msg)
 		return nil
 	}
-	if err := form.Run(); err != nil {
+	drop, err := askDropDatabase(fmt.Sprintf("Delete isolated database %q in service %q?", entry.DBName, entry.Service),
+		"Skipping keeps the database and the registry entry, so a future `lerd worktree add` of this branch reuses the same data.", entry.DBName)
+	if err != nil || !drop {
 		return err
-	}
-	if picked != "drop" {
-		return nil
 	}
 	if err := dropWorktreeDB(entry); err != nil {
 		return fmt.Errorf("dropping %q: %w", entry.DBName, err)
@@ -152,6 +140,26 @@ func promptDeleteIsolatedDB(site *config.Site, branch string) error {
 	}
 	feedback.Note("dropped database " + entry.DBName)
 	return nil
+}
+
+// askDropDatabase asks whether to drop a database whose owner is gone, keeping
+// it by default, the choice that destroys nothing.
+func askDropDatabase(title, description, dbName string) (bool, error) {
+	var picked string
+	form := huh.NewForm(huh.NewGroup(
+		huh.NewSelect[string]().
+			Title(title).
+			Description(description).
+			Options(
+				huh.NewOption("Keep the database", ""),
+				huh.NewOption(fmt.Sprintf("Drop %q (data is gone)", dbName), "drop"),
+			).
+			Value(&picked),
+	))
+	if err := form.Run(); err != nil {
+		return false, err
+	}
+	return picked == "drop", nil
 }
 
 // runGitWorktreeRemove invokes git, capturing stderr so it can detect git's

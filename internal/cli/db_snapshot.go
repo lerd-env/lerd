@@ -42,6 +42,7 @@ func newDbSnapshotCmd(use string) *cobra.Command {
 	}
 	cmd.Flags().StringVarP(&service, "service", "s", "", "Lerd DB service to target (e.g. mysql, postgres)")
 	cmd.Flags().StringVarP(&database, "database", "d", "", "Database name (default: from .env or .lerd.yaml)")
+	addDBInstanceFlag(cmd, &database)
 	cmd.Flags().BoolVarP(&allDatabases, "all-databases", "A", false, "Snapshot every database in the service")
 	return cmd
 }
@@ -59,6 +60,7 @@ func newDbSnapshotsCmd(use string) *cobra.Command {
 	}
 	cmd.Flags().StringVarP(&service, "service", "s", "", "Lerd DB service to target (e.g. mysql, postgres)")
 	cmd.Flags().StringVarP(&database, "database", "d", "", "Database name (default: from .env or .lerd.yaml)")
+	addDBInstanceFlag(cmd, &database)
 	cmd.Flags().BoolVar(&all, "all", false, "List snapshots across every database on the service")
 	return cmd
 }
@@ -76,6 +78,7 @@ func newDbRestoreCmd(use string) *cobra.Command {
 	}
 	cmd.Flags().StringVarP(&service, "service", "s", "", "Lerd DB service to target (e.g. mysql, postgres)")
 	cmd.Flags().StringVarP(&database, "database", "d", "", "Database name (default: from .env or .lerd.yaml)")
+	addDBInstanceFlag(cmd, &database)
 	cmd.Flags().BoolVarP(&allDatabases, "all-databases", "A", false, "Restore an all-databases snapshot")
 	cmd.Flags().BoolVarP(&force, "force", "f", false, "Skip the confirmation prompt")
 	return cmd
@@ -94,6 +97,7 @@ func newDbSnapshotRmCmd(use string) *cobra.Command {
 	}
 	cmd.Flags().StringVarP(&service, "service", "s", "", "Lerd DB service to target (e.g. mysql, postgres)")
 	cmd.Flags().StringVarP(&database, "database", "d", "", "Database name (default: from .env or .lerd.yaml)")
+	addDBInstanceFlag(cmd, &database)
 	cmd.Flags().BoolVarP(&allDatabases, "all-databases", "A", false, "Target an all-databases snapshot")
 	return cmd
 }

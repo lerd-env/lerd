@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -519,5 +520,39 @@ func TestRefreshProvidedEnv_UnapprovedDropsInstanceFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(eu); !os.IsNotExist(err) {
 		t.Errorf("an unapproved provider must leave no instance file: %v", err)
+	}
+}
+
+// lerd env writes the instances' values and creates their databases from the
+// env file it has just written, so a move off SQLite takes the instances along.
+func TestRunEnv_instancesFollowAMoveOffSQLite(t *testing.T) {
+	site := providerSite(t, "")
+	site.Name, site.Domains, site.Framework = "shop", []string{"shop.test"}, "laravel"
+	if err := config.SaveSites(&config.SiteRegistry{Sites: []config.Site{site}}); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"artisan":    "",
+		".env":       "APP_KEY=base64:x\nDB_CONNECTION=sqlite\n",
+		".lerd.yaml": "services: [mysql]\ninstances:\n  eu: {}\n  us: {}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(site.Path, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(site.Path)
+	calls := stubProvisionSeams(t, nil)
+
+	if err := runEnv(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, db := range []string{"mysql/shop_eu", "mysql/shop_us"} {
+		if !slices.Contains(calls.databases, db) {
+			t.Errorf("created %v, want %s among them", calls.databases, db)
+		}
+	}
+	body, _ := os.ReadFile(config.ProvidedEnvFile(config.ProvidedEnvKey("shop", "eu")))
+	if !strings.Contains(string(body), "DB_DATABASE=\"shop_eu\"") {
+		t.Errorf("eu's values = %q, want its own database", body)
 	}
 }

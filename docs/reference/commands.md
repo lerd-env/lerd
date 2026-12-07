@@ -78,7 +78,7 @@ Setup steps include common tasks (composer install, npm install, lerd env) plus 
 | `lerd link [name]` | Register the current directory as a site at `name.test`, the directory name when `name` is left out. On a fresh project with no `.lerd.yaml`, an interactive terminal routes through the `lerd init` wizard first (PHP version, HTTPS, services) before linking; prompts to import data when `laravel/sail` is detected in `composer.json`. **Non-PHP projects** (Node.js, Python, Go, etc.) must have `Containerfile.lerd` and `.lerd.yaml` with `container: {port: N}` already written before calling this, see [Custom Containers](../usage/custom-containers.md) |
 | `lerd domain add <name>` | Serve the current site on another domain as well, see [Domains](../usage/domains.md) |
 | `lerd instance add <name>` | Run the current site as one more instance, written to its `.lerd.yaml`, see [Instances](../usage/instances.md) |
-| `lerd instance remove <name>` | Take an instance out of the current site's `.lerd.yaml` and stop serving it |
+| `lerd instance remove <name>` | Take an instance out of the current site's `.lerd.yaml`, stop serving it and its workers, and ask whether to drop its database |
 | `lerd instance list` | List the instances of the current site and their domains |
 | `lerd unlink [name]` | Stop serving the site; defaults to the site in the current directory, and naming one is the way to unlink a site whose directory has moved or been deleted |
 | `lerd unlink [name] --delete-files [--yes]` | Unlink the site and delete its project directory, after naming what goes with it and confirming |
@@ -289,6 +289,7 @@ Switch the PHP runtime for the current site between shared PHP-FPM and per-site 
 | `lerd db:snapshot:rm <name> [-A]` | Delete a stored database snapshot |
 | `lerd db:snapshot:keep <name> [--off]` | Keep an automatic snapshot for good, exempt from retention |
 | `lerd db:snapshot:auto status\|on\|off\|site\|database` | Configure scheduled database snapshots, globally, per site, or for a database no site points at |
+| `lerd db:… -i <instance>` | On an app with [instances](../usage/instances.md), `db:import`, `db:export`, `db:shell` and the snapshot commands act on the named instance's database, and refuse without one unless `-d` or `-A` names what to act on |
 | `lerd db:move [--from svc] [--to svc] [--all\|--site name]` | Move sites' databases between two installed services in the same family and repoint their `.env`; wizard when run without flags |
 | `lerd db:use <service>` | Point this project at a database service you added, such as an external server, and rewrite its env |
 

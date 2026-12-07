@@ -77,6 +77,19 @@ lerd queue:start -i eu
 
 A worker served on its own subdomain, such as Reverb's, is served under each instance's domain, `ws.eu.acme.test`, on the port its instance's values name, from its `env_overrides` or the framework's `instance_env`. lerd refuses to start an instance's copy that would share a port with another, and says which key to set. `lerd instance remove` stops the instance's workers and drops their vhosts.
 
+## Databases of an instance
+
+On a database server, each instance has a database of its own: the one its `db.database` names, else `<site>_<instance>`, such as `acme_eu`. lerd hands the name to the instance's processes through the framework's database key, `DB_DATABASE` for Laravel, or inside its connection URL, `DATABASE_URL` for Symfony, so the checkout's `.env` keeps the app's own. `lerd env` and `lerd instance add` create it beside the app's database. An instance's `env_overrides` cannot set a database connection key, such as `DB_DATABASE` or `DB_HOST`, since lerd creates only the database that `db.database` names; lerd refuses the instances and points to `db.database`. The site doctor reports an instance's database the server lacks, as it does the app's, and its fix creates it.
+
+`lerd db:shell`, `db:import`, `db:export` and the snapshot commands take `-i` and act on that instance's database. On an app with instances they refuse without one, as the console does, unless `-d` names a database or `-A` takes every one.
+
+```bash
+lerd db:export -i eu -o eu.sql
+lerd db:snapshot -i us before-import
+```
+
+`lerd instance remove` asks whether to drop the instance's database, keeping it by default, as `lerd worktree remove` does for a worktree's. Without a terminal it keeps the database and prints the `DROP DATABASE` command for it.
+
 ## Running a command as an instance
 
 A command that boots the app needs to know which instance it is, since each has its own database and values. The console, Tinker, the dashboard's Tinker and the MCP `exec` tool's `artisan` and `console` actions take one, and refuse to run without it on an app with instances, listing the names, so a migration never reaches the wrong database by accident.

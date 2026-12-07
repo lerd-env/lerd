@@ -67,6 +67,7 @@ func newDbImportCmd(use string) *cobra.Command {
 	cmd.Flags().BoolVar(&fresh, "fresh", false, "Empty the database before loading, so the dump replaces it")
 	cmd.Flags().StringVarP(&database, "database", "d", "", "Database name (default: from .env or .lerd.yaml)")
 	cmd.Flags().StringVarP(&service, "service", "s", "", "Lerd DB service to target (e.g. mysql, postgres)")
+	addDBInstanceFlag(cmd, &database)
 	return cmd
 }
 
@@ -82,7 +83,60 @@ func newDbExportCmd(use string) *cobra.Command {
 	cmd.Flags().StringVarP(&output, "output", "o", "", "Output file (default: <database>.sql)")
 	cmd.Flags().StringVarP(&database, "database", "d", "", "Database name (default: from .env or .lerd.yaml)")
 	cmd.Flags().StringVarP(&service, "service", "s", "", "Lerd DB service to target (e.g. mysql, postgres)")
+	addDBInstanceFlag(cmd, &database)
 	return cmd
+}
+
+// addDBInstanceFlag gives a db command -i, which points it at an instance's
+// database. On an app with instances one is required, as for the console, unless
+// --database or an all-databases flag already says what to act on.
+func addDBInstanceFlag(cmd *cobra.Command, database *string) {
+	instance := cmd.Flags().StringP("instance", "i", "", "The instance whose database to use, on an app with instances")
+	cmd.PreRunE = func(c *cobra.Command, _ []string) error {
+		if *database != "" || c.Flags().Changed("all-databases") || c.Flags().Changed("all") {
+			if *instance != "" {
+				return fmt.Errorf("-i names the database, so it takes no --database or all-databases flag")
+			}
+			return nil
+		}
+		cwd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		db, err := instanceDatabaseFor(cwd, *instance)
+		if db != "" {
+			*database = db
+		}
+		return err
+	}
+}
+
+// instanceDatabaseFor names the database of the instance a db command runs as,
+// or none for a checkout without instances on a database server.
+func instanceDatabaseFor(cwd, name string) (string, error) {
+	site, err := config.FindSiteByPath(cwd)
+	if err != nil || site == nil || !config.SamePath(site.Path, cwd) {
+		if name != "" {
+			return "", fmt.Errorf("an instance was named, and %s is no app's own checkout", cwd)
+		}
+		return "", nil
+	}
+	if _, onServer := config.DBTargetFor(cwd); !onServer {
+		if name != "" {
+			return "", fmt.Errorf("%s keeps no database on a server, so it takes no -i", site.Name)
+		}
+		return "", nil
+	}
+	if name == "" {
+		if all, _ := site.Instances(); len(all) > 0 {
+			name = os.Getenv("LERD_INSTANCE")
+		}
+	}
+	inst, ok, err := site.ResolveInstance(name)
+	if !ok {
+		return "", err
+	}
+	return site.InstanceDatabase(inst), nil
 }
 
 type dbEnv struct {
@@ -548,6 +602,7 @@ func newDbShellCmd(use string) *cobra.Command {
 	}
 	cmd.Flags().StringVarP(&service, "service", "s", "", "Lerd DB service to target (e.g. mysql, postgres)")
 	cmd.Flags().StringVarP(&database, "database", "d", "", "Database to connect to")
+	addDBInstanceFlag(cmd, &database)
 	return cmd
 }
 

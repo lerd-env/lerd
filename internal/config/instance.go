@@ -274,6 +274,34 @@ func (s *Site) WorkerProxyPort(np NamedProxy, inst *Instance) int {
 	return port
 }
 
+// InstanceDatabase names the database an instance uses on the app's database
+// server: its db.database, else <site>_<instance>.
+func (s *Site) InstanceDatabase(inst Instance) string {
+	if inst.DB.Database != "" {
+		return inst.DB.Database
+	}
+	return SiteSlug(s.Name) + "_" + SiteSlug(inst.Name)
+}
+
+// InstanceDBTargets are the databases the instances of the site checked out at
+// dir use on its database server, none for a worktree or a file database.
+func InstanceDBTargets(dir string) []DBTarget {
+	site, err := FindSiteByPath(dir)
+	if err != nil || site == nil || !SamePath(site.Path, dir) {
+		return nil
+	}
+	t, onServer := DBTargetFor(dir)
+	if !onServer {
+		return nil
+	}
+	all, _ := site.Instances()
+	out := make([]DBTarget, 0, len(all))
+	for _, inst := range all {
+		out = append(out, DBTarget{Service: t.Service, Database: site.InstanceDatabase(inst)})
+	}
+	return out
+}
+
 // RunsWorker reports whether the instance runs the named worker.
 func (i Instance) RunsWorker(name string) bool {
 	return slices.Contains(i.Workers, name)
@@ -292,6 +320,9 @@ func (s *Site) Instances() ([]Instance, error) {
 	}
 	out := s.resolveInstances(proj)
 	if err := sqliteInstancesSeparate(s.Path, out); err != nil {
+		return nil, err
+	}
+	if err := serverInstancesKeepDB(s.Path, out); err != nil {
 		return nil, err
 	}
 	if err := s.instanceUnitsFree(out); err != nil {
@@ -399,6 +430,9 @@ func (s *Site) AddInstance(name string, inst InstanceConfig) error {
 	if err := sqliteInstancesSeparate(s.Path, all); err != nil {
 		return err
 	}
+	if err := serverInstancesKeepDB(s.Path, all); err != nil {
+		return err
+	}
 	if err := s.instanceUnitsFree(all); err != nil {
 		return err
 	}
@@ -497,7 +531,7 @@ func (s *Site) RemoveInstance(name string) error {
 var warnedInstanceEnv sync.Map
 
 // InstanceValues are the values one instance's processes get on top of the
-// checkout's env file: the base URL on its domain, the project's env_overrides,
+// checkout's env file: the base URL and database name, the project's env_overrides,
 // the framework's instance_env, then its own env_overrides, a later one winning.
 func (s *Site) InstanceValues(inst Instance) map[string]string {
 	scheme := "http"
@@ -512,6 +546,12 @@ func (s *Site) InstanceValues(inst Instance) map[string]string {
 	values := map[string]string{}
 	if _, key := URLTargetFor(s.Path); key != "" {
 		values[key] = scheme + "://" + domain
+	}
+	if _, onServer := DBTargetFor(s.Path); onServer {
+		b := DBEnvBindingFor(s.Path)
+		if b.URLKey != "" || b.NameKey != "" {
+			maps.Copy(values, b.NameUpdate(envfile.Reader(filepath.Join(s.Path, b.File), b.Format), s.InstanceDatabase(inst)))
+		}
 	}
 	// The project's map never picks the database, as in the main checkout, so
 	// each instance keeps its own.
@@ -630,6 +670,24 @@ func sqliteInstancesSeparate(dir string, all []Instance) error {
 			return fmt.Errorf("instances %s and %s name the same database file %s", other, inst.Name, db)
 		}
 		owner[db] = inst.Name
+	}
+	return nil
+}
+
+// serverInstancesKeepDB refuses an instance of a project on a database server
+// whose env_overrides set a connection key, since lerd creates only the
+// database db.database names and the instance would boot on another.
+func serverInstancesKeepDB(dir string, all []Instance) error {
+	if _, onServer := DBTargetFor(dir); !onServer {
+		return nil
+	}
+	keys := DBConnectionKeys(frameworkFor(dir), DBEnvBindingFor(dir))
+	for _, inst := range all {
+		for _, k := range slices.Sorted(maps.Keys(inst.EnvOverrides)) {
+			if slices.Contains(keys, k) {
+				return fmt.Errorf("instance %s sets %s under env_overrides; name its database with db.database instead", inst.Name, k)
+			}
+		}
 	}
 	return nil
 }

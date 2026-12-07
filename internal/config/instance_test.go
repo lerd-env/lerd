@@ -89,21 +89,25 @@ func TestSiteInstances_refusesARuntimeOfItsOwn(t *testing.T) {
 	}
 }
 
-func TestSiteInstances_sqliteNeedsAFileEach(t *testing.T) {
+// Each instance has a database of its own: on SQLite a file it names, on a
+// server the one db.database names, which its env_overrides may not redirect.
+func TestSiteInstances_ownDatabase(t *testing.T) {
 	setConfigDir(t)
 	installStoreFramework(t, acmeWithSQLite())
 	cases := []struct {
-		name, yaml, wantErr string
+		name, env, yaml, wantErr string
 	}{
-		{"no file named", "instances:\n  eu: {}\n", "names no database file"},
-		{"one file for two", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n  us:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n", "the same database file"},
-		{"a file each", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/eu.sqlite}\n  us:\n    env_overrides: {DB_DATABASE: database/us.sqlite}\n", ""},
+		{"no file named", "DB_CONNECTION=sqlite\n", "instances:\n  eu: {}\n", "names no database file"},
+		{"one file for two", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n  us:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n", "the same database file"},
+		{"a file each", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/eu.sqlite}\n  us:\n    env_overrides: {DB_DATABASE: database/us.sqlite}\n", ""},
+		{"server, a database key", "DB_CONNECTION=mysql\nDB_DATABASE=acme\n", "instances:\n  eu:\n    env_overrides: {APP_REGION: eu, DB_DATABASE: shop}\n", "instance eu sets DB_DATABASE under env_overrides; name its database with db.database"},
+		{"server, another key", "DB_CONNECTION=mysql\nDB_DATABASE=acme\n", "instances:\n  eu:\n    env_overrides: {APP_REGION: eu}\n", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeProjectFile(t, dir, "acme.lock", "")
-			writeProjectFile(t, dir, ".env", "DB_CONNECTION=sqlite\n")
+			writeProjectFile(t, dir, ".env", tc.env)
 			writeProjectFile(t, dir, ".lerd.yaml", tc.yaml)
 			site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
 			_, err := site.Instances()
@@ -603,6 +607,37 @@ func TestSiteWorkerProxyPort_readsTheInstancesValues(t *testing.T) {
 	}
 }
 
+// An instance on a database server gets a database of its own, named by its
+// db.database or after the site and instance; on SQLite its own file decides.
+func TestSiteInstanceValues_nameTheInstancesDatabase(t *testing.T) {
+	setConfigDir(t)
+	installStoreFramework(t, acmeWithSQLite())
+	dir := t.TempDir()
+	writeProjectFile(t, dir, "acme.lock", "")
+	writeProjectFile(t, dir, ".env", "DB_CONNECTION=mysql\nDB_HOST=lerd-mysql\nDB_DATABASE=acme\n")
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n  us:\n    db: {database: shop_us}\n")
+	site := Site{Name: "acme-shop", Domains: []string{"acme.test"}, Path: dir}
+	for name, want := range map[string]string{"eu": "acme_shop_eu", "us": "shop_us"} {
+		inst, err := site.Instance(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := site.InstanceValues(inst)["DB_DATABASE"]; got != want {
+			t.Errorf("%s: DB_DATABASE = %q, want %q", name, got, want)
+		}
+	}
+
+	writeProjectFile(t, dir, ".env", "DB_CONNECTION=sqlite\n")
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/eu.sqlite}\n")
+	inst, err := site.Instance("eu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := site.InstanceValues(inst)["DB_DATABASE"]; got != "database/eu.sqlite" {
+		t.Errorf("sqlite: DB_DATABASE = %q, want the instance's own file", got)
+	}
+}
+
 // An instance's explicit workers: [] runs no worker, where a left-out list
 // takes the project's, and a save keeps the difference.
 func TestSiteInstances_emptyWorkersListRunsNone(t *testing.T) {
@@ -627,4 +662,29 @@ func TestSiteInstances_emptyWorkersListRunsNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("saved")
+}
+
+// A framework that addresses its database by one URL, as Symfony's DATABASE_URL
+// does, gets that URL with the instance's database in it.
+func TestSiteInstanceValues_nameTheInstancesDatabaseInTheURL(t *testing.T) {
+	setConfigDir(t)
+	installStoreFramework(t, &Framework{
+		Name:   "acme",
+		Detect: []FrameworkRule{{File: "acme.lock"}},
+		Env: FrameworkEnvConf{File: ".env", Services: map[string]FrameworkServiceDef{
+			"mysql": {Detect: []FrameworkServiceDetect{{Key: "DATABASE_URL"}}, Vars: []string{"DATABASE_URL=mysql://root:lerd@lerd-mysql:3306/{{site}}"}},
+		}},
+	})
+	dir := t.TempDir()
+	writeProjectFile(t, dir, "acme.lock", "")
+	writeProjectFile(t, dir, ".env", "DATABASE_URL=mysql://root:lerd@lerd-mysql:3306/acme\n")
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	inst, err := site.Instance("eu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := site.InstanceValues(inst)["DATABASE_URL"], "mysql://root:lerd@lerd-mysql:3306/acme_eu"; got != want {
+		t.Errorf("DATABASE_URL = %q, want %q", got, want)
+	}
 }
