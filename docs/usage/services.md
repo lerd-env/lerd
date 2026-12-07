@@ -212,7 +212,7 @@ Opting out does not stop a lerd service that is already running. Leave it (the t
 
 Use `host.containers.internal` as the host, never `127.0.0.1` or `localhost`. The app runs inside the PHP-FPM container, where loopback is the container itself; `host.containers.internal` is an entry lerd maintains that points at an address it has probed and found routable back to your machine. `lerd doctor` prints the one in force under **Container → Host connectivity**.
 
-A site on the [native runtime](../features/native-runtime.md) is the exception: its PHP runs on your machine, not in a container, so it reaches your server at `127.0.0.1` like any other local program, and `host.containers.internal` does not resolve there.
+A site on the [native runtime](../features/native-runtime.md) is the exception: its PHP runs on your machine, not in a container, so it reaches your server at `127.0.0.1` like any other local program, and `host.containers.internal` does not resolve there. Once nginx runs on the host as well, `lerd doctor` skips the Container → Host probe, since there is no nginx container to probe from.
 
 ### What the host server has to allow
 

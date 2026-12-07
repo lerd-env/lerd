@@ -19,3 +19,19 @@ func nginxServiceFinding(installed, running bool) (detail, hint string, healthy 
 		return "", "", true
 	}
 }
+
+// hostProbeSkipReason says why the container→host probe cannot run, or "" when
+// it can. The probe dials out of the lerd-nginx container, so nginx on the host
+// is a normal setup with nothing to probe from, not a warning.
+func hostProbeSkipReason(nginxRunning, nginxOnHost, uiRunning bool) (reason string, warning bool) {
+	switch {
+	case !nginxRunning:
+		return "skipped — lerd-nginx not running (start lerd first)", true
+	case nginxOnHost:
+		return "skipped — nginx runs on the host, so there is no nginx container to probe from", false
+	case !uiRunning:
+		return "skipped — lerd-ui not running (the probe targets its :7073 listener)", true
+	default:
+		return "", false
+	}
+}
