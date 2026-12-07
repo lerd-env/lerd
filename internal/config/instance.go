@@ -320,6 +320,34 @@ func committedInstancesValid(dir string) error {
 	return nil
 }
 
+// RemoveInstance takes an instance out of the site's committed .lerd.yaml. One
+// that .lerd.local.yaml also declares is refused, since it would stay.
+func (s *Site) RemoveInstance(name string) error {
+	if err := committedInstancesValid(s.Path); err != nil {
+		return err
+	}
+	cfg, err := LoadProjectConfig(s.Path)
+	if err != nil {
+		return err
+	}
+	if _, ok := cfg.Instances[name]; !ok {
+		return &UnknownInstanceError{Site: s.Name, Name: name, Names: slices.Sorted(maps.Keys(cfg.Instances))}
+	}
+	local, err := loadMapping(LocalOverridePath(s.Path))
+	if err != nil {
+		return err
+	}
+	if mappingValue(mappingValue(local, "instances"), name) != nil {
+		return fmt.Errorf("instance %q is declared in %s too; remove it there", name, LocalOverrideFile)
+	}
+	cfg.Instances = cfg.Instances.clone()
+	delete(cfg.Instances, name)
+	if len(cfg.Instances) == 0 {
+		cfg.Instances = nil
+	}
+	return SaveProjectConfig(s.Path, cfg)
+}
+
 // InstanceDomains lists every domain the site's instances serve, or none when
 // lerd refused them.
 func (s *Site) InstanceDomains() []string {

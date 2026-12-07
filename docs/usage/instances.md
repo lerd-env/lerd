@@ -38,7 +38,7 @@ An instance name is a DNS label: lowercase letters, digits and hyphens. An insta
 | `workers` | The workers the instance runs, in place of the top-level list |
 | `env_overrides` | Values set on the instance's requests, workers and commands |
 
-`lerd instance add <name>` declares a new instance in the committed `.lerd.yaml` and serves it at once. It takes `--domain`, `--database` and `--env KEY=VALUE`, each repeatable where it makes sense, and it checks the instance as lerd would resolve it, so it refuses what a link would then ignore. `lerd instance list` shows the instances and their domains.
+`lerd instance add <name>` declares a new instance in the committed `.lerd.yaml` and serves it at once. It takes `--domain`, `--database` and `--env KEY=VALUE`, each repeatable where it makes sense, and it checks the instance as lerd would resolve it, so it refuses what a link would then ignore. `lerd instance remove <name>` takes an instance out of `.lerd.yaml` and stops serving it: its server blocks go, and a secured app's certificate is reissued without its domains. An instance that `.lerd.local.yaml` also declares is refused, since it would stay; remove it there. `lerd instance list` shows the instances and their domains.
 
 ```bash
 lerd instance add ap --database acme_ap --env APP_REGION=ap

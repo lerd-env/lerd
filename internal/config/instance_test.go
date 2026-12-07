@@ -278,3 +278,63 @@ func TestSiteAddInstance_refusesWhileAnEntryIsInvalid(t *testing.T) {
 		t.Errorf(".lerd.yaml changed to %q", got)
 	}
 }
+
+// Removing an instance takes it out of the committed file and leaves the rest.
+func TestSiteRemoveInstance(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".lerd.yaml", "framework: laravel\ninstances:\n  us: {}\n  eu:\n    db: {database: acme_eu}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+
+	var unknown *UnknownInstanceError
+	if err := site.RemoveInstance("ap"); !errors.As(err, &unknown) || !reflect.DeepEqual(unknown.Names, []string{"eu", "us"}) {
+		t.Fatalf("err = %v, want an UnknownInstanceError listing eu and us", err)
+	}
+	if err := site.RemoveInstance("eu"); err != nil {
+		t.Fatal(err)
+	}
+	if got := instanceNamesOf(t, &site); !reflect.DeepEqual(got, []string{"us"}) {
+		t.Errorf("instances = %v, want us", got)
+	}
+	if committed := readProjectFile(t, dir, ".lerd.yaml"); strings.Contains(committed, "acme_eu") || !strings.Contains(committed, "framework: laravel") {
+		t.Errorf("committed .lerd.yaml = %q", committed)
+	}
+	if err := site.RemoveInstance("us"); err != nil {
+		t.Fatal(err)
+	}
+	if committed := readProjectFile(t, dir, ".lerd.yaml"); strings.Contains(committed, "instances") {
+		t.Errorf("an empty instances: was left behind: %q", committed)
+	}
+}
+
+// An instance .lerd.local.yaml also declares would survive the save, so it is
+// refused and nothing is written.
+// Removing a valid instance must not take an invalid one out with it.
+func TestSiteRemoveInstance_refusesWhileAnEntryIsInvalid(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	body := "instances:\n  us: {}\n  eu:\n    domains: [\"a b\"]\n"
+	writeProjectFile(t, dir, ".lerd.yaml", body)
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	err := site.RemoveInstance("us")
+	if err == nil || !strings.Contains(err.Error(), "instances.eu") || !strings.Contains(err.Error(), `invalid domain "a b"`) {
+		t.Errorf("err = %v, want it to name instances.eu and why", err)
+	}
+	if got := readProjectFile(t, dir, ".lerd.yaml"); got != body {
+		t.Errorf(".lerd.yaml changed to %q", got)
+	}
+}
+
+func TestSiteRemoveInstance_refusesOneTheLocalFileDeclares(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeLocalFixture(t, dir, "instances:\n  eu: {}\n  us: {}\n", "instances:\n  eu:\n    env_overrides: {DEBUGBAR: \"true\"}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	before := readProjectFile(t, dir, ".lerd.yaml")
+	if err := site.RemoveInstance("eu"); err == nil || !strings.Contains(err.Error(), LocalOverrideFile) {
+		t.Fatalf("err = %v, want a refusal naming %s", err, LocalOverrideFile)
+	}
+	if after := readProjectFile(t, dir, ".lerd.yaml"); after != before {
+		t.Errorf("a refused removal changed .lerd.yaml: %q", after)
+	}
+}
