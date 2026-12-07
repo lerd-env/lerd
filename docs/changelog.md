@@ -89,6 +89,7 @@ For anyone updating from 1.39:
 
 ### Fixed
 
+- **lerd worktree setup could build before the worktree's install finished** (#2953). Where the home folder is reached through a symlink, as on Fedora Atomic and Bazzite, the watcher and setup named the same worktree by different paths, so setup saw no install in flight and built on the `node_modules` copied from main. The install lock now names the directory with its symlinks resolved.
 - **One failed npm install skipped it for every later worktree** (#2947). The watcher remembers a lockfile whose install failed so it is not retried once per worktree in the same pass, but a worktree added between passes, or from the dashboard, never cleared that memory. After one failed `npm ci`, every later worktree with the same lockfile kept the `node_modules` copied from main until the watcher restarted. A worktree you add now always gets its own install.
 - **The Resources card wrote Lerd in lowercase** (#2941). Its kind legend, memory tooltip, disk split and disk usage window now read Lerd in every locale.
 - **Reinstalling inside WSL left lerd.exe gone from Windows** (#2934). An uninstall that kept data took the Windows side with it, and the reinstall on top did not bring it back until `lerd wsl:setup` ran again. The next install now sets it up again, and a declined administrator prompt says what to run instead of printing PowerShell's error.
