@@ -890,6 +890,9 @@ lerd worktree add -b feat-x
 - [ ] Switching the main checkout to a branch whose composer.json requires a
       newer installed PHP moves the site onto it before composer install runs,
       prints `PHP switched to <version> for this branch`, **200**
+- [ ] With nvm as the Node manager, a worktree's `npm ci` and `npm run build`
+      run through the manager: `lerd worktree setup` reports no failure, the
+      worktree's `node_modules` is freshly installed and its Vite manifest built
 
 ---
 
