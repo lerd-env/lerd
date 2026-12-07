@@ -40,6 +40,8 @@ check "7.10 [partial] a worktree whose package.json declares nothing settles" ba
 
 git worktree add -q "$(wt "$y")" -b "$y"
 check "7.11 lerd worktree setup finishes a plain git worktree" bash -c "cd '$(wt "$y")' && lerd worktree setup --db share"
+# Setup waits on the watcher's install lock; where /home is a link the two spelled the path apart.
+check "7.30 lerd worktree setup returns only once the worktree's own npm install is done" bash -c "cd '$(wt "$y")' && test node_modules/.package-lock.json -nt package-lock.json"
 expect_200 "7.12 [partial]" "$(wt_url "$y")"
 
 check "stop and start" bash -c 'lerd stop && lerd start'

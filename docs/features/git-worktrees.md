@@ -107,7 +107,7 @@ Do not try to infer this from the tree's contents. Composer's extraction phase f
 
 ### Finishing a worktree another tool created
 
-Editors and agent tools such as T3 Code create worktrees with plain git, so they get the install but not the rest of what `lerd worktree add` does. `lerd worktree setup` is that rest: it waits for the install as above, then runs the asset build, picks and migrates the database, and runs the framework's worktree setup commands, taking the same defaults `lerd worktree add` takes without a terminal. One line in the tool's worktree setup script is enough:
+Editors and agent tools such as T3 Code create worktrees with plain git, so they get the install but not the rest of what `lerd worktree add` does. `lerd worktree setup` is that rest: it waits for the install as above, then runs the asset build, picks and migrates the database, and runs the framework's worktree setup commands, taking the same defaults `lerd worktree add` takes without a terminal. It waits however the worktree's path is spelled, so a home folder reached through a symlink, as on Fedora Atomic, waits like any other. One line in the tool's worktree setup script is enough:
 
 ```bash
 lerd worktree setup

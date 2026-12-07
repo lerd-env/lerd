@@ -901,6 +901,8 @@ lerd worktree add -b feat-x
 - [ ] With nvm as the Node manager, a worktree's `npm ci` and `npm run build`
       run through the manager: `lerd worktree setup` reports no failure, the
       worktree's `node_modules` is freshly installed and its Vite manifest built
+- [ ] `lerd worktree setup` on a plain git worktree returns only once the
+      watcher's `npm ci` for it is done, also where `/home` is a symlink
 
 ---
 
