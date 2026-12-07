@@ -430,7 +430,12 @@ func execArtisan(args map[string]any) (any, *rpcError) {
 	if err != nil {
 		return toolErr(err.Error()), nil
 	}
-	out, errBody, err := runProjectPHP(projectPath, append([]string{consoleCmd}, artisanArgs...))
+	argv := append([]string{consoleCmd}, artisanArgs...)
+	env, err := phpDet.InstanceEnv(projectPath, strArg(args, "instance"), "", argv)
+	if err != nil {
+		return toolErr(err.Error()), nil
+	}
+	out, errBody, err := runProjectPHPEnv(projectPath, argv, env)
 	if errBody != nil {
 		return errBody, nil
 	}
@@ -906,13 +911,18 @@ func execVendorRun(args map[string]any) (any, *rpcError) {
 // runProjectPHP runs php with argv where the project's PHP runs, returning its
 // output. errBody is the tool error to answer with when it could not start.
 func runProjectPHP(projectPath string, argv []string) (text string, errBody any, runErr error) {
+	return runProjectPHPEnv(projectPath, argv, nil)
+}
+
+// runProjectPHPEnv is runProjectPHP with env's KEY=VALUE pairs added.
+func runProjectPHPEnv(projectPath string, argv, env []string) (text string, errBody any, runErr error) {
 	phpVersion, err := phpDet.VersionForDir(projectPath)
 	if err != nil {
 		return "", toolErr(err.Error()), nil
 	}
 	var out bytes.Buffer
 	if nativeRuntime() {
-		err := runOnHost(projectPath, append([]string{"php"}, argv...), &out)
+		err := runOnHost(projectPath, append([]string{"php"}, argv...), &out, env...)
 		return stripANSI(strings.TrimSpace(out.String())), nil, err
 	}
 
@@ -926,21 +936,25 @@ func runProjectPHP(projectPath string, argv []string) (text string, errBody any,
 	}
 
 	writeImageNodeWarning(&out, projectPath)
-	cmd := podman.Cmd(projectPHPArgs(container, projectPath, argv)...)
+	cmd := podman.Cmd(projectPHPArgs(container, projectPath, argv, env)...)
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	err = runCall(cmd, container)
 	return stripANSI(strings.TrimSpace(out.String())), nil, err
 }
 
-// projectPHPArgs is the podman exec that runs php with argv in container.
-func projectPHPArgs(container, projectPath string, argv []string) []string {
+// projectPHPArgs is the podman exec that runs php with argv in container, with
+// env's KEY=VALUE pairs added.
+func projectPHPArgs(container, projectPath string, argv, env []string) []string {
 	args := []string{"exec", "-w", projectPath}
 	for _, e := range agentenv.MCPInject(os.Environ()) {
 		args = append(args, "--env", e)
 	}
 	args = append(args, envpass.Args(projectPath, os.Environ())...)
 	args = append(args, phpDet.SiteEnvArgs(projectPath)...)
+	for _, e := range env {
+		args = append(args, "--env", e)
+	}
 	args = append(args, containerNodeEnvArgs(projectPath)...)
 	args = append(args, container, "php")
 	args = append(args, config.CLIIniArgsForDir(projectPath)...)

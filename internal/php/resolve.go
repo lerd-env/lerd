@@ -74,6 +74,40 @@ func SiteEnvArgs(dir string) []string {
 	return nil
 }
 
+// InstanceEnv is the LERD_INSTANCE pair for a command booting the app in dir:
+// name, else fallback only where the site has instances. The test command
+// takes none, so the suite never reaches an instance's database.
+func InstanceEnv(dir, name, fallback string, argv []string) ([]string, error) {
+	if config.IsTestCommand(dir, argv) {
+		if name != "" {
+			return nil, fmt.Errorf("tests run without an instance, so they take no -i")
+		}
+		return nil, nil
+	}
+	site := owningSite(dir)
+	if site == nil {
+		if name != "" {
+			return nil, fmt.Errorf("an instance was named, and %s is no lerd site", dir)
+		}
+		return nil, nil
+	}
+	inst, ok, err := site.ResolveInstanceOr(name, fallback)
+	if !ok {
+		return nil, err
+	}
+	return []string{"LERD_INSTANCE=" + inst.Name}, nil
+}
+
+// owningSite is the registered site whose checkout holds dir, the parent site
+// for a worktree, or nil.
+func owningSite(dir string) *config.Site {
+	if _, parent, ok := WorktreeRootFor(dir); ok && parent != nil {
+		return parent
+	}
+	site, _ := config.FindSiteByPath(SiteRootFor(dir))
+	return site
+}
+
 // SiteRootFor returns the registered site path that contains dir, or dir itself
 // if no registered site matches. Commands run from anywhere in a project, so
 // this walks up to the project root the site was registered at.

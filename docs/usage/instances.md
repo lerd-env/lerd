@@ -64,6 +64,19 @@ The values travel the way an [`env_provider`](php.md#keeping-secrets-off-disk-en
 
 Dumps carry the instance in `ctx.instance`, and request grouping and search use it, so one instance's requests never merge into another's. Logs stay with the checkout.
 
+## Running a command as an instance
+
+A command that boots the app needs to know which instance it is, since each has its own database and values. The console, Tinker, the dashboard's Tinker and the MCP `exec` tool's `artisan` and `console` actions take one, and refuse to run without it on an app with instances, listing the names, so a migration never reaches the wrong database by accident.
+
+```bash
+lerd artisan -i eu migrate
+lerd artisan --instance=us tinker
+```
+
+`-i` comes first, before the console's own arguments, which lerd hands to the console untouched. Without it, lerd reads `LERD_INSTANCE` from your shell, so `export LERD_INSTANCE=eu` makes a terminal work on one instance. A site without instances ignores that variable, so an export meant for one project changes nothing in another.
+
+Everything else belongs to the checkout and takes no instance: `lerd php`, Composer, npm and `lerd test`. The framework's own test command, such as `lerd artisan test`, runs without one even when your shell exports `LERD_INSTANCE`, since PHPUnit keeps a variable the process already has, and a suite run as an instance would reach that instance's database. `-i` on it is refused.
+
 ## What instances need
 
 Instances run on the shared PHP-FPM runtime, where one pool serves all of them and each request carries its instance. lerd refuses `instances:` on a FrankenPHP site, a custom container and a host-proxy site, and says which runtime is in the way. On macOS, the native PHP runtime refuses `instances:` as it refuses `env_provider`, since both reach PHP through a file the FPM containers mount.

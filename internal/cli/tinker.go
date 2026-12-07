@@ -73,10 +73,14 @@ type TinkerResult struct {
 // env vars so the debug bridge tags `dump()` / `dd()` events with the same
 // identifiers FPM requests use (otherwise tinker dumps land under the
 // worktree's directory basename rather than the parent site).
-func RunTinker(ctx context.Context, sitePath, siteName, branch, code string) (TinkerResult, error) {
+func RunTinker(ctx context.Context, sitePath, siteName, branch, instance, code string) (TinkerResult, error) {
 	res := TinkerResult{}
 	if strings.TrimSpace(code) == "" {
 		return res, fmt.Errorf("code is empty")
+	}
+	instanceEnv, err := phpDet.InstanceEnv(sitePath, instance, "", nil)
+	if err != nil {
+		return res, err
 	}
 
 	version, err := phpVersionForDir(sitePath)
@@ -123,6 +127,9 @@ func RunTinker(ctx context.Context, sitePath, siteName, branch, code string) (Ti
 	}
 	if branch != "" {
 		envArgs = append(envArgs, "--env", "LERD_BRANCH="+branch)
+	}
+	for _, e := range instanceEnv {
+		envArgs = append(envArgs, "--env", e)
 	}
 
 	var argv []string

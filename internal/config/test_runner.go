@@ -38,6 +38,18 @@ func (r *TestRunner) Argv(file, filter string) ([]string, error) {
 	return argv, nil
 }
 
+// IsTestCommand reports whether argv, the arguments after php, runs the
+// project's tests, so a command that boots the app as an instance leaves the
+// instance out of it and the suite never reaches an instance's database.
+func IsTestCommand(dir string, argv []string) bool {
+	r, err := TestRunnerForDir(dir)
+	if err != nil || r == nil {
+		return false
+	}
+	want := strings.Fields(r.Command)[1:]
+	return len(want) > 0 && len(argv) >= len(want) && slices.Equal(argv[:len(want)], want)
+}
+
 // TestRunnerForDir returns how the project in dir runs its tests: its
 // framework's own command, then the store package the project requires. nil
 // when nothing declares one.

@@ -396,6 +396,37 @@ func (s *Site) InstanceValues(inst Instance) map[string]string {
 	return values
 }
 
+// ResolveInstance picks the instance a command that boots the app runs as. A
+// site with instances needs one named; a site without them takes none, and
+// with no name its instances are not even read, so a refusal stays the link's.
+func (s *Site) ResolveInstance(name string) (inst Instance, ok bool, err error) {
+	return s.ResolveInstanceOr(name, "")
+}
+
+// ResolveInstanceOr is ResolveInstance taking fallback, the instance the
+// caller's shell runs as, when no name is given and the site has instances.
+func (s *Site) ResolveInstanceOr(name, fallback string) (inst Instance, ok bool, err error) {
+	if name == "" {
+		all, _ := s.Instances()
+		if len(all) == 0 {
+			return Instance{}, false, nil
+		}
+		if fallback == "" {
+			return Instance{}, false, &InstanceRequiredError{Site: s.Name, Names: InstanceNames(all)}
+		}
+		name = fallback
+	}
+	all, err := s.Instances()
+	if err != nil {
+		return Instance{}, false, err
+	}
+	if len(all) == 0 {
+		return Instance{}, false, fmt.Errorf("%s declares no instances, so it takes no -i", s.Name)
+	}
+	inst, err = s.Instance(name)
+	return inst, err == nil, err
+}
+
 // InstanceDomains lists every domain the site's instances serve, or none when
 // lerd refused them.
 func (s *Site) InstanceDomains() []string {

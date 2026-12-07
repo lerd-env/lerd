@@ -23,7 +23,7 @@ func TestConsoleCmdArgs_CarriesLerdSite(t *testing.T) {
 		t.Fatalf("SaveSites: %v", err)
 	}
 	for name, args := range map[string][]string{
-		"lerd console":        consoleCmdArgs(site.Path, "lerd-php85-fpm", "artisan", false, []string{"about"}),
+		"lerd console":        consoleCmdArgs(site.Path, "lerd-php85-fpm", "artisan", false, []string{"about"}, nil),
 		"lerd env's own runs": consoleExecArgs(site.Path, "8.5", "artisan", "key:generate"),
 	} {
 		if !hasEnvArg(args, "LERD_SITE=app") {

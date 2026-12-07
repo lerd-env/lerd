@@ -242,7 +242,7 @@ func TestProjectPHPArgs_carryTheFrameworksIni(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "acme.php"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got := projectPHPArgs("c1", dir, []string{"vendor/bin/unit"})
+	got := projectPHPArgs("c1", dir, []string{"vendor/bin/unit"}, nil)
 	want := []string{"c1", "php", "-d", "memory_limit=512M", "vendor/bin/unit"}
 	if len(got) < len(want) || !slices.Equal(got[len(got)-len(want):], want) {
 		t.Errorf("args = %v, want to end in %v", got, want)

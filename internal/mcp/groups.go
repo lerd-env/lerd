@@ -520,13 +520,14 @@ func workerTool() mcpTool {
 func execTool() mcpTool {
 	return mcpTool{
 		Name:        "exec",
-		Description: "Run tooling in the PHP container (tests: use test). action: artisan (Laravel), console (other frameworks), composer, vendor_bins (list vendor/bin), vendor_run (pint, phpstan…), commands_list, commands_run, command_add, command_remove.",
+		Description: "Run tooling in the PHP container (tests: use test). artisan is Laravel's console, console any other framework's; vendor_bins lists vendor/bin for vendor_run (pint, phpstan…).",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
 				"action":         {Type: "string", Enum: []string{"artisan", "console", "composer", "vendor_bins", "vendor_run", "commands_list", "commands_run", "command_add", "command_remove"}},
 				"path":           {Type: "string", Description: "Project root. Defaults to cwd."},
 				"args":           {Type: "array", Items: stringItems, Description: `artisan/console/composer: argv, e.g. ["migrate"].`},
+				"instance":       {Type: "string", Description: "artisan/console: instance to run as."},
 				"bin":            {Type: "string", Description: "vendor_run: binary name."},
 				"site":           {Type: "string", Description: "commands_*/command_*: site name."},
 				"name":           {Type: "string", Description: "commands_run/command_*: command name."},

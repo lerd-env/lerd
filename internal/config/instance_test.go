@@ -411,3 +411,52 @@ instances:
 		t.Errorf("values = %v, want %v", got, want)
 	}
 }
+
+func TestSiteResolveInstance(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  us: {}\n  eu: {}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	plain := Site{Name: "plain", Domains: []string{"plain.test"}, Path: t.TempDir()}
+
+	if inst, ok, err := site.ResolveInstance("eu"); err != nil || !ok || inst.Name != "eu" {
+		t.Errorf("ResolveInstance(eu) = %v, %v, %v", inst, ok, err)
+	}
+	var required *InstanceRequiredError
+	if _, _, err := site.ResolveInstance(""); !errors.As(err, &required) || !reflect.DeepEqual(required.Names, []string{"eu", "us"}) {
+		t.Errorf("no name: err = %v, want an InstanceRequiredError listing eu and us", err)
+	}
+	var unknown *UnknownInstanceError
+	if _, _, err := site.ResolveInstance("ap"); !errors.As(err, &unknown) {
+		t.Errorf("unknown name: err = %v, want an UnknownInstanceError", err)
+	}
+	if inst, ok, err := site.ResolveInstanceOr("", "us"); err != nil || !ok || inst.Name != "us" {
+		t.Errorf("ResolveInstanceOr with the shell's us = %v, %v, %v", inst, ok, err)
+	}
+	if _, ok, err := plain.ResolveInstanceOr("", "eu"); ok || err != nil {
+		t.Errorf("a site without instances takes none: %v, %v", ok, err)
+	}
+	if _, _, err := plain.ResolveInstance("eu"); err == nil {
+		t.Error("a site without instances accepted -i")
+	}
+}
+
+func TestIsTestCommand(t *testing.T) {
+	setConfigDir(t)
+	fw := acmeWithSQLite()
+	fw.Test = &TestRunner{Command: "php artisan test"}
+	installStoreFramework(t, fw)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, "acme.lock", "")
+	for argv, want := range map[string]bool{
+		"artisan test":              true,
+		"artisan test --filter=Foo": true,
+		"artisan tinker":            false,
+		"artisan":                   false,
+		"vendor/bin/phpunit":        false,
+	} {
+		if got := IsTestCommand(dir, strings.Fields(argv)); got != want {
+			t.Errorf("IsTestCommand(%q) = %v, want %v", argv, got, want)
+		}
+	}
+}

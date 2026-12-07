@@ -4889,7 +4889,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		ensureWorktreeEnvIfBranch(site, branch)
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
-		res, err := cli.RunTinker(ctx, tinkerPath, site.Name, branch, body.Code)
+		res, err := cli.RunTinker(ctx, tinkerPath, site.Name, branch, r.URL.Query().Get("instance"), body.Code)
 		resp := map[string]any{
 			"ok":          err == nil && res.ExitCode == 0,
 			"stdout":      res.Stdout,

@@ -3,6 +3,7 @@ package php
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -196,5 +197,53 @@ func TestRunsInOwnContainer(t *testing.T) {
 	}
 	if RunsInOwnContainer(filepath.Join(root, "elsewhere")) {
 		t.Error("a folder that is no site keeps running on the host")
+	}
+}
+
+// A command that boots the app runs as the instance it names, else the shell's
+// fallback; a site with instances refuses none, the test command takes none,
+// and a site without instances ignores a fallback meant for another project.
+func TestInstanceEnv(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := config.SaveStoreFramework(&config.Framework{Name: "acme", Detect: []config.FrameworkRule{{File: "acme.lock"}}, Test: &config.TestRunner{Command: "php artisan test"}}); err != nil {
+		t.Fatal(err)
+	}
+	root := tempRoot(t)
+	app, plain := filepath.Join(root, "app"), filepath.Join(root, "plain")
+	for dir, yaml := range map[string]string{app: "instances:\n  eu: {}\n  us: {}\n", plain: ""} {
+		if err := os.MkdirAll(filepath.Join(dir, "sub"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string]string{".lerd.yaml": yaml, "acme.lock": ""} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := config.AddSite(config.Site{Name: filepath.Base(dir), Domains: []string{filepath.Base(dir) + ".test"}, Path: dir}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrate, test := []string{"artisan", "migrate"}, []string{"artisan", "test"}
+	cases := []struct {
+		dir, name, fallback string
+		argv                []string
+		want                string
+		wantErr             bool
+	}{
+		{app, "eu", "us", migrate, "LERD_INSTANCE=eu", false},
+		{filepath.Join(app, "sub"), "", "us", migrate, "LERD_INSTANCE=us", false},
+		{app, "", "", migrate, "", true},
+		{app, "ap", "", migrate, "", true},
+		{app, "", "us", test, "", false},
+		{app, "eu", "", test, "", true},
+		{plain, "", "eu", migrate, "", false},
+		{plain, "eu", "", migrate, "", true},
+	}
+	for _, tc := range cases {
+		got, err := InstanceEnv(tc.dir, tc.name, tc.fallback, tc.argv)
+		if (err != nil) != tc.wantErr || strings.Join(got, " ") != tc.want {
+			t.Errorf("InstanceEnv(%s, %q, %q, %v) = %v, %v; want %q, error %v", filepath.Base(tc.dir), tc.name, tc.fallback, tc.argv, got, err, tc.want, tc.wantErr)
+		}
 	}
 }
