@@ -13,11 +13,9 @@ import (
 	"github.com/geodro/lerd/internal/tools"
 )
 
-// refreshProvidedEnv runs the project's env_provider on the host and keeps its
-// dotenv output in the site's tmpfs file, which the PHP prepend loads for web
-// requests, workers and CLI alike. A project without a provider has any stale
-// file removed so secrets do not outlive the setting. approve records consent
-// up front, for `lerd env --yes` where there is no terminal to prompt on.
+// refreshProvidedEnv keeps the env_provider's output in the site's tmpfs file,
+// which the PHP prepend loads; a failed or refused run, or no provider, drops it,
+// so secrets never outlive it. approve is consent up front, for `lerd env --yes`.
 func refreshProvidedEnv(site config.Site, approve bool) error {
 	proj, err := config.LoadProjectConfig(site.Path)
 	if err != nil {
@@ -39,6 +37,7 @@ func refreshProvidedEnv(site config.Site, approve bool) error {
 		}
 	}
 	if err := approveHostCommand(site.Name, proj.EnvProvider, "env_provider"); err != nil {
+		dropProvidedEnv(site.Name)
 		return err
 	}
 
@@ -48,6 +47,8 @@ func refreshProvidedEnv(site config.Site, approve bool) error {
 	cmd.Stdout = &stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
+		// Stale secrets would serve silently; a missing one fails loudly.
+		dropProvidedEnv(site.Name)
 		return fmt.Errorf("env_provider failed: %w", err)
 	}
 	return storeProvidedEnv(site.Name, append(providedEnvHeader(site), stdout.Bytes()...))

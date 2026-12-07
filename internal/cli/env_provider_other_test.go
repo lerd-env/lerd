@@ -56,17 +56,25 @@ func TestRefreshProvidedEnv_WritesOwnerOnlyFile(t *testing.T) {
 	}
 }
 
+// The file left by an earlier approved command goes too, so a changed provider
+// that waits for approval serves no secrets from the old one.
 func TestRefreshProvidedEnv_UnapprovedIsRefused(t *testing.T) {
 	site := providerSite(t, "printf 'SECRET=x\\n'")
+	file := config.ProvidedEnvFile(site.Name)
+	if err := writeProvidedEnv(file, []byte("OLD=1\n")); err != nil {
+		t.Fatal(err)
+	}
 	if err := refreshProvidedEnv(site, false); err == nil {
 		t.Fatal("an unapproved provider must not run")
 	}
-	if _, err := os.Stat(config.ProvidedEnvFile(site.Name)); !os.IsNotExist(err) {
-		t.Errorf("no file may be written for an unapproved provider: %v", err)
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("an unapproved provider must leave no file: %v", err)
 	}
 }
 
-func TestRefreshProvidedEnv_FailingProviderKeepsPreviousFile(t *testing.T) {
+// A failed provider drops the file it wrote before, so the app runs without the
+// secret, loudly, rather than on a value the manager may have rotated.
+func TestRefreshProvidedEnv_FailingProviderDropsPreviousFile(t *testing.T) {
 	site := providerSite(t, "exit 3")
 	if err := config.ApproveSiteCommand(site.Name, "exit 3"); err != nil {
 		t.Fatal(err)
@@ -78,8 +86,8 @@ func TestRefreshProvidedEnv_FailingProviderKeepsPreviousFile(t *testing.T) {
 	if err := refreshProvidedEnv(site, false); err == nil {
 		t.Fatal("expected the provider's failure to surface")
 	}
-	if body, _ := os.ReadFile(file); string(body) != "OLD=1\n" {
-		t.Errorf("a failed refresh must leave the last good file, got %q", body)
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("a failed refresh must drop the last file: %v", err)
 	}
 }
 
