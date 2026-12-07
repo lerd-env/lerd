@@ -357,7 +357,7 @@ func RegenerateHostWorkersForSite(s config.Site) {
 		if containsString(s.IdleSuspendedWorkers, w) {
 			continue
 		}
-		regenerateWorkerUnit(s.Name, s.Path, phpVersion, w, wDef, "lerd-"+w+"-"+s.Name)
+		regenerateWorkerUnit(s.Name, s.Path, phpVersion, w, wDef, config.WorkerUnit(w, s.Name, ""))
 	}
 	// A site's git worktrees run their own per-worktree host workers (e.g. Vite)
 	// under suffixed units; regenerate those too so a runtime toggle reaches a
@@ -385,7 +385,7 @@ func regenerateWorktreeHostWorkers(site *config.Site, fw *config.Framework, phpV
 			if !ok {
 				continue
 			}
-			regenerateWorkerUnit(site.Name, wt.Path, phpVersion, name, wDef, "lerd-"+name+"-"+site.Name+"-"+wtBase)
+			regenerateWorkerUnit(site.Name, wt.Path, phpVersion, name, wDef, config.WorkerUnit(name, site.Name, wtBase))
 		}
 	}
 }

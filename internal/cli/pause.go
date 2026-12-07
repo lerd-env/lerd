@@ -466,7 +466,7 @@ func collectRunningWorkers(site *config.Site) []string {
 		sort.Strings(names)
 		states := siteinfo.AllUnitStates()
 		for _, wName := range names {
-			unit := "lerd-" + wName + "-" + site.Name
+			unit := config.WorkerUnit(wName, site.Name, "")
 			// Scheduled workers' .service sits at inactive between timer firings.
 			if unitIsActiveOrActivating(unit) ||
 				timerIsActive(states, unit) {
@@ -506,7 +506,7 @@ func collectRunningWorktreeWorkers(site *config.Site, wtPath string) []string {
 	var active []string
 	states := siteinfo.AllUnitStates()
 	for wName := range worktreeWorkerDefs(site, wtPath) {
-		unit := "lerd-" + wName + "-" + site.Name + "-" + wtBase
+		unit := config.WorkerUnit(wName, site.Name, wtBase)
 		if unitIsActiveOrActivating(unit) || timerIsActive(states, unit) {
 			active = append(active, wName)
 		}

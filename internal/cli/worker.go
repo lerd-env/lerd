@@ -634,7 +634,7 @@ func siteFrameworkName(siteName string) string {
 // and CLI output can tell them apart. Single config.FindSite call serves
 // both shapes — formerly two helpers each looked up independently.
 func workerNames(siteName, sitePath, workerName string) (unit, display string) {
-	unit = "lerd-" + workerName + "-" + siteName
+	unit = config.WorkerUnit(workerName, siteName, "")
 	display = siteName
 	if siteName == "" || workerName == "" || sitePath == "" {
 		return unit, display
@@ -644,7 +644,7 @@ func workerNames(siteName, sitePath, workerName string) (unit, display string) {
 		return unit, display
 	}
 	wtBase := filepath.Base(sitePath)
-	return unit + "-" + config.WorktreeUnitSlug(wtBase), display + "/" + wtBase
+	return config.WorkerUnit(workerName, siteName, wtBase), display + "/" + wtBase
 }
 
 // WorkerUnitName is a thin wrapper around workerNames for callers that only

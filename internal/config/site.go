@@ -259,11 +259,21 @@ func IsBuiltinWorker(name string) bool {
 	return name == StripeWorkerName || name == HostProxyWorkerName
 }
 
+// WorkerUnit names the unit a site's worker runs as, lerd-<worker>-<site>, with
+// the slug of a worktree's checkout directory after it for a worktree's worker.
+func WorkerUnit(worker, site, worktree string) string {
+	unit := "lerd-" + worker + "-" + site
+	if worktree == "" {
+		return unit
+	}
+	return unit + "-" + WorktreeUnitSlug(worktree)
+}
+
 // HostProxyWorkerUnit returns the worker unit name for a host-proxy site's dev
 // server (lerd-app-<site>). Single source of truth for the cli (which starts
 // and stops it) and siteinfo (which reports its health).
 func HostProxyWorkerUnit(siteName string) string {
-	return "lerd-" + HostProxyWorkerName + "-" + siteName
+	return WorkerUnit(HostProxyWorkerName, siteName, "")
 }
 
 // PrimaryDomain returns the first (primary) domain for the site.

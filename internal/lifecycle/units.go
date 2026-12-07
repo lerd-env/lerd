@@ -192,7 +192,7 @@ func RegisteredFrameworkWorkerUnits() []string {
 			if w == "stripe" {
 				continue
 			}
-			out = append(out, "lerd-"+w+"-"+s.Name)
+			out = append(out, config.WorkerUnit(w, s.Name, ""))
 		}
 		// Enumerate the dev-server unit unconditionally: this list also drives
 		// stop/quit, so a drifted unit must stay visible to be stoppable. The

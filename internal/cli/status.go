@@ -352,7 +352,7 @@ func runStatus(_ *cobra.Command, _ []string) error {
 				}
 				// Check built-in worker types.
 				for _, w := range []string{"queue", "schedule", "reverb", "horizon"} {
-					unit := "lerd-" + w + "-" + s.Name
+					unit := config.WorkerUnit(w, s.Name, "")
 					if siteWorkerIdleSuspended(s, w) {
 						paused2(fmt.Sprintf("%s/%s", s.Name, w))
 						hasWorkers = true
@@ -383,7 +383,7 @@ func runStatus(_ *cobra.Command, _ []string) error {
 						if wDef.Check != nil && !config.MatchesRule(s.Path, *wDef.Check) {
 							continue
 						}
-						unit := "lerd-" + wName + "-" + s.Name
+						unit := config.WorkerUnit(wName, s.Name, "")
 						if siteWorkerIdleSuspended(s, wName) {
 							paused2(fmt.Sprintf("%s/%s", s.Name, wName))
 							hasWorkers = true

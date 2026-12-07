@@ -3207,7 +3207,7 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 	}
 
 	branchArg := strArg(args, "branch")
-	var unitSuffix string
+	var worktree string
 	optionsDir := site.Path
 	if branchArg != "" {
 		sanitized := gitpkg.SanitizeBranch(branchArg)
@@ -3215,7 +3215,7 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 		if optionsDir == "" {
 			return toolErr(fmt.Sprintf("worktree branch %q not found on site %q", branchArg, siteName)), nil
 		}
-		unitSuffix = "-" + sanitized
+		worktree = sanitized
 	}
 
 	type workerInfo struct {
@@ -3241,7 +3241,7 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 	var result []workerInfo
 	for wname, w := range workers {
 		known[wname] = true
-		unitName := "lerd-" + wname + "-" + siteName + unitSuffix
+		unitName := config.WorkerUnit(wname, siteName, worktree)
 		status, _ := podman.UnitStatus(unitName)
 		label := w.Label
 		if label == "" {
@@ -3271,7 +3271,7 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 	if branchArg == "" {
 		orphans := lerdSystemd.FindOrphanedWorkers(siteName, known)
 		for _, wname := range orphans {
-			unitName := "lerd-" + wname + "-" + siteName
+			unitName := config.WorkerUnit(wname, siteName, "")
 			result = append(result, workerInfo{
 				Name:     wname,
 				Label:    wname + " (orphaned)",
@@ -3482,7 +3482,7 @@ func execWorkerRemove(args map[string]any) (any, *rpcError) {
 	}
 
 	// Stop the worker if running.
-	unitName := "lerd-" + name + "-" + siteName
+	unitName := config.WorkerUnit(name, siteName, "")
 	if status, _ := podman.UnitStatus(unitName); status == "active" {
 		_ = lerdSystemd.DisableService(unitName)
 		podman.StopUnit(unitName) //nolint:errcheck

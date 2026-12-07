@@ -1789,7 +1789,7 @@ func (m *Model) currentLogTargets() []LogTarget {
 			// journal, matching lerd-ui's handleQueueLogs / handleHorizonLogs.
 			return []LogTarget{{
 				Kind:  kindJournal,
-				ID:    "lerd-" + svc.WorkerKind + "-" + svc.WorkerSite,
+				ID:    config.WorkerUnit(svc.WorkerKind, svc.WorkerSite, ""),
 				Label: svc.WorkerKind + " · " + svc.WorkerSite,
 			}}
 		}

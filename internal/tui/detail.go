@@ -841,7 +841,7 @@ func overviewSuggested(site *siteinfo.EnrichedSite, w int) []ovSection {
 
 // siteWorkerUnit is the systemd unit a site's worker runs as.
 func siteWorkerUnit(site *siteinfo.EnrichedSite, worker string) string {
-	return "lerd-" + worker + "-" + site.Name
+	return config.WorkerUnit(worker, site.Name, "")
 }
 
 func overviewWorkers(site *siteinfo.EnrichedSite, rows []detailRow, sel func(int) bool, w int) []ovSection {

@@ -72,7 +72,7 @@ func sweepPausedWorktrees(site *config.Site) int {
 		wtBase := config.WorktreeUnitSlug(filepath.Base(wt.Path))
 		var done []string
 		for _, w := range collectRunningWorktreeWorkers(site, wt.Path) {
-			unit := "lerd-" + w + "-" + site.Name + "-" + wtBase
+			unit := config.WorkerUnit(w, site.Name, wtBase)
 			if err := stopWorkerUnit(unit, w, site.Name+"/"+wtBase); err != nil {
 				feedback.Warn("stopping %s: %v", unit, err)
 				continue

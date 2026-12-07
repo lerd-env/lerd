@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 // siteWorkerLogKinds are the /api/{kind}/{site}/logs stream routes. The kind
@@ -30,7 +32,7 @@ func unitForLogPath(path string) (string, bool) {
 			if len(parts) != 2 || parts[1] != "logs" || !allowedQueueUnit.MatchString(parts[0]) {
 				return "", false
 			}
-			return "lerd-" + kind + "-" + parts[0], true
+			return config.WorkerUnit(kind, parts[0], ""), true
 		}
 	}
 	// /api/worker/{site}/{worker}/logs — unit: lerd-{worker}-{site}
@@ -40,7 +42,7 @@ func unitForLogPath(path string) (string, bool) {
 			!allowedQueueUnit.MatchString(parts[0]) || !allowedQueueUnit.MatchString(parts[1]) {
 			return "", false
 		}
-		return "lerd-" + parts[1] + "-" + parts[0], true
+		return config.WorkerUnit(parts[1], parts[0], ""), true
 	}
 	return "", false
 }

@@ -1278,7 +1278,7 @@ func restoreSiteInfrastructure() (ruledOut []string) {
 			if containsString(s.IdleSuspendedWorkers, w) {
 				continue
 			}
-			unitName := "lerd-" + w + "-" + s.Name
+			unitName := config.WorkerUnit(w, s.Name, "")
 			parentEnabled := services.Mgr.IsEnabled(unitName)
 			phpVersion := s.PHPVersion
 			if phpVersion == "" {
@@ -1387,11 +1387,11 @@ func suspendedWorkerUnitSet() map[string]bool {
 	out := map[string]bool{}
 	for _, s := range reg.Sites {
 		for _, w := range s.IdleSuspendedWorkers {
-			out["lerd-"+w+"-"+s.Name] = true
+			out[config.WorkerUnit(w, s.Name, "")] = true
 		}
 		for wtBase, workers := range s.WorktreeIdleSuspended {
 			for _, w := range workers {
-				out["lerd-"+w+"-"+s.Name+"-"+wtBase] = true
+				out[config.WorkerUnit(w, s.Name, wtBase)] = true
 			}
 		}
 	}

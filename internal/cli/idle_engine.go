@@ -110,7 +110,7 @@ func appendLostSuspended(site *config.Site, suspended []string) []string {
 		if containsString(suspended, w) {
 			continue
 		}
-		if _, unitExists := states["lerd-"+w+"-"+site.Name]; unitExists {
+		if _, unitExists := states[config.WorkerUnit(w, site.Name, "")]; unitExists {
 			continue // unit still present -> not idle-suspend's doing, leave it alone
 		}
 		if idleWorkerResumable(site, w) {
@@ -354,7 +354,7 @@ func WorktreeIdleSuspendStateIsStale(site *config.Site, wtBase string, suspended
 	}
 	states := siteinfo.AllUnitStates()
 	for _, w := range suspended {
-		unit := "lerd-" + w + "-" + site.Name + "-" + wtBase
+		unit := config.WorkerUnit(w, site.Name, wtBase)
 		if unitIsActiveOrActivating(unit) || timerIsActive(states, unit) {
 			return true
 		}

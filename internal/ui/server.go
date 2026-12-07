@@ -1959,7 +1959,7 @@ func frameworkWorkerServicesForSite(
 			if t.wtBase != "" && !perWT {
 				continue
 			}
-			unitName := "lerd-" + wname + "-" + s.Name
+			unitName := config.WorkerUnit(wname, s.Name, "")
 			respName := wname + "-" + s.Name
 			if t.wtBase != "" {
 				unitName += "-" + t.wtBase

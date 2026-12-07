@@ -609,7 +609,7 @@ func (e *EnrichedSite) enrichWorkers(fw *config.Framework, hasFw bool) {
 		if len(wDef.ConflictsWith) == 0 {
 			continue
 		}
-		if st, _ := unitStatusFn("lerd-" + wn + "-" + e.Name); st == "active" {
+		if st, _ := unitStatusFn(config.WorkerUnit(wn, e.Name, "")); st == "active" {
 			for _, c := range wDef.ConflictsWith {
 				suppressed[c] = true
 			}
@@ -685,7 +685,7 @@ func (e *EnrichedSite) enrichWorkers(fw *config.Framework, hasFw bool) {
 	meta := AllUnitMeta()
 	for _, wname := range names {
 		w := fw.Workers[wname]
-		unit := "lerd-" + wname + "-" + e.Name
+		unit := config.WorkerUnit(wname, e.Name, "")
 		serviceState, _ := unitStatusFn(unit)
 		timerState := ""
 		if w.Schedule != "" {
@@ -754,7 +754,7 @@ func enrichWorktreeWorkers(siteName, wtPath string, fw *config.Framework) []Work
 	out := make([]WorkerInfo, 0, len(names))
 	for _, wname := range names {
 		w := fw.Workers[wname]
-		unit := "lerd-" + wname + "-" + siteName + "-" + wtBase
+		unit := config.WorkerUnit(wname, siteName, wtBase)
 		serviceState, _ := unitStatusFn(unit)
 		timerState := ""
 		if w.Schedule != "" {
