@@ -817,6 +817,11 @@ The store's package layer sits under the definitions:
       brings back the committed list with those exceptions applied
 - [ ] A worker started in a project with no `.lerd.yaml` yet writes the file
       with that worker in its `workers:` list
+- [ ] macOS: a custom worker whose command is `sh -c "FOO=bar php artisan
+      queue:work"`, next to a second custom worker running the same command,
+      is replaced rather than doubled when its host-side `podman exec` is killed,
+      and `lerd worker stop` on it leaves no `queue:work` of its own while the
+      second keeps running
 
 ---
 

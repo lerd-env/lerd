@@ -12,6 +12,7 @@ One `podman exec` process per worker, supervised by lerd-supervisor. All workers
 
 - **Memory**: near-zero extra per worker. Shared with the FPM pool.
 - **Supervision**: lerd-supervisor runs the outer `podman exec` through a guard script (see [How workers are supervised](#how-workers-are-supervised)). Brief podman-machine SSH bridge hiccups can make the exec look dead while the inner worker is still running, so the guard keeps a pid file: if a previous process is still alive when the worker is restarted, the new invocation exits cleanly and waits for the real process to exit before trying again.
+- **Finding the worker again**: every exec-mode worker runs with `LERD_WORKER` set to its unit name, and its children inherit it. When the host-side exec dies on sleep, the guard stops whatever carries that tag before starting a fresh copy, and `lerd worker stop` stops it the same way. So a command wrapped in `sh -c "VAR=value php artisan queue:work"`, which shows up in the container as plain `php artisan queue:work`, is still found. Two workers that run the same command in the same site never stop each other. A worker started by a lerd from before the tag is still found by its command and folder.
 - **Matches Linux**: same architecture and memory profile as Linux under systemd.
 
 ### `container`

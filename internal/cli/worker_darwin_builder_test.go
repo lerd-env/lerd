@@ -50,7 +50,7 @@ func TestBuildDarwinExecWorkerGuardScript_WrapsPodmanExec(t *testing.T) {
 	workerCmd := "php artisan queue:work"
 	runCmd := "/opt/homebrew/bin/podman exec -w /Users/u/alpha lerd-php84-fpm php artisan queue:work"
 
-	script := buildDarwinExecWorkerGuardScript(pidFile, podmanBin, container, sitePath, workerCmd, runCmd)
+	script := buildDarwinExecWorkerGuardScript(pidFile, podmanBin, container, "lerd-queue-acme", sitePath, workerCmd, runCmd)
 
 	if !strings.HasPrefix(script, "#!/bin/sh") {
 		t.Errorf("guard script should start with shebang, got:\n%s", script)
@@ -240,7 +240,7 @@ func TestWorkerBuilders_ForceColour(t *testing.T) {
 		t.Errorf("host worker guard should export the colour vars:\n%s", guard)
 	}
 
-	exec := buildWorkerExecCommand("/usr/bin/podman", "/site", "acme", "lerd-php84-fpm", "php artisan queue:work", nil)
+	exec := buildWorkerExecCommand("/usr/bin/podman", "/site", "acme", "lerd-queue-acme", "lerd-php84-fpm", "php artisan queue:work", nil)
 	if !strings.Contains(exec, "--env=FORCE_COLOR=1") {
 		t.Errorf("exec worker command should pass the colour vars:\n%s", exec)
 	}
@@ -252,7 +252,7 @@ func TestWorkerBuilders_ForceColour(t *testing.T) {
 // The worker's own env has to land before the container name, or podman reads
 // it as part of the command instead of as a flag.
 func TestBuildWorkerExecCommand_EnvArgsPrecedeContainer(t *testing.T) {
-	exec := buildWorkerExecCommand("/usr/bin/podman", "/site", "acme", "lerd-php84-fpm", "php artisan queue:work",
+	exec := buildWorkerExecCommand("/usr/bin/podman", "/site", "acme", "lerd-queue-acme", "lerd-php84-fpm", "php artisan queue:work",
 		[]string{"--env=CHOKIDAR_INTERVAL=2000"})
 
 	if !strings.Contains(exec, "--env=CHOKIDAR_INTERVAL=2000") {
@@ -300,8 +300,8 @@ func TestDarwinHostWorkerGuard_WorkingDirWithQuoteIsReadableBack(t *testing.T) {
 
 func TestDarwinExecWorkerGuard_WorkingDirIsReadableBack(t *testing.T) {
 	site := "/Users/u/Projects/app-feat-login"
-	run := buildWorkerExecCommand("/usr/bin/podman", site, "acme", "lerd-php84-fpm", "php artisan queue:work", nil)
-	guard := buildDarwinExecWorkerGuardScript("/run/w.pid", "/usr/bin/podman", "lerd-php84-fpm", site, "php artisan queue:work", run)
+	run := buildWorkerExecCommand("/usr/bin/podman", site, "acme", "lerd-queue-acme", "lerd-php84-fpm", "php artisan queue:work", nil)
+	guard := buildDarwinExecWorkerGuardScript("/run/w.pid", "/usr/bin/podman", "lerd-php84-fpm", "lerd-queue-acme", site, "php artisan queue:work", run)
 	if got := services.WorkerGuardWorkingDir(guard); got != site {
 		t.Errorf("WorkerGuardWorkingDir = %q, want %q\n%s", got, site, guard)
 	}
@@ -312,7 +312,7 @@ func TestDarwinExecWorkerGuard_WorkingDirIsReadableBack(t *testing.T) {
 // make every such unit look like a worktree's.
 func TestDarwinContainerWorkerGuard_PinsNoWorkingDir(t *testing.T) {
 	site := "/Users/u/Projects/app"
-	guard := buildDarwinExecWorkerGuardScript("/run/w.pid", "/usr/bin/podman", "lerd-php84-fpm", site, "php artisan queue:work",
+	guard := buildDarwinExecWorkerGuardScript("/run/w.pid", "/usr/bin/podman", "lerd-php84-fpm", "lerd-queue-acme", site, "php artisan queue:work",
 		"/usr/bin/podman start -a lerd-queue-app")
 	if got := services.WorkerGuardWorkingDir(guard); got != "" {
 		t.Errorf("WorkerGuardWorkingDir = %q, want empty for a guard that pins no directory\n%s", got, guard)
@@ -323,7 +323,7 @@ func TestDarwinContainerWorkerGuard_PinsNoWorkingDir(t *testing.T) {
 // has always passed it and the exec path did not, so every job a macOS worker
 // ran was reported site-less and filtered out of that site's debug view.
 func TestBuildWorkerExecCommand_CarriesTheSiteName(t *testing.T) {
-	exec := buildWorkerExecCommand("/usr/bin/podman", "/site", "acme", "lerd-php84-fpm", "php artisan queue:work", nil)
+	exec := buildWorkerExecCommand("/usr/bin/podman", "/site", "acme", "lerd-queue-acme", "lerd-php84-fpm", "php artisan queue:work", nil)
 
 	if !strings.Contains(exec, `--env=LERD_SITE='acme'`) {
 		t.Fatalf("exec worker command should pass the site name:\n%s", exec)
@@ -333,10 +333,23 @@ func TestBuildWorkerExecCommand_CarriesTheSiteName(t *testing.T) {
 	}
 }
 
+// The reap finds a worker by this tag, since a command wrapped in sh -c no longer
+// shows on the process once the shell execs it.
+func TestBuildWorkerExecCommand_TagsTheWorkerWithItsUnit(t *testing.T) {
+	exec := buildWorkerExecCommand("/usr/bin/podman", "/site", "acme", "lerd-queue-acme", "lerd-php84-fpm", `sh -c "FOO=bar php artisan queue:work"`, nil)
+
+	if !strings.Contains(exec, `--env=LERD_WORKER='lerd-queue-acme'`) {
+		t.Fatalf("exec worker command should tag the worker with its unit:\n%s", exec)
+	}
+	if strings.Index(exec, "LERD_WORKER") > strings.Index(exec, "lerd-php84-fpm") {
+		t.Errorf("the worker tag must come before the container name:\n%s", exec)
+	}
+}
+
 // The name lands in a generated shell script, so one with a space is one
 // argument, not a command that ends early.
 func TestBuildWorkerExecCommand_QuotesASiteNameWithASpace(t *testing.T) {
-	exec := buildWorkerExecCommand("/usr/bin/podman", "/site", "my app", "lerd-php84-fpm", "php artisan queue:work", nil)
+	exec := buildWorkerExecCommand("/usr/bin/podman", "/site", "my app", "lerd-queue-acme", "lerd-php84-fpm", "php artisan queue:work", nil)
 
 	if !strings.Contains(exec, `--env=LERD_SITE='my app'`) {
 		t.Errorf("a site name with a space should be quoted:\n%s", exec)

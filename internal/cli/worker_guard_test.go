@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // guardArgs is a fixture covering the new buildWorkerGuard signature.
@@ -27,7 +28,7 @@ func defaultGuardArgs(pidFile, runCmd string) guardArgs {
 }
 
 func (a guardArgs) build() string {
-	return buildWorkerGuard(a.pidFile, a.podmanBin, a.container, a.sitePath, a.workerCmd, a.runCmd)
+	return buildWorkerGuard(a.pidFile, a.podmanBin, a.container, "lerd-queue-site", a.sitePath, a.workerCmd, a.runCmd)
 }
 
 func TestBuildWorkerGuard_WrapsCommand(t *testing.T) {
@@ -212,7 +213,7 @@ func TestBuildWorkerReapCommand_TargetsContainerAndCwd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reap := buildWorkerReapCommand(stub, "lerd-php85-fpm", "/Users/u/lferp", "php artisan horizon:listen")
+	reap := buildWorkerReapCommand(stub, "lerd-php85-fpm", "lerd-horizon-lferp", "/Users/u/lferp", "php artisan horizon:listen")
 	if err := exec.Command("sh", "-c", reap).Run(); err != nil {
 		t.Fatalf("reap run failed: %v", err)
 	}
@@ -234,6 +235,77 @@ func TestBuildWorkerReapCommand_TargetsContainerAndCwd(t *testing.T) {
 		if !strings.Contains(gotStr, want) {
 			t.Errorf("reap command missing %q in podman args:\n%s", want, gotStr)
 		}
+	}
+}
+
+// startReapTarget runs command in dir, tagged with unit when it is not empty, and
+// returns a channel that closes when the process exits.
+func startReapTarget(t *testing.T, dir, unit, command string) <-chan struct{} {
+	t.Helper()
+	cmd := exec.Command("sh", "-c", command)
+	cmd.Dir = dir
+	cmd.Env = os.Environ()
+	if unit != "" {
+		cmd.Env = append(cmd.Env, workerTagVar+"="+unit)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(done) }()
+	t.Cleanup(func() { _ = cmd.Process.Kill(); <-done })
+	return done
+}
+
+func exited(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	case <-time.After(time.Second):
+		return false
+	}
+}
+
+// A worker wrapped in sh -c runs as the command the shell execs, so only its tag
+// finds it, and a sibling with the same command in the same folder is left alone.
+func TestInContainerReapSnippet_ReapsAWrappedWorkerByItsTag(t *testing.T) {
+	if _, err := os.Stat("/proc/self/environ"); err != nil {
+		t.Skip("needs /proc, as the container has")
+	}
+	dir := t.TempDir()
+	command := `FOO=bar sleep 300`
+	worker := startReapTarget(t, dir, "lerd-queue-acme", command)
+	sibling := startReapTarget(t, dir, "lerd-queue-acme-eu", command)
+
+	if err := exec.Command("sh", "-c", inContainerReapSnippet("lerd-queue-acme", `sh -c "`+command+`"`, dir)).Run(); err != nil {
+		t.Fatalf("reap failed: %v", err)
+	}
+	if !exited(worker) {
+		t.Error("the tagged worker survived the reap")
+	}
+	if exited(sibling) {
+		t.Error("the reap killed another worker's process")
+	}
+}
+
+// A worker an older lerd started carries no tag, so the reap still finds it by
+// command and folder, without touching a tagged worker that matches the same way.
+func TestInContainerReapSnippet_ReapsAnUntaggedWorkerByItsCommand(t *testing.T) {
+	if _, err := os.Stat("/proc/self/environ"); err != nil {
+		t.Skip("needs /proc, as the container has")
+	}
+	dir := t.TempDir()
+	legacy := startReapTarget(t, dir, "", "sleep 301")
+	tagged := startReapTarget(t, dir, "lerd-schedule-acme", "sleep 301")
+
+	if err := exec.Command("sh", "-c", inContainerReapSnippet("lerd-queue-acme", "sleep 301", dir)).Run(); err != nil {
+		t.Fatalf("reap failed: %v", err)
+	}
+	if !exited(legacy) {
+		t.Error("the untagged worker survived the reap")
+	}
+	if exited(tagged) {
+		t.Error("the reap killed a worker tagged for another unit")
 	}
 }
 

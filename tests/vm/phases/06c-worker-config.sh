@@ -50,6 +50,7 @@ skip "6.51 a wake leaves a hand-stopped service down" "macOS only"
 skip "6.52 services run straight through podman, not launchd" "macOS only"
 skip "6.53 native PHP pools run under lerd-supervisor" "macOS only"
 skip "6.54 lerd-supervisor is lerd's only launchd job" "macOS only"
+skip "6.62 an exec-mode worker is found by its tag, whatever its command" "macOS only"
 
 mkdir -p "$HOME/.config/lerd/frameworks"
 cat >"$HOME/.config/lerd/frameworks/laravel.yaml" <<'YAML'

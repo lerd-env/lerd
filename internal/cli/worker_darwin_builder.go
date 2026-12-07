@@ -41,8 +41,8 @@ WantedBy=default.target
 // site's working directory so multi-site shared FPM containers stay
 // isolated. runCmd is the full `podman exec ...` invocation that is
 // finally `exec`'d.
-func buildDarwinExecWorkerGuardScript(pidFile, podmanBin, container, sitePath, workerCmd, runCmd string) string {
-	return "#!/bin/sh\n" + buildWorkerGuard(pidFile, podmanBin, container, sitePath, workerCmd, runCmd)
+func buildDarwinExecWorkerGuardScript(pidFile, podmanBin, container, unitName, sitePath, workerCmd, runCmd string) string {
+	return "#!/bin/sh\n" + buildWorkerGuard(pidFile, podmanBin, container, unitName, sitePath, workerCmd, runCmd)
 }
 
 // buildWorkerExecCommand renders the `podman exec` invocation an exec-mode
@@ -52,11 +52,13 @@ func buildDarwinExecWorkerGuardScript(pidFile, podmanBin, container, sitePath, w
 //
 // LERD_SITE is what attributes the worker's debug rows to a site, so the jobs
 // it runs reach that site's debug view rather than being reported site-less.
-func buildWorkerExecCommand(podmanBin, sitePath, siteName, container, command string, envArgs []string) string {
+// The worker tag is what the reap finds the worker and its children by.
+func buildWorkerExecCommand(podmanBin, sitePath, siteName, unitName, container, command string, envArgs []string) string {
 	parts := []string{podmanBin, "exec", "-w", sitePath}
 	if siteName != "" {
 		parts = append(parts, "--env=LERD_SITE="+podman.ShellQuote(siteName))
 	}
+	parts = append(parts, "--env="+workerTagVar+"="+podman.ShellQuote(unitName))
 	parts = append(parts, envArgs...)
 	parts = append(parts, logcolor.PodmanExecArgs()...)
 	parts = append(parts, container, command)
