@@ -29,3 +29,16 @@ func TestContainerExecEnvArgs_PointsSSHAtTheUserKnownHosts(t *testing.T) {
 		t.Errorf("env args = %q, want %q", args, want)
 	}
 }
+
+// A host worker's shims carry its tag into the container, by name only so
+// podman reads the value from lerd's own environment.
+func TestContainerExecEnvArgs_ForwardsTheWorkerTag(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	if args := strings.Join(containerExecEnvArgs("/home/u/site"), " "); strings.Contains(args, "LERD_WORKER") {
+		t.Errorf("env args = %q, want no tag outside a worker", args)
+	}
+	t.Setenv("LERD_WORKER", "lerd-vite-demo")
+	if args := strings.Join(containerExecEnvArgs("/home/u/site"), " "); !strings.Contains(args, "--env LERD_WORKER ") && !strings.HasSuffix(args, "--env LERD_WORKER") {
+		t.Errorf("env args = %q, want the worker tag forwarded by name", args)
+	}
+}

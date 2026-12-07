@@ -2,69 +2,51 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/geodro/lerd/internal/podman"
 )
 
-// buildWorkerGuard wraps runCmd in a shell snippet that prevents duplicate
-// workers on macOS under the podman-exec runtime mode.
-//
-// Two failure modes are addressed:
-//
-//  1. Brief podman-machine SSH hiccup. The outer `podman exec` exits but
-//     the inner artisan process inside the FPM container survives. The
-//     pid-file mutex (step 1) catches the case where launchd respawns
-//     before the outer process is gone.
-//
-//  2. Suspend/wake. The laptop sleeps; on wake the host-side `podman exec`
-//     dies (its TCP/vsock link to the machine was torn down) but the inner
-//     artisan process inside the container resumed normally. The pid-file
-//     mutex doesn't help — its EXIT trap removed the file when the outer
-//     process died — so step 2 reaches into the container, finds processes
-//     matching the worker command WHOSE WORKING DIR EQUALS THIS SITE'S
-//     PATH, and graceful-stops them. Then step 3 launches a fresh one.
-//
-// Cwd-scoping in step 2 is critical: every Laravel site shares the same
-// FPM container and runs identical argv for `php artisan queue:work` /
-// `schedule:work` / `horizon`. A naive argv-only pkill would nuke the
-// same worker type running in *other* sites. Each site's `podman exec
-// -w <sitePath>` sets a unique cwd, so /proc/<pid>/cwd is the disambig.
-//
-// On launch:
-//
-//  1. If the pid file exists AND its PID is alive, the previous outer
-//     process is still driving the worker — exit 0.
-//  2. Otherwise SIGTERM any in-container process matching workerCmd
-//     whose cwd is sitePath, wait for it to exit (SIGKILL after a grace
-//     period), then proceed. The wait frees a held listening socket
-//     before the replacement binds it. Failures are swallowed.
-//  3. Record our own PID, install an EXIT trap to clean up, and replace
-//     ourselves with runCmd.
-//
-// Stale pid files (previous process crashed) resolve on their own: the
-// kill -0 check in step 1 fails and the new instance takes over.
-// inContainerReapSnippet returns an sh script that SIGTERMs (then SIGKILLs any
-// straggler after a ~5s grace) every in-container process whose command matches
-// workerCmd AND whose working directory equals sitePath. The cwd filter is what
-// keeps it from killing the same worker type running in *other* sites that share
-// the FPM container: every site's `podman exec -w <sitePath>` gives a unique
-// cwd, so /proc/<pid>/cwd disambiguates. The grace-wait lets a worker holding a
-// listening socket (e.g. Reverb on a fixed port) release it before a replacement
-// binds it. Used both before a (re)launch (buildWorkerGuard) and on stop
-// (buildWorkerReapCommand), so a stop never leaves the worker — or its children,
-// e.g. the octane/horizon file-watcher — running as orphans.
-//
-// Single quotes around the interpolated args because ShellQuote already produces
-// single-quoted strings; they nest correctly when the whole snippet is itself
-// shell-quoted as a `sh -c` argument.
-func inContainerReapSnippet(workerCmd, sitePath string) string {
-	return fmt.Sprintf(
-		`m() { for p in $(pgrep -f -- %[1]s 2>/dev/null); do `+
-			`[ "$(readlink /proc/$p/cwd 2>/dev/null)" = %[2]s ] && echo "$p"; done; }; `+
-			`for p in $(m); do kill -TERM "$p" 2>/dev/null; done; `+
-			`i=0; while [ -n "$(m)" ] && [ "$i" -lt 50 ]; do i=$((i+1)); sleep 0.1; done; `+
-			`for p in $(m); do kill -KILL "$p" 2>/dev/null; done`,
-		podman.ShellQuote(workerCmd), podman.ShellQuote(sitePath))
+// workerTagEnv carries a worker's unit on every process it runs in the
+// container, children included, as execguard's LERD_EXEC does for one run, so a
+// reap can tell apart workers whose command lines say nothing of who started them.
+const workerTagEnv = "LERD_WORKER"
+
+// inContainerReapSnippet stops what unitName runs in the container, with a 5s
+// grace so a worker holding a port frees it before its replacement binds it. A
+// process an older lerd started has no tag; its command and cwd find it, its group too.
+func inContainerReapSnippet(unitName, workerCmd, sitePath string) string {
+	tag := podman.ShellQuote(workerTagEnv + "=" + unitName)
+	cmd := unquoted(workerCmd)
+	// One grep over every process narrows each match to a handful checked one by
+	// one; a fork per process made a pass cost seconds in a busy container.
+	return `m() { for f in $(grep -lsF ` + tag + ` /proc/[0-9]*/environ); do p=${f#/proc/}; p=${p%/environ}; ` +
+		`tr "\0" "\n" 2>/dev/null < "$f" | grep -qxF ` + tag + ` && echo "$p"; done; ` +
+		`for f in $(grep -lsF -- ` + podman.ShellQuote(longestWord(workerCmd)) + ` /proc/[0-9]*/cmdline); do p=${f#/proc/}; p=${p%/cmdline}; ` +
+		`grep -qsF "` + workerTagEnv + `=" /proc/$p/environ && continue; ` +
+		`[ "$(readlink /proc/$p/cwd 2>/dev/null)" = ` + podman.ShellQuote(sitePath) + ` ] || continue; ` +
+		`case "$(tr "\0" " " 2>/dev/null < "$f" | tr -d "\047\042")" in ` + podman.ShellQuote(cmd) + `*) ` +
+		`g=$(awk "{print \$5}" /proc/$p/stat 2>/dev/null); [ -n "$g" ] && echo "-$g";; esac; done; }; ` +
+		// A group found on the first pass is waited on and killed even after the
+		// process that matched has left it, since its children carry no tag.
+		`s=$(m); for p in $s; do kill -TERM "$p" 2>/dev/null; done; ` +
+		`left() { m; for p in $s; do case "$p" in -*) kill -0 "$p" 2>/dev/null && echo "$p";; esac; done; }; ` +
+		`read u _ < /proc/uptime; end=$((${u%.*}${u#*.}+500)); ` +
+		`while [ -n "$(left)" ]; do read u _ < /proc/uptime; [ $((${u%.*}${u#*.})) -lt "$end" ] || break; sleep 0.1; done; ` +
+		`for p in $(left); do kill -KILL "$p" 2>/dev/null; done`
+}
+
+// longestWord is the most telling word of a command that a process running it
+// holds verbatim. A word with a quote in it is skipped, since the shell removed
+// that quote; with none left the empty word matches every process.
+func longestWord(cmd string) string {
+	longest := ""
+	for _, w := range strings.Fields(cmd) {
+		if len(w) > len(longest) && !strings.ContainsAny(w, `'"`) {
+			longest = w
+		}
+	}
+	return longest
 }
 
 // buildWorkerReapCommand returns a host shell command that runs
@@ -73,13 +55,16 @@ func inContainerReapSnippet(workerCmd, sitePath string) string {
 // the host-side `podman exec`, so without this the in-container worker (and its
 // file-watcher child) survive as orphans — the cause of idle-suspended sites
 // still burning CPU.
-func buildWorkerReapCommand(podmanBin, container, sitePath, workerCmd string) string {
+func buildWorkerReapCommand(podmanBin, container, unitName, sitePath, workerCmd string) string {
 	return fmt.Sprintf("%s exec %s sh -c %s",
-		podmanBin, container, podman.ShellQuote(inContainerReapSnippet(workerCmd, sitePath)))
+		podmanBin, container, podman.ShellQuote(inContainerReapSnippet(unitName, workerCmd, sitePath)))
 }
 
-func buildWorkerGuard(pidFile, podmanBin, container, sitePath, workerCmd, runCmd string) string {
-	inner := inContainerReapSnippet(workerCmd, sitePath)
+// buildWorkerGuard keeps one copy of a macOS exec-mode worker running: it exits
+// while the previous `podman exec` lives, and otherwise reaps what a dead one left
+// in the container, which outlives a sleep, before it execs runCmd.
+func buildWorkerGuard(pidFile, podmanBin, container, unitName, sitePath, workerCmd, runCmd string) string {
+	inner := inContainerReapSnippet(unitName, workerCmd, sitePath)
 
 	return fmt.Sprintf(`if [ -f %[1]s ] && kill -0 "$(cat %[1]s 2>/dev/null)" 2>/dev/null; then
   exit 0
