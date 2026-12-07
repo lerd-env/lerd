@@ -70,8 +70,8 @@ BindsTo=%s.service
 %s
 [Service]
 Type=oneshot
-ExecStart=%s exec -w %s --env=LERD_SITE=%s %s%s %s
-`, label, siteName, fpmUnit, fpmUnit, requires, podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, workerColorArgs(), container, command)
+ExecStart=%s exec -w %s --env=LERD_SITE=%s --env=%s=%s %s%s %s
+`, label, siteName, fpmUnit, fpmUnit, requires, podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, workerTagEnv, unitName, workerColorArgs(), container, command)
 
 		timerUnit := fmt.Sprintf(`[Unit]
 Description=Lerd %s timer (%s)
@@ -106,11 +106,11 @@ Type=simple
 Restart=%s
 RestartSec=5
 SuccessExitStatus=1 130 143
-ExecStart=%s exec -w %s --env=LERD_SITE=%s%s %s%s %s
+ExecStart=%s exec -w %s --env=LERD_SITE=%s --env=%s=%s%s %s%s %s
 
 [Install]
 WantedBy=default.target
-`, label, siteName, fpmUnit, fpmUnit, requires, restart, podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, workerExecEnvFlags(sitePath), workerColorArgs(), container, command)
+`, label, siteName, fpmUnit, fpmUnit, requires, restart, podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, workerTagEnv, unitName, workerExecEnvFlags(sitePath), workerColorArgs(), container, command)
 
 	// A previous run may have written a sibling .timer for this unit
 	// (e.g. before the framework yaml dropped its `schedule:` field).
@@ -209,13 +209,14 @@ Restart=%s
 RestartSec=5
 WorkingDirectory=%s
 Environment=PATH=%s
+Environment=%s=%s
 %sSuccessExitStatus=1 130 143
 TimeoutStopSec=10
 %sExecStart=/bin/sh -c '%s'
 
 [Install]
 WantedBy=default.target
-`, label, siteName, fpmOrder, restart, sitePath, envPath, logcolor.QuadletEnvLines(), preStart, escaped)
+`, label, siteName, fpmOrder, restart, sitePath, envPath, workerTagEnv, unitName, logcolor.QuadletEnvLines(), preStart, escaped)
 
 	_ = services.Mgr.RemoveTimerUnit(unitName)
 	return services.Mgr.WriteServiceUnitIfChanged(unitName, unit)

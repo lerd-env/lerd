@@ -83,7 +83,7 @@ func TestWriteWorkerUnitFileRespectsNoColor(t *testing.T) {
 	if strings.Contains(unit, "FORCE_COLOR") {
 		t.Errorf("NO_COLOR should leave the unit unchanged:\n%s", unit)
 	}
-	if !strings.Contains(unit, "--env=LERD_SITE=alpha lerd-php84-fpm php artisan queue:work") {
+	if !strings.Contains(unit, "--env=LERD_WORKER=lerd-queue-alpha lerd-php84-fpm php artisan queue:work") {
 		t.Errorf("empty colour args should not leave a double space:\n%s", unit)
 	}
 }

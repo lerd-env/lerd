@@ -817,6 +817,13 @@ The store's package layer sits under the definitions:
       brings back the committed list with those exceptions applied
 - [ ] A worker started in a project with no `.lerd.yaml` yet writes the file
       with that worker in its `workers:` list
+- [ ] Two host workers and a container worker running the same command in one
+      directory, and a host worker whose command is wrapped in `sh -c`: stopping
+      one leaves the others running in the container, and the stopped one leaves
+      nothing behind there
+- [ ] macOS: a custom worker whose command is `sh -c "FOO=bar php artisan
+      queue:work"`: kill its host-side `podman exec` and one `queue:work` comes
+      back in the container, not two; `lerd worker stop` leaves none
 
 ---
 

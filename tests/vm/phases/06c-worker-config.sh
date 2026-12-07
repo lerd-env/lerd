@@ -62,6 +62,42 @@ YAML
 check_out "6.40 an overlay that only adds a worker keeps detection and lists it" 'vmprobe' bash -c 'lerd worker list; lerd sites | grep -i laravel'
 todo "6.41 package vs version file vs overlay precedence" "needs a package declaration colliding with a version file"
 rm -f "$HOME/.config/lerd/frameworks/laravel.yaml"
+
+# Two host workers and a container worker on one command in one directory, and
+# a host worker wrapped in sh -c: a stop takes only what its own tag marks.
+cat >"$HOME/.config/lerd/frameworks/laravel.yaml" <<'YAML'
+name: laravel
+workers:
+  vmtwin-a:
+    command: php -r 'sleep(600);'
+    host: true
+  vmtwin-b:
+    command: php -r 'sleep(600);'
+    host: true
+  vmwrapped:
+    command: sh -c "FOO=bar php -r 'sleep(600);'"
+    host: true
+  vmboxed:
+    command: php -r 'sleep(600);'
+YAML
+# Units, not the phase's $name, which check's own local shadows in these.
+twin_a=lerd-vmtwin-a-$name twin_b=lerd-vmtwin-b-$name wrapped=lerd-vmwrapped-$name boxed=lerd-vmboxed-$name
+tagged() { podman ps --format '{{.Names}}' | grep -E '^lerd-php[0-9]+-fpm$' | while read -r c; do podman exec "$c" sh -c 'for f in /proc/[0-9]*/environ; do tr "\0" "\n" <"$f" 2>/dev/null | grep -qxF "LERD_WORKER=$1" && echo "$f"; done' sh "$1"; done | grep -c .; }
+running() { for u; do [ "$(tagged "$u")" -gt 0 ] || return 1; done; }
+gone() { for u; do [ "$(tagged "$u")" = 0 ] || return 1; done; }
+# only_stopped <stopped unit> <units still running...>
+only_stopped() { gone "$1" && shift && running "$@"; }
+for w in vmtwin-a vmtwin-b vmwrapped vmboxed; do lerd worker start "$w" </dev/null >/dev/null 2>&1; done
+check "the four workers run in the container" wait_for 60 running "$twin_a" "$twin_b" "$wrapped" "$boxed"
+lerd worker stop vmtwin-a </dev/null >/dev/null 2>&1
+check "6.62 stopping a worker leaves another with the same command running" only_stopped "$twin_a" "$twin_b" "$wrapped" "$boxed"
+lerd worker stop vmwrapped </dev/null >/dev/null 2>&1
+check "6.62 a worker wrapped in sh -c leaves nothing behind when stopped" only_stopped "$wrapped" "$twin_b" "$boxed"
+lerd worker stop vmtwin-b </dev/null >/dev/null 2>&1
+check "6.62 a container worker on the same command outlives every host worker's stop" running "$boxed"
+lerd worker stop vmboxed </dev/null >/dev/null 2>&1
+rm -f "$HOME/.config/lerd/frameworks/laravel.yaml"
+skip "6.63 a wrapped worker comes back once after its exec dies and stops clean" "macOS only"
 if [ "${RUN_TIER3:-}" = 1 ]; then
 	gw=$(ip route | awk '/^default/ {print $3; exit}')
 	dev=$(ip route | awk '/^default/ {print $5; exit}')
