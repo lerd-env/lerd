@@ -948,13 +948,14 @@ install_desktop_app_macos() {
   if codesign --verify --deep --strict \
     -R="anchor apple generic and certificate leaf[subject.OU] = \"${DESKTOP_TEAM_ID}\"" \
     "${tmp}/mnt/Lerd.app" 2>/dev/null; then
-    # Copied beside it first, so a copy that fails leaves the launcher in place.
-    rm -rf "${dest}/.Lerd.app.partial"
-    if mkdir -p "$dest" && ditto "${tmp}/mnt/Lerd.app" "${dest}/.Lerd.app.partial"; then
-      rm -rf "${dest}/Lerd.app" && mv "${dest}/.Lerd.app.partial" "${dest}/Lerd.app" && ok=1
-    else
-      rm -rf "${dest}/.Lerd.app.partial"
+    # Copied beside it first, so a copy that fails leaves the launcher in place,
+    # into a folder of this run's own so an overlapping install has another.
+    local stage=""
+    if mkdir -p "$dest" && stage="$(mktemp -d "${dest}/.Lerd.app.partial-XXXXXX")" \
+      && ditto "${tmp}/mnt/Lerd.app" "${stage}/Lerd.app"; then
+      rm -rf "${dest}/Lerd.app" && mv "${stage}/Lerd.app" "${dest}/Lerd.app" && ok=1
     fi
+    [ -n "$stage" ] && rm -rf "$stage"
   else
     warn "The downloaded app is not signed by Lerd, not installing it."
   fi

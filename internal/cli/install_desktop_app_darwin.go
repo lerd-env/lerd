@@ -81,11 +81,15 @@ func copySignedApp(src, dest, app string) error {
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
 	}
-	// Copied beside it first, so a copy that fails leaves the launcher in place.
-	partial := filepath.Join(dest, ".Lerd.app.partial")
-	_ = os.RemoveAll(partial)
+	// Copied beside it first, so a copy that fails leaves the launcher in place,
+	// into a folder of this run's own so an overlapping install has another.
+	stage, err := os.MkdirTemp(dest, ".Lerd.app.partial-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	partial := filepath.Join(stage, "Lerd.app")
 	if out, err := runMacTool("ditto", src, partial); err != nil {
-		_ = os.RemoveAll(partial)
 		return fmt.Errorf("copying the app: %v %s", err, out)
 	}
 	if err := os.RemoveAll(app); err != nil {

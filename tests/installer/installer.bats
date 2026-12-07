@@ -1079,7 +1079,7 @@ _macos_apps() {
   run install_desktop_app_macos
   [ "$status" -ne 0 ]
   [ -d "$MACOS_APPS_DIR/Lerd.app/launcher" ]
-  [ ! -e "$MACOS_APPS_DIR/.Lerd.app.partial" ]
+  [ -z "$(ls -A "$MACOS_APPS_DIR" | grep partial)" ]
 }
 
 @test "install_desktop_app_macos stops when the download fails, mounting nothing" {
