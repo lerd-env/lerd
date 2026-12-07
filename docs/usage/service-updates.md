@@ -37,13 +37,14 @@ A newer binary can't open the old data dir, so move an existing install up yours
 ```bash
 lerd service stop meilisearch
 podman run --rm -e MEILI_UPGRADE_DB=true \
-  -v ~/.local/share/lerd/data/meilisearch:/meili_data:z \
+  -v "${XDG_DATA_HOME:-$HOME/.local/share}/lerd/data/meilisearch:/meili_data:z" \
   docker.io/getmeili/meilisearch:v1.60
 # Ctrl-C once the log shows "Task queue upgraded" and "Server listening"
 lerd service update meilisearch v1.60
+lerd service start meilisearch
 ```
 
-The data dir is now one v1.60 can open, so the update starts the service normally, with every index and document still there.
+The data dir is now one v1.60 can open, so the update starts the service normally, with every index and document still there. The last line clears the pause `lerd service stop` set, so the next `lerd start` brings search back up.
 
 **Start over.** Give the service an empty data dir and rebuild the indexes from the app:
 
