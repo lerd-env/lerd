@@ -424,6 +424,8 @@ paths than the CLI:
 ---
 - [ ] A project set up before it had git: its first commit carries no
       `.lerd.local.yaml`
+- [ ] With `APP_URL` set in `.env.lerd_override` and applied by `lerd env`,
+      `lerd unsecure` and then `lerd secure` leave it at that value
 
 ## Phase 3 — the `.localhost` path and the DNS round trip
 

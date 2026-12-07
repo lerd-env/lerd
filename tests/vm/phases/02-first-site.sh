@@ -168,3 +168,9 @@ expect_200 2.37 "http://$host"
 lerd secure "$name" </dev/null >/dev/null 2>&1
 lerd unsecure "$(site_name "$PROJECTS/space dir")" </dev/null >/dev/null 2>&1
 expect_200 "https://$host"
+
+cp .env /tmp/lerd-vm-env && cp .env.lerd_override /tmp/lerd-vm-override 2>/dev/null
+lerd env:override APP_URL=http://localhost:8000 >/dev/null && lerd env </dev/null >/dev/null 2>&1
+check "2.39 lerd unsecure and lerd secure keep the APP_URL .env.lerd_override sets" bash -c "lerd unsecure '$name' >/dev/null 2>&1 && grep -qx 'APP_URL=http://localhost:8000' .env && lerd secure '$name' >/dev/null 2>&1 && grep -qx 'APP_URL=http://localhost:8000' .env"
+mv /tmp/lerd-vm-override .env.lerd_override 2>/dev/null || rm -f .env.lerd_override
+mv /tmp/lerd-vm-env .env

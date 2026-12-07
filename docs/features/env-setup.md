@@ -89,7 +89,7 @@ A key the backup has goes back to its old value even if you changed it yourself 
 
 ## Personal overrides (`.env.lerd_override`)
 
-`lerd env` writes lerd's own defaults into `.env` (for example `DB_USERNAME=lerd`). When you want different values on your machine without hand-editing `.env` after every run, drop them into a personal `.env.lerd_override` file in the project root. It is plain dotenv syntax, it is never committed (lerd adds it to the repository's `.git/info/exclude`, never to your `.gitignore`), and every `KEY=VALUE` in it is layered on **last** when you run `lerd env`, winning over lerd's defaults and every computed value (`DB_DATABASE`, `APP_URL`, and so on).
+`lerd env` writes lerd's own defaults into `.env` (for example `DB_USERNAME=lerd`). When you want different values on your machine without hand-editing `.env` after every run, drop them into a personal `.env.lerd_override` file in the project root. It is plain dotenv syntax, it is never committed (lerd adds it to the repository's `.git/info/exclude`, never to your `.gitignore`), and every `KEY=VALUE` in it is layered on **last** when you run `lerd env`, winning over lerd's defaults and every computed value (`DB_DATABASE`, `APP_URL`, and so on). Its values hold between runs too: `lerd secure`, `lerd unsecure`, and a change of the site's primary domain or TLD rewrite `APP_URL` and the `VITE_REVERB_*` keys in `.env`, but leave alone any key the file sets.
 
 ```bash
 lerd env:override DB_USERNAME=postgres DB_PASSWORD=secret

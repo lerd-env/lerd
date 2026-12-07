@@ -248,6 +248,29 @@ func TestSyncPrimaryDomain_skipsAbsentKeys(t *testing.T) {
 	}
 }
 
+// A key the personal override file sets keeps the developer's value through a
+// secure or a domain change, as it does through `lerd env`; the rest still move.
+func TestSyncPrimaryDomain_leavesKeysTheOverrideFileSets(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		".env":       "APP_URL=http://localhost:8000\nVITE_REVERB_HOST=old.test\nVITE_REVERB_SCHEME=http\nVITE_REVERB_PORT=8080\n",
+		OverrideFile: "APP_URL=http://localhost:8000\nVITE_REVERB_PORT=8080\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := SyncPrimaryDomain(dir, ".env", "APP_URL", "new.test", true); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "APP_URL=http://localhost:8000\nVITE_REVERB_HOST=new.test\nVITE_REVERB_SCHEME=https\nVITE_REVERB_PORT=8080\n"
+	if got := readEnv(t, filepath.Join(dir, ".env")); got != want {
+		t.Errorf(".env =\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestSyncPrimaryDomain_noEnvFile_silent(t *testing.T) {
 	err := SyncPrimaryDomain(t.TempDir(), ".env", "APP_URL", "new.test", true)
 	if err != nil {

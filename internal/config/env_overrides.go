@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,13 +82,9 @@ func syncMainEnvOverrides(projectPath, domain, scheme string) error {
 		return nil
 	}
 	updates := EnvOverrides(projectPath, domain, scheme, false)
-	personal, _ := envfile.ReadOverride(projectPath)
+	envfile.DeleteOverridden(projectPath, updates)
 	binding := DBEnvBindingFor(projectPath)
-	for k := range updates {
-		if _, pinned := personal[k]; pinned || binding.NamesDatabase(k) {
-			delete(updates, k)
-		}
-	}
+	maps.DeleteFunc(updates, func(k, _ string) bool { return binding.NamesDatabase(k) })
 	if len(updates) == 0 {
 		return nil
 	}

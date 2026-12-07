@@ -2,6 +2,7 @@ package envfile
 
 import (
 	"bufio"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,4 +60,14 @@ func ReadOverride(dir string) (overrides map[string]string, external map[string]
 		overrides[k] = v
 	}
 	return overrides, external
+}
+
+// DeleteOverridden removes from updates every key dir's OverrideFile sets, so a
+// write outside `lerd env` leaves the developer's own value where it is.
+func DeleteOverridden(dir string, updates map[string]string) {
+	personal, _ := ReadOverride(dir)
+	maps.DeleteFunc(updates, func(k, _ string) bool {
+		_, pinned := personal[k]
+		return pinned
+	})
 }
