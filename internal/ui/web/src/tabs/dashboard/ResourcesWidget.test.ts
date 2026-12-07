@@ -97,7 +97,7 @@ describe('ResourcesWidget disk block', () => {
     );
     const { getByText } = render(ResourcesWidget);
     expect(getByText('Clean up')).toBeTruthy();
-    expect(getByText('1.00 GB lerd, 2.00 GB other')).toBeTruthy();
+    expect(getByText('1.00 GB Lerd, 2.00 GB other')).toBeTruthy();
   });
 
   it('stays hidden while the scan is unavailable', () => {
