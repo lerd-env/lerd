@@ -986,14 +986,23 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	}
 	var projectOverrides map[string]string
 	declaredDB := ""
+	isolatedDB := false
 	if branch != "" {
 		dbName, domain = worktreeEnvTarget(site, branch)
 		bucket = s3BucketName(dbName)
+		_, isolatedDB = config.WorktreeDBInUse(site.Name, branch)
+		if envFormat == envfile.FormatDotenv {
+			projectOverrides = config.WorktreeEnvOverrides(site.Path, cwd, domain, scheme)
+		}
 	} else {
 		dbName = keptDBName(cwd, dbName, envKeepForeignDB)
 		if envFormat == envfile.FormatDotenv {
 			projectOverrides = config.EnvOverrides(cwd, domain, scheme, false)
 		}
+	}
+	// A worktree sharing the parent's database takes the one its map names, as
+	// the main checkout does; an isolated one keeps the database made for it.
+	if !isolatedDB {
 		if declaredDB = declaredDBName(cwd, envfile.Unquoted(projectOverrides), envOverrides); declaredDB != "" {
 			dbName, bucket = declaredDB, s3BucketName(declaredDB)
 		}
@@ -1450,8 +1459,8 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		keepPickedDrivers(fw, cwd, envMap, updates)
 	}
 
-	// 4e. The project's env_overrides win over lerd's computed values, as they
-	// do in a worktree, which resolves its own from them on its watcher pass.
+	// 4e. The project's env_overrides win over lerd's computed values, resolved
+	// in a worktree for its own domain as its watcher pass resolves them.
 	if len(projectOverrides) > 0 {
 		envInfo("  Applying %d value(s) from env_overrides in .lerd.yaml\n", len(projectOverrides))
 		maps.Copy(updates, projectOverrides)

@@ -149,7 +149,7 @@ func TestMigrateWorktreeVhosts_RewritesConfsAndEnv(t *testing.T) {
 	worktrees := []gitpkg.Worktree{
 		{Name: "wt", Branch: "feat-x", Path: wtPath, Domain: "feat-x.alpha.test"},
 	}
-	migrateWorktreeVhosts(worktrees, "alpha.localhost", "8.4", "alpha", false, nil)
+	migrateWorktreeVhosts(worktrees, filepath.Join(tmp, "alpha"), "alpha.localhost", "8.4", "alpha", false, nil)
 
 	if _, err := os.Stat(staleConf); !os.IsNotExist(err) {
 		t.Errorf("stale worktree conf should be gone; stat err = %v", err)
@@ -193,7 +193,7 @@ func TestMigrateWorktreeVhosts_HostProxyUsesParentProxy(t *testing.T) {
 		{Name: "wt", Branch: "feat-x", Path: wtPath, Domain: "feat-x.alpha.test"},
 	}
 	proxy := &config.ProxyConfig{Command: "npm run dev", Port: 5173}
-	migrateWorktreeVhosts(worktrees, "alpha.localhost", "", "alpha", false, proxy)
+	migrateWorktreeVhosts(worktrees, filepath.Join(tmp, "alpha"), "alpha.localhost", "", "alpha", false, proxy)
 
 	freshConf := filepath.Join(config.NginxConfD(), "feat-x.alpha.localhost.conf")
 	if _, err := os.Stat(freshConf); err != nil {

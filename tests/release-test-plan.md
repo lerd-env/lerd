@@ -898,6 +898,11 @@ lerd worktree add -b feat-x
       resolved for its own domain; `lerd unsecure` then moves a `{{scheme}}`
       value in the main checkout to `http`, and a connection the map declares
       over a different database under `services` gets its own server started
+- [ ] With `APP_URL: "{{scheme}}://app.{{domain}}"` in `env_overrides`, a
+      worktree's `APP_URL` keeps its `app.` label, on the new scheme at once,
+      through `lerd unsecure` and `lerd secure` of the parent and through
+      `lerd env` run inside the worktree, and a key the worktree's own
+      `.env.lerd_override` sets survives the watcher's next pass
 
 ---
 

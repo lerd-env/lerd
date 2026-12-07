@@ -119,14 +119,21 @@ lerd isolate "${was:-8.3}" </dev/null >/dev/null 2>&1
 
 host=$(site_host "$DEMO_DIR")
 cp .lerd.yaml /tmp/lerd-vm-lerd.yaml && cp .env /tmp/lerd-vm-env
-printf 'env_overrides:\n  SESSION_DOMAIN: ".{{domain}}"\n  VM_ASSET_URL: "{{scheme}}://cdn.{{domain}}"\n  VM_BRANCH_DB: "{{parent}}_{{branch}}"\n' >>.lerd.yaml
+printf 'env_overrides:\n  APP_URL: "{{scheme}}://app.{{domain}}"\n  SESSION_DOMAIN: ".{{domain}}"\n  VM_ASSET_URL: "{{scheme}}://cdn.{{domain}}"\n  VM_BRANCH_DB: "{{parent}}_{{branch}}"\n' >>.lerd.yaml
 check "7.29 lerd env applies env_overrides to the main checkout, less a {{branch}} value" bash -c "lerd env >/dev/null 2>&1 && grep -qx 'SESSION_DOMAIN=.$host' .env && ! grep -q '^VM_BRANCH_DB=' .env"
 check "a worktree with env_overrides" lerd worktree add -b "vmo$tag"
 check "7.29 [partial] the worktree resolves both for its own domain" bash -c "grep -qx 'SESSION_DOMAIN=.vmo$tag.$host' '$(wt "vmo$tag")/.env' && grep -q '^VM_BRANCH_DB=.*_vmo$tag\$' '$(wt "vmo$tag")/.env'"
 if [ "$scheme" = https ]; then
 	check "7.29 [partial] lerd unsecure moves an env_overrides value to http in the main checkout" bash -c "lerd unsecure >/dev/null 2>&1 && grep -qx 'VM_ASSET_URL=http://cdn.$host' .env"
+	check "7.30 [partial] the worktree's env_overrides APP_URL follows lerd unsecure at once" grep -qx "APP_URL=http://app.vmo$tag.$host" "$(wt "vmo$tag")/.env"
 	lerd secure </dev/null >/dev/null 2>&1
+	check "7.30 [partial] and lerd secure" grep -qx "APP_URL=https://app.vmo$tag.$host" "$(wt "vmo$tag")/.env"
 fi
+check "7.30 lerd env inside the worktree keeps its env_overrides APP_URL" bash -c "cd '$(wt "vmo$tag")' && lerd env >/dev/null 2>&1 && grep -qx 'APP_URL=$scheme://app.vmo$tag.$host' .env"
+# The watcher realigns a stale map value; once it has, the pass is done.
+(cd "$(wt "vmo$tag")" && printf 'SESSION_DOMAIN=.vm-mine.test\n' >.env.lerd_override && lerd env </dev/null >/dev/null 2>&1 && sed -i 's|^VM_ASSET_URL=.*|VM_ASSET_URL=stale|' .env && git symbolic-ref HEAD "refs/heads/vmo$tag")
+check "7.30 [partial] the watcher pass realigns the worktree" wait_for 30 grep -qx "VM_ASSET_URL=$scheme://cdn.vmo$tag.$host" "$(wt "vmo$tag")/.env"
+check "7.30 [partial] and keeps a key the worktree's .env.lerd_override sets" grep -qx 'SESSION_DOMAIN=.vm-mine.test' "$(wt "vmo$tag")/.env"
 lerd worktree remove --force "$(wt "vmo$tag")" </dev/null >/dev/null 2>&1
 git branch -q -D "vmo$tag" 2>/dev/null
 printf 'services:\n  - mysql\nenv_overrides:\n  DB_CONNECTION: pgsql\n  DB_HOST: lerd-postgres\n  DB_PORT: "5432"\n' >.lerd.yaml

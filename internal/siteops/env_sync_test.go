@@ -69,3 +69,48 @@ func TestSyncEnvIfPrimaryChanged_movesTheMainCheckoutsEnvOverrides(t *testing.T)
 		}
 	}
 }
+
+// A worktree's env_overrides values follow a new primary domain at once, as its
+// watcher pass would write them, short of an isolated database and a key the
+// worktree's own .env.lerd_override pins.
+func TestSyncEnvIfPrimaryChanged_movesTheWorktreesEnvOverrides(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	main := t.TempDir()
+	checkout := t.TempDir()
+	wtMeta := filepath.Join(main, ".git", "worktrees", "feat")
+	if err := os.MkdirAll(wtMeta, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range map[string]string{
+		filepath.Join(wtMeta, "HEAD"):   "ref: refs/heads/feat-x\n",
+		filepath.Join(wtMeta, "gitdir"): filepath.Join(checkout, ".git") + "\n",
+		filepath.Join(main, ".lerd.yaml"): `env_overrides:
+  APP_URL: "{{scheme}}://app.{{domain}}"
+  CACHE_PREFIX: "{{parent}}_{{branch}}_"
+  SESSION_DOMAIN: ".{{domain}}"
+  DB_DATABASE: "{{parent}}_{{branch}}"
+`,
+		filepath.Join(checkout, ".env"):                   "APP_URL=http://app.feat-x.acme.test\nCACHE_PREFIX=stale\nSESSION_DOMAIN=.mine.test\nDB_DATABASE=feat_isolated\nVITE_REVERB_HOST=feat-x.acme.test\n",
+		filepath.Join(checkout, config.LocalOverrideFile): "db_isolated: true\n",
+		filepath.Join(checkout, ".env.lerd_override"):     "SESSION_DOMAIN=.mine.test\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	site := &config.Site{Name: "shop", Path: main, Domains: []string{"shop.test"}}
+	if err := config.AddSite(*site); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SyncEnvIfPrimaryChanged(site, "acme.test"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, _ := os.ReadFile(filepath.Join(checkout, ".env"))
+	want := "APP_URL=http://app.feat-x.shop.test\nCACHE_PREFIX=shop_feat-x_\nSESSION_DOMAIN=.mine.test\nDB_DATABASE=feat_isolated\nVITE_REVERB_HOST=feat-x.shop.test\n"
+	if string(got) != want {
+		t.Errorf("worktree .env =\n%s\nwant\n%s", got, want)
+	}
+}

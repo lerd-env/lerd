@@ -527,3 +527,96 @@ func TestRunEnv_KeepsTheConnectionTheDeclaredValuesLeave(t *testing.T) {
 		})
 	}
 }
+
+// `lerd env` inside a worktree writes the values env_overrides resolve for its
+// domain, as its watcher pass does, rather than the bare <scheme>://<domain>.
+func TestRunEnv_AppliesProjectEnvOverridesInAWorktree(t *testing.T) {
+	dir, _ := foreignDBSite(t, "APP_KEY=base64:x\n")
+	checkout := t.TempDir()
+	meta := filepath.Join(dir, ".git", "worktrees", "feat")
+	if err := os.MkdirAll(meta, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range map[string]string{
+		filepath.Join(meta, "HEAD"):        "ref: refs/heads/feat\n",
+		filepath.Join(meta, "gitdir"):      filepath.Join(checkout, ".git") + "\n",
+		filepath.Join(checkout, "artisan"): "",
+		filepath.Join(checkout, ".env"):    "APP_KEY=base64:x\nAPP_URL=http://app.feat.shop.test\nCACHE_PREFIX=stale\n",
+		filepath.Join(dir, ".lerd.yaml"):   "env_overrides:\n  APP_URL: \"{{scheme}}://app.{{domain}}\"\n  CACHE_PREFIX: \"{{parent}}_{{branch}}_\"\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(checkout)
+
+	if err := runEnv(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	got := envOf(t, checkout)
+	for _, line := range []string{"APP_URL=http://app.feat.shop.test\n", "CACHE_PREFIX=shop_feat_\n"} {
+		if !strings.Contains(got, line) {
+			t.Errorf("worktree .env lacks %q:\n%s", line, got)
+		}
+	}
+}
+
+// A worktree sharing the parent's database creates the one its map names, as
+// the main checkout does; an isolated one, a pinned name and a kept server do not.
+func TestRunEnv_CreatesTheDatabaseAWorktreesEnvOverridesName(t *testing.T) {
+	for _, tc := range []struct {
+		name, personal, host string
+		isolated, keep       bool
+		want                 bool
+	}{
+		{name: "shared", want: true},
+		{name: "shared on an automatic run", keep: true, want: true},
+		{name: "isolated", isolated: true},
+		{name: "pinned", personal: "DB_DATABASE=mine\n"},
+		{name: "kept on a foreign server", host: "db.example.com", keep: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host := "lerd-mysql"
+			if tc.host != "" {
+				host = tc.host
+			}
+			env := "APP_KEY=base64:x\nDB_CONNECTION=mysql\nDB_HOST=" + host + "\nDB_PORT=3306\nDB_DATABASE=shop\nDB_USERNAME=root\nDB_PASSWORD=lerd\n"
+			dir, calls := foreignDBSite(t, env)
+			envKeepForeignDB = tc.keep
+			checkout := t.TempDir()
+			meta := filepath.Join(dir, ".git", "worktrees", "feat")
+			if err := os.MkdirAll(meta, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			files := map[string]string{
+				filepath.Join(meta, "HEAD"):        "ref: refs/heads/feat\n",
+				filepath.Join(meta, "gitdir"):      filepath.Join(checkout, ".git") + "\n",
+				filepath.Join(checkout, "artisan"): "",
+				filepath.Join(checkout, ".env"):    env,
+				filepath.Join(dir, ".lerd.yaml"):   "env_overrides:\n  DB_DATABASE: \"{{parent}}_{{branch}}\"\n",
+			}
+			if tc.personal != "" {
+				files[filepath.Join(checkout, envOverrideFile)] = tc.personal
+			}
+			for path, body := range files {
+				if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.isolated {
+				if err := config.AddWorktreeDB(config.WorktreeDBEntry{Site: "shop", Branch: "feat", Service: "mysql", DBName: "shop_feat_isolated"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Chdir(checkout)
+
+			if err := runEnv(nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			if got := slices.Contains(calls.databases, "mysql/shop_feat"); got != tc.want {
+				t.Errorf("created %v, want mysql/shop_feat created: %v", calls.databases, tc.want)
+			}
+		})
+	}
+}

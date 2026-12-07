@@ -66,24 +66,32 @@ func EnvOverrides(sitePath, domain, scheme string, worktree bool) map[string]str
 	return resolved
 }
 
-// syncMainEnvOverrides rewrites the keys env_overrides owns in a site's main
-// checkout for its domain and scheme. The database key waits for lerd env, which
-// creates what it names; .env.lerd_override keys stay the user's.
-func syncMainEnvOverrides(projectPath, domain, scheme string) error {
-	if _, err := FindSiteByPath(projectPath); err != nil {
-		return nil
+// WorktreeEnvOverrides resolves the env_overrides of the site at sitePath for its
+// worktree at worktreePath. An isolated worktree's database key belongs to
+// SetWorktreeDBIsolated, so the map's value for it is left out.
+func WorktreeEnvOverrides(sitePath, worktreePath, domain, scheme string) map[string]string {
+	overrides := EnvOverrides(sitePath, domain, scheme, true)
+	if len(overrides) > 0 && WorktreeDBIsolated(worktreePath) {
+		binding := DBEnvBindingFor(sitePath)
+		maps.DeleteFunc(overrides, func(k, _ string) bool { return binding.NamesDatabase(k) })
 	}
-	file, format, _, ok := EnvWriteTarget(projectPath)
+	return overrides
+}
+
+// syncEnvOverrides writes the env_overrides values resolved for a checkout into
+// its env file, less the keys its .env.lerd_override sets and the database key,
+// which waits for lerd env or the watcher pass to move it.
+func syncEnvOverrides(checkoutPath string, updates map[string]string) error {
+	file, format, _, ok := EnvWriteTarget(checkoutPath)
 	if !ok || format != envfile.FormatDotenv {
 		return nil
 	}
-	path := filepath.Join(projectPath, file)
+	path := filepath.Join(checkoutPath, file)
 	if _, err := os.Stat(path); err != nil {
 		return nil
 	}
-	updates := EnvOverrides(projectPath, domain, scheme, false)
-	envfile.DeleteOverridden(projectPath, updates)
-	binding := DBEnvBindingFor(projectPath)
+	envfile.DeleteOverridden(checkoutPath, updates)
+	binding := DBEnvBindingFor(checkoutPath)
 	maps.DeleteFunc(updates, func(k, _ string) bool { return binding.NamesDatabase(k) })
 	if len(updates) == 0 {
 		return nil

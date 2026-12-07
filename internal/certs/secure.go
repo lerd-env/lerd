@@ -46,12 +46,12 @@ func SecureSite(site config.Site) error {
 				if RegenerateHostProxyWorktreeVhost != nil {
 					_ = RegenerateHostProxyWorktreeVhost(site, wt.Path, wt.Domain, true)
 				}
-				config.SyncSiteURL(wt.Path, wt.Domain, true) //nolint:errcheck
+				config.SyncWorktreeURL(site.Path, wt.Path, wt.Domain, true) //nolint:errcheck
 				continue
 			}
 			effectivePHP := config.WorktreePHPVersion(wt.Path, site.PHPVersion)
 			_ = webserver.ApplyWorktree(wt.Domain, wt.Path, effectivePHP, site.PrimaryDomain(), site.Name, wt.Branch, true)
-			config.SyncSiteURL(wt.Path, wt.Domain, true) //nolint:errcheck
+			config.SyncWorktreeURL(site.Path, wt.Path, wt.Domain, true) //nolint:errcheck
 		}
 	}
 
@@ -131,12 +131,12 @@ func UnsecureSite(site config.Site) error {
 				if RegenerateHostProxyWorktreeVhost != nil {
 					_ = RegenerateHostProxyWorktreeVhost(site, wt.Path, wt.Domain, false)
 				}
-				config.SyncSiteURL(wt.Path, wt.Domain, false) //nolint:errcheck
+				config.SyncWorktreeURL(site.Path, wt.Path, wt.Domain, false) //nolint:errcheck
 				continue
 			}
 			effectivePHP := config.WorktreePHPVersion(wt.Path, site.PHPVersion)
 			_ = webserver.ApplyWorktree(wt.Domain, wt.Path, effectivePHP, "", site.Name, wt.Branch, false)
-			config.SyncSiteURL(wt.Path, wt.Domain, false) //nolint:errcheck
+			config.SyncWorktreeURL(site.Path, wt.Path, wt.Domain, false) //nolint:errcheck
 		}
 	}
 

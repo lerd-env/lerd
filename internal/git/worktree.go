@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -389,18 +390,7 @@ func EnsureWorktreeEnv(mainRepoPath, worktreePath, worktreeDomain string, secure
 	// env_overrides are dotenv KEY=VALUE templates (Laravel multi-tenancy and
 	// similar); they don't apply to the php-config formats.
 	if format == envfile.FormatDotenv {
-		if overrides := config.EnvOverrides(mainRepoPath, worktreeDomain, scheme, true); len(overrides) > 0 {
-			// An isolated worktree's database key belongs to SetWorktreeDBIsolated,
-			// and a template for it would clobber it on the next watcher tick.
-			dbIsolated := config.WorktreeDBIsolated(worktreePath)
-			binding := config.DBEnvBindingFor(mainRepoPath)
-			for k, v := range overrides {
-				if dbIsolated && binding.NamesDatabase(k) {
-					continue
-				}
-				updates[k] = v
-			}
-		}
+		maps.Copy(updates, config.WorktreeEnvOverrides(mainRepoPath, worktreePath, worktreeDomain, scheme))
 	}
 
 	for k, v := range committedDefaultConnection(mainRepoPath, worktreePath, envFile, format) {
@@ -408,6 +398,8 @@ func EnsureWorktreeEnv(mainRepoPath, worktreePath, worktreeDomain string, secure
 			updates[k] = v
 		}
 	}
+	// A key the worktree's own .env.lerd_override sets stays the developer's.
+	envfile.DeleteOverridden(worktreePath, updates)
 
 	if len(updates) == 0 {
 		return

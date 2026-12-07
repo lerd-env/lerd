@@ -36,17 +36,33 @@ func URLTargetFor(path string) (envFile, urlKey string) {
 	return envFile, urlKey
 }
 
-// SyncSiteURL rewrites the framework's base URL key and Vite/Reverb keys for the
-// domain and TLS state, then, in a main checkout, the keys env_overrides owns.
-// Securing or renaming a site goes through this, never envfile directly.
+// SyncSiteURL rewrites the framework's base URL key and Vite/Reverb keys in a
+// site's main checkout for the domain and TLS state, then the keys env_overrides
+// owns. Securing or renaming a site goes through this, never envfile directly.
 func SyncSiteURL(projectPath, domain string, secured bool) error {
-	file, key := URLTargetFor(projectPath)
-	if err := envfile.SyncPrimaryDomain(projectPath, file, key, domain, secured); err != nil {
+	return syncCheckoutURL(projectPath, domain, secured, func(scheme string) map[string]string {
+		return EnvOverrides(projectPath, domain, scheme, false)
+	})
+}
+
+// SyncWorktreeURL is SyncSiteURL for a worktree of the site at sitePath, whose
+// env_overrides keys take the values the worktree's watcher pass resolves.
+func SyncWorktreeURL(sitePath, worktreePath, domain string, secured bool) error {
+	return syncCheckoutURL(worktreePath, domain, secured, func(scheme string) map[string]string {
+		return WorktreeEnvOverrides(sitePath, worktreePath, domain, scheme)
+	})
+}
+
+// syncCheckoutURL writes the URL keys first so that the env_overrides values,
+// resolved by overrides for the scheme, win where both name a key.
+func syncCheckoutURL(checkoutPath, domain string, secured bool, overrides func(scheme string) map[string]string) error {
+	file, key := URLTargetFor(checkoutPath)
+	if err := envfile.SyncPrimaryDomain(checkoutPath, file, key, domain, secured); err != nil {
 		return err
 	}
 	scheme := "http"
 	if secured {
 		scheme = "https"
 	}
-	return syncMainEnvOverrides(projectPath, domain, scheme)
+	return syncEnvOverrides(checkoutPath, overrides(scheme))
 }

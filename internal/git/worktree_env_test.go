@@ -325,6 +325,32 @@ func TestEnsureWorktreeEnv_isolatedDBOverrideSkipped(t *testing.T) {
 	}
 }
 
+// A key the worktree's own .env.lerd_override sets keeps its value on the
+// watcher pass, the URL key included, while the isolated database stays put.
+func TestEnsureWorktreeEnv_leavesKeysTheWorktreesOverrideFileSets(t *testing.T) {
+	main := t.TempDir()
+	wt := t.TempDir()
+	for path, body := range map[string]string{
+		filepath.Join(main, ".env"):                 "APP_URL=http://harborlist.test\nDB_DATABASE=rapids\n",
+		filepath.Join(main, ".lerd.yaml"):           "env_overrides:\n  SESSION_DOMAIN: \".{{domain}}\"\n  CACHE_PREFIX: \"{{branch}}_\"\n  DB_DATABASE: \"{{parent}}_{{branch}}\"\n",
+		filepath.Join(wt, ".env"):                   "APP_URL=http://localhost:8001\nSESSION_DOMAIN=.mine.test\nCACHE_PREFIX=stale\nDB_DATABASE=rapids_feat_x\n",
+		filepath.Join(wt, envfile.OverrideFile):     "APP_URL=http://localhost:8001\nSESSION_DOMAIN=.mine.test\n",
+		filepath.Join(wt, config.LocalOverrideFile): "db_isolated: true\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	EnsureWorktreeEnv(main, wt, "feat-x.harborlist.test", false)
+
+	got, _ := os.ReadFile(filepath.Join(wt, ".env"))
+	want := "APP_URL=http://localhost:8001\nSESSION_DOMAIN=.mine.test\nCACHE_PREFIX=feat-x_\nDB_DATABASE=rapids_feat_x\n"
+	if string(got) != want {
+		t.Errorf("worktree .env =\n%s\nwant\n%s", got, want)
+	}
+}
+
 // TestEnsureWorktreeEnv_envOverridesWinWhenNotIsolated is the symmetric
 // invariant: with db_isolated:false (the default), env_overrides for
 // DB_DATABASE still apply. This protects users who deliberately template
