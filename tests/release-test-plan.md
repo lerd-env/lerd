@@ -1446,6 +1446,10 @@ Run last on each guest, because it is destructive.
 - [ ] `lerd uninstall --force` skips prompts on a second guest
 - [ ] Reinstall on top of the uninstalled machine and **https → 200** again on a
       re-linked existing project, with its data intact
+- [ ] On macOS, by hand: after `lerd uninstall`, a reinstall prints no
+      `lerd-supervisor` WARN, nginx, lerd-dns and under the native runtime the
+      PHP pools the sites use come up, and no
+      `~/.local/share/lerd/runner/*.disabled` marker is left behind
 - [ ] On macOS, by hand: `lerd uninstall` asks to remove the desktop app, quits
       it and deletes `Lerd.app`; its `~/Library/Application Support/Lerd` goes
       only with **remove my data**, and an app that will not quit is left in

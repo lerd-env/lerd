@@ -1028,3 +1028,52 @@ func TestMergeMigrationRestarts_keepsHealTornDownContainers(t *testing.T) {
 		t.Errorf("expected the de-duplicated union of 3 containers, got %v", got)
 	}
 }
+
+// On macOS lerd-dns, nginx, the watcher and the UI all run under lerd-supervisor,
+// so a first install that starts any of them before writing it gets "plist not found".
+func TestInstallWritesSupervisorBeforeStartingDaemons(t *testing.T) {
+	src, err := os.ReadFile("install.go")
+	if err != nil {
+		t.Fatalf("reading install.go: %v", err)
+	}
+	body := string(src)
+	sup := strings.Index(body, "installSupervisor(autostartOn)")
+	if sup < 0 {
+		t.Fatal("install must call installSupervisor")
+	}
+	for _, start := range []string{`step("Starting lerd-dns")`, `step("Starting lerd-nginx")`, `step("Restarting watcher service")`, `step("Starting lerd-ui")`} {
+		if i := strings.Index(body, start); i >= 0 && i < sup {
+			t.Errorf("%s runs before installSupervisor", start)
+		}
+	}
+}
+
+// An uninstall from an older lerd could leave nginx's runner unit disabled.
+// Install arms it again under autostart, as installDNSService does for lerd-dns.
+func TestInstallArmsHostNginxUnderAutostart(t *testing.T) {
+	src, err := os.ReadFile("install.go")
+	if err != nil {
+		t.Fatalf("reading install.go: %v", err)
+	}
+	body := string(src)
+	start := strings.Index(body, `step("Writing nginx service unit")`)
+	end := strings.Index(body, `step("Writing nginx quadlet")`)
+	if start < 0 || end < start {
+		t.Fatal("could not find the host nginx unit step")
+	}
+	if !strings.Contains(body[start:end], "services.Mgr.Enable(podman.WebServerUnit)") {
+		t.Error("the host nginx step must enable its unit under autostart")
+	}
+}
+
+// Uninstall removes the native PHP pools' units, so install brings them back the
+// way lerd start does, or a reinstall under the native runtime serves no site.
+func TestInstallStartsTheNativeRuntime(t *testing.T) {
+	src, err := os.ReadFile("install.go")
+	if err != nil {
+		t.Fatalf("reading install.go: %v", err)
+	}
+	if !strings.Contains(string(src), "startNativeRuntime()") {
+		t.Error("install must call startNativeRuntime, as lerd start does")
+	}
+}

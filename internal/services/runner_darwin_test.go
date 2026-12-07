@@ -648,3 +648,68 @@ func TestRunnerStartWaitsOutASupervisorStillComingUp(t *testing.T) {
 		t.Fatalf("supervisor started %d times, want once", starts)
 	}
 }
+
+// ListContainerUnits is ListServiceUnits on macOS, so uninstall removes every
+// unit through RemoveContainerUnit. A runner unit and its disabled marker must
+// go that way too, or a reinstall keeps the unit off at every login.
+func TestRemoveContainerUnitRetiresRunnerUnit(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	useFakeRunner(t)
+	if err := WriteRunnerUnit("lerd-nginx", viteUnit); err != nil {
+		t.Fatal(err)
+	}
+	if err := setRunnerUnitDisabled("lerd-nginx", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mgr.RemoveContainerUnit("lerd-nginx"); err != nil {
+		t.Fatalf("RemoveContainerUnit: %v", err)
+	}
+	if IsRunnerUnit("lerd-nginx") {
+		t.Error("the unit file was left behind")
+	}
+	if _, err := os.Stat(runnerDisabledPath("lerd-nginx")); !os.IsNotExist(err) {
+		t.Error("the disabled marker was left behind")
+	}
+}
+
+// Install's supervisor restart runs in the background. Returning before the new
+// supervisor answers let the next unit start reload it a second time, and the
+// two reloads left it unloaded. RestartSupervisor waits for the new process.
+func TestRestartSupervisorWaitsForTheNewProcess(t *testing.T) {
+	useTempHome(t)
+	pid := 100
+	prevLaunchctl, prevReload, prevStatus, prevTick := launchctl, reloadSupervisorFn, runnerStatus, runnerWaitTick
+	t.Cleanup(func() {
+		launchctl, reloadSupervisorFn, runnerStatus, runnerWaitTick = prevLaunchctl, prevReload, prevStatus, prevTick
+	})
+	launchctl = func(args ...string) ([]byte, error) {
+		return []byte(fmt.Sprintf("\tstate = running\n\tpid = %d\n", pid)), nil
+	}
+	polls := 0
+	reloadSupervisorFn = func(string, string, string) error { return nil }
+	runnerStatus = func() (map[string]int, error) {
+		polls++
+		if polls == 3 {
+			pid = 200
+		}
+		return map[string]int{}, nil
+	}
+	runnerWaitTick = time.Millisecond
+
+	if err := RestartSupervisor(); err != nil {
+		t.Fatalf("RestartSupervisor = %v", err)
+	}
+	if pid != 200 {
+		t.Fatal("RestartSupervisor returned while the old supervisor still answered")
+	}
+}
+
+func TestSupervisorPIDReadsLaunchctlPrint(t *testing.T) {
+	if got := parseLaunchdPID("\tstate = running\n\tprogram = /x\n\tpid = 4242\n"); got != 4242 {
+		t.Errorf("pid = %d, want 4242", got)
+	}
+	if got := parseLaunchdPID("\tstate = not running\n"); got != 0 {
+		t.Errorf("pid = %d, want 0 with no process", got)
+	}
+}
