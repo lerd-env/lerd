@@ -287,7 +287,9 @@ func RunWith(ctx context.Context, path string, fw *config.Framework, opts Option
 		if c, ok := checkAppKey(envPath, fw); ok {
 			add(c)
 		}
-		if c, ok := checkEnvDrift(path, envPath, filepath.Join(path, exampleFile)); ok {
+		proj, err := config.LoadProjectConfig(path)
+		provided := err == nil && proj != nil && proj.EnvProvider != ""
+		if c, ok := checkEnvDrift(path, envPath, filepath.Join(path, exampleFile), provided); ok {
 			add(c)
 		}
 	}
@@ -782,11 +784,13 @@ func checkEnvKeySet(read func(string) string, spec config.DoctorCheck) Check {
 	return Check{Name: spec.Name, Status: StatusOK}
 }
 
-// checkEnvDrift warns when .env.example declares keys the project's .env is
-// missing — the classic "pulled main, app breaks on a new env var" trap. Only
-// key names are surfaced, never values, so it's safe to return over the wire.
-// Skipped (ok=false) when there's no .env.example to compare against.
-func checkEnvDrift(path, envPath, examplePath string) (Check, bool) {
+// checkEnvDrift warns, naming keys and never values, when .env lacks keys the
+// .env.example declares. It is skipped with no example, or when provided says an
+// env_provider supplies values .env is meant to lack.
+func checkEnvDrift(path, envPath, examplePath string, provided bool) (Check, bool) {
+	if provided {
+		return Check{}, false
+	}
 	if _, err := os.Stat(examplePath); err != nil {
 		return Check{}, false
 	}
