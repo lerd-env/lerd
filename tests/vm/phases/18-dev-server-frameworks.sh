@@ -176,6 +176,12 @@ check_out "18.1 a missing runtime lerd can install is named with its install com
 check_out "18.1 and runtime:list reports it missing" 'vmlane-rt@latest +not installed' lerd runtime:list
 rm -f "$DEFS/vmnotool.yaml"
 
+# A rerun on a used guest: the last run's sites still hold the declared ports,
+# and 18.2 would be offered the next free one. Each block rebuilds its site.
+for d in vmnestapp vmdjango vmaxum vmrails; do
+	(cd "$PROJECTS/$d" 2>/dev/null && lerd unlink) </dev/null >/dev/null 2>&1
+done
+
 # --- Node: the real NestJS scaffold, through lerd new.
 tick='setInterval(function(){require("fs").writeFileSync("/tmp/lerd-vm-tick-nest","1")},500)'
 define nest package.json @nestjs/core 'npm run start:dev' 43100 "node -e '$tick'" 'npm run build' \
