@@ -707,3 +707,41 @@ func urlInstanceSite(t *testing.T) (Site, Instance) {
 	}
 	return site, inst
 }
+
+// A db command in a worktree of an app with instances acts as the main checkout
+// does: it needs an instance, and -i reaches that instance's database as the
+// worktree serves it, its isolated copy when the worktree has a database.
+func TestInstanceDatabaseFor_worktreeActsAsTheCheckout(t *testing.T) {
+	setConfigDir(t)
+	installStoreFramework(t, acmeWithSQLite())
+	main, wt := t.TempDir(), t.TempDir()
+	for _, dir := range []string{main, wt} {
+		writeProjectFile(t, dir, "acme.lock", "")
+		writeProjectFile(t, dir, ".env", "DB_CONNECTION=mysql\nDB_HOST=lerd-mysql\nDB_DATABASE=acme\n")
+		writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n  us: {}\n")
+	}
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: main}
+	if err := AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	prev := WorktreeOf
+	WorktreeOf = func(dir string) (*Site, string, bool) { return &site, "feat", SamePath(dir, wt) }
+	t.Cleanup(func() { WorktreeOf = prev })
+
+	var required *InstanceRequiredError
+	if _, err := InstanceDatabaseFor(wt, "", ""); !errors.As(err, &required) {
+		t.Errorf("err = %v, want an instance required", err)
+	}
+	if db, err := InstanceDatabaseFor(wt, "eu", ""); err != nil || db != "acme_eu" {
+		t.Errorf("shared = %q, %v; want acme_eu", db, err)
+	}
+	if err := AddWorktreeDB(WorktreeDBEntry{Site: "acme", Branch: "feat", Service: "mysql", DBName: "acme_feat"}); err != nil {
+		t.Fatal(err)
+	}
+	if db, err := InstanceDatabaseFor(wt, "eu", ""); err != nil || db != "acme_eu_feat" {
+		t.Errorf("isolated = %q, %v; want acme_eu_feat", db, err)
+	}
+	if db, err := InstanceDatabaseFor(main, "eu", ""); err != nil || db != "acme_eu" {
+		t.Errorf("main = %q, %v; want acme_eu", db, err)
+	}
+}

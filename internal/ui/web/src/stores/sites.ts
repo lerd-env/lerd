@@ -122,6 +122,14 @@ export interface Site {
     framework_workers?: FrameworkWorker[];
     idle_suspended_workers?: string[];
   }>;
+  // The instances the site runs as, each on its own domain with its own
+  // database and its own copies of the site's workers.
+  instances?: Array<{
+    name: string;
+    domain: string;
+    database?: string;
+    workers?: FrameworkWorker[];
+  }>;
   has_queue_worker?: boolean;
   has_schedule_worker?: boolean;
   has_horizon?: boolean;
@@ -296,6 +304,19 @@ export function siteBroken(s: Site): boolean {
 }
 
 export const brokenSites = derived(sites, ($s) => $s.filter(siteBroken));
+
+const siteTabWorkerNames: Record<string, () => string> = {
+  queue: () => m.sites_tabs_queue(),
+  schedule: () => m.sites_tabs_schedule(),
+  horizon: () => m.sites_tabs_horizon(),
+  reverb: () => m.sites_tabs_reverb()
+};
+
+// siteWorkerName is the name a site's tabs show a worker under: a built-in's
+// short name, as its own toggle and log tab read, so an instance's copy matches.
+export function siteWorkerName(w: Pick<FrameworkWorker, 'name' | 'label'>): string {
+  return Object.hasOwn(siteTabWorkerNames, w.name) ? siteTabWorkerNames[w.name]() : (w.label || w.name);
+}
 
 export type WorkerDotColor = 'amber' | 'violet' | 'emerald' | 'sky' | 'indigo';
 
@@ -930,10 +951,14 @@ function tinkerURL(domain: string, action: string, branch: string): string {
 export async function runTinker(
   domain: string,
   code: string,
-  branch: string = ''
+  branch: string = '',
+  instance: string = ''
 ): Promise<TinkerResponse> {
+  // On an app with instances the server needs to know which one to run against.
+  const url = tinkerURL(domain, 'tinker', branch);
+  const query = instance ? `${url.includes('?') ? '&' : '?'}instance=${encodeURIComponent(instance)}` : '';
   try {
-    const res = await apiFetch(tinkerURL(domain, 'tinker', branch), {
+    const res = await apiFetch(url + query, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code })

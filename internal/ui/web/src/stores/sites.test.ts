@@ -208,6 +208,21 @@ describe('sites store', () => {
     vi.unstubAllGlobals();
   });
 
+  it('runTinker names the instance alongside the branch', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { runTinker } = await import('./sites');
+
+    await runTinker('acme.test', 'echo 1;', '', 'eu');
+    await runTinker('acme.test', 'echo 1;', 'feat', 'us');
+
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/sites\/acme\.test\/tinker\?instance=eu$/);
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(/\/tinker\?branch=feat&instance=us$/);
+    vi.unstubAllGlobals();
+  });
+
   it('saveSiteEnv sends a nested framework dotenv encoded', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -330,5 +345,13 @@ describe('sites store', () => {
     expect(
       siteHasLogSources({ ...base, framework_workers: [{ name: 'vite', running: true }] })
     ).toBe(true);
+  });
+
+  it("names a built-in worker by the site's short name, and any other by its label", async () => {
+    const { siteWorkerName } = await import('./sites');
+    expect(siteWorkerName({ name: 'queue', label: 'Queue Worker' })).toBe('Queue');
+    expect(siteWorkerName({ name: 'vite', label: 'Vite' })).toBe('Vite');
+    expect(siteWorkerName({ name: '__proto__', label: 'Proto' })).toBe('Proto');
+    expect(siteWorkerName({ name: 'toString' })).toBe('toString');
   });
 });

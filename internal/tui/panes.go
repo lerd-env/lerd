@@ -215,7 +215,7 @@ func failingWorkers(snap Snapshot) []failingWorker {
 	var out []failingWorker
 	for i, s := range snap.Sites {
 		add := func(kind, site string, failing bool) {
-			if failing {
+			if failing && (site != s.Name || !s.RunsPerInstance(kind)) {
 				out = append(out, failingWorker{kind + "-" + site, i})
 			}
 		}
@@ -229,6 +229,11 @@ func failingWorkers(snap Snapshot) []failingWorker {
 		for _, wt := range s.Worktrees {
 			for _, fw := range wt.FrameworkWorkers {
 				add(fw.Name, s.Name+"/"+wt.Branch, fw.Failing)
+			}
+		}
+		for _, inst := range s.Instances {
+			for _, w := range inst.Workers {
+				add(w.Name, s.Name+"-"+inst.Name, w.Failing)
 			}
 		}
 	}
@@ -251,6 +256,13 @@ func siteHasFailingWorker(s siteinfo.EnrichedSite) bool {
 	for _, wt := range s.Worktrees {
 		for _, fw := range wt.FrameworkWorkers {
 			if fw.Failing {
+				return true
+			}
+		}
+	}
+	for _, inst := range s.Instances {
+		for _, w := range inst.Workers {
+			if w.Failing {
 				return true
 			}
 		}

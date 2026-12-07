@@ -387,3 +387,38 @@ describe('SiteTinkerTab snippets menu', () => {
     expect(document.getElementById('snippet-name')).toBeNull();
   });
 });
+
+describe('SiteTinkerTab instances', () => {
+  const withInstances = {
+    domain: 'app.test',
+    is_laravel: true,
+    instances: [
+      { name: 'eu', domain: 'eu.app.test' },
+      { name: 'us', domain: 'us.app.test' }
+    ]
+  } as unknown as Site;
+
+  it('runs against the first instance by default and against the one picked', async () => {
+    localStorage.setItem('tinker:app.test:draft', 'User::count();');
+    vi.mocked(runTinker).mockClear();
+    const { getByTitle, getByLabelText, getByRole } = render(SiteTinkerTab, { props: { site: withInstances } });
+    await tick();
+    const picker = getByTitle('Instance the code runs against');
+    expect(picker.textContent).toContain('eu');
+
+    await fireEvent.click(getByLabelText('Run'));
+    await tick();
+    expect(vi.mocked(runTinker)).toHaveBeenLastCalledWith('app.test', 'User::count();', '', 'eu');
+
+    await fireEvent.click(picker);
+    await fireEvent.click(getByRole('option', { name: /us/ }));
+    await fireEvent.click(getByLabelText('Run'));
+    await tick();
+    expect(vi.mocked(runTinker)).toHaveBeenLastCalledWith('app.test', 'User::count();', '', 'us');
+  });
+
+  it('offers no instance choice on a site without instances', () => {
+    const { queryByTitle } = render(SiteTinkerTab, { props: { site } });
+    expect(queryByTitle('Instance the code runs against')).toBeNull();
+  });
+});

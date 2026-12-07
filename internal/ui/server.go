@@ -927,6 +927,24 @@ type WorkerStatus struct {
 	Unreachable bool `json:"unreachable,omitempty"`
 }
 
+// workerStatuses maps siteinfo's worker states to their JSON form.
+func workerStatuses(workers []siteinfo.WorkerInfo) []WorkerStatus {
+	var out []WorkerStatus
+	for _, w := range workers {
+		out = append(out, WorkerStatus{Name: w.Name, Label: w.Label, Running: w.Running, Failing: w.Failing, Unreachable: w.Unreachable})
+	}
+	return out
+}
+
+// InstanceResponse is one instance of a site: where it answers, its database,
+// and its own copies of the site's workers.
+type InstanceResponse struct {
+	Name     string         `json:"name"`
+	Domain   string         `json:"domain"`
+	Database string         `json:"database,omitempty"`
+	Workers  []WorkerStatus `json:"workers,omitempty"`
+}
+
 // ConflictingDomain describes a domain declared in .lerd.yaml that wasn't
 // registered for the site because another site on this machine already owns
 // it. Surfaced to the UI so the domain modal can render a warning icon next
@@ -1019,6 +1037,7 @@ type SiteResponse struct {
 	IdleSuspendedWorkers []string           `json:"idle_suspended_workers,omitempty"`
 	Branch               string             `json:"branch"`
 	Worktrees            []WorktreeResponse `json:"worktrees"`
+	Instances            []InstanceResponse `json:"instances,omitempty"`
 	// Services lists the service names this site uses, sourced from the
 	// project's .lerd.yaml. Used by the dashboard to render service badges
 	// on the site detail panel.
@@ -1178,15 +1197,10 @@ func buildSites() ([]SiteResponse, error) {
 		if streamingHidden[e.Name] {
 			continue
 		}
-		var fwWorkers []WorkerStatus
-		for _, fw := range e.FrameworkWorkers {
-			fwWorkers = append(fwWorkers, WorkerStatus{
-				Name:        fw.Name,
-				Label:       fw.Label,
-				Running:     fw.Running,
-				Failing:     fw.Failing,
-				Unreachable: fw.Unreachable,
-			})
+		fwWorkers := workerStatuses(e.FrameworkWorkers)
+		var instances []InstanceResponse
+		for _, inst := range e.Instances {
+			instances = append(instances, InstanceResponse{Name: inst.Name, Domain: inst.Domain, Database: inst.Database, Workers: workerStatuses(inst.Workers)})
 		}
 
 		var conflicting []ConflictingDomain
@@ -1211,16 +1225,7 @@ func buildSites() ([]SiteResponse, error) {
 				lanPort = entry.Port
 				lanURL = cli.LANShareURL(entry.Port)
 			}
-			var wtWorkers []WorkerStatus
-			for _, fw := range wt.FrameworkWorkers {
-				wtWorkers = append(wtWorkers, WorkerStatus{
-					Name:        fw.Name,
-					Label:       fw.Label,
-					Running:     fw.Running,
-					Failing:     fw.Failing,
-					Unreachable: fw.Unreachable,
-				})
-			}
+			wtWorkers := workerStatuses(wt.FrameworkWorkers)
 			// Idle state keys a worktree by its checkout dir (what the worker units
 			// are named after), request traffic by its branch (what the store and the
 			// timing API share). Same worktree, two key schemes.
@@ -1320,6 +1325,7 @@ func buildSites() ([]SiteResponse, error) {
 			HiddenWhileStreaming: hiddenWhileStreaming[e.Name],
 			Branch:               e.Branch,
 			Worktrees:            worktreeResponses,
+			Instances:            instances,
 			Services:             e.Services,
 			ExternalDB:           e.ExternalDB,
 			OverviewCards:        e.OverviewCards,

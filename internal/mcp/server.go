@@ -455,6 +455,12 @@ func execSites() (any, *rpcError) {
 		Name    string `json:"name"`
 		Running bool   `json:"running"`
 	}
+	type instanceResp struct {
+		Name     string         `json:"name"`
+		Domain   string         `json:"domain"`
+		Database string         `json:"database,omitempty"`
+		Workers  []workerStatus `json:"workers,omitempty"`
+	}
 	type siteInfoResp struct {
 		Name            string         `json:"name"`
 		Domain          string         `json:"domain"`
@@ -469,6 +475,7 @@ func execSites() (any, *rpcError) {
 		ContainerSSL    bool           `json:"container_ssl,omitempty"`
 		BuildFailed     bool           `json:"container_build_failed,omitempty"`
 		Workers         []workerStatus `json:"workers,omitempty"`
+		Instances       []instanceResp `json:"instances,omitempty"`
 	}
 
 	var out []siteInfoResp
@@ -508,6 +515,14 @@ func execSites() (any, *rpcError) {
 		for _, fw := range e.FrameworkWorkers {
 			workers = append(workers, workerStatus{Name: fw.Name, Running: fw.Running})
 		}
+		var instances []instanceResp
+		for _, inst := range e.Instances {
+			ir := instanceResp{Name: inst.Name, Domain: inst.Domain, Database: inst.Database}
+			for _, w := range inst.Workers {
+				ir.Workers = append(ir.Workers, workerStatus{Name: w.Name, Running: w.Running})
+			}
+			instances = append(instances, ir)
+		}
 
 		out = append(out, siteInfoResp{
 			Name:            e.Name,
@@ -523,6 +538,7 @@ func execSites() (any, *rpcError) {
 			ContainerSSL:    e.ContainerSSL,
 			BuildFailed:     e.ContainerBuildFailed,
 			Workers:         workers,
+			Instances:       instances,
 		})
 	}
 	if out == nil {
@@ -2526,7 +2542,11 @@ func execDBExport(args map[string]any) (any, *rpcError) {
 		return toolErr(err.Error()), nil
 	}
 
-	if db := strArg(args, "database"); db != "" {
+	db, err := dbDatabaseArg(projectPath, args)
+	if err != nil {
+		return toolErr(err.Error()), nil
+	}
+	if db != "" {
 		env.database = db
 	}
 
@@ -3164,6 +3184,9 @@ func execWorkerStart(args map[string]any) (any, *rpcError) {
 		// rather than a second implementation of it.
 		argv = append([]string{workerName + ":start"}, flags...)
 	}
+	if inst := strArg(args, "instance"); inst != "" {
+		argv = append(argv, "-i", inst)
+	}
 	out, err := runIn(cwd, lerdSelf(), argv...)
 	if err != nil {
 		msg := strings.TrimSpace(out)
@@ -3192,7 +3215,11 @@ func execWorkerStop(args map[string]any) (any, *rpcError) {
 	if errResp != nil {
 		return errResp, nil
 	}
-	out, err := runIn(cwd, lerdSelf(), "worker", "stop", workerName)
+	argv := []string{"worker", "stop", workerName}
+	if inst := strArg(args, "instance"); inst != "" {
+		argv = append(argv, "-i", inst)
+	}
+	out, err := runIn(cwd, lerdSelf(), argv...)
 	if err != nil {
 		msg := strings.TrimSpace(out)
 		if msg == "" {
@@ -3201,6 +3228,13 @@ func execWorkerStop(args map[string]any) (any, *rpcError) {
 		return toolErr(fmt.Sprintf("stopping worker %q: %s", workerName, msg)), nil
 	}
 	return toolOK(out), nil
+}
+
+// instanceWorker is one instance's copy of a worker in worker list.
+type instanceWorker struct {
+	Name    string `json:"name"`
+	Unit    string `json:"unit"`
+	Running bool   `json:"running"`
 }
 
 func execWorkerList(args map[string]any) (any, *rpcError) {
@@ -3244,6 +3278,9 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 		PerWorktree   bool   `json:"per_worktree,omitempty"`
 		ReplacesBuild bool   `json:"replaces_build,omitempty"`
 		Orphaned      bool   `json:"orphaned,omitempty"`
+		// Instances are the worker's copies on an app with instances, which
+		// run in place of the site's own unit.
+		Instances []instanceWorker `json:"instances,omitempty"`
 		// Options are the values the worker's tune_command declares, each with
 		// the default the definition runs and what the project committed, so an
 		// assistant sees what it may pass to start without any of them being
@@ -3265,12 +3302,24 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 		if restart == "" {
 			restart = "always"
 		}
+		running := status == "active"
+		var copies []instanceWorker
+		if insts, ok := site.InstancesRunningWorker(wname, w); ok && branchArg == "" {
+			running = false
+			for _, inst := range insts {
+				unit := config.InstanceWorkerUnit(wname, siteName, inst.Name)
+				st, _ := podman.UnitStatus(unit)
+				copies = append(copies, instanceWorker{Name: inst.Name, Unit: unit, Running: st == "active"})
+				running = running || st == "active"
+			}
+		}
 		result = append(result, workerInfo{
 			Name:          wname,
 			Label:         label,
 			Command:       w.Command,
 			Restart:       restart,
-			Running:       status == "active",
+			Running:       running,
+			Instances:     copies,
 			Unit:          unitName,
 			Branch:        branchArg,
 			Host:          w.Host,
@@ -4210,7 +4259,11 @@ func execDBImport(args map[string]any) (any, *rpcError) {
 	if err != nil {
 		return toolErr(err.Error()), nil
 	}
-	if db := strArg(args, "database"); db != "" {
+	db, err := dbDatabaseArg(projectPath, args)
+	if err != nil {
+		return toolErr(err.Error()), nil
+	}
+	if db != "" {
 		env.database = db
 	}
 
@@ -4234,12 +4287,37 @@ func execDBImport(args map[string]any) (any, *rpcError) {
 	return toolOK(msg), nil
 }
 
+// dbDatabaseArg is the database a db action works on: the one named, else the
+// named instance's, resolved as the CLI's -i is, so an app with instances
+// refuses without one. "" keeps the database the checkout names.
+func dbDatabaseArg(projectPath string, args map[string]any) (string, error) {
+	db, inst := strArg(args, "database"), strArg(args, "instance")
+	if db != "" {
+		if inst != "" {
+			return "", fmt.Errorf("instance names the database, so it takes no database")
+		}
+		return db, nil
+	}
+	return config.InstanceDatabaseFor(projectPath, inst, "")
+}
+
 // mcpSnapshotTarget resolves a snapshot target from MCP args. It honours an
 // explicit service override, then the project's .lerd.yaml db block (what
 // db_set persists), then falls back to .env — the same priority the CLI uses.
 func mcpSnapshotTarget(args map[string]any) (serviceops.SnapshotTarget, error) {
 	all := boolArg(args, "all_databases")
 	dbOverride := strArg(args, "database")
+	if all && strArg(args, "instance") != "" {
+		return serviceops.SnapshotTarget{}, fmt.Errorf("instance names one database, so it takes no all_databases")
+	}
+	// The instance names a database whatever service holds it, as the CLI's -i does.
+	if !all {
+		db, err := dbDatabaseArg(resolvedPath(args), args)
+		if err != nil {
+			return serviceops.SnapshotTarget{}, err
+		}
+		dbOverride = db
+	}
 	build := func(service, database string) serviceops.SnapshotTarget {
 		family := config.FamilyOfName(service)
 		if family == "" {

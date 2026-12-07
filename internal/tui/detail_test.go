@@ -390,3 +390,38 @@ func assertKindCount(t *testing.T, kinds []detailKind, want detailKind, count in
 		t.Errorf("kind %d: got %d occurrences, want %d (kinds=%v)", want, n, count, kinds)
 	}
 }
+
+func TestLogTargetsForSite_IncludesInstanceWorkers(t *testing.T) {
+	s := &siteinfo.EnrichedSite{
+		Name: "alpha", Path: "/tmp/missing-so-no-app-logs", PHPVersion: "8.3", HasQueueWorker: true,
+		Instances: []siteinfo.InstanceInfo{{Name: "eu", Workers: []siteinfo.WorkerInfo{{Name: "queue", Label: "Queue Worker"}, {Name: "vite", Label: "Vite"}}}},
+	}
+	labels := map[string]string{}
+	for _, tg := range logTargetsForSite(s) {
+		if tg.ID == "lerd-queue-alpha" {
+			t.Fatalf("the site's own queue never runs beside its instances' copies: %+v", tg)
+		}
+		if tg.Kind == kindJournal {
+			labels[tg.ID] = tg.Label
+		}
+	}
+	// A built-in reads as the site's own target does, beside it, not by its label.
+	if got := labels["lerd-queue-alpha-eu"]; got != "alpha · queue (eu)" {
+		t.Errorf("eu queue target = %q, want alpha · queue (eu)", got)
+	}
+	if got := labels["lerd-vite-alpha-eu"]; got != "alpha · Vite (eu)" {
+		t.Errorf("eu vite target = %q, want alpha · Vite (eu)", got)
+	}
+}
+
+// A worker the instances run has no unit of the site's own, so the overview
+// names the instances' units, as a glob systemctl takes, not one that never runs.
+func TestSiteWorkerUnit_NamesTheInstanceUnits(t *testing.T) {
+	s := &siteinfo.EnrichedSite{Name: "alpha", Instances: []siteinfo.InstanceInfo{{Name: "eu", Workers: []siteinfo.WorkerInfo{{Name: "queue"}}}}}
+	if got := siteWorkerUnit(s, "queue"); got != "lerd-queue-alpha-*" {
+		t.Errorf("queue unit = %q, want lerd-queue-alpha-*", got)
+	}
+	if got := siteWorkerUnit(s, "vite"); got != "lerd-vite-alpha" {
+		t.Errorf("vite unit = %q, want lerd-vite-alpha", got)
+	}
+}

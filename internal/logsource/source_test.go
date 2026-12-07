@@ -1,6 +1,7 @@
 package logsource
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -181,6 +182,21 @@ func TestResolve_DirectSources(t *testing.T) {
 	}
 }
 
+// Without a framework to say the worker runs per instance, an app with
+// instances still resolves its worker by the full listing.
+func TestResolve_InstanceAppWorkerTakesTheListing(t *testing.T) {
+	name, path := seedSite(t)
+	if err := os.WriteFile(filepath.Join(path, ".lerd.yaml"), []byte("workers:\n  - queue\ninstances:\n  eu: {}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := resolveSiteDirect(&config.Site{Name: name, Path: path}, "worker:queue"); ok {
+		t.Fatal("the fast path cannot tell whether the site's own queue runs")
+	}
+	if src, err := Resolve(name, path, "worker:queue"); err != nil || src.Locator != "lerd-queue-myapp" {
+		t.Fatalf("Resolve = %+v, %v", src, err)
+	}
+}
+
 func TestResolve_UndeclaredWorkerIsUnknown(t *testing.T) {
 	name, path := seedSite(t)
 	if _, err := Resolve(name, path, "worker:bogus"); err == nil {
@@ -234,5 +250,61 @@ func TestResolve_WorktreeWorkerReadsItsOwnUnit(t *testing.T) {
 	}
 	if want := "lerd-queue-myapp-" + config.WorktreeUnitSlug("feature"); src.Locator != want {
 		t.Errorf("locator = %q, want %q", src.Locator, want)
+	}
+}
+
+// Each instance runs its own copy of a per-instance worker, so each copy is a
+// source of its own, and the site's own unit for it, which never runs, is none.
+func TestWorkerSources_OnePerInstanceCopy(t *testing.T) {
+	_, sitePath := seedSite(t)
+	yaml := "workers:\n  - queue\n  - vite\ninstances:\n  eu: {}\n  us:\n    workers: [vite]\n"
+	if err := os.WriteFile(filepath.Join(sitePath, ".lerd.yaml"), []byte(yaml), 0644); err != nil {
+		t.Fatal(err)
+	}
+	site, err := config.FindSite("myapp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	off := false
+	fw := &config.Framework{Workers: map[string]config.FrameworkWorker{
+		"queue": {Command: "php artisan queue:work"},
+		"vite":  {Command: "npm run dev", PerInstance: &off},
+	}}
+	got := map[string]string{}
+	for _, s := range workerSources(site, fw) {
+		got[s.Name] = s.Locator
+	}
+	want := map[string]string{"worker:vite": "lerd-vite-myapp", "worker:queue@eu": "lerd-queue-myapp-eu"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("sources = %v, want %v", got, want)
+	}
+}
+
+// An instance's own values decide whether it runs a worker, so the copy on the
+// instance that queues on Redis is the source while .env queues elsewhere.
+func TestWorkerSources_readsEachInstancesValues(t *testing.T) {
+	_, sitePath := seedSite(t)
+	for name, body := range map[string]string{
+		"composer.json": `{"require": {"laravel/horizon": "^5.0"}}`,
+		".env":          "QUEUE_CONNECTION=database\n",
+		".lerd.yaml":    "workers: [horizon]\ninstances:\n  eu: {}\n  us:\n    env_overrides: {QUEUE_CONNECTION: redis}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(sitePath, name), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	site, err := config.FindSite("myapp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fw := &config.Framework{Workers: map[string]config.FrameworkWorker{
+		"horizon": {Command: "php artisan horizon", Check: &config.FrameworkRule{Composer: "laravel/horizon", WhenEnv: "QUEUE_CONNECTION=redis"}},
+	}}
+	got := map[string]string{}
+	for _, s := range workerSources(site, fw) {
+		got[s.Name] = s.Locator
+	}
+	if want := map[string]string{"worker:horizon@us": "lerd-horizon-myapp-us"}; !maps.Equal(got, want) {
+		t.Fatalf("sources = %v, want %v", got, want)
 	}
 }

@@ -294,7 +294,7 @@ func TestToolList_underSizeCeiling(t *testing.T) {
 	// points at instead of sifting every captured event, then 25400 → 25500 for
 	// dumps_buffer and its size, so an assistant whose request left the buffer
 	// can make room for the next one.
-	const ceiling = 26550 // 25500 → 25950 for the plugin tool and its guide, → 26250 for the test tool, → 26500 for stripe_config's thin events, → 26550 for exec's instance
+	const ceiling = 26700 // 25500 → 25950 for the plugin tool and its guide, → 26250 for the test tool, → 26500 for stripe_config's thin events, → 26550 for exec's instance, → 26700 for db and worker instance
 	got, err := json.Marshal(toolList())
 	if err != nil {
 		t.Fatalf("marshal tool list: %v", err)

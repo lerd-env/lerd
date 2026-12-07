@@ -4,6 +4,7 @@
   import SiteServiceCard from './SiteServiceCard.svelte';
   import SiteSuggestedServiceCard from './SiteSuggestedServiceCard.svelte';
   import SiteRequestTiming from './SiteRequestTiming.svelte';
+  import SiteInstances from './SiteInstances.svelte';
   import type { SiteBuild } from '$lib/siteBuild';
   import PluginFrame from '$components/PluginFrame.svelte';
   import Icon from '$components/Icon.svelte';
@@ -44,6 +45,13 @@
     {@render sectionTitle(m.sites_overview_runtimeWorkers())}
     <SiteControls {site} {activeWorktreeBranch} {build} />
   </section>
+
+  {#if site.instances?.length}
+    <section>
+      {@render sectionTitle(m.sites_overview_instances())}
+      <SiteInstances {site} {activeWorktreeBranch} />
+    </section>
+  {/if}
 
   {#if svcNames.length > 0 || suggested.length > 0 || unused}
     <section>

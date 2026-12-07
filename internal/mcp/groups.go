@@ -426,6 +426,7 @@ func dbTool() mcpTool {
 				"output":        {Type: "string", Description: "export: output file (default <database>.sql)."},
 				"name":          {Type: "string", Description: "snapshot ops: snapshot name. create: db name."},
 				"service":       {Type: "string", Description: "list/snapshot: service override."},
+				"instance":      {Type: "string", Description: "Instance whose db to use."},
 				"all_databases": {Type: "boolean", Description: "snapshot ops: whole service."},
 				"kept":          {Type: "boolean", Description: "snapshot_keep: false returns it to retention."},
 				"enabled":       {Type: "boolean", Description: "auto_set: schedule on/off."},
@@ -491,6 +492,7 @@ func workerTool() mcpTool {
 				"site":               {Type: "string", Description: "Site name (from site list)."},
 				"worker":             {Type: "string", Description: "start/stop: worker name (e.g. messenger, vite)."},
 				"branch":             {Type: "string", Description: "Optional worktree branch (its own unit)."},
+				"instance":           {Type: "string", Description: "start/stop: one instance (default all)."},
 				"name":               {Type: "string", Description: "add/remove: worker slug."},
 				"command":            {Type: "string", Description: "add: command run in the FPM container."},
 				"label":              {Type: "string", Description: "add: human-readable label."},
@@ -616,7 +618,7 @@ func diagTool() mcpTool {
 }
 
 // namedWorker runs a worker start or stop for the worker the action names, so
-// it takes the same path as worker start: the store's rules, unit and checks.
+// it takes worker start's path: the store's rules, unit, checks and instance.
 func namedWorker(worker string, exec func(map[string]any) (any, *rpcError)) func(map[string]any) (any, *rpcError) {
 	return func(a map[string]any) (any, *rpcError) {
 		a["worker"] = worker

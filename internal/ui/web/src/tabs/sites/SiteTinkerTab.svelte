@@ -5,6 +5,7 @@
   import { parseBlock, splitRatio, SPLIT_MIN, SPLIT_MAX } from '$lib/tinker';
   import DumpView from '$components/DumpView.svelte';
   import Popover from '$components/Popover.svelte';
+  import Dropdown from '$components/Dropdown.svelte';
   import EditorTextSize from '$components/EditorTextSize.svelte';
   import { editorFontSize } from '$stores/editorFont';
   import ConfirmModal from '$components/ConfirmModal.svelte';
@@ -37,6 +38,8 @@
     return localStorage.getItem(key) ?? '';
   }
   let code = $state(loadInitialDraft());
+  // An app with instances runs code against one of them; the first is the default.
+  let instance = $state(site.instances?.[0]?.name ?? '');
   let running = $state(false);
   let result = $state<TinkerResponse | null>(null);
 
@@ -269,7 +272,7 @@
     running = true;
     result = null;
     try {
-      result = await runTinker(site.domain, code, branch);
+      result = await runTinker(site.domain, code, branch, instance);
     } finally {
       running = false;
     }
@@ -328,6 +331,14 @@
       >
         {result?.mode ?? (site.is_laravel ? 'tinker' : 'php')}
       </span>
+      {#if site.instances?.length}
+        <Dropdown
+          value={instance}
+          options={site.instances.map((i) => ({ value: i.name, description: i.domain }))}
+          onchange={(v) => (instance = v)}
+          title={m.tinker_instanceTitle()}
+        />
+      {/if}
       <!-- Full screen hides the site header, so name the target here. -->
       {#if fullscreen}
         <span class="text-xs font-mono text-gray-600 dark:text-gray-300">{activeWorktreeDomain(site, branch)}</span>

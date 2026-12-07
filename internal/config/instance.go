@@ -738,3 +738,43 @@ func serverInstancesKeepDB(dir string, all []Instance) error {
 	}
 	return nil
 }
+
+// WorktreeOf, when set, resolves a worktree checkout to its site and branch
+// label; cli wires it, since reading the branch takes the git package.
+var WorktreeOf func(dir string) (*Site, string, bool)
+
+// InstanceDatabaseFor names the database of the instance a db command in cwd,
+// a checkout or worktree, runs as, name else fallback as ResolveInstanceOr
+// takes them, or none for a checkout without instances on a database server.
+func InstanceDatabaseFor(cwd, name, fallback string) (string, error) {
+	site, err := FindSiteByPath(cwd)
+	branch := ""
+	if err != nil || site == nil || !SamePath(site.Path, cwd) {
+		site = nil
+		if WorktreeOf != nil {
+			if s, b, ok := WorktreeOf(cwd); ok {
+				site, branch = s, b
+			}
+		}
+	}
+	if site == nil {
+		if name != "" {
+			return "", fmt.Errorf("an instance was named, and %s is no app's checkout", cwd)
+		}
+		return "", nil
+	}
+	if _, onServer := DBTargetFor(cwd); !onServer {
+		if name != "" {
+			return "", fmt.Errorf("%s keeps no database on a server, so it takes no -i", site.Name)
+		}
+		return "", nil
+	}
+	inst, ok, err := site.ResolveInstanceOr(name, fallback)
+	if !ok {
+		return "", err
+	}
+	if branch != "" {
+		inst = site.WorktreeInstance(inst, branch)
+	}
+	return site.InstanceDatabase(inst), nil
+}

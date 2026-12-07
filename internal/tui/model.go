@@ -1787,11 +1787,11 @@ func (m *Model) currentLogTargets() []LogTarget {
 		if svc.WorkerKind != "" {
 			// Worker-backed services run as systemd user units; tail the
 			// journal, matching lerd-ui's handleQueueLogs / handleHorizonLogs.
-			return []LogTarget{{
-				Kind:  kindJournal,
-				ID:    config.WorkerUnit(svc.WorkerKind, svc.WorkerSite, ""),
-				Label: svc.WorkerKind + " · " + svc.WorkerSite,
-			}}
+			unit := config.WorkerUnit(svc.WorkerKind, svc.WorkerSite, "")
+			if svc.WorkerInstance != "" {
+				unit = config.InstanceWorkerUnit(svc.WorkerKind, svc.WorkerSite, svc.WorkerInstance)
+			}
+			return []LogTarget{{Kind: kindJournal, ID: unit, Label: svc.WorkerKind + " · " + svc.WorkerSite}}
 		}
 		return []LogTarget{{Kind: kindPodman, ID: "lerd-" + svc.Name, Label: svc.Name}}
 	case tabCore:
@@ -1825,7 +1825,7 @@ func logTargetsForSite(s *siteinfo.EnrichedSite) []LogTarget {
 	}
 
 	addUnit := func(present bool, unitSuffix, label string) {
-		if !present {
+		if !present || s.RunsPerInstance(unitSuffix) {
 			return
 		}
 		out = append(out, LogTarget{
@@ -1839,6 +1839,9 @@ func logTargetsForSite(s *siteinfo.EnrichedSite) []LogTarget {
 	addUnit(s.HasReverb, "reverb", "reverb")
 	addUnit(s.HasHorizon, "horizon", "horizon")
 	for _, fw := range s.FrameworkWorkers {
+		if s.RunsPerInstance(fw.Name) {
+			continue
+		}
 		label := fw.Label
 		if label == "" {
 			label = fw.Name
@@ -1848,6 +1851,15 @@ func logTargetsForSite(s *siteinfo.EnrichedSite) []LogTarget {
 			ID:    siteWorkerUnit(s, fw.Name),
 			Label: s.Name + " · " + label,
 		})
+	}
+	for _, inst := range s.Instances {
+		for _, w := range inst.Workers {
+			out = append(out, LogTarget{
+				Kind:  kindJournal,
+				ID:    config.InstanceWorkerUnit(w.Name, s.Name, inst.Name),
+				Label: s.Name + " · " + siteWorkerName(w) + " (" + inst.Name + ")",
+			})
+		}
 	}
 	for _, path := range appLogPathsForSite(s) {
 		out = append(out, LogTarget{
@@ -1940,29 +1952,33 @@ func (m *Model) workerActionCmd(svc *ServiceRow, verb string) tea.Cmd {
 	if svc.WorkerKind == "" || svc.WorkerPath == "" {
 		return nil
 	}
-	m.setStatus(verb+"ing "+svc.WorkerKind+" worker for "+svc.WorkerSite+"…", 5*time.Second)
+	who := svc.WorkerSite
+	if svc.WorkerInstance != "" {
+		who += " (" + svc.WorkerInstance + ")"
+	}
+	m.setStatus(verb+"ing "+svc.WorkerKind+" worker for "+who+"…", 5*time.Second)
+	if verb == "restart" {
+		// Worker restart = stop + start, because `lerd queue restart` doesn't
+		// exist as a CLI verb on every worker.
+		return tea.Sequence(
+			runLerd(svc.WorkerPath, workerVerbArgs(svc, "stop")...),
+			runLerd(svc.WorkerPath, workerVerbArgs(svc, "start")...),
+		)
+	}
+	return runLerd(svc.WorkerPath, workerVerbArgs(svc, verb)...)
+}
+
+// workerVerbArgs is the lerd command line that starts or stops a worker row.
+// Only `lerd worker` takes -i, so an instance's copy always goes through it.
+func workerVerbArgs(svc *ServiceRow, verb string) []string {
+	if svc.WorkerInstance != "" {
+		return []string{"worker", verb, svc.WorkerKind, "-i", svc.WorkerInstance}
+	}
 	switch svc.WorkerKind {
 	case "queue", "schedule", "horizon", "reverb":
-		if verb == "restart" {
-			// Worker restart = stop + start via systemd; we use the unit
-			// directly because `lerd queue restart` doesn't exist as a
-			// CLI verb on every worker. Two sequenced lerd invocations
-			// keep us inside the public CLI.
-			return tea.Sequence(
-				runLerd(svc.WorkerPath, svc.WorkerKind, "stop"),
-				runLerd(svc.WorkerPath, svc.WorkerKind, "start"),
-			)
-		}
-		return runLerd(svc.WorkerPath, svc.WorkerKind, verb)
-	default:
-		if verb == "restart" {
-			return tea.Sequence(
-				runLerd(svc.WorkerPath, "worker", "stop", svc.WorkerKind),
-				runLerd(svc.WorkerPath, "worker", "start", svc.WorkerKind),
-			)
-		}
-		return runLerd(svc.WorkerPath, "worker", verb, svc.WorkerKind)
+		return []string{svc.WorkerKind, verb}
 	}
+	return []string{"worker", verb, svc.WorkerKind}
 }
 
 func (m *Model) actionStop() tea.Cmd {

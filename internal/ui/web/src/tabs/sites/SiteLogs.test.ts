@@ -38,6 +38,45 @@ describe('SiteLogs tabs', () => {
     expect(getByText('Queue !')).toBeTruthy();
   });
 
+  it("offers each instance's worker its own tab, named for the instance", () => {
+    const { getByText } = render(SiteLogs, {
+      props: {
+        site: site({
+          instances: [
+            {
+              name: 'eu',
+              domain: 'eu.app.test',
+              workers: [
+                { name: 'queue', label: 'Queue Worker', running: true },
+                { name: 'schedule', label: 'Task Scheduler' },
+                { name: 'vite', label: 'Vite' }
+              ]
+            }
+          ]
+        })
+      }
+    });
+    expect(getByText('Queue (eu)')).toBeTruthy();
+    expect(getByText('Schedule (eu)')).toBeTruthy();
+    expect(getByText('Vite (eu)')).toBeTruthy();
+  });
+
+  it("drops the site's own tab for a worker its instances run, since that unit never runs", () => {
+    const { queryByText } = render(SiteLogs, {
+      props: {
+        site: site({
+          has_queue_worker: true,
+          framework_workers: [{ name: 'vite', label: 'Vite', running: true }],
+          instances: [
+            { name: 'eu', domain: 'eu.app.test', workers: [{ name: 'queue', label: 'Queue', running: true }] }
+          ]
+        })
+      }
+    });
+    expect(queryByText('Queue')).toBeNull();
+    expect(queryByText('Vite')).toBeTruthy();
+  });
+
   it('offers no worker tab for a site that has none', () => {
     const { queryByText } = render(SiteLogs, { props: { site: site() } });
     expect(queryByText('Queue')).toBeNull();

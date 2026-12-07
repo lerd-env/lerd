@@ -1,6 +1,7 @@
 package siteinfo
 
 import (
+	"cmp"
 	"maps"
 	"os"
 	"path/filepath"
@@ -54,6 +55,15 @@ type WorkerInfo struct {
 	Running     bool
 	Failing     bool
 	Unreachable bool
+}
+
+// InstanceInfo describes one instance of a site: the domain it answers on, its
+// database on a database server, and the workers it runs, each its own unit.
+type InstanceInfo struct {
+	Name     string
+	Domain   string
+	Database string
+	Workers  []WorkerInfo
 }
 
 // WorktreeInfo describes a git worktree associated with a site.
@@ -191,6 +201,13 @@ type EnrichedSite struct {
 	// Git
 	Branch    string
 	Worktrees []WorktreeInfo
+
+	// Instances are the site's instances, sorted by name. instanceNames are the
+	// ones declared, whose units the worker states fold in. instanceWorkers maps
+	// a worker run once per instance to the instances whose values allow it.
+	Instances       []InstanceInfo
+	instanceNames   []string
+	instanceWorkers map[string][]config.Instance
 
 	// Domain conflicts
 	ConflictingDomains []ConflictingDomain
@@ -410,7 +427,12 @@ func Enrich(s config.Site, flags EnrichFlag) EnrichedSite {
 	}
 
 	if flags&EnrichWorkers != 0 {
+		e.instanceNames = config.DeclaredInstanceNames(s.Path)
+		if hasFw {
+			e.instanceWorkers = workersPerInstance(s, fw)
+		}
 		e.enrichWorkers(fw, hasFw)
+		e.enrichInstances(s, fw)
 	}
 
 	if flags&EnrichGit != 0 {
@@ -609,44 +631,56 @@ func (e *EnrichedSite) enrichWorkers(fw *config.Framework, hasFw bool) {
 		if len(wDef.ConflictsWith) == 0 {
 			continue
 		}
-		if st, _ := unitStatusFn(config.WorkerUnit(wn, e.Name, "")); st == "active" {
+		if e.workerStatus(wn, "") == "active" {
 			for _, c := range wDef.ConflictsWith {
-				suppressed[c] = true
+				// Each instance's rules settle the conflict for its own copy.
+				if len(e.instanceWorkers[c]) == 0 {
+					suppressed[c] = true
+				}
 			}
 		}
 	}
 
+	// An app with instances offers a worker one of them runs, even where the
+	// checkout's .env rules it out.
+	offered := func(name string) bool {
+		return fw.HasWorker(name, e.Path) || len(e.instanceWorkers[name]) > 0
+	}
+
 	// Well-known workers
-	if fw.HasWorker("queue", e.Path) && !suppressed["queue"] {
+	if offered("queue") && !suppressed["queue"] {
 		e.HasQueueWorker = true
-		status, _ := unitStatusFn("lerd-queue-" + e.Name)
+		status := e.workerStatus("queue", "")
 		e.QueueRunning = status == "active" || status == "activating"
 		e.QueueFailing = status == "failed"
 	}
-	if fw.HasWorker("schedule", e.Path) && !suppressed["schedule"] {
+	if offered("schedule") && !suppressed["schedule"] {
 		e.HasScheduleWorker = true
-		status, _ := unitStatusFn("lerd-schedule-" + e.Name)
+		status := e.workerStatus("schedule", "")
 		// Timer-driven scheduler: .service is static between firings.
 		if status != "active" && status != "activating" {
-			if t, _ := unitStatusFn("lerd-schedule-" + e.Name + ".timer"); t == "active" {
+			if e.workerStatus("schedule", ".timer") == "active" {
 				status = "active"
 			}
 		}
 		e.ScheduleRunning = status == "active" || status == "activating"
 		e.ScheduleFailing = status == "failed"
 	}
-	if fw.HasWorker("reverb", e.Path) && !suppressed["reverb"] {
+	if offered("reverb") && !suppressed["reverb"] {
 		e.HasReverb = true
-		status, _ := unitStatusFn("lerd-reverb-" + e.Name)
+		status := e.workerStatus("reverb", "")
 		e.ReverbRunning = status == "active" || status == "activating"
 		e.ReverbFailing = status == "failed"
 	}
-	if fw.HasWorker("horizon", e.Path) && !suppressed["horizon"] {
+	if offered("horizon") && !suppressed["horizon"] {
 		e.HasHorizon = true
-		status, _ := unitStatusFn("lerd-horizon-" + e.Name)
+		status := e.workerStatus("horizon", "")
 		e.HorizonRunning = status == "active" || status == "activating"
 		e.HorizonFailing = status == "failed"
-		e.HasQueueWorker = false // Horizon manages queues
+		// Horizon manages queues, but an instance off Redis still runs its own.
+		if len(e.instanceWorkers["queue"]) == 0 {
+			e.HasQueueWorker = false
+		}
 	}
 
 	// The knobs each worker offers, for the surfaces that let a project change
@@ -668,15 +702,12 @@ func (e *EnrichedSite) enrichWorkers(fw *config.Framework, hasFw bool) {
 	// matches at the parent path (e.g. node_modules/vite). enrichWorktreeWorkers
 	// reports per-worktree unit state separately on each worktree row.
 	names := make([]string, 0, len(fw.Workers))
-	for n, wDef := range fw.Workers {
+	for n := range fw.Workers {
 		switch n {
 		case "queue", "schedule", "reverb", "horizon":
 			continue
 		}
-		if wDef.Check != nil && !config.MatchesRule(e.Path, *wDef.Check) {
-			continue
-		}
-		if suppressed[n] {
+		if !offered(n) || suppressed[n] {
 			continue
 		}
 		names = append(names, n)
@@ -686,10 +717,10 @@ func (e *EnrichedSite) enrichWorkers(fw *config.Framework, hasFw bool) {
 	for _, wname := range names {
 		w := fw.Workers[wname]
 		unit := config.WorkerUnit(wname, e.Name, "")
-		serviceState, _ := unitStatusFn(unit)
+		serviceState := e.workerStatus(wname, "")
 		timerState := ""
 		if w.Schedule != "" {
-			timerState, _ = unitStatusFn(unit + ".timer")
+			timerState = e.workerStatus(wname, ".timer")
 		}
 		running, failing := workerLiveness(w.Schedule, serviceState, timerState)
 		label := w.Label
@@ -715,6 +746,76 @@ func (e *EnrichedSite) enrichWorkers(fw *config.Framework, hasFw bool) {
 			Unreachable: unreachable,
 		})
 	}
+}
+
+// workerStatus is the state of a worker's unit, suffix naming its timer, with
+// each instance's unit folded in: an app with instances runs a worker once per
+// instance, so it runs while any copy runs and fails when one failed.
+func (e *EnrichedSite) workerStatus(name, suffix string) string {
+	status, _ := unitStatusFn(config.WorkerUnit(name, e.Name, "") + suffix)
+	for _, inst := range e.instanceNames {
+		if st, _ := unitStatusFn(config.InstanceWorkerUnit(name, e.Name, inst) + suffix); statusRank(st) > statusRank(status) {
+			status = st
+		}
+	}
+	return status
+}
+
+// statusRank orders unit states by how much of the worker is up.
+func statusRank(status string) int {
+	return map[string]int{"failed": 1, "activating": 2, "active": 3}[status]
+}
+
+// enrichInstances lists the site's instances, each with the state of its own
+// copy of every worker the site runs once per instance and its values allow.
+func (e *EnrichedSite) enrichInstances(s config.Site, fw *config.Framework) {
+	insts, _ := s.Instances()
+	runs := map[string][]string{}
+	for _, name := range slices.Sorted(maps.Keys(e.instanceWorkers)) {
+		for _, inst := range e.instanceWorkers[name] {
+			runs[inst.Name] = append(runs[inst.Name], name)
+		}
+	}
+	_, onServer := config.DBTargetFor(s.Path)
+	for _, inst := range insts {
+		info := InstanceInfo{Name: inst.Name, Domain: inst.PrimaryDomain()}
+		if onServer {
+			info.Database = s.InstanceDatabase(inst)
+		}
+		for _, name := range runs[inst.Name] {
+			w := fw.Workers[name]
+			unit := config.InstanceWorkerUnit(name, s.Name, inst.Name)
+			service, _ := unitStatusFn(unit)
+			timer := ""
+			if w.Schedule != "" {
+				timer, _ = unitStatusFn(unit + ".timer")
+			}
+			running, failing := workerLiveness(w.Schedule, service, timer)
+			label := cmp.Or(w.Label, name)
+			info.Workers = append(info.Workers, WorkerInfo{Name: name, Label: label, Running: running, Failing: failing})
+		}
+		e.Instances = append(e.Instances, info)
+	}
+}
+
+// workersPerInstance maps each worker the site runs once per instance to the
+// instances whose values allow it.
+func workersPerInstance(s config.Site, fw *config.Framework) map[string][]config.Instance {
+	out := map[string][]config.Instance{}
+	for name, w := range fw.Workers {
+		if on, ok := s.InstancesRunningWorker(name, w); ok {
+			out[name] = on
+		}
+	}
+	return out
+}
+
+// RunsPerInstance reports whether the site's instances run the worker, each as
+// its own unit, so the site has no unit of its own for it.
+func (e *EnrichedSite) RunsPerInstance(worker string) bool {
+	return slices.ContainsFunc(e.Instances, func(i InstanceInfo) bool {
+		return slices.ContainsFunc(i.Workers, func(w WorkerInfo) bool { return w.Name == worker })
+	})
 }
 
 // workerLiveness maps a worker's unit states to what a UI should show. A daemon

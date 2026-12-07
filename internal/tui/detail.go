@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -511,6 +512,15 @@ func workerSuspended(s *siteinfo.EnrichedSite, name string) bool {
 	return slices.Contains(s.IdleSuspendedWorkers, name)
 }
 
+// siteWorkerName is the name an instance's copy of a worker shows under: a
+// built-in's short name, as the site's own rows and log targets read, else its label.
+func siteWorkerName(w siteinfo.WorkerInfo) string {
+	if slices.Contains([]string{"queue", "schedule", "reverb", "horizon"}, w.Name) {
+		return w.Name
+	}
+	return cmp.Or(w.Label, w.Name)
+}
+
 func workerLabel(s *siteinfo.EnrichedSite, name string) string {
 	for _, fw := range s.FrameworkWorkers {
 		if fw.Name == name && fw.Label != "" {
@@ -657,6 +667,7 @@ func detailContentLines(m *Model, site *siteinfo.EnrichedSite, focused bool, inn
 	secs = append(secs, overviewToggles(m, site, rows, sel, colW)...)
 	secs = append(secs, overviewServices(m, site, colW)...)
 	secs = append(secs, overviewWorkers(site, rows, sel, innerW)...)
+	secs = append(secs, overviewInstances(site, scheme, innerW)...)
 	secs = append(secs, overviewSuggested(site, innerW)...)
 	secs = append(secs, overviewTiming(m, site, innerW)...)
 
@@ -839,8 +850,35 @@ func overviewSuggested(site *siteinfo.EnrichedSite, w int) []ovSection {
 	return b.section(ovFull)
 }
 
-// siteWorkerUnit is the systemd unit a site's worker runs as.
+// overviewInstances lists the site's instances: the domain each answers on,
+// its database, and the state of its own copy of each worker. Read-only.
+func overviewInstances(site *siteinfo.EnrichedSite, scheme string, w int) []ovSection {
+	if len(site.Instances) == 0 {
+		return nil
+	}
+	b := newOvBuilder(w)
+	b.plain(sectionStyle.Render("Instances"))
+	for _, inst := range site.Instances {
+		line := "   " + accentStyle.Render("◆") + " " + padRight(inst.Name, 8) + scheme + "://" + inst.Domain
+		if inst.Database != "" {
+			line += dimStyle.Render("  " + inst.Database)
+		}
+		for _, wk := range inst.Workers {
+			st, glyph, _ := workerVisual(wk.Failing, wk.Unreachable, wk.Running, false)
+			line += "  " + st.Render(glyph) + " " + siteWorkerName(wk)
+		}
+		b.plain(line)
+	}
+	b.plain("")
+	return b.section(ovFull)
+}
+
+// siteWorkerUnit is the systemd unit a site's worker runs as, or a glob of its
+// instances' units when they run it in its place.
 func siteWorkerUnit(site *siteinfo.EnrichedSite, worker string) string {
+	if site.RunsPerInstance(worker) {
+		return config.InstanceWorkerUnit(worker, site.Name, "*")
+	}
 	return config.WorkerUnit(worker, site.Name, "")
 }
 

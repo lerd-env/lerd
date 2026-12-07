@@ -83,7 +83,7 @@ A worker served on its own subdomain, such as Reverb's, is served under each ins
 
 On a database server, each instance has a database of its own: the one its `db.database` names, else `<site>_<instance>`, such as `acme_eu`. lerd hands the name to the instance's processes through the framework's database key, `DB_DATABASE` for Laravel, or inside its connection URL, `DATABASE_URL` for Symfony, so the checkout's `.env` keeps the app's own. `lerd env` and `lerd instance add` create it beside the app's database. An instance's `env_overrides` cannot set a database connection key, such as `DB_DATABASE` or `DB_HOST`, since lerd creates only the database that `db.database` names; lerd refuses the instances and points to `db.database`. The site doctor reports an instance's database the server lacks, as it does the app's, and its fix creates it.
 
-`lerd db:shell`, `db:import`, `db:export` and the snapshot commands take `-i` and act on that instance's database. On an app with instances they refuse without one, as the console does, unless `-d` names a database or `-A` takes every one.
+`lerd db:shell`, `db:import`, `db:export` and the snapshot commands take `-i` and act on that instance's database. On an app with instances they refuse without one, as the console does, unless `-d` names a database or `-A` takes every one. In a worktree they do the same, and `-i` reaches the instance's database as that worktree uses it: its copy when the worktree has a database of its own, else the instance's.
 
 ```bash
 lerd db:export -i eu -o eu.sql
@@ -114,6 +114,12 @@ lerd artisan --instance=us tinker
 `-i` comes first, before the console's own arguments, which lerd hands to the console untouched. Without it, lerd reads `LERD_INSTANCE` from your shell, so `export LERD_INSTANCE=eu` makes a terminal work on one instance. A site without instances ignores that variable, so an export meant for one project changes nothing in another.
 
 Everything else belongs to the checkout and takes no instance: `lerd php`, Composer, npm and `lerd test`. The framework's own test command, such as `lerd artisan test`, runs without one even when your shell exports `LERD_INSTANCE`, since PHPUnit keeps a variable the process already has, and a suite run as an instance would reach that instance's database. `-i` on it is refused.
+
+## The dashboard, the TUI and MCP
+
+The dashboard lists each instance's domain under its site, and the site's Overview has an Instances section with each instance's domain, database and workers, each worker as the instance's values allow it. A worker's toggle reads as running while any instance's copy runs, and it starts or stops every copy. The toggle shows when any instance runs the worker, even where the checkout's `.env` rules it out. On a worktree's tab, the section links each instance under the worktree's label. The TUI shows the same: the instances under the site in the sidebar, and a read-only Instances section in its Overview. Each instance's copy of a worker has its own log tab in the dashboard, and its own log target and row in the TUI's services pane, where start, stop and restart act on that copy alone.
+
+MCP's `site` `list` reports each site's `instances`, and the `logs` tool lists an instance's copy of a worker as `worker:<name>@<instance>`. The `db` tool's `export`, `import`, snapshot and extension actions take `instance` and refuse without one on an app with instances, as the CLI does, and the `worker` tool's `start` and `stop`, and its `queue_*`, `horizon_*`, `reverb_*` and `schedule_*` actions, take `instance` to act on one copy. Its `list` reports each instance's copy of a worker its values allow under `instances`, with the copy's unit and whether it runs.
 
 ## What instances need
 

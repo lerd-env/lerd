@@ -2,7 +2,7 @@
   import LogViewer from '$components/LogViewer.svelte';
   import DetailTabs, { type TabItem } from '$components/DetailTabs.svelte';
   import AppLogsTab from './AppLogsTab.svelte';
-  import { type Site, fpmContainer } from '$stores/sites';
+  import { type Site, fpmContainer, siteWorkerName } from '$stores/sites';
   import { logHighlight } from '$lib/logHighlight';
   import { routeRest, goToTab } from '$stores/route';
   import { m } from '../../paraglide/messages.js';
@@ -53,18 +53,27 @@
       }
       return xs;
     }
-    if (site.has_queue_worker || site.queue_running || site.queue_failing)
+    // A worker the instances run has no unit of the site's own, only theirs.
+    const perInstance = new Set((site.instances || []).flatMap((i) => (i.workers || []).map((w) => w.name)));
+    const own = (name: string) => !perInstance.has(name);
+    if (own('queue') && (site.has_queue_worker || site.queue_running || site.queue_failing))
       xs.push(workerTab('queue', m.sites_tabs_queue(), site.queue_running, site.queue_failing));
-    if (site.has_horizon || site.horizon_running || site.horizon_failing)
+    if (own('horizon') && (site.has_horizon || site.horizon_running || site.horizon_failing))
       xs.push(workerTab('horizon', m.sites_tabs_horizon(), site.horizon_running, site.horizon_failing));
     if (site.stripe_running || site.stripe_secret_set)
       xs.push(workerTab('stripe', m.sites_tabs_stripe(), site.stripe_running));
-    if (site.has_schedule_worker || site.schedule_running || site.schedule_failing)
+    if (own('schedule') && (site.has_schedule_worker || site.schedule_running || site.schedule_failing))
       xs.push(workerTab('schedule', m.sites_tabs_schedule(), site.schedule_running, site.schedule_failing));
-    if (site.has_reverb || site.reverb_running || site.reverb_failing)
+    if (own('reverb') && (site.has_reverb || site.reverb_running || site.reverb_failing))
       xs.push(workerTab('reverb', m.sites_tabs_reverb(), site.reverb_running, site.reverb_failing));
-    for (const w of site.framework_workers || []) {
+    for (const w of (site.framework_workers || []).filter((w) => own(w.name))) {
       xs.push(workerTab('worker:' + w.name, w.label || w.name, w.running, w.failing));
+    }
+    for (const inst of site.instances || []) {
+      for (const w of inst.workers || []) {
+        const label = `${siteWorkerName(w)} (${inst.name})`;
+        xs.push(workerTab(`instance:${inst.name}:${w.name}`, label, w.running, w.failing));
+      }
     }
     return xs;
   });
@@ -108,6 +117,10 @@
     if (active === 'schedule') return `/api/schedule/${name}/logs`;
     if (active === 'reverb') return `/api/reverb/${name}/logs`;
     if (active === 'devserver') return `/api/worker/${name}/app/logs`;
+    if (active.startsWith('instance:')) {
+      const [, inst, workerName] = active.split(':');
+      return `/api/worker/${name}/${workerName}/${inst}/logs`;
+    }
     if (active.startsWith('worker:')) {
       const workerName = active.slice(7);
       // Per-worktree units live under lerd-<worker>-<site>-<wtBase>;

@@ -87,6 +87,8 @@ func newDbExportCmd(use string) *cobra.Command {
 	return cmd
 }
 
+func init() { config.WorktreeOf = FindParentSiteForWorktree }
+
 // addDBInstanceFlag gives a db command -i, which points it at an instance's
 // database. On an app with instances one is required, as for the console, unless
 // --database or an all-databases flag already says what to act on.
@@ -103,40 +105,12 @@ func addDBInstanceFlag(cmd *cobra.Command, database *string) {
 		if err != nil {
 			return err
 		}
-		db, err := instanceDatabaseFor(cwd, *instance)
+		db, err := config.InstanceDatabaseFor(cwd, *instance, os.Getenv("LERD_INSTANCE"))
 		if db != "" {
 			*database = db
 		}
 		return err
 	}
-}
-
-// instanceDatabaseFor names the database of the instance a db command runs as,
-// or none for a checkout without instances on a database server.
-func instanceDatabaseFor(cwd, name string) (string, error) {
-	site, err := config.FindSiteByPath(cwd)
-	if err != nil || site == nil || !config.SamePath(site.Path, cwd) {
-		if name != "" {
-			return "", fmt.Errorf("an instance was named, and %s is no app's own checkout", cwd)
-		}
-		return "", nil
-	}
-	if _, onServer := config.DBTargetFor(cwd); !onServer {
-		if name != "" {
-			return "", fmt.Errorf("%s keeps no database on a server, so it takes no -i", site.Name)
-		}
-		return "", nil
-	}
-	if name == "" {
-		if all, _ := site.Instances(); len(all) > 0 {
-			name = os.Getenv("LERD_INSTANCE")
-		}
-	}
-	inst, ok, err := site.ResolveInstance(name)
-	if !ok {
-		return "", err
-	}
-	return site.InstanceDatabase(inst), nil
 }
 
 type dbEnv struct {

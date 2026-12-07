@@ -287,3 +287,61 @@ func TestDropHiddenKeepsPrivateSitesOutOfKeptAwakeBy(t *testing.T) {
 		t.Fatalf("kept awake by = %v, want only open", got)
 	}
 }
+
+// A site's instances follow its row, each on its own domain, within the box.
+func TestRenderSidebarListsASitesInstances(t *testing.T) {
+	m := sidebarModel()
+	m.snap.Sites[0].Instances = []siteinfo.InstanceInfo{{Name: "eu", Domain: "eu.shop.test"}, {Name: "us", Domain: "us.shop.test"}}
+	joined := ""
+	for _, l := range m.renderSidebar(34, 30) {
+		if w := ansi.StringWidth(l); w != 34 {
+			t.Fatalf("line width %d, want 34: %q", w, ansi.Strip(l))
+		}
+		joined += ansi.Strip(l) + "\n"
+	}
+	shop, eu, us := strings.Index(joined, "shop.test"), strings.Index(joined, "◆ eu.shop.test"), strings.Index(joined, "◆ us.shop.test")
+	if shop < 0 || eu < shop || us < eu || strings.Contains(joined[eu:us], "loose.test") {
+		t.Fatalf("instances should follow their site in order:\n%s", joined)
+	}
+}
+
+// The Overview lists each instance with its domain, database and workers.
+func TestOverviewInstances(t *testing.T) {
+	site := &siteinfo.EnrichedSite{Instances: []siteinfo.InstanceInfo{
+		{Name: "eu", Domain: "eu.shop.test", Database: "shop_eu", Workers: []siteinfo.WorkerInfo{{Name: "queue", Label: "Queue Worker", Running: true}}},
+	}}
+	var joined string
+	for _, sec := range overviewInstances(site, "https", 120) {
+		for _, l := range sec.lines {
+			joined += ansi.Strip(l) + "\n"
+		}
+	}
+	for _, want := range []string{"Instances", "eu", "https://eu.shop.test", "shop_eu", "● queue"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in:\n%s", want, joined)
+		}
+	}
+	if overviewInstances(&siteinfo.EnrichedSite{}, "https", 120) != nil {
+		t.Error("a site without instances gets no section")
+	}
+}
+
+// An instance's worker renders through workerVisual like every other worker row.
+func TestOverviewInstancesUsesWorkerVisual(t *testing.T) {
+	site := &siteinfo.EnrichedSite{Instances: []siteinfo.InstanceInfo{
+		{Name: "eu", Domain: "eu.shop.test", Workers: []siteinfo.WorkerInfo{{Name: "queue", Unreachable: true}, {Name: "horizon"}}},
+	}}
+	var joined string
+	for _, sec := range overviewInstances(site, "https", 120) {
+		for _, l := range sec.lines {
+			joined += l + "\n"
+		}
+	}
+	unreachable, _, _ := workerVisual(false, true, false, false)
+	stopped, _, _ := workerVisual(false, false, false, false)
+	for _, want := range []string{unreachable.Render(glyphUnreachable) + " queue", stopped.Render(glyphStopped) + " horizon"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in:\n%s", want, joined)
+		}
+	}
+}
