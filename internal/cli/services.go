@@ -374,7 +374,7 @@ func newServiceUpdateCmd() *cobra.Command {
 
 With no tag argument, applies the safe in-strategy update (e.g. mysql 8.4 → 8.4.9).
 Pass an explicit tag to opt into the cross-strategy upgrade (e.g. meilisearch
-v1.7.6 → v1.42.1) — this may require manual data migration; you've been warned.
+v1.42.1 → v1.60.0) — this may require manual data migration; you've been warned.
 
 With --all, applies the safe update to every installed service that has one,
 one at a time, and reports each failure without stopping the rest.`,

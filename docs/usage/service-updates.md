@@ -26,6 +26,39 @@ The Upgrade button is amber to flag that the user takes responsibility for any f
 
 Cross-major boundaries (e.g. mysql 8 → 9, postgres 16 → 17) are not surfaced as upgrades by default. To opt in for a specific preset, set `allow_major_upgrade: true` in the YAML, but consider the alternates picker first (one canonical service, several side-by-side alternates with their own data dirs), which is the safer way to try a major upgrade without touching the running data.
 
+### Meilisearch across minor lines
+
+An existing Meilisearch install stays on the minor it runs: neither `lerd update` nor `lerd service update meilisearch` moves it to a newer line. A fresh install lands on the newest v1 tag, or on v1.60 when the registry can't be reached.
+
+A newer binary can't open the old data dir, so move an existing install up yourself, in one of two ways.
+
+**Keep the data.** Meilisearch v1.51 and later upgrade a data dir in place when started with `--upgrade-db` (`MEILI_UPGRADE_DB=true`). lerd has no setting that passes it to the service, so run it once in a throwaway container while the service is stopped:
+
+```bash
+lerd service stop meilisearch
+podman run --rm -e MEILI_UPGRADE_DB=true \
+  -v "${XDG_DATA_HOME:-$HOME/.local/share}/lerd/data/meilisearch:/meili_data:z" \
+  docker.io/getmeili/meilisearch:v1.60
+# Ctrl-C once the log shows "Task queue upgraded" and "Server listening"
+lerd service update meilisearch v1.60
+lerd service start meilisearch
+```
+
+The data dir is now one v1.60 can open, so the update starts the service normally, with every index and document still there. The last line clears the pause `lerd service stop` set, so the next `lerd start` brings search back up.
+
+**Start over.** Give the service an empty data dir and rebuild the indexes from the app:
+
+```bash
+lerd service update meilisearch v1.60
+lerd service reinstall meilisearch --reset-data   # renames the old data dir aside
+```
+
+The update may report success, but the service stops a moment later, since v1.60 can't open the old data dir. The new image is kept either way, so run the reinstall next: it starts v1.60 on an empty data dir. Then rebuild the indexes, with Laravel Scout `php artisan scout:sync-index-settings` and `php artisan scout:import "App\Models\Post"` for each model, or your app's own reindex command.
+
+::: warning Meilisearch v1.42
+v1.42 has a typo-tolerance regression. A typo query (`radiatr`) stops matching a word once a later document-addition task adds another document containing that word; exact and prefix queries keep working. An app that indexes in batches or syncs documents as they change loses typo matching. v1.60 does not have the bug, but upgrading an index v1.42 wrote keeps the damage, and so does importing the same documents again. Empty each index first (`php artisan scout:flush "App\Models\Post"`, then `scout:import`), or start over as shown above.
+:::
+
 ## Migrate, automated dump + restore
 
 For mysql, mariadb, and postgres, the violet **Migrate → \<tag\>** button runs the full SQL migration:
