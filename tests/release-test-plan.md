@@ -425,9 +425,6 @@ paths than the CLI:
 ---
 - [ ] A project set up before it had git: its first commit carries no
       `.lerd.local.yaml`
-- [ ] The Meilisearch lerd installs still matches a typo query (`radiatr`)
-      after a second document-addition task adds the same word, which v1.42
-      did not
 
 ## Phase 3 — the `.localhost` path and the DNS round trip
 
