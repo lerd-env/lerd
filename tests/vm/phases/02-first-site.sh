@@ -83,6 +83,21 @@ check_out "2.11 [partial] the linked site suggests Meilisearch, naming the packa
 check_out "dashboard Add wires the suggestion into .env" '"ok": ?true' api POST "/api/sites/$host/service:add?name=meilisearch"
 check_out "the Meilisearch key is in .env" '^MEILISEARCH_HOST=' grep ^MEILISEARCH_HOST= .env
 check_out "2.11 and Add keeps the keys .env already had" '^APP_KEY=base64:' grep ^APP_KEY= .env
+
+# Meilisearch v1.42 stopped matching a typo query for a word once a second
+# document-addition task added it again, so this fails on a v1.42 install.
+meili_typo() {
+	local u=http://127.0.0.1:7700 doc t i
+	lerd service start meilisearch >/dev/null 2>&1
+	curl -s -X DELETE "$u/indexes/lerd-vm-typo" >/dev/null
+	for doc in '{"id":1,"title":"radiator repair"}' '{"id":2,"title":"radiator cover"}'; do
+		t=$(curl -s -X POST "$u/indexes/lerd-vm-typo/documents" -H 'Content-Type: application/json' -d "[$doc]" | grep -o '"taskUid":[0-9]*' | cut -d: -f2)
+		for i in $(seq 150); do curl -s "$u/tasks/$t" | grep -q '"status":"succeeded"' && break; sleep 0.2; done
+	done
+	curl -s -X POST "$u/indexes/lerd-vm-typo/search" -H 'Content-Type: application/json' -d '{"q":"radiatr"}'
+	curl -s -X DELETE "$u/indexes/lerd-vm-typo" >/dev/null
+}
+check_out "2.39 Meilisearch still matches a typo query after a second document task" '"estimatedTotalHits":2' meili_typo
 skip "2.12 a suggested card is drawn dashed and faded" "dashboard styling, phase 10's browser pass"
 
 # Local overrides: the local key wins and never reaches the committed file.
