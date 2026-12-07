@@ -385,3 +385,139 @@ func TestRefreshProvidedEnv_FindsACLIOutsideADaemonsPath(t *testing.T) {
 		t.Errorf("provided env = %q, want the toolchain CLI's output", body)
 	}
 }
+
+// Each instance gets its own file: the provider run for that instance, with its
+// name and values in the environment, followed by lerd's values for it.
+func TestRefreshProvidedEnv_WritesAFilePerInstance(t *testing.T) {
+	provider := `printf 'SECRET=%s\nAPP_REGION=provider\n' "${LERD_INSTANCE:-none}"`
+	site := providerSite(t, provider)
+	site.Domains = []string{"app.test"}
+	proj := &config.ProjectConfig{EnvProvider: provider, Instances: config.Instances{
+		"eu": {EnvOverrides: map[string]string{"APP_REGION": "eu", "QUOTE": `a"b`}},
+	}}
+	if err := config.SaveProjectConfig(site.Path, proj); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.ApproveSiteCommand(site.Name, provider); err != nil {
+		t.Fatal(err)
+	}
+	stale := config.ProvidedEnvFile(config.ProvidedEnvKey(site.Name, "gone"))
+	if err := writeProvidedEnv(stale, []byte("OLD=1\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := refreshProvidedEnv(site, false); err != nil {
+		t.Fatalf("refreshProvidedEnv: %v", err)
+	}
+	body, err := os.ReadFile(config.ProvidedEnvFile(config.ProvidedEnvKey(site.Name, "eu")))
+	if err != nil {
+		t.Fatalf("instance file not written: %v", err)
+	}
+	got := string(body)
+	provided, ours := strings.Index(got, "APP_REGION=provider\n"), strings.Index(got, "APP_REGION=\"eu\"\n")
+	if !strings.Contains(got, "SECRET=eu\n") || provided < 0 || ours < provided || !strings.Contains(got, `QUOTE="a\"b"`) {
+		t.Errorf("instance file = %q, want the provider run as eu, then lerd's values after it", got)
+	}
+	if body, _ := os.ReadFile(config.ProvidedEnvFile(site.Name)); !strings.Contains(string(body), "SECRET=none\n") {
+		t.Errorf("site file = %q, want the provider run with no instance", body)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Errorf("a file of an undeclared instance was kept: %v", err)
+	}
+}
+
+// Instances get their values without any provider, and dropping the instances
+// drops the files.
+func TestRefreshProvidedEnv_InstanceValuesWithoutProvider(t *testing.T) {
+	site := providerSite(t, "")
+	site.Domains = []string{"app.test"}
+	file := config.ProvidedEnvFile(config.ProvidedEnvKey(site.Name, "us"))
+	write := func(proj *config.ProjectConfig) {
+		t.Helper()
+		if err := config.SaveProjectConfig(site.Path, proj); err != nil {
+			t.Fatal(err)
+		}
+		if err := refreshProvidedEnv(site, false); err != nil {
+			t.Fatalf("refreshProvidedEnv: %v", err)
+		}
+	}
+	write(&config.ProjectConfig{Instances: config.Instances{"us": {}}})
+	if body, _ := os.ReadFile(file); !strings.Contains(string(body), "APP_URL=\"http://us.app.test\"\n") {
+		t.Errorf("instance file = %q, want its URL", body)
+	}
+	write(&config.ProjectConfig{Framework: "laravel"})
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("instance file outlived its instance: %v", err)
+	}
+}
+
+// Removing an instance drops its provided env file and keeps the others'.
+func TestRemoveInstance_dropsItsProvidedEnv(t *testing.T) {
+	site := providerSite(t, "")
+	site.Domains = []string{"app.test"}
+	if err := config.SaveProjectConfig(site.Path, &config.ProjectConfig{Instances: config.Instances{"eu": {}, "us": {}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := refreshProvidedEnv(site, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeInstance(&site, "eu"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(config.ProvidedEnvFile(config.ProvidedEnvKey("app", "eu"))); !os.IsNotExist(err) {
+		t.Errorf("the removed instance's file is still there: %v", err)
+	}
+	if _, err := os.Stat(config.ProvidedEnvFile(config.ProvidedEnvKey("app", "us"))); err != nil {
+		t.Errorf("the remaining instance lost its file: %v", err)
+	}
+}
+
+// One instance's failed run drops that instance's file and names it, and the
+// other instances still get theirs.
+func TestRefreshProvidedEnv_FailingInstanceDropsOnlyItsFile(t *testing.T) {
+	provider := `[ "$LERD_INSTANCE" != eu ] || exit 3; printf 'SECRET=x\n'`
+	site := providerSite(t, provider)
+	site.Domains = []string{"app.test"}
+	if err := config.SaveProjectConfig(site.Path, &config.ProjectConfig{EnvProvider: provider, Instances: config.Instances{"eu": {}, "us": {}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.ApproveSiteCommand(site.Name, provider); err != nil {
+		t.Fatal(err)
+	}
+	eu := config.ProvidedEnvFile(config.ProvidedEnvKey("app", "eu"))
+	if err := writeProvidedEnv(eu, []byte("OLD=1\n")); err != nil {
+		t.Fatal(err)
+	}
+	err := refreshProvidedEnv(site, false)
+	if err == nil || !strings.Contains(err.Error(), "instance eu") {
+		t.Fatalf("err = %v, want instance eu's failure named", err)
+	}
+	if _, err := os.Stat(eu); !os.IsNotExist(err) {
+		t.Errorf("eu's old file survived its failed run: %v", err)
+	}
+	for _, f := range []string{config.ProvidedEnvFile("app"), config.ProvidedEnvFile(config.ProvidedEnvKey("app", "us"))} {
+		if body, _ := os.ReadFile(f); !strings.Contains(string(body), "SECRET=x") {
+			t.Errorf("%s = %q, want its provider output", f, body)
+		}
+	}
+}
+
+// An instance's file carries the provider's output too, so a refused provider
+// drops it with the site's.
+func TestRefreshProvidedEnv_UnapprovedDropsInstanceFiles(t *testing.T) {
+	provider := "printf 'SECRET=x\\n'"
+	site := providerSite(t, provider)
+	site.Domains = []string{"app.test"}
+	if err := config.SaveProjectConfig(site.Path, &config.ProjectConfig{EnvProvider: provider, Instances: config.Instances{"eu": {}}}); err != nil {
+		t.Fatal(err)
+	}
+	eu := config.ProvidedEnvFile(config.ProvidedEnvKey("app", "eu"))
+	if err := writeProvidedEnv(eu, []byte("SECRET=old\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := refreshProvidedEnv(site, false); err == nil {
+		t.Fatal("an unapproved provider must not run")
+	}
+	if _, err := os.Stat(eu); !os.IsNotExist(err) {
+		t.Errorf("an unapproved provider must leave no instance file: %v", err)
+	}
+}

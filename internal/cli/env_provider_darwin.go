@@ -45,12 +45,24 @@ func ensureProvidedEnvDir() {
 // the watcher may come up before, so lerd start stays the point that refills them.
 func RestoreProvidedEnv() {}
 
-func storeProvidedEnv(siteName string, data []byte) error {
-	if err := providedEnvSSH(providedEnvWriteScript(siteName), data, nil); err != nil {
+func storeProvidedEnv(key string, data []byte) error {
+	if err := providedEnvSSH(providedEnvWriteScript(key), data, nil); err != nil {
 		return err
 	}
-	providedEnvListing.add(siteName + ".env")
+	providedEnvListing.add(key + ".env")
 	return nil
+}
+
+// dropInstanceEnv removes the site's instance files other than keep, skipping
+// the ssh when the current pass listed the dir and found none to remove.
+func dropInstanceEnv(siteName string, keep []string) {
+	if !validProvidedEnvSite(siteName) || providedEnvSupported() != nil {
+		return
+	}
+	if files, listed := providedEnvListing.snapshot(); listed && !hasStaleInstanceEnv(files, siteName, keep) {
+		return
+	}
+	_ = providedEnvSSH(providedEnvDropInstancesScript(siteName, keep), nil, nil)
 }
 
 func dropProvidedEnv(siteName string) {
@@ -109,6 +121,15 @@ func (l *vmListing) has(file string) (listed, has bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.files != nil, l.files[file]
+}
+
+func (l *vmListing) snapshot() (files []string, listed bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for f := range l.files {
+		files = append(files, f)
+	}
+	return files, l.files != nil
 }
 
 func (l *vmListing) add(file string) {

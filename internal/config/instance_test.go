@@ -338,3 +338,76 @@ func TestSiteRemoveInstance_refusesOneTheLocalFileDeclares(t *testing.T) {
 		t.Errorf("a refused removal changed .lerd.yaml: %q", after)
 	}
 }
+
+// A store's instance_env placeholder this lerd does not know drops its key
+// rather than handing the app the raw placeholder.
+func TestSiteInstanceValues_dropsAnUnknownPlaceholder(t *testing.T) {
+	setConfigDir(t)
+	fw := acmeWithSQLite()
+	fw.InstanceEnv = map[string]string{"APP_CONFIG_CACHE": "cache/config-{{instance}}.php", "REDIS_PREFIX": "{{tenant}}_"}
+	installStoreFramework(t, fw)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, "acme.lock", "")
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	inst, err := site.Instance("eu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := site.InstanceValues(inst)
+	if v, ok := got["REDIS_PREFIX"]; ok {
+		t.Errorf("REDIS_PREFIX = %q, want the key dropped", v)
+	}
+	if got["APP_CONFIG_CACHE"] != "cache/config-eu.php" {
+		t.Errorf("APP_CONFIG_CACHE = %q, the known placeholder should still expand", got["APP_CONFIG_CACHE"])
+	}
+}
+
+// UnknownPlaceholder names the first {{...}} left in a value, if any.
+func TestUnknownPlaceholder(t *testing.T) {
+	for in, want := range map[string]string{"plain": "", "a_{{tenant}}_b": "{{tenant}}", "x{{open": "{{open", "{}": ""} {
+		if got := UnknownPlaceholder(in); got != want {
+			t.Errorf("UnknownPlaceholder(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// An instance's values build up in order: its URL, the project's overrides, the
+// framework's instance_env, then its own overrides, each later one winning.
+func TestSiteInstanceValues_layerInOrder(t *testing.T) {
+	setConfigDir(t)
+	fw := acmeWithSQLite()
+	fw.Env.URLKey = "APP_URL"
+	fw.InstanceEnv = map[string]string{"APP_CONFIG_CACHE": "cache/config-{{instance}}.php", "APP_REGION": "store"}
+	installStoreFramework(t, fw)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, "acme.lock", "")
+	writeProjectFile(t, dir, ".lerd.yaml", `env_overrides:
+  APP_NAME: Acme
+  APP_REGION: project
+  CACHE_PREFIX: "{{site}}"
+  SESSION_COOKIE: "acme_{{instance}}"
+  DB_DATABASE: shared
+instances:
+  eu:
+    env_overrides:
+      APP_REGION: "{{instance}}"
+      MAIL_FROM: "eu@{{domain}}"
+`)
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir, Secured: true}
+	inst, err := site.Instance("eu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"APP_URL":          "https://eu.acme.test",
+		"APP_NAME":         "Acme",
+		"APP_CONFIG_CACHE": "cache/config-eu.php",
+		"APP_REGION":       "eu",
+		"MAIL_FROM":        "eu@eu.acme.test",
+		"SESSION_COOKIE":   "acme_eu",
+	}
+	if got := site.InstanceValues(inst); !reflect.DeepEqual(got, want) {
+		t.Errorf("values = %v, want %v", got, want)
+	}
+}

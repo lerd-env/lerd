@@ -203,6 +203,7 @@ function context(): array
         'type'   => \PHP_SAPI === 'cli' ? 'cli' : 'fpm',
         'site'   => detect_site(),
         'branch' => lerd_var('LERD_BRANCH'),
+        'instance' => lerd_var('LERD_INSTANCE'),
         'rid'    => rid(),
         'pid'    => getmypid() ?: 0,
     ];

@@ -122,3 +122,54 @@ func TestFPMQuadlet_ProvidedEnvLinesPerPlatform(t *testing.T) {
 		}
 	}
 }
+
+// With LERD_INSTANCE set, the prepend loads that instance's file alone, where
+// lerd's values follow the provider's and the last of a repeated key wins. A
+// name that is no instance name loads nothing, not the site's file.
+func TestDumpBridge_LoadsTheInstanceFile(t *testing.T) {
+	php, err := exec.LookPath("php")
+	if err != nil {
+		t.Skip("php not installed")
+	}
+	bridge, err := DumpBridgePHP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridgePath, envDir := filepath.Join(dir, "dump-bridge.php"), filepath.Join(dir, "env")
+	files := map[string]string{
+		bridgePath:                          bridge,
+		filepath.Join(envDir, "app.env"):    "#lerd-root=" + dir + "\nREGION=site\n",
+		filepath.Join(envDir, "app@eu.env"): "#lerd-root=" + dir + "\nREGION=provider\nREGION=\"eu\"\n",
+		filepath.Join(dir, "probe.php"):     `<?php echo json_encode(getenv("REGION"));`,
+	}
+	for path, body := range files {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	preflight := filepath.Join(dir, "preflight.php")
+	if err := os.WriteFile(preflight, []byte("<?php echo file_exists("+phpQuote(bridgePath)+") ? 'Y' : 'N';"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := exec.Command(php, "-n", preflight).CombinedOutput(); !strings.Contains(string(out), "Y") {
+		t.Skip("php cannot read host files (containerised/sandboxed wrapper); native php needed")
+	}
+	for instance, want := range map[string]string{"": `"site"`, "eu": `"eu"`, "us": "false", "../app": "false"} {
+		cmd := exec.Command(php, "-n", "-d", "auto_prepend_file="+bridgePath, "-d", "lerd.provided_env_dir="+envDir, filepath.Join(dir, "probe.php"))
+		cmd.Env = append(os.Environ(), "LERD_SITE=app", "LERD_INSTANCE="+instance)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("php: %v\n%s", err, out)
+		}
+		if got := strings.TrimSpace(string(out)); got != want {
+			t.Errorf("LERD_INSTANCE=%q: REGION = %s, want %s", instance, got, want)
+		}
+	}
+}

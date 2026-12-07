@@ -293,13 +293,20 @@ func DumpsIniFile() string {
 const ProvidedEnvContainerDir = "/run/lerd/env"
 
 // ProvidedEnvFile is the provided-env file for a site, named after the site
-// because that is the LERD_SITE value nginx and the exec paths hand PHP.
-func ProvidedEnvFile(siteName string) string {
+// because that is the LERD_SITE value nginx and the exec paths hand PHP, or for
+// an instance under its ProvidedEnvKey.
+func ProvidedEnvFile(key string) string {
 	dir := ProvidedEnvDir()
 	if dir == "" {
 		return ""
 	}
-	return filepath.Join(dir, siteName+".env")
+	return filepath.Join(dir, key+".env")
+}
+
+// ProvidedEnvKey names an instance's provided env file. "@" is outside the
+// characters a site's own key may hold, so the two never collide.
+func ProvidedEnvKey(site, instance string) string {
+	return site + "@" + instance
 }
 
 // DevtoolsCollectorFile is the host path for the framework-neutral collector

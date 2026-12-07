@@ -29,6 +29,19 @@ func EnvTemplate(sitePath, domain, scheme string) *strings.Replacer {
 	)
 }
 
+// UnknownPlaceholder names the first {{...}} an expanded store value still
+// holds, a placeholder this lerd does not know, or "" when there is none.
+func UnknownPlaceholder(resolved string) string {
+	i := strings.Index(resolved, "{{")
+	if i < 0 {
+		return ""
+	}
+	if end := strings.Index(resolved[i:], "}}"); end >= 0 {
+		return resolved[i : i+end+2]
+	}
+	return resolved[i:]
+}
+
 // EnvOverrides resolves the env_overrides of the site at sitePath for one of its
 // checkouts, served at domain. The main checkout leaves out a value naming
 // {{branch}} or {{site}}: both identify a worktree.

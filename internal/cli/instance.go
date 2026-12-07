@@ -101,6 +101,9 @@ func runInstanceAdd(name string, inst config.InstanceConfig) error {
 	if err := site.AddInstance(name, inst); err != nil {
 		return err
 	}
+	if err := refreshProvidedEnv(*site, false); err != nil {
+		feedback.Warn("%v", err)
+	}
 	if err := applyInstanceChange(site); err != nil {
 		return err
 	}
@@ -118,7 +121,7 @@ func runInstanceRemove(name string) error {
 	if err != nil {
 		return err
 	}
-	if err := site.RemoveInstance(name); err != nil {
+	if err := removeInstance(site, name); err != nil {
 		return err
 	}
 	if err := applyInstanceChange(site); err != nil {
@@ -126,6 +129,21 @@ func runInstanceRemove(name string) error {
 	}
 	feedback.Begin()
 	feedback.Done("removed instance " + feedback.Val(name) + " from " + site.Name)
+	return nil
+}
+
+// removeInstance takes the instance out of .lerd.yaml and tears down what lerd
+// keeps for it beside the vhosts, which applyInstanceChange rewrites.
+func removeInstance(site *config.Site, name string) error {
+	if err := site.RemoveInstance(name); err != nil {
+		return err
+	}
+	remaining, _ := site.Instances()
+	keep := make([]string, len(remaining))
+	for i, inst := range remaining {
+		keep[i] = config.ProvidedEnvKey(site.Name, inst.Name)
+	}
+	dropInstanceEnv(site.Name, keep)
 	return nil
 }
 

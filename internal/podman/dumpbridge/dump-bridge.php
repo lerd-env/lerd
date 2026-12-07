@@ -32,10 +32,16 @@ namespace {
         if (!\is_string($lerdEnvDir) || $lerdEnvDir === '') {
             $lerdEnvDir = '/run/lerd/env';
         }
+        // An instance has a file of its own, named site@instance; a name that is
+        // no instance name loads nothing rather than the site's file.
+        $lerdInstance = isset($_SERVER['LERD_INSTANCE']) ? $_SERVER['LERD_INSTANCE'] : \getenv('LERD_INSTANCE');
+        $lerdEnvFile = $lerdEnvDir.'/'.$lerdSite.'.env';
+        if (\is_string($lerdInstance) && $lerdInstance !== '') {
+            $lerdEnvFile = \preg_match('/\A[a-z0-9-]+\z/', $lerdInstance) ? $lerdEnvDir.'/'.$lerdSite.'@'.$lerdInstance.'.env' : '';
+        }
         // Most sites have no provided env. Checking first keeps even a suppressed
         // warning out of error_get_last(), which Slim and ExpressionEngine report.
-        $lerdEnvFile = $lerdEnvDir.'/'.$lerdSite.'.env';
-        $lerdEnv = \is_file($lerdEnvFile) ? @\file_get_contents($lerdEnvFile) : false;
+        $lerdEnv = $lerdEnvFile !== '' && \is_file($lerdEnvFile) ? @\file_get_contents($lerdEnvFile) : false;
         if (\is_string($lerdEnv)) {
             // The file names the directories it belongs to; a script outside
             // them gets nothing, so a wrong LERD_SITE cannot leak another site's.
@@ -92,7 +98,7 @@ namespace {
                 }
             }
         }
-        unset($lerdEnvDir, $lerdEnv, $lerdScript, $lerdCwd, $lerdInRoot, $lerdIsTool, $lerdAllowed, $lerdHead, $lerdPairs, $lerdMatches, $lerdMatch, $lerdLine, $root, $k, $v, $q);
+        unset($lerdEnvDir, $lerdInstance, $lerdEnvFile, $lerdEnv, $lerdScript, $lerdCwd, $lerdInRoot, $lerdIsTool, $lerdAllowed, $lerdHead, $lerdPairs, $lerdMatches, $lerdMatch, $lerdLine, $root, $k, $v, $q);
     }
     unset($lerdSite);
 

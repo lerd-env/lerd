@@ -3,10 +3,12 @@ package config
 import (
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/geodro/lerd/internal/envfile"
 	"gopkg.in/yaml.v3"
@@ -346,6 +348,52 @@ func (s *Site) RemoveInstance(name string) error {
 		cfg.Instances = nil
 	}
 	return SaveProjectConfig(s.Path, cfg)
+}
+
+// warnedInstanceEnv holds the instance_env keys already reported for an
+// unknown placeholder, since lerd resolves the values many times in one run.
+var warnedInstanceEnv sync.Map
+
+// InstanceValues are the values one instance's processes get on top of the
+// checkout's env file: the base URL on its domain, the project's env_overrides,
+// the framework's instance_env, then its own env_overrides, a later one winning.
+func (s *Site) InstanceValues(inst Instance) map[string]string {
+	scheme := "http"
+	if s.Secured {
+		scheme = "https"
+	}
+	domain := inst.PrimaryDomain()
+	tmpl := EnvTemplate(s.Path, domain, scheme)
+	expand := func(v string) string {
+		return tmpl.Replace(strings.ReplaceAll(v, "{{instance}}", inst.Name))
+	}
+	values := map[string]string{}
+	if _, key := URLTargetFor(s.Path); key != "" {
+		values[key] = scheme + "://" + domain
+	}
+	// The project's map never picks the database, as in the main checkout, so
+	// each instance keeps its own.
+	shared := EnvOverrides(s.Path, domain, scheme, false)
+	DropDBConnectionKeys(frameworkFor(s.Path), DBEnvBindingFor(s.Path), shared)
+	for k, v := range shared {
+		values[k] = strings.ReplaceAll(v, "{{instance}}", inst.Name)
+	}
+	if fw := frameworkFor(s.Path); fw != nil {
+		for k, v := range fw.InstanceEnv {
+			v = expand(v)
+			if p := UnknownPlaceholder(v); p != "" {
+				if _, seen := warnedInstanceEnv.LoadOrStore([2]string{k, p}, true); !seen {
+					fmt.Fprintf(os.Stderr, "lerd: instance_env %s uses %s, a placeholder this lerd does not know; update lerd\n", k, p)
+				}
+				continue
+			}
+			values[k] = v
+		}
+	}
+	for k, v := range inst.EnvOverrides {
+		values[k] = expand(v)
+	}
+	return values
 }
 
 // InstanceDomains lists every domain the site's instances serve, or none when

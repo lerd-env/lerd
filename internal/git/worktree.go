@@ -464,12 +464,8 @@ func ApplyWorktreeWorkerEnv(mainRepoPath, worktreePath, worktreeDomain string, s
 			}
 		}
 		resolved := tmpl.Replace(v)
-		if i := strings.Index(resolved, "{{"); i >= 0 {
-			end := strings.Index(resolved[i:], "}}")
-			if end < 0 {
-				end = len(resolved) - i - 2
-			}
-			return fmt.Errorf("worktree worker_env %s uses %s, a placeholder this lerd does not know; update lerd", k, resolved[i:i+end+2])
+		if p := config.UnknownPlaceholder(resolved); p != "" {
+			return fmt.Errorf("worktree worker_env %s uses %s, a placeholder this lerd does not know; update lerd", k, p)
 		}
 		updates[k] = resolved
 	}

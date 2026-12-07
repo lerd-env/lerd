@@ -619,6 +619,10 @@ nginx:
 # Hand every .php URL to index.php instead of the file it names (optional)
 front_controller: true
 
+# Set on every instance of an app, with {{instance}} for its name (optional)
+instance_env:
+  APP_CONFIG_CACHE: bootstrap/cache/config-{{instance}}.php
+
 # What a new worktree needs once its env file is seeded (optional)
 worktree:
   db_isolation: required              # required | (unset, which prompts as usual)
@@ -635,6 +639,8 @@ worktree:
 An app that keeps deployment state in its database cannot share the parent's. Magento hashes its file config and stores the hash in the database, so seeding a worktree's own base URL into `env.php` makes the store refuse to serve until `app:config:import` re-syncs it, and running that import against a shared database would rewrite the hash out from under the parent site. `db_isolation: required` therefore skips the prompt and isolates, `db_source: main` clones the parent's data (an empty schema is useless to a store that cannot bootstrap itself), and `commands` run afterwards, in the worktree, through the framework's own `console` binary.
 
 `worker_env` gives a worktree its own queue storage. A worker in the worktree shares the parent's queue unless something in its env file tells them apart, and the two then take each other's jobs, so a job dispatched on main can run on the branch's code. Before a worker named in `workers` starts in a worktree, from the CLI, the dashboard, the MCP tools or an idle wake-up, lerd writes each `env` key into the worktree's env file, expanding the same <code v-pre>{{parent}}</code>, <code v-pre>{{branch}}</code>, <code v-pre>{{site}}</code>, <code v-pre>{{domain}}</code> and <code v-pre>{{scheme}}</code> placeholders as a project's [env overrides](../features/git-worktrees.md#env-overrides). A worktree that never starts one of those workers is left alone and keeps feeding the parent's queue, which then runs its jobs as before. A key the project's own `env_overrides` sets is left to it, a placeholder lerd does not know refuses the start with a message naming it, and only a dotenv env file can take the keys. Stopping the worker keeps them, so jobs dispatched while it is stopped, or while the worktree is asleep, wait for it rather than going to the parent.
+
+`instance_env` gives each [instance](instances.md) of an app its own copy of state the app writes to disk. Laravel's `config:cache` writes one `bootstrap/cache/config.php` for the checkout, so the first instance to cache it would serve its values to the others; with `APP_CONFIG_CACHE` set per instance, each caches to its own file. The keys reach the instance's processes through its provided env, after the project's own `env_overrides` and before the instance's, and take the <code v-pre>{{instance}}</code>, <code v-pre>{{domain}}</code>, <code v-pre>{{scheme}}</code> and <code v-pre>{{parent}}</code> placeholders. A key naming a placeholder lerd does not know is left out with a warning that names it, rather than reaching the app as raw text. An older lerd ignores the key.
 
 `migrations` names the folder holding the schema migrations. When a worktree is added with no database choice, from the MCP tool or a `lerd worktree add` with no terminal, lerd compares the files in that folder between the new worktree and the parent checkout, the branch the site's own folder has checked out. The same set shares the parent's database. Migrations only the branch has get a copy of the parent's database, and migrations only the parent has mean the branch's code is older than the parent's schema, so it gets an empty database. Either way the definition's `doctor.migrate_command` then runs on the new database. A required isolation or an explicit choice always wins over the comparison.
 

@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,16 +18,17 @@ import (
 	"github.com/geodro/lerd/internal/tools"
 )
 
-// refreshProvidedEnv keeps the env_provider's output in the site's tmpfs file,
-// which the PHP prepend loads; a failed or refused run, or no provider, drops it,
-// so secrets never outlive it. approve is consent up front, for `lerd env --yes`.
+// refreshProvidedEnv writes the tmpfs files the PHP prepend loads: the site's
+// env_provider output, and per instance its own run then its values. A failed
+// run, a refused one, or a file nothing provides is removed; approve is --yes.
 func refreshProvidedEnv(site config.Site, approve bool) error {
 	proj, err := config.LoadProjectConfig(site.Path)
 	if err != nil {
 		return fmt.Errorf("env_provider: reading .lerd.yaml: %w", err)
 	}
-	if proj == nil || proj.EnvProvider == "" {
-		dropProvidedEnv(site.Name)
+	instances, _ := site.Instances()
+	if (proj == nil || proj.EnvProvider == "") && len(instances) == 0 {
+		dropSiteEnv(site.Name)
 		return nil
 	}
 	if err := providedEnvSupported(); err != nil {
@@ -39,39 +42,92 @@ func refreshProvidedEnv(site config.Site, approve bool) error {
 		return err
 	}
 	defer unlock()
-	if approve {
-		if err := config.ApproveSiteCommand(site.Name, proj.EnvProvider); err != nil {
+	if proj == nil || proj.EnvProvider == "" {
+		dropProvidedEnv(site.Name)
+	}
+	var failed []error
+	if proj.EnvProvider != "" {
+		if approve {
+			if err := config.ApproveSiteCommand(site.Name, proj.EnvProvider); err != nil {
+				return err
+			}
+		}
+		if err := approveHostCommand(site.Name, proj.EnvProvider, "env_provider"); err != nil {
+			dropSiteEnv(site.Name)
+			return err
+		}
+		// Stale secrets would serve silently; a missing one fails loudly.
+		if out, err := runEnvProvider(site, proj.EnvProvider, nil); err != nil {
+			dropProvidedEnv(site.Name)
+			failed = append(failed, err)
+		} else if err := storeProvidedEnv(site.Name, append(providedEnvHeader(site), out...)); err != nil {
 			return err
 		}
 	}
-	if err := approveHostCommand(site.Name, proj.EnvProvider, "env_provider"); err != nil {
-		dropProvidedEnv(site.Name)
-		return err
+	keep := make([]string, 0, len(instances))
+	for _, inst := range instances {
+		values := site.InstanceValues(inst)
+		var out []byte
+		if proj.EnvProvider != "" {
+			env := []string{"LERD_SITE=" + site.Name, "LERD_INSTANCE=" + inst.Name}
+			for _, k := range slices.Sorted(maps.Keys(values)) {
+				env = append(env, k+"="+values[k])
+			}
+			if out, err = runEnvProvider(site, proj.EnvProvider, env); err != nil {
+				failed = append(failed, fmt.Errorf("instance %s: %w", inst.Name, err))
+				continue
+			}
+		}
+		key := config.ProvidedEnvKey(site.Name, inst.Name)
+		if err := storeProvidedEnv(key, instanceEnvFile(providedEnvHeader(site), out, values)); err != nil {
+			return err
+		}
+		keep = append(keep, key)
 	}
-
-	var stdout bytes.Buffer
-	cmd := exec.Command("/bin/sh", "-c", proj.EnvProvider)
-	cmd.Dir = site.Path
-	// The watcher runs it under a daemon's bare PATH, so the dirs hostbin knows
-	// a CLI is installed to follow the project's own.
-	path := strings.Join(append([]string{HostCommandPath(site.Path)}, hostbin.ExtraDirs()...), string(os.PathListSeparator))
-	cmd.Env = append(os.Environ(), "PATH="+path)
-	cmd.Stdout = &stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		// Stale secrets would serve silently; a missing one fails loudly.
-		dropProvidedEnv(site.Name)
-		return fmt.Errorf("env_provider failed: %w", err)
-	}
-	if err := storeProvidedEnv(site.Name, append(providedEnvHeader(site), stdout.Bytes()...)); err != nil {
-		return err
-	}
+	dropInstanceEnv(site.Name, keep)
 	// Unlink and an edit never wait on a run, so one they overtook drops what it
 	// wrote here; each saves its change before its own drop, so either order is safe.
 	if !siteStillServed(site.Name) || !providerStillCurrent(site.Path, proj.EnvProvider) {
-		dropProvidedEnv(site.Name)
+		dropSiteEnv(site.Name)
 	}
-	return nil
+	return errors.Join(failed...)
+}
+
+// dropSiteEnv removes every provided env file of the site, its instances' too.
+func dropSiteEnv(siteName string) {
+	dropProvidedEnv(siteName)
+	dropInstanceEnv(siteName, nil)
+}
+
+// runEnvProvider runs the provider in the checkout and returns its stdout. The
+// watcher runs it under a daemon's bare PATH, so the dirs hostbin knows a CLI
+// is installed to follow the project's own.
+func runEnvProvider(site config.Site, provider string, env []string) ([]byte, error) {
+	var stdout bytes.Buffer
+	cmd := exec.Command("/bin/sh", "-c", provider)
+	cmd.Dir = site.Path
+	path := strings.Join(append([]string{HostCommandPath(site.Path)}, hostbin.ExtraDirs()...), string(os.PathListSeparator))
+	cmd.Env = append(append(os.Environ(), "PATH="+path), env...)
+	cmd.Stdout = &stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("env_provider failed: %w", err)
+	}
+	return stdout.Bytes(), nil
+}
+
+// instanceEnvFile puts the instance's values after the provider's output, so
+// the prepend, which keeps the last of a repeated key, lets lerd's win.
+func instanceEnvFile(header, provided []byte, values map[string]string) []byte {
+	b := bytes.NewBuffer(append(header, provided...))
+	if len(provided) > 0 && provided[len(provided)-1] != '\n' {
+		b.WriteByte('\n')
+	}
+	quote := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", "")
+	for _, k := range slices.Sorted(maps.Keys(values)) {
+		fmt.Fprintf(b, "%s=\"%s\"\n", k, quote.Replace(values[k]))
+	}
+	return b.Bytes()
 }
 
 // providerStillCurrent reports whether .lerd.yaml still names the command that

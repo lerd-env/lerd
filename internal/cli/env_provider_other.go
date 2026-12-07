@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
@@ -44,8 +46,22 @@ func RestoreProvidedEnv() {
 	}
 }
 
-func storeProvidedEnv(siteName string, data []byte) error {
-	return writeProvidedEnv(config.ProvidedEnvFile(siteName), data)
+func storeProvidedEnv(key string, data []byte) error {
+	return writeProvidedEnv(config.ProvidedEnvFile(key), data)
+}
+
+// dropInstanceEnv removes the site's instance files other than keep.
+func dropInstanceEnv(siteName string, keep []string) {
+	dir := config.ProvidedEnvDir()
+	if dir == "" || !validProvidedEnvSite(siteName) {
+		return
+	}
+	matches, _ := filepath.Glob(filepath.Join(dir, config.ProvidedEnvKey(siteName, "*")+".env"))
+	for _, m := range matches {
+		if !slices.Contains(keep, strings.TrimSuffix(filepath.Base(m), ".env")) {
+			_ = os.Remove(m)
+		}
+	}
 }
 
 func dropProvidedEnv(siteName string) {

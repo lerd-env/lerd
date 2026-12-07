@@ -56,6 +56,14 @@ A secured app covers its instances with its own certificate. After you add an in
 
 A worktree cannot take an instance's name as its branch label, since both would answer on the same domain. Pausing the app pauses every instance. An instance domain that another linked site already serves stays with that site. lerd refuses one of the app's own domains, which serve the page that lists the instances, and a domain that another instance, of this app or another, already declares.
 
+## Values of an instance
+
+Each instance's requests get values on top of the checkout's env file: the app's base URL on the instance's domain, the project's `env_overrides` except its database connection keys, which never pick an instance's database, the framework definition's `instance_env`, such as Laravel's cache paths per instance, then the instance's own `env_overrides`. A later one wins. `env_overrides` values take <code v-pre>{{instance}}</code> for the instance's name and <code v-pre>{{domain}}</code> for its domain.
+
+The values travel the way an [`env_provider`](php.md#keeping-secrets-off-disk-env-provider) does: lerd writes them to a file of the instance's own in tmpfs, and the PHP prepend loads it before the framework boots. A variable the process already has still wins. With a provider, lerd runs it once per instance with the instance in its environment, and the instance's values follow its output. `lerd env`, `lerd start` and `lerd instance add` write the files, and `lerd instance remove` drops the instance's.
+
+Dumps carry the instance in `ctx.instance`, and request grouping and search use it, so one instance's requests never merge into another's. Logs stay with the checkout.
+
 ## What instances need
 
 Instances run on the shared PHP-FPM runtime, where one pool serves all of them and each request carries its instance. lerd refuses `instances:` on a FrankenPHP site, a custom container and a host-proxy site, and says which runtime is in the way. On macOS, the native PHP runtime refuses `instances:` as it refuses `env_provider`, since both reach PHP through a file the FPM containers mount.

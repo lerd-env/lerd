@@ -83,6 +83,9 @@ type Framework struct {
 	PackageServices []ServiceSuggestion `yaml:"-"`
 	// Worktree declares what a worktree needs beyond the seeded env file.
 	Worktree *FrameworkWorktree `yaml:"worktree,omitempty"`
+	// InstanceEnv is set on every instance of an app, with {{instance}} for its
+	// name, so state the app writes to disk, such as a config cache, is its own.
+	InstanceEnv map[string]string `yaml:"instance_env,omitempty"`
 	// Commands are on-demand actions surfaced in the dashboard "Run command"
 	// dropdown. See FrameworkCommand for the schema. Projects extend or
 	// override this list in .lerd.yaml; use ResolveCommands to merge.
