@@ -46,7 +46,7 @@ On Fedora and Ubuntu 26.04, which build the initramfs with dracut, run the `sudo
 
 ## macOS
 
-`lerd uninstall` removes the launchd agents, the `.test` resolver, the containers, the Lerd app in `~/Applications` and the binary. With Homebrew, finish with:
+`lerd uninstall` removes the launchd agents, the units lerd-supervisor runs (nginx, DNS, the dashboard, the watcher, the native PHP pools and every worker), the `.test` resolver, the containers, the Lerd app in `~/Applications` and the binary. A later `lerd install` writes them all back and starts them, the native PHP pools your sites use included, so a reinstall serves your sites without a `lerd start`. A reinstall over an uninstall from an older lerd, which left those units behind marked disabled, turns nginx back on when autostart is on. With Homebrew, finish with:
 
 ```bash
 brew uninstall lerd
