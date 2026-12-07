@@ -89,6 +89,7 @@ For anyone updating from 1.39:
 
 ### Fixed
 
+- **One failed npm install skipped it for every later worktree** (#2947). The watcher remembers a lockfile whose install failed so it is not retried once per worktree in the same pass, but a worktree added between passes, or from the dashboard, never cleared that memory. After one failed `npm ci`, every later worktree with the same lockfile kept the `node_modules` copied from main until the watcher restarted. A worktree you add now always gets its own install.
 - **The Resources card wrote Lerd in lowercase** (#2941). Its kind legend, memory tooltip, disk split and disk usage window now read Lerd in every locale.
 - **Reinstalling inside WSL left lerd.exe gone from Windows** (#2934). An uninstall that kept data took the Windows side with it, and the reinstall on top did not bring it back until `lerd wsl:setup` ran again. The next install now sets it up again, and a declined administrator prompt says what to run instead of printing PowerShell's error.
 - **A worktree's npm failed under nvm** (#2929, contributed by @raven-pierce). Worktree setup ran the npm shim lerd does not write when nvm manages Node, so `lerd worktree add` waited five minutes for a `node_modules` that never came. It now runs `lerd npm`, through whichever manager is active.
