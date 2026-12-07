@@ -77,6 +77,8 @@ Setup steps include common tasks (composer install, npm install, lerd env) plus 
 | `lerd unpark [dir]` | Remove a parked directory and unlink all its sites |
 | `lerd link [name]` | Register the current directory as a site at `name.test`, the directory name when `name` is left out. On a fresh project with no `.lerd.yaml`, an interactive terminal routes through the `lerd init` wizard first (PHP version, HTTPS, services) before linking; prompts to import data when `laravel/sail` is detected in `composer.json`. **Non-PHP projects** (Node.js, Python, Go, etc.) must have `Containerfile.lerd` and `.lerd.yaml` with `container: {port: N}` already written before calling this, see [Custom Containers](../usage/custom-containers.md) |
 | `lerd domain add <name>` | Serve the current site on another domain as well, see [Domains](../usage/domains.md) |
+| `lerd instance add <name>` | Run the current site as one more instance, written to its `.lerd.yaml`, see [Instances](../usage/instances.md) |
+| `lerd instance list` | List the instances of the current site and their domains |
 | `lerd unlink [name]` | Stop serving the site; defaults to the site in the current directory, and naming one is the way to unlink a site whose directory has moved or been deleted |
 | `lerd unlink [name] --delete-files [--yes]` | Unlink the site and delete its project directory, after naming what goes with it and confirming |
 | `lerd sites` | Table view of all registered sites, with a Status column saying whether each one is running, stopped or paused |

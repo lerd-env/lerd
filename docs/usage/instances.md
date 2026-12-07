@@ -34,9 +34,15 @@ An instance name is a DNS label: lowercase letters, digits and hyphens. An insta
 | Key | What it does |
 | --- | --- |
 | `domains` | The instance's domains, written like the top-level `domains`. The default is the name under the app's domain, such as `eu.acme.test` |
-| `db` | The instance's database, as `service` and `database` |
+| `db` | The instance's database, as `database`, on the app's own database service. `db.service` is refused |
 | `workers` | The workers the instance runs, in place of the top-level list |
 | `env_overrides` | Values set on the instance's requests, workers and commands |
+
+`lerd instance add <name>` declares a new instance in the committed `.lerd.yaml` and serves it at once. It takes `--domain`, `--database` and `--env KEY=VALUE`, each repeatable where it makes sense, and it checks the instance as lerd would resolve it, so it refuses what a link would then ignore. `lerd instance list` shows the instances and their domains.
+
+```bash
+lerd instance add ap --database acme_ap --env APP_REGION=ap
+```
 
 `lerd link` lists the instances it found. An instance whose name, domain, database name or `env_overrides` key lerd cannot use is ignored with a warning that names it.
 
@@ -48,7 +54,7 @@ Each instance is served on its own domains, and every request names its instance
 
 A secured app covers its instances with its own certificate. After you add an instance with a domain outside the app's domain, run `lerd link` again so the certificate carries it. A TLD change moves the instances' declared domains to the new TLD in the certificate too.
 
-A worktree cannot take an instance's name as its branch label, since both would answer on the same domain. Pausing the app pauses every instance, and an instance domain that another linked site already serves stays with that site.
+A worktree cannot take an instance's name as its branch label, since both would answer on the same domain. Pausing the app pauses every instance. An instance domain that another linked site already serves stays with that site. lerd refuses one of the app's own domains, which serve the page that lists the instances, and a domain that another instance, of this app or another, already declares.
 
 ## What instances need
 

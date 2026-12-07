@@ -175,6 +175,36 @@ func deleteMappingKey(m *yaml.Node, key string) {
 	}
 }
 
+// keepIgnoredInstances writes back each instance .lerd.yaml declares that
+// LoadProjectConfig ignored as invalid, so a save made for any other change
+// never deletes an entry the user has yet to fix.
+func keepIgnoredInstances(dir string, out *yaml.Node) error {
+	base, err := loadMapping(filepath.Join(dir, ".lerd.yaml"))
+	if err != nil {
+		return err
+	}
+	declared := mappingValue(base, "instances")
+	if declared == nil || declared.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(declared.Content); i += 2 {
+		name, node := declared.Content[i].Value, declared.Content[i+1]
+		var inst InstanceConfig
+		if node.Decode(&inst) == nil && validateInstance(name, inst) == nil {
+			continue
+		}
+		saved := mappingValue(out, "instances")
+		if saved == nil {
+			saved = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			setMappingValue(out, "instances", saved)
+		}
+		if mappingValue(saved, name) == nil {
+			setMappingValue(saved, name, node)
+		}
+	}
+	return nil
+}
+
 // restoreLocalOverrides rewrites out, the mapping about to be written to
 // .lerd.yaml, so every key the local override file owns keeps the committed
 // file's own value (or stays absent). Without it the first save from any code

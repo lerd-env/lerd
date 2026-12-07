@@ -107,7 +107,7 @@ func instanceVhosts(site config.Site, phpVersion string, ssl bool) (map[string][
 	vhosts := map[string][]byte{}
 	var refused []string
 	for _, inst := range servedInstances(site) {
-		if err := instanceDomainsFree(site, inst); err != nil {
+		if err := site.InstanceDomainsFree(inst); err != nil {
 			refused = append(refused, fmt.Sprintf("instance %q not served: %v", inst.Name, err))
 			continue
 		}
@@ -119,16 +119,6 @@ func instanceVhosts(site config.Site, phpVersion string, ssl bool) (map[string][
 		vhosts[inst.Name] = rendered
 	}
 	return vhosts, refused
-}
-
-// instanceDomainsFree refuses an instance whose domain another site serves.
-func instanceDomainsFree(site config.Site, inst config.Instance) error {
-	for _, d := range inst.Domains {
-		if owner, err := config.FindSiteByDomain(d); err == nil && owner.Name != site.Name {
-			return fmt.Errorf("%s is served by site %q", d, owner.Name)
-		}
-	}
-	return nil
 }
 
 // instanceVhostDrift is workerVhostDrift for the instances' vhosts.

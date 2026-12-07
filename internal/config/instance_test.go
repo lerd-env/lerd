@@ -2,6 +2,8 @@ package config
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -31,7 +33,7 @@ func TestLoadProjectConfig_localInstanceChangesOnlyItsFields(t *testing.T) {
 
 func TestLoadProjectConfig_dropsAnInstanceItCannotHonour(t *testing.T) {
 	dir := t.TempDir()
-	writeLocalFixture(t, dir, "instances:\n  EU: {}\n  us:\n    db: {database: \"a;b\"}\n  ap:\n    env_overrides: {\"A B\": x}\n  ok: {}\n", "")
+	writeLocalFixture(t, dir, "instances:\n  EU: {}\n  us:\n    db: {database: \"a;b\"}\n  ap:\n    env_overrides: {\"A B\": x}\n  sa:\n    db: {service: postgres}\n  ok: {}\n", "")
 
 	cfg, err := LoadProjectConfig(dir)
 	if err != nil {
@@ -127,5 +129,152 @@ func TestFindSiteByHost_resolvesAnInstanceDomain(t *testing.T) {
 	}
 	if _, err := FindSiteByHost("ap.acme.test"); err == nil {
 		t.Error("an undeclared instance resolved to the site")
+	}
+}
+
+// An added instance lands in the committed .lerd.yaml beside the others, and a
+// value only .lerd.local.yaml carries stays out of it.
+func TestSiteAddInstance_writesTheCommittedFile(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeLocalFixture(t, dir, "instances:\n  us: {}\n", "instances:\n  us:\n    env_overrides: {DEBUGBAR: \"true\"}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+
+	if err := site.AddInstance("eu", InstanceConfig{DB: ProjectDB{Database: "acme_eu"}}); err != nil {
+		t.Fatal(err)
+	}
+	committed := readProjectFile(t, dir, ".lerd.yaml")
+	if !strings.Contains(committed, "acme_eu") || strings.Contains(committed, "DEBUGBAR") {
+		t.Errorf("committed .lerd.yaml = %q, want eu added and the local value kept out", committed)
+	}
+	if names := instanceNamesOf(t, &site); !reflect.DeepEqual(names, []string{"eu", "us"}) {
+		t.Errorf("instances = %v, want eu and us", names)
+	}
+}
+
+func TestSiteAddInstance_refusesWhatLerdWouldNotServe(t *testing.T) {
+	setConfigDir(t)
+	if err := AddSite(Site{Name: "shop", Domains: []string{"shop.test"}, Path: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name    string
+		inst    InstanceConfig
+		wantErr string
+	}{
+		{"US", InstanceConfig{}, "not a valid host label"},
+		{"us", InstanceConfig{}, "already has an instance"},
+		{"eu", InstanceConfig{Domains: []string{"shop"}}, `used by site "shop"`},
+		{"ap", InstanceConfig{DB: ProjectDB{Database: "a;b"}}, "database"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  us: {}\n")
+			site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+			err := site.AddInstance(tc.name, tc.inst)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("err = %v, want %q", err, tc.wantErr)
+			}
+			if got := readProjectFile(t, dir, ".lerd.yaml"); got != "instances:\n  us: {}\n" {
+				t.Errorf("a refused instance still changed .lerd.yaml: %q", got)
+			}
+		})
+	}
+}
+
+// An instance may not take a domain another site serves; the site's own and
+// unclaimed domains are free.
+func TestSiteInstanceDomainsFree(t *testing.T) {
+	setConfigDir(t)
+	if err := AddSite(Site{Name: "shop", Domains: []string{"shop.test"}, Path: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: t.TempDir()}
+	if err := AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	if err := site.InstanceDomainsFree(Instance{Name: "eu", Domains: []string{"eu.acme.test"}}); err != nil {
+		t.Errorf("free domains refused: %v", err)
+	}
+	if err := site.InstanceDomainsFree(Instance{Name: "eu", Domains: []string{"eu.acme.test", "acme.test"}}); err == nil || !strings.Contains(err.Error(), `acme.test is already used by site "acme"`) {
+		t.Errorf("err = %v, want the site's own acme.test refused", err)
+	}
+	if err := site.InstanceDomainsFree(Instance{Name: "eu", Domains: []string{"eu.acme.test", "shop.test"}}); err == nil || !strings.Contains(err.Error(), `shop.test is already used by site "shop"`) {
+		t.Errorf("err = %v, want shop.test named as shop's", err)
+	}
+}
+
+// An instance may not take a domain another instance declares, of its own site
+// or of another; the instance being checked does not count against itself.
+func TestSiteInstanceDomainsFree_otherInstances(t *testing.T) {
+	setConfigDir(t)
+	shop, acme := t.TempDir(), t.TempDir()
+	writeProjectFile(t, shop, ".lerd.yaml", "instances:\n  x:\n    domains: [europe]\n")
+	writeProjectFile(t, acme, ".lerd.yaml", "instances:\n  eu: {}\n  us:\n    domains: [america]\n")
+	for _, s := range []Site{{Name: "shop", Domains: []string{"shop.test"}, Path: shop}, {Name: "acme", Domains: []string{"acme.test"}, Path: acme}} {
+		if err := AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: acme}
+	if err := site.InstanceDomainsFree(Instance{Name: "us", Domains: []string{"america.test"}}); err != nil {
+		t.Errorf("an instance's own domain refused: %v", err)
+	}
+	for _, c := range []struct{ domain, want string }{
+		{"america.test", `instance "us" of site "acme"`},
+		{"europe.test", `instance "x" of site "shop"`},
+	} {
+		err := site.InstanceDomainsFree(Instance{Name: "eu", Domains: []string{"eu.acme.test", c.domain}})
+		if err == nil || !strings.Contains(err.Error(), c.domain+" is already used by "+c.want) {
+			t.Errorf("%s: err = %v, want it named as %s's", c.domain, err, c.want)
+		}
+	}
+}
+
+func readProjectFile(t *testing.T, dir, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func instanceNamesOf(t *testing.T, s *Site) []string {
+	t.Helper()
+	all, err := s.Instances()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return InstanceNames(all)
+}
+
+// A duplicate is told apart from other refusals by its type.
+func TestSiteAddInstance_duplicateIsTyped(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  us: {}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	var exists *InstanceExistsError
+	if err := site.AddInstance("us", InstanceConfig{}); !errors.As(err, &exists) || exists.Name != "us" {
+		t.Errorf("err = %v, want an InstanceExistsError for us", err)
+	}
+}
+
+// An entry lerd ignores is named, and the file is left as it was, since saving
+// what LoadProjectConfig kept would delete the entry without a word.
+func TestSiteAddInstance_refusesWhileAnEntryIsInvalid(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	body := "instances:\n  us: {}\n  Bad_Name: {}\n"
+	writeProjectFile(t, dir, ".lerd.yaml", body)
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	err := site.AddInstance("eu", InstanceConfig{})
+	if err == nil || !strings.Contains(err.Error(), "instances.Bad_Name") || !strings.Contains(err.Error(), "not a valid host label") {
+		t.Errorf("err = %v, want it to name instances.Bad_Name and why", err)
+	}
+	if got := readProjectFile(t, dir, ".lerd.yaml"); got != body {
+		t.Errorf(".lerd.yaml changed to %q", got)
 	}
 }

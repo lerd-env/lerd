@@ -104,26 +104,36 @@ func ValidateInstanceName(name string) error {
 // as LoadProjectConfig does for its other keys.
 func validateInstances(path string, cfg *ProjectConfig) {
 	for _, name := range slices.Sorted(maps.Keys(cfg.Instances)) {
-		inst := cfg.Instances[name]
-		err := ValidateInstanceName(name)
-		if err == nil && inst.DB.Database != "" {
-			err = ValidateDatabaseName(inst.DB.Database)
-		}
-		for _, d := range inst.Domains {
-			if err == nil && (d == "" || strings.ContainsAny(d, domainForbidden)) {
-				err = fmt.Errorf("invalid domain %q", d)
-			}
-		}
-		for k := range inst.EnvOverrides {
-			if err == nil && !envKeyPattern.MatchString(k) {
-				err = fmt.Errorf("env_overrides key %q is not a variable name", k)
-			}
-		}
-		if err != nil {
+		if err := validateInstance(name, cfg.Instances[name]); err != nil {
 			fmt.Printf("[WARN] %s: instances.%s: %v, ignoring the instance\n", path, name, err)
 			delete(cfg.Instances, name)
 		}
 	}
+}
+
+func validateInstance(name string, inst InstanceConfig) error {
+	if err := ValidateInstanceName(name); err != nil {
+		return err
+	}
+	if inst.DB.Service != "" {
+		return fmt.Errorf("db.service is not supported, an instance uses the app's database service; set db.database only")
+	}
+	if inst.DB.Database != "" {
+		if err := ValidateDatabaseName(inst.DB.Database); err != nil {
+			return err
+		}
+	}
+	for _, d := range inst.Domains {
+		if d == "" || strings.ContainsAny(d, domainForbidden) {
+			return fmt.Errorf("invalid domain %q", d)
+		}
+	}
+	for k := range inst.EnvOverrides {
+		if !envKeyPattern.MatchString(k) {
+			return fmt.Errorf("env_overrides key %q is not a variable name", k)
+		}
+	}
+	return nil
 }
 
 // InstanceRequiredError is returned by a command that boots the app as one
@@ -135,6 +145,16 @@ type InstanceRequiredError struct {
 
 func (e *InstanceRequiredError) Error() string {
 	return fmt.Sprintf("%s runs as several instances, name one with -i: %s", e.Site, strings.Join(e.Names, ", "))
+}
+
+// InstanceExistsError names an instance the site already declares.
+type InstanceExistsError struct {
+	Site string
+	Name string
+}
+
+func (e *InstanceExistsError) Error() string {
+	return fmt.Sprintf("%s already has an instance %q", e.Site, e.Name)
 }
 
 // UnknownInstanceError names an instance the site does not declare.
@@ -159,10 +179,19 @@ func (s *Site) Instances() ([]Instance, error) {
 	if err := s.instancesSupported(); err != nil {
 		return nil, err
 	}
+	out := s.resolveInstances(proj.Instances)
+	if err := sqliteInstancesSeparate(s.Path, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// resolveInstances gives each declared instance its domains under the TLD.
+func (s *Site) resolveInstances(declared Instances) []Instance {
 	tld := EffectiveTLD()
-	out := make([]Instance, 0, len(proj.Instances))
-	for _, name := range slices.Sorted(maps.Keys(proj.Instances)) {
-		cfg := proj.Instances[name]
+	out := make([]Instance, 0, len(declared))
+	for _, name := range slices.Sorted(maps.Keys(declared)) {
+		cfg := declared[name]
 		inst := Instance{Name: name, DB: cfg.DB, EnvOverrides: cfg.EnvOverrides}
 		if cfg.Workers != nil {
 			inst.Workers = *cfg.Workers
@@ -175,10 +204,7 @@ func (s *Site) Instances() ([]Instance, error) {
 		}
 		out = append(out, inst)
 	}
-	if err := sqliteInstancesSeparate(s.Path, out); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return out
 }
 
 // Instance returns the named instance of the site.
@@ -193,6 +219,105 @@ func (s *Site) Instance(name string) (Instance, error) {
 		}
 	}
 	return Instance{}, &UnknownInstanceError{Site: s.Name, Name: name, Names: InstanceNames(all)}
+}
+
+// AddInstance declares a new instance in the site's committed .lerd.yaml, after
+// checking it as lerd would resolve it, so nothing is written that would then
+// be ignored or refused.
+func (s *Site) AddInstance(name string, inst InstanceConfig) error {
+	if err := validateInstance(name, inst); err != nil {
+		return err
+	}
+	if err := s.instancesSupported(); err != nil {
+		return err
+	}
+	if err := committedInstancesValid(s.Path); err != nil {
+		return err
+	}
+	cfg, err := LoadProjectConfig(s.Path)
+	if err != nil {
+		return err
+	}
+	if _, exists := cfg.Instances[name]; exists {
+		return &InstanceExistsError{Site: s.Name, Name: name}
+	}
+	cfg.Instances = cfg.Instances.clone()
+	if cfg.Instances == nil {
+		cfg.Instances = Instances{}
+	}
+	cfg.Instances[name] = inst
+	all := s.resolveInstances(cfg.Instances)
+	for _, resolved := range all {
+		if resolved.Name != name {
+			continue
+		}
+		if err := s.InstanceDomainsFree(resolved); err != nil {
+			return err
+		}
+	}
+	if err := sqliteInstancesSeparate(s.Path, all); err != nil {
+		return err
+	}
+	return SaveProjectConfig(s.Path, cfg)
+}
+
+// InstanceDomainsFree refuses an instance whose domain a site serves, its own
+// too, or another instance declares, of this site or of another.
+func (s *Site) InstanceDomainsFree(inst Instance) error {
+	for _, d := range inst.Domains {
+		if owner, err := FindSiteByDomain(d); err == nil {
+			return fmt.Errorf("domain %s is already used by site %q", d, owner.Name)
+		}
+	}
+	reg, err := LoadSites()
+	if err != nil {
+		return nil
+	}
+	for _, o := range reg.Sites {
+		others, _ := o.Instances()
+		for _, other := range others {
+			if o.Name == s.Name && other.Name == inst.Name {
+				continue
+			}
+			if d, ok := sharedDomain(inst.Domains, other.Domains); ok {
+				return fmt.Errorf("domain %s is already used by instance %q of site %q", d, other.Name, o.Name)
+			}
+		}
+	}
+	return nil
+}
+
+// sharedDomain is the first of a's domains that b lists too.
+func sharedDomain(a, b []string) (string, bool) {
+	for _, d := range a {
+		if slices.Contains(b, d) {
+			return d, true
+		}
+	}
+	return "", false
+}
+
+// committedInstancesValid refuses a save while .lerd.yaml holds an instance
+// LoadProjectConfig drops, since writing back what it kept would delete it.
+func committedInstancesValid(dir string) error {
+	root, err := loadMapping(filepath.Join(dir, ".lerd.yaml"))
+	if err != nil {
+		return err
+	}
+	node := mappingValue(root, "instances")
+	if node == nil {
+		return nil
+	}
+	var declared Instances
+	if err := node.Decode(&declared); err != nil {
+		return fmt.Errorf(".lerd.yaml: instances: %w", err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(declared)) {
+		if err := validateInstance(name, declared[name]); err != nil {
+			return fmt.Errorf(".lerd.yaml: instances.%s: %w, fix or remove it first", name, err)
+		}
+	}
+	return nil
 }
 
 // InstanceDomains lists every domain the site's instances serve, or none when
