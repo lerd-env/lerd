@@ -37,6 +37,7 @@ For anyone updating from 1.39:
 
 ### Added
 
+- **lerd install offers the desktop app** (#2940). Only the one-line installer used to ask, so an install through brew or a rerun of `lerd install` never mentioned the app. `lerd install` now asks when the app is missing: on macOS it downloads the DMG, checks it is signed by Lerd and copies it to Applications, and on Linux it installs the user Flatpak. It asks only with a person at a terminal, and a no is remembered so later installs and updates stop asking.
 - **Size the Podman VM from the dashboard** (#2862). On macOS, System, Runtime has a VM memory row: a slider from 2 GB up to half of the Mac's memory that restarts the VM at the picked size. Below the size container PHP needs, the row says the VM only fits native PHP, and switching to container PHP on a VM that small warns before anything is applied.
 - **The Podman VM in the Resources card** (#2859, #2845, contributed by @JonPurvis). On macOS the card has a row for the Podman machine with the memory its process holds on the Mac, the figure Activity Monitor shows, and container memory is measured against the VM it runs out at instead of the Mac's RAM.
 - **The TUI warns when the Podman VM runs out of memory** (#2861, contributed by @JonPurvis). A Podman Machine card under Needs attention names the processes the VM killed and gives the `lerd machine memory` size that fixes it.
@@ -88,6 +89,10 @@ For anyone updating from 1.39:
 
 ### Fixed
 
+- **The Resources card wrote Lerd in lowercase** (#2941). Its kind legend, memory tooltip, disk split and disk usage window now read Lerd in every locale.
+- **Reinstalling inside WSL left lerd.exe gone from Windows** (#2934). An uninstall that kept data took the Windows side with it, and the reinstall on top did not bring it back until `lerd wsl:setup` ran again. The next install now sets it up again, and a declined administrator prompt says what to run instead of printing PowerShell's error.
+- **A worktree's npm failed under nvm** (#2929, contributed by @raven-pierce). Worktree setup ran the npm shim lerd does not write when nvm manages Node, so `lerd worktree add` waited five minutes for a `node_modules` that never came. It now runs `lerd npm`, through whichever manager is active.
+- **A worker wrapped in a shell could not be found again** (#2925, contributed by @raven-pierce). lerd matched a running worker by its command line, which a shell replaces with the real command, so on macOS such a worker survived a stop and came back twice after sleep, and two workers whose commands began alike reaped each other. Every worker now carries its unit name in `LERD_WORKER`, and the guard and stop find it by that.
 - **MySQL kept every write twice in its binary log** (#2853, contributed by @NickHuijgen). MySQL 8 and later keep a binary log for 30 days by default, which on one machine grew to 112 GB against 10 GB of data. The bundled `lerd.cnf` now turns it off; the database docs say how to turn it back on and how to clear old `binlog.*` files.
 - **Memory read from podman stats came out high** (#2847, contributed by @JonPurvis). podman prints decimal units and lerd read them as binary, overstating every macOS container row by up to 7%.
 - **`lerd start` undid the VM size picked with `lerd machine memory`** (#2858). The picked size is saved as `machine_memory_mib` and start holds the VM there, smaller or larger than its own recommendation.
