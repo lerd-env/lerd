@@ -996,6 +996,9 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	}
 	ok()
 
+	// Asked before the launcher, which steps aside once the app is there.
+	offerDesktopApp(unattended, defaultDesktopAppOffer())
+
 	// The clickable launcher, so starting lerd and opening the dashboard needs
 	// no terminal: an app bundle in ~/Applications on macOS, a desktop entry on
 	// Linux. `lerd update` re-execs this install, which is what repoints an
@@ -1878,9 +1881,9 @@ func promptSource() (io.Reader, io.Closer, bool) {
 	return nil, nil, false
 }
 
-// askGlobalMCP asks only on a real terminal: promptSource takes any character
+// askYesNo asks only on a real terminal: promptSource takes any character
 // device, and /dev/null's EOF would read as the default yes.
-func askGlobalMCP(question string) (yes, answered bool) {
+func askYesNo(question string) (yes, answered bool) {
 	r := io.Reader(os.Stdin)
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		tty, err := os.Open("/dev/tty")

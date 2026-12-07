@@ -323,6 +323,7 @@ Then the ways in that are not a terminal:
       start streams back unit by unit rather than leaving a dead page
 - [ ] The Linux application entry cold-starts lerd and reports its progress
 - [ ] macOS: the Lerd app's splash reads the same stream
+- [ ] `lerd install` with no terminal asks nothing about the desktop app
 
 ---
 
@@ -1446,6 +1447,10 @@ Run last on each guest, because it is destructive.
 - [ ] `lerd uninstall --force` skips prompts on a second guest
 - [ ] Reinstall on top of the uninstalled machine and **https → 200** again on a
       re-linked existing project, with its data intact
+- [ ] On macOS, by hand: `lerd install` with no desktop app asks to install it,
+      a yes installs the signed app and switches notifications to native, a no
+      is not asked again, and the one-line installer's own question is not
+      repeated by the `lerd install` it runs
 - [ ] On macOS, by hand: `lerd uninstall` asks to remove the desktop app, quits
       it and deletes `Lerd.app`; its `~/Library/Application Support/Lerd` goes
       only with **remove my data**, and an app that will not quit is left in

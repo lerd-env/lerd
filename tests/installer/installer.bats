@@ -1135,6 +1135,41 @@ _macos_apps() {
   grep -q "^native install --dns managed$" "$d/calls"
 }
 
+@test "run_lerd_install tells lerd install the script already offered the desktop app" {
+  local d; d="$(_fake_lerd_dir)"
+  printf '#!/usr/bin/env bash\necho "asked=$LERD_DESKTOP_APP_ASKED" >> "%s/calls"\n' "$d" > "$d/lerd"
+  INSTALL_DIR="$d"; BINARY="lerd"
+  have_tty() { return 1; }
+  desktop_app_macos_path() { echo /Applications/Lerd.app; }
+  offer_desktop_app_macos >/dev/null
+  run run_lerd_install
+  [ "$status" -eq 0 ]
+  grep -q "^asked=1$" "$d/calls"
+}
+
+@test "run_lerd_install passes a no to the desktop app on to lerd install" {
+  local d; d="$(_fake_lerd_dir)"
+  printf '#!/usr/bin/env bash\necho "asked=$LERD_DESKTOP_APP_ASKED" >> "%s/calls"\n' "$d" > "$d/lerd"
+  INSTALL_DIR="$d"; BINARY="lerd"
+  have_tty() { return 1; }
+  desktop_app_macos_path() { return 1; }
+  _answers n
+  offer_desktop_app_macos >/dev/null
+  run run_lerd_install
+  [ "$status" -eq 0 ]
+  grep -q "^asked=declined$" "$d/calls"
+}
+
+@test "run_lerd_install leaves the desktop app question to lerd install when the script did not ask" {
+  local d; d="$(_fake_lerd_dir)"
+  printf '#!/usr/bin/env bash\necho "asked=$LERD_DESKTOP_APP_ASKED" >> "%s/calls"\n' "$d" > "$d/lerd"
+  INSTALL_DIR="$d"; BINARY="lerd"
+  have_tty() { return 1; }
+  run run_lerd_install
+  [ "$status" -eq 0 ]
+  grep -q "^asked=$" "$d/calls"
+}
+
 @test "apply_php_runtime leaves a container install alone" {
   local d; d="$(_fake_lerd_dir)"
   INSTALL_DIR="$d"; BINARY="lerd"; PHP_RUNTIME="container"

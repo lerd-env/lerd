@@ -30,7 +30,7 @@ func defaultGlobalMCPOffer() globalMCPOffer {
 			return err == nil && cfg.MCP.GlobalDeclined
 		},
 		decline: func() { saveGlobalMCPDeclined(true) },
-		ask:     askGlobalMCP,
+		ask:     askYesNo,
 		enable:  RunMCPEnableGlobal,
 	}
 }

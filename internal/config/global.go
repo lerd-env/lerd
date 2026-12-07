@@ -172,6 +172,10 @@ type GlobalConfig struct {
 		// mcp:disable-global, so install and update stop asking.
 		GlobalDeclined bool `yaml:"global_declined,omitempty" mapstructure:"global_declined"`
 	} `yaml:"mcp" mapstructure:"mcp"`
+	DesktopApp struct {
+		// Declined records a "no" to install's desktop app question.
+		Declined bool `yaml:"declined,omitempty" mapstructure:"declined"`
+	} `yaml:"desktop_app" mapstructure:"desktop_app"`
 	Share struct {
 		// DefaultTool is the tunnel tool "lerd share" uses when no flag is
 		// given: ngrok | cloudflare | expose | serveo | localhost-run.
