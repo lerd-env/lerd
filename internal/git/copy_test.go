@@ -633,3 +633,16 @@ func TestEnsureNewWorktreeDeps_doesNotInheritAnEarlierFailure(t *testing.T) {
 		t.Errorf("ran the install %d times, want 2: the new worktree was skipped on an earlier failure", *attempts)
 	}
 }
+
+// Nor does a new worktree's own failure poison the next one: installs that run
+// side by side, as worktree adds do, each get their attempt.
+func TestEnsureNewWorktreeDeps_doesNotRecordItsFailureForOthers(t *testing.T) {
+	attempts := countJSInstalls(t)
+	main := t.TempDir()
+	EnsureNewWorktreeDeps(main, jsProject(t, `{"lockfileVersion":3}`), "a.app.test", false, io.Discard)
+	InstallDependencies(jsProject(t, `{"lockfileVersion":3}`), io.Discard)
+
+	if *attempts != 2 {
+		t.Errorf("ran the install %d times, want 2: a new worktree's failure skipped a later install", *attempts)
+	}
+}

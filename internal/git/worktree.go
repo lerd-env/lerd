@@ -201,6 +201,10 @@ func readCheckoutPath(wtDir string) string {
 // stdout/stderr (which is what the watcher daemon's launchd unit captures
 // to lerd-watcher.log).
 func EnsureWorktreeDeps(mainRepoPath, worktreePath, worktreeDomain string, secured bool, out io.Writer) {
+	ensureWorktreeDeps(mainRepoPath, worktreePath, worktreeDomain, secured, out, true)
+}
+
+func ensureWorktreeDeps(mainRepoPath, worktreePath, worktreeDomain string, secured bool, out io.Writer, inPass bool) {
 	// Each entry: filesystem dir to seed from main, plus a sibling lockfile
 	// (or files) that gates the copy. When the worktree's lockfile differs
 	// from main's, skip the copy and let composer/npm rebuild the tree from
@@ -257,7 +261,7 @@ func EnsureWorktreeDeps(mainRepoPath, worktreePath, worktreeDomain string, secur
 	// APP_URL falling back to literal "/", etc.).
 	EnsureWorktreeEnv(mainRepoPath, worktreePath, worktreeDomain, secured)
 
-	if err := InstallDependencies(worktreePath, out); err != nil {
+	if err := installDependencies(worktreePath, out, inPass); err != nil {
 		if out != nil {
 			_, _ = io.WriteString(out, "[WARN] worktree dependency install: "+err.Error()+"\n")
 		} else {
@@ -555,10 +559,9 @@ func SanitizeBranch(branch string) string {
 	return s
 }
 
-// EnsureNewWorktreeDeps provisions one worktree outside a reconcile pass, as
-// the watcher does when a worktree appears. It is a pass of its own, so an
-// install that failed for an earlier worktree does not skip this one.
+// EnsureNewWorktreeDeps provisions a worktree just created, outside a reconcile
+// pass. Its install neither reads nor writes the pass's failed-lockfile memo, so
+// an install that failed for another worktree does not skip this one.
 func EnsureNewWorktreeDeps(mainRepoPath, worktreePath, worktreeDomain string, secured bool, out io.Writer) {
-	ResetJSInstallFailures()
-	EnsureWorktreeDeps(mainRepoPath, worktreePath, worktreeDomain, secured, out)
+	ensureWorktreeDeps(mainRepoPath, worktreePath, worktreeDomain, secured, out, false)
 }
