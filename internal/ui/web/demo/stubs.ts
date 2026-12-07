@@ -14,6 +14,7 @@ import accessMode from './fixtures/access-mode.json';
 import settings from './fixtures/settings.json';
 import phpVersions from './fixtures/php-versions.json';
 import nodeVersions from './fixtures/node-versions.json';
+import runtimes from './fixtures/runtimes.json';
 import phpInstallable from './fixtures/php-installable.json';
 import lanStatus from './fixtures/lan_status.json';
 import dumpsStatus from './fixtures/dumps_status.json';
@@ -84,6 +85,17 @@ const ROUTES: Record<string, unknown> = {
   '/api/remote-control': { enabled: false, full_access: false, username: '' },
   '/api/push/devices': [],
   '/api/machine/memory': { kills: null },
+  // A Mac with 16 GB: the slider runs from 2 GB to half of it.
+  '/api/machine/size': { current_mib: 4096, min_mib: 2048, max_mib: 8192, step_mib: 512, container_mib: 3072 },
+  '/api/idle/services-suggestion': { services: [], mem_bytes: 0 },
+  '/api/node-versions/available': ['26', '25', '24', '23', '22', '21', '20', '19'],
+  '/api/notifications': [],
+  '/api/plugin-suggestions': [],
+  '/api/runtimes': runtimes,
+  '/api/snapshots': [
+    { name: 'before-migrate', created: '2026-12-06T15:39:50Z', service: 'mysql', family: 'mysql', database: 'acme', all_databases: false, dump_file: 'dump.sql.gz', compressed: true, size_bytes: 5150, site: 'acme', git_branch: 'main' },
+    { name: 'auto-20261207-090308', created: '2026-12-07T09:03:08Z', service: 'mysql', family: 'mysql', database: 'acme', all_databases: false, dump_file: 'dump.sql.gz', compressed: true, size_bytes: 2631, site: 'acme', git_branch: 'main', auto: true, expires_at: '2026-12-14T09:03:08Z', runs_left: 7, estimated: true },
+  ],
   '/api/runs': { runs: [] },
   '/api/themes': { errors: [], themes: [] },
   '/api/notifications/target': {
@@ -692,6 +704,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
 
   // Per-site request-timing analytics — a busy profile with flagged slow routes
   // and a cold start for a couple of sites, a healthy populated one for the rest.
+  // No demo site compiles, so every build page reads as not set up.
+  if (/^\/api\/sites\/[^/]+\/build$/.test(path)) return jsonResponse({ enabled: false, state: '', built: false, lines: [] });
   const analyticsMatch = path.match(/^\/api\/sites\/([^/]+)\/analytics$/);
   if (analyticsMatch) {
     const domain = decodeURIComponent(analyticsMatch[1]);
