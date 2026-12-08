@@ -7,6 +7,7 @@ import { lerdStarting } from '$stores/lerdLifecycle';
 let status: object;
 
 beforeEach(() => {
+  localStorage.clear();
   accessMode.update((a) => ({ ...a, localControl: true }));
   vi.stubGlobal(
     'fetch',
@@ -119,5 +120,41 @@ describe('MachineMemoryBanner', () => {
     const confirm = screen.getAllByRole('button', { name: 'Restart with 6 GB' });
     confirm[confirm.length - 1].click();
     expect(await screen.findByText(/did not finish: podman machine set --memory: exit status 125/)).toBeInTheDocument();
+  });
+
+  it('stays dismissed after a reload until the VM runs out of memory again', async () => {
+    status = { kills: ['mysqld'], current_mib: 8192 };
+    const first = render(MachineMemoryBanner);
+    (await screen.findByRole('button', { name: 'Dismiss' })).click();
+    await new Promise((r) => setTimeout(r, 0));
+    first.unmount();
+
+    render(MachineMemoryBanner);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByText(/ran out of memory/)).not.toBeInTheDocument();
+  });
+
+  it('comes back after a reload once there is a new kill', async () => {
+    status = { kills: ['mysqld'], current_mib: 8192 };
+    const first = render(MachineMemoryBanner);
+    (await screen.findByRole('button', { name: 'Dismiss' })).click();
+    await new Promise((r) => setTimeout(r, 0));
+    first.unmount();
+
+    status = { kills: ['mysqld', 'php-fpm'], current_mib: 8192 };
+    render(MachineMemoryBanner);
+    expect(await screen.findByText(/ran out of memory 2 times/)).toBeInTheDocument();
+  });
+
+  it('comes back after a reload once the VM has rebooted and run out again', async () => {
+    status = { kills: ['mysqld', 'mysqld'], current_mib: 8192 };
+    const first = render(MachineMemoryBanner);
+    (await screen.findByRole('button', { name: 'Dismiss' })).click();
+    await new Promise((r) => setTimeout(r, 0));
+    first.unmount();
+
+    status = { kills: ['mysqld'], current_mib: 8192 };
+    render(MachineMemoryBanner);
+    expect(await screen.findByText(/ran out of memory 1 times/)).toBeInTheDocument();
   });
 });
