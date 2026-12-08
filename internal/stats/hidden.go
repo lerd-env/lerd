@@ -11,12 +11,17 @@ func WithoutSites(snap Snapshot, sites map[string]bool) Snapshot {
 	}
 	kept := make([]ContainerStat, 0, len(snap.Containers))
 	for _, c := range snap.Containers {
-		if !sites[c.Site] && (c.Site != "" || !belongsToSite(c.Name, sites)) {
+		if !Hidden(c, sites) {
 			kept = append(kept, c)
 		}
 	}
 	snap.Containers = kept
 	return snap
+}
+
+// Hidden reports whether WithoutSites would drop row c.
+func Hidden(c ContainerStat, sites map[string]bool) bool {
+	return sites[c.Site] || (c.Site == "" && belongsToSite(c.Name, sites))
 }
 
 func belongsToSite(name string, sites map[string]bool) bool {

@@ -226,6 +226,7 @@ func Start(currentVersion string) error {
 	// pick up dumps the moment `lerd dump on` runs without a UI restart.
 	startDumpsServer()
 	openNotifyHistory()
+	go runStatsHistory()
 
 	// systemd transitions a worker to "failed" without telling lerd-ui (e.g.
 	// after start-limit-hit on a crash loop). The health watcher closes
@@ -432,6 +433,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/workers/heal", withCORS(handleWorkersHeal))
 	mux.HandleFunc("/api/workers/stop", withCORS(handleWorkersStop))
 	mux.HandleFunc("/api/stats", withCORS(handleStats))
+	mux.HandleFunc("/api/stats/history", withCORS(handleStatsHistory))
 	mux.HandleFunc("/api/disk", withCORS(handleDisk))
 	mux.HandleFunc("/api/xdebug/", withCORS(publishAfter(handleXdebugAction, eventbus.KindStatus)))
 	mux.HandleFunc("/api/lerd/start", withCORS(handleLerdStart))

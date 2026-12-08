@@ -275,6 +275,40 @@ func TestRead_FallsBackToPodmanWithoutUnits(t *testing.T) {
 	}
 }
 
+// ReadHost runs on a timer with nobody watching, so it must not pay for the
+// podman stats stream or the VM lookup, and it reads its rows the way Read does.
+func TestReadHost_ReadsOnlyTheHostAndLeavesPodmanAndTheVMAlone(t *testing.T) {
+	pinNumCPU(t, 2)
+	pinRowContext(t, rowContext{lerd: map[string]bool{"lerd-ui": true}})
+	t.Cleanup(SetReader(func() ([]ContainerStat, error) {
+		t.Error("ReadHost streamed podman stats")
+		return nil, nil
+	}))
+	t.Cleanup(SetHostReader(func() ([]ContainerStat, error) {
+		t.Error("ReadHost took the host read that also reads the containers")
+		return nil, nil
+	}))
+	prev := vmReaderFn
+	vmReaderFn = func() *vmReading {
+		t.Error("ReadHost looked up the VM")
+		return nil
+	}
+	t.Cleanup(func() { vmReaderFn = prev })
+	prevHost := hostOnlyReaderFn
+	hostOnlyReaderFn = func() ([]ContainerStat, error) {
+		return []ContainerStat{{Name: "lerd-ui", CPUPercent: 4, MemBytes: 66_000_000, MemLimit: 16_000_000_000}}, nil
+	}
+	t.Cleanup(func() { hostOnlyReaderFn = prevHost })
+
+	resp := ReadHost()
+	if !resp.Available || len(resp.Containers) != 1 || resp.UpdatedAt.IsZero() {
+		t.Fatalf("snapshot = %+v", resp)
+	}
+	if c := resp.Containers[0]; c.Kind != KindLerd || c.CPUPercent != 2 || resp.HostMemBytes != 16_000_000_000 {
+		t.Errorf("row = %+v, host %d, want a lerd row at 2%% of two cores against 16GB", c, resp.HostMemBytes)
+	}
+}
+
 // Both sources report CPU per core, and a row that reads 100% on a 32-thread box
 // is using three percent of the machine, not all of it. Rows and the headline
 // have to say the same thing, so the rows are shares of the host and the headline
