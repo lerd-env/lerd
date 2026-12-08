@@ -26,15 +26,23 @@ func fpmUpstream(site *config.Site, phpVersion string) (string, int) {
 const nativeUpstreamsFile = "_native-upstreams.conf"
 
 // nativeKeepalive is how many idle connections each nginx worker keeps per
-// pool. Fewer churned enough of them to run the Mac out of ports under load;
-// nativephp's pm.max_children leaves room for this many on 16 workers.
-const nativeKeepalive = 8
+// pool in the container (worker_processes auto; nativephp's pm.max_children of
+// 128 leaves room for 16 workers). Host nginx runs 4 workers, so each caches up
+// to nativeKeepaliveHost (32) idle connections — at most 128 per PHP version.
+const (
+	nativeKeepalive     = 8
+	nativeKeepaliveHost = 32
+)
 
 func nativeUpstreamName(version string) string { return "lerd_native_php" + phpShort(version) }
 
 // renderNativeUpstreams lists every version a site can run, so the file never
 // changes when one switches PHP version.
 func renderNativeUpstreams() string {
+	keepalive := nativeKeepalive
+	if OnHost() {
+		keepalive = nativeKeepaliveHost
+	}
 	var b strings.Builder
 	b.WriteString("# Managed by lerd: the native PHP pools, reused across requests.\n")
 	for _, v := range config.SupportedPHPVersions {
@@ -43,7 +51,7 @@ func renderNativeUpstreams() string {
 			continue
 		}
 		fmt.Fprintf(&b, "upstream %s {\n    server %s:%d;\n    keepalive %d;\n    keepalive_timeout 10s;\n}\n",
-			nativeUpstreamName(v), hostGateway, port, nativeKeepalive)
+			nativeUpstreamName(v), hostGateway, port, keepalive)
 	}
 	return b.String()
 }

@@ -62,6 +62,7 @@ func hostForm(conf []byte) []byte {
 		{"/etc/nginx/mime.types", filepath.Join(config.NginxDir(), "mime.types")},
 		{hostGateway, "127.0.0.1"},
 		{"user root;\n", ""},
+		{"worker_processes auto;", "worker_processes 4;"},
 		{"pid /tmp/nginx.pid;", "pid " + filepath.Join(config.RunDir(), "nginx.pid") + ";"},
 		{"$server_port", "$lerd_public_port"},
 	} {
