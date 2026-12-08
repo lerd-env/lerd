@@ -76,6 +76,30 @@ func ensureNativeUpstreamsFor(rendered []byte) error {
 	if !bytes.Contains(rendered, []byte("fastcgi_pass lerd_native_php")) {
 		return nil
 	}
+	return writeNativeUpstreams()
+}
+
+func writeNativeUpstreams() error {
+	if OnHost() {
+		// Limit workers before increasing the per-worker connection cache.
+		path := filepath.Join(config.NginxDir(), "nginx.conf")
+		conf, err := os.ReadFile(path)
+		switch {
+		case os.IsNotExist(err):
+			if err := writeNginxConfig(); err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		default:
+			if translated := hostForm(conf); !bytes.Equal(conf, translated) {
+				config.GuardRealWrite(path)
+				if err := WriteFileAtomic(path, translated, 0644); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	path := filepath.Join(config.NginxConfD(), nativeUpstreamsFile)
 	want := []byte(renderNativeUpstreams())
 	if have, err := os.ReadFile(path); err == nil && bytes.Equal(have, asHost(want)) {
@@ -89,9 +113,10 @@ func ensureNativeUpstreamsFor(rendered []byte) error {
 // wherever nginx now runs: nginx loads it whether or not any vhost names it.
 func RewriteNativeUpstreams() error {
 	path := filepath.Join(config.NginxConfD(), nativeUpstreamsFile)
-	if _, err := os.Stat(path); err != nil {
+	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return nil
+	} else if err != nil {
+		return err
 	}
-	config.GuardRealWrite(path)
-	return writeConf(path, []byte(renderNativeUpstreams()))
+	return writeNativeUpstreams()
 }

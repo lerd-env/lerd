@@ -201,6 +201,34 @@ func TestNativeUpstreams_runtimeModeKeepaliveAndRewrites(t *testing.T) {
 		"server 127.0.0.1:9484;", "keepalive 32;",
 		"server host.containers.internal:9484;", "keepalive 8;")
 
+	// Watcher boot can encounter an old worker count even with current upstreams.
+	mainPath := filepath.Join(config.NginxDir(), "nginx.conf")
+	oldMain := strings.ReplaceAll(readConf(t, mainPath), "worker_processes 4;", "worker_processes auto;")
+	for _, rewrite := range []func() error{
+		RewriteNativeUpstreams,
+		func() error { return GenerateVhost(site, "8.4") },
+	} {
+		if err := os.WriteFile(mainPath, []byte(oldMain), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := rewrite(); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(readConf(t, mainPath), "worker_processes 4;") {
+			t.Fatal("native upstream rewrite left stale worker count")
+		}
+	}
+
+	if err := os.WriteFile(upstreamsPath, []byte(staleHost), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureNginxConfig(); err != nil {
+		t.Fatal(err)
+	}
+	assertUpstreams("start with stale host upstreams",
+		"server 127.0.0.1:9484;", "keepalive 32;",
+		"server host.containers.internal:9484;", "keepalive 8;")
+
 	// Switching back to container mode restores host.containers.internal and keepalive 8.
 	if err := config.SetNginxOnHost(false); err != nil {
 		t.Fatalf("SetNginxOnHost(false): %v", err)
