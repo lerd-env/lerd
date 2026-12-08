@@ -201,6 +201,30 @@ func TestAddIgnoresTheSameSnapshotTwice(t *testing.T) {
 	}
 }
 
+// A write that fails after a new series was stored rolls that series back, so its
+// id must not outlive the rollback, or the next samples would point at nothing.
+func TestAddForgetsASeriesItsFailedWriteRolledBack(t *testing.T) {
+	s := open(t)
+	if _, err := s.db.Exec(`CREATE TRIGGER fail BEFORE INSERT ON points WHEN NEW.mem < 0 BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	t0 := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	vite := row("lerd-vite-acme", stats.KindWorker, "acme", 100, 1)
+	broken := row("lerd-redis", stats.KindService, "", -1, 1)
+	if err := s.Add(snap(t0, vite, broken)); err == nil {
+		t.Fatal("the failing write was not reported")
+	}
+	if _, err := s.db.Exec(`DROP TRIGGER fail`); err != nil {
+		t.Fatal(err)
+	}
+	add(t, s, snap(t0.Add(Interval), vite))
+
+	h := rangeOf(t, s, t0, t0.Add(time.Hour), nil)
+	if len(h.Points) != 1 || byName(h, h.Points[0])["lerd-vite-acme"].MemBytes != 100 {
+		t.Errorf("the sample after the failed write lost its row: %+v %+v", h.Series, h.Points)
+	}
+}
+
 func TestRangeIsEmptyNotNilWithNoHistory(t *testing.T) {
 	s := open(t)
 	now := time.Now()

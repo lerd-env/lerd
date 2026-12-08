@@ -309,6 +309,39 @@ func TestReadHost_ReadsOnlyTheHostAndLeavesPodmanAndTheVMAlone(t *testing.T) {
 	}
 }
 
+// The history ticks on its own clock, so a ReadHost can land mid-refresh, and two
+// host reads at once would each measure CPU against the other's counters.
+func TestReadHost_WaitsForARefreshAlreadyReadingTheHost(t *testing.T) {
+	pinNumCPU(t, 1)
+	inRead, release := make(chan struct{}), make(chan struct{})
+	var readFinished, overlapped atomic.Bool
+	t.Cleanup(SetHostReader(func() ([]ContainerStat, error) {
+		close(inRead)
+		<-release
+		readFinished.Store(true)
+		return []ContainerStat{{Name: "lerd-ui", MemBytes: 1}}, nil
+	}))
+	readDone := make(chan struct{})
+	prev := hostOnlyReaderFn
+	hostOnlyReaderFn = func() ([]ContainerStat, error) {
+		overlapped.Store(!readFinished.Load())
+		return []ContainerStat{{Name: "lerd-ui", MemBytes: 1}}, nil
+	}
+	t.Cleanup(func() { hostOnlyReaderFn = prev })
+
+	go func() { Read(); close(readDone) }()
+	<-inRead
+	hostDone := make(chan struct{})
+	go func() { ReadHost(); close(hostDone) }()
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	<-hostDone
+	<-readDone
+	if overlapped.Load() {
+		t.Error("ReadHost read the host while a refresh was still reading it")
+	}
+}
+
 // Both sources report CPU per core, and a row that reads 100% on a 32-thread box
 // is using three percent of the machine, not all of it. Rows and the headline
 // have to say the same thing, so the rows are shares of the host and the headline

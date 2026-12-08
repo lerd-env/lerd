@@ -53,10 +53,8 @@ type statsHistoryResponse struct {
 	statshistory.History
 }
 
-// handleStatsHistory serves the recorded samples over a window, averaged into at
-// most statshistory.MaxPoints buckets, without the sites streaming mode hides.
-//
-//	GET /api/stats/history[?range=15m|1h|24h|7d]
+// handleStatsHistory serves GET /api/stats/history[?range=15m|1h|24h|7d], averaged
+// into at most statshistory.MaxPoints buckets, without the sites streaming mode hides.
 func handleStatsHistory(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

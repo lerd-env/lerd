@@ -5,6 +5,7 @@ package statshistory
 import (
 	"database/sql"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"sync"
@@ -126,6 +127,9 @@ func (s *Store) Add(snap stats.Snapshot) error {
 		return err
 	}
 	defer tx.Rollback()
+	// A series first stored here is cached only once the transaction commits, or a
+	// rollback would leave samples pointing at an id the table never kept.
+	added := map[Series]int64{}
 	res, err := tx.Exec(`INSERT OR IGNORE INTO samples (at, host_mem) VALUES (?, ?)`,
 		at.UnixMilli(), snap.HostMemBytes)
 	if err != nil {
@@ -135,7 +139,7 @@ func (s *Store) Add(snap stats.Snapshot) error {
 		return nil
 	}
 	for _, c := range snap.Containers {
-		id, err := s.seriesID(tx, seriesOf(c))
+		id, err := s.seriesID(tx, seriesOf(c), added)
 		if err != nil {
 			return err
 		}
@@ -144,22 +148,32 @@ func (s *Store) Add(snap stats.Snapshot) error {
 			return err
 		}
 	}
-	if at.Sub(s.lastPrune) >= pruneEvery {
+	pruning := at.Sub(s.lastPrune) >= pruneEvery
+	if pruning {
 		if err := prune(tx, at.Add(-Retention)); err != nil {
 			return err
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if pruning {
 		s.lastPrune = at
 		clear(s.ids)
 	}
-	return tx.Commit()
+	maps.Copy(s.ids, added)
+	return nil
 }
 
 func seriesOf(c stats.ContainerStat) Series {
 	return Series{Name: c.Name, Kind: c.Kind, Site: c.Site, Worker: c.Worker, Worktree: c.Worktree, InVM: c.InVM}
 }
 
-func (s *Store) seriesID(tx *sql.Tx, se Series) (int64, error) {
+func (s *Store) seriesID(tx *sql.Tx, se Series, added map[Series]int64) (int64, error) {
 	if id, ok := s.ids[se]; ok {
+		return id, nil
+	}
+	if id, ok := added[se]; ok {
 		return id, nil
 	}
 	if _, err := tx.Exec(`INSERT OR IGNORE INTO series (name, kind, site, worker, worktree, in_vm) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -171,7 +185,7 @@ func (s *Store) seriesID(tx *sql.Tx, se Series) (int64, error) {
 		se.Name, se.Kind, se.Site, se.Worker, se.Worktree, se.InVM).Scan(&id); err != nil {
 		return 0, err
 	}
-	s.ids[se] = id
+	added[se] = id
 	return id, nil
 }
 
