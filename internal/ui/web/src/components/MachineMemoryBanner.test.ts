@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import MachineMemoryBanner from './MachineMemoryBanner.svelte';
 import { accessMode } from '$stores/accessMode';
 import { lerdStarting } from '$stores/lerdLifecycle';
+import { loadMachineMemory } from '$stores/machineMemory';
 
 let status: object;
 
@@ -155,6 +156,20 @@ describe('MachineMemoryBanner', () => {
 
     status = { kills: ['mysqld'], current_mib: 8192 };
     render(MachineMemoryBanner);
+    expect(await screen.findByText(/ran out of memory 1 times/)).toBeInTheDocument();
+  });
+
+  it('shows the first kill after a clean reboot that reported no kills', async () => {
+    status = { kills: ['mysqld'], current_mib: 8192 };
+    render(MachineMemoryBanner);
+    (await screen.findByRole('button', { name: 'Dismiss' })).click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    status = { kills: null, current_mib: 8192 };
+    await loadMachineMemory();
+    await new Promise((r) => setTimeout(r, 0));
+    status = { kills: ['mysqld'], current_mib: 8192 };
+    await loadMachineMemory();
     expect(await screen.findByText(/ran out of memory 1 times/)).toBeInTheDocument();
   });
 });

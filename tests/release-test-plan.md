@@ -1616,6 +1616,8 @@ skipped rather than quietly passing it.
       dashboard shows a Podman Machine card naming the killed processes and the
       `lerd machine memory <GB>` fix, `r` on it does nothing, and the card goes
       once the VM restarts
+- [ ] With kills since the VM booted, dismissing the dashboard's memory banner
+      keeps it gone after a reload, and it comes back on the next kill
 - [ ] The Resources card's VM bar is split by the containers' kinds, the
       VM overhead kind row shows the machine's footprint less the containers in it so
       the kinds add up to the memory headline, and the host bar splits the

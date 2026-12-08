@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { machineMemory, loadMachineMemory } from '$stores/machineMemory';
+  import { machineMemory, machineMemoryLoaded, loadMachineMemory } from '$stores/machineMemory';
   import { lerdStarting, lerdStopping } from '$stores/lerdLifecycle';
   import { accessMode } from '$stores/accessMode';
   import { m } from '../paraglide/messages.js';
@@ -26,9 +26,9 @@
     full ? m.machine_memory_banner_noRoom() : m.machine_memory_banner_killed({ processes: [...new Set(kills)].join(', ') })
   );
   // The count starts over on every boot, so a lower one is a new boot.
-  // Null kills means not loaded yet, which says nothing about a boot.
+  // Before the first load the count says nothing about a boot.
   $effect(() => {
-    if ($machineMemory.kills !== null && kills.length < dismissedAt) dismiss(0);
+    if ($machineMemoryLoaded && kills.length < dismissedAt) dismiss(0);
   });
 
   function dismiss(at: number) {
