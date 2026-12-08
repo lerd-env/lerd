@@ -10,10 +10,13 @@ export interface MachineMemory {
 }
 
 export const machineMemory = writable<MachineMemory>({ kills: null });
+// Null kills is also what a clean boot reports, so this tells them apart.
+export const machineMemoryLoaded = writable(false);
 
 export async function loadMachineMemory() {
   try {
     machineMemory.set(await apiJson<MachineMemory>('/api/machine/memory'));
+    machineMemoryLoaded.set(true);
   } catch {
     /* keep previous */
   }
