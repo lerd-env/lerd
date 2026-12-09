@@ -858,6 +858,12 @@ func (f *Framework) HasEnvConfig() bool {
 		len(e.Services) > 0 || e.SQLite != nil
 }
 
+// WritesEnv reports whether `lerd env` writes the framework's env: it names the
+// file, its format or the services to wire there.
+func (f *Framework) WritesEnv() bool {
+	return f != nil && (f.Env.File != "" || f.Env.Format != "" || len(f.Env.Services) > 0)
+}
+
 // FrameworkNotifications lets a definition decline a warning that says nothing
 // useful about sites built on it.
 type FrameworkNotifications struct {

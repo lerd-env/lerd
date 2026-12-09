@@ -22,7 +22,7 @@ func envFramework(site *config.Site, dir string) (*config.Framework, error) {
 	if !ok {
 		return nil, fmt.Errorf("framework %q is not defined\nDefine it with 'lerd framework add'", name)
 	}
-	if fw.Env.File == "" && fw.Env.Format == "" && len(fw.Env.Services) == 0 {
+	if !fw.WritesEnv() {
 		return nil, fmt.Errorf("'lerd env' is not supported for %s\nConfigure the env section in the framework YAML to enable it", fw.Label)
 	}
 	return fw, nil
