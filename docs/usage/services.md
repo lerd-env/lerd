@@ -191,7 +191,7 @@ lerd service external search --engine meilisearch --host https://search.example.
 lerd service external mail --engine mailpit --host 127.0.0.1 --port 1025
 ```
 
-A redis server has to answer `PING`, after `AUTH` when you give a password. A Meilisearch server has to answer `/health`, and its `/version` has to accept the key you give, which lerd asks for in place of a password. A mail server has to greet like an SMTP server. Left out, the port is the one the preset's container listens on, and `--host` takes a URL for a server reached over HTTPS. The password or key is kept the way a database's is, in a file only you can read and never in `.lerd.yaml`. There are no client tools, dumps, snapshots or shells for these servers.
+A redis server has to answer `PING`, after `AUTH` when you give a password. A Meilisearch server has to answer `/health`, and its `/version` has to accept the key you give, which lerd asks for in place of a password. A mail server has to greet like an SMTP server. Left out, the port is the one the preset's container listens on, and `--host` takes a URL for a server reached over HTTPS. lerd has no TLS for redis or a mail server yet, so `rediss://` and `smtps://` are refused before anything is sent, the password included. The password or key is kept the way a database's is, in a file only you can read and never in `.lerd.yaml`. There are no client tools, dumps, snapshots or shells for these servers.
 
 To point a project at one, run this inside the project:
 

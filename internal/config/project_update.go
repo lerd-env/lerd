@@ -519,7 +519,7 @@ func serviceFillsRole(entry ProjectService, role string) bool {
 		preset = entry.Name
 	}
 	p, err := LoadPreset(preset)
-	return err == nil && p.EnvRole == role
+	return err == nil && p.FillsRole(role)
 }
 
 // IsDBServiceName reports whether name refers to a database service: sqlite,

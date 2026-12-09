@@ -744,3 +744,22 @@ func TestReplaceProjectRoleService_ReplacesWhatFilledTheRole(t *testing.T) {
 		t.Errorf("services = %v", got)
 	}
 }
+
+// An entry naming a preset that is not installed still counts by the preset's family.
+func TestReplaceProjectRoleService_ReplacesAnUninstalledPresetEntry(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := setupProjectConfig(t, &ProjectConfig{
+		Services: []ProjectService{{Name: "local-cache", Preset: "redis"}, {Name: "mysql"}},
+	})
+	if err := ReplaceProjectRoleService(dir, "cache", "redis"); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range loadConfig(t, dir).Services {
+		got = append(got, s.Name)
+	}
+	if strings.Join(got, ",") != "cache,mysql" {
+		t.Errorf("services = %v", got)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -194,5 +195,23 @@ func TestUpdateExternalDB_AServerWithoutClientsTakesNoToolsFolder(t *testing.T) 
 	}
 	if err := UpdateExternalDB("dbngin", "", t.TempDir()); err == nil || !strings.Contains(err.Error(), "--tools") {
 		t.Errorf("got %v", err)
+	}
+}
+
+// A scheme the role cannot be reached over is refused before anything connects,
+// so a rediss:// password never goes out over plain TCP.
+func TestAddExternalDB_RefusesASchemeTheRoleCannotUse(t *testing.T) {
+	externalRoleFixture(t)
+	var dialed atomic.Bool
+	port := serve(t, func(c net.Conn) { dialed.Store(true); c.Close() })
+	_, err := AddExternalDB(ExternalRequest{Name: "cache", Engine: "redis", Host: "rediss://127.0.0.1:" + strconv.Itoa(port), Password: "pw"})
+	if err == nil || !strings.Contains(err.Error(), "rediss://") {
+		t.Fatalf("err = %v, want rediss refused", err)
+	}
+	if dialed.Load() {
+		t.Error("the server was dialled before the scheme was refused")
+	}
+	if _, err := os.Stat(config.ExternalDBPasswordFile("cache")); err == nil {
+		t.Error("a refused server saved its password")
 	}
 }
