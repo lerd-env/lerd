@@ -181,6 +181,28 @@ To change a server's password or tools folder, use the cog in the header of its 
 
 `.lerd.yaml` names the service, not the server. On a machine without a service of that name, `lerd env` stops and says so rather than replacing the connection with lerd's own.
 
+### Redis, Meilisearch and mail servers
+
+The same command adds a cache, search engine or mail server lerd does not run. `--engine` takes the preset whose role the server fills, `redis`, `meilisearch` or `mailpit`, or a preset standing in for one, such as `valkey` for redis. lerd checks the server answers before saving anything:
+
+```bash
+lerd service external cache --engine redis --host 127.0.0.1 --port 6379
+lerd service external search --engine meilisearch --host https://search.example.com
+lerd service external mail --engine mailpit --host 127.0.0.1 --port 1025
+```
+
+A redis server has to answer `PING`, after `AUTH` when you give a password. A Meilisearch server has to answer `/health`, and its `/version` has to accept the key you give, which lerd asks for in place of a password. A mail server has to greet like an SMTP server. Left out, the port is the one the preset's container listens on, and `--host` takes a URL for a server reached over HTTPS. The password or key is kept the way a database's is, in a file only you can read and never in `.lerd.yaml`. There are no client tools, dumps, snapshots or shells for these servers.
+
+To point a project at one, run this inside the project:
+
+```bash
+lerd service use cache
+```
+
+That replaces whatever `.lerd.yaml` lists for the role, `redis` or `valkey` here, with the server, then runs `lerd env`, which writes the keys your framework's definition reads for that role, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` and the cache, session and queue drivers on Laravel, pointed at the server, and starts nothing. A key the framework names for the role is written only if its definition declares it, so a Meilisearch key reaches the env once the framework's `meilisearch` block lists the key it reads. `lerd service use` also takes a database server, where it does what `lerd db:use` does. On the dashboard, the **+** in the server's header and the site's suggested service card work the same way.
+
+The server shows on the Services page, marked offline when it stops answering, and `lerd service external <name> --update` changes its password or key, then rewrites the env of every site listing it.
+
 ## Using a service you run on the host
 
 Moving lerd's published port lets a host-installed server keep its own. The step past that is pointing a project at your server instead of lerd's container: the database you already have, with your data and your users, while lerd keeps managing everything else.

@@ -659,6 +659,10 @@ Removing a service and what it leaves behind:
 - [ ] `lerd db:use` onto an external server on 3306, for a site whose PHP runs
       on the host while lerd's MySQL is published elsewhere, keeps
       `DB_PORT=3306` rather than taking MySQL's published port
+- [ ] `lerd service external <name> --engine redis` refuses a wrong password,
+      adds the server once it answers `PING`, and `lerd service use <name>`
+      writes its host, port and password into the site's env without starting
+      lerd's redis
 - [ ] A site on `DB_CONNECTION=mariadb` keeps that driver through the env
       runs `lerd service domain mysql` starts, setting and removing it
 - [ ] `lerd service remove` and `lerd service stop` on a name lerd never

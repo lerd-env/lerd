@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,9 +20,9 @@ import (
 	"github.com/geodro/lerd/internal/podman"
 )
 
-// ExternalRequest is a database server lerd does not run. Engine is the preset
-// whose commands speak to it, Tools the folder holding its clients, found on the
-// PATH when empty.
+// ExternalRequest is a server lerd does not run. Engine is the preset whose role
+// it fills, Host may be a URL, and Tools is the folder holding a database's
+// clients, found on the PATH when empty.
 type ExternalRequest struct {
 	Name, Engine, Version, Host string
 	Port                        int
@@ -47,30 +50,60 @@ func externalService(req ExternalRequest) (*config.CustomService, error) {
 		return nil, err
 	}
 	family := config.FamilyOf(base)
-	if config.ExternalDBFamily(family) == "" {
-		return nil, fmt.Errorf("%s is not a MySQL, MariaDB or PostgreSQL engine", req.Engine)
+	if externalRole(family, base.EnvRole) == "" {
+		return nil, fmt.Errorf("%s cannot be added as an external server. Pick one of %s, or a preset standing in for one: lerd service external %s --engine <engine>", req.Engine, strings.Join(ExternalEngines(), ", "), req.Name)
 	}
-	introspect, err := config.ExternalIntrospect(base.Introspect)
-	if err != nil {
-		return nil, err
+	ext := config.ExternalDB{Host: containerHost(req.Host), Port: req.Port, User: req.User}
+	if u, err := url.Parse(req.Host); err == nil && u.Scheme != "" && u.Host != "" {
+		ext.Scheme, ext.Host = u.Scheme, containerHost(u.Hostname())
+		if p, err := strconv.Atoi(u.Port()); err == nil {
+			ext.Port = p
+		} else if ext.Port == 0 {
+			ext.Port = map[string]int{"http": 80, "https": 443}[u.Scheme]
+		}
 	}
-	tools, err := externalToolsDir(family, req.Tools)
-	if err != nil {
-		return nil, err
+	if ext.Port == 0 {
+		ext.Port = presetPort(base)
 	}
-	ext := config.ExternalDB{Host: containerHost(req.Host), Port: req.Port, User: req.User, Tools: tools}
-	return &config.CustomService{
+	if ext.Port < 1 || ext.Port > 65535 {
+		return nil, fmt.Errorf("no port for %s; name it with --port", req.Engine)
+	}
+	svc := &config.CustomService{
 		Name:        req.Name,
 		Family:      family,
+		EnvRole:     base.EnvRole,
 		Label:       req.Name,
-		Description: fmt.Sprintf("External %s at %s:%d", req.Engine, ext.Host, ext.Port),
+		Description: fmt.Sprintf("External %s at %s", req.Engine, ext.Address()),
 		Category:    base.Category,
 		Icon:        base.Icon,
 		Color:       base.Color,
-		Introspect:  introspect,
 		EnvVars:     base.EnvVars,
 		External:    &ext,
-	}, nil
+	}
+	if config.ExternalDBFamily(family) == "" {
+		return svc, nil
+	}
+	if ext.User == "" {
+		ext.User = "root"
+	}
+	if svc.Introspect, err = config.ExternalIntrospect(base.Introspect); err != nil {
+		return nil, err
+	}
+	if ext.Tools, err = externalToolsDir(family, req.Tools); err != nil {
+		return nil, err
+	}
+	return svc, nil
+}
+
+// presetPort is the port a preset's container listens on first.
+func presetPort(svc *config.CustomService) int {
+	if len(svc.Ports) == 0 {
+		return 0
+	}
+	p := svc.Ports[0][strings.LastIndex(svc.Ports[0], ":")+1:]
+	p, _, _ = strings.Cut(p, "/")
+	n, _ := strconv.Atoi(p)
+	return n
 }
 
 // externalToolsDir is the folder a server's clients run from: the one the user
@@ -119,9 +152,44 @@ func externalServiceFor(name string) *config.CustomService {
 	return nil
 }
 
-// externalProbeFn asks the server its version; a seam for tests. It runs against a
-// throwaway client file, so a password that fails replaces nothing.
+// externalProbes is how lerd checks each kind of server it can add answers,
+// keyed by the family or env_role a preset declares. It is also the list of them.
+var externalProbes = map[string]func(*config.CustomService, string) (string, error){
+	"mysql":       probeExternalDB,
+	"mariadb":     probeExternalDB,
+	"postgres":    probeExternalDB,
+	"redis":       probeRedis,
+	"meilisearch": probeMeilisearch,
+	"mailpit":     probeSMTP,
+}
+
+// ExternalEngines names the families and roles an external server can fill.
+func ExternalEngines() []string {
+	return slices.Sorted(maps.Keys(externalProbes))
+}
+
+// externalRole is the externalProbes key a preset falls under, or "".
+func externalRole(family, envRole string) string {
+	for _, role := range []string{family, envRole} {
+		if _, ok := externalProbes[role]; ok {
+			return role
+		}
+	}
+	return ""
+}
+
+// externalProbeFn asks the server its version; a seam for tests.
 var externalProbeFn = func(svc *config.CustomService, password string) (string, error) {
+	probe := externalProbes[externalRole(svc.Family, config.EnvRoleOf(svc))]
+	if probe == nil {
+		return "", fmt.Errorf("lerd cannot connect to a %s server", svc.Family)
+	}
+	return probe(svc, password)
+}
+
+// probeExternalDB runs against a throwaway client file, so a password that fails
+// replaces nothing.
+func probeExternalDB(svc *config.CustomService, password string) (string, error) {
 	home, err := os.MkdirTemp("", "lerd-external-")
 	if err != nil {
 		return "", err
@@ -255,20 +323,23 @@ func AddExternalDB(req ExternalRequest) (*config.CustomService, error) {
 	if _, err := config.LoadPreset(req.Name); err == nil {
 		return nil, fmt.Errorf("%s is the name of a lerd service; pick another", req.Name)
 	}
-	found, err := TestExternalDB(req)
-	if err != nil {
-		return nil, fmt.Errorf("could not connect to %s:%d: %w", containerHost(req.Host), req.Port, err)
-	}
-	// mysql is how most people name either server, and MySQL's dump flags fail on
-	// MariaDB, so the server's own answer decides.
-	if req.Engine == "mysql" && strings.Contains(found.Version, "MariaDB") {
-		req.Engine, req.Version = "mariadb", ""
-	}
 	svc, err := externalService(req)
 	if err != nil {
 		return nil, err
 	}
-	svc.External.Version = found.Version
+	version, err := externalProbeFn(svc, req.Password)
+	if err != nil {
+		return nil, fmt.Errorf("could not connect to %s: %w", svc.External.Address(), err)
+	}
+	// mysql is how most people name either server, and MySQL's dump flags fail on
+	// MariaDB, so the server's own answer decides.
+	if req.Engine == "mysql" && strings.Contains(version, "MariaDB") {
+		req.Engine, req.Version = "mariadb", ""
+		if svc, err = externalService(req); err != nil {
+			return nil, err
+		}
+	}
+	svc.External.Version = version
 	if err := config.ValidateCustomService(svc); err != nil {
 		return nil, err
 	}
@@ -304,6 +375,9 @@ func UpdateExternalDB(name, password, tools string) error {
 		password = string(saved)
 	}
 	if strings.TrimSpace(tools) != "" {
+		if config.ExternalDBFamily(svc.Family) == "" {
+			return fmt.Errorf("%s has no client tools; run lerd service external %s --update without --tools", name, name)
+		}
 		if svc.External.Tools, err = externalToolsDir(svc.Family, tools); err != nil {
 			return err
 		}
@@ -324,6 +398,9 @@ func writeExternalCredentials(svc *config.CustomService, password string) error 
 	}
 	if err := os.WriteFile(config.ExternalDBPasswordFile(svc.Name), []byte(password), 0o600); err != nil {
 		return err
+	}
+	if config.ExternalDBFamily(svc.Family) == "" {
+		return nil
 	}
 	return writeExternalClient(svc, dir, password)
 }

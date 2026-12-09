@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
@@ -18,7 +19,7 @@ func newServiceExternalCmd() *cobra.Command {
 	var passwordStdin, update bool
 	cmd := &cobra.Command{
 		Use:   "external <name>",
-		Short: "Add a MySQL, MariaDB or PostgreSQL server lerd does not run, such as DBngin, as a service",
+		Short: "Add a database, redis, meilisearch or mail server lerd does not run, such as DBngin, as a service",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			req.Name = args[0]
@@ -37,17 +38,21 @@ func newServiceExternalCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			feedback.Done(fmt.Sprintf("Added %s, using the server at %s:%d with the clients in %s", svc.Name, svc.External.Host, svc.External.Port, svc.External.Tools))
+			if svc.External.Tools == "" {
+				feedback.Done(fmt.Sprintf("Added %s, using the server at %s", svc.Name, svc.External.Address()))
+				return nil
+			}
+			feedback.Done(fmt.Sprintf("Added %s, using the server at %s with the clients in %s", svc.Name, svc.External.Address(), svc.External.Tools))
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&req.Engine, "engine", "mysql", "mysql, mariadb or postgres")
-	cmd.Flags().StringVar(&req.Host, "host", "127.0.0.1", "Where the server listens; 127.0.0.1 means this machine")
-	cmd.Flags().IntVar(&req.Port, "port", 3306, "The server's port")
-	cmd.Flags().StringVar(&req.User, "user", "root", "A user allowed to list, create and drop databases")
+	cmd.Flags().StringVar(&req.Engine, "engine", "mysql", strings.Join(serviceops.ExternalEngines(), ", ")+", or a preset standing in for one")
+	cmd.Flags().StringVar(&req.Host, "host", "127.0.0.1", "Where the server listens, or its URL such as https://search.example.com; 127.0.0.1 means this machine")
+	cmd.Flags().IntVar(&req.Port, "port", 0, "The server's port; the engine's usual one when left out")
+	cmd.Flags().StringVar(&req.User, "user", "", "For a database, a user allowed to list, create and drop databases (root when left out); for a mail server, its login")
 	cmd.Flags().StringVar(&req.Tools, "tools", "", "The folder holding the server's clients, such as mysqldump or pg_dump; found on your PATH when left out")
-	cmd.Flags().BoolVar(&update, "update", false, "Change the password or tools folder of a server already added")
-	cmd.Flags().BoolVar(&passwordStdin, "password-stdin", false, "Read the password from stdin rather than asking for it")
+	cmd.Flags().BoolVar(&update, "update", false, "Change the password, key or tools folder of a server already added")
+	cmd.Flags().BoolVar(&passwordStdin, "password-stdin", false, "Read the password, or Meilisearch's key, from stdin rather than asking for it")
 	return cmd
 }
 
@@ -69,6 +74,10 @@ func UpdateExternalDB(name, password, tools string) error {
 	if err := serviceops.UpdateExternalDB(name, password, tools); err != nil {
 		return err
 	}
+	svc, err := config.LoadCustomService(name)
+	if err != nil {
+		return err
+	}
 	reg, err := config.LoadSites()
 	if err != nil {
 		return err
@@ -78,7 +87,7 @@ func UpdateExternalDB(name, password, tools string) error {
 		return err
 	}
 	for _, site := range reg.Sites {
-		if svc := config.ExternalDBServiceFor(site.Path); svc == nil || svc.Name != name {
+		if !siteOnExternal(site.Path, svc) {
 			continue
 		}
 		cmd := exec.Command(self, "env")
@@ -90,4 +99,15 @@ func UpdateExternalDB(name, password, tools string) error {
 	}
 	feedback.Done("Updated " + name)
 	return nil
+}
+
+// siteOnExternal reports whether a site is on the server: a database by what its
+// env names, any other server by the site's .lerd.yaml.
+func siteOnExternal(path string, svc *config.CustomService) bool {
+	if config.ExternalDBFamily(svc.Family) != "" {
+		on := config.ExternalDBServiceFor(path)
+		return on != nil && on.Name == svc.Name
+	}
+	proj, err := config.LoadProjectConfig(path)
+	return err == nil && proj != nil && slices.ContainsFunc(proj.Services, func(s config.ProjectService) bool { return s.Name == svc.Name })
 }

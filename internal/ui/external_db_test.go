@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 func TestHandleExternalDB_RefusesAnIncompleteForm(t *testing.T) {
@@ -49,5 +51,33 @@ func TestHandleExternalDB_OnlyPosts(t *testing.T) {
 	handleExternalDB(rec, httptest.NewRequest(http.MethodGet, "/api/services/external", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("code = %d", rec.Code)
+	}
+}
+
+// A database goes through db:use, any other external server through service use.
+func TestSiteDBUse_PicksTheCommandForTheServersRole(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	if err := config.SaveCustomService(&config.CustomService{Name: "dbngin", Family: "mysql", External: &config.ExternalDB{Host: "h", Port: 3306}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveCustomService(&config.CustomService{Name: "cache", Family: "redis", External: &config.ExternalDB{Host: "h", Port: 6379}}); err != nil {
+		t.Fatal(err)
+	}
+	var ran []string
+	prev := runLerdFn
+	runLerdFn = func(_ string, args ...string) ([]byte, error) {
+		ran = append(ran, strings.Join(args, " "))
+		return nil, nil
+	}
+	t.Cleanup(func() { runLerdFn = prev })
+	site := &config.Site{Name: "shop", Path: t.TempDir()}
+	for _, name := range []string{"dbngin", "cache"} {
+		if res := siteDBUse(site, name); !res.OK {
+			t.Fatalf("%s: %+v", name, res)
+		}
+	}
+	if strings.Join(ran, "|") != "db:use dbngin|service use cache" {
+		t.Errorf("ran %v", ran)
 	}
 }

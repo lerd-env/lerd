@@ -50,6 +50,15 @@ describe('ServiceDetail databases tab', () => {
     for (const name of ['Logs', 'Env', 'Config', 'Ports']) expect(queryByRole('tab', { name })).toBeNull();
   });
 
+  // Nothing of it runs here, so there are no logs to stream, only its address.
+  it('shows a server that is not a database its address, never logs', () => {
+    const svc = { name: 'cache', status: 'active', site_count: 0, external: 'cache.lan:6379' } as Service;
+    const { getByText, queryAllByTestId } = render(ServiceDetail, { props: { svc } });
+    expect(getByText('Server: cache.lan:6379')).toBeTruthy();
+    // The header and banner stubs only: no log viewer.
+    expect(queryAllByTestId('child-stub')).toHaveLength(2);
+  });
+
   it('shows the Snapshots tab beside Databases', () => {
     const { getByRole } = render(ServiceDetail, { props: { svc: dbService() } });
     expect(getByRole('tab', { name: 'Snapshots' })).toBeInTheDocument();

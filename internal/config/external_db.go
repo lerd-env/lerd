@@ -12,15 +12,16 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ExternalDB marks a service as a database server lerd does not run. There is no
-// container behind it: the machine's own clients in Tools talk to the server, and
-// the password lives only in 0600 files.
+// ExternalDB marks a service as a server lerd does not run, a database, cache,
+// search engine or mail server. A database's own clients in Tools talk to it, and
+// the password lives only in 0600 files. Scheme is set for a server given as a URL.
 type ExternalDB struct {
 	Host    string `yaml:"host" json:"host"`
 	Port    int    `yaml:"port" json:"port"`
 	User    string `yaml:"user" json:"user"`
 	Tools   string `yaml:"tools" json:"tools"`
 	Version string `yaml:"version,omitempty" json:"version,omitempty"`
+	Scheme  string `yaml:"scheme,omitempty" json:"scheme,omitempty"`
 }
 
 // LocalHost is the server as this machine reaches it, where the name containers
@@ -114,17 +115,21 @@ func ExternalDBPasswordFile(name string) string {
 	return filepath.Join(ServiceFilesDir(name), "external-password")
 }
 
-var urlCredentials = regexp.MustCompile(`://[^/@]*@[^/?]*`)
+var (
+	urlAuthority  = regexp.MustCompile(`://[^/?#]*`)
+	containerAddr = regexp.MustCompile(`^lerd-[a-z0-9.-]+:\d+$`)
+)
 
 // ExternalDBVars points a service's env vars at the external server. It goes by
 // what each key is, not by a framework's spelling of it, so a Laravel DB_HOST, a
 // Symfony DATABASE_URL and a dotted PHP config key all land the same way.
 func ExternalDBVars(vars []string, e ExternalDB, host, password string) []string {
 	// WordPress and others have no port key, so the host has to carry it.
-	hostValue := net.JoinHostPort(host, strconv.Itoa(e.Port))
+	addr := net.JoinHostPort(host, strconv.Itoa(e.Port))
+	hostValue := addr
 	for _, kv := range vars {
 		k, _, _ := strings.Cut(kv, "=")
-		if strings.Contains(strings.ToUpper(k), "PORT") {
+		if portKey(k) {
 			hostValue = host
 		}
 	}
@@ -132,21 +137,46 @@ func ExternalDBVars(vars []string, e ExternalDB, host, password string) []string
 	for _, kv := range vars {
 		k, v, _ := strings.Cut(kv, "=")
 		key := strings.ToUpper(k)
+		// null is how a dotenv file leaves a credential unset; an empty one keeps it.
+		credential := func(val string) string {
+			if val == "" && v == "null" {
+				return v
+			}
+			return val
+		}
 		switch {
 		case strings.Contains(v, "://"):
-			v = urlCredentials.ReplaceAllString(v, "://"+url.UserPassword(e.User, password).String()+"@"+net.JoinHostPort(host, strconv.Itoa(e.Port)))
+			// An HTTP API takes its key in a header, never in the URL.
+			web := strings.HasPrefix(v, "http")
+			auth := ""
+			if !web && (e.User != "" || password != "") {
+				auth = url.UserPassword(e.User, password).String() + "@"
+			}
+			v = urlAuthority.ReplaceAllLiteralString(v, "://"+auth+addr)
+			if web && e.Scheme != "" {
+				_, rest, _ := strings.Cut(v, "://")
+				v = e.Scheme + "://" + rest
+			}
+		case containerAddr.MatchString(v):
+			v = addr
 		case strings.Contains(key, "HOST"):
 			v = hostValue
-		case strings.Contains(key, "PORT"):
+		case portKey(k):
 			v = strconv.Itoa(e.Port)
 		case strings.Contains(key, "USER"):
-			v = e.User
-		case strings.Contains(key, "PASS"):
-			v = password
+			v = credential(e.User)
+		case strings.Contains(key, "PASS"), strings.HasSuffix(key, "_KEY"):
+			v = credential(password)
 		}
 		out = append(out, k+"="+v)
 	}
 	return out
+}
+
+// portKey is DB_PORT, database.default.port or email.SMTPPort, never MAIL.transport.
+func portKey(k string) bool {
+	last := k[strings.LastIndexAny(k, "._")+1:]
+	return strings.EqualFold(last, "port") || strings.HasSuffix(last, "Port")
 }
 
 // ExternalDBServiceFor is the external service a project chose in .lerd.yaml, when
@@ -173,7 +203,7 @@ func externalDBPicked(chooser, projectDir string) *CustomService {
 	}
 	for _, picked := range proj.Services {
 		svc, err := LoadCustomService(picked.Name)
-		if err == nil && svc.External != nil && ExternalDBEnvMatches(projectDir, svc) {
+		if err == nil && svc.External != nil && ExternalDBFamily(svc.Family) != "" && ExternalDBEnvMatches(projectDir, svc) {
 			return svc
 		}
 	}
