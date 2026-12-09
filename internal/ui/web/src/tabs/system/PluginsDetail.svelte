@@ -11,7 +11,7 @@
   import PluginDetailModal from './PluginDetailModal.svelte';
   import PluginsEmpty from './PluginsEmpty.svelte';
   import ServiceCardShell from '$components/ServiceCardShell.svelte';
-  import { managedPlugins, loadManagedPlugins, installPlugin, removePlugin, updatePlugin, setPluginNotifications, setPluginSchedule, keepRevokedPlugin } from '$stores/plugins';
+  import { managedPlugins, loadManagedPlugins, installPlugin, removePlugin, updatePlugin, setPluginNotifications, setPluginSchedule, setPluginProcess, keepRevokedPlugin } from '$stores/plugins';
   import { routeRest, goToTab } from '$stores/route';
   import { notifyLocalFailure, notifyLocalInfo } from '$lib/notify';
   import { apiUrl } from '$lib/api';
@@ -26,26 +26,31 @@
   let updating = $state('');
   let confirmName = $state('');
 
-  // A plugin asking for notifications or a schedule gets neither until the user
+  // A plugin asking for notifications, a schedule or background processes gets none until the user
   // answers. Installs and updates from here or the terminal land pending, so each
   // question comes once whichever way it arrived; closing one asks again later.
-  type Permission = 'notifications' | 'schedule';
+  type Permission = 'notifications' | 'schedule' | 'process';
   let notLater = $state<string[]>([]);
   const asking = $derived.by(() => {
     for (const p of $managedPlugins) {
-      for (const perm of ['notifications', 'schedule'] as Permission[]) {
+      for (const perm of ['notifications', 'schedule', 'process'] as Permission[]) {
         if (p[perm] === 'pending' && !notLater.includes(p.name + '/' + perm)) return { p, perm };
       }
     }
     return undefined;
   });
   let answering = $state(false);
-  // scope is what the question showed, for schedules the list of them.
+  // scope is what the question showed, for schedules and processes the list of them.
+  const PERMISSION = {
+    notifications: { title: () => m.system_plugins_notifications(), set: (n: string, a: boolean) => setPluginNotifications(n, a) },
+    schedule: { title: () => m.system_plugins_schedule(), set: setPluginSchedule },
+    process: { title: () => m.system_plugins_process(), set: setPluginProcess }
+  };
   async function answer(name: string, perm: Permission, allowed: boolean, scope = '') {
-    const title = perm === 'schedule' ? m.system_plugins_schedule() : m.system_plugins_notifications();
+    const title = PERMISSION[perm].title();
     answering = true;
     try {
-      const err = perm === 'schedule' ? await setPluginSchedule(name, allowed, scope) : await setPluginNotifications(name, allowed);
+      const err = await PERMISSION[perm].set(name, allowed, scope);
       if (err) notifyLocalFailure('plugin_' + perm, title, err);
     } catch (e) {
       notifyLocalFailure('plugin_' + perm, title, String(e));
@@ -197,6 +202,8 @@
     schedule={p.schedule}
     schedules={p.schedules}
     onschedule={(allowed) => answer(p.name, 'schedule', allowed, p.schedule_scope)}
+    process={p.process}
+    onprocess={(allowed) => answer(p.name, 'process', allowed, p.process_scope)}
     onclose={() => (openName = '')}
   >
     {#snippet actions()}
@@ -218,10 +225,11 @@
 {#if asking}
   {@const name = asking.p.name}
   {@const perm = asking.perm}
-  {@const scope = perm === 'schedule' ? asking.p.schedule_scope : ''}
+  {@const scope = perm === 'schedule' ? asking.p.schedule_scope : perm === 'process' ? asking.p.process_scope : ''}
   {@const list = (asking.p.schedules ?? []).map((s) => s.name + ' ' + m.system_plugins_scheduleEvery({ every: s.every })).join(', ')}
-  <Modal open title={perm === 'schedule' ? m.system_plugins_scheduleAskTitle({ name }) : m.system_plugins_notifyAskTitle({ name })} onclose={() => (notLater = [...notLater, name + '/' + perm])}>
-    <p class="px-5 py-4 text-sm text-gray-700 dark:text-gray-300">{perm === 'schedule' ? m.system_plugins_scheduleAskBody({ name, list }) : m.system_plugins_notifyAskBody({ name })}</p>
+  {@const processes = (asking.p.features ?? []).filter((f) => f.kind === 'process').map((f) => f.name + ' (' + f.detail + ')').join(', ')}
+  <Modal open title={perm === 'schedule' ? m.system_plugins_scheduleAskTitle({ name }) : perm === 'process' ? m.system_plugins_processAskTitle({ name }) : m.system_plugins_notifyAskTitle({ name })} onclose={() => (notLater = [...notLater, name + '/' + perm])}>
+    <p class="px-5 py-4 text-sm text-gray-700 dark:text-gray-300">{perm === 'schedule' ? m.system_plugins_scheduleAskBody({ name, list }) : perm === 'process' ? m.system_plugins_processAskBody({ name, list: processes }) : m.system_plugins_notifyAskBody({ name })}</p>
     {#snippet footer()}
       <DetailButton onclick={() => answer(name, perm, false, scope)} disabled={answering}>{m.system_plugins_notifyDeny()}</DetailButton>
       <DetailButton tone="primary" onclick={() => answer(name, perm, true, scope)} loading={answering} disabled={answering}>{m.system_plugins_notifyAllow()}</DetailButton>

@@ -474,6 +474,10 @@ type managedPlugin struct {
 	Schedules []plugins.ScheduleStatus `json:"schedules,omitempty"`
 	// ScheduleScope is what an answer covers, sent back with it.
 	ScheduleScope string `json:"schedule_scope,omitempty"`
+	// Process is where it stands on running in the background, the same four
+	// states, and ProcessScope what an answer covers.
+	Process      string `json:"process,omitempty"`
+	ProcessScope string `json:"process_scope,omitempty"`
 }
 
 type pluginFailure struct {
@@ -640,6 +644,8 @@ func managedPlugins() []managedPlugin {
 			Schedule: plugins.PermissionState(p, plugins.PermissionSchedule)}
 		if len(p.Processes) > 0 {
 			addProcessStates(p, row.Features)
+			row.Process = plugins.PermissionState(p, plugins.PermissionProcess)
+			row.ProcessScope = plugins.Scope(p, plugins.PermissionProcess)
 		}
 		if len(p.Schedules) > 0 {
 			row.Schedules = plugins.ScheduleStatuses(p)
@@ -801,7 +807,11 @@ func handlePluginProcesses(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := run(p.Name, name); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			code := http.StatusInternalServerError
+			if errors.Is(err, lerdcli.ErrProcessesNotAllowed) {
+				code = http.StatusForbidden
+			}
+			http.Error(w, err.Error(), code)
 			return
 		}
 		broker.broadcastPlugins()

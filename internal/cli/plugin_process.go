@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -65,9 +66,30 @@ func newPluginProcessCmd() *cobra.Command {
 				rows = append(rows, []string{s.Name, s.State, plugins.ProcessUnit(p.Name, s.Name)})
 			}
 			feedback.Table([]string{"Process", "State", "Unit"}, rows)
+			if plugins.PermissionState(p, plugins.PermissionProcess) != plugins.PermissionAllowed {
+				feedback.Note("Not allowed to run in the background. Allow it with `lerd plugin process on " + p.Name + "`.")
+			}
 			return nil
 		},
 	})
+	for _, on := range []bool{true, false} {
+		word, short := "on", "Allow a plugin's processes to run in the background"
+		if !on {
+			word, short = "off", "Take that back, stopping and removing the plugin's processes"
+		}
+		cmd.AddCommand(&cobra.Command{
+			Use:   word + " <plugin>",
+			Short: short,
+			Args:  cobra.ExactArgs(1),
+			RunE: func(_ *cobra.Command, args []string) error {
+				if err := plugins.SetPermission(args[0], plugins.PermissionProcess, on); err != nil {
+					return err
+				}
+				feedback.Done("Background processes of " + args[0] + " " + word)
+				return nil
+			},
+		})
+	}
 	cmd.AddCommand(&cobra.Command{
 		Use:    "run <plugin> <process>",
 		Short:  "Run a plugin's process in the foreground; its unit calls this",
@@ -87,10 +109,13 @@ var execPluginProcess = func(cmd *exec.Cmd) error {
 	return syscall.Exec(cmd.Path, cmd.Args, cmd.Env)
 }
 
-// runPluginProcess becomes the declared process. A plugin that is gone, revoked
-// or no longer declares it ends cleanly, so a unit restarting on failure stops.
+// runPluginProcess becomes the declared process. A plugin that is gone, revoked,
+// not allowed or no longer declares it ends cleanly, so its unit stays down.
 func runPluginProcess(plugin, process string) error {
 	p, err := plugins.Find(plugin)
+	if err == nil {
+		err = processesAllowed(p)
+	}
 	if err == nil {
 		var cmd *exec.Cmd
 		if cmd, err = p.ProcessCommand(process); err == nil {
@@ -131,6 +156,17 @@ func pluginProcessUnitContent(plugin, process string) string {
 		"\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n"
 }
 
+// ErrProcessesNotAllowed is a start refused because the user has not allowed
+// the plugin to run in the background.
+var ErrProcessesNotAllowed = errors.New("not allowed to run in the background")
+
+func processesAllowed(p *plugins.Plugin) error {
+	if plugins.PermissionState(p, plugins.PermissionProcess) == plugins.PermissionAllowed {
+		return nil
+	}
+	return fmt.Errorf("plugin %s is %w: allow it with `lerd plugin process on %s` or on its card in the dashboard", p.Name, ErrProcessesNotAllowed, p.Name)
+}
+
 // StartPluginProcess writes the unit for a process the plugin declares and
 // starts it under lerd's service manager: lerd-supervisor on macOS, systemd
 // on Linux.
@@ -141,6 +177,9 @@ func StartPluginProcess(plugin, process string) error {
 	}
 	if _, ok := p.Process(process); !ok {
 		return fmt.Errorf("plugin %s declares no process %q", plugin, process)
+	}
+	if err := processesAllowed(p); err != nil {
+		return err
 	}
 	unit := plugins.ProcessUnit(plugin, process)
 	changed, err := services.Mgr.WriteServiceUnitIfChanged(unit, pluginProcessUnitContent(plugin, process))

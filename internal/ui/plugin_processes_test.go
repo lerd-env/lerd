@@ -50,6 +50,7 @@ func (f *processUnitsFake) Disable(string) error                { return nil }
 // unit operation going to a fake.
 func installProcessPlugin(t *testing.T) *processUnitsFake {
 	t.Helper()
+	notifyGateConfigDir(t)
 	installAPIPlugin(t)
 	path := filepath.Join(plugins.Dir(), "echo", plugins.ManifestFile)
 	data, err := os.ReadFile(path)
@@ -57,6 +58,9 @@ func installProcessPlugin(t *testing.T) *processUnitsFake {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, append(data, "processes:\n  - {name: server, run: bin/say}\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := plugins.SetPermission("echo", plugins.PermissionProcess, true); err != nil {
 		t.Fatal(err)
 	}
 	f := &processUnitsFake{units: map[string]string{}, states: map[string]string{}}
@@ -175,5 +179,44 @@ func serveRevocation(t *testing.T, r plugins.Revocation) {
 	t.Cleanup(func() { plugins.CatalogURL = orig })
 	if err := plugins.RefreshCatalogOlderThan(0); err != nil && !strings.Contains(err.Error(), "revoked") {
 		t.Fatal(err)
+	}
+}
+
+// Without the user's allowance the plugin's own start is refused, and the card
+// carries the question with what an answer covers.
+func TestPluginProcesses_StartNeedsTheUsersAllowance(t *testing.T) {
+	f := installProcessPlugin(t)
+	if err := plugins.SetPermission("echo", plugins.PermissionProcess, false); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	handlePluginProcesses(rec, processRequest(t, http.MethodPost, "/api/plugin-processes/server/start", "echo"))
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "lerd plugin process on echo") || len(f.units) != 0 {
+		t.Errorf("start = %d %s, units %v", rec.Code, rec.Body, f.units)
+	}
+	row := managedPlugins()[0]
+	p, _ := plugins.Find("echo")
+	if row.Process != plugins.PermissionDenied || row.ProcessScope != plugins.Scope(p, plugins.PermissionProcess) {
+		t.Errorf("row process %q scope %q", row.Process, row.ProcessScope)
+	}
+}
+
+// Turning it off from the card is the user's answer, and stops what runs.
+func TestPluginManager_DenyingProcessesStopsThem(t *testing.T) {
+	f := installProcessPlugin(t)
+	rec := httptest.NewRecorder()
+	handlePluginProcesses(rec, processRequest(t, http.MethodPost, "/api/plugin-processes/server/start", "echo"))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("start = %d %s", rec.Code, rec.Body)
+	}
+	p, _ := plugins.Find("echo")
+	body, _ := json.Marshal(map[string]any{"allowed": false, "scope": plugins.Scope(p, plugins.PermissionProcess)})
+	rec = httptest.NewRecorder()
+	handlePluginManager(rec, localRequest(http.MethodPost, "/api/plugin-manager/echo/process", string(body)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("answer = %d %s", rec.Code, rec.Body)
+	}
+	if _, ok := f.units["lerd-plugin-echo-server"]; ok || f.states["lerd-plugin-echo-server"] != "inactive" {
+		t.Errorf("units %v, states %v", f.units, f.states)
 	}
 }

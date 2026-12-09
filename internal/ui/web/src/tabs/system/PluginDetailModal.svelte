@@ -44,10 +44,13 @@
     schedule?: 'none' | 'pending' | 'allowed' | 'denied';
     schedules?: PluginSchedule[];
     onschedule?: (allowed: boolean) => void;
+    // Set for an installed plugin with processes: whether they may run in the background.
+    process?: 'none' | 'pending' | 'allowed' | 'denied';
+    onprocess?: (allowed: boolean) => void;
     onclose: () => void;
     actions?: Snippet;
   }
-  let { name, description, version, author, icon, images = [], repo, commit, adds = [], requires = [], missing = [], platforms = [], lerd, tags = [], error, installed = false, update, updateVersion, changes, features = [], hasDocs = false, notifications = 'none', onnotifications, schedule = 'none', schedules = [], onschedule, onclose, actions }: Props = $props();
+  let { name, description, version, author, icon, images = [], repo, commit, adds = [], requires = [], missing = [], platforms = [], lerd, tags = [], error, installed = false, update, updateVersion, changes, features = [], hasDocs = false, notifications = 'none', onnotifications, schedule = 'none', schedules = [], onschedule, process = 'none', onprocess, onclose, actions }: Props = $props();
 
   type Tab = 'overview' | 'features' | 'docs' | 'logs';
   let tab = $state<Tab>('overview');
@@ -236,6 +239,12 @@
               {/if}
             </div>
           {/each}
+        </dd>
+      {/if}
+      {#if installed && process !== 'none' && onprocess}
+        {@render label(m.system_plugins_process())}
+        <dd class="flex items-center">
+          <Toggle on={process === 'allowed'} title={m.system_plugins_process()} onclick={() => onprocess?.(process !== 'allowed')} />
         </dd>
       {/if}
       {#if tags.length}

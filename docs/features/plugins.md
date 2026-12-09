@@ -142,7 +142,7 @@ schedules:                  # run on their own, once the user allows it; see Sch
     run: bin/sweep
     timeout: 10m            # longer than the 5 minute default, up to 10m
 
-processes:                  # kept running by lerd once the plugin starts them; see below
+processes:                  # kept running by lerd once the user allows it and the plugin starts them; see below
   - name: server            # lowercase letters and digits
     run: bin/server
 
@@ -366,16 +366,18 @@ processes:
   - {name: server, run: bin/server}
 ```
 
-Declaring one starts nothing. The plugin starts and stops it through lerd, with `$LERD_BIN plugin process start <plugin> <process>` and `stop`, or with its token:
+Nothing runs in the background until the user allows it. Installing or updating a plugin that declares processes asks once, naming each process and its executable, exactly like schedules: in the terminal for `lerd plugin install` and `lerd plugin update`, and on the dashboard's Plugins page otherwise. The answer covers the processes it was given for, so an update that adds one or changes one's name or executable is asked again, and removing the plugin forgets it. The plugin's card has a **Background processes** switch, and `lerd plugin process on <plugin>` or `off` changes the answer from the terminal; turning it off stops and removes every one of the plugin's processes. The answer is kept in lerd's own config, and a request carrying the plugin's token cannot give it.
+
+Declaring one, or allowing it, starts nothing. The plugin starts and stops it through lerd, with `$LERD_BIN plugin process start <plugin> <process>` and `stop`, or with its token:
 
 ```bash
 curl -fsS -X POST -H "X-Lerd-Plugin-Token: $LERD_API_TOKEN" "$LERD_API_URL/api/plugin-processes/server/start"
 curl -fsS -H "X-Lerd-Plugin-Token: $LERD_API_TOKEN" "$LERD_API_URL/api/plugin-processes"
 ```
 
-`POST /api/plugin-processes/<process>/start` and `/stop` answer `204`, and `GET /api/plugin-processes` answers `[{"name": "server", "state": "active"}]`, each process with `active`, `inactive` or `failed`. The plugin is always the one the token belongs to, so a plugin can only start its own processes; a process it does not declare answers `404`, a call without a valid token `401`, and the API only answers on the lerd host.
+`POST /api/plugin-processes/<process>/start` and `/stop` answer `204`, and `GET /api/plugin-processes` answers `[{"name": "server", "state": "active"}]`, each process with `active`, `inactive` or `failed`. The plugin is always the one the token belongs to, so a plugin can only start its own processes; a start the user has not allowed answers `403` with how to allow it, a process it does not declare answers `404`, a call without a valid token `401`, and the API only answers on the lerd host.
 
-Lerd runs each one as a unit named `lerd-plugin-<plugin>-<process>`: under `lerd-supervisor` on macOS, logging to `~/Library/Logs/lerd/`, and as a systemd user unit on Linux, logging to the journal. It is restarted when it fails, and an exit with 0 is taken as the process ending on purpose, so it stays down. It stops with `lerd stop` and comes back with `lerd start`, and at login while autostart is on, until the plugin stops it. The unit runs the plugin's executable through lerd, which reads the manifest again on every start, so the next start after an update runs the new code, and a plugin that no longer declares the process, was removed or was revoked starts nothing. Removing the plugin, or a catalog fetch that revokes it, stops and removes all of its processes; a process that fails to stop keeps its unit, and the removal reports the error, so nothing keeps running out of sight. `lerd status` lists the started ones with their state under **Plugin processes**, `lerd plugin process status <plugin>` shows each one's state, and the plugin's card lists them on its **Features** tab.
+Lerd runs each one as a unit named `lerd-plugin-<plugin>-<process>`: under `lerd-supervisor` on macOS, logging to `~/Library/Logs/lerd/`, and as a systemd user unit on Linux, logging to the journal. It is restarted when it fails, and an exit with 0 is taken as the process ending on purpose, so it stays down. It stops with `lerd stop` and comes back with `lerd start`, and at login while autostart is on, until the plugin stops it. The unit runs the plugin's executable through lerd, which reads the manifest again on every start, so the next start after an update runs the new code, and a plugin that no longer declares the process, was removed, was revoked or is no longer allowed starts nothing. Removing the plugin, or a catalog fetch that revokes it, stops and removes all of its processes; a process that fails to stop keeps its unit, and the removal reports the error, so nothing keeps running out of sight. `lerd status` lists the started ones with their state under **Plugin processes**, `lerd plugin process status <plugin>` shows each one's state, and the plugin's card lists them on its **Features** tab.
 
 A process gets its context in the same variables as every other surface, never from the manifest: settings belong in the plugin's data folder, and a site's environment stays in the site's `.env`. Process names are lowercase letters and digits, so every unit name maps back to one plugin; anything else refuses the plugin with a message naming it. A lerd that does not know `processes` ignores the key and answers `404` on the API, so declare the release that added it in `lerd:`.
 

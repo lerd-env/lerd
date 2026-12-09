@@ -32,6 +32,7 @@ func writeProcessPlugin(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(dir, plugins.ManifestFile), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	allowProcesses(t, "relay")
 	return dir
 }
 
@@ -222,6 +223,15 @@ func installNamedProcessPlugin(t *testing.T, name, manifest string) {
 	if err := os.WriteFile(filepath.Join(dir, plugins.ManifestFile), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	allowProcesses(t, name)
+}
+
+// allowProcesses answers yes to the plugin running in the background.
+func allowProcesses(t *testing.T, name string) {
+	t.Helper()
+	if err := plugins.SetPermission(name, plugins.PermissionProcess, true); err != nil {
+		t.Fatal(err)
+	}
 }
 
 const relayManifest = "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/serve}\n  - {name: worker, run: bin/serve}\n"
@@ -331,6 +341,7 @@ func TestStartPluginProcess_ArmsItForLogin(t *testing.T) {
 	setEnableArmsBootOnly(t, true)
 	for _, on := range []bool{true, false} {
 		setAutostart(t, on)
+		allowProcesses(t, "relay")
 		f := fakeUnits(t)
 		if err := StartPluginProcess("relay", "server"); err != nil {
 			t.Fatal(err)
@@ -375,6 +386,57 @@ func TestStopRevokedPluginProcesses_RunsAfterACatalogRefresh(t *testing.T) {
 	t.Cleanup(func() { plugins.CatalogURL = orig })
 
 	if err := plugins.RefreshCatalogOlderThan(0); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.units["lerd-plugin-relay-server"]; ok || f.states["lerd-plugin-relay-server"] != "inactive" {
+		t.Errorf("units %v, states %v", f.units, f.states)
+	}
+}
+
+// Nothing runs in the background until the user allows it, and the refusal
+// says how to allow it.
+func TestStartPluginProcess_NeedsTheUsersAllowance(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	for _, allowed := range []*bool{nil, new(bool)} {
+		if allowed == nil {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // never answered
+		} else if err := plugins.SetPermission("relay", plugins.PermissionProcess, false); err != nil {
+			t.Fatal(err)
+		}
+		err := StartPluginProcess("relay", "server")
+		if !errors.Is(err, ErrProcessesNotAllowed) || !strings.Contains(err.Error(), "lerd plugin process on relay") {
+			t.Errorf("err = %v", err)
+		}
+	}
+	if len(f.units) != 0 {
+		t.Errorf("nothing should be written, got %v", f.units)
+	}
+}
+
+// A unit lerd start or login brings back runs nothing once the answer is no.
+func TestPluginProcessRun_NotAllowedEndsWithoutExec(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	execs := swapExecPluginProcess(t)
+	if err := plugins.SetPermission("relay", plugins.PermissionProcess, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := runPluginProcess("relay", "server"); err != nil {
+		t.Fatalf("a refused process must end cleanly so its unit does not restart: %v", err)
+	}
+	if len(*execs) != 0 {
+		t.Errorf("exec'd %d times without the user's allowance", len(*execs))
+	}
+}
+
+// Taking the allowance back stops and removes every process of the plugin.
+func TestDenyingProcesses_StopsThem(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	if err := StartPluginProcess("relay", "server"); err != nil {
+		t.Fatal(err)
+	}
+	if err := plugins.SetPermission("relay", plugins.PermissionProcess, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := f.units["lerd-plugin-relay-server"]; ok || f.states["lerd-plugin-relay-server"] != "inactive" {

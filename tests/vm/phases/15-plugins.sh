@@ -330,6 +330,8 @@ write_plugin "$W/vmproc" $'api_version: 1\nname: vmproc\nrequires: [curl]\ncomma
 	bin/api $'#!/bin/sh\nexec curl -fsS -X "$1" -H "X-Lerd-Plugin-Token: $LERD_API_TOKEN" "$LERD_API_URL/api/plugin-processes$2"\n'
 check "15.24 [partial] a plugin with a process installs" lerd plugin install "$W/vmproc"
 check "15.24 nothing runs before it is started" test ! -e "$DATA/vmproc/pid"
+check_out "15.24 a start the user has not allowed is refused" 'lerd plugin process on vmproc' lerd plugin process start vmproc server
+check "15.24 [partial] lerd plugin process on allows it" lerd plugin process on vmproc
 check "15.24 [partial] the plugin starts it through the API with its token" lerd vmproc:api POST /server/start
 check "15.24 it runs in the plugin's folder with its name" wait_for 15 grep -qx "server process $PDIR/vmproc" "$DATA/vmproc/env"
 check_out "15.24 lerd plugin process status shows it active" 'server +active' lerd plugin process status vmproc
@@ -342,6 +344,9 @@ check "15.24 [partial] lerd plugin process stop stops it" lerd plugin process st
 check "15.24 the process ends" wait_for 15 bash -c "! kill -0 \$(cat '$DATA/vmproc/pid') 2>/dev/null"
 check_out "15.24 its unit is gone" 'server +inactive' lerd plugin process status vmproc
 check "15.24 [partial] lerd plugin process start starts it again" lerd plugin process start vmproc server
+check "15.24 [partial] lerd plugin process off takes the allowance back" lerd plugin process off vmproc
+check "15.24 and stops it" wait_for 15 bash -c "! kill -0 \$(cat '$DATA/vmproc/pid') 2>/dev/null"
+check "15.24 [partial] allowed and started once more" bash -c "lerd plugin process on vmproc && lerd plugin process start vmproc server"
 check "15.24 [partial] removing the plugin" lerd plugin remove vmproc
 check "15.24 stops its process" wait_for 15 bash -c "! kill -0 \$(cat '$DATA/vmproc/pid') 2>/dev/null"
 

@@ -272,6 +272,7 @@ func postPluginFailure(f plugins.Failure) {
 func init() {
 	plugins.SetFailureNotifier(postPluginFailure)
 	plugins.AfterCatalogRefresh = StopRevokedPluginProcesses
+	plugins.OnProcessesDenied = func(name string) { _ = StopPluginProcesses(name) }
 }
 
 // cwdSiteEnv tells a plugin which site the user is standing in, if any.
@@ -339,7 +340,7 @@ func askPluginPermissions(name string) error {
 		}
 		q := permissionQuestions[perm]
 		if !isInteractive() {
-			feedback.Note(fmt.Sprintf("%s asks %s. Allow it with `lerd plugin %s %s on`.", name, q.asks(p), q.command, name))
+			feedback.Note(fmt.Sprintf("%s asks %s. Allow it with `lerd plugin %s`.", name, q.asks(p), fmt.Sprintf(q.command, name)))
 			continue
 		}
 		allowed := feedback.Confirm(fmt.Sprintf("Allow %s %s?", name, q.allow(p)), false)
@@ -347,12 +348,13 @@ func askPluginPermissions(name string) error {
 			return err
 		}
 		if !allowed {
-			feedback.Note(fmt.Sprintf("Change it any time with `lerd plugin %s %s on`.", q.command, name))
+			feedback.Note(fmt.Sprintf("Change it any time with `lerd plugin %s`.", fmt.Sprintf(q.command, name)))
 		}
 	}
 	return nil
 }
 
+// command is the `lerd plugin` subcommand that allows it, %s the plugin.
 type permissionQuestion struct {
 	command     string
 	asks, allow func(*plugins.Plugin) string
@@ -360,15 +362,29 @@ type permissionQuestion struct {
 
 var permissionQuestions = map[string]permissionQuestion{
 	plugins.PermissionNotifications: {
-		command: "notifications",
+		command: "notifications %s on",
 		asks:    func(*plugins.Plugin) string { return "to send you notifications" },
 		allow:   func(*plugins.Plugin) string { return "to send you notifications" },
 	},
 	plugins.PermissionSchedule: {
-		command: "schedule",
+		command: "schedule %s on",
 		asks:    func(p *plugins.Plugin) string { return "to run on a schedule (" + scheduleSummary(p) + ")" },
 		allow:   func(p *plugins.Plugin) string { return "to run on its own, " + scheduleSummary(p) },
 	},
+	plugins.PermissionProcess: {
+		command: "process on %s",
+		asks:    func(p *plugins.Plugin) string { return "to run in the background (" + processSummary(p) + ")" },
+		allow:   func(p *plugins.Plugin) string { return "to run in the background, " + processSummary(p) },
+	},
+}
+
+// processSummary names each process and what it runs, like "server (bin/server)".
+func processSummary(p *plugins.Plugin) string {
+	parts := make([]string, 0, len(p.Processes))
+	for _, proc := range p.Processes {
+		parts = append(parts, proc.Name+" ("+proc.Run+")")
+	}
+	return strings.Join(parts, ", ")
 }
 
 // scheduleSummary names what runs and how often, like "sweep every 1h".

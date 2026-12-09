@@ -295,6 +295,48 @@ it('shows a plugin\'s schedules on its card and switches them', async () => {
   expect(JSON.parse(answer?.body ?? '{}')).toEqual({ allowed: false, scope: 'fresh 15m bin/x' });
 });
 
+// Running in the background is asked about the same way, naming each process.
+it('asks whether a plugin may run processes in the background and records the answer', async () => {
+  installed = [{ name: 'hello', process: 'pending', features: [{ kind: 'process', name: 'server', detail: 'bin/server' }], process_scope: 'h1' }];
+  const plain = globalThis.fetch;
+  globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith('/api/plugin-manager/hello/process')) {
+      calls.push({ method: 'POST', url: String(url), body: init?.body as string });
+      installed = [{ name: 'hello', process: 'allowed' }];
+      return new Response('{"ok":true}');
+    }
+    return plain(url, init);
+  }) as unknown as typeof fetch;
+
+  const { findByRole, queryByRole } = render(PluginsDetail);
+  const ask = within(await findByRole('dialog'));
+  expect(ask.getByText(/hello asks to keep running in the background: server \(bin\/server\)/)).toBeTruthy();
+  await fireEvent.click(ask.getByRole('button', { name: 'Allow' }));
+  await waitFor(() => expect(queryByRole('dialog')).toBeNull());
+  const answer = calls.find((c) => c.url.endsWith('/hello/process'));
+  expect(JSON.parse(answer?.body ?? '{}')).toEqual({ allowed: true, scope: 'h1' });
+});
+
+// Its card carries the switch, which turns the processes off.
+it('switches a plugin\'s background processes from its card', async () => {
+  installed = [{ name: 'hello', process: 'allowed', process_scope: 'h1' }];
+  const plain = globalThis.fetch;
+  globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith('/api/plugin-manager/hello/process')) {
+      calls.push({ method: 'POST', url: String(url), body: init?.body as string });
+      return new Response('{"ok":true}');
+    }
+    return plain(url, init);
+  }) as unknown as typeof fetch;
+
+  const { findByText, getByRole } = render(PluginsDetail);
+  await fireEvent.click(await findByText('hello'));
+  await fireEvent.click(within(getByRole('dialog')).getByTitle('Background processes'));
+  await waitFor(() => expect(calls.some((c) => c.url.endsWith('/hello/process'))).toBe(true));
+  const answer = calls.find((c) => c.url.endsWith('/hello/process'));
+  expect(JSON.parse(answer?.body ?? '{}')).toEqual({ allowed: false, scope: 'h1' });
+});
+
 // A refused keep leaves the plugin stopped, so the user has to hear why.
 it('reports a keep the server refused', async () => {
   installed = [{ name: 'bad', error: 'revoked', revoked: { name: 'bad', reason: 'x', at: '2026-10-24' } }];

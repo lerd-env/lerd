@@ -94,3 +94,62 @@ func TestProcessCommand(t *testing.T) {
 		t.Errorf("the data dir should exist before the process starts: %v", err)
 	}
 }
+
+// Running in the background is a permission like a schedule: pending until
+// answered, asked again when an update changes a process, forgotten on removal.
+func TestProcessState_FollowsTheUsersAnswer(t *testing.T) {
+	isolate(t)
+	state := func() string {
+		p, err := Find("relay")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return PermissionState(p, PermissionProcess)
+	}
+	writePlugin(t, Dir(), "relay", "api_version: 1\nname: relay\n")
+	if got := state(); got != PermissionNone {
+		t.Fatalf("without processes: %q, want none", got)
+	}
+	writePlugin(t, Dir(), "relay", "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/run}\n")
+	if got := state(); got != PermissionPending {
+		t.Fatalf("after an update adds a process: %q, want pending", got)
+	}
+	if err := SetPermission("relay", PermissionProcess, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(); got != PermissionAllowed {
+		t.Fatalf("after allowing: %q", got)
+	}
+	writePlugin(t, Dir(), "relay", "api_version: 1\nname: relay\nversion: 0.2.0\nprocesses:\n  - {name: server, run: bin/run}\n")
+	if got := state(); got != PermissionAllowed {
+		t.Fatalf("an update that keeps the processes: %q, want the answer kept", got)
+	}
+	writePlugin(t, Dir(), "relay", "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/run}\n  - {name: worker, run: bin/run}\n")
+	if got := state(); got != PermissionPending {
+		t.Fatalf("an update that adds a process: %q, want asked again", got)
+	}
+	if err := Remove("relay"); err != nil {
+		t.Fatal(err)
+	}
+	writePlugin(t, Dir(), "relay", "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/run}\n")
+	if got := state(); got != PermissionPending {
+		t.Fatalf("after a reinstall: %q, want pending again", got)
+	}
+}
+
+// Taking the answer back is how lerd hears to stop what already runs.
+func TestSetPermission_TellsOnProcessesDenied(t *testing.T) {
+	isolate(t)
+	writePlugin(t, Dir(), "relay", "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/run}\n")
+	var denied []string
+	orig := OnProcessesDenied
+	OnProcessesDenied = func(name string) { denied = append(denied, name) }
+	t.Cleanup(func() { OnProcessesDenied = orig })
+
+	if err := SetPermission("relay", PermissionProcess, true); err != nil || len(denied) != 0 {
+		t.Fatalf("allowing: err %v, denied %v", err, denied)
+	}
+	if err := SetPermission("relay", PermissionProcess, false); err != nil || len(denied) != 1 || denied[0] != "relay" {
+		t.Fatalf("denying: err %v, denied %v", err, denied)
+	}
+}
