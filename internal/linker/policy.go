@@ -127,6 +127,8 @@ type Plan struct {
 	// moved the site off it, so the link can say so instead of reporting the
 	// version it landed on as though it had been the request.
 	PHPPinned string
+	// PHPPinnedIn names the file that pin came from: .lerd.yaml or .php-version.
+	PHPPinnedIn string
 	// PHPMin and PHPMax are the framework's supported range, for the message
 	// that accompanies a clamped version. Both empty when unconstrained.
 	PHPMin, PHPMax string

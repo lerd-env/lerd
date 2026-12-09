@@ -542,6 +542,9 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] `lerd php:ext add amqp` with no `--apk-deps` rebuilds and amqp is loaded
 - [ ] An installed PHP version whose image is gone (a failed build, `podman rmi`)
       builds it again on the next `lerd php` instead of failing to start
+- [ ] In a Laravel 11 project not linked yet, `lerd isolate 8.5` is refused with
+      nothing written, `--force` pins it and says link will run 8.4, and
+      `lerd link` names the `.php-version` pin it moved
 
 ---
 
