@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -49,6 +50,9 @@ func runPeclInstall(t *testing.T, spec string, env ...string) (string, error) {
 		"nproc":     `echo 2`,
 		"sha256sum": `cat >/dev/null; exit "${SHA_RC:-0}"`,
 		"mv":        `exit 0`,
+	}
+	if slices.Contains(env, "NO_PECL=1") {
+		delete(stubs, "pecl")
 	}
 	for name, body := range stubs {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
@@ -136,6 +140,15 @@ func sourceTarball(t *testing.T) string {
 func TestPeclInstallBuildsTheTarballWhenPeclFails(t *testing.T) {
 	got := installCalls(t, "igbinary", "PHP_ID=70433", "PECL_RC=1", "TARBALL="+sourceTarball(t))
 	if want := "pecl install igbinary | wget https://pecl.php.net/get/igbinary | phpize | configure | make -j2 | make install"; got != want {
+		t.Errorf("calls = %q, want %q", got, want)
+	}
+}
+
+// PHP 8.6 images ship no pecl at all, so an extension PIE has no package for
+// goes straight to the release tarball.
+func TestPeclInstallBuildsTheTarballWithoutPecl(t *testing.T) {
+	got := installCalls(t, "excimer", "PHP_ID=80600", "NO_PECL=1", "TARBALL="+sourceTarball(t))
+	if want := "wget https://pecl.php.net/get/excimer | phpize | configure | make -j2 | make install"; got != want {
 		t.Errorf("calls = %q, want %q", got, want)
 	}
 }
