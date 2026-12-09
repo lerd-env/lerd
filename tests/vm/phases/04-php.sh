@@ -447,4 +447,13 @@ podman rm -f lerd-php83-fpm >/dev/null 2>&1
 podman rmi -f localhost/lerd-php83-fpm:local >/dev/null 2>&1
 check_out "4.37 an installed version whose image is gone builds it on the next lerd php" '^PHP 8\.3' bash -c "cd '$img' && lerd php -v </dev/null 2>&1 | grep '^PHP '"
 rm -rf "$img"
+# isolate in a project not linked yet holds the framework's range, and link names a forced pin it moved.
+pin=$PROJECTS/vmphppin
+mkdir -p "$pin/public" && echo '<?php echo PHP_VERSION;' >"$pin/public/index.php"
+echo '{"require":{"php":"^8.2","laravel/framework":"^11.0"}}' >"$pin/composer.json"
+check_out "4.38 isolate in an unlinked project refuses a version the framework rules out" 'isolate 8\.5 --force.*nothing-written' bash -c "cd '$pin' && lerd isolate 8.5; test -e .php-version || echo nothing-written"
+check_out "4.38 isolate --force there says link will run it on the framework's newest" 'link will run this site on PHP 8\.4' bash -c "cd '$pin' && lerd isolate 8.5 --force"
+check_out "4.38 lerd link names the .php-version pin it moved" 'PHP 8\.5 is pinned in \.php-version' bash -c "cd '$pin' && lerd link"
+(cd "$pin" && lerd unlink) </dev/null >/dev/null 2>&1
+rm -rf "$pin"
 reclaim

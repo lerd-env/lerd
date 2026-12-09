@@ -157,6 +157,21 @@ func (e *PHPRangeError) Error() string {
 	return msg
 }
 
+// CheckPHPVersion refuses, with a *PHPRangeError, a version the framework
+// definition or the project's composer requirement rules out for site.
+func CheckPHPVersion(site *config.Site, version string) error {
+	constraints := phpConstraintsFor(site)
+	if php.SatisfiesAll(version, constraints...) {
+		return nil
+	}
+	return &PHPRangeError{
+		Site:        site.Name,
+		Requested:   version,
+		Constraints: constraints,
+		Best:        php.BestInstalledFor(constraints...),
+	}
+}
+
 // SetSitePHPVersion switches a site (or one of its worktrees) to a PHP version
 // and runs every step that switch depends on. It is the single source of truth
 // for "what happens when a site changes PHP version"; CLI, UI, and MCP all call
@@ -193,12 +208,9 @@ func SetSitePHPVersion(site *config.Site, version string, opts PHPVersionOpts) (
 		return res, fmt.Errorf("site %q is a host-proxy site, which runs your dev command on the host", site.Name)
 	}
 
-	if constraints := phpConstraintsFor(site); !opts.Force && !php.SatisfiesAll(version, constraints...) {
-		return res, &PHPRangeError{
-			Site:        site.Name,
-			Requested:   version,
-			Constraints: constraints,
-			Best:        php.BestInstalledFor(constraints...),
+	if !opts.Force {
+		if err := CheckPHPVersion(site, version); err != nil {
+			return res, err
 		}
 	}
 	// A site served natively runs on a host build, with no image to be missing,
