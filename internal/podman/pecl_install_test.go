@@ -59,13 +59,24 @@ func runPeclInstall(t *testing.T, spec string, env ...string) (string, error) {
 			t.Fatal(err)
 		}
 	}
+	// PATH holds only the stubs and the real tools the wrapper needs, so a pecl
+	// or pie installed on the machine running the test can never answer instead.
+	for _, tool := range []string{"cat", "gzip", "mktemp", "rm", "tar", "yes"} {
+		real, err := exec.LookPath(tool)
+		if err != nil {
+			t.Skipf("%s is not installed", tool)
+		}
+		if err := os.Symlink(real, filepath.Join(dir, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	script := filepath.Join(dir, "lerd-pecl-install")
 	if err := os.WriteFile(script, []byte(peclInstallScript(t)), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	log := filepath.Join(dir, "calls.log")
 	cmd := exec.Command("sh", script, spec)
-	cmd.Env = append([]string{"PATH=" + dir + ":/usr/bin:/bin", "LOG=" + log}, env...)
+	cmd.Env = append([]string{"PATH=" + dir, "LOG=" + log}, env...)
 	err := cmd.Run()
 	data, _ := os.ReadFile(log)
 	return strings.ReplaceAll(strings.TrimSpace(string(data)), "\n", " | "), err
