@@ -86,13 +86,20 @@
 
   const xTicks = $derived([0, 1, 2, 3].map((i) => from + (span * i) / 3));
 
-  let hover = $state<StackPoint | null>(null);
+  // Hover keeps the time, not the point, so a new metric or range reads fresh totals.
+  let hoverAt = $state<number | null>(null);
+  const hover = $derived(hoverAt === null ? null : (points.find((p) => p.at === hoverAt) ?? null));
   let svg = $state<SVGSVGElement>();
-  function onmove(e: PointerEvent) {
-    const mx = e.clientX - (svg?.getBoundingClientRect().left ?? 0);
+  function nearest(clientX: number): StackPoint | null {
+    const mx = clientX - (svg?.getBoundingClientRect().left ?? 0);
     let best: StackPoint | null = null;
     for (const p of points) if (!best || Math.abs(x(p.at) - mx) < Math.abs(x(best.at) - mx)) best = p;
-    hover = best && Math.abs(x(best.at) - mx) <= Math.max(8, bucketPx * 1.5) ? best : null;
+    return best && Math.abs(x(best.at) - mx) <= Math.max(8, bucketPx * 1.5) ? best : null;
+  }
+  // A tap brings no move before its click, so the click finds its own point.
+  function onclick(e: MouseEvent) {
+    const p = nearest(e.clientX);
+    if (p) onpin(p.at);
   }
 
   function onkey(e: KeyboardEvent) {
@@ -127,9 +134,9 @@
     width="100%"
     height={HEIGHT}
     class="block cursor-crosshair rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-lerd-red/40"
-    onpointermove={onmove}
-    onpointerleave={() => (hover = null)}
-    onclick={() => hover && onpin(hover.at)}
+    onpointermove={(e) => (hoverAt = nearest(e.clientX)?.at ?? null)}
+    onpointerleave={() => (hoverAt = null)}
+    {onclick}
     onkeydown={onkey}
   >
     {#each ticks as t (t)}

@@ -118,6 +118,57 @@ describe('Everything running history', () => {
     expect(tip).toContain('Sites 95 B');
   });
 
+  // A tap brings no pointer move before its click, so the click alone must pin.
+  it('pins from a click with no hover before it', async () => {
+    open();
+    await waitFor(() => expect(document.querySelector('[data-history-chart]')).not.toBeNull());
+    await fireEvent.click(document.querySelector('[data-history-chart]')!, { clientX: 449 });
+    expect(listed()).toEqual(['mysql', 'queue-acme']);
+  });
+
+  it('lets go of a kind filter once its kind is gone', async () => {
+    const onkind = vi.fn();
+    render(ResourcesListModal, { open: true, rows: live, kinds: ['services', 'lerd'], kind: 'sites', onkind, onclose: () => {} });
+    await waitFor(() => expect(onkind).toHaveBeenCalledWith('all'));
+  });
+
+  // The old range's chart would read as the one now selected.
+  it('drops the old chart when a new range fails to load', async () => {
+    const view = open();
+    await waitFor(() => expect(document.querySelector('[data-history-chart]')).not.toBeNull());
+    loadStatsHistory.mockRejectedValueOnce(new Error('boom'));
+    await fireEvent.click(view.getByRole('button', { name: '7d' }));
+    await waitFor(() => expect(document.querySelector('[data-history-empty]')?.textContent).toContain('unavailable'));
+    expect(document.querySelector('[data-history-chart]')).toBeNull();
+  });
+
+  // A wider range's bucket starts earlier, which must not move the moment picked.
+  it('keeps a pinned minute through a wider range and back', async () => {
+    const fine = history('1h');
+    const coarse = { ...history('7d'), step_ms: 85 * MIN, points: [{ ...fine.points[3], at: fine.points[3].at - 60 * MIN }] };
+    loadStatsHistory.mockImplementation(async (r: string) => (r === '7d' ? coarse : fine));
+    const view = open();
+    await waitFor(() => expect(document.querySelector('[data-history-chart]')).not.toBeNull());
+    await fireEvent.keyDown(document.querySelector('[data-history-chart]')!, { key: 'End' });
+    const label = () => document.querySelector('[data-history-pinned]')?.textContent;
+    const first = label();
+    await fireEvent.click(view.getByRole('button', { name: '7d' }));
+    await waitFor(() => expect(label()).not.toBe(first));
+    await fireEvent.click(view.getByRole('button', { name: '1h' }));
+    await waitFor(() => expect(label()).toBe(first));
+  });
+
+  // Hovering keeps the moment, so switching metric re-reads its totals.
+  it('reads the hovered totals in the metric now shown', async () => {
+    const view = open();
+    await waitFor(() => expect(document.querySelector('[data-history-chart]')).not.toBeNull());
+    await fireEvent.pointerMove(document.querySelector('[data-history-chart]')!, { clientX: 449 });
+    await fireEvent.click(within(view.getByRole('group', { name: 'Chart shows' })).getByRole('button', { name: 'CPU' }));
+    const tip = document.querySelector('[data-history-tooltip]')?.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(tip).toContain('Services 2.00%');
+    expect(tip).toContain('Sites 3.00%');
+  });
+
   it('says so when nothing has been recorded yet', async () => {
     loadStatsHistory.mockResolvedValue({ range: '1h', step_ms: MIN, series: [], points: [] });
     open();

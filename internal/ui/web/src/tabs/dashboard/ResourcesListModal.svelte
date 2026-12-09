@@ -30,22 +30,24 @@
   let history = $state<StatsHistory | null>(null);
   let failed = $state(false);
   let fetchedAt = $state(0);
-  // The bucket the list shows, or null for what is running now.
-  let pinned = $state<number | null>(null);
+  // The moment picked, or null for now. It is kept apart from the bucket shown,
+  // so a wider range's coarser bucket does not move it.
+  let moment = $state<number | null>(null);
 
   // Fetched as the dialog opens and when the range changes, never on the card's
   // poll, since a week of history is the costliest read lerd-ui serves.
   async function load(rg: TimeRange) {
+    failed = false;
     try {
       const h = await loadStatsHistory(rg);
       if (rg !== range || !open) return;
       history = h;
       fetchedAt = Date.now();
-      failed = false;
-      // A pin moves to the bucket holding it at the new range, or lets go.
-      if (pinned !== null) pinned = pointAt(h, pinned)?.at ?? null;
+      if (moment !== null && !pointAt(h, moment)) moment = null;
     } catch {
       if (rg !== range || !open) return;
+      // The old range's chart would read as this one's, so it goes.
+      history = null;
       failed = true;
     }
   }
@@ -53,14 +55,15 @@
   const isOpen = $derived(open);
   $effect(() => {
     if (!isOpen) {
-      untrack(() => (pinned = null));
+      untrack(() => (moment = null));
       return;
     }
     const rg = range;
     untrack(() => load(rg));
   });
 
-  const pinnedPoint = $derived(history && pinned !== null ? history.points.find((p) => p.at === pinned) : undefined);
+  const pinnedPoint = $derived(history && moment !== null ? pointAt(history, moment) : undefined);
+  const pinned = $derived(pinnedPoint?.at ?? null);
   // Orphans stay out of the list as they do on the card.
   const listed = $derived(pinnedPoint && history ? pointRows(history, pinnedPoint).filter((r) => !r.orphaned) : rows);
 
@@ -68,6 +71,10 @@
   const shown = $derived(sortRows(kind === 'all' ? listed : listed.filter((r) => kindGroup(r) === kind), by));
   // A pinned minute can hold kinds the card no longer has, so both are offered.
   const offered = $derived(KIND_GROUPS.filter((g) => kinds.includes(g) || (pinnedPoint && listed.some((r) => kindGroup(r) === g))));
+  // A filter whose kind has gone, as a stopped worker's does on going back to now, falls back to all.
+  $effect(() => {
+    if (kind !== 'all' && !offered.includes(kind)) untrack(() => onkind('all'));
+  });
   const options = $derived([
     { value: 'all' as const, label: m.dashboard_resources_kindAll() },
     ...offered.map((k) => ({ value: k, label: KIND_LABELS[k]() }))
@@ -87,7 +94,7 @@
     </div>
 
     {#if history && history.points.length > 0}
-      <ResourceHistoryChart {history} {metric} from={fetchedAt - RANGE_MILLIS[history.range]} to={fetchedAt} {pinned} onpin={(at) => (pinned = at)} />
+      <ResourceHistoryChart {history} {metric} from={fetchedAt - RANGE_MILLIS[history.range]} to={fetchedAt} {pinned} onpin={(at) => (moment = at)} />
     {:else}
       <div data-history-empty class="h-40 flex items-center justify-center text-center px-6 rounded-lg bg-gray-50 dark:bg-white/[0.03] text-[11px] text-gray-500 dark:text-gray-400">
         {failed ? m.dashboard_resources_historyFailed() : history ? m.dashboard_resources_historyEmpty() : m.dashboard_resources_loading()}
@@ -103,7 +110,7 @@
             data-history-unpin
             aria-label={m.dashboard_resources_historyNow()}
             class="w-5 h-5 inline-flex items-center justify-center rounded-full text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-gray-200 dark:hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-lerd-red/40"
-            onclick={() => (pinned = null)}
+            onclick={() => (moment = null)}
           ><Icon name="close" class="w-3 h-3" /></button>
         </span>
         <span class="text-[11px] text-gray-500 dark:text-gray-400">{m.dashboard_resources_pinnedHint()}</span>
