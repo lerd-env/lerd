@@ -44,7 +44,7 @@ After the rebuild, lerd checks that the extension actually loaded (`php -m`); if
 
 ### What each version actually loaded
 
-A declared set cannot always be honoured. `mongodb` does not build below 8.1, and the legacy 7.4 and 8.0 images are Alpine 3.16, where some packages do not exist. lerd records what each version's image really loaded, verified after its build, and never advertises what an image does not have:
+A declared set cannot always be honoured. `mongodb` does not build below 8.1, and the legacy 7.4 and 8.0 images are Alpine 3.16, where some packages do not exist. PHP 8.6 ships no `pecl`, so extensions there are built from their release tarballs, and many PECL extensions have no release that compiles against 8.6 yet (`excimer`, `apcu` and `ds` among them), so they read as cannot load on 8.6 until their maintainers publish one. lerd records what each version's image really loaded, verified after its build, and never advertises what an image does not have:
 
 ```bash
 lerd php:ext list

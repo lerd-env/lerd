@@ -84,11 +84,15 @@ if [ "${RUN_TIER3:-}" = 1 ]; then
 	lerd isolate 8.6 </dev/null >/dev/null 2>&1
 	check_out "4.13 8.6 serves a released build" '^8\.6\.[0-9]+$' curl -sk "$url"
 	check_out "4.14 8.6 ships redis, imagick and mongodb, no igbinary, pcov or xdebug" '^ok$' bash -c 'm=$(podman exec lerd-php86-fpm php -m); for e in redis imagick mongodb; do grep -qx $e <<<"$m" || exit 1; done; for e in igbinary pcov xdebug; do grep -qx $e <<<"$m" && exit 1; done; echo ok'
+	# 8.6 ships no pecl, so a user extension has to come from its release tarball.
+	check_out "4.39 on 8.6 lerd php:ext add lzf builds it without pecl and loads" '^lzf$' bash -c 'lerd php:ext add lzf >/dev/null && podman exec lerd-php86-fpm php -m'
+	lerd php:ext remove lzf </dev/null >/dev/null 2>&1
 	lerd use 8.5 </dev/null >/dev/null 2>&1
 else
 	skip "4.12 legacy 7.4" "tier 3, set RUN_TIER3=1"
 	skip "4.13 PHP 8.6" "tier 3, set RUN_TIER3=1"
 	skip "4.14 the 8.6 extension set" "tier 3, set RUN_TIER3=1"
+	skip "4.39 a user extension on 8.6" "tier 3, set RUN_TIER3=1"
 fi
 
 shell_out=$(cd / && pty_run 8 'php -v\nexit\n' lerd shell 8.5)
