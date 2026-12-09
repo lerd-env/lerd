@@ -485,6 +485,9 @@ type GlobalConfig struct {
 		// default) covers nothing until a site is included, "opt_out" covers
 		// every site until one is excluded. Read it via AutoSnapshotSelection.
 		Selection string `yaml:"selection,omitempty" mapstructure:"selection"`
+		// Databases are opted in on their own, for a database no linked site's
+		// config names. Covered whenever the schedule is on, whatever Selection says.
+		Databases []AutoSnapshotDatabase `yaml:"databases,omitempty" mapstructure:"databases"`
 	} `yaml:"auto_snapshot,omitempty" mapstructure:"auto_snapshot"`
 	// AutoCleanup lets the watcher periodically reclaim orphaned lerd images
 	// (safe tier only, never service images). On by default; set false to turn

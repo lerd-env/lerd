@@ -322,6 +322,8 @@ func databaseDetailContentLines(m *Model, innerW int) []string {
 			state = runningStyle.Render("on") + dimStyle.Render(" for "+site.Name)
 		}
 		add(dimStyle.Render("  auto:    ") + state)
+	} else if autoSnapshotTakesItself(eng.Service, db.Name) {
+		add(dimStyle.Render("  auto:    ") + runningStyle.Render("on") + dimStyle.Render(", by itself"))
 	}
 	add("")
 
@@ -464,4 +466,16 @@ func (m *Model) handleDatabaseKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		return tea.Sequence(runLerd(site.Path, "db:snapshot:auto", "site", site.Name, "on"), loadCmd(), m.reloadDatabases()), true
 	}
 	return nil, false
+}
+
+// autoSnapshotTakesItself reports whether the schedule covers a database opted
+// in on its own, with no site pointing at it.
+func autoSnapshotTakesItself(service, database string) bool {
+	cfg, _ := config.LoadGlobal()
+	for _, t := range config.AutoSnapshotTargets(cfg) {
+		if t.Site == "" && t.Service == service && t.Database == database {
+			return true
+		}
+	}
+	return false
 }

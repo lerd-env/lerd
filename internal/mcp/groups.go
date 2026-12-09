@@ -409,7 +409,7 @@ func serviceTool() mcpTool {
 func dbTool() mcpTool {
 	return mcpTool{
 		Name:        "db",
-		Description: "Database operations. action: list (an engine's databases), set (pick sqlite/mysql/postgres/alternate), move (same-family services), create, export, import, snapshot, snapshots, restore (destructive), snapshot_delete, snapshot_keep, auto, auto_set, extension_list, extension_add. auto reads the scheduled-snapshot policy and what it covers; auto_set writes it (selection opt-out covers every site, opt-in none), or one site's opt-in with site+mode. snapshot_keep exempts a snapshot from retention, which only drops automatic ones. extension_* are postgres-only; an import already creates what a dump reaches for, so use these to inspect or to add one up front.",
+		Description: "Database operations. action: list (an engine's databases), set (pick sqlite/mysql/postgres/alternate), move (same-family services), create, export, import, snapshot, snapshots, restore (destructive), snapshot_delete, snapshot_keep, auto, auto_set, extension_list, extension_add. auto reads the snapshot schedule and what it covers; auto_set writes it (selection opt-out covers every site, opt-in none), or opts in a site (site+mode), siteless db (+service+database). snapshot_keep exempts a snapshot from retention, which only drops automatic ones. extension_* are postgres-only; an import already creates what a dump reaches for, so use these to inspect or to add one up front.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
@@ -434,7 +434,7 @@ func dbTool() mcpTool {
 				"keep_for":      {Type: "string", Description: "auto_set: max age (168h)."},
 				"selection":     {Type: "string", Description: "auto_set: opt-out or opt-in."},
 				"site":          {Type: "string", Description: "auto_set: set this site's override, not the policy."},
-				"mode":          {Type: "string", Description: "auto_set with site: on, off, default."},
+				"mode":          {Type: "string", Description: "auto_set: on, off, default."},
 			},
 			Required: []string{"action"},
 		},

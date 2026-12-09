@@ -7,7 +7,7 @@
   import { formatBytes } from '$lib/bytes';
   import { intervalParts, snapshotRow, type SnapshotRow } from '$lib/snapshots';
   import { databases, loadEngine } from '$stores/databases';
-  import { autoSnapshot, loadAutoSnapshot, nextSnapshotAt } from '$stores/autoSnapshot';
+  import { autoSnapshot, loadAutoSnapshot, nextSnapshotAt, coveredCount } from '$stores/autoSnapshot';
   import type { Service } from '$stores/services';
   import { keepServiceAwake } from '$stores/dashboard';
   import { onMount } from 'svelte';
@@ -37,9 +37,7 @@
   let showSettings = $state(false);
 
   const engine = $derived($databases.find((e) => e.service === svc.name));
-  const covered = $derived(
-    $autoSnapshot.sites.filter((s) => s.service === svc.name && s.covered).length
-  );
+  const covered = $derived(coveredCount($autoSnapshot, svc.name));
 
   const rows = $derived<SnapshotRow[]>(
     (engine?.databases ?? [])

@@ -20,8 +20,8 @@
   import {
     autoSnapshot,
     loadAutoSnapshot,
-    setSiteAutoSnapshot,
-    type AutoSnapshotSite
+    scheduleFor,
+    toggleSchedule
   } from '$stores/autoSnapshot';
   import { onMount } from 'svelte';
   import ImportIssuesModal from './ImportIssuesModal.svelte';
@@ -48,11 +48,9 @@
 
   onMount(loadAutoSnapshot);
 
-  // This database's own standing with the schedule, resolved through the site
-  // that owns it: the policy is global, the opt-in is the site's.
-  const scheduled = $derived<AutoSnapshotSite | undefined>(
-    $autoSnapshot.sites.find((s) => s.service === engine.service && s.database === entry.name)
-  );
+  // This database's own standing with the schedule: through the site that
+  // owns it, or its own opt-in when no site points at it.
+  const scheduled = $derived(scheduleFor($autoSnapshot, engine.service, entry.name));
   function when(iso?: string): string {
     if (!iso) return m.snapshots_auto_never();
     return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -62,8 +60,7 @@
   // than clearing back to the policy: switching the global mode later must not
   // move a database the user has already decided about.
   async function toggleScheduled() {
-    if (!scheduled) return;
-    const res = await setSiteAutoSnapshot(scheduled.site, scheduled.covered ? 'off' : 'on');
+    const res = await toggleSchedule($autoSnapshot, engine.service, entry.name);
     if (!res.ok) status = { tone: 'error', message: res.error || m.common_failed() };
   }
   // The running or last-finished operation, so a restore that takes a while
@@ -216,13 +213,11 @@
           <p class="flex items-center gap-1.5 text-sm font-medium text-gray-700 dark:text-gray-300">
             <Icon
               name="clock"
-              class="w-3.5 h-3.5 shrink-0 {scheduled?.covered ? 'text-lerd-red' : 'text-gray-300 dark:text-gray-600'}"
+              class="w-3.5 h-3.5 shrink-0 {scheduled.covered ? 'text-lerd-red' : 'text-gray-300 dark:text-gray-600'}"
             />
             {m.snapshots_auto_title()}
           </p>
-          {#if !scheduled}
-            <p class="text-[11px] text-gray-500 dark:text-gray-400">{m.snapshots_auto_noSiteForDatabase()}</p>
-          {:else if scheduled.covered}
+          {#if scheduled.covered}
             <!-- Two rows: the pair of full timestamps runs past the dialog on
                  one line, and the block sits next to the mode control. -->
             <p class="text-[11px] text-gray-500 dark:text-gray-400">
@@ -236,15 +231,13 @@
           {/if}
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          {#if scheduled}
-            <!-- Named for what it does to this database, so it is never read
-                 as the schedule's own on/off switch in the settings dialog. -->
-            <Toggle
-              on={scheduled.covered}
-              title={scheduled.covered ? m.snapshots_auto_exclude() : m.snapshots_auto_include()}
-              onclick={toggleScheduled}
-            />
-          {/if}
+          <!-- Named for what it does to this database, so it is never read
+               as the schedule's own on/off switch in the settings dialog. -->
+          <Toggle
+            on={scheduled.covered}
+            title={scheduled.covered ? m.snapshots_auto_exclude() : m.snapshots_auto_include()}
+            onclick={toggleScheduled}
+          />
           <button
             type="button"
             onclick={() => (showSettings = true)}

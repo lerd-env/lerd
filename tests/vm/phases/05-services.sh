@@ -276,6 +276,10 @@ check_out "5.33 Settings > Snapshots lists it with the engine it lives on" 'befo
 lerd artisan tinker --execute='DB::table("migrations")->delete();' </dev/null >/dev/null 2>&1
 check_out "5.33 snapshot, change, restore, list and rm" 'restored=[1-9].*listed.*removed' bash -c 'lerd db:restore before-change --force >/dev/null 2>&1; echo restored=$(lerd artisan tinker --execute="echo DB::table(\"migrations\")->count();" | tail -1); lerd db:snapshots | grep -q before-change && echo listed; lerd db:snapshot:rm before-change >/dev/null 2>&1; lerd db:snapshots | grep -q before-change || echo removed'
 check_out "5.34 [partial] db:snapshot:auto on, per site, and keep" 'enabled' bash -c "lerd db:snapshot:auto on >/dev/null 2>&1; lerd db:snapshot:auto site '$name' on >/dev/null 2>&1; lerd db:snapshot:auto status; lerd db:snapshot vm-keep >/dev/null 2>&1; lerd db:snapshot:keep vm-keep >/dev/null 2>&1 && echo kept"
+db_name=$(grep -E '^DB_DATABASE=' .env | cut -d= -f2)
+check_out "5.34 a database no site points at opts in by itself" '^- +vmlegacy +mysql' bash -c "lerd db:snapshot:auto database mysql vmlegacy on >/dev/null 2>&1; lerd db:snapshot:auto status"
+check_out "and a site's own database is refused with the site named" "belongs to site $name" bash -c "lerd db:snapshot:auto database mysql '$db_name' on 2>&1; true"
+lerd db:snapshot:auto database mysql vmlegacy off </dev/null >/dev/null 2>&1
 lerd db:snapshot:auto off </dev/null >/dev/null 2>&1
 shell_out=$(pty_run 8 'SELECT 42 AS vm_answer;\nexit\n' lerd db:shell)
 check_out "5.35 lerd db:shell opens an interactive shell" 'vm_answer' printf '%s' "$shell_out"

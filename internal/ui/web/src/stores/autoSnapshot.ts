@@ -24,6 +24,25 @@ export interface AutoSnapshotPolicy {
   // a site is included. A site's own mode wins either way.
   selection: 'opt_in' | 'opt_out';
   sites: AutoSnapshotSite[];
+  // Databases opted in by themselves, for a database no site points at.
+  databases?: AutoSnapshotDatabase[];
+}
+
+export interface AutoSnapshotDatabase {
+  service: string;
+  database: string;
+  covered: boolean;
+  last?: string;
+  next?: string;
+}
+
+// Schedule is one database's standing, whoever owns it: site is set when a
+// site's switch decides for it.
+export interface Schedule {
+  site?: string;
+  covered: boolean;
+  last?: string;
+  next?: string;
 }
 
 const empty: AutoSnapshotPolicy = {
@@ -32,7 +51,8 @@ const empty: AutoSnapshotPolicy = {
   keep: 7,
   keep_for: '',
   selection: 'opt_in',
-  sites: []
+  sites: [],
+  databases: []
 };
 
 export const autoSnapshot = writable<AutoSnapshotPolicy>(empty);
@@ -91,11 +111,39 @@ export function saveAutoSnapshot(policy: {
 // run then lands on the watcher's next check rather than a known time).
 export function nextSnapshotAt(policy: AutoSnapshotPolicy, service?: string): Date | null {
   if (!policy.enabled) return null;
-  const times = policy.sites
+  const times = [...policy.sites, ...(policy.databases ?? [])]
     .filter((s) => s.covered && s.next && (!service || s.service === service))
     .map((s) => new Date(s.next as string).getTime())
     .filter((t) => !Number.isNaN(t));
   return times.length > 0 ? new Date(Math.min(...times)) : null;
+}
+
+// scheduleFor resolves any database to its standing: through the site that
+// points at it, then the databases opted in by themselves, and otherwise not
+// covered, so every database can be opted in.
+export function scheduleFor(policy: AutoSnapshotPolicy, service: string, database: string): Schedule {
+  const site = policy.sites.find((s) => s.service === service && s.database === database);
+  if (site) return { site: site.site, covered: site.covered, last: site.last, next: site.next };
+  const own = (policy.databases ?? []).find((d) => d.service === service && d.database === database);
+  // Listed is the saved choice; the schedule's own switch says whether it runs.
+  if (own) return { site: undefined, covered: true, last: own.last, next: policy.enabled ? own.next : undefined };
+  return { covered: false };
+}
+
+// coveredCount is how many databases the schedule takes, optionally on one engine.
+export function coveredCount(policy: AutoSnapshotPolicy, service?: string): number {
+  return [...policy.sites, ...(policy.databases ?? [])].filter(
+    (s) => s.covered && (!service || s.service === service)
+  ).length;
+}
+
+// toggleSchedule flips one database. An explicit click writes "on" or "off"
+// rather than clearing back to the policy, so switching the global mode later
+// does not move a database the user already decided about.
+export function toggleSchedule(policy: AutoSnapshotPolicy, service: string, database: string) {
+  const current = scheduleFor(policy, service, database);
+  if (current.site) return setSiteAutoSnapshot(current.site, current.covered ? 'off' : 'on');
+  return save('/api/auto-snapshot/database', { service, database, on: !current.covered });
 }
 
 export function setSiteAutoSnapshot(site: string, mode: '' | 'on' | 'off') {
