@@ -2015,6 +2015,7 @@
   "system_plugins_feature_service": "Servicio",
   "system_plugins_feature_framework": "Framework",
   "system_plugins_feature_notifications": "Envía notificaciones",
+  "system_plugins_feature_process": "Proceso",
   "system_plugins_notifications": "Notificaciones",
   "system_plugins_notifyAskTitle": "¿Permitir notificaciones de {name}?",
   "system_plugins_notifyAskBody": "{name} pide enviarte notificaciones. No envía ninguna hasta que lo permitas, y puedes cambiarlo cuando quieras en su tarjeta o en los ajustes de notificaciones.",

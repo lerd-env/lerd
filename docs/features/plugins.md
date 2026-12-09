@@ -28,12 +28,14 @@ lerd hello:greet shop       # run one of its commands
 | `lerd plugin page <name> on\|off` | Switch a plugin's page script on or off for the site in this directory |
 | `lerd plugin card <name> on\|off` | Switch a plugin's Overview card on or off for the site in this directory |
 | `lerd plugin tab <name> on\|off` | Show or hide a plugin's tab on the site in this directory |
+| `lerd plugin process start\|stop <name> <process>` | Start or stop one of a plugin's [long-lived processes](#long-lived-processes) |
+| `lerd plugin process status <name>` | Show whether each of a plugin's processes runs |
 
 The dashboard does the same on its **Plugins** page, which the puzzle-piece button at the end of the rail's plugin group opens, as do the command palette's **Plugins** and **Browse plugins** and, on a phone, the **Apps** page. **Installed** shows each plugin as a card with whether it loaded; opening one shows what it adds, what it requires, where it came from and its last failure, with **Update** and **Remove**, broken plugins included. The **Add a plugin** card that ends the list opens **Browse**, and **Install from a folder or git** above it opens a dialog that takes a folder path or a git URL. Because installing puts code on the machine, a remote dashboard only shows it once `lerd remote-control full-access on` is set.
 
 A plugin that fails to load is skipped and listed with its error; it never stops lerd or the other plugins.
 
-An installed plugin's card opens with its icon, name, version and author over four tabs. **Overview** shows its screenshots, where it came from and what it requires. **Features** names everything it adds: each command with its usage, each site command, AI tool, page, tab and hook. **Documentation**, when the plugin has docs, shows its own instructions. **Logs** lists its recent failures in full, newest first, each with a **Report to the author** link when it came from the catalog. lerd keeps the last 50 in a log file per plugin, `plugin-failures/<name>.log` in its data folder.
+An installed plugin's card opens with its icon, name, version and author over four tabs. **Overview** shows its screenshots, where it came from and what it requires. **Features** names everything it adds: each command with its usage, each site command, AI tool, page, tab and hook, and each long-lived process with whether it runs. **Documentation**, when the plugin has docs, shows its own instructions. **Logs** lists its recent failures in full, newest first, each with a **Report to the author** link when it came from the catalog. lerd keeps the last 50 in a log file per plugin, `plugin-failures/<name>.log` in its data folder.
 
 ### Building one with an AI assistant
 
@@ -65,7 +67,7 @@ Any one match is enough. A package match ranks first, then the catalog's star co
 
 #### When a plugin is pulled
 
-A plugin removed from the catalog is simply no longer offered: what you installed keeps running, and gets no more updates. A plugin pulled for a security problem is **revoked** instead, with a reason. On its next catalog check, lerd stops a revoked plugin you have installed: its commands, hooks, pages, tabs, tools and endpoints stop running, it shows as broken on the Plugins page with the reason, and the dashboard shows a banner on every page until you answer, plus one notification. **Remove** uninstalls it; **Keep using it**, or `lerd plugin keep <name>`, runs it again if you trust it, until a later revocation asks again. A revocation can name the commits it covers, so once a fixed commit is approved, an install at an older one is stopped and offered the update.
+A plugin removed from the catalog is simply no longer offered: what you installed keeps running, and gets no more updates. A plugin pulled for a security problem is **revoked** instead, with a reason. On its next catalog check, lerd stops a revoked plugin you have installed: its commands, hooks, pages, tabs, tools and endpoints stop running, its long-lived processes are stopped, it shows as broken on the Plugins page with the reason, and the dashboard shows a banner on every page until you answer, plus one notification. **Remove** uninstalls it; **Keep using it**, or `lerd plugin keep <name>`, runs it again if you trust it, until a later revocation asks again. A revocation can name the commits it covers, so once a fixed commit is approved, an install at an older one is stopped and offered the update.
 
 A listing means a maintainer read the plugin's code at one commit. It is not a warranty or a security audit: a plugin is its author's work, it runs as you, and lerd and its maintainers are not responsible for what an installed plugin does.
 
@@ -139,6 +141,10 @@ schedules:                  # run on their own, once the user allows it; see Sch
     every: 1h               # a duration of at least 1m, like 15m, 6h or 24h
     run: bin/sweep
     timeout: 10m            # longer than the 5 minute default, up to 10m
+
+processes:                  # kept running by lerd once the plugin starts them; see below
+  - name: server            # lowercase letters and digits
+    run: bin/server
 
 requires: [jq]              # commands its scripts call, beyond the interpreters lerd reads itself
 
@@ -280,7 +286,7 @@ Every surface runs the file the same way. Context arrives in environment variabl
 | `LERD_PLUGIN_NAME` | The plugin's name |
 | `LERD_PLUGIN_DIR` | The plugin's folder |
 | `LERD_PLUGIN_DATA` | A writable folder of its own, kept when the plugin is removed or reinstalled |
-| `LERD_SURFACE` | Who ran it: `cli`, `site_command`, `hook`, `mcp`, `api`, `schedule` or `share` |
+| `LERD_SURFACE` | Who ran it: `cli`, `site_command`, `hook`, `mcp`, `api`, `schedule`, `share` or `process` |
 | `LERD_BIN` | The lerd binary, for calling lerd commands |
 | `LERD_API_URL`, `LERD_API_TOKEN` | Access to lerd's API, see below |
 | `LERD_SITE`, `LERD_SITE_PATH`, `LERD_DOMAIN` | The site, when the surface has one |
@@ -294,6 +300,7 @@ Per surface:
 - **Terminals**, endpoints with `pty: true`, run on a pseudo terminal with `TERM=xterm-256color`, in the same folder and with the same variables as any endpoint. What they print goes to the page and what the page types reaches their stdin. One the page has typed into keeps running when the page goes away, so leaving the tab or reloading the dashboard comes back to it; it ends when it exits, when the page closes it, or ten seconds after the last dashboard window closes. Ending hangs up on it and everything it started, as closing a terminal window does.
 - **Hooks** get `LERD_EVENT` and the event's payload, both as JSON on stdin and as `LERD_<KEY>` variables.
 - **Schedules** get `LERD_SCHEDULE`, the schedule's name, and nothing on stdin. Their output goes to `schedule.log` in the plugin's data folder.
+- **Processes** get `LERD_PROCESS`, the process's name, run in the plugin's folder with nothing on stdin, and log where lerd's own units do.
 
 ### How long it may run
 
@@ -308,7 +315,7 @@ Every surface but the CLI stops an executable that runs past its limit, together
 | Jobs under `provides` | 5m | fixed |
 | Schedules | 5m | 10m |
 
-A terminal has no limit either, since it runs until you close it, and a `timeout` on one refuses the plugin.
+A terminal has no limit either, since it runs until you close it, and a `timeout` on one refuses the plugin. Neither does a long-lived process, which runs until it is stopped.
 
 `timeout` takes a duration like `90s` or `10m` on a single site command, MCP tool, API endpoint or schedule. A value past the ceiling refuses the plugin with a message naming it.
 
@@ -348,6 +355,29 @@ Nothing runs until the user allows it. Installing or updating a plugin that decl
 Lerd checks once a minute. A schedule that never ran goes at the next check after it is allowed, then again once `every` has passed since it last started, and lerd remembers when that was across restarts, so restarting the dashboard does not run it again early. After a laptop sleeps through its time it runs once on waking, not once per missed interval. A run still going when the next one is due is left to finish rather than started twice. A failing run is recorded like any other plugin failure and shown with its error.
 
 A plugin that wants the user to pick how often it runs declares the shortest interval it offers and skips the runs it does not need, reading its own setting from its data folder. Lerd ignores `schedules` before the release that added it, so a plugin that relies on them declares that release in `lerd:`.
+
+## Long-lived processes
+
+A plugin that needs something kept running, such as a server on the host, declares it under `processes` instead of installing a launchd agent, a systemd unit or a `brew services` entry of its own:
+
+```yaml
+lerd: ">=2.1"
+processes:
+  - {name: server, run: bin/server}
+```
+
+Declaring one starts nothing. The plugin starts and stops it through lerd, with `$LERD_BIN plugin process start <plugin> <process>` and `stop`, or with its token:
+
+```bash
+curl -fsS -X POST -H "X-Lerd-Plugin-Token: $LERD_API_TOKEN" "$LERD_API_URL/api/plugin-processes/server/start"
+curl -fsS -H "X-Lerd-Plugin-Token: $LERD_API_TOKEN" "$LERD_API_URL/api/plugin-processes"
+```
+
+`POST /api/plugin-processes/<process>/start` and `/stop` answer `204`, and `GET /api/plugin-processes` answers `[{"name": "server", "state": "active"}]`, each process with `active`, `inactive` or `failed`. The plugin is always the one the token belongs to, so a plugin can only start its own processes; a process it does not declare answers `404`, a call without a valid token `401`, and the API only answers on the lerd host.
+
+Lerd runs each one as a unit named `lerd-plugin-<plugin>-<process>`: under `lerd-supervisor` on macOS, logging to `~/Library/Logs/lerd/`, and as a systemd user unit on Linux, logging to the journal. It is restarted when it fails, and an exit with 0 is taken as the process ending on purpose, so it stays down. It stops with `lerd stop` and comes back with `lerd start`, and at login when lerd starts at login, until the plugin stops it. The unit runs the plugin's executable through lerd, which reads the manifest again on every start, so the next start after an update runs the new code, and a plugin that no longer declares the process, was removed or was revoked starts nothing. Removing the plugin, or the catalog revoking it, stops and removes all of its processes. `lerd status` lists the started ones with their state under **Plugin processes**, `lerd plugin process status <plugin>` shows each one's state, and the plugin's card lists them on its **Features** tab.
+
+A process gets its context in the same variables as every other surface, never from the manifest: settings belong in the plugin's data folder, and a site's environment stays in the site's `.env`. Process names are lowercase letters and digits, so every unit name maps back to one plugin; anything else refuses the plugin with a message naming it. A lerd that does not know `processes` ignores the key and answers `404` on the API, so declare the release that added it in `lerd:`.
 
 ## Calling lerd from a plugin
 

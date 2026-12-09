@@ -49,6 +49,8 @@ api:                        # /api/plugins/notes/list
   - {path: wipe, methods: [POST], run: bin/wipe, loopback_only: true}
 schedules:                  # runs on its own once the user allows it
   - {name: tidy, every: 1h, run: bin/tidy}
+processes:                  # kept running once started; names are lowercase letters and digits
+  - {name: server, run: bin/server}
 requires: [jq]              # commands the scripts call beyond their interpreters
 ui:                         # only ui/ is served
   page: {title: Notes, icon: ui/icon.svg, entry: ui/index.html}
@@ -69,11 +71,13 @@ Time limits: hooks and API 30s, MCP tools 2m, schedules 5m, site commands 30m, C
 
 For work no event marks, declare `schedules` rather than installing a cron job, systemd timer or launchd agent, which a plugin must never write. `every` is at least `1m`. lerd's dashboard service runs each one with `LERD_SCHEDULE` set, but only after the user allows the plugin to run on a schedule, which lerd asks at install and again whenever an update adds a schedule or changes one's interval or executable; `lerd plugin schedule <name>` shows when each last ran. To let the user pick how often, declare the shortest interval you offer and skip the runs you do not need, reading the setting from the data folder.
 
+For a server that must keep running, declare it under `processes` rather than writing a launchd agent, a systemd unit or a `brew services` entry, which a plugin must never do. Declaring starts nothing: the plugin runs `$LERD_BIN plugin process start <plugin> <process>` (or `stop`), or POSTs to `$LERD_API_URL/api/plugin-processes/<process>/start` or `/stop` with its token; `GET /api/plugin-processes` and `lerd plugin process status <plugin>` give each one's state. lerd runs it as the unit `lerd-plugin-<plugin>-<process>` under its own supervisor, restarts it when it fails, stops it with `lerd stop`, brings it back with `lerd start`, and stops it for good when the plugin is removed or revoked. It runs in the plugin folder with `LERD_PROCESS` set; keep its settings in the data folder, since the manifest declares no env.
+
 ## What an executable gets
 
 | | |
 |---|---|
-| `LERD_SURFACE` | `cli`, `site_command`, `hook`, `mcp`, `api` or `schedule` |
+| `LERD_SURFACE` | `cli`, `site_command`, `hook`, `mcp`, `api`, `schedule` or `process` |
 | `LERD_PLUGIN_NAME`, `LERD_PLUGIN_DIR` | the plugin and its folder |
 | `LERD_PLUGIN_DATA` | its writable folder, kept across reinstalls; write nowhere else |
 | `LERD_SITE`, `LERD_SITE_PATH`, `LERD_DOMAIN`, `LERD_BRANCH` | the site, when the surface has one |
@@ -111,6 +115,7 @@ To tell the user something, such as a command to run, declare `notifications: tr
 - API: `curl -fsS http://127.0.0.1:7073/api/plugins/<name>/<path>?site=<site>`.
 - Hooks: cause the event (`lerd service start <svc>`, `lerd link`) and read `hooks.log` in the data folder.
 - Schedules: `lerd plugin schedule <name> on`, wait for the next minute, then read `schedule.log` in the data folder and `lerd plugin schedule <name>`.
+- Processes: `lerd plugin process start <name> <process>`, then `lerd plugin process status <name>` shows it active and `lerd status` lists it; read its output in `~/Library/Logs/lerd/lerd-plugin-<name>-<process>.log` on macOS or with `journalctl --user -u lerd-plugin-<name>-<process>` on Linux, and stop it again.
 - Pages, tabs and cards: open the dashboard and check the frame shows real data with no console errors; for a card, `lerd plugin card <name> on` in the project first; for a page script, `lerd plugin page <name> on` and load the site.
 - Failures from any surface show on the plugin's card on the dashboard's Plugins page and in `plugin` `list`.
 

@@ -1,0 +1,96 @@
+package plugins
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestReadManifest_Processes(t *testing.T) {
+	dir := writePlugin(t, t.TempDir(), "relay", "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/run}\n  - {name: web2, run: bin/run}\n")
+	p, err := ReadPlugin(dir)
+	if err != nil {
+		t.Fatalf("a plugin with processes should load: %v", err)
+	}
+	if got, ok := p.Process("server"); !ok || got.Run != "bin/run" {
+		t.Errorf("Process(server) = %+v, %v", got, ok)
+	}
+	if _, ok := p.Process("nope"); ok {
+		t.Error("an undeclared process must not be found")
+	}
+	if !slices.Contains(p.Surfaces(), "processes") {
+		t.Errorf("Surfaces() = %v, want processes", p.Surfaces())
+	}
+	if !slices.Contains(p.Features(), Feature{Kind: "process", Name: "server", Detail: "bin/run"}) {
+		t.Errorf("Features() = %+v, want the server process", p.Features())
+	}
+}
+
+// A dash would make lerd-plugin-<plugin>-<process> ambiguous between plugins,
+// so a process name is letters and digits only, and refused by name otherwise.
+func TestReadManifest_ProcessRefusals(t *testing.T) {
+	cases := []struct{ name, manifest, want string }{
+		{"dash in name", "processes:\n  - {name: queue-worker, run: bin/run}\n", `"queue-worker"`},
+		{"upper case", "processes:\n  - {name: Server, run: bin/run}\n", `"Server"`},
+		{"duplicate", "processes:\n  - {name: server, run: bin/run}\n  - {name: server, run: bin/run}\n", `"server" is declared twice`},
+		{"missing run", "processes:\n  - {name: server, run: bin/nope}\n", "bin/nope"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := writePlugin(t, t.TempDir(), "p", "api_version: 1\nname: p\n"+c.manifest)
+			_, err := ReadPlugin(dir)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("error should name %q, got %v", c.want, err)
+			}
+		})
+	}
+}
+
+func TestProcessUnit_RoundTrips(t *testing.T) {
+	unit := ProcessUnit("my-relay", "server")
+	if unit != "lerd-plugin-my-relay-server" {
+		t.Fatalf("ProcessUnit = %q", unit)
+	}
+	if !IsProcessUnit(unit) || IsProcessUnit("lerd-queue-shop") {
+		t.Error("IsProcessUnit should tell a plugin's unit from a worker's")
+	}
+	plugin, process, ok := ProcessOfUnit(unit)
+	if !ok || plugin != "my-relay" || process != "server" {
+		t.Errorf("ProcessOfUnit = %q, %q, %v", plugin, process, ok)
+	}
+	if _, _, ok := ProcessOfUnit("lerd-queue-shop"); ok {
+		t.Error("a worker unit is not a plugin process")
+	}
+}
+
+// The process runs in the plugin's folder with the context every surface gets,
+// plus its own name, and never with anything the manifest could declare.
+func TestProcessCommand(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := writePlugin(t, t.TempDir(), "relay", "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/run}\n")
+	p, err := ReadPlugin(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd, err := p.ProcessCommand("server")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cmd.Dir != dir || cmd.Path != filepath.Join(dir, "bin", "run") {
+		t.Errorf("cmd runs %q in %q", cmd.Path, cmd.Dir)
+	}
+	for _, want := range []string{"LERD_SURFACE=process", "LERD_PROCESS=server", "LERD_PLUGIN_NAME=relay"} {
+		if !slices.Contains(cmd.Env, want) {
+			t.Errorf("env lacks %s", want)
+		}
+	}
+	if _, err := p.ProcessCommand("nope"); err == nil {
+		t.Error("an undeclared process must be refused")
+	}
+	if _, err := os.Stat(DataDirFor("relay")); err != nil {
+		t.Errorf("the data dir should exist before the process starts: %v", err)
+	}
+}

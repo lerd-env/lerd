@@ -2015,6 +2015,7 @@
   "system_plugins_feature_service": "Dịch vụ",
   "system_plugins_feature_framework": "Framework",
   "system_plugins_feature_notifications": "Gửi thông báo",
+  "system_plugins_feature_process": "Tiến trình",
   "system_plugins_notifications": "Thông báo",
   "system_plugins_notifyAskTitle": "Cho phép thông báo từ {name}?",
   "system_plugins_notifyAskBody": "{name} muốn gửi thông báo cho bạn. Nó sẽ không gửi gì cho đến khi bạn cho phép, và bạn có thể thay đổi bất cứ lúc nào trên thẻ của nó hoặc trong cài đặt thông báo.",

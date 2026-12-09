@@ -2015,6 +2015,7 @@
   "system_plugins_feature_service": "Usługa",
   "system_plugins_feature_framework": "Framework",
   "system_plugins_feature_notifications": "Wysyła powiadomienia",
+  "system_plugins_feature_process": "Proces",
   "system_plugins_notifications": "Powiadomienia",
   "system_plugins_notifyAskTitle": "Zezwolić na powiadomienia od {name}?",
   "system_plugins_notifyAskBody": "{name} prosi o możliwość wysyłania ci powiadomień. Nie wyśle żadnego, dopóki nie zezwolisz, a zmienić to możesz w każdej chwili na jego karcie lub w ustawieniach powiadomień.",

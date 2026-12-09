@@ -19,6 +19,7 @@ func TestWorkerNameForSiteUnit(t *testing.T) {
 		{"lerd-vite-app-x", "app", "vite", true},               // also matches "app" as a worktree (slug "x")
 		{"lerd-app", "app", "", false},                         // no worker segment
 		{"queue-app", "app", "", false},                        // missing lerd- prefix
+		{"lerd-plugin-relay-app", "app", "", false},            // a plugin's process, not a site's worker
 		{"lerd-messenger-my-app", "my-app", "messenger", true}, // hyphenated site name
 	}
 	for _, c := range cases {

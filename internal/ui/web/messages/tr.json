@@ -2015,6 +2015,7 @@
   "system_plugins_feature_service": "Servis",
   "system_plugins_feature_framework": "Framework",
   "system_plugins_feature_notifications": "Bildirim gönderir",
+  "system_plugins_feature_process": "Süreç",
   "system_plugins_notifications": "Bildirimler",
   "system_plugins_notifyAskTitle": "{name} bildirimlerine izin verilsin mi?",
   "system_plugins_notifyAskBody": "{name} size bildirim göndermek istiyor. Siz izin verene kadar hiçbir şey göndermez; bunu istediğiniz zaman kartından veya bildirim ayarlarından değiştirebilirsiniz.",

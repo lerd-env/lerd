@@ -2015,6 +2015,7 @@
   "system_plugins_feature_service": "Service",
   "system_plugins_feature_framework": "Framework",
   "system_plugins_feature_notifications": "Sends notifications",
+  "system_plugins_feature_process": "Process",
   "system_plugins_notifications": "Notifications",
   "system_plugins_notifyAskTitle": "Allow notifications from {name}?",
   "system_plugins_notifyAskBody": "{name} asks to send you notifications. It sends none until you allow it, and you can change this any time on its card or in notification settings.",

@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
+	lerdcli "github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/plugins"
-	"github.com/geodro/lerd/internal/serviceops"
 	"github.com/geodro/lerd/internal/siteinfo"
 	"github.com/geodro/lerd/internal/siteops"
 )
@@ -610,7 +610,7 @@ func handlePluginManager(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, managedPlugin{Name: p.Name, Version: p.Version, Description: p.Description, Adds: p.Surfaces(), Requires: p.Requirements()})
 	case r.Method == http.MethodDelete && name != "":
-		if err := serviceops.RemovePlugin(name); err != nil {
+		if err := lerdcli.RemovePlugin(name); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -638,6 +638,9 @@ func managedPlugins() []managedPlugin {
 		row := managedPlugin{Name: p.Name, Version: p.Version, Description: p.Description, Adds: p.Surfaces(), Requires: p.Requirements(), Failure: failureFor(p.Name),
 			Features: p.Features(), HasDocs: p.Docs != "", Notifications: plugins.NotificationState(p),
 			Schedule: plugins.PermissionState(p, plugins.PermissionSchedule)}
+		if len(p.Processes) > 0 {
+			addProcessStates(p, row.Features)
+		}
 		if len(p.Schedules) > 0 {
 			row.Schedules = plugins.ScheduleStatuses(p)
 			row.ScheduleScope = plugins.Scope(p, plugins.PermissionSchedule)
@@ -750,4 +753,60 @@ func isLoopbackOnlyPluginPath(path string) bool {
 // plugin's API token, which a script sends in place of a browser's CSRF proof.
 func hasValidPluginToken(r *http.Request) bool {
 	return plugins.PluginForToken(r.Header.Get(plugins.TokenHeader)) != ""
+}
+
+// addProcessStates marks each process feature with whether it runs.
+func addProcessStates(p *plugins.Plugin, features []plugins.Feature) {
+	states := map[string]string{}
+	for _, s := range lerdcli.PluginProcessStates(p) {
+		states[s.Name] = s.State
+	}
+	for i, f := range features {
+		if f.Kind == "process" {
+			features[i].State = states[f.Name]
+		}
+	}
+}
+
+// handlePluginProcesses lets a plugin run its own processes with its token:
+// GET lists them with their state, POST <name>/start or <name>/stop.
+func handlePluginProcesses(w http.ResponseWriter, r *http.Request) {
+	if !isLoopbackRequest(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	// The plugin is the token's, never a name from the path.
+	p, err := plugins.Find(plugins.PluginForToken(r.Header.Get(plugins.TokenHeader)))
+	if err != nil {
+		http.Error(w, "a plugin token is required", http.StatusUnauthorized)
+		return
+	}
+	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/plugin-processes"), "/")
+	switch r.Method {
+	case http.MethodGet:
+		if rest != "" {
+			http.NotFound(w, r)
+			return
+		}
+		writeJSON(w, lerdcli.PluginProcessStates(p))
+	case http.MethodPost:
+		name, action, _ := strings.Cut(rest, "/")
+		if _, ok := p.Process(name); !ok {
+			http.Error(w, "plugin "+p.Name+" declares no process "+name, http.StatusNotFound)
+			return
+		}
+		run := map[string]func(string, string) error{"start": lerdcli.StartPluginProcess, "stop": lerdcli.StopPluginProcess}[action]
+		if run == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if err := run(p.Name, name); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		broker.broadcastPlugins()
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
 }

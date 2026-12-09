@@ -2015,6 +2015,7 @@
   "system_plugins_feature_service": "サービス",
   "system_plugins_feature_framework": "フレームワーク",
   "system_plugins_feature_notifications": "通知を送信",
+  "system_plugins_feature_process": "プロセス",
   "system_plugins_notifications": "通知",
   "system_plugins_notifyAskTitle": "{name} からの通知を許可しますか？",
   "system_plugins_notifyAskBody": "{name} が通知の送信を求めています。許可するまで何も送信されません。設定はいつでもプラグインのカードまたは通知設定で変更できます。",

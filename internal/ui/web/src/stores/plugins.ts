@@ -216,6 +216,8 @@ export interface PluginFeature {
   kind: string;
   name: string;
   detail?: string;
+  // A process's state: active, inactive or failed.
+  state?: string;
 }
 
 // The plugin's docs as an HTML fragment lerd rendered from its markdown.

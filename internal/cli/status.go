@@ -433,6 +433,8 @@ func runStatus(_ *cobra.Command, _ []string) error {
 		}
 	}
 
+	printPluginProcessStatus()
+
 	// Certificate expiry for secured sites
 	fmt.Println("\n[TLS Certificates]")
 	reg, err := config.LoadSites()

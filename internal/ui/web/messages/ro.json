@@ -2015,6 +2015,7 @@
   "system_plugins_feature_service": "Serviciu",
   "system_plugins_feature_framework": "Framework",
   "system_plugins_feature_notifications": "Trimite notificări",
+  "system_plugins_feature_process": "Proces",
   "system_plugins_notifications": "Notificări",
   "system_plugins_notifyAskTitle": "Permiți notificările de la {name}?",
   "system_plugins_notifyAskBody": "{name} cere să-ți trimită notificări. Nu trimite niciuna până nu permiți, iar oricând poți schimba asta pe cardul lui sau în setările notificărilor.",

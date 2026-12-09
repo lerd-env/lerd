@@ -1,0 +1,234 @@
+package cli
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"syscall"
+
+	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/feedback"
+	"github.com/geodro/lerd/internal/lifecycle"
+	"github.com/geodro/lerd/internal/plugins"
+	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/serviceops"
+	"github.com/geodro/lerd/internal/services"
+	"github.com/spf13/cobra"
+)
+
+// newPluginProcessCmd is `lerd plugin process`, how a plugin starts, stops and
+// checks the long-lived processes its manifest declares.
+func newPluginProcessCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "process",
+		Short: "Start, stop or show the long-lived processes a plugin declares",
+	}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "start <plugin> <process>",
+		Short: "Start one of a plugin's processes under lerd's supervisor",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(_ *cobra.Command, args []string) error {
+			if err := StartPluginProcess(args[0], args[1]); err != nil {
+				return err
+			}
+			feedback.Done("Started " + args[0] + "/" + args[1])
+			return nil
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "stop <plugin> <process>",
+		Short: "Stop one of a plugin's processes",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(_ *cobra.Command, args []string) error {
+			if err := StopPluginProcess(args[0], args[1]); err != nil {
+				return err
+			}
+			feedback.Done("Stopped " + args[0] + "/" + args[1])
+			return nil
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "status <plugin>",
+		Short: "Show whether each of a plugin's processes runs",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			p, err := plugins.Find(args[0])
+			if err != nil {
+				return err
+			}
+			if len(p.Processes) == 0 {
+				feedback.Note(p.Name + " declares no processes.")
+				return nil
+			}
+			var rows [][]string
+			for _, s := range PluginProcessStates(p) {
+				rows = append(rows, []string{s.Name, s.State, plugins.ProcessUnit(p.Name, s.Name)})
+			}
+			feedback.Table([]string{"Process", "State", "Unit"}, rows)
+			return nil
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:    "run <plugin> <process>",
+		Short:  "Run a plugin's process in the foreground; its unit calls this",
+		Hidden: true,
+		Args:   cobra.ExactArgs(2),
+		RunE:   func(_ *cobra.Command, args []string) error { return runPluginProcess(args[0], args[1]) },
+	})
+	return cmd
+}
+
+// execPluginProcess replaces lerd with the process, so the supervisor signals
+// and watches the plugin's own pid. A seam for tests.
+var execPluginProcess = func(cmd *exec.Cmd) error {
+	if err := os.Chdir(cmd.Dir); err != nil {
+		return err
+	}
+	return syscall.Exec(cmd.Path, cmd.Args, cmd.Env)
+}
+
+// runPluginProcess becomes the declared process. A plugin that is gone, revoked
+// or no longer declares it ends cleanly, so a unit restarting on failure stops.
+func runPluginProcess(plugin, process string) error {
+	p, err := plugins.Find(plugin)
+	if err == nil {
+		var cmd *exec.Cmd
+		if cmd, err = p.ProcessCommand(process); err == nil {
+			return execPluginProcess(cmd)
+		}
+	}
+	fmt.Fprintf(os.Stderr, "not running %s/%s: %v\n", plugin, process, err)
+	return nil
+}
+
+// printPluginProcessStatus is `lerd status`'s section for the plugin processes
+// started through lerd, left out when there are none.
+func printPluginProcessStatus() {
+	units := lifecycle.RegisteredPluginProcessUnits()
+	if len(units) == 0 {
+		return
+	}
+	fmt.Println("\n[Plugin processes]")
+	for _, u := range units {
+		plugin, process, _ := plugins.ProcessOfUnit(u)
+		label := plugin + "/" + process
+		switch state, _ := podman.UnitStatus(u); state {
+		case "active":
+			ok2(label)
+		case "failed":
+			fail2(label, "failed", unitLogHint(u))
+		default:
+			warn2(label, state)
+		}
+	}
+}
+
+// pluginProcessUnitContent runs the process back through lerd rather than
+// directly, so the unit carries no token and every start re-reads the manifest.
+func pluginProcessUnitContent(plugin, process string) string {
+	return "[Unit]\nDescription=Lerd plugin " + plugin + " process " + process + "\nAfter=network.target\n\n" +
+		"[Service]\nExecStart=" + config.LerdBinary() + " plugin process run " + plugin + " " + process +
+		"\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n"
+}
+
+// StartPluginProcess writes the unit for a process the plugin declares and
+// starts it under lerd's service manager: lerd-supervisor on macOS, systemd
+// on Linux.
+func StartPluginProcess(plugin, process string) error {
+	p, err := plugins.Find(plugin)
+	if err != nil {
+		return err
+	}
+	if _, ok := p.Process(process); !ok {
+		return fmt.Errorf("plugin %s declares no process %q", plugin, process)
+	}
+	unit := plugins.ProcessUnit(plugin, process)
+	changed, err := services.Mgr.WriteServiceUnitIfChanged(unit, pluginProcessUnitContent(plugin, process))
+	if err != nil {
+		return fmt.Errorf("writing %s: %w", unit, err)
+	}
+	if changed {
+		if err := podman.DaemonReloadFn(); err != nil {
+			return fmt.Errorf("daemon-reload: %w", err)
+		}
+	}
+	return podman.StartUnit(unit)
+}
+
+// StopPluginProcess stops a plugin's process and removes its unit, so it stays
+// down until the plugin starts it again. It needs no loadable plugin, so a
+// broken or revoked one can still be stopped.
+func StopPluginProcess(plugin, process string) error {
+	unit := plugins.ProcessUnit(plugin, process)
+	if p, proc, ok := plugins.ProcessOfUnit(unit); !ok || p != plugin || proc != process {
+		return fmt.Errorf("invalid plugin process %q of %q", process, plugin)
+	}
+	if err := removePluginProcessUnit(unit); err != nil {
+		return err
+	}
+	return podman.DaemonReloadFn()
+}
+
+// RemovePlugin removes a plugin together with its processes and, through
+// serviceops, the services installed from its presets.
+func RemovePlugin(name string) error {
+	if err := StopPluginProcesses(name); err != nil {
+		return fmt.Errorf("stopping the processes of plugin %s: %w", name, err)
+	}
+	return serviceops.RemovePlugin(name)
+}
+
+// StopPluginProcesses stops and removes every process unit of the plugin,
+// including one an update no longer declares.
+func StopPluginProcesses(plugin string) error {
+	if !plugins.ValidName(plugin) {
+		return fmt.Errorf("invalid plugin name %q", plugin)
+	}
+	removed := false
+	for _, unit := range services.Mgr.ListServiceUnits(plugins.ProcessUnit(plugin, "*")) {
+		// The glob also matches a plugin named <plugin>-<more>.
+		if owner, _, ok := plugins.ProcessOfUnit(unit); !ok || owner != plugin {
+			continue
+		}
+		if err := removePluginProcessUnit(unit); err != nil {
+			return err
+		}
+		removed = true
+	}
+	if !removed {
+		return nil
+	}
+	return podman.DaemonReloadFn()
+}
+
+func removePluginProcessUnit(unit string) error {
+	_ = podman.StopUnit(unit) // a unit never started has nothing to stop
+	if err := services.Mgr.RemoveServiceUnit(unit); err != nil {
+		return fmt.Errorf("removing %s: %w", unit, err)
+	}
+	return nil
+}
+
+// PluginProcessState is one declared process and whether it runs, in the
+// service manager's words: active, inactive or failed.
+type PluginProcessState struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
+// PluginProcessStates reports each process the plugin declares; one without a
+// unit is inactive.
+func PluginProcessStates(p *plugins.Plugin) []PluginProcessState {
+	out := make([]PluginProcessState, 0, len(p.Processes))
+	for _, proc := range p.Processes {
+		unit := plugins.ProcessUnit(p.Name, proc.Name)
+		state := "inactive"
+		if len(services.Mgr.ListServiceUnits(unit)) > 0 {
+			if s, err := podman.UnitStatus(unit); err == nil && s != "" {
+				state = s
+			}
+		}
+		out = append(out, PluginProcessState{Name: proc.Name, State: state})
+	}
+	return out
+}

@@ -2015,6 +2015,7 @@
   "system_plugins_feature_service": "Dienst",
   "system_plugins_feature_framework": "Framework",
   "system_plugins_feature_notifications": "Stuurt meldingen",
+  "system_plugins_feature_process": "Proces",
   "system_plugins_notifications": "Meldingen",
   "system_plugins_notifyAskTitle": "Meldingen van {name} toestaan?",
   "system_plugins_notifyAskBody": "{name} vraagt om je meldingen te sturen. Het stuurt er geen tot je het toestaat, en je kunt dit altijd wijzigen op de kaart of in de meldingsinstellingen.",

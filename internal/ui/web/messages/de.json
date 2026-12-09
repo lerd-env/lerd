@@ -2015,6 +2015,7 @@
   "system_plugins_feature_service": "Dienst",
   "system_plugins_feature_framework": "Framework",
   "system_plugins_feature_notifications": "Sendet Benachrichtigungen",
+  "system_plugins_feature_process": "Prozess",
   "system_plugins_notifications": "Benachrichtigungen",
   "system_plugins_notifyAskTitle": "Benachrichtigungen von {name} erlauben?",
   "system_plugins_notifyAskBody": "{name} möchte dir Benachrichtigungen senden. Bis du es erlaubst, sendet es keine, und du kannst das jederzeit auf seiner Karte oder in den Benachrichtigungseinstellungen ändern.",

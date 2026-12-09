@@ -728,6 +728,7 @@ func startLerd(emit func(StartEvent), skip []string) error {
 	// rather than waiting for the next session.
 	workerUnits = append(workerUnits, lifecycle.RegisteredFrameworkWorkerUnits()...)
 	workerUnits = append(workerUnits, lifecycle.RegisteredTimerUnits()...)
+	workerUnits = append(workerUnits, lifecycle.RegisteredPluginProcessUnits()...)
 	workerUnits = collapseTimerSiblings(dedupeStrings(workerUnits))
 	// Don't resurrect workers the idle engine has gracefully suspended. Without
 	// this, a boot or a manual start after stop would start a deliberately-asleep
@@ -951,6 +952,7 @@ func startRestoredServices() {
 	workerUnits = append(workerUnits, lifecycle.RegisteredReverbUnits()...)
 	workerUnits = append(workerUnits, lifecycle.RegisteredFrameworkWorkerUnits()...)
 	workerUnits = append(workerUnits, lifecycle.RegisteredTimerUnits()...)
+	workerUnits = append(workerUnits, lifecycle.RegisteredPluginProcessUnits()...)
 	workerUnits = collapseTimerSiblings(dedupeStrings(workerUnits))
 	// Don't resurrect workers the idle engine has gracefully suspended, exactly
 	// as runStart does. Without this, `lerd install`/`update` (which re-creates

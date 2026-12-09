@@ -9,6 +9,7 @@ import (
 	gitpkg "github.com/geodro/lerd/internal/git"
 	phpPkg "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/platform"
+	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
 )
@@ -152,6 +153,15 @@ func RegisteredReverbUnits() []string {
 	return services.Mgr.ListServiceUnits("lerd-reverb-*")
 }
 
+// RegisteredPluginProcessUnits returns the units of the plugin processes that
+// were started and not stopped since, which lerd start and stop take along.
+func RegisteredPluginProcessUnits() []string {
+	return slices.DeleteFunc(services.Mgr.ListServiceUnits(plugins.ProcessUnit("*", "*")), func(u string) bool {
+		_, _, ok := plugins.ProcessOfUnit(u)
+		return !ok
+	})
+}
+
 // RegisteredTimerUnits returns names for every lerd-* timer unit on disk,
 // each with the explicit `.timer` suffix so callers pass them straight to
 // systemctl. These drive scheduled (cron-style) framework workers like
@@ -228,7 +238,7 @@ func WorktreeWorkerUnits(siteName, wtBase string) []string {
 	suffix := "-" + siteName + "-" + config.WorktreeUnitSlug(wtBase)
 	var out []string
 	for _, u := range services.Mgr.ListServiceUnits("lerd-*" + suffix) {
-		if strings.HasSuffix(u, suffix) {
+		if strings.HasSuffix(u, suffix) && !plugins.IsProcessUnit(u) {
 			out = append(out, u)
 		}
 	}
@@ -269,6 +279,7 @@ func StopUnitSet(skip ...string) []string {
 	units = append(units, RegisteredScheduleUnits()...)
 	units = append(units, RegisteredReverbUnits()...)
 	units = append(units, RegisteredFrameworkWorkerUnits()...)
+	units = append(units, RegisteredPluginProcessUnits()...)
 	// Stop scheduled-worker timers explicitly. Stopping the sibling
 	// oneshot .service is a no-op (it isn't running between firings),
 	// so without this the timer keeps dispatching after `lerd stop`.

@@ -86,7 +86,13 @@
     share_tool: m.system_plugins_feature_share_tool,
     service: m.system_plugins_feature_service,
     framework: m.system_plugins_feature_framework,
-    notifications: m.system_plugins_feature_notifications
+    notifications: m.system_plugins_feature_notifications,
+    process: m.system_plugins_feature_process
+  };
+  const PROCESS_STATES: Record<string, { label: () => string; tone: string }> = {
+    active: { label: m.common_running, tone: 'text-green-600 dark:text-green-400' },
+    failed: { label: m.common_failed, tone: 'text-red-600 dark:text-red-400' },
+    inactive: { label: m.common_stopped, tone: 'text-gray-400' }
   };
 
   const PLATFORM_NAMES: Record<string, string> = { linux: 'Linux', macos: 'macOS' };
@@ -246,6 +252,7 @@
             <li class="min-w-0">
               <span class="text-[10px] uppercase tracking-wider text-gray-400">{FEATURE_LABELS[f.kind]?.() ?? f.kind}</span>
               {#if f.name}<span class="ml-1.5 font-mono text-gray-700 dark:text-gray-200">{f.name}</span>{/if}
+              {#if f.state}{@const st = PROCESS_STATES[f.state]}<span class="ml-1.5 {st?.tone ?? 'text-gray-400'}">{st?.label() ?? f.state}</span>{/if}
               {#if f.detail}<p class="text-gray-500 dark:text-gray-400 break-words">{f.detail}</p>{/if}
             </li>
           {/each}

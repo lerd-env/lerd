@@ -1701,6 +1701,13 @@ prove what it draws through the API it reads.
       within a few seconds; its declared
       settings save from `lerd share:option` and the dashboard, a secret is
       never sent back, and the run file gets them as `LERD_OPTION_<KEY>`
+- [ ] A plugin's declared process runs nothing until
+      `lerd plugin process start <plugin> <process>`, then runs in the plugin's
+      folder with `LERD_PROCESS` set as the unit `lerd-plugin-<plugin>-<process>`,
+      shows as active in `lerd plugin process status` and `lerd status`, is
+      started again by lerd when it dies, starts and lists through the API with
+      the plugin's token, and is stopped and its unit removed by `stop` and by
+      removing the plugin
 
 ## Phase 16 — two users on one machine (Linux)
 

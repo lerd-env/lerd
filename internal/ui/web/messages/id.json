@@ -2015,6 +2015,7 @@
   "system_plugins_feature_service": "Layanan",
   "system_plugins_feature_framework": "Framework",
   "system_plugins_feature_notifications": "Mengirim notifikasi",
+  "system_plugins_feature_process": "Proses",
   "system_plugins_notifications": "Notifikasi",
   "system_plugins_notifyAskTitle": "Izinkan notifikasi dari {name}?",
   "system_plugins_notifyAskBody": "{name} meminta izin mengirimi Anda notifikasi. Tidak ada yang dikirim sampai Anda mengizinkannya, dan Anda bisa mengubahnya kapan saja di kartunya atau di pengaturan notifikasi.",

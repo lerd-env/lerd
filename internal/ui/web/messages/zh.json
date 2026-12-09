@@ -2015,6 +2015,7 @@
   "system_plugins_feature_service": "服务",
   "system_plugins_feature_framework": "框架",
   "system_plugins_feature_notifications": "发送通知",
+  "system_plugins_feature_process": "进程",
   "system_plugins_notifications": "通知",
   "system_plugins_notifyAskTitle": "允许 {name} 发送通知吗？",
   "system_plugins_notifyAskBody": "{name} 请求向你发送通知。在你允许之前它不会发送任何通知，你可以随时在它的卡片或通知设置中更改。",

@@ -18,7 +18,6 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/plugins"
-	"github.com/geodro/lerd/internal/serviceops"
 	"github.com/geodro/lerd/internal/siteops"
 	"github.com/spf13/cobra"
 )
@@ -81,7 +80,7 @@ func NewPluginCmd() *cobra.Command {
 		Short: "Remove an installed plugin, keeping the data it stored",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			if err := serviceops.RemovePlugin(args[0]); err != nil {
+			if err := RemovePlugin(args[0]); err != nil {
 				return err
 			}
 			feedback.Done("Removed plugin " + args[0] + " (its data stays in " + plugins.DataDirFor(args[0]) + ")")
@@ -123,6 +122,7 @@ func NewPluginCmd() *cobra.Command {
 		ValidArgs: []string{"on", "off"},
 		RunE:      runPluginSchedule,
 	})
+	cmd.AddCommand(newPluginProcessCmd())
 	cmd.AddCommand(siteSwitchCommand("page", "Switch a plugin's page script on or off for the site in this directory", "page script", "page_script", siteops.SetPagePlugin))
 	cmd.AddCommand(siteSwitchCommand("card", "Switch a plugin's card on or off on the Overview of the site in this directory", "overview card", "overview_card", siteops.SetOverviewCard))
 	cmd.AddCommand(siteSwitchCommand("tab", "Show or hide a plugin's tab on the site in this directory", "site tab", "site_tab", siteops.SetSiteTab))

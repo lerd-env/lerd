@@ -1,0 +1,307 @@
+package cli
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/geodro/lerd/internal/plugins"
+	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/services"
+)
+
+func writeProcessPlugin(t *testing.T) string {
+	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := filepath.Join(plugins.Dir(), "relay")
+	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "bin", "serve"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/serve}\n"
+	if err := os.WriteFile(filepath.Join(dir, plugins.ManifestFile), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func swapExecPluginProcess(t *testing.T) *[]*exec.Cmd {
+	t.Helper()
+	var got []*exec.Cmd
+	prev := execPluginProcess
+	execPluginProcess = func(cmd *exec.Cmd) error { got = append(got, cmd); return nil }
+	t.Cleanup(func() { execPluginProcess = prev })
+	return &got
+}
+
+// The unit runs `lerd plugin process run`, which becomes the plugin's own
+// executable in its folder, with its context in the environment.
+func TestPluginProcessRun_ExecsTheDeclaredProcess(t *testing.T) {
+	dir := writeProcessPlugin(t)
+	got := swapExecPluginProcess(t)
+
+	if err := runPluginProcess("relay", "server"); err != nil {
+		t.Fatalf("runPluginProcess: %v", err)
+	}
+	if len(*got) != 1 {
+		t.Fatalf("exec called %d times", len(*got))
+	}
+	cmd := (*got)[0]
+	if cmd.Path != filepath.Join(dir, "bin", "serve") || cmd.Dir != dir {
+		t.Errorf("execs %q in %q", cmd.Path, cmd.Dir)
+	}
+	if !slices.Contains(cmd.Env, "LERD_PROCESS=server") || !slices.Contains(cmd.Env, "LERD_SURFACE=process") {
+		t.Errorf("env lacks the process context: %v", cmd.Env)
+	}
+}
+
+// A plugin removed, revoked or no longer declaring the process ends the unit
+// cleanly, so a supervisor restarting on failure does not loop on it.
+func TestPluginProcessRun_GoneEndsWithoutExec(t *testing.T) {
+	writeProcessPlugin(t)
+	got := swapExecPluginProcess(t)
+
+	for _, c := range [][2]string{{"relay", "nope"}, {"ghost", "server"}} {
+		if err := runPluginProcess(c[0], c[1]); err != nil {
+			t.Errorf("%v should end without an error, got %v", c, err)
+		}
+	}
+	if len(*got) != 0 {
+		t.Errorf("nothing should run, got %d", len(*got))
+	}
+}
+
+type processUnits struct {
+	services.ServiceManager
+	units []string
+}
+
+func (p processUnits) ListServiceUnits(glob string) []string {
+	var out []string
+	for _, u := range p.units {
+		if ok, _ := filepath.Match(glob, u); ok {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+type processStates map[string]string
+
+func (s processStates) Start(string) error                  { return nil }
+func (s processStates) Stop(string) error                   { return nil }
+func (s processStates) Restart(string) error                { return nil }
+func (s processStates) UnitStatus(n string) (string, error) { return s[n], nil }
+func (s processStates) AllUnitStates() map[string]string    { return s }
+
+// `lerd status` lists the plugin processes started through lerd with their
+// state, and prints no section when there are none.
+func TestPrintPluginProcessStatus(t *testing.T) {
+	prevMgr, prevLC := services.Mgr, podman.UnitLifecycle
+	t.Cleanup(func() { services.Mgr, podman.UnitLifecycle = prevMgr, prevLC })
+	podman.UnitLifecycle = processStates{"lerd-plugin-relay-server": "active", "lerd-plugin-relay-worker": "failed"}
+
+	services.Mgr = processUnits{}
+	if out := captureStdout(t, printPluginProcessStatus); out != "" {
+		t.Errorf("no processes should print nothing, got %q", out)
+	}
+	services.Mgr = processUnits{units: []string{"lerd-plugin-relay-server", "lerd-plugin-relay-worker", "lerd-queue-shop"}}
+	out := captureStdout(t, printPluginProcessStatus)
+	for _, want := range []string{"[Plugin processes]", "relay/server", "relay/worker", "failed"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("status lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "shop") {
+		t.Errorf("a worker unit is not a plugin process:\n%s", out)
+	}
+}
+
+// unitFake stands in for the service manager and the unit lifecycle, so no
+// test reaches systemd, launchd or lerd-supervisor. Unused methods panic.
+type unitFake struct {
+	services.ServiceManager
+	units   map[string]string
+	states  map[string]string
+	calls   []string
+	reloads int
+}
+
+func (f *unitFake) WriteServiceUnitIfChanged(name, content string) (bool, error) {
+	f.calls = append(f.calls, "write:"+name)
+	changed := f.units[name] != content
+	f.units[name] = content
+	return changed, nil
+}
+
+func (f *unitFake) RemoveServiceUnit(name string) error {
+	f.calls = append(f.calls, "remove:"+name)
+	delete(f.units, name)
+	return nil
+}
+
+func (f *unitFake) ListServiceUnits(glob string) []string {
+	var out []string
+	for name := range f.units {
+		if ok, _ := filepath.Match(glob, name); ok {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (f *unitFake) Start(name string) error {
+	f.calls = append(f.calls, "start:"+name)
+	f.states[name] = "active"
+	return nil
+}
+
+func (f *unitFake) Stop(name string) error {
+	f.calls = append(f.calls, "stop:"+name)
+	f.states[name] = "inactive"
+	return nil
+}
+
+func (f *unitFake) Restart(name string) error { return f.Start(name) }
+
+func (f *unitFake) UnitStatus(name string) (string, error) {
+	if s, ok := f.states[name]; ok {
+		return s, nil
+	}
+	return "inactive", nil
+}
+
+func (f *unitFake) AllUnitStates() map[string]string { return f.states }
+
+func fakeUnits(t *testing.T) *unitFake {
+	t.Helper()
+	f := &unitFake{units: map[string]string{}, states: map[string]string{}}
+	prevMgr, prevLC, prevReload := services.Mgr, podman.UnitLifecycle, podman.DaemonReloadFn
+	services.Mgr, podman.UnitLifecycle = f, f
+	podman.DaemonReloadFn = func() error { f.reloads++; return nil }
+	t.Cleanup(func() { services.Mgr, podman.UnitLifecycle, podman.DaemonReloadFn = prevMgr, prevLC, prevReload })
+	return f
+}
+
+func installNamedProcessPlugin(t *testing.T, name, manifest string) {
+	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := filepath.Join(plugins.Dir(), name)
+	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "bin", "serve"), []byte("#!/bin/sh\nexec sleep 300\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, plugins.ManifestFile), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const relayManifest = "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/serve}\n  - {name: worker, run: bin/serve}\n"
+
+// Starting writes a unit that runs the process back through lerd, so the
+// plugin never writes one itself, then starts it; a second start rewrites nothing.
+func TestStartPluginProcess_WritesAndStartsItsUnit(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+
+	if err := StartPluginProcess("relay", "server"); err != nil {
+		t.Fatalf("StartPluginProcess: %v", err)
+	}
+	content := f.units["lerd-plugin-relay-server"]
+	if !strings.Contains(content, " plugin process run relay server\n") || !strings.Contains(content, "Restart=on-failure") {
+		t.Errorf("unit content:\n%s", content)
+	}
+	if f.reloads != 1 || f.states["lerd-plugin-relay-server"] != "active" {
+		t.Errorf("reloads %d, state %q", f.reloads, f.states["lerd-plugin-relay-server"])
+	}
+	if err := StartPluginProcess("relay", "server"); err != nil {
+		t.Fatal(err)
+	}
+	if f.reloads != 1 {
+		t.Errorf("an unchanged unit reloaded again: %d", f.reloads)
+	}
+}
+
+func TestStartPluginProcess_RefusesWhatTheManifestDoesNotDeclare(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	if err := StartPluginProcess("relay", "nope"); err == nil || !strings.Contains(err.Error(), `"nope"`) {
+		t.Errorf("an undeclared process should be refused by name, got %v", err)
+	}
+	if err := StartPluginProcess("ghost", "server"); err == nil {
+		t.Error("a plugin that is not installed should be refused")
+	}
+	if len(f.units) != 0 {
+		t.Errorf("nothing should be written, got %v", f.units)
+	}
+}
+
+func TestStopPluginProcess_StopsAndRemovesItsUnit(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	if err := StartPluginProcess("relay", "server"); err != nil {
+		t.Fatal(err)
+	}
+	if err := StopPluginProcess("relay", "server"); err != nil {
+		t.Fatalf("StopPluginProcess: %v", err)
+	}
+	if _, ok := f.units["lerd-plugin-relay-server"]; ok || f.states["lerd-plugin-relay-server"] != "inactive" {
+		t.Errorf("unit still there or running: %v %v", f.units, f.states)
+	}
+	if err := StopPluginProcess("relay", "bad-name"); err == nil {
+		t.Error("a name that is not a process name should be refused")
+	}
+}
+
+func TestPluginProcessStates(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	if err := StartPluginProcess("relay", "server"); err != nil {
+		t.Fatal(err)
+	}
+	p, err := plugins.Find("relay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := PluginProcessStates(p)
+	want := []PluginProcessState{{Name: "server", State: "active"}, {Name: "worker", State: "inactive"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("states = %+v, want %+v", got, want)
+	}
+	_ = f
+}
+
+// Removing a plugin takes its processes with it, and only its own: another
+// plugin whose name starts the same way keeps running.
+func TestRemovePlugin_StopsItsProcesses(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	f.units["lerd-plugin-relay-server"] = "x"
+	f.units["lerd-plugin-relay-old"] = "x" // dropped by an update, still running
+	f.units["lerd-plugin-relay-two-server"] = "x"
+	f.states["lerd-plugin-relay-two-server"] = "active"
+	podman.UnitLifecycle = f
+
+	if err := RemovePlugin("relay"); err != nil {
+		t.Fatalf("RemovePlugin: %v", err)
+	}
+	if _, ok := f.units["lerd-plugin-relay-server"]; ok {
+		t.Error("the plugin's process unit is still there")
+	}
+	if _, ok := f.units["lerd-plugin-relay-old"]; ok {
+		t.Error("a process an update dropped is still there")
+	}
+	if _, ok := f.units["lerd-plugin-relay-two-server"]; !ok || f.states["lerd-plugin-relay-two-server"] != "active" {
+		t.Error("another plugin's process was taken down")
+	}
+}

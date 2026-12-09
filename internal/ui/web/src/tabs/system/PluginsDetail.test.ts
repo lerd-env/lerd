@@ -100,6 +100,26 @@ it('shows an installed plugin\'s features, screenshots and docs', async () => {
   expect(getByRole('dialog').querySelector('[onerror]')).toBeNull();
 });
 
+// A process a plugin declares is listed with whether it runs.
+it('lists a plugin\'s processes with their state on its Features tab', async () => {
+  installed = [{
+    name: 'hello',
+    features: [
+      { kind: 'process', name: 'server', detail: 'bin/serve', state: 'active' },
+      { kind: 'process', name: 'worker', detail: 'bin/work', state: 'failed' },
+      { kind: 'process', name: 'idle', detail: 'bin/idle', state: 'inactive' }
+    ]
+  }];
+  const { findByText, getByRole } = render(PluginsDetail);
+  await fireEvent.click(await findByText('hello'));
+  const dialog = within(getByRole('dialog'));
+  await fireEvent.click(dialog.getByRole('tab', { name: 'Features' }));
+  expect(dialog.getAllByText('Process')).toHaveLength(3);
+  expect(dialog.getByText('Running')).toBeTruthy();
+  expect(dialog.getByText('Failed')).toBeTruthy();
+  expect(dialog.getByText('Stopped')).toBeTruthy();
+});
+
 // A broken plugin is exactly the one a user most needs to get rid of.
 it('removes a plugin from its detail after confirming, broken ones included', async () => {
   const { findByText, getAllByRole } = render(PluginsDetail);

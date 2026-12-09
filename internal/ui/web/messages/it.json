@@ -2015,6 +2015,7 @@
   "system_plugins_feature_service": "Servizio",
   "system_plugins_feature_framework": "Framework",
   "system_plugins_feature_notifications": "Invia notifiche",
+  "system_plugins_feature_process": "Processo",
   "system_plugins_notifications": "Notifiche",
   "system_plugins_notifyAskTitle": "Consentire le notifiche di {name}?",
   "system_plugins_notifyAskBody": "{name} chiede di inviarti notifiche. Non ne invia nessuna finché non lo consenti, e puoi cambiarlo in qualsiasi momento dalla sua scheda o nelle impostazioni delle notifiche.",

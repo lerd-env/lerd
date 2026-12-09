@@ -1,0 +1,176 @@
+package ui
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/geodro/lerd/internal/plugins"
+	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/services"
+)
+
+// processUnitsFake stands in for the service manager and unit lifecycle, so no
+// test reaches systemd, launchd or lerd-supervisor. Unused methods panic.
+type processUnitsFake struct {
+	services.ServiceManager
+	units  map[string]string
+	states map[string]string
+}
+
+func (f *processUnitsFake) WriteServiceUnitIfChanged(name, content string) (bool, error) {
+	changed := f.units[name] != content
+	f.units[name] = content
+	return changed, nil
+}
+func (f *processUnitsFake) RemoveServiceUnit(name string) error { delete(f.units, name); return nil }
+func (f *processUnitsFake) ListServiceUnits(glob string) []string {
+	var out []string
+	for u := range f.units {
+		if ok, _ := filepath.Match(glob, u); ok {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+func (f *processUnitsFake) Start(n string) error                { f.states[n] = "active"; return nil }
+func (f *processUnitsFake) Stop(n string) error                 { f.states[n] = "inactive"; return nil }
+func (f *processUnitsFake) Restart(n string) error              { return f.Start(n) }
+func (f *processUnitsFake) UnitStatus(n string) (string, error) { return f.states[n], nil }
+func (f *processUnitsFake) AllUnitStates() map[string]string    { return f.states }
+
+// installProcessPlugin installs echo declaring a server process, with every
+// unit operation going to a fake.
+func installProcessPlugin(t *testing.T) *processUnitsFake {
+	t.Helper()
+	installAPIPlugin(t)
+	path := filepath.Join(plugins.Dir(), "echo", plugins.ManifestFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(data, "processes:\n  - {name: server, run: bin/say}\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := &processUnitsFake{units: map[string]string{}, states: map[string]string{}}
+	prevMgr, prevLC, prevReload := services.Mgr, podman.UnitLifecycle, podman.DaemonReloadFn
+	services.Mgr, podman.UnitLifecycle = f, f
+	podman.DaemonReloadFn = func() error { return nil }
+	t.Cleanup(func() { services.Mgr, podman.UnitLifecycle, podman.DaemonReloadFn = prevMgr, prevLC, prevReload })
+	return f
+}
+
+func processRequest(t *testing.T, method, path, plugin string) *http.Request {
+	t.Helper()
+	req := localRequest(method, path, "")
+	if plugin != "" {
+		token, err := plugins.Token(plugin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set(plugins.TokenHeader, token)
+	}
+	return req
+}
+
+// A plugin starts, lists and stops its own processes with its token; the
+// plugin is the token's, never one named in the path.
+func TestPluginProcesses_StartListStopWithItsToken(t *testing.T) {
+	f := installProcessPlugin(t)
+
+	rec := httptest.NewRecorder()
+	handlePluginProcesses(rec, processRequest(t, http.MethodPost, "/api/plugin-processes/server/start", "echo"))
+	if rec.Code != http.StatusNoContent || f.states["lerd-plugin-echo-server"] != "active" {
+		t.Fatalf("start = %d %s, states %v", rec.Code, rec.Body, f.states)
+	}
+
+	rec = httptest.NewRecorder()
+	handlePluginProcesses(rec, processRequest(t, http.MethodGet, "/api/plugin-processes", "echo"))
+	var got []struct{ Name, State string }
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got) != 1 || got[0].Name != "server" || got[0].State != "active" {
+		t.Fatalf("list = %d %s", rec.Code, rec.Body)
+	}
+
+	rec = httptest.NewRecorder()
+	handlePluginProcesses(rec, processRequest(t, http.MethodPost, "/api/plugin-processes/server/stop", "echo"))
+	if _, ok := f.units["lerd-plugin-echo-server"]; rec.Code != http.StatusNoContent || ok {
+		t.Errorf("stop = %d %s, units %v", rec.Code, rec.Body, f.units)
+	}
+}
+
+func TestPluginProcesses_Refusals(t *testing.T) {
+	installProcessPlugin(t)
+	cases := []struct {
+		name, method, path, plugin string
+		want                       int
+	}{
+		{"no token", http.MethodPost, "/api/plugin-processes/server/start", "", http.StatusUnauthorized},
+		{"a token of no installed plugin", http.MethodPost, "/api/plugin-processes/server/start", "ghost", http.StatusUnauthorized},
+		{"undeclared process", http.MethodPost, "/api/plugin-processes/nope/start", "echo", http.StatusNotFound},
+		{"unknown action", http.MethodPost, "/api/plugin-processes/server/restart", "echo", http.StatusNotFound},
+		{"wrong method", http.MethodDelete, "/api/plugin-processes/server/start", "echo", http.StatusMethodNotAllowed},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			handlePluginProcesses(rec, processRequest(t, c.method, c.path, c.plugin))
+			if rec.Code != c.want {
+				t.Errorf("status = %d, want %d (%s)", rec.Code, c.want, rec.Body)
+			}
+		})
+	}
+	rec := httptest.NewRecorder()
+	req := processRequest(t, http.MethodGet, "/api/plugin-processes", "echo")
+	req.RemoteAddr = "192.168.1.20:50000"
+	handlePluginProcesses(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("a LAN caller = %d, want 403", rec.Code)
+	}
+}
+
+// The plugin's card lists each process with whether it runs.
+func TestPluginManager_ListsProcessesWithTheirState(t *testing.T) {
+	f := installProcessPlugin(t)
+	f.units["lerd-plugin-echo-server"] = "x"
+	f.states["lerd-plugin-echo-server"] = "failed"
+	for _, feat := range managedPlugins()[0].Features {
+		if feat.Kind == "process" {
+			if feat.Name != "server" || feat.State != "failed" {
+				t.Errorf("feature = %+v", feat)
+			}
+			return
+		}
+	}
+	t.Error("the card does not list the process")
+}
+
+// A revoked plugin's processes stop with the rest of it.
+func TestStopRevokedPluginProcesses(t *testing.T) {
+	f := installProcessPlugin(t)
+	f.units["lerd-plugin-echo-server"] = "x"
+	f.states["lerd-plugin-echo-server"] = "active"
+	serveRevocation(t, plugins.Revocation{Name: "echo", Reason: "x", At: "2026-12-01"})
+
+	stopRevokedPluginProcesses()
+	if _, ok := f.units["lerd-plugin-echo-server"]; ok || f.states["lerd-plugin-echo-server"] != "inactive" {
+		t.Errorf("units %v, states %v", f.units, f.states)
+	}
+}
+
+func serveRevocation(t *testing.T, r plugins.Revocation) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(plugins.Catalog{Revoked: []plugins.Revocation{r}})
+	}))
+	t.Cleanup(srv.Close)
+	orig := plugins.CatalogURL
+	plugins.CatalogURL = srv.URL
+	t.Cleanup(func() { plugins.CatalogURL = orig })
+	if err := plugins.RefreshCatalogOlderThan(0); err != nil && !strings.Contains(err.Error(), "revoked") {
+		t.Fatal(err)
+	}
+}

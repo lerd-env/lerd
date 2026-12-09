@@ -12,6 +12,7 @@ import (
 	"github.com/geodro/lerd/internal/feedback"
 	gitpkg "github.com/geodro/lerd/internal/git"
 	phpDet "github.com/geodro/lerd/internal/php"
+	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
 	lerdSystemd "github.com/geodro/lerd/internal/systemd"
@@ -832,7 +833,7 @@ func StopAllWorkersForWorktree(siteName, wtBase string) error {
 		// Defensive trim: globs can theoretically return false positives
 		// or the mgr may widen the result set. Skip anything that doesn't
 		// actually end in our suffix.
-		if !strings.HasSuffix(unit, suffix) {
+		if !strings.HasSuffix(unit, suffix) || plugins.IsProcessUnit(unit) {
 			continue
 		}
 		workerName := strings.TrimSuffix(strings.TrimPrefix(unit, "lerd-"), suffix)
@@ -851,7 +852,7 @@ func StopAllWorkersForWorktree(siteName, wtBase string) error {
 // is not a worker unit for siteName.
 func workerNameForSiteUnit(unit, siteName string) (string, bool) {
 	rem, ok := strings.CutPrefix(unit, "lerd-")
-	if !ok {
+	if !ok || plugins.IsProcessUnit(unit) {
 		return "", false
 	}
 	marker := "-" + siteName
@@ -979,7 +980,7 @@ func findOrphanedWorkers(siteName string, known map[string]bool) []string {
 	for _, unit := range units {
 		workerName := strings.TrimPrefix(unit, prefix)
 		workerName = strings.TrimSuffix(workerName, suffix)
-		if workerName == "" || known[workerName] {
+		if workerName == "" || known[workerName] || plugins.IsProcessUnit(unit) {
 			continue
 		}
 		if hostProxySite && workerName == config.HostProxyWorkerName {
