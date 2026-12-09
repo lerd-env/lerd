@@ -160,3 +160,41 @@ func TestHandleAutoSnapshotSite(t *testing.T) {
 		t.Errorf("expected an unknown-mode complaint, got %s", rec.Body.String())
 	}
 }
+
+// A database no site points at is listed by itself once opted in, and the
+// database route refuses an engine without snapshots by name.
+func TestHandleAutoSnapshotDatabase(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+
+	rec := httptest.NewRecorder()
+	body := `{"service":"nosuch-engine","database":"legacy","on":true}`
+	handleAutoSnapshotSite(rec, httptest.NewRequest(http.MethodPost, "/api/auto-snapshot/database", strings.NewReader(body)))
+	if !strings.Contains(rec.Body.String(), "nosuch-engine") {
+		t.Errorf("want a refusal naming the engine, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	if err := config.SetAutoSnapshotDatabase("postgres", "legacy", true); err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	handleAutoSnapshot(rec, httptest.NewRequest(http.MethodGet, "/api/auto-snapshot", nil))
+	var got autoSnapshotResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v (%s)", err, rec.Body.String())
+	}
+	if len(got.Databases) != 1 || got.Databases[0].Database != "legacy" || !got.Databases[0].Covered {
+		t.Fatalf("databases = %+v, want legacy listed and covered", got.Databases)
+	}
+
+	rec = httptest.NewRecorder()
+	body = `{"service":"postgres","database":"legacy","on":false}`
+	handleAutoSnapshotSite(rec, httptest.NewRequest(http.MethodPost, "/api/auto-snapshot/database", strings.NewReader(body)))
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v (%s)", err, rec.Body.String())
+	}
+	if len(got.Databases) != 0 {
+		t.Errorf("databases = %+v after opting out", got.Databases)
+	}
+}

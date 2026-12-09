@@ -165,6 +165,45 @@ func SetSiteAutoSnapshot(name, mode string) error {
 	return fmt.Errorf("site %q not found", name)
 }
 
+// AutoSnapshotDatabase names one database opted into the schedule by itself.
+type AutoSnapshotDatabase struct {
+	Service  string `yaml:"service" mapstructure:"service"`
+	Database string `yaml:"database" mapstructure:"database"`
+}
+
+// SetAutoSnapshotDatabase opts one database into the schedule, or out again.
+// A database a linked site points at is refused: the site's override is its
+// switch, and a second one could disagree with it.
+func SetAutoSnapshotDatabase(service, database string, on bool) error {
+	service, database = strings.TrimSpace(service), strings.TrimSpace(database)
+	if service == "" || database == "" {
+		return fmt.Errorf("a service and a database are required")
+	}
+	want := AutoSnapshotDatabase{Service: service, Database: database}
+	if on {
+		for _, t := range AutoSnapshotSiteTargets() {
+			if t.Service == service && t.Database == database {
+				return fmt.Errorf("%s on %s belongs to site %s, opt the site in instead", database, service, t.Site)
+			}
+		}
+	}
+	cfg, err := LoadGlobal()
+	if err != nil {
+		return err
+	}
+	kept := cfg.AutoSnapshot.Databases[:0:0]
+	for _, d := range cfg.AutoSnapshot.Databases {
+		if d != want {
+			kept = append(kept, d)
+		}
+	}
+	if on {
+		kept = append(kept, want)
+	}
+	cfg.AutoSnapshot.Databases = kept
+	return SaveGlobal(cfg)
+}
+
 // AutoSnapshotTarget is one database on the schedule, with the site context a
 // stored snapshot records so it still says where it came from.
 type AutoSnapshotTarget struct {
@@ -217,9 +256,24 @@ func AutoSnapshotSiteTargets() []AutoSnapshotTarget {
 // rather than a repeated dump of the same data.
 func AutoSnapshotTargets(cfg *GlobalConfig) []AutoSnapshotTarget {
 	seen := map[string]bool{}
+	// A database any site points at follows that site's switch, covered or
+	// not, so a list entry never overrides an opted-out site.
+	siteOwned := map[string]bool{}
 	var out []AutoSnapshotTarget
 	for _, t := range AutoSnapshotSiteTargets() {
+		siteOwned[t.Key()] = true
 		if !cfg.AutoSnapshotModeCovers(t.Mode) || seen[t.Key()] {
+			continue
+		}
+		seen[t.Key()] = true
+		out = append(out, t)
+	}
+	if !cfg.AutoSnapshotEnabled() {
+		return out
+	}
+	for _, d := range cfg.AutoSnapshot.Databases {
+		t := AutoSnapshotTarget{Service: d.Service, Family: autoSnapshotFamily(d.Service), Database: d.Database}
+		if siteOwned[t.Key()] || seen[t.Key()] {
 			continue
 		}
 		seen[t.Key()] = true

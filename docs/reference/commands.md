@@ -284,7 +284,7 @@ Switch the PHP runtime for the current site between shared PHP-FPM and per-site 
 | `lerd db:restore <name> [-A] [-f]` | Restore a database from a stored snapshot. Snapshots are stored with a timestamp appended, so the name you gave `db:snapshot` resolves to the most recent snapshot carrying it |
 | `lerd db:snapshot:rm <name> [-A]` | Delete a stored database snapshot |
 | `lerd db:snapshot:keep <name> [--off]` | Keep an automatic snapshot for good, exempt from retention |
-| `lerd db:snapshot:auto status\|on\|off\|site` | Configure scheduled database snapshots, globally or per site |
+| `lerd db:snapshot:auto status\|on\|off\|site\|database` | Configure scheduled database snapshots, globally, per site, or for a database no site points at |
 | `lerd db:move [--from svc] [--to svc] [--all\|--site name]` | Move sites' databases between two installed services in the same family and repoint their `.env`; wizard when run without flags |
 | `lerd db:use <service>` | Point this project at a database service you added, such as an external server, and rewrite its env |
 

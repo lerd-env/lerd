@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/dbview"
 	"github.com/geodro/lerd/internal/serviceops"
 )
@@ -217,5 +218,22 @@ func TestDatabases_ActionResultElsewhereLeavesTheListingAlone(t *testing.T) {
 	next, _ := m.Update(ActionResult{Summary: "lerd service restart redis"})
 	if next.(*Model).dbLoading {
 		t.Fatal("an action on another tab must not trigger container queries")
+	}
+}
+
+// A database opted in by itself has no site to report through, so the detail
+// says it is on the schedule on its own.
+func TestDatabaseDetail_ShowsADatabaseOptedInByItself(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	if err := config.SetAutoSnapshotDatabase("mysql", "legacy", true); err != nil {
+		t.Fatal(err)
+	}
+	m := databasesModel()
+	m.dbEngines[0].Databases = []dbview.Entry{{Name: "legacy", SizeBytes: 1 << 20}}
+	out := stripANSI(strings.Join(databaseDetailContentLines(m, 120), "\n"))
+	if !strings.Contains(out, "auto:    on, by itself") {
+		t.Errorf("expected the database's own opt-in:\n%s", out)
 	}
 }

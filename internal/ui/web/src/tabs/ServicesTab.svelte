@@ -4,7 +4,7 @@
   import EmptyState from '$components/EmptyState.svelte';
   import Icon from '$components/Icon.svelte';
   import ListRow from '$components/ListRow.svelte';
-  import { autoSnapshot, loadAutoSnapshot } from '$stores/autoSnapshot';
+  import { autoSnapshot, loadAutoSnapshot, coveredCount } from '$stores/autoSnapshot';
   import ListGroupHeader from '$components/ListGroupHeader.svelte';
   import StatusDot from '$components/StatusDot.svelte';
   import ServiceStatusDot from '$components/ServiceStatusDot.svelte';
@@ -28,7 +28,7 @@
   // routeRest may carry a sub-tab (e.g. "<service>/snapshots/<site>"); match the service segment.
   const selected = $derived($routeRest.split('/')[0]);
   // One mark for the whole Databases group: is the schedule reaching anything.
-  const autoSnapshotOn = $derived($autoSnapshot.sites.some((s) => s.covered));
+  const autoSnapshotOn = $derived(coveredCount($autoSnapshot) > 0);
 
   function select(name: string) {
     goToTab('services', name);

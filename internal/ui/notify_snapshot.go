@@ -14,11 +14,15 @@ import (
 // deliberately no notification when a run starts, since it is unattended and
 // nothing can be done about it while it works.
 func snapshotRunNotification(databases, sites int) push.Notification {
+	bodyKey := "notify_snapshot_body"
+	if sites == 0 {
+		bodyKey = "notify_snapshot_body_databases"
+	}
 	return push.Notification{
 		Kind:     "snapshot",
 		TitleKey: "notify_snapshot_title",
 		Title:    "Snapshots taken",
-		BodyKey:  "notify_snapshot_body",
+		BodyKey:  bodyKey,
 		Body:     snapshotRunBody(databases, sites),
 		Params: map[string]string{
 			"databases": strconv.Itoa(databases),
@@ -39,6 +43,9 @@ func snapshotRunBody(databases, sites int) string {
 	}
 	if sites == 1 {
 		siteWord = " site"
+	}
+	if sites == 0 {
+		return strconv.Itoa(databases) + dbWord + "."
 	}
 	return strconv.Itoa(databases) + dbWord + " on " + strconv.Itoa(sites) + siteWord + "."
 }

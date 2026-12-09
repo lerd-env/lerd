@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -22,6 +23,16 @@ type autoSnapshotResponse struct {
 	// "opt_in" (cover nothing until a site is included).
 	Selection string                   `json:"selection"`
 	Sites     []autoSnapshotSiteStatus `json:"sites"`
+	// Databases are the ones opted in by themselves, no site pointing at them.
+	Databases []autoSnapshotDatabaseStatus `json:"databases"`
+}
+
+type autoSnapshotDatabaseStatus struct {
+	Service  string     `json:"service"`
+	Database string     `json:"database"`
+	Covered  bool       `json:"covered"`
+	Last     *time.Time `json:"last,omitempty"`
+	Next     *time.Time `json:"next,omitempty"`
 }
 
 type autoSnapshotSiteStatus struct {
@@ -89,21 +100,35 @@ func handleAutoSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleAutoSnapshotSite sets one site's tri-state override.
+// handleAutoSnapshotSite sets one site's tri-state override, or opts one
+// database no site points at in or out.
 func handleAutoSnapshotSite(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost || strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/auto-snapshot/"), "/") != "site" {
+	route := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/auto-snapshot/"), "/")
+	if r.Method != http.MethodPost || (route != "site" && route != "database") {
 		http.NotFound(w, r)
 		return
 	}
 	var body struct {
-		Site string `json:"site"`
-		Mode string `json:"mode"`
+		Site     string `json:"site"`
+		Mode     string `json:"mode"`
+		Service  string `json:"service"`
+		Database string `json:"database"`
+		On       bool   `json:"on"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Site == "" {
-		writeDBError(w, "a site and a mode are required")
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeDBError(w, "invalid request")
 		return
 	}
-	if err := config.SetSiteAutoSnapshot(body.Site, body.Mode); err != nil {
+	var err error
+	switch {
+	case route == "database":
+		err = serviceops.SetAutoSnapshotDatabase(body.Service, body.Database, body.On)
+	case body.Site == "":
+		err = errors.New("a site and a mode are required")
+	default:
+		err = config.SetSiteAutoSnapshot(body.Site, body.Mode)
+	}
+	if err != nil {
 		writeDBError(w, err.Error())
 		return
 	}
@@ -120,6 +145,7 @@ func autoSnapshotStatus() autoSnapshotResponse {
 		Keep:      cfg.AutoSnapshotKeep(),
 		Selection: cfg.AutoSnapshotSelection(),
 		Sites:     []autoSnapshotSiteStatus{},
+		Databases: []autoSnapshotDatabaseStatus{},
 	}
 	if keepFor := cfg.AutoSnapshotKeepFor(); keepFor > 0 {
 		out.KeepFor = keepFor.String()
@@ -139,6 +165,23 @@ func autoSnapshotStatus() autoSnapshotResponse {
 			row.Last, row.Next = &last, &next
 		}
 		out.Sites = append(out.Sites, row)
+	}
+	// A listed database a site now points at follows the site, which the
+	// schedule's own target list already decides.
+	scheduled := map[string]bool{}
+	for _, t := range config.AutoSnapshotTargets(cfg) {
+		if t.Site == "" {
+			scheduled[t.Key()] = true
+		}
+	}
+	for _, d := range cfg.AutoSnapshot.Databases {
+		key := config.AutoSnapshotTarget{Service: d.Service, Database: d.Database}.Key()
+		row := autoSnapshotDatabaseStatus{Service: d.Service, Database: d.Database, Covered: scheduled[key]}
+		if last := lastAutoSnapshotAt(d.Service, d.Database); !last.IsZero() {
+			next := last.Add(every)
+			row.Last, row.Next = &last, &next
+		}
+		out.Databases = append(out.Databases, row)
 	}
 	hidden, _ := streamingHiddenNow()
 	return hideStreamingAutoSnapshot(out, hidden)

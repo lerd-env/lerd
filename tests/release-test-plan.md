@@ -623,6 +623,9 @@ Database operations:
 - [ ] `lerd db:snapshot:auto` schedules snapshots globally and per site,
       retention drops the oldest past the window, and `lerd db:snapshot:keep`
       exempts one from it for good
+- [ ] `lerd db:snapshot:auto database mysql <name> on` lists a database no
+      site points at in the status, and refuses a site's own database naming
+      the site
 - [ ] `lerd db:shell` opens an interactive shell
 - [ ] `lerd db:move --from mysql --to mysql-9-7 --site demo` (a move stays
       within one engine family) moves the schema and
@@ -1830,11 +1833,11 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] A site's runtime dropdown sits in front of Node's and lists the
       default version once, plus the version a pin names when it equals the
       default
+- [ ] A host-served site whose `.env` reaches MySQL on loopback, at the port
+      lerd publishes, shows up in `lerd db:snapshot:auto status` once opted in
 
 ## Sign-off
 
-- [ ] A host-served site whose `.env` reaches MySQL on loopback, at the port
-      lerd publishes, shows up in `lerd db:snapshot:auto status` once opted in
 One row per lane per guest. A lane passes only when its final 200 check passed
 after the last destructive step in it.
 
