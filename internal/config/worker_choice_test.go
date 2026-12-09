@@ -22,8 +22,8 @@ func writeTeamConfig(t *testing.T, body string) string {
 }
 
 // commitTeamConfig commits .lerd.yaml, which is what makes it the team's file. Git
-// runs without the global and system config, so a contributor's own gitignore,
-// signing or hooks cannot refuse the commit.
+// runs without the global and system config or the default ignore file, so a
+// contributor's own gitignore, signing or hooks cannot refuse the commit.
 func commitTeamConfig(t *testing.T, dir string) {
 	t.Helper()
 	for _, args := range [][]string{
@@ -31,7 +31,7 @@ func commitTeamConfig(t *testing.T, dir string) {
 		{"add", ".lerd.yaml"},
 		{"-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "team"},
 	} {
-		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "core.excludesFile=" + os.DevNull}, args...)...)
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
@@ -39,19 +39,26 @@ func commitTeamConfig(t *testing.T, dir string) {
 	}
 }
 
-// Ignoring .lerd.yaml in a global gitignore is a reasonable thing for a lerd user
-// to do, and it must not stop the tests committing the team's copy.
+// Ignoring .lerd.yaml globally is a reasonable thing for a lerd user to do, through
+// core.excludesFile or git's default ignore file, and must not stop the commit.
 func TestCommitTeamConfig_ignoresTheContributorsGlobalGitignore(t *testing.T) {
 	home := t.TempDir()
 	ignore := filepath.Join(home, "gitignore")
 	global := filepath.Join(home, "gitconfig")
-	if err := os.WriteFile(ignore, []byte(".lerd.yaml\n"), 0o644); err != nil {
+	if err := os.MkdirAll(filepath.Join(home, "git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(global, []byte("[core]\n\texcludesfile = "+ignore+"\n"), 0o644); err != nil {
-		t.Fatal(err)
+	for path, body := range map[string]string{
+		ignore:                               ".lerd.yaml\n",
+		filepath.Join(home, "git", "ignore"): ".lerd.yaml\n",
+		global:                               "[core]\n\texcludesfile = " + ignore + "\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	t.Setenv("XDG_CONFIG_HOME", home)
 
 	if got := wantedWorkers(t, writeTeamConfig(t, teamWorkersYAML)); !slices.Equal(got, []string{"horizon", "vite"}) {
 		t.Errorf("workers = %v, want the committed team list", got)
