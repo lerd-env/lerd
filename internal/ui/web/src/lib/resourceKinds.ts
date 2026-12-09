@@ -13,6 +13,15 @@ export const KIND_COLORS: Record<KindGroup, string> = {
   other: 'bg-gray-400 dark:bg-gray-500'
 };
 
+// The same colours as text, for SVG marks drawn in currentColor.
+export const KIND_INKS: Record<KindGroup, string> = {
+  services: 'text-sky-600',
+  sites: 'text-fuchsia-500',
+  lerd: 'text-teal-600',
+  vm: 'text-orange-600',
+  other: 'text-gray-400 dark:text-gray-500'
+};
+
 export function kindGroup(c: ContainerStat): KindGroup {
   switch (c.kind) {
     case 'service':

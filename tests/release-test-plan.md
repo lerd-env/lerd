@@ -1326,6 +1326,11 @@ Other surfaces:
       tags them (every container on Linux, the host-side processes and the
       machine on macOS), `?range=7d` comes back as no more than 120 points, and lerd-ui
       idles no busier than it did before
+- [ ] Show all draws a chart above its list for 15m, 1h, 24h or 7d, memory
+      or CPU, stacked by the card's kinds and colours with the time lerd was
+      stopped left as a gap; hovering shows each kind's total, clicking pins
+      that moment so the list shows what ran then, × goes back to now, and the
+      history is fetched only as the dialog opens or the range changes
 
 ---
 
