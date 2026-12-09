@@ -5,6 +5,7 @@
   import DetailButton from '$components/DetailButton.svelte';
   import ServiceIcon from '$components/ServiceIcon.svelte';
   import { closeModal, openExternalDbModal } from '$stores/modals';
+  import { machineStoppedByChoice } from '$stores/status';
   import {
     presets,
     presetsLoaded,
@@ -68,6 +69,8 @@
     {/if}
     {#if !$presetsLoaded}
       <div class="py-4 text-center text-xs text-gray-400">{m.common_loading()}</div>
+    {:else if $machineStoppedByChoice}
+      <div class="py-4 text-center text-xs text-gray-400">{m.services_preset_machineStopped()}</div>
     {:else if $installablePresets.length === 0}
       <div class="py-4 text-center text-xs text-gray-400">{m.services_preset_allInstalled()}</div>
     {:else if filtered.length === 0 && !showExternal}

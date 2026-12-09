@@ -7,6 +7,7 @@ import { goToTab } from './route';
 import { m } from '../paraglide/messages.js';
 import { pullSize } from '$lib/bytes';
 import { confirmDownload } from './downloadConfirm';
+import { machineStoppedByChoice } from './status';
 
 export interface PresetVersion {
   tag: string;
@@ -77,8 +78,9 @@ function pget<T>(s: import('svelte/store').Readable<T>): T {
   return v;
 }
 
-export const installablePresets = derived(presets, ($p) =>
-  $p.filter((p) => {
+// Empty while auto-stop holds the VM down: every preset is a container.
+export const installablePresets = derived([presets, machineStoppedByChoice], ([$p, $stopped]) =>
+  $stopped ? [] : $p.filter((p) => {
     if ((p.missing_deps || []).length > 0) return false;
     if ((p.versions || []).length > 0) {
       return (p.versions || []).length > (p.installed_tags || []).length;

@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "管理端口",
   "services_ports_title": "端口: {name}",
   "services_preset_allInstalled": "所有内置预设均已安装。",
+  "services_preset_machineStopped": "容器服务需要 Podman 虚拟机，而自动停止让它保持停止。请在“系统”的“运行时”关闭自动停止后再添加。",
   "services_preset_dashboard": "仪表盘：",
   "services_preset_dependsOn": "依赖于：",
   "services_preset_installFirst": "请先安装 {deps}",

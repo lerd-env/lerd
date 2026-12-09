@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "Quản lý cổng",
   "services_ports_title": "Cổng: {name}",
   "services_preset_allInstalled": "Tất cả preset đi kèm đã được cài đặt.",
+  "services_preset_machineStopped": "Dịch vụ container cần VM Podman, vốn đang được tự động dừng giữ ở trạng thái tắt. Tắt tự động dừng trong Hệ thống, Runtime để thêm dịch vụ.",
   "services_preset_dashboard": "bảng điều khiển:",
   "services_preset_dependsOn": "phụ thuộc vào:",
   "services_preset_installFirst": "cài đặt {deps} trước",

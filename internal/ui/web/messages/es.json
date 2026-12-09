@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "Gestionar puertos",
   "services_ports_title": "Puertos: {name}",
   "services_preset_allInstalled": "Todos los presets incluidos están instalados.",
+  "services_preset_machineStopped": "Los servicios en contenedor necesitan la VM de Podman, que la detención automática mantiene parada. Desactívala en Sistema, Entorno de ejecución para añadir uno.",
   "services_preset_dashboard": "panel:",
   "services_preset_dependsOn": "depende de:",
   "services_preset_installFirst": "instala {deps} primero",

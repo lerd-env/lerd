@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "Gerenciar portas",
   "services_ports_title": "Portas: {name}",
   "services_preset_allInstalled": "Todos os presets inclusos estão instalados.",
+  "services_preset_machineStopped": "Os serviços em contêiner precisam da VM do Podman, que a parada automática mantém parada. Desative-a em Sistema, Runtime para adicionar um.",
   "services_preset_dashboard": "painel:",
   "services_preset_dependsOn": "depende de:",
   "services_preset_installFirst": "instale {deps} primeiro",

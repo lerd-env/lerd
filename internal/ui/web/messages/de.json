@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "Ports verwalten",
   "services_ports_title": "Ports: {name}",
   "services_preset_allInstalled": "Alle mitgelieferten Vorlagen sind installiert.",
+  "services_preset_machineStopped": "Container-Dienste brauchen die Podman-VM, die der Auto-Stopp angehalten lässt. Schalte den Auto-Stopp unter System, Laufzeit aus, um einen hinzuzufügen.",
   "services_preset_dashboard": "Dashboard:",
   "services_preset_dependsOn": "hängt ab von:",
   "services_preset_installFirst": "zuerst {deps} installieren",

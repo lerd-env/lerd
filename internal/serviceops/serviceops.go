@@ -398,7 +398,19 @@ func discloseImagePull(image string, emit func(PhaseEvent)) {
 // so a dependency that fails to start still leaves the service installed on
 // disk; this matters for reinstall, which has already removed the prior copy.
 func InstallPresetStreaming(name, version string, emit func(PhaseEvent)) (*config.CustomService, error) {
+	if err := refuseWhileMachineParked(name); err != nil {
+		return nil, err
+	}
 	return installPresetOnImage(name, version, "", emit)
+}
+
+// refuseWhileMachineParked closes the container service store while auto-stop
+// keeps the Podman Machine stopped, rather than a new install booting it again.
+func refuseWhileMachineParked(name string) error {
+	if podman.MachineParked == nil || !podman.MachineParked() {
+		return nil
+	}
+	return fmt.Errorf("%s runs in a container, and auto-stop keeps the Podman Machine stopped while nothing needs it; run `lerd machine auto-stop off` to add container services again", name)
 }
 
 // installPresetOnImage is InstallPresetStreaming on a given image, so a
@@ -474,6 +486,9 @@ var installReprovFn = ReprovisionLinkedSites
 // need to pull the image before registering (so a failed pull leaves nothing
 // behind) should use resolvePresetForInstall + registerPreset instead.
 func InstallPresetByName(name, version string) (*config.CustomService, error) {
+	if err := refuseWhileMachineParked(name); err != nil {
+		return nil, err
+	}
 	svc, err := resolvePresetForInstall(name, version)
 	if err != nil {
 		return nil, err

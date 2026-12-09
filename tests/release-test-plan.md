@@ -1580,6 +1580,11 @@ skipped rather than quietly passing it.
       `lerd status` and `lerd doctor` call it stopped by choice with no red
       row, and `lerd service start mysql` boots it with a notice; the toggle
       under System, Runtime does the same and is absent on container PHP
+- [ ] With the VM stopped by choice, Add a service, Discover and the palette
+      offer no presets but still the external server, site suggestions lose
+      their add button, the PHP runtime switch is hidden, and
+      `lerd service preset redis` and `lerd php:runtime container` are
+      refused with a pointer to `lerd machine auto-stop off`
 - [ ] A native `lerd pest` that passes, and one stopped with Ctrl+C, leave no
       Playwright server or Chromium behind, and one killed with `kill -9` is
       cleaned up by lerd-watcher within a minute

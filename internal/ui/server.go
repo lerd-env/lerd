@@ -847,6 +847,9 @@ type StatusResponse struct {
 	// their pinned versions; fnm is omitted unless it drives Node, where its
 	// absence is deliberate.
 	Tools []tools.ToolStatus `json:"tools"`
+	// MachineStoppedByChoice is true while auto-stop keeps the Podman Machine
+	// down, so the dashboard offers nothing that would need it.
+	MachineStoppedByChoice bool `json:"machine_stopped_by_choice"`
 }
 
 // serverInstance identifies this lerd-ui process for the lifetime of the run.
@@ -965,6 +968,8 @@ func buildStatus() StatusResponse {
 		PrivateWorkspaces:     privateWorkspaceNames(cfg),
 		Instance:              serverInstance,
 		Tools:                 toolStatuses,
+		// Config and unit files only, no VM query, so it costs a status tick nothing.
+		MachineStoppedByChoice: machineStoppedByChoiceFn(),
 	}
 }
 

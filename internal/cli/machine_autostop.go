@@ -80,6 +80,22 @@ func machineStoppedByChoice() bool {
 	return len(liveMachineNeeds()) == 0
 }
 
+// machineParkedFn is machineStoppedByChoice behind a seam for tests.
+var machineParkedFn = machineStoppedByChoice
+
+// MachineStoppedByChoice reports the state lerd status shows as stopped by
+// choice, for the dashboard to close what would need the VM.
+func MachineStoppedByChoice() bool { return machineParkedFn() }
+
+// refuseContainerRuntimeWhileParked keeps a switch to container PHP from
+// needing a VM auto-stop holds down.
+func refuseContainerRuntimeWhileParked(mode string) error {
+	if mode != config.PHPRuntimeContainer || !machineParkedFn() {
+		return nil
+	}
+	return fmt.Errorf("container PHP runs every site in the Podman Machine, which auto-stop keeps stopped while nothing needs it; run `lerd machine auto-stop off` first")
+}
+
 // SetMachineAutoStop saves the setting, refusing to turn it on where it cannot
 // apply, and stops the VM at once when it is on and nothing needs it.
 func SetMachineAutoStop(on bool) error {

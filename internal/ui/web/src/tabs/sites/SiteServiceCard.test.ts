@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import SiteServiceCard from './SiteServiceCard.svelte';
 import { services } from '$stores/services';
 import { accessMode } from '$stores/accessMode';
+import { status } from '$stores/status';
 
 const openServiceDashboard = vi.fn();
 vi.mock('$stores/dashboard', () => ({
@@ -190,5 +191,17 @@ describe('SiteServiceCard', () => {
       props: { name: 'redis', database: 'shop_db', domain: 'shop.test', site: 'shop' }
     });
     expect(queryByRole('button', { name: 'Snapshots' })).toBeNull();
+  });
+
+  it('offers no install for a missing service while the VM is stopped by choice', async () => {
+    status.update((s) => ({ ...s, machine_stopped_by_choice: true }));
+    try {
+      const { queryByRole, getByText } = render(SiteServiceCard, { props: { name: 'phpmyadmin' } });
+      expect(queryByRole('button', { name: 'Install phpMyAdmin' })).toBeNull();
+      getByText('phpMyAdmin').click();
+      expect(openServiceInstallModal).not.toHaveBeenCalled();
+    } finally {
+      status.update((s) => ({ ...s, machine_stopped_by_choice: false }));
+    }
   });
 });

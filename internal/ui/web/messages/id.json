@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "Kelola port",
   "services_ports_title": "Port: {name}",
   "services_preset_allInstalled": "Semua preset bawaan sudah terpasang.",
+  "services_preset_machineStopped": "Layanan kontainer butuh VM Podman, yang dibiarkan berhenti oleh auto-stop. Matikan auto-stop di Sistem, Runtime untuk menambahkannya.",
   "services_preset_dashboard": "dasbor:",
   "services_preset_dependsOn": "bergantung pada:",
   "services_preset_installFirst": "pasang {deps} dulu",

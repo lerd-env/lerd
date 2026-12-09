@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "Gestionează porturile",
   "services_ports_title": "Porturi: {name}",
   "services_preset_allInstalled": "Toate presetările incluse sunt instalate.",
+  "services_preset_machineStopped": "Serviciile în container au nevoie de VM-ul Podman, pe care oprirea automată îl ține oprit. Dezactiveaz-o din Sistem, Runtime pentru a adăuga unul.",
   "services_preset_dashboard": "tablou de bord:",
   "services_preset_dependsOn": "depinde de:",
   "services_preset_installFirst": "instalează mai întâi {deps}",

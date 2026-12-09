@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "ポートを管理",
   "services_ports_title": "ポート: {name}",
   "services_preset_allInstalled": "同梱プリセットはすべてインストール済みです。",
+  "services_preset_machineStopped": "コンテナサービスには Podman VM が必要ですが、自動停止により停止したままです。追加するには「システム」の「ランタイム」で自動停止をオフにしてください。",
   "services_preset_dashboard": "ダッシュボード:",
   "services_preset_dependsOn": "依存先:",
   "services_preset_installFirst": "先に {deps} をインストール",

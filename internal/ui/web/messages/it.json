@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "Gestisci porte",
   "services_ports_title": "Porte: {name}",
   "services_preset_allInstalled": "Tutti i preset inclusi sono installati.",
+  "services_preset_machineStopped": "I servizi in container richiedono la VM di Podman, che l'arresto automatico tiene ferma. Disattivalo in Sistema, Runtime per aggiungerne uno.",
   "services_preset_dashboard": "dashboard:",
   "services_preset_dependsOn": "dipende da:",
   "services_preset_installFirst": "installa prima {deps}",

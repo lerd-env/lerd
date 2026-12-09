@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "Manage ports",
   "services_ports_title": "Ports: {name}",
   "services_preset_allInstalled": "All bundled presets are installed.",
+  "services_preset_machineStopped": "Container services need the Podman VM, which auto-stop keeps stopped. Turn auto-stop off under System, Runtime to add one.",
   "services_preset_dashboard": "dashboard:",
   "services_preset_dependsOn": "depends on:",
   "services_preset_installFirst": "install {deps} first",

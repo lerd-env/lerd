@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "Poorten beheren",
   "services_ports_title": "Poorten: {name}",
   "services_preset_allInstalled": "Alle meegeleverde presets zijn geïnstalleerd.",
+  "services_preset_machineStopped": "Containerdiensten hebben de Podman-VM nodig, die automatisch stoppen uit laat. Zet automatisch stoppen uit onder Systeem, Runtime om er een toe te voegen.",
   "services_preset_dashboard": "dashboard:",
   "services_preset_dependsOn": "hangt af van:",
   "services_preset_installFirst": "installeer eerst {deps}",

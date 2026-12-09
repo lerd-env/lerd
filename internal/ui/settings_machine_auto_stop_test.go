@@ -88,3 +88,22 @@ func TestSettingsReportsMachineAutoStop(t *testing.T) {
 		t.Errorf("machine_auto_stop_applies = %v, want false off native", resp["machine_auto_stop_applies"])
 	}
 }
+
+// The dashboard closes the container service store and the switch to container
+// PHP on this flag, carried by the status it already follows.
+func TestStatusReportsAMachineStoppedByChoice(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	stubPodmanOnPath(t)
+	prev := machineStoppedByChoiceFn
+	t.Cleanup(func() { machineStoppedByChoiceFn = prev })
+
+	machineStoppedByChoiceFn = func() bool { return false }
+	if buildStatus().MachineStoppedByChoice {
+		t.Fatal("reported stopped by choice while the VM is needed")
+	}
+	machineStoppedByChoiceFn = func() bool { return true }
+	if !buildStatus().MachineStoppedByChoice {
+		t.Error("status does not report the VM stopped by choice")
+	}
+}

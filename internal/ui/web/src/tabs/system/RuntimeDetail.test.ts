@@ -4,6 +4,7 @@ import RuntimeDetail from './RuntimeDetail.svelte';
 import { accessMode } from '$stores/accessMode';
 import { loadMachineSize, machineSize } from '$stores/machineSize';
 import { workerExecMode } from '$stores/workerMode';
+import { status } from '$stores/status';
 
 describe('RuntimeDetail', () => {
   beforeEach(() => vi.resetModules());
@@ -152,5 +153,18 @@ describe('RuntimeDetail', () => {
     // The store outlives a render, so wait for this test's answer to land.
     await waitFor(() => expect(container.textContent).not.toContain('Stop the VM when unused'));
     expect(container.textContent).toContain('PHP runtime');
+  });
+
+  // Container PHP runs in the VM auto-stop holds down, so there is no switch to offer.
+  it('hides the runtime switch while the VM is stopped by choice', async () => {
+    status.update((s) => ({ ...s, machine_stopped_by_choice: true }));
+    try {
+      settings('native', {}, { machine_auto_stop_applies: true, machine_auto_stop: true });
+      const { container } = render(RuntimeDetail);
+      await waitFor(() => expect(container.textContent).toContain('Stop the VM when unused'));
+      expect(container.textContent).not.toContain('PHP runtime');
+    } finally {
+      status.update((s) => ({ ...s, machine_stopped_by_choice: false }));
+    }
   });
 });

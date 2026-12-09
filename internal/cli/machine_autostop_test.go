@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 // The VM is needed by whatever lerd runs as a container, which leaves out the
@@ -106,5 +108,41 @@ func TestSetMachineAutoStopRefusedOffMacNative(t *testing.T) {
 	}
 	if err := SetMachineAutoStop(false); err != nil {
 		t.Errorf("turning auto-stop off failed: %v", err)
+	}
+}
+
+func parkMachineForTest(t *testing.T, parked bool) {
+	t.Helper()
+	prev := machineParkedFn
+	machineParkedFn = func() bool { return parked }
+	t.Cleanup(func() { machineParkedFn = prev })
+}
+
+// Container PHP runs every site in the VM, so switching to it while auto-stop
+// keeps the VM down is refused with the way out, never started half way.
+func TestApplyPHPRuntimeRefusesContainerWhileMachineParked(t *testing.T) {
+	calls := fakeSwitch(t, true)
+	currentPHPRuntimeFn = func() (string, error) { return config.PHPRuntimeNative, nil }
+	parkMachineForTest(t, true)
+
+	err := ApplyPHPRuntime(config.PHPRuntimeContainer)
+	if err == nil || !strings.Contains(err.Error(), "lerd machine auto-stop off") {
+		t.Fatalf("err = %v, want a refusal pointing at lerd machine auto-stop off", err)
+	}
+	if len(*calls) != 0 {
+		t.Errorf("the switch ran %v while refused", *calls)
+	}
+}
+
+func TestApplyPHPRuntimeSwitchesToContainerWhenTheMachineIsNeeded(t *testing.T) {
+	calls := fakeSwitch(t, true)
+	currentPHPRuntimeFn = func() (string, error) { return config.PHPRuntimeNative, nil }
+	parkMachineForTest(t, false)
+
+	if err := ApplyPHPRuntime(config.PHPRuntimeContainer); err != nil {
+		t.Fatalf("ApplyPHPRuntime: %v", err)
+	}
+	if len(*calls) != 1 {
+		t.Errorf("calls = %v, want the one switch", *calls)
 	}
 }

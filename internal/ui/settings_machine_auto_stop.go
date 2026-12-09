@@ -6,8 +6,11 @@ import (
 	"github.com/geodro/lerd/internal/cli"
 )
 
-// setMachineAutoStopFn is a seam: turning auto-stop on can stop the VM.
-var setMachineAutoStopFn = cli.SetMachineAutoStop
+// Seams: turning auto-stop on can stop the VM, and the state reads the host.
+var (
+	setMachineAutoStopFn     = cli.SetMachineAutoStop
+	machineStoppedByChoiceFn = cli.MachineStoppedByChoice
+)
 
 // handleSettingsMachineAutoStop turns auto-stop on or off. On stops a VM that
 // runs nothing, so it takes the same authority as the VM memory restart.

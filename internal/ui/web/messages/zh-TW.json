@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "管理連接埠",
   "services_ports_title": "連接埠：{name}",
   "services_preset_allInstalled": "所有內建預設集均已安裝。",
+  "services_preset_machineStopped": "容器服務需要 Podman 虛擬機，而自動停止讓它保持停止。請在「系統」的「執行環境」關閉自動停止後再新增。",
   "services_preset_dashboard": "儀表板：",
   "services_preset_dependsOn": "相依於：",
   "services_preset_installFirst": "請先安裝 {deps}",

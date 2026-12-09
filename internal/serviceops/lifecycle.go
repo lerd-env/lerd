@@ -22,6 +22,11 @@ func StartService(name string) error {
 	unit := "lerd-" + name
 	if IsBuiltin(name) {
 		wasInstalled := ServiceInstalled(name)
+		if !wasInstalled {
+			if err := refuseWhileMachineParked(name); err != nil {
+				return err
+			}
+		}
 		if err := EnsureDefaultPresetQuadlet(name); err != nil {
 			return err
 		}

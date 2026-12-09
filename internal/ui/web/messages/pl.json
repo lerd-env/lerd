@@ -744,6 +744,7 @@
   "services_ports_settingsTitle": "Zarządzaj portami",
   "services_ports_title": "Porty: {name}",
   "services_preset_allInstalled": "Wszystkie dołączone presety są zainstalowane.",
+  "services_preset_machineStopped": "Usługi kontenerowe potrzebują maszyny wirtualnej Podman, którą automatyczne zatrzymywanie trzyma wyłączoną. Wyłącz je w System, Środowisko uruchomieniowe, aby dodać usługę.",
   "services_preset_dashboard": "pulpit:",
   "services_preset_dependsOn": "zależy od:",
   "services_preset_installFirst": "najpierw zainstaluj {deps}",
