@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -50,8 +51,22 @@ func runPeclInstall(t *testing.T, spec string, env ...string) (string, error) {
 		"sha256sum": `cat >/dev/null; exit "${SHA_RC:-0}"`,
 		"mv":        `exit 0`,
 	}
+	if slices.Contains(env, "NO_PECL=1") {
+		delete(stubs, "pecl")
+	}
 	for name, body := range stubs {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// PATH holds only the stubs and the real tools the wrapper needs, so a pecl
+	// or pie installed on the machine running the test can never answer instead.
+	for _, tool := range []string{"cat", "gzip", "mktemp", "rm", "tar", "yes"} {
+		real, err := exec.LookPath(tool)
+		if err != nil {
+			t.Skipf("%s is not installed", tool)
+		}
+		if err := os.Symlink(real, filepath.Join(dir, tool)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -61,7 +76,7 @@ func runPeclInstall(t *testing.T, spec string, env ...string) (string, error) {
 	}
 	log := filepath.Join(dir, "calls.log")
 	cmd := exec.Command("sh", script, spec)
-	cmd.Env = append([]string{"PATH=" + dir + ":/usr/bin:/bin", "LOG=" + log}, env...)
+	cmd.Env = append([]string{"PATH=" + dir, "LOG=" + log}, env...)
 	err := cmd.Run()
 	data, _ := os.ReadFile(log)
 	return strings.ReplaceAll(strings.TrimSpace(string(data)), "\n", " | "), err
@@ -136,6 +151,15 @@ func sourceTarball(t *testing.T) string {
 func TestPeclInstallBuildsTheTarballWhenPeclFails(t *testing.T) {
 	got := installCalls(t, "igbinary", "PHP_ID=70433", "PECL_RC=1", "TARBALL="+sourceTarball(t))
 	if want := "pecl install igbinary | wget https://pecl.php.net/get/igbinary | phpize | configure | make -j2 | make install"; got != want {
+		t.Errorf("calls = %q, want %q", got, want)
+	}
+}
+
+// PHP 8.6 images ship no pecl at all, so an extension PIE has no package for
+// goes straight to the release tarball.
+func TestPeclInstallBuildsTheTarballWithoutPecl(t *testing.T) {
+	got := installCalls(t, "excimer", "PHP_ID=80600", "NO_PECL=1", "TARBALL="+sourceTarball(t))
+	if want := "wget https://pecl.php.net/get/excimer | phpize | configure | make -j2 | make install"; got != want {
 		t.Errorf("calls = %q, want %q", got, want)
 	}
 }

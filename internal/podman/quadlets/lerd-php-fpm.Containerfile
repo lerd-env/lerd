@@ -239,6 +239,10 @@ RUN apk update -q \
 COPY --from=builder /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
 COPY --from=builder /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
 
+# The installer the builder used, so a user extension layered onto this image
+# later builds the same way, from its release tarball where there is no pecl.
+COPY --from=builder /usr/local/bin/lerd-pecl-install /usr/local/bin/lerd-pecl-install
+
 # SPX profiler web UI assets (shipped as files, not embedded in the .so). The
 # builder's mkdir -p guarantees this path exists even if the SPX build failed.
 COPY --from=builder /usr/local/share/misc/php-spx/ /usr/local/share/misc/php-spx/
