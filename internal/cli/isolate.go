@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/lifecycle"
+	"github.com/geodro/lerd/internal/linker"
 	"github.com/geodro/lerd/internal/nativephp"
 	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
@@ -105,18 +107,9 @@ func runIsolate(_ *cobra.Command, args []string) error {
 
 	// An unlinked directory has no site to switch, so the pin is all there is
 	// to write. link picks it up when the directory is eventually linked.
-	site, err := config.FindSiteByPath(cwd)
-	if err != nil {
-		if err := siteops.PinPHPVersionFile(cwd, version); err != nil {
-			return fmt.Errorf("writing .php-version: %w", err)
-		}
-		_ = config.SetProjectPHPVersion(cwd, version)
-		feedback.Begin()
-		feedback.Done("PHP pinned to " + feedback.Val(version))
-		if note := phpVersionNotInstalledNote(version); note != "" {
-			feedback.Note(note)
-		}
-		return nil
+	site := linkedSiteAt(cwd)
+	if site == nil {
+		return pinUnlinkedDir(cwd, version, args[0], isolateForce)
 	}
 
 	ensureIsolateImage(version, isolateServedNatively(site))
@@ -173,4 +166,42 @@ func reportImageGap(res siteops.PHPVersionResult) {
 		feedback.Warn("PHP %s cannot load: %s", res.Version, strings.Join(res.Missing, ", "))
 		fmt.Printf("       they did not build on this version; a rebuild will not change that\n")
 	}
+}
+
+// linkedSiteAt is the site served from dir, or nil when dir is not linked.
+// lerd unlink keeps the entry, marked ignored, so that counts as not linked.
+func linkedSiteAt(dir string) *config.Site {
+	site, err := config.FindSiteByPath(dir)
+	if err != nil || site.Ignored {
+		return nil
+	}
+	return site
+}
+
+// pinUnlinkedDir pins version for a directory that is not a site yet. It holds
+// the version to the same range a linked site is held to, since link clamps
+// whatever it finds here into the framework's range.
+func pinUnlinkedDir(dir, version, requested string, force bool) error {
+	framework, _ := linker.ResolveFramework(dir, false)
+	probe := &config.Site{Name: filepath.Base(dir), Path: dir, Framework: framework}
+	if !force {
+		if err := siteops.CheckPHPVersion(probe, version); err != nil {
+			return pinRefusal(err, requested)
+		}
+	}
+	if err := siteops.PinPHPVersionFile(dir, version); err != nil {
+		return fmt.Errorf("writing .php-version: %w", err)
+	}
+	_ = config.SetProjectPHPVersion(dir, version)
+	feedback.Begin()
+	feedback.Done("PHP pinned to " + feedback.Val(version))
+	if note := phpVersionNotInstalledNote(version); note != "" {
+		feedback.Note(note)
+	}
+	versions := siteops.DetectSiteVersions(dir, framework, version, "")
+	if linked := phpDet.ClampToRange(version, versions.PHPMin, versions.PHPMax); linked != version {
+		feedback.Note(fmt.Sprintf("%s supports PHP %s–%s, so lerd link will run this site on PHP %s; run 'lerd isolate %s --force' again after each link to switch it",
+			versions.FrameworkLabel, versions.PHPMin, versions.PHPMax, linked, requested))
+	}
+	return nil
 }

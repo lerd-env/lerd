@@ -271,8 +271,8 @@ func offerBetterPHP(plan *Plan, p Policy, d Deps, r Reporter) error {
 	// A pin that was moved is reported whatever happens next: the file says one
 	// version and the site runs another, and only the link knows why.
 	if plan.PHPPinned != "" {
-		r.Line(fmt.Sprintf("PHP %s is pinned in .lerd.yaml and %s supports %s–%s, so this site runs on %s",
-			plan.PHPPinned, plan.FrameworkLabel, plan.PHPMin, plan.PHPMax, plan.Site.PHPVersion))
+		r.Line(fmt.Sprintf("PHP %s is pinned in %s and %s supports %s–%s, so this site runs on %s",
+			plan.PHPPinned, plan.PHPPinnedIn, plan.FrameworkLabel, plan.PHPMin, plan.PHPMax, plan.Site.PHPVersion))
 	}
 	if plan.PHPSuggestion == "" || p.Prompt == nil || d.EnsureFPMQuadlet == nil {
 		// The pin line above already named the version and the range.
