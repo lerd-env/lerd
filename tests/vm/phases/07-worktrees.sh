@@ -138,3 +138,20 @@ if [ -s "$HOME/.nvm/nvm.sh" ]; then
 else
 	skip "7.29 with nvm, a worktree's npm install and asset build run" "nvm is not installed; phase 2 installs it"
 fi
+
+host=$(site_host "$DEMO_DIR")
+cp .lerd.yaml /tmp/lerd-vm-lerd.yaml && cp .env /tmp/lerd-vm-env
+printf 'env_overrides:\n  SESSION_DOMAIN: ".{{domain}}"\n  VM_ASSET_URL: "{{scheme}}://cdn.{{domain}}"\n  VM_BRANCH_DB: "{{parent}}_{{branch}}"\n' >>.lerd.yaml
+check "7.31 lerd env applies env_overrides to the main checkout, less a {{branch}} value" bash -c "lerd env >/dev/null 2>&1 && grep -qx 'SESSION_DOMAIN=.$host' .env && ! grep -q '^VM_BRANCH_DB=' .env"
+check "a worktree with env_overrides" lerd worktree add -b "vmo$tag"
+check "7.31 [partial] the worktree resolves both for its own domain" bash -c "grep -qx 'SESSION_DOMAIN=.vmo$tag.$host' '$(wt "vmo$tag")/.env' && grep -q '^VM_BRANCH_DB=.*_vmo$tag\$' '$(wt "vmo$tag")/.env'"
+if [ "$scheme" = https ]; then
+	check "7.31 [partial] lerd unsecure moves an env_overrides value to http in the main checkout" bash -c "lerd unsecure >/dev/null 2>&1 && grep -qx 'VM_ASSET_URL=http://cdn.$host' .env"
+	lerd secure </dev/null >/dev/null 2>&1
+fi
+lerd worktree remove --force "$(wt "vmo$tag")" </dev/null >/dev/null 2>&1
+git branch -q -D "vmo$tag" 2>/dev/null
+printf '  DB_CONNECTION: vmskipped\n' >>.lerd.yaml
+check_out "7.31 [partial] lerd env skips a connection key env_overrides sets in the main checkout" 'DB_CONNECTION, skipped in the main checkout' bash -c "lerd env 2>&1; ! grep -q '^DB_CONNECTION=vmskipped' .env"
+cp /tmp/lerd-vm-lerd.yaml .lerd.yaml && cp /tmp/lerd-vm-env .env
+rm -f /tmp/lerd-vm-lerd.yaml /tmp/lerd-vm-env
