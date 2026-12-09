@@ -21,7 +21,9 @@ func writeTeamConfig(t *testing.T, body string) string {
 	return dir
 }
 
-// commitTeamConfig commits .lerd.yaml, which is what makes it the team's file.
+// commitTeamConfig commits .lerd.yaml, which is what makes it the team's file. Git
+// runs without the global and system config, so a contributor's own gitignore,
+// signing or hooks cannot refuse the commit.
 func commitTeamConfig(t *testing.T, dir string) {
 	t.Helper()
 	for _, args := range [][]string{
@@ -29,9 +31,30 @@ func commitTeamConfig(t *testing.T, dir string) {
 		{"add", ".lerd.yaml"},
 		{"-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "team"},
 	} {
-		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
+	}
+}
+
+// Ignoring .lerd.yaml in a global gitignore is a reasonable thing for a lerd user
+// to do, and it must not stop the tests committing the team's copy.
+func TestCommitTeamConfig_ignoresTheContributorsGlobalGitignore(t *testing.T) {
+	home := t.TempDir()
+	ignore := filepath.Join(home, "gitignore")
+	global := filepath.Join(home, "gitconfig")
+	if err := os.WriteFile(ignore, []byte(".lerd.yaml\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(global, []byte("[core]\n\texcludesfile = "+ignore+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+
+	if got := wantedWorkers(t, writeTeamConfig(t, teamWorkersYAML)); !slices.Equal(got, []string{"horizon", "vite"}) {
+		t.Errorf("workers = %v, want the committed team list", got)
 	}
 }
 
