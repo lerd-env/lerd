@@ -1833,6 +1833,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
 
 ## Sign-off
 
+- [ ] A host-served site whose `.env` reaches MySQL on loopback, at the port
+      lerd publishes, shows up in `lerd db:snapshot:auto status` once opted in
 One row per lane per guest. A lane passes only when its final 200 check passed
 after the last destructive step in it.
 

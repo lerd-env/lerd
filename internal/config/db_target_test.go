@@ -693,3 +693,27 @@ func TestDBURLConnection_LeavesOutWhatItCannotRead(t *testing.T) {
 		t.Errorf("dsn = %q", got["dsn"])
 	}
 }
+
+// A host-served site reaches its engine on loopback through the published port.
+// That resolves to its .lerd.yaml database service only when the port is one
+// that service publishes: a cache URL on loopback is not it.
+func TestDBTargetsFor_FindsALoopbackDSNOnAPublishedPort(t *testing.T) {
+	setConfigDir(t)
+	cfg, err := LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Services = map[string]ServiceConfig{"postgres": {PublishedPort: 5434}}
+	if err := SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	writeLerdYAML(t, dir, "services:\n  - postgres\n  - redis\n")
+	writeProjectFile(t, dir, ".env", "DB_CONNECTION=postgres\nDATABASE_URL=postgres://postgres:lerd@127.0.0.1:5434/rusty\nREDIS_URL=redis://127.0.0.1:6379/0\nOTHER_URL=postgres://u:p@127.0.0.1:5999/elsewhere\n")
+
+	got := DBTargetsFor(dir)
+	if len(got) != 1 || got[0] != (DBTarget{Service: "postgres", Database: "rusty"}) {
+		t.Errorf("DBTargetsFor = %+v, want [{postgres rusty}]", got)
+	}
+}

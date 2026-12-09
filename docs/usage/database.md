@@ -222,6 +222,8 @@ lerd db:snapshot:auto on --selection opt-in     # nothing until a site opts in
 lerd db:snapshot:auto on --selection opt-out    # everything except what opts out
 ```
 
+A site's database is read from its env file: the framework's database keys, or any connection string aimed at a lerd engine. A site served from the host, such as a Go or Rust binary, reaches its engine on loopback (`postgres://…@127.0.0.1:5434/app`), which counts when the port is one the database service in its `.lerd.yaml` publishes.
+
 A site follows that mode unless you say otherwise: under opt-out you exclude a noisy site, under opt-in you include the two that matter. The schedule's own switch still gates everything, so turning it off stops every site, including one that opted in.
 
 ```bash

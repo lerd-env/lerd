@@ -282,7 +282,7 @@ func DBTargetsFor(projectDir string) []DBTarget {
 			Database: vals["DB_DATABASE"],
 		})
 	}
-	for _, t := range dsnTargets(vals) {
+	for _, t := range dsnTargets(projectDir, vals) {
 		add(t)
 	}
 	return out
@@ -314,7 +314,7 @@ func declaredDBTargets(projectDir string, bindings []dbServiceBinding, vals map[
 		t := DBTarget{}
 		switch {
 		case b.URLKey != "":
-			t = dsnTarget(vals[b.URLKey])
+			t = dsnTargetIn(projectDir, vals[b.URLKey])
 		case b.NameKey != "" && b.HostKey != "":
 			t = DBTarget{
 				Service:  dbServiceFor(projectDir, vals[b.HostKey], b.service),
@@ -340,7 +340,7 @@ func declaredFallbackTarget(projectDir, service string, vals map[string]string) 
 		return DBTarget{Service: dbServiceFor(projectDir, vals["DB_HOST"], service), Database: db}
 	}
 	family := FamilyOfName(service)
-	for _, t := range dsnTargets(vals) {
+	for _, t := range dsnTargets(projectDir, vals) {
 		if FamilyOfName(t.Service) == family {
 			return t
 		}
@@ -612,7 +612,7 @@ func isLoopbackHost(host string) bool {
 // string, one per service. Keys are visited in sorted order: a project with
 // more than one DSN against the same engine would otherwise be attributed to a
 // different database on every read, since Go randomises map iteration.
-func dsnTargets(vals map[string]string) []DBTarget {
+func dsnTargets(projectDir string, vals map[string]string) []DBTarget {
 	keys := make([]string, 0, len(vals))
 	for k := range vals {
 		keys = append(keys, k)
@@ -621,7 +621,7 @@ func dsnTargets(vals map[string]string) []DBTarget {
 	var out []DBTarget
 	seen := map[string]bool{}
 	for _, k := range keys {
-		t := dsnTarget(vals[k])
+		t := dsnTargetIn(projectDir, vals[k])
 		if t.Service == "" || t.Database == "" || seen[t.Service] {
 			continue
 		}
@@ -645,6 +645,24 @@ func dsnTarget(value string) DBTarget {
 		return DBTarget{}
 	}
 	if e.Database == "" || strings.Contains(e.Database, "/") {
+		return DBTarget{}
+	}
+	return DBTarget{Service: service, Database: e.Database}
+}
+
+// dsnTargetIn is dsnTarget plus the host-served site's spelling: a loopback URL
+// on a port the project's .lerd.yaml database service publishes. Any other
+// loopback port is a server on the machine, not ours to claim.
+func dsnTargetIn(projectDir, value string) DBTarget {
+	if t := dsnTarget(value); t.Service != "" {
+		return t
+	}
+	e := endpointFromURL(strings.TrimSpace(value))
+	if !isLoopbackHost(e.Host) || e.Database == "" || strings.Contains(e.Database, "/") {
+		return DBTarget{}
+	}
+	service := dbServiceFor(projectDir, e.Host, "")
+	if service == "" || !slices.Contains(ServiceConfigFor(service).HostPorts(), atoiOr(e.Port)) {
 		return DBTarget{}
 	}
 	return DBTarget{Service: service, Database: e.Database}
