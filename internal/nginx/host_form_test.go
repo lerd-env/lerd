@@ -2,10 +2,12 @@ package nginx
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/nativephp"
 )
 
 const containerForm = `server {
@@ -112,5 +114,23 @@ func TestHostForm_UnforwardedPortFollowsLANExposure(t *testing.T) {
 	}
 	if again := string(hostForm([]byte(got))); again != got {
 		t.Errorf("hostForm is not idempotent:\n%s", again)
+	}
+}
+
+// Every kept host connection holds a native PHP child, so the host caches must
+// leave children free for connections outside them, like profiler.localhost.
+func TestHostKeepaliveLeavesNativeChildrenFree(t *testing.T) {
+	got, err := nativephp.FPMConfig("8.4", "/dev/null")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var children int
+	for _, line := range strings.Split(got, "\n") {
+		if v, ok := strings.CutPrefix(line, "pm.max_children = "); ok {
+			children, _ = strconv.Atoi(v)
+		}
+	}
+	if kept := hostNginxWorkers * nativeKeepaliveHost; kept >= children {
+		t.Errorf("host nginx keeps %d connections, pm.max_children = %d leaves none free", kept, children)
 	}
 }

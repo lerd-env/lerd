@@ -135,10 +135,9 @@ func TestGenerateWorktreeVhost_nativeWritesTheUpstreamsItNames(t *testing.T) {
 	}
 }
 
-// Host nginx runs 4 workers with keepalive 32 on loopback, while container
-// nginx keeps 8 per worker via host.containers.internal. Switching runtime
-// modes rewrites an existing file in either direction, whether triggered by a
-// vhost write or RewriteNativeUpstreams.
+// Host nginx keeps 24 per worker on loopback, container nginx 8 via
+// host.containers.internal, and a runtime switch rewrites the file either way,
+// from a vhost write or RewriteNativeUpstreams.
 func TestNativeUpstreams_runtimeModeKeepaliveAndRewrites(t *testing.T) {
 	confD := setupConfD(t)
 	nativeMode(t)
@@ -175,7 +174,7 @@ func TestNativeUpstreams_runtimeModeKeepaliveAndRewrites(t *testing.T) {
 	}
 	assertUpstreams("container mode",
 		"server host.containers.internal:9484;", "keepalive 8;",
-		"server 127.0.0.1:9484;", "keepalive 32;")
+		"server 127.0.0.1:9484;", "keepalive 24;")
 
 	// Switching to host mode rewrites the existing 8-connection container file.
 	if err := config.SetNginxOnHost(true); err != nil {
@@ -185,12 +184,12 @@ func TestNativeUpstreams_runtimeModeKeepaliveAndRewrites(t *testing.T) {
 		t.Fatalf("RewriteNativeUpstreams (to host): %v", err)
 	}
 	assertUpstreams("RewriteNativeUpstreams to host",
-		"server 127.0.0.1:9484;", "keepalive 32;",
+		"server 127.0.0.1:9484;", "keepalive 24;",
 		"server host.containers.internal:9484;", "keepalive 8;")
 
 	// A stale host-form file left at keepalive 8 is also rewritten by the
 	// stale-file check on the next vhost generation.
-	staleHost := strings.ReplaceAll(readConf(t, upstreamsPath), "keepalive 32;", "keepalive 8;")
+	staleHost := strings.ReplaceAll(readConf(t, upstreamsPath), "keepalive 24;", "keepalive 8;")
 	if err := os.WriteFile(upstreamsPath, []byte(staleHost), 0o644); err != nil {
 		t.Fatalf("writing stale host upstreams: %v", err)
 	}
@@ -198,7 +197,7 @@ func TestNativeUpstreams_runtimeModeKeepaliveAndRewrites(t *testing.T) {
 		t.Fatalf("GenerateVhost (host stale check): %v", err)
 	}
 	assertUpstreams("stale host file rewrite",
-		"server 127.0.0.1:9484;", "keepalive 32;",
+		"server 127.0.0.1:9484;", "keepalive 24;",
 		"server host.containers.internal:9484;", "keepalive 8;")
 
 	// Watcher boot can encounter an old worker count even with current upstreams.
@@ -226,7 +225,7 @@ func TestNativeUpstreams_runtimeModeKeepaliveAndRewrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertUpstreams("start with stale host upstreams",
-		"server 127.0.0.1:9484;", "keepalive 32;",
+		"server 127.0.0.1:9484;", "keepalive 24;",
 		"server host.containers.internal:9484;", "keepalive 8;")
 
 	// Switching back to container mode restores host.containers.internal and keepalive 8.
@@ -238,7 +237,7 @@ func TestNativeUpstreams_runtimeModeKeepaliveAndRewrites(t *testing.T) {
 	}
 	assertUpstreams("RewriteNativeUpstreams back to container",
 		"server host.containers.internal:9484;", "keepalive 8;",
-		"server 127.0.0.1:9484;", "keepalive 32;")
+		"server 127.0.0.1:9484;", "keepalive 24;")
 
 	// Generating a vhost on a fresh host-mode setup directly writes keepalive 32.
 	if err := os.Remove(upstreamsPath); err != nil {
@@ -251,7 +250,7 @@ func TestNativeUpstreams_runtimeModeKeepaliveAndRewrites(t *testing.T) {
 		t.Fatalf("GenerateVhost (host fresh): %v", err)
 	}
 	assertUpstreams("fresh host mode",
-		"server 127.0.0.1:9484;", "keepalive 32;",
+		"server 127.0.0.1:9484;", "keepalive 24;",
 		"server host.containers.internal:9484;", "keepalive 8;")
 
 	// Switching back and regenerating a vhost also restores keepalive 8 via the stale-file check.
@@ -263,5 +262,5 @@ func TestNativeUpstreams_runtimeModeKeepaliveAndRewrites(t *testing.T) {
 	}
 	assertUpstreams("stale check back to container",
 		"server host.containers.internal:9484;", "keepalive 8;",
-		"server 127.0.0.1:9484;", "keepalive 32;")
+		"server 127.0.0.1:9484;", "keepalive 24;")
 }

@@ -25,13 +25,13 @@ func fpmUpstream(site *config.Site, phpVersion string) (string, int) {
 // drops one whose port comes round again: a 504 after fastcgi_connect_timeout.
 const nativeUpstreamsFile = "_native-upstreams.conf"
 
-// nativeKeepalive is how many idle connections each nginx worker keeps per
-// pool in the container (worker_processes auto; nativephp's pm.max_children of
-// 128 leaves room for 16 workers). Host nginx runs 4 workers, so each caches up
-// to nativeKeepaliveHost (32) idle connections — at most 128 per PHP version.
+// Idle connections each nginx worker keeps per pool: 8 on the container's
+// auto workers, 24 on the host's 4, which leaves 32 of nativephp's 128
+// children for direct connections such as profiler.localhost.
 const (
 	nativeKeepalive     = 8
-	nativeKeepaliveHost = 32
+	nativeKeepaliveHost = 24
+	hostNginxWorkers    = 4
 )
 
 func nativeUpstreamName(version string) string { return "lerd_native_php" + phpShort(version) }
