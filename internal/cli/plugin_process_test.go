@@ -1,6 +1,10 @@
 package cli
 
 import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -131,6 +135,17 @@ type unitFake struct {
 	states  map[string]string
 	calls   []string
 	reloads int
+	stopErr error
+}
+
+func (f *unitFake) Enable(name string) error {
+	f.calls = append(f.calls, "enable:"+name)
+	return nil
+}
+
+func (f *unitFake) Disable(name string) error {
+	f.calls = append(f.calls, "disable:"+name)
+	return nil
 }
 
 func (f *unitFake) WriteServiceUnitIfChanged(name, content string) (bool, error) {
@@ -165,6 +180,9 @@ func (f *unitFake) Start(name string) error {
 
 func (f *unitFake) Stop(name string) error {
 	f.calls = append(f.calls, "stop:"+name)
+	if f.stopErr != nil {
+		return f.stopErr
+	}
 	f.states[name] = "inactive"
 	return nil
 }
@@ -303,5 +321,63 @@ func TestRemovePlugin_StopsItsProcesses(t *testing.T) {
 	}
 	if _, ok := f.units["lerd-plugin-relay-two-server"]; !ok || f.states["lerd-plugin-relay-two-server"] != "active" {
 		t.Error("another plugin's process was taken down")
+	}
+}
+
+// A started process is armed for login like a site worker, so it comes back
+// after a reboot; with autostart off it is disarmed instead.
+func TestStartPluginProcess_ArmsItForLogin(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	setEnableArmsBootOnly(t, true)
+	for _, on := range []bool{true, false} {
+		setAutostart(t, on)
+		f := fakeUnits(t)
+		if err := StartPluginProcess("relay", "server"); err != nil {
+			t.Fatal(err)
+		}
+		want := map[bool]string{true: "enable:", false: "disable:"}[on] + "lerd-plugin-relay-server"
+		if !slices.Contains(f.calls, want) {
+			t.Errorf("autostart %v: calls %v, want %s", on, f.calls, want)
+		}
+	}
+}
+
+// A stop that fails leaves the unit in place, so the process is not orphaned
+// outside discovery and a later stop or remove can try again.
+func TestStopPluginProcess_KeepsTheUnitWhenTheStopFails(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	f.units["lerd-plugin-relay-server"] = "x"
+	f.stopErr = errors.New("job canceled")
+	if err := StopPluginProcess("relay", "server"); err == nil {
+		t.Error("a failed stop must be reported")
+	}
+	if err := RemovePlugin("relay"); err == nil {
+		t.Error("remove must fail while its process cannot be stopped")
+	}
+	if _, ok := f.units["lerd-plugin-relay-server"]; !ok {
+		t.Error("the unit was deleted although its process may still run")
+	}
+}
+
+// Every refreshed catalog stops the processes of the plugins it revokes.
+func TestStopRevokedPluginProcesses_RunsAfterACatalogRefresh(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	f.units["lerd-plugin-relay-server"] = "x"
+	f.states["lerd-plugin-relay-server"] = "active"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(plugins.Catalog{Revoked: []plugins.Revocation{{Name: "relay", Reason: "x", At: "2026-12-01"}}})
+	}))
+	t.Cleanup(srv.Close)
+	orig := plugins.CatalogURL
+	plugins.CatalogURL = srv.URL
+	t.Cleanup(func() { plugins.CatalogURL = orig })
+
+	if err := plugins.RefreshCatalogOlderThan(0); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.units["lerd-plugin-relay-server"]; ok || f.states["lerd-plugin-relay-server"] != "inactive" {
+		t.Errorf("units %v, states %v", f.units, f.states)
 	}
 }

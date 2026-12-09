@@ -91,3 +91,17 @@ func TestReadPlugin_RefusesAPHPScript(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// A process's script is checked like every other executable, so one whose
+// interpreter is missing or that is PHP refuses the plugin instead of crash looping.
+func TestReadPlugin_ChecksAProcessScript(t *testing.T) {
+	dir := writePlugin(t, t.TempDir(), "p", "api_version: 1\nname: p\nprocesses:\n  - {name: server, run: bin/server}\n")
+	script(t, dir, "bin/server", "#!/usr/bin/env lerd-test-no-such-interpreter\n")
+	if _, err := ReadPlugin(dir); err == nil || !strings.Contains(err.Error(), "lerd-test-no-such-interpreter") {
+		t.Fatalf("missing interpreter: err = %v", err)
+	}
+	script(t, dir, "bin/server", "#!/usr/bin/env php\n<?php echo 1;\n")
+	if _, err := ReadPlugin(dir); err == nil || !strings.Contains(err.Error(), "bin/server") || !strings.Contains(err.Error(), "PHP") {
+		t.Fatalf("PHP script: err = %v", err)
+	}
+}

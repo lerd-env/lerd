@@ -269,7 +269,10 @@ func postPluginFailure(f plugins.Failure) {
 	_, _, _ = postUnix("/api/internal/plugin-failed", body)
 }
 
-func init() { plugins.SetFailureNotifier(postPluginFailure) }
+func init() {
+	plugins.SetFailureNotifier(postPluginFailure)
+	plugins.AfterCatalogRefresh = StopRevokedPluginProcesses
+}
 
 // cwdSiteEnv tells a plugin which site the user is standing in, if any.
 func cwdSiteEnv() map[string]string {

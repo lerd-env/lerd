@@ -152,6 +152,10 @@ func StartPluginProcess(plugin, process string) error {
 			return fmt.Errorf("daemon-reload: %w", err)
 		}
 	}
+	// Armed like a site worker, so it comes back at login while autostart is on.
+	if err := syncWorkerBootArming(unit); err != nil {
+		return fmt.Errorf("arming %s for login: %w", unit, err)
+	}
 	return podman.StartUnit(unit)
 }
 
@@ -178,6 +182,14 @@ func RemovePlugin(name string) error {
 	return serviceops.RemovePlugin(name)
 }
 
+// StopRevokedPluginProcesses stops what each revoked plugin left running, since a
+// supervised process outlives the plugin being stopped from loading.
+func StopRevokedPluginProcesses() {
+	for _, r := range plugins.Revoked() {
+		_ = StopPluginProcesses(r.Name)
+	}
+}
+
 // StopPluginProcesses stops and removes every process unit of the plugin,
 // including one an update no longer declares.
 func StopPluginProcesses(plugin string) error {
@@ -201,8 +213,12 @@ func StopPluginProcesses(plugin string) error {
 	return podman.DaemonReloadFn()
 }
 
+// removePluginProcessUnit keeps the unit when its stop fails, so the process is
+// never left running outside discovery; an unknown unit already stops cleanly.
 func removePluginProcessUnit(unit string) error {
-	_ = podman.StopUnit(unit) // a unit never started has nothing to stop
+	if err := podman.StopUnit(unit); err != nil {
+		return fmt.Errorf("stopping %s: %w", unit, err)
+	}
 	if err := services.Mgr.RemoveServiceUnit(unit); err != nil {
 		return fmt.Errorf("removing %s: %w", unit, err)
 	}

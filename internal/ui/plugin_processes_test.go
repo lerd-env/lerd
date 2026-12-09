@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	lerdcli "github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
@@ -42,6 +43,8 @@ func (f *processUnitsFake) Stop(n string) error                 { f.states[n] = 
 func (f *processUnitsFake) Restart(n string) error              { return f.Start(n) }
 func (f *processUnitsFake) UnitStatus(n string) (string, error) { return f.states[n], nil }
 func (f *processUnitsFake) AllUnitStates() map[string]string    { return f.states }
+func (f *processUnitsFake) Enable(string) error                 { return nil }
+func (f *processUnitsFake) Disable(string) error                { return nil }
 
 // installProcessPlugin installs echo declaring a server process, with every
 // unit operation going to a fake.
@@ -155,7 +158,7 @@ func TestStopRevokedPluginProcesses(t *testing.T) {
 	f.states["lerd-plugin-echo-server"] = "active"
 	serveRevocation(t, plugins.Revocation{Name: "echo", Reason: "x", At: "2026-12-01"})
 
-	stopRevokedPluginProcesses()
+	lerdcli.StopRevokedPluginProcesses()
 	if _, ok := f.units["lerd-plugin-echo-server"]; ok || f.states["lerd-plugin-echo-server"] != "inactive" {
 		t.Errorf("units %v, states %v", f.units, f.states)
 	}

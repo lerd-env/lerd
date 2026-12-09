@@ -61,3 +61,12 @@ func TestStaleWorkerUnits_skipsALongerSiteCollision(t *testing.T) {
 		t.Errorf("got %v, want nothing", got)
 	}
 }
+
+// lerd-plugin-relay-server is the relay plugin's process, not site server's
+// undeclared "plugin-relay" worker, and its stale-worker fix must not delete it.
+func TestStaleWorkerUnits_skipsAPluginProcess(t *testing.T) {
+	stageUnits(t, "lerd-plugin-relay-server.service")
+	if got := unitList(StaleWorkerUnits("server", map[string]bool{})); len(got) != 0 {
+		t.Errorf("got %v, want nothing", got)
+	}
+}

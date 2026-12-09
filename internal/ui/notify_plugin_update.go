@@ -28,7 +28,7 @@ func watchPluginUpdates() {
 			for _, u := range newPluginUpdates() {
 				dispatchNotification(pluginUpdateNotification(u))
 			}
-			stopRevokedPluginProcesses()
+			lerdcli.StopRevokedPluginProcesses()
 			for _, r := range newRevocations() {
 				dispatchNotification(revocationNotification(r))
 			}
@@ -89,14 +89,6 @@ func pluginUpdateNotification(u pluginUpdate) push.Notification {
 		Data:     map[string]string{"plugin": u.name, "version": version},
 		Urgency:  "low",
 		TTL:      3600,
-	}
-}
-
-// stopRevokedPluginProcesses takes down what a revoked plugin left running,
-// since a supervised process outlives the plugin being stopped from loading.
-func stopRevokedPluginProcesses() {
-	for _, r := range plugins.Revoked() {
-		_ = lerdcli.StopPluginProcesses(r.Name)
 	}
 }
 
