@@ -153,7 +153,7 @@ func readAutoSnapshotPolicy() autoSnapshotPolicy {
 		}
 		out.Sites = append(out.Sites, row)
 	}
-	for _, d := range cfg.AutoSnapshot.Databases {
+	for _, d := range config.AutoSnapshotOwnDatabases(cfg) {
 		row := autoSnapshotDBMC{Service: d.Service, Database: d.Database}
 		if last := lastAutoSnapshotFor(d.Service, d.Database); !last.IsZero() {
 			row.Last = &last

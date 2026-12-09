@@ -125,7 +125,8 @@ export function scheduleFor(policy: AutoSnapshotPolicy, service: string, databas
   const site = policy.sites.find((s) => s.service === service && s.database === database);
   if (site) return { site: site.site, covered: site.covered, last: site.last, next: site.next };
   const own = (policy.databases ?? []).find((d) => d.service === service && d.database === database);
-  if (own) return { site: undefined, covered: own.covered, last: own.last, next: own.next };
+  // Listed is the saved choice; the schedule's own switch says whether it runs.
+  if (own) return { site: undefined, covered: true, last: own.last, next: policy.enabled ? own.next : undefined };
   return { covered: false };
 }
 

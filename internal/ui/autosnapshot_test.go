@@ -198,3 +198,22 @@ func TestHandleAutoSnapshotDatabase(t *testing.T) {
 		t.Errorf("databases = %+v after opting out", got.Databases)
 	}
 }
+
+// A listed database a site has since started using belongs to that site's row,
+// so it leaves the databases list, and with it anything streaming mode hides.
+func TestAutoSnapshotStatus_dropsAListedDatabaseASiteNowUses(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	cfg, _ := config.LoadGlobal()
+	cfg.AutoSnapshot.Databases = []config.AutoSnapshotDatabase{{Service: "mysql", Database: "shop_db"}}
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveSites(&config.SiteRegistry{Sites: []config.Site{seedAutoSnapshotSite(t, "shop", "shop_db", config.AutoSnapshotDefault)}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := autoSnapshotStatus().Databases; len(got) != 0 {
+		t.Errorf("databases = %+v, want the site's database left to its site row", got)
+	}
+}

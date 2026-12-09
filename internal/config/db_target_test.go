@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -715,5 +716,35 @@ func TestDBTargetsFor_FindsALoopbackDSNOnAPublishedPort(t *testing.T) {
 	got := DBTargetsFor(dir)
 	if len(got) != 1 || got[0] != (DBTarget{Service: "postgres", Database: "rusty"}) {
 		t.Errorf("DBTargetsFor = %+v, want [{postgres rusty}]", got)
+	}
+}
+
+// Every database service the project lists is a candidate, a URL that leaves
+// the port out means the engine's default one, and an alternate instance's
+// ports come from its own service definition.
+func TestDBTargetsFor_LoopbackDSNMatchesTheRightService(t *testing.T) {
+	setConfigDir(t)
+	cfg, _ := LoadGlobal()
+	cfg.Services = map[string]ServiceConfig{"mysql": {Port: 3306}, "postgres": {Port: 5432}}
+	if err := SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveCustomService(&CustomService{Name: "postgres-18", Image: "docker.io/library/postgres:18", Family: "postgres", Ports: []string{"5418:5432"}}); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct{ services, url string }{
+		"second service": {"[mysql, postgres]", "postgres://u:p@127.0.0.1:5432/app"},
+		"port left out":  {"[postgres]", "postgres://u:p@127.0.0.1/app"},
+		"alternate":      {"[postgres-18]", "postgres://u:p@127.0.0.1:5418/app"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeLerdYAML(t, dir, "services: "+tc.services+"\n")
+			writeProjectFile(t, dir, ".env", "DATABASE_URL="+tc.url+"\n")
+			got := DBTargetsFor(dir)
+			if len(got) != 1 || got[0].Database != "app" || !strings.HasPrefix(got[0].Service, "postgres") {
+				t.Errorf("DBTargetsFor = %+v, want the postgres app database", got)
+			}
+		})
 	}
 }

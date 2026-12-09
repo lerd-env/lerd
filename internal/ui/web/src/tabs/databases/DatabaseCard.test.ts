@@ -104,6 +104,14 @@ describe('DatabaseCard', () => {
     await waitFor(() => expect(toggleSchedule).toHaveBeenCalledWith(expect.anything(), 'mysql', 'havenly'));
   });
 
+  // An engine that cannot snapshot would refuse the opt-in, so no clock at all.
+  it('offers no schedule clock on an engine without snapshots', () => {
+    const { queryByLabelText } = render(DatabaseCard, {
+      props: { engine: { ...engine, supports_snapshot: false }, entry: parent }
+    });
+    expect(queryByLabelText(/schedule/)).toBeNull();
+  });
+
   it('shows no segment when the entry has no testing sibling', () => {
     const { queryByRole } = render(DatabaseCard, { props: { engine, entry: parent } });
     expect(queryByRole('group')).not.toBeInTheDocument();

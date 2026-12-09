@@ -651,21 +651,28 @@ func dsnTarget(value string) DBTarget {
 }
 
 // dsnTargetIn is dsnTarget plus the host-served site's spelling: a loopback URL
-// on a port the project's .lerd.yaml database service publishes. Any other
-// loopback port is a server on the machine, not ours to claim.
+// on a port one of the project's .lerd.yaml database services publishes. Any
+// other loopback port is a server on the machine, not ours to claim.
 func dsnTargetIn(projectDir, value string) DBTarget {
 	if t := dsnTarget(value); t.Service != "" {
 		return t
 	}
-	e := endpointFromURL(strings.TrimSpace(value))
+	value = strings.TrimSpace(value)
+	e := endpointFromURL(value)
 	if !isLoopbackHost(e.Host) || e.Database == "" || strings.Contains(e.Database, "/") {
 		return DBTarget{}
 	}
-	service := dbServiceFor(projectDir, e.Host, "")
-	if service == "" || !slices.Contains(ServiceConfigFor(service).HostPorts(), atoiOr(e.Port)) {
+	port := atoiOr(effectivePort(value, e))
+	proj, err := LoadProjectConfig(projectDir)
+	if err != nil || port == 0 {
 		return DBTarget{}
 	}
-	return DBTarget{Service: service, Database: e.Database}
+	for _, svc := range proj.Services {
+		if IsDBServiceName(svc.Name) && svc.Name != "sqlite" && slices.Contains(HostPortsFor(svc.Name), port) {
+			return DBTarget{Service: svc.Name, Database: e.Database}
+		}
+	}
+	return DBTarget{}
 }
 
 // dsnServiceHoldsDatabases keeps a cache or queue connection string out of the

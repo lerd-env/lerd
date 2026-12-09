@@ -206,19 +206,21 @@
       <p class="truncate text-sm font-semibold text-gray-800 dark:text-gray-100" title={active.name}>{active.name}</p>
       <p class="flex flex-wrap items-center gap-x-1.5 text-xs text-gray-500 dark:text-gray-400">
         <span class="shrink-0 tabular-nums">{formatBytes(active.size_bytes)}</span>
-        <button
-          type="button"
-          onclick={toggleScheduled}
-          disabled={schedulingBusy}
-          aria-pressed={scheduled.covered}
-          use:tooltip={scheduled.covered ? m.snapshots_auto_exclude() : m.snapshots_auto_include()}
-          aria-label={scheduled.covered ? m.snapshots_auto_exclude() : m.snapshots_auto_include()}
-          class="shrink-0 rounded-sm transition-colors {scheduled.covered
-            ? 'text-emerald-600 dark:text-emerald-500'
-            : 'text-gray-300 dark:text-gray-600 hover:text-emerald-600 dark:hover:text-emerald-500'}"
-        >
-          <Icon name="clock" class="w-3 h-3" />
-        </button>
+        {#if engine.supports_snapshot}
+          <button
+            type="button"
+            onclick={toggleScheduled}
+            disabled={schedulingBusy}
+            aria-pressed={scheduled.covered}
+            use:tooltip={scheduled.covered ? m.snapshots_auto_exclude() : m.snapshots_auto_include()}
+            aria-label={scheduled.covered ? m.snapshots_auto_exclude() : m.snapshots_auto_include()}
+            class="shrink-0 rounded-sm transition-colors {scheduled.covered
+              ? 'text-emerald-600 dark:text-emerald-500'
+              : 'text-gray-300 dark:text-gray-600 hover:text-emerald-600 dark:hover:text-emerald-500'}"
+          >
+            <Icon name="clock" class="w-3 h-3" />
+          </button>
+        {/if}
         {#if active.site}
           <!-- The separator travels with the domain so it never strands at the
                end of the size line when the two wrap onto separate rows. -->

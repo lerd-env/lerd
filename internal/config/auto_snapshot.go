@@ -181,6 +181,9 @@ func SetAutoSnapshotDatabase(service, database string, on bool) error {
 	}
 	want := AutoSnapshotDatabase{Service: service, Database: database}
 	if on {
+		if err := ValidateDatabaseName(database); err != nil {
+			return err
+		}
 		for _, t := range AutoSnapshotSiteTargets() {
 			if t.Service == service && t.Database == database {
 				return fmt.Errorf("%s on %s belongs to site %s, opt the site in instead", database, service, t.Site)
@@ -256,12 +259,8 @@ func AutoSnapshotSiteTargets() []AutoSnapshotTarget {
 // rather than a repeated dump of the same data.
 func AutoSnapshotTargets(cfg *GlobalConfig) []AutoSnapshotTarget {
 	seen := map[string]bool{}
-	// A database any site points at follows that site's switch, covered or
-	// not, so a list entry never overrides an opted-out site.
-	siteOwned := map[string]bool{}
 	var out []AutoSnapshotTarget
 	for _, t := range AutoSnapshotSiteTargets() {
-		siteOwned[t.Key()] = true
 		if !cfg.AutoSnapshotModeCovers(t.Mode) || seen[t.Key()] {
 			continue
 		}
@@ -271,13 +270,31 @@ func AutoSnapshotTargets(cfg *GlobalConfig) []AutoSnapshotTarget {
 	if !cfg.AutoSnapshotEnabled() {
 		return out
 	}
+	for _, d := range AutoSnapshotOwnDatabases(cfg) {
+		out = append(out, AutoSnapshotTarget{Service: d.Service, Family: autoSnapshotFamily(d.Service), Database: d.Database})
+	}
+	return out
+}
+
+// AutoSnapshotOwnDatabases returns the databases opted in by themselves that no
+// site points at. One a site has since started using follows that site's
+// switch, covered or not, so a list entry never overrides an opted-out site.
+func AutoSnapshotOwnDatabases(cfg *GlobalConfig) []AutoSnapshotDatabase {
+	if cfg == nil || len(cfg.AutoSnapshot.Databases) == 0 {
+		return nil
+	}
+	siteOwned := map[string]bool{}
+	for _, t := range AutoSnapshotSiteTargets() {
+		siteOwned[t.Key()] = true
+	}
+	var out []AutoSnapshotDatabase
 	for _, d := range cfg.AutoSnapshot.Databases {
-		t := AutoSnapshotTarget{Service: d.Service, Family: autoSnapshotFamily(d.Service), Database: d.Database}
-		if siteOwned[t.Key()] || seen[t.Key()] {
+		key := AutoSnapshotTarget{Service: d.Service, Database: d.Database}.Key()
+		if siteOwned[key] {
 			continue
 		}
-		seen[t.Key()] = true
-		out = append(out, t)
+		siteOwned[key] = true
+		out = append(out, d)
 	}
 	return out
 }

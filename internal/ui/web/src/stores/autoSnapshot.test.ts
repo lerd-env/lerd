@@ -46,6 +46,22 @@ describe('toggleSchedule', () => {
     expect(JSON.parse(init.body as string)).toEqual({ service: 'postgres', database: 'other', on: true });
   });
 
+  // With the schedule paused nothing reads as covered, but the saved choice is
+  // still there, and the switch has to be able to take it back.
+  it('opts a listed database out while the schedule is paused', async () => {
+    const paused: AutoSnapshotPolicy = {
+      ...policy,
+      enabled: false,
+      databases: [{ service: 'postgres', database: 'legacy', covered: false }]
+    };
+    expect(scheduleFor(paused, 'postgres', 'legacy').covered).toBe(true);
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(paused), { status: 200 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    await toggleSchedule(paused, 'postgres', 'legacy');
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ service: 'postgres', database: 'legacy', on: false });
+  });
+
   it('keeps a site database on the site route', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(policy), { status: 200 }));
     globalThis.fetch = fetchMock as unknown as typeof fetch;

@@ -166,17 +166,9 @@ func autoSnapshotStatus() autoSnapshotResponse {
 		}
 		out.Sites = append(out.Sites, row)
 	}
-	// A listed database a site now points at follows the site, which the
-	// schedule's own target list already decides.
-	scheduled := map[string]bool{}
-	for _, t := range config.AutoSnapshotTargets(cfg) {
-		if t.Site == "" {
-			scheduled[t.Key()] = true
-		}
-	}
-	for _, d := range cfg.AutoSnapshot.Databases {
-		key := config.AutoSnapshotTarget{Service: d.Service, Database: d.Database}.Key()
-		row := autoSnapshotDatabaseStatus{Service: d.Service, Database: d.Database, Covered: scheduled[key]}
+	enabled := cfg.AutoSnapshotEnabled()
+	for _, d := range config.AutoSnapshotOwnDatabases(cfg) {
+		row := autoSnapshotDatabaseStatus{Service: d.Service, Database: d.Database, Covered: enabled}
 		if last := lastAutoSnapshotAt(d.Service, d.Database); !last.IsZero() {
 			next := last.Add(every)
 			row.Last, row.Next = &last, &next
