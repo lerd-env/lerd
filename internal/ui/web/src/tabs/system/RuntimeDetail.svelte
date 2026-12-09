@@ -7,6 +7,7 @@
   import PHPRuntimeDetail from './PHPRuntimeDetail.svelte';
   import WorkerModeDetail from './WorkerModeDetail.svelte';
   import MachineMemoryDetail from './MachineMemoryDetail.svelte';
+  import MachineAutoStopDetail from './MachineAutoStopDetail.svelte';
   import { machineSize, loadMachineSize } from '$stores/machineSize';
 
   onMount(() => {
@@ -41,6 +42,7 @@
       {#if $machineSize && $machineSize.max_mib > 0}
         <MachineMemoryDetail size={$machineSize} />
       {/if}
+      <MachineAutoStopDetail />
       {#if showWorkerMode}
         <WorkerModeDetail />
       {/if}

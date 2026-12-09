@@ -8,19 +8,22 @@ import { workerExecMode } from '$stores/workerMode';
 describe('RuntimeDetail', () => {
   beforeEach(() => vi.resetModules());
 
-  function settings(phpRuntime: string, size: object = {}) {
+  function settings(phpRuntime: string, size: object = {}, extra: object = {}) {
     globalThis.fetch = vi.fn(async (url: string) =>
       String(url).includes('/api/machine/size')
         ? new Response(JSON.stringify(size), { status: 200 })
-        : new Response(
-            JSON.stringify({
-              php_runtime: phpRuntime,
-              php_runtime_applies: true,
-              worker_exec_mode: 'exec',
-              worker_mode_applies: true
-            }),
-            { status: 200 }
-          )
+        : String(url).includes('/api/settings/machine-auto-stop')
+          ? new Response(JSON.stringify({ ok: true }), { status: 200 })
+          : new Response(
+              JSON.stringify({
+                php_runtime: phpRuntime,
+                php_runtime_applies: true,
+                worker_exec_mode: 'exec',
+                worker_mode_applies: true,
+                ...extra
+              }),
+              { status: 200 }
+            )
     ) as unknown as typeof fetch;
   }
 
@@ -122,5 +125,32 @@ describe('RuntimeDetail', () => {
     workerExecMode.set('container');
 
     await waitFor(() => expect(calls()).toBeGreaterThan(before));
+  });
+
+  // Only macOS on native PHP has a VM with nothing to run, so only there is the
+  // choice to let it stop offered at all.
+  it('offers VM auto-stop where it applies and flips it', async () => {
+    accessMode.update((a) => ({ ...a, localControl: true }));
+    settings('native', {}, { machine_auto_stop_applies: true, machine_auto_stop: false });
+    const { container } = render(RuntimeDetail);
+    await waitFor(() => expect(container.textContent).toContain('Stop the VM when unused'));
+
+    await fireEvent.click(screen.getByRole('switch', { name: /stop when nothing needs it/i }));
+
+    await waitFor(() => {
+      const posts = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.filter((c) =>
+        String(c[0]).includes('/api/settings/machine-auto-stop')
+      );
+      expect(posts.length).toBe(1);
+      expect(JSON.parse(posts[0][1].body)).toEqual({ enabled: true });
+    });
+  });
+
+  it('hides VM auto-stop where it does not apply', async () => {
+    settings('container', {}, { machine_auto_stop_applies: false });
+    const { container } = render(RuntimeDetail);
+    // The store outlives a render, so wait for this test's answer to land.
+    await waitFor(() => expect(container.textContent).not.toContain('Stop the VM when unused'));
+    expect(container.textContent).toContain('PHP runtime');
   });
 });

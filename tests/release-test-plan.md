@@ -1575,6 +1575,11 @@ skipped rather than quietly passing it.
       half GB steps included, and says the VM only fits native PHP below the
       container size; picking Container on such a VM shows the runtime warning
 - [ ] A first macOS install that picks native PHP creates the VM at 2048 MB
+- [ ] With every service paused and no FrankenPHP or custom container site,
+      `lerd machine auto-stop on` stops the VM, `lerd start` leaves it stopped,
+      `lerd status` and `lerd doctor` call it stopped by choice with no red
+      row, and `lerd service start mysql` boots it with a notice; the toggle
+      under System, Runtime does the same and is absent on container PHP
 - [ ] A native `lerd pest` that passes, and one stopped with Ctrl+C, leave no
       Playwright server or Chromium behind, and one killed with `kill -9` is
       cleaned up by lerd-watcher within a minute

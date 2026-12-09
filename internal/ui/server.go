@@ -425,6 +425,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/settings/streaming-enabled", withCORS(publishAfter(handleSettingsStreamingEnabled, eventbus.KindStatus, eventbus.KindSites, eventbus.KindServices)))
 	mux.HandleFunc("/api/settings/beta-updates", withCORS(handleSettingsBetaUpdates))
 	mux.HandleFunc("/api/settings/worktree-sibling", withCORS(handleSettingsWorktreeSibling))
+	mux.HandleFunc("/api/settings/machine-auto-stop", withCORS(publishAfter(handleSettingsMachineAutoStop, eventbus.KindStatus)))
 	mux.HandleFunc("/api/themes", withCORS(handleThemes))
 	mux.HandleFunc("/api/theme.css", withCORS(handleUserCSS))
 	mux.HandleFunc("/api/themes/", withCORS(handleThemeItem))
@@ -5779,6 +5780,8 @@ type SettingsResponse struct {
 	Theme                     string   `json:"theme"`            // dashboard colour theme id, empty = the default
 	Setup                     string   `json:"setup"`            // first-run checklist: "", "active" or "done"
 	MCPGlobal                 bool     `json:"mcp_global"`       // lerd's MCP server is registered with the AI assistants
+	MachineAutoStop           bool     `json:"machine_auto_stop"`
+	MachineAutoStopApplies    bool     `json:"machine_auto_stop_applies"` // macOS on native PHP only
 }
 
 func handleSettings(w http.ResponseWriter, _ *http.Request) {
@@ -5829,6 +5832,8 @@ func handleSettings(w http.ResponseWriter, _ *http.Request) {
 		BetaUpdates:               betaUpdates,
 		WorktreeSibling:           worktreeSibling,
 		MCPGlobal:                 mcpConfigured(),
+		MachineAutoStop:           cfg != nil && cfg.MachineAutoStop,
+		MachineAutoStopApplies:    nativeRuntimeApplies(runtime.GOOS, runtime.GOARCH) && cfg.PHPRuntimeMode() == config.PHPRuntimeNative,
 	})
 }
 

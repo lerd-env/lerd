@@ -308,6 +308,18 @@ The default depends on the runtime. With native PHP the VM only runs services, s
 
 ---
 
+## `lerd machine auto-stop` (macOS)
+
+```bash
+lerd machine auto-stop on    # let the VM stay stopped while nothing needs it
+lerd machine auto-stop off   # lerd start keeps it running (the default)
+lerd machine auto-stop       # show the setting and what needs the VM
+```
+
+Under native PHP the Podman Machine VM only runs containers, and a setup with no service, FrankenPHP or custom container site, or nginx container has nothing for it to do. With auto-stop on, `lerd start` leaves the VM stopped in that case, turning it on stops a running VM that holds no container, and the first thing that does need it, such as `lerd service start mysql`, boots it with a notice. `lerd status` and `lerd doctor` report it as stopped by choice. Linux and the container PHP runtime refuse the setting, since there is either no VM or every site runs in it. See [letting the VM stop](../features/native-runtime.md#letting-the-vm-stop).
+
+---
+
 ## Autostart on login
 
 Lerd can boot itself every time you log in. Autostart is a single switch over every lerd-owned systemd user unit on the machine:

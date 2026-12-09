@@ -55,6 +55,22 @@ A FrankenPHP site keeps its own container and is served by the host's nginx too.
 
 While nginx runs on the host, Homebrew's nginx is listed under **System → Tools** with the version Homebrew would upgrade it to, and its update runs `brew upgrade nginx` and restarts lerd's nginx. Podman is listed there too, for its version only: lerd never upgrades it, so that stays yours to run.
 
+## Letting the VM stop
+
+With PHP and nginx on the host, the Podman machine only runs what is still a container: services, FrankenPHP and custom container sites, nginx when something keeps it in its container, and the FPM containers a FrankenPHP site's worktrees use. When none of those is installed and enabled, the VM holds memory and CPU for nothing, so lerd can leave it stopped:
+
+```bash
+lerd machine auto-stop on    # let the VM stay stopped while nothing needs it
+lerd machine auto-stop off   # back to the default, lerd start keeps it running
+lerd machine auto-stop       # show the setting and what needs the VM right now
+```
+
+Or from the dashboard: **System → Runtime → Stop the VM when unused**. It is off by default, and `config.yaml` keeps it as `machine_auto_stop: true`.
+
+With it on and nothing needing the VM, `lerd start` leaves it stopped, and turning it on stops a VM that is running. Neither stops a VM that still runs a container, one of your own included, and they say so instead. What needs the VM is worked out each time from what is installed, so pausing the last service is enough: the next `lerd start` stops the VM. Starting anything that runs as a container, a service from the dashboard, `lerd service start`, linking a FrankenPHP site, boots the VM first and says why, so nothing has to be turned off to get it back. `lerd status` shows the VM as stopped by choice, `lerd doctor` reports podman as stopped by choice rather than failing it, and waking from sleep no longer restarts a VM that is meant to be down.
+
+The setting only exists on macOS with native PHP. Linux runs containers without a VM, and on the container runtime every site is served from it, so `lerd machine auto-stop on` is refused there with the reason, and the dashboard does not show the toggle.
+
 ## Installing and updating
 
 The builds are downloaded, not compiled here. Switching to the native runtime fetches whatever versions your sites run, verifying each against a published sha256, and `lerd use <version>` fetches one on demand:

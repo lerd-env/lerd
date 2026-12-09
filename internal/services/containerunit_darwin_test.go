@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/runner"
 )
 
@@ -275,5 +277,56 @@ func TestRemoveServiceUnitDropsAContainerWorker(t *testing.T) {
 	}
 	if Mgr.ContainerUnitInstalled("lerd-horizon-acme") || len(Mgr.ListServiceUnits("lerd-horizon-*")) != 0 {
 		t.Error("a stopped container-mode worker must leave no unit behind")
+	}
+}
+
+// Every container start on macOS runs through here, so this is where a VM the
+// user let stay stopped is woken, before podman is asked for anything.
+func TestContainerUnitStartWakesAStoppedMachineFirst(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	state := map[string]bool{}
+	runs := useFakePodman(t, state)
+	if err := Mgr.WriteContainerUnit("lerd-redis", redisUnit); err != nil {
+		t.Fatal(err)
+	}
+	var woke []string
+	prev := podman.MachineWake
+	t.Cleanup(func() { podman.MachineWake = prev })
+	podman.MachineWake = func(unit string) error {
+		if len(*runs) != 0 {
+			t.Error("the machine was woken after podman was already asked to run")
+		}
+		woke = append(woke, unit)
+		return nil
+	}
+
+	if err := Mgr.Start("lerd-redis"); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(woke, []string{"lerd-redis"}) || len(*runs) != 1 {
+		t.Errorf("woke = %v, runs = %d, want one wake for lerd-redis then its run", woke, len(*runs))
+	}
+}
+
+// A VM that will not boot fails the start with its own reason rather than a
+// podman connection error.
+func TestContainerUnitStartStopsWhenTheMachineWillNotWake(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	runs := useFakePodman(t, map[string]bool{})
+	if err := Mgr.WriteContainerUnit("lerd-redis", redisUnit); err != nil {
+		t.Fatal(err)
+	}
+	prev := podman.MachineWake
+	t.Cleanup(func() { podman.MachineWake = prev })
+	podman.MachineWake = func(string) error { return errors.New("vm would not boot") }
+
+	err := Mgr.Start("lerd-redis")
+	if err == nil || !strings.Contains(err.Error(), "vm would not boot") {
+		t.Errorf("err = %v, want the wake failure", err)
+	}
+	if len(*runs) != 0 {
+		t.Errorf("podman ran %d times with the VM down", len(*runs))
 	}
 }

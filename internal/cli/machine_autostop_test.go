@@ -1,0 +1,110 @@
+package cli
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// The VM is needed by whatever lerd runs as a container, which leaves out the
+// units that run on the host: lerd-dns always, nginx once it moved there.
+func TestMachineNeedsDropsHostUnits(t *testing.T) {
+	units := []string{"lerd-dns", "lerd-nginx", "lerd-mysql", "lerd-mysql", "lerd-frankenphp-shop"}
+	got := machineNeeds(units, true)
+	want := []string{"lerd-mysql", "lerd-frankenphp-shop"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("machineNeeds = %v, want %v", got, want)
+	}
+}
+
+func TestMachineNeedsKeepsContainerNginx(t *testing.T) {
+	got := machineNeeds([]string{"lerd-dns", "lerd-nginx"}, false)
+	if !reflect.DeepEqual(got, []string{"lerd-nginx"}) {
+		t.Errorf("machineNeeds = %v, want nginx in its container to need the VM", got)
+	}
+}
+
+func TestMachineNeedsNothingOnAHostOnlySetup(t *testing.T) {
+	if got := machineNeeds([]string{"lerd-dns", "lerd-nginx"}, true); len(got) != 0 {
+		t.Errorf("machineNeeds = %v, want nothing with dns and nginx on the host", got)
+	}
+}
+
+func TestMachineAutoStopRefusalNamesWhy(t *testing.T) {
+	if why := machineAutoStopRefusal("linux", true); !strings.Contains(why, "Linux") {
+		t.Errorf("linux refusal = %q, want it to say Linux has no VM", why)
+	}
+	if why := machineAutoStopRefusal("darwin", false); !strings.Contains(why, "php:runtime native") {
+		t.Errorf("container runtime refusal = %q, want it to point at the native runtime", why)
+	}
+	if why := machineAutoStopRefusal("darwin", true); why != "" {
+		t.Errorf("macOS native refusal = %q, want none", why)
+	}
+}
+
+func TestMachineParkedOnlyWhenOnAllowedAndUnneeded(t *testing.T) {
+	cases := []struct {
+		name    string
+		on      bool
+		refusal string
+		needs   []string
+		want    bool
+	}{
+		{"off", false, "", nil, false},
+		{"refused", true, "linux", nil, false},
+		{"needed", true, "", []string{"lerd-mysql"}, false},
+		{"parked", true, "", nil, true},
+	}
+	for _, c := range cases {
+		if got := machineParked(c.on, c.refusal, c.needs); got != c.want {
+			t.Errorf("%s: machineParked = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestMachineAutoStopSummary(t *testing.T) {
+	cases := []struct {
+		name    string
+		on      bool
+		refusal string
+		needs   []string
+		want    string
+	}{
+		{"off", false, "", nil, "off"},
+		{"refused", true, "no VM here", nil, "no VM here"},
+		{"needed", true, "", []string{"lerd-mysql", "lerd-redis"}, "lerd-mysql, lerd-redis"},
+		{"parked", true, "", nil, "nothing needs"},
+	}
+	for _, c := range cases {
+		if got := machineAutoStopSummary(c.on, c.refusal, c.needs); !strings.Contains(got, c.want) {
+			t.Errorf("%s: summary = %q, want it to mention %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A VM stopped by choice answers no podman call, which is the setting working,
+// not podman being broken.
+func TestPodmanUnreachableFindingWhenParkedIsInfo(t *testing.T) {
+	if status, _, _ := podmanUnreachableFinding(true); status != "info" {
+		t.Errorf("parked status = %q, want info", status)
+	}
+	status, _, hint := podmanUnreachableFinding(false)
+	if status != "fail" || hint == "" {
+		t.Errorf("unparked status = %q hint = %q, want a failure with a hint", status, hint)
+	}
+}
+
+// Turning the setting on where it cannot apply is refused with the reason;
+// turning it off always works, so a stale key can be cleared anywhere.
+func TestSetMachineAutoStopRefusedOffMacNative(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	// A fresh config is the container runtime, so on is refused on every OS.
+	err := SetMachineAutoStop(true)
+	if err == nil {
+		t.Fatal("auto-stop turned on outside macOS native")
+	}
+	if err := SetMachineAutoStop(false); err != nil {
+		t.Errorf("turning auto-stop off failed: %v", err)
+	}
+}

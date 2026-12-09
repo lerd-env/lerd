@@ -528,7 +528,13 @@ func startLerd(emit func(StartEvent), skip []string) error {
 	// external podman-machine restart (which orphans gvproxy port forwards)
 	// from a stop+start the ensure itself performs. No-op on Linux.
 	preEnsureLastUp := currentMachineLastUp()
-	if err := ensurePodmanMachineRunning(); err != nil {
+	// With auto-stop on and nothing to run in it, the VM is left down and the
+	// steps below that talk to it are skipped; a container start boots it.
+	parked := machineStoppedByChoice()
+	if parked {
+		parkMachine()
+		feedback.Note("Podman Machine left stopped, nothing needs it (lerd machine auto-stop)")
+	} else if err := ensurePodmanMachineRunning(); err != nil {
 		return err
 	}
 	migrateExecWorkerPlists()
@@ -566,7 +572,7 @@ func startLerd(emit func(StartEvent), skip []string) error {
 	// inside the Podman Machine VM; it may be absent after a fresh machine
 	// init or if it was pruned. All service containers use --network lerd so
 	// this must succeed before any container is started.
-	if err := podman.EnsureNetwork("lerd", containerDNS); err != nil {
+	if err := ensureNetworkUnlessParked(parked, containerDNS); err != nil {
 		if errors.Is(err, podman.ErrNetworkNeedsMigration) {
 			fmt.Println("  WARN: lerd network schema doesn't match host IPv6 support; run 'lerd install' to recreate")
 		} else {
@@ -667,7 +673,7 @@ func startLerd(emit func(StartEvent), skip []string) error {
 	}
 
 	// Write the shared hosts file mounted into PHP containers at /etc/hosts.
-	if err := podman.WriteContainerHosts(); err != nil {
+	if err := writeContainerHostsUnlessParked(parked); err != nil {
 		fmt.Printf("  WARN: container hosts file: %v\n", err)
 	}
 
@@ -805,7 +811,7 @@ func startLerd(emit func(StartEvent), skip []string) error {
 	// The file was written earlier with a possibly stale address; update it
 	// so containers like Selenium resolve .test domains to the current
 	// lerd-nginx container IP.
-	if err := podman.WriteContainerHosts(); err != nil {
+	if err := writeContainerHostsUnlessParked(parked); err != nil {
 		fmt.Printf("  WARN: browser hosts file: %v\n", err)
 	}
 
@@ -819,7 +825,7 @@ func startLerd(emit func(StartEvent), skip []string) error {
 	// network. This address chains through systemd-resolved, which resolves both .test
 	// domains (via lerd-dns) and internet domains. Using 169.254.1.1 instead of the
 	// host's real upstream avoids NXDOMAIN for .test while retaining internet access.
-	if err := podman.EnsureNetworkDNS("lerd", dns.ReadContainerDNS()); err != nil {
+	if err := ensureNetworkDNSUnlessParked(parked); err != nil {
 		fmt.Printf("  WARN: network DNS: %v\n", err)
 	}
 

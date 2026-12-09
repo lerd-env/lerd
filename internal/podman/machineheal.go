@@ -12,6 +12,14 @@ import (
 // Linux and in tests, where there is no machine VM to restart.
 var MachineHeal func()
 
+// MachineParked reports that the user lets the VM stay stopped because nothing
+// needs it, so a stall probe must not boot it. Wired by the darwin CLI.
+var MachineParked func() bool
+
+// MachineWake boots a VM the user let stop, before a container start needs it.
+// Wired by the darwin CLI; nil on Linux and in tests.
+var MachineWake func(unit string) error
+
 // machineProbeTimeout bounds the "is the VM responsive" probe. A healthy machine
 // answers `podman ps -q` in well under a second, so this only fires on a stall.
 const machineProbeTimeout = 10 * time.Second
@@ -31,6 +39,9 @@ var (
 func EnsureMachineResponsive() error {
 	if MachineHeal == nil {
 		return nil // no machine VM to stall or heal (Linux, tests): skip the probe
+	}
+	if MachineParked != nil && MachineParked() {
+		return nil
 	}
 	// A start or stop owns the machine and keeps podman busy enough to fail the
 	// probe; healing then restarts the VM under it and kills its containers.
