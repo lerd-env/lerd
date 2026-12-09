@@ -63,8 +63,8 @@ func externalService(req ExternalRequest) (*config.CustomService, error) {
 			ext.Port = map[string]int{"http": 80, "https": 443}[u.Scheme]
 		}
 	}
-	if ext.Scheme != "" && !slices.Contains(externalSchemes(role, family), ext.Scheme) {
-		return nil, fmt.Errorf("lerd reaches %s over %s:// only, so %s:// is refused before anything is sent; pass the host without a scheme: lerd service external %s --engine %s --host <host>", req.Engine, strings.Join(externalSchemes(role, family), ":// or "), ext.Scheme, req.Name, req.Engine)
+	if ext.Scheme != "" && !slices.Contains(externalSchemes(role), ext.Scheme) {
+		return nil, fmt.Errorf("lerd reaches %s over %s:// only, so %s:// is refused before anything is sent; pass the host without a scheme: lerd service external %s --engine %s --host <host>", req.Engine, strings.Join(externalSchemes(role), ":// or "), ext.Scheme, req.Name, req.Engine)
 	}
 	if ext.Port == 0 {
 		ext.Port = presetPort(base)
@@ -184,11 +184,8 @@ func externalRole(family, envRole string) string {
 
 // externalSchemes are the URL schemes a role's probe and env speak; no TLS for
 // redis or SMTP yet, so rediss:// and smtps:// stay refused.
-func externalSchemes(role, family string) []string {
-	if role == "meilisearch" {
-		return []string{"http", "https"}
-	}
-	return []string{family}
+func externalSchemes(role string) []string {
+	return map[string][]string{"meilisearch": {"http", "https"}, "redis": {"redis"}, "mailpit": {"smtp"}}[role]
 }
 
 // externalProbeFn asks the server its version; a seam for tests.
