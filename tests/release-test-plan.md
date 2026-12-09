@@ -464,6 +464,9 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] Internet lookups still resolve while lerd-dns is stopped
 - [ ] `lerd start` puts `127.0.0.1:5300` back on the uplink
 - [ ] **`curl -k ... https://demo.test` → 200** after that `lerd start`
+- [ ] After saving a host-local upstream, external lookups use it and local
+      HTTPS still works after `lerd start` and a network reconnect. `lerd quit`
+      restores the connection's DNS and internet lookups work immediately.
 
 ---
 
