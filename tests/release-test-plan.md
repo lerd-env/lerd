@@ -1607,8 +1607,10 @@ skipped rather than quietly passing it.
 - [ ] Switching back to the container runtime brings every site home,
       **https → 200**
 - [ ] With the debug bridge on, `go run ./tools/bench` finishes all three runs
-      on the native runtime with no 502 or 504, and the Mac's TIME_WAIT count
-      (`netstat -an -p tcp | grep -c TIME_WAIT`) stays in the hundreds during it
+      on the native runtime with no 502 or 504, and TIME_WAIT to the native PHP
+      pools (`netstat -an -p tcp | grep TIME_WAIT | grep -cE '\.94[0-9]{2} '`)
+      stays in the hundreds during it; the bench's own client adds about 1.5k
+      more on :80, from nginx closing a connection every 1000 requests
 - [ ] `lerd php:runtime native` prints that nginx moved to the host, `lerd status`
       shows `nginx (host)`, every site including a paused one answers, and
       `lerd php:runtime container` brings the nginx container back the same way
