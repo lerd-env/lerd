@@ -47,7 +47,7 @@ runs:
         path: internal/ui/web/dist
 
     - if: inputs.tray-deps == 'true'
-      uses: awalsh128/cache-apt-pkgs-action@009d70260b0f2e115cfa77447f8bd04c8e797064 # v2.0.0
+      uses: awalsh128/cache-apt-pkgs-action@e229f87d784465340debff6031d8a0debd72b2ee # v2.0.3
       with:
         packages: libayatana-appindicator3-dev
         version: "1.0"
