@@ -451,6 +451,9 @@ func TestRemovePlugin_WithNoSupervisorRunning(t *testing.T) {
 	f := fakeUnits(t)
 	f.units["lerd-plugin-relay-server"] = "x"
 	f.stopErrs = map[string]error{"lerd-plugin-relay-server": fmt.Errorf("stop: %w", services.ErrNoSupervisor)}
+	prev := supervisedProcessRunning
+	supervisedProcessRunning = func(string) bool { return false }
+	t.Cleanup(func() { supervisedProcessRunning = prev })
 	if err := StopPluginProcess("relay", "server"); err != nil {
 		t.Fatalf("StopPluginProcess: %v", err)
 	}
@@ -480,5 +483,24 @@ func TestDenyingProcesses_ReportsAStopThatFailed(t *testing.T) {
 	}
 	if _, ok := f.units["lerd-plugin-relay-server"]; !ok {
 		t.Error("the unit that failed to stop was removed")
+	}
+}
+
+// A supervisor restarting leaves the process running with no one to answer the
+// stop: the unit stays, so the next supervisor adopts it and a retry stops it.
+func TestRemovePlugin_KeepsAProcessTheRestartingSupervisorLeftRunning(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	f.units["lerd-plugin-relay-server"] = "x"
+	f.stopErrs = map[string]error{"lerd-plugin-relay-server": fmt.Errorf("stop: %w", services.ErrNoSupervisor)}
+	prev := supervisedProcessRunning
+	supervisedProcessRunning = func(unit string) bool { return unit == "lerd-plugin-relay-server" }
+	t.Cleanup(func() { supervisedProcessRunning = prev })
+
+	if err := RemovePlugin("relay"); err == nil || !strings.Contains(err.Error(), "restarting") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, ok := f.units["lerd-plugin-relay-server"]; !ok {
+		t.Error("the unit of a process still running was deleted")
 	}
 }

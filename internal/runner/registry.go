@@ -61,6 +61,13 @@ func (g registry) finished(name string) bool {
 	return err == nil
 }
 
+// Running reports whether the process recorded for name in stateDir is still
+// that same process, for a caller asking while no supervisor answers.
+func Running(stateDir, name string) bool {
+	_, ok := registry{dir: stateDir}.live(name)
+	return ok
+}
+
 // live returns the recorded pid when that same process is still running.
 func (g registry) live(name string) (int, bool) {
 	b, err := os.ReadFile(g.path(name))

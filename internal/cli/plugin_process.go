@@ -254,11 +254,20 @@ func StopPluginProcesses(plugin string) error {
 	return errors.Join(errs...)
 }
 
+// supervisedProcessRunning is a seam for tests over the runner's own record.
+var supervisedProcessRunning = services.RunnerProcessRunning
+
 // removePluginProcessUnit keeps the unit when its stop fails, so the process is
 // never left running outside discovery; an unknown unit already stops cleanly.
 func removePluginProcessUnit(unit string) error {
-	if err := podman.StopUnit(unit); err != nil && !errors.Is(err, services.ErrNoSupervisor) {
-		return fmt.Errorf("stopping %s: %w", unit, err)
+	if err := podman.StopUnit(unit); err != nil {
+		// No supervisor means stopped, unless a restarting one left it for the next to adopt.
+		if !errors.Is(err, services.ErrNoSupervisor) {
+			return fmt.Errorf("stopping %s: %w", unit, err)
+		}
+		if supervisedProcessRunning(unit) {
+			return fmt.Errorf("%s is still running while lerd-supervisor is restarting; try again in a moment", unit)
+		}
 	}
 	if err := services.Mgr.RemoveServiceUnit(unit); err != nil {
 		return fmt.Errorf("removing %s: %w", unit, err)
