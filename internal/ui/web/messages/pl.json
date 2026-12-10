@@ -155,6 +155,7 @@
   "dashboard_resources_byKind": "Według rodzaju",
   "dashboard_resources_kindAll": "Wszystko",
   "dashboard_resources_kindVmHint": "To, co zajmuje VM poza kontenerami, które w niej działają",
+  "dashboard_resources_historyKindVm": "Maszyna Podman",
   "dashboard_resources_title": "Zasoby",
   "dashboard_resources_top": "Najbardziej obciążające",
   "dashboard_resources_historyRange": "Zakres czasu",

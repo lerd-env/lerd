@@ -118,6 +118,24 @@ describe('Everything running history', () => {
     expect(tip).toContain('Sites 95 B');
   });
 
+  // The history holds no container rows on the Mac, so its vm kind is the whole
+  // machine there, not what it holds beyond the containers as on the card.
+  it('names the vm kind as the whole machine, not its overhead', async () => {
+    const at = Math.floor((Date.now() - 4 * MIN) / MIN) * MIN;
+    loadStatsHistory.mockImplementation(async () => ({
+      range: '1h',
+      step_ms: MIN,
+      series: [{ name: 'podman-machine-default', kind: 'vm' }, { name: 'lerd-ui', kind: 'lerd' }],
+      points: [{ at, host_mem_bytes: 0, rows: [{ s: 0, mem_bytes: 7000, cpu_percent: 2 }, { s: 1, mem_bytes: 50, cpu_percent: 1 }] }]
+    }));
+    open();
+    await waitFor(() => expect(document.querySelector('[data-history-chart]')).not.toBeNull());
+    await fireEvent.pointerMove(document.querySelector('[data-history-chart]')!, { clientX: 449 });
+    const tip = document.querySelector('[data-history-tooltip]')?.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(tip).toContain('Podman VM');
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('VM overhead');
+  });
+
   // A tap brings no pointer move before its click, so the click alone must pin.
   it('pins from a click with no hover before it', async () => {
     open();

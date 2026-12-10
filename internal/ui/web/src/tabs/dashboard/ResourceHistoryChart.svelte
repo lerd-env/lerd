@@ -35,6 +35,10 @@
   }
   let { history, metric, from, to, pinned, onpin }: Props = $props();
 
+  // The history keeps no container rows on the Mac, so its vm kind is the whole
+  // machine there, not the card's overhead beyond the containers.
+  const label = (k: KindGroup) => (k === 'vm' ? m.dashboard_resources_historyKindVm() : KIND_LABELS[k]());
+
   const HEIGHT = 160;
   const PAD = { top: 8, right: 4, bottom: 18, left: 44 };
   let width = $state(0);
@@ -186,7 +190,7 @@
       {#each kinds as k (k)}
         <div class="flex items-center gap-2">
           <span class="shrink-0 w-2.5 h-2.5 rounded-sm bg-current {KIND_INKS[k]}"></span>
-          <span class="flex-1 text-gray-600 dark:text-gray-300">{KIND_LABELS[k]()}</span>
+          <span class="flex-1 text-gray-600 dark:text-gray-300">{label(k)}</span>
           <span class="font-mono tabular-nums text-gray-800 dark:text-gray-100">{value(hover.totals[k])}</span>
         </div>
       {/each}
@@ -196,7 +200,7 @@
   {#if kinds.length > 1}
     <div class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 pl-11 text-[10px] text-gray-500 dark:text-gray-400">
       {#each kinds as k (k)}
-        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-current {KIND_INKS[k]}"></span>{KIND_LABELS[k]()}</span>
+        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-current {KIND_INKS[k]}"></span>{label(k)}</span>
       {/each}
     </div>
   {/if}

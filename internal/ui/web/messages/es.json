@@ -155,6 +155,7 @@
   "dashboard_resources_byKind": "Por tipo",
   "dashboard_resources_kindAll": "Todo",
   "dashboard_resources_kindVmHint": "Lo que ocupa la VM aparte de los contenedores que corren en ella",
+  "dashboard_resources_historyKindVm": "VM de Podman",
   "dashboard_resources_title": "Recursos",
   "dashboard_resources_top": "Mayores consumidores",
   "dashboard_resources_historyRange": "Intervalo",

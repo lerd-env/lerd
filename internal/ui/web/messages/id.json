@@ -155,6 +155,7 @@
   "dashboard_resources_byKind": "Menurut jenis",
   "dashboard_resources_kindAll": "Semua",
   "dashboard_resources_kindVmHint": "Yang dipakai VM di luar kontainer yang berjalan di dalamnya",
+  "dashboard_resources_historyKindVm": "VM Podman",
   "dashboard_resources_title": "Sumber daya",
   "dashboard_resources_top": "Konsumen teratas",
   "dashboard_resources_historyRange": "Rentang waktu",
