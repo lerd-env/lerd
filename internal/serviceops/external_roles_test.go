@@ -218,7 +218,7 @@ func TestAddExternalDB_RefusesASchemeTheRoleCannotUse(t *testing.T) {
 
 // Schemes follow the protocol a role speaks, so a valkey drop-in still takes redis://.
 func TestExternalSchemes_FollowTheRolesProtocol(t *testing.T) {
-	for role, want := range map[string]string{"redis": "redis", "mailpit": "smtp", "meilisearch": "http,https"} {
+	for role, want := range map[string]string{"redis": "redis", "mailpit": "smtp", "meilisearch": "http,https", "mysql": "mysql", "mariadb": "mariadb,mysql", "postgres": "postgres,postgresql"} {
 		if got := strings.Join(externalSchemes(role), ","); got != want {
 			t.Errorf("%s: schemes = %s, want %s", role, got, want)
 		}

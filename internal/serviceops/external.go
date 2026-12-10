@@ -185,7 +185,7 @@ func externalRole(family, envRole string) string {
 // externalSchemes are the URL schemes a role's probe and env speak; no TLS for
 // redis or SMTP yet, so rediss:// and smtps:// stay refused.
 func externalSchemes(role string) []string {
-	return map[string][]string{"meilisearch": {"http", "https"}, "redis": {"redis"}, "mailpit": {"smtp"}}[role]
+	return map[string][]string{"mysql": {"mysql"}, "mariadb": {"mariadb", "mysql"}, "postgres": {"postgres", "postgresql"}, "meilisearch": {"http", "https"}, "redis": {"redis"}, "mailpit": {"smtp"}}[role]
 }
 
 // externalProbeFn asks the server its version; a seam for tests.
