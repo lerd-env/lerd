@@ -174,7 +174,29 @@ func ExternalDBVars(vars []string, e ExternalDB, host, password string) []string
 		}
 		out = append(out, k+"="+v)
 	}
-	return out
+	return withUsername(out, e.User)
+}
+
+// withUsername adds REDIS_USERNAME beside REDIS_PASSWORD when a user was given
+// and the mapping names none, as Laravel's redis takes an ACL user that way.
+func withUsername(vars []string, user string) []string {
+	if user == "" {
+		return vars
+	}
+	prefix := ""
+	for _, kv := range vars {
+		k, _, _ := strings.Cut(kv, "=")
+		if strings.Contains(strings.ToUpper(k), "USER") {
+			return vars
+		}
+		if p, ok := strings.CutSuffix(k, "_PASSWORD"); ok && prefix == "" {
+			prefix = p
+		}
+	}
+	if prefix == "" {
+		return vars
+	}
+	return append(vars, prefix+"_USERNAME="+user)
 }
 
 // portKey is DB_PORT, database.default.port or email.SMTPPort, never MAIL.transport.

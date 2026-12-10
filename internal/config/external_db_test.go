@@ -321,6 +321,11 @@ func TestExternalDBVars_ServersOtherThanADatabase(t *testing.T) {
 			[]string{"REDIS_HOST=lerd-cache", "REDIS_PORT=6379", "REDIS_PASSWORD=", "CACHE_STORE=redis", "REDIS_URL=redis://lerd-cache:6379/0"},
 			[]string{"REDIS_HOST=cache.lan", "REDIS_PORT=6380", "REDIS_PASSWORD=pw", "CACHE_STORE=redis", "REDIS_URL=redis://:pw@cache.lan:6380/0"},
 		},
+		"redis with an ACL user gains the username key": {
+			ExternalDB{Port: 6380, User: "app"}, "pw",
+			[]string{"REDIS_HOST=lerd-cache", "REDIS_PORT=6379", "REDIS_PASSWORD="},
+			[]string{"REDIS_HOST=cache.lan", "REDIS_PORT=6380", "REDIS_PASSWORD=pw", "REDIS_USERNAME=app"},
+		},
 		"redis without one keeps null": {
 			ExternalDB{Port: 6380}, "",
 			[]string{"REDIS_PASSWORD=null", "REDIS_URL=redis://lerd-cache:6379"},

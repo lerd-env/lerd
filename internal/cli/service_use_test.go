@@ -39,6 +39,13 @@ func TestUseService_PointsTheSiteAtAnExternalServer(t *testing.T) {
 			"pw", "services:\n  - redis\n",
 			[]string{"REDIS_HOST=cache.lan\n", "REDIS_PORT=6380\n", "REDIS_PASSWORD=pw\n", "CACHE_STORE=redis\n"},
 		},
+		"redis with an ACL user": {
+			&config.CustomService{Name: "cache", Family: "redis",
+				EnvVars:  []string{"REDIS_HOST=lerd-redis", "REDIS_PORT=6379", "REDIS_PASSWORD=null", "CACHE_STORE=redis"},
+				External: &config.ExternalDB{Host: "cache.lan", Port: 6380, User: "app"}},
+			"pw", "services:\n  - redis\n",
+			[]string{"REDIS_PASSWORD=pw\n", "REDIS_USERNAME=app\n"},
+		},
 		"meilisearch": {
 			&config.CustomService{Name: "search", Family: "meilisearch",
 				EnvVars:  []string{"SCOUT_DRIVER=meilisearch", "MEILISEARCH_HOST=http://lerd-meilisearch:7700"},
