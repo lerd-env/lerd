@@ -504,3 +504,51 @@ func TestRemovePlugin_KeepsAProcessTheRestartingSupervisorLeftRunning(t *testing
 		t.Error("the unit of a process still running was deleted")
 	}
 }
+
+// A process that keeps crashing must reach failed on systemd instead of
+// restarting every few seconds forever.
+func TestPluginProcessUnit_HasAStartLimit(t *testing.T) {
+	content := pluginProcessUnitContent("relay", "server")
+	unit, _, _ := strings.Cut(content, "[Service]")
+	if !strings.Contains(unit, "StartLimitIntervalSec=60\n") || !strings.Contains(unit, "StartLimitBurst=5\n") {
+		t.Errorf("no start limit in [Unit]:\n%s", content)
+	}
+}
+
+// The unit is disabled before its file goes, so systemd leaves no link to it
+// in default.target.wants.
+func TestStopPluginProcess_DisablesBeforeRemoving(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	f.units["lerd-plugin-relay-server"] = "x"
+	if err := StopPluginProcess("relay", "server"); err != nil {
+		t.Fatal(err)
+	}
+	disable := slices.Index(f.calls, "disable:lerd-plugin-relay-server")
+	remove := slices.Index(f.calls, "remove:lerd-plugin-relay-server")
+	if disable < 0 || remove < 0 || disable > remove {
+		t.Errorf("calls %v, want disable before remove", f.calls)
+	}
+}
+
+// An update that drops a process stops it right away and leaves the ones it
+// still declares running.
+func TestStopUndeclaredPluginProcesses(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	for _, u := range []string{"lerd-plugin-relay-server", "lerd-plugin-relay-old"} {
+		f.units[u] = "x"
+		f.states[u] = "active"
+	}
+	p, err := plugins.Find("relay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	StopUndeclaredPluginProcesses(p)
+	if _, ok := f.units["lerd-plugin-relay-old"]; ok || f.states["lerd-plugin-relay-old"] != "inactive" {
+		t.Error("the process the update dropped still runs")
+	}
+	if _, ok := f.units["lerd-plugin-relay-server"]; !ok || f.states["lerd-plugin-relay-server"] != "active" {
+		t.Error("a process the update kept was stopped")
+	}
+}

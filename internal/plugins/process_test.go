@@ -171,3 +171,32 @@ func TestSetPermission_ReturnsAFailedStop(t *testing.T) {
 		t.Errorf("state = %q, want denied", got)
 	}
 }
+
+// An update tells lerd what the new version declares, so it can stop a
+// process that was dropped; a first install is not an update.
+func TestPlace_ReportsAnUpdate(t *testing.T) {
+	isolate(t)
+	var updated []string
+	orig := OnUpdated
+	OnUpdated = func(p *Plugin) { updated = append(updated, p.Name) }
+	t.Cleanup(func() { OnUpdated = orig })
+
+	src := writePlugin(t, t.TempDir(), "relay", "api_version: 1\nname: relay\n")
+	if _, err := Install(src); err != nil {
+		t.Fatal(err)
+	}
+	if len(updated) != 0 {
+		t.Fatalf("a first install was reported as an update: %v", updated)
+	}
+	stage := t.TempDir()
+	staged := filepath.Join(stage, "plugin")
+	if err := os.Rename(writePlugin(t, stage, "relay", "api_version: 1\nname: relay\n"), staged); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := place(stage, staged, "", true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(updated, []string{"relay"}) {
+		t.Errorf("updated = %v, want [relay]", updated)
+	}
+}

@@ -95,6 +95,7 @@ func place(stage, staged, want string, replace bool, src *Source) (*Plugin, erro
 		}
 	}
 	dest := filepath.Join(Dir(), name)
+	replaced := false
 	if _, err := os.Stat(dest); err == nil {
 		if !replace {
 			return nil, fmt.Errorf("plugin %s is already installed; remove it first", name)
@@ -102,13 +103,22 @@ func place(stage, staged, want string, replace bool, src *Source) (*Plugin, erro
 		if err := os.Rename(dest, filepath.Join(stage, previousName)); err != nil {
 			return nil, err
 		}
+		replaced = true
 	}
 	if err := os.Rename(named, dest); err != nil {
 		return nil, err
 	}
 	ClearFailure(name)
-	return ReadPlugin(dest)
+	p, err := ReadPlugin(dest)
+	if err == nil && replaced && OnUpdated != nil {
+		OnUpdated(p)
+	}
+	return p, err
 }
+
+// OnUpdated runs once an update replaced an installed plugin: lerd wires it to
+// stop the processes the new version no longer declares.
+var OnUpdated func(p *Plugin)
 
 // ValidName reports whether name can be a plugin's, and so a folder name
 // inside the plugins dir that climbs nowhere.

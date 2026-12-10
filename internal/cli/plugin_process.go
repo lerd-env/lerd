@@ -150,8 +150,10 @@ func printPluginProcessStatus() {
 
 // pluginProcessUnitContent runs the process back through lerd rather than
 // directly, so the unit carries no token and every start re-reads the manifest.
+// The start limit lets a process that keeps crashing reach failed on systemd.
 func pluginProcessUnitContent(plugin, process string) string {
-	return "[Unit]\nDescription=Lerd plugin " + plugin + " process " + process + "\nAfter=network.target\n\n" +
+	return "[Unit]\nDescription=Lerd plugin " + plugin + " process " + process + "\nAfter=network.target\n" +
+		"StartLimitIntervalSec=60\nStartLimitBurst=5\n\n" +
 		"[Service]\nExecStart=" + config.LerdBinary() + " plugin process run " + plugin + " " + process +
 		"\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n"
 }
@@ -235,11 +237,28 @@ func StopPluginProcesses(plugin string) error {
 	if !plugins.ValidName(plugin) {
 		return fmt.Errorf("invalid plugin name %q", plugin)
 	}
+	return stopPluginProcessUnits(plugin, func(string) bool { return false })
+}
+
+// StopUndeclaredPluginProcesses stops right away what an update dropped, rather
+// than leaving it running until its next start finds it gone.
+func StopUndeclaredPluginProcesses(p *plugins.Plugin) {
+	err := stopPluginProcessUnits(p.Name, func(process string) bool {
+		_, declared := p.Process(process)
+		return declared
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "stopping processes %s no longer declares: %v\n", p.Name, err)
+	}
+}
+
+func stopPluginProcessUnits(plugin string, keep func(process string) bool) error {
 	removed := false
 	var errs []error
 	for _, unit := range services.Mgr.ListServiceUnits(plugins.ProcessUnit(plugin, "*")) {
 		// The glob also matches a plugin named <plugin>-<more>.
-		if owner, _, ok := plugins.ProcessOfUnit(unit); !ok || owner != plugin {
+		owner, process, ok := plugins.ProcessOfUnit(unit)
+		if !ok || owner != plugin || keep(process) {
 			continue
 		}
 		if err := removePluginProcessUnit(unit); err != nil {
@@ -269,6 +288,8 @@ func removePluginProcessUnit(unit string) error {
 			return fmt.Errorf("%s is still running while lerd-supervisor is restarting; try again in a moment", unit)
 		}
 	}
+	// Disabled before the file goes, or systemd keeps its default.target.wants link.
+	_ = services.Mgr.Disable(unit)
 	if err := services.Mgr.RemoveServiceUnit(unit); err != nil {
 		return fmt.Errorf("removing %s: %w", unit, err)
 	}
