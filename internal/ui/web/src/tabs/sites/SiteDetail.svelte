@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import DetailPanel from '$components/DetailPanel.svelte';
   import SiteHeader from './SiteHeader.svelte';
   import SiteOverview from './SiteOverview.svelte';
@@ -86,6 +87,15 @@
   // and the tab row marks it, without forgetting the choice for when it returns.
   const shown = $derived((active.startsWith('plugin:') && !activePlugin) || (active === 'build' && !canBuild) ? 'overview' : active);
 
+  const branchOf = (domain: string) => site.worktrees?.find((w) => w.domain === domain)?.branch ?? '';
+
+  // What a link to a plugin's tab points at inside it, handed to its page:
+  // #sites/<domain>/plugin:<name>/<open>.
+  const pluginOpen = $derived.by(() => {
+    const [domain, seg, ...open] = $routeRest.split('/');
+    return seg === active && branchOf(domain) === activeWorktreeBranch ? open.join('/') : '';
+  });
+
   // The route can deep-link a sub-tab (e.g. dump notifications go to
   // #sites/<domain>/dumps). When the second segment names a tab, honour it
   // and overwrite the stored selection. A third segment names the Debug lens,
@@ -101,6 +111,11 @@
     } else if (seg.startsWith('plugin:')) {
       active = seg as TabId;
     }
+    // A worktree's domain picks that worktree, and a link to one thing in a
+    // plugin's tab means the checkout it names. Untracked, so the sites poll
+    // does not undo a later pick.
+    const branch = untrack(() => branchOf(parts[0]));
+    if (branch || (seg.startsWith('plugin:') && parts[2])) activeWorktreeBranch = branch;
     if (seg === 'dumps' && isDebugLens(parts[2])) debugLens.set(parts[2] as DebugLens);
   });
 
@@ -132,6 +147,13 @@
   function selectTab(t: TabId) {
     active = t;
     goToTab('sites', `${site.domain}/${t}`);
+  }
+
+  // Picking another checkout leaves the one a link named, so the hash drops it.
+  function pickWorktree(branch: string) {
+    const linked = pluginOpen || branchOf($routeRest.split('/')[0]);
+    activeWorktreeBranch = branch;
+    if (linked) selectTab(active);
   }
 
   const tabBtn = (tab: TabId, isActive: boolean) =>
@@ -169,7 +191,7 @@
     {site}
     tabs={site.paused || !hasExtraTabs ? undefined : tabs}
     {activeWorktreeBranch}
-    onWorktreeChange={(b) => (activeWorktreeBranch = b)}
+    onWorktreeChange={pickWorktree}
     onOpenNginx={() => (nginxOpen = true)}
   />
   {#if site.paused}
@@ -215,7 +237,7 @@
         plugin={activePlugin.name}
         url={activePlugin.site_tab.url}
         title={activePlugin.site_tab.title}
-        context={{ site: site.name ?? '', domain: activeWorktreeDomain(site, activeWorktreeBranch), branch: activeWorktreeBranch }}
+        context={{ site: site.name ?? '', domain: activeWorktreeDomain(site, activeWorktreeBranch), branch: activeWorktreeBranch, ...(pluginOpen && { open: pluginOpen }) }}
       />
     </div>
   {/if}

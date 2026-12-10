@@ -4,10 +4,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/geodro/lerd/internal/plugins"
 )
 
 // broadcastCapture buffers wsMessages broadcast during a test. Reads and
@@ -174,6 +178,114 @@ func TestMailpitWebhook_AddressOnlySender(t *testing.T) {
 	_, _, _, _, _, params, _ := decodeMailNotification(t, got.snapshot()[0].Notification)
 	if params["from"] != "bob@example.com" {
 		t.Errorf("from = %q, want bob@example.com", params["from"])
+	}
+}
+
+// writeMailPlugin installs a plugin in charge of mail notifications.
+func writeMailPlugin(t *testing.T, script string) {
+	t.Helper()
+	bin := filepath.Join(plugins.Dir(), "rec", "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := "api_version: 1\nname: rec\nnotifications: true\nprovides:\n  mail_notification: bin/run\n"
+	if err := os.WriteFile(filepath.Join(plugins.Dir(), "rec", "plugin.yaml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "run"), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func postMail(id string) {
+	req := httptest.NewRequest(http.MethodPost, "/api/webhooks/mailpit", strings.NewReader(`{"ID":"`+id+`","Subject":"Hi","From":{"Address":"bob@example.com"}}`))
+	handleMailpitWebhook(httptest.NewRecorder(), req)
+}
+
+// Each mail is announced once: by the plugin in charge while the user lets it
+// notify, and by lerd before that, after that and once the plugin is gone.
+func TestMailpitWebhook_OneOfLerdAndThePluginAnnounces(t *testing.T) {
+	withHistory(t, "")
+	writeMailPlugin(t, `echo "$1 $LERD_MAIL $(cat)" >> "$LERD_PLUGIN_DATA/runs"`)
+	allow := func(on bool) {
+		if err := plugins.SetNotifications("rec", on); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	postMail("unanswered")
+	allow(true)
+	postMail("allowed")
+	allow(false)
+	postMail("denied")
+	runs, _ := os.ReadFile(filepath.Join(plugins.DataDirFor("rec"), "runs"))
+	if err := os.RemoveAll(filepath.Join(plugins.Dir(), "rec")); err != nil {
+		t.Fatal(err)
+	}
+	postMail("removed")
+
+	// Only the id is handed over: the rest of a mail is whatever its sender wrote.
+	if string(runs) != "send allowed {\"mail\":\"allowed\"}\n" {
+		t.Errorf("plugin runs = %q, want only the mail that came while it was allowed", runs)
+	}
+	if got := announcedMails(t); strings.Join(got, " ") != "removed denied unanswered" {
+		t.Errorf("lerd announced %v", got)
+	}
+}
+
+// A plugin that fails is reported as failing, and lerd does not step in for it.
+func TestMailpitWebhook_AFailingPluginIsReported(t *testing.T) {
+	withHistory(t, "")
+	writeMailPlugin(t, "echo 'no such mail' >&2; exit 1")
+	if err := plugins.SetNotifications("rec", true); err != nil {
+		t.Fatal(err)
+	}
+	postMail("abc123")
+	if f, ok := plugins.LastFailure("rec"); !ok || !strings.Contains(f.Error, "no such mail") {
+		t.Errorf("recorded %+v %v", f, ok)
+	}
+	if got := announcedMails(t); len(got) != 0 {
+		t.Errorf("lerd announced %v", got)
+	}
+}
+
+// announcedMails lists the mails lerd itself announced, newest first, from the
+// history the bell reads.
+func announcedMails(t *testing.T) []string {
+	t.Helper()
+	var ids []string
+	for _, e := range historyList(t) {
+		kind, _, _, _, url, _, _ := decodeMailNotification(t, e.Notification)
+		if kind == "mail" {
+			ids = append(ids, strings.TrimPrefix(url, "#service/mailpit/view/"))
+		}
+	}
+	return ids
+}
+
+// Mailpit waits for its answer before it reports the next mail, so a slow
+// plugin must not hold the answer back.
+func TestMailpitWebhook_AnswersBeforeThePluginFinishes(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	gate := filepath.Join(t.TempDir(), "go")
+	writeMailPlugin(t, `while [ ! -e "`+gate+`" ]; do sleep 0.05; done`)
+	if err := plugins.SetNotifications("rec", true); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(handleMailpitWebhook))
+	defer srv.Close()
+	// Runs before srv.Close, which waits for the handler and so for the plugin.
+	defer func() { _ = os.WriteFile(gate, nil, 0o644) }()
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Post(srv.URL, "application/json", strings.NewReader(`{"ID":"abc123"}`))
+	if err != nil {
+		t.Fatalf("no answer while the plugin runs: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Errorf("status = %d, want 204", resp.StatusCode)
 	}
 }
 

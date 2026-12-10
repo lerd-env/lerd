@@ -237,6 +237,18 @@ The executable runs as `bin/db create` or `bin/db drop`, with the request as JSO
 
 When `create` fails, the worktree keeps sharing the parent's database and the error carries what the plugin wrote to stderr. Lerd never falls back to a full copy on its own. When `drop` fails, the worktree stays on its own database and lerd keeps the record of it, so nothing is left behind unaccounted for. A database kept from a removed worktree is reconnected to only through the plugin that made it: with that plugin removed or no longer in charge, reusing it is refused and the record stays, rather than an empty database taking its place. Lerd's database tools, such as snapshots and the database shell, still work only on databases a lerd service holds.
 
+### mail_notification
+
+When Mailpit catches a mail, lerd runs the plugin's executable instead of sending its own `mail` [notification](notifications.md), so each mail is announced once. It is meant for a plugin that can say more than lerd does, such as which site sent the mail. The job needs lerd 2.1 and `notifications: true`, and lerd keeps announcing mail itself until the user allows the plugin's notifications, and again once they are switched off or the plugin is removed.
+
+The executable runs as `bin/mail send`, with the request as JSON on stdin and each field also as `LERD_<FIELD>`:
+
+| Field | send |
+|---|---|
+| `mail` | the mail's id, which `/api/v1/message/<id>` on Mailpit's web port answers for |
+
+That port is the one published for container port 8025 under `mailpit`'s `secondary_ports` in `/api/services`. The plugin sends the notification itself, through `/api/notifications/plugin`, and lerd reads no answer. Mailpit reports at most one mail a second and skips the rest, so a plugin that must not miss one looks in Mailpit's list for newer mails once that second is over. A run that fails is recorded as the plugin failing, and lerd does not announce that mail in its place.
+
 ## Adding a share tool
 
 A plugin can add public tunnel services to `lerd share` and the dashboard's share menu, next to ngrok, Cloudflare Tunnel and the others lerd ships. Each tool is listed as `<plugin>:<name>`, so it never clashes with a built-in tool or another plugin's. It is used only when picked: from the menu, with `lerd share --tool relay:tunnel`, or as the default set with `lerd share:tool relay:tunnel`. Auto-detection never picks a plugin's tool.
@@ -447,6 +459,10 @@ A terminal runs anything as you, so lerd treats it as `loopback_only` whatever t
 ### Taking the whole page
 
 A page that wants more room, such as a terminal, can cover the whole dashboard with `await lerd.maximize(true)` and go back to its place with `lerd.maximize(false)`; each resolves with whether the page is now maximized. The dashboard puts the page back whenever it is replaced, and leaves Escape to the page, so the page draws its own button to restore it. The call rejects after a moment on an older lerd, so a page can hide that button there.
+
+### Linking to a site tab
+
+A link can open a site tab, and one thing inside it: `#sites/<domain>/plugin:<name>/<id>` shows the tab on that site, or on a worktree when the domain is the worktree's, and hands the page `<id>` as `open`, `lerd.context.open` in the boilerplate's `ui/lerd.js`. Use it as the `url` of a notification about one item, and let the page open that item when it loads. Lerd before 2.1 opens the tab and drops the id.
 
 ### Speaking the user's language
 

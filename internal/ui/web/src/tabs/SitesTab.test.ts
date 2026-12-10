@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import SitesTab from './SitesTab.svelte';
 import { sites, sitesLoaded, type Site } from '$stores/sites';
+import { routeRest } from '$stores/route';
 import { status } from '$stores/status';
 import { sitesSort } from '$stores/sitesSort';
 import { accessMode } from '$stores/accessMode';
@@ -38,6 +39,16 @@ describe('SitesTab workspace sections', () => {
     accessMode.set({ localControl: true } as never);
     setWorkspaces([]);
     sites.set([]);
+  });
+
+  it('marks the site a worktree link is about', () => {
+    sites.set([site({ domain: 'a.test', name: 'a', worktrees: [{ branch: 'fix', domain: 'fix.a.test' }] }), site({ domain: 'b.test', name: 'b' })]);
+    routeRest.set('fix.a.test/plugin:sync/42');
+    const { container } = render(SitesTab);
+    const current = [...container.querySelectorAll('[aria-current="page"]')].map((e) => e.textContent);
+    routeRest.set('');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toContain('a.test');
   });
 
   it('renders no section headers when no workspace is configured', () => {

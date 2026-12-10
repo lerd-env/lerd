@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/push"
 )
 
@@ -47,11 +48,9 @@ func (c *mailpitCreatedTime) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// handleMailpitWebhook receives Mailpit's per-message POST and builds a
-// generic push.Notification that dispatchNotification fans out to both the
-// websocket and to subscribed browsers via Web Push. The endpoint is
-// reachable from inside the mailpit container via host.containers.internal
-// (see the mailpit preset).
+// handleMailpitWebhook receives Mailpit's per-message POST and tells the user,
+// through the plugin in charge of mail notifications or else itself. The mailpit
+// container reaches it via host.containers.internal (see the mailpit preset).
 func handleMailpitWebhook(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -69,6 +68,23 @@ func handleMailpitWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	plugin := plugins.ProviderOf(plugins.JobMailNotification)
+	if plugin == nil || plugins.NotificationState(plugin) != plugins.NotificationsAllowed {
+		announceMail(p)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	// Answered before the plugin runs, so a slow one cannot hold Mailpit up.
+	w.WriteHeader(http.StatusNoContent)
+	_ = http.NewResponseController(w).Flush()
+	// Only the id goes to it: the rest of the mail is whatever its sender wrote.
+	// Provide records a failure against the plugin, and nobody is left to tell.
+	_, _ = plugin.Provide(plugins.JobMailNotification, "send", map[string]string{"mail": p.ID})
+}
+
+// announceMail builds a generic push.Notification that dispatchNotification
+// fans out to both the websocket and to subscribed browsers via Web Push.
+func announceMail(p mailpitWebhookPayload) {
 	from := p.From.Address
 	if p.From.Name != "" && from != "" {
 		from = p.From.Name + " <" + p.From.Address + ">"
@@ -99,6 +115,4 @@ func handleMailpitWebhook(w http.ResponseWriter, r *http.Request) {
 		Data: map[string]string{"id": p.ID},
 		TTL:  60,
 	})
-
-	w.WriteHeader(http.StatusNoContent)
 }

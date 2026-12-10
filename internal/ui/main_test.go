@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -31,7 +32,17 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("CAROOT", caroot)
+	// A goroutine that outlives its test finds the variables that test set gone,
+	// and would read or write the developer's own lerd: one replaced half of a
+	// real VAPID key pair.
+	home, err := os.MkdirTemp("", "lerd-test-home-*")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+	os.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	code := m.Run()
+	os.RemoveAll(home)
 	os.RemoveAll(caroot)
 	os.Exit(code)
 }

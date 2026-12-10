@@ -377,6 +377,11 @@ export function openSiteInBrowser(s: Site, branch: string = '', urlOverride?: st
   window.open(url, '_blank', 'noopener');
 }
 
+// siteOfDomain finds the site a link names, by its own domain or a worktree's.
+export function siteOfDomain(all: Site[], domain: string): Site | undefined {
+  return all.find((s) => s.domain === domain) ?? all.find((s) => s.worktrees?.some((w) => w.domain === domain));
+}
+
 export function activeWorktreeDomain(s: Site, branch: string): string {
   if (!branch) return s.domain;
   const wt = (s.worktrees || []).find((w) => w.branch === branch);

@@ -37,7 +37,7 @@ In native mode, clicking a notification opens the [Lerd desktop app](https://ler
 
 | Kind | Fires when | Default | Urgency |
 | --- | --- | --- | --- |
-| `mail` | Mailpit captures an outgoing email | on | normal |
+| `mail` | Mailpit captures an outgoing email. A [plugin in charge of mail notifications](plugins.md#mail_notification) that you allowed to notify announces it instead, under `plugin_message` | on | normal |
 | `message` | A site sends an SMS, a chat post or a push. Unlike mail, nothing catches these locally, so the notification is the only sign one left the machine. Deduped per site over a five-second window, so one notification fanned out to several recipients is reported once. The only category besides the test that reaches the desktop while a dashboard window has focus: what it announces has already left the machine, and the developer on another tab has no other sign of it | on | normal |
 | `worker_failed` | A queue / horizon / reverb / schedule / stripe worker needs healing: it entered the `failed` state, or it's still enabled yet found stopped (drift, e.g. an FPM restart knocked it out). The dashboard banner surfaces both and offers a one-click heal | on | high |
 | `job_failed` | A queued job ends in the `failed` state, in a queue worker or wherever else it ran. Deduped per site and job class over a five-second window, so a job that is retried three times in a row is reported once | on | high |
