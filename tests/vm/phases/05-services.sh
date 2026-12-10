@@ -182,7 +182,7 @@ fi
 
 # A redis server lerd does not run: added after a PING, then picked by a site.
 if hub_limited; then
-	skip "5.51 service use points a site at an external redis server" "Docker Hub is rate-limiting this network (HTTP 429)"
+	skip "5.54 service use points a site at an external redis server" "Docker Hub is rate-limiting this network (HTTP 429)"
 else
 	exr=$PROJECTS/vmextredis
 	podman run -d --replace --name vmextredis -p 127.0.0.1:6390:6379 docker.io/library/redis:7-alpine redis-server --requirepass vmext >/dev/null 2>&1
@@ -194,9 +194,9 @@ else
 	printf 'APP_KEY=base64:dm1leHRkYnZtZXh0ZGJ2bWV4dGRidm1leHRkYnZtZXg=\nDB_CONNECTION=sqlite\nREDIS_HOST=127.0.0.1\nREDIS_PORT=6379\nCACHE_STORE=redis\n' >"$exr/.env"
 	printf 'proxy:\n  command: python3 -m http.server 43621\n  port: 43621\n' >"$exr/.lerd.yaml"
 	check "a Laravel project links as a host-proxy site" bash -c "cd '$exr' && lerd link --yes"
-	check "5.51 lerd service external refuses a wrong redis password" bash -c "! printf typo | lerd service external vmextredis --engine redis --port 6390 --password-stdin"
-	check "5.51 lerd service external adds the redis server after a PING" bash -c "printf vmext | lerd service external vmextredis --engine redis --port 6390 --password-stdin"
-	check_out "5.51 service use points a site at an external redis server" '^REDIS_HOST=127\.0\.0\.1 REDIS_PASSWORD=vmext REDIS_PORT=6390$' bash -c "cd '$exr' && lerd service use vmextredis >/dev/null 2>&1; echo \$(grep -E '^REDIS_(HOST|PORT|PASSWORD)=' .env | sort)"
+	check "5.54 lerd service external refuses a wrong redis password" bash -c "! printf typo | lerd service external vmextredis --engine redis --port 6390 --password-stdin"
+	check "5.54 lerd service external adds the redis server after a PING" bash -c "printf vmext | lerd service external vmextredis --engine redis --port 6390 --password-stdin"
+	check_out "5.54 service use points a site at an external redis server" '^REDIS_HOST=127\.0\.0\.1 REDIS_PASSWORD=vmext REDIS_PORT=6390$' bash -c "cd '$exr' && lerd service use vmextredis >/dev/null 2>&1; echo \$(grep -E '^REDIS_(HOST|PORT|PASSWORD)=' .env | sort)"
 	(cd "$exr" && lerd unlink) </dev/null >/dev/null 2>&1
 	lerd service remove vmextredis </dev/null >/dev/null 2>&1
 	podman rm -f vmextredis >/dev/null 2>&1

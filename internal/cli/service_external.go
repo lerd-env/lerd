@@ -49,7 +49,7 @@ func newServiceExternalCmd() *cobra.Command {
 	cmd.Flags().StringVar(&req.Engine, "engine", "mysql", strings.Join(serviceops.ExternalEngines(), ", ")+", or a preset standing in for one")
 	cmd.Flags().StringVar(&req.Host, "host", "127.0.0.1", "Where the server listens, or its URL such as https://search.example.com; 127.0.0.1 means this machine")
 	cmd.Flags().IntVar(&req.Port, "port", 0, "The server's port; the engine's usual one when left out")
-	cmd.Flags().StringVar(&req.User, "user", "", "For a database, a user allowed to list, create and drop databases (root when left out); for a mail server, its login")
+	cmd.Flags().StringVar(&req.User, "user", "", "For a database, a user allowed to list, create and drop databases (root when left out); for redis with ACLs or a mail server, its login")
 	cmd.Flags().StringVar(&req.Tools, "tools", "", "The folder holding the server's clients, such as mysqldump or pg_dump; found on your PATH when left out")
 	cmd.Flags().BoolVar(&update, "update", false, "Change the password, key or tools folder of a server already added")
 	cmd.Flags().BoolVar(&passwordStdin, "password-stdin", false, "Read the password, or Meilisearch's key, from stdin rather than asking for it")

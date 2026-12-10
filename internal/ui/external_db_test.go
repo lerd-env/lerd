@@ -73,7 +73,7 @@ func TestSiteDBUse_PicksTheCommandForTheServersRole(t *testing.T) {
 	t.Cleanup(func() { runLerdFn = prev })
 	site := &config.Site{Name: "shop", Path: t.TempDir()}
 	for _, name := range []string{"dbngin", "cache"} {
-		if res := siteDBUse(site, name); !res.OK {
+		if res := siteServiceUse(site, name); !res.OK {
 			t.Fatalf("%s: %+v", name, res)
 		}
 	}

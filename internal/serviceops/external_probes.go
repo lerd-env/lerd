@@ -27,8 +27,8 @@ func dialExternal(e config.ExternalDB) (net.Conn, error) {
 	return conn, nil
 }
 
-// probeRedis sends PING, after AUTH when there is a password, and reads the
-// version from INFO.
+// probeRedis sends PING, after AUTH (with the user when given) when there is a
+// password, and reads the version from INFO.
 func probeRedis(svc *config.CustomService, password string) (string, error) {
 	conn, err := dialExternal(*svc.External)
 	if err != nil {
@@ -37,7 +37,12 @@ func probeRedis(svc *config.CustomService, password string) (string, error) {
 	defer conn.Close()
 	r := bufio.NewReader(conn)
 	if password != "" {
-		if _, err := redisCommand(conn, r, "AUTH", password); err != nil {
+		// A user is how an ACL server, managed redis among them, takes the login.
+		auth := []string{"AUTH", password}
+		if svc.External.User != "" {
+			auth = []string{"AUTH", svc.External.User, password}
+		}
+		if _, err := redisCommand(conn, r, auth...); err != nil {
 			return "", err
 		}
 	}

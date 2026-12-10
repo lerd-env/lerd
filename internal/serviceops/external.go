@@ -56,8 +56,15 @@ func externalService(req ExternalRequest) (*config.CustomService, error) {
 	}
 	ext := config.ExternalDB{Host: containerHost(req.Host), Port: req.Port, User: req.User}
 	if u, err := url.Parse(req.Host); err == nil && u.Scheme != "" && u.Host != "" {
+		// Only the scheme, host and port are kept, so anything else would be dropped unseen.
+		if u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+			return nil, fmt.Errorf("--host takes a scheme, host and port only; pass the login with --user and the password when asked, and leave out any path")
+		}
 		ext.Scheme, ext.Host = u.Scheme, containerHost(u.Hostname())
 		if p, err := strconv.Atoi(u.Port()); err == nil {
+			if req.Port != 0 && req.Port != p {
+				return nil, fmt.Errorf("the URL names port %d and --port %d; give the port once", p, req.Port)
+			}
 			ext.Port = p
 		} else if ext.Port == 0 {
 			ext.Port = map[string]int{"http": 80, "https": 443}[u.Scheme]

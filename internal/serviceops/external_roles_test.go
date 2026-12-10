@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -46,7 +47,14 @@ func serve(t *testing.T, handle func(net.Conn)) int {
 }
 
 // fakeRedis speaks enough RESP to answer AUTH, PING and INFO.
-func fakeRedis(password string) func(net.Conn) {
+func fakeRedis(password string) func(net.Conn) { return fakeRedisACL("", password) }
+
+// fakeRedisACL takes only AUTH user password when user is set, like an ACL server.
+func fakeRedisACL(user, password string) func(net.Conn) {
+	login := []string{"AUTH", password}
+	if user != "" {
+		login = []string{"AUTH", user, password}
+	}
 	return func(conn net.Conn) {
 		r := bufio.NewReader(conn)
 		authed := password == ""
@@ -63,7 +71,7 @@ func fakeRedis(password string) func(net.Conn) {
 				args = append(args, strings.TrimSpace(arg))
 			}
 			switch {
-			case args[0] == "AUTH" && args[1] == password:
+			case slices.Equal(args, login):
 				authed = true
 				io.WriteString(conn, "+OK\r\n")
 			case args[0] == "AUTH":
@@ -112,6 +120,37 @@ func TestAddExternalDB_ARedisServerRefusingThePasswordSavesNothing(t *testing.T)
 	}
 	if config.CustomServiceExists("cache") {
 		t.Error("nothing may be saved")
+	}
+}
+
+func TestAddExternalDB_ARedisServerWithACLsTakesTheUser(t *testing.T) {
+	externalRoleFixture(t)
+	port := serve(t, fakeRedisACL("app", "pw"))
+	svc, err := AddExternalDB(ExternalRequest{Name: "cache", Engine: "redis", Host: "127.0.0.1", Port: port, User: "app", Password: "pw"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if svc.External.User != "app" {
+		t.Errorf("user = %q, want app", svc.External.User)
+	}
+}
+
+// A URL keeps only its scheme, host and port, so a login, path or second port is refused unseen.
+func TestAddExternalDB_RefusesWhatAURLWouldDrop(t *testing.T) {
+	externalRoleFixture(t)
+	var dialed atomic.Bool
+	port := strconv.Itoa(serve(t, func(c net.Conn) { dialed.Store(true); c.Close() }))
+	for _, req := range []ExternalRequest{
+		{Name: "db", Engine: "mysql", Host: "mysql://app:secret@127.0.0.1:" + port},
+		{Name: "search", Engine: "meilisearch", Host: "http://127.0.0.1:" + port + "/meili"},
+		{Name: "search", Engine: "meilisearch", Host: "http://127.0.0.1:" + port, Port: 7700},
+	} {
+		if _, err := AddExternalDB(req); err == nil {
+			t.Errorf("%s was accepted", req.Host)
+		}
+	}
+	if dialed.Load() {
+		t.Error("a server was dialled before its URL was refused")
 	}
 }
 

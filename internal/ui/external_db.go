@@ -84,10 +84,10 @@ func handleExternalDB(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"name": svc.Name})
 }
 
-// siteDBUse points a site at a database service, or at an external server of
+// siteServiceUse points a site at a database service, or at an external server of
 // another role, through the same command the terminal runs, so the env is
 // written by the one code path that knows how.
-func siteDBUse(site *config.Site, service string) SiteActionResponse {
+func siteServiceUse(site *config.Site, service string) SiteActionResponse {
 	if service == "" {
 		return SiteActionResponse{Error: "name parameter required"}
 	}
