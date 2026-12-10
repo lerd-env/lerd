@@ -12,6 +12,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/envfile"
 	nodeDet "github.com/geodro/lerd/internal/node"
+	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 )
 
@@ -23,6 +24,11 @@ import (
 // whole set at the generation boundary makes that structural rather than a
 // property of whichever field someone remembered.
 func validateWorkerUnitFields(unitName string, fields map[string]string) error {
+	// lerd-plugin-<plugin>-<process> belongs to plugin processes, whatever the
+	// worker and site names that spelled it.
+	if plugins.IsProcessUnit(unitName) {
+		return fmt.Errorf("worker unit %s would take a plugin process's name: rename the worker so its unit does not start with lerd-plugin-", unitName)
+	}
 	// Sorted so the same bad unit always names the same field first.
 	names := make([]string, 0, len(fields))
 	for name := range fields {

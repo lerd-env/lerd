@@ -309,9 +309,6 @@ func prepareWorkerStart(siteName, sitePath, phpVersion, workerName string, w con
 	if msg := noContainerForWorkerMsg(siteName, workerName, w); msg != "" {
 		return nil, errors.New(msg)
 	}
-	if err := reservedWorkerName(workerName); err != nil {
-		return nil, err
-	}
 	if err := worktreeWorkerBlock(siteName, sitePath, workerName, w); err != nil {
 		return nil, err
 	}
@@ -642,15 +639,6 @@ func workerNames(siteName, sitePath, workerName string) (unit, display string) {
 	}
 	wtBase := filepath.Base(sitePath)
 	return unit + "-" + config.WorktreeUnitSlug(wtBase), display + "/" + wtBase
-}
-
-// reservedWorkerName refuses a worker whose unit, lerd-<worker>-<site>, could be
-// a plugin process's lerd-plugin-<plugin>-<process>.
-func reservedWorkerName(workerName string) error {
-	if plugins.IsProcessUnit("lerd-" + workerName) {
-		return fmt.Errorf("worker name %q is reserved: names starting with plugin- belong to plugin processes, rename the worker", workerName)
-	}
-	return nil
 }
 
 // WorkerUnitName is a thin wrapper around workerNames for callers that only

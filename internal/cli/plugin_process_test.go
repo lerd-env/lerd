@@ -574,15 +574,17 @@ func TestStopUndeclaredPluginProcesses_ReportsAFailedStop(t *testing.T) {
 	}
 }
 
-// A worker named plugin-relay on site server would be lerd-plugin-relay-server,
-// plugin relay's process server, so the name is refused.
-func TestReservedWorkerName(t *testing.T) {
-	if err := reservedWorkerName("plugin-relay"); err == nil || !strings.Contains(err.Error(), "reserved") {
-		t.Errorf("plugin-relay = %v, want refused", err)
+// A worker whose unit would be lerd-plugin-<plugin>-<process> is refused, by
+// either spelling: worker plugin-relay on site server, or plugin on relay-server.
+func TestWorkerUnit_CannotTakeAPluginProcessName(t *testing.T) {
+	for _, unit := range []string{"lerd-plugin-relay-server", WorkerUnitName("relay-server", "", "plugin")} {
+		if err := validateWorkerUnitFields(unit, nil); err == nil || !strings.Contains(err.Error(), "plugin process") {
+			t.Errorf("%s = %v, want refused", unit, err)
+		}
 	}
-	for _, ok := range []string{"queue", "plugins", "myplugin-x"} {
-		if err := reservedWorkerName(ok); err != nil {
-			t.Errorf("%s refused: %v", ok, err)
+	for _, unit := range []string{"lerd-queue-shop", WorkerUnitName("shop", "", "plugins")} {
+		if err := validateWorkerUnitFields(unit, nil); err != nil {
+			t.Errorf("%s refused: %v", unit, err)
 		}
 	}
 }
