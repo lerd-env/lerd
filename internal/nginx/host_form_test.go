@@ -2,10 +2,12 @@ package nginx
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/nativephp"
 )
 
 const containerForm = `server {
@@ -71,8 +73,9 @@ func TestHostForm_ListensDirectlyOnAnUnforwardedPort(t *testing.T) {
 func TestHostForm_PinsThePublicPortAndDropsContainerOnlyLines(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	got := string(hostForm([]byte("user root;\npid /tmp/nginx.pid;\nproxy_set_header X-Forwarded-Port $server_port;\nfastcgi_param SERVER_PORT $server_port;\n")))
+	got := string(hostForm([]byte("user root;\nworker_processes auto;\npid /tmp/nginx.pid;\nproxy_set_header X-Forwarded-Port $server_port;\nfastcgi_param SERVER_PORT $server_port;\n")))
 	for _, want := range []string{
+		"worker_processes 4;",
 		"proxy_set_header X-Forwarded-Port $lerd_public_port;",
 		"fastcgi_param SERVER_PORT $lerd_public_port;",
 		"pid " + filepath.Join(config.RunDir(), "nginx.pid") + ";",
@@ -81,8 +84,13 @@ func TestHostForm_PinsThePublicPortAndDropsContainerOnlyLines(t *testing.T) {
 			t.Errorf("host form missing %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "user root;") || strings.Contains(got, "$server_port") {
-		t.Errorf("host form kept a container-only line:\n%s", got)
+	for _, gone := range []string{"user root;", "worker_processes auto;", "$server_port"} {
+		if strings.Contains(got, gone) {
+			t.Errorf("host form kept a container-only line %q:\n%s", gone, got)
+		}
+	}
+	if again := string(hostForm([]byte(got))); again != got {
+		t.Errorf("hostForm is not idempotent:\n%s", again)
 	}
 	if !strings.Contains(publicPortMap(), "17443 443;") || !strings.Contains(publicPortMap(), "${server_port}") {
 		t.Errorf("public port map should map the loopback ports back, from ${server_port}:\n%s", publicPortMap())
@@ -106,5 +114,23 @@ func TestHostForm_UnforwardedPortFollowsLANExposure(t *testing.T) {
 	}
 	if again := string(hostForm([]byte(got))); again != got {
 		t.Errorf("hostForm is not idempotent:\n%s", again)
+	}
+}
+
+// Every kept host connection holds a native PHP child, so the host caches must
+// leave children free for connections outside them, like profiler.localhost.
+func TestHostKeepaliveLeavesNativeChildrenFree(t *testing.T) {
+	got, err := nativephp.FPMConfig("8.4", "/dev/null")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var children int
+	for _, line := range strings.Split(got, "\n") {
+		if v, ok := strings.CutPrefix(line, "pm.max_children = "); ok {
+			children, _ = strconv.Atoi(v)
+		}
+	}
+	if kept := hostNginxWorkers * nativeKeepaliveHost; kept >= children {
+		t.Errorf("host nginx keeps %d connections, pm.max_children = %d leaves none free", kept, children)
 	}
 }

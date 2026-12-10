@@ -1531,6 +1531,9 @@ skipped rather than quietly passing it.
 - [ ] `lerd php:ext` and `lerd php:pkg` refuse under this runtime, and
       `lerd shell` says there is no container to enter rather than starting one
 - [ ] Xdebug, `dump()` and the profiler all still work, **200 with each**
+- [ ] With nginx on the host, its `nginx.conf` says `worker_processes 4;`,
+      `_native-upstreams.conf` says `keepalive 24;`, and right after a burst
+      of requests to a site the Profiler view still loads, **200**
 - [ ] With Xdebug on, switch native to container and back: the ini is rewritten
       each way, and `lerd php -v` inside the container shows no failed load of
       the native `xdebug.so`
