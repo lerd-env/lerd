@@ -145,6 +145,17 @@ func TestPluginProcesses_Refusals(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("a LAN caller = %d, want 403", rec.Code)
 	}
+	// A local reverse proxy connects from loopback for a remote caller.
+	rec = httptest.NewRecorder()
+	req = processRequest(t, http.MethodGet, "/api/plugin-processes", "echo")
+	req.Header.Set("X-Forwarded-For", "203.0.113.9")
+	handlePluginProcesses(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("a proxied caller = %d, want 403", rec.Code)
+	}
+	if !isLoopbackOnlyPath("/api/plugin-processes/server/start") {
+		t.Error("the remote dashboard gate must keep the processes API host-only")
+	}
 }
 
 // The plugin's card lists each process with whether it runs.

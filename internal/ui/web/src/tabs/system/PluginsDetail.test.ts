@@ -120,6 +120,24 @@ it('lists a plugin\'s processes with their state on its Features tab', async () 
   expect(dialog.getByText('Stopped')).toBeTruthy();
 });
 
+// A process that stops outside the dashboard shows as stopped while the tab is open.
+it('refreshes the process states while the Features tab is open', async () => {
+  installed = [{ name: 'hello', features: [{ kind: 'process', name: 'server', detail: 'bin/serve', state: 'active' }] }];
+  const { findByText, getByRole } = render(PluginsDetail);
+  await fireEvent.click(await findByText('hello'));
+  const dialog = within(getByRole('dialog'));
+  vi.useFakeTimers();
+  try {
+    await fireEvent.click(dialog.getByRole('tab', { name: 'Features' }));
+    expect(dialog.getByText('Running')).toBeTruthy();
+    installed = [{ name: 'hello', features: [{ kind: 'process', name: 'server', detail: 'bin/serve', state: 'inactive' }] }];
+    await vi.advanceTimersByTimeAsync(5000);
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(await dialog.findByText('Stopped')).toBeTruthy();
+});
+
 // A broken plugin is exactly the one a user most needs to get rid of.
 it('removes a plugin from its detail after confirming, broken ones included', async () => {
   const { findByText, getAllByRole } = render(PluginsDetail);

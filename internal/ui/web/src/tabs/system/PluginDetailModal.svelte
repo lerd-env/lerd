@@ -8,7 +8,7 @@
   import Toggle from '$components/Toggle.svelte';
   import DOMPurify from 'dompurify';
   import { apiUrl } from '$lib/api';
-  import { loadPluginDocs, loadPluginLogs, authorProfile, type PluginFailure, type PluginFeature, type PluginSchedule } from '$stores/plugins';
+  import { loadPluginDocs, loadPluginLogs, loadManagedPlugins, authorProfile, type PluginFailure, type PluginFeature, type PluginSchedule } from '$stores/plugins';
   import { m } from '../../paraglide/messages.js';
 
   // One plugin in full, from an installed or a catalog card; an installed one
@@ -54,6 +54,12 @@
 
   type Tab = 'overview' | 'features' | 'docs' | 'logs';
   let tab = $state<Tab>('overview');
+  // Processes start, stop and fail outside the dashboard, so an open Features tab polls their state.
+  $effect(() => {
+    if (!installed || tab !== 'features' || !features.some((f) => f.kind === 'process')) return;
+    const id = setInterval(() => void loadManagedPlugins().catch(() => {}), 5000);
+    return () => clearInterval(id);
+  });
   const tabs = $derived([
     { id: 'overview' as Tab, label: m.sites_tabs_overview() },
     { id: 'features' as Tab, label: m.system_plugins_tabFeatures(), hidden: !features.length && !adds.length },

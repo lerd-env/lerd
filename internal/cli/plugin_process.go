@@ -154,7 +154,7 @@ func printPluginProcessStatus() {
 func pluginProcessUnitContent(plugin, process string) string {
 	return "[Unit]\nDescription=Lerd plugin " + plugin + " process " + process + "\nAfter=network.target\n" +
 		"StartLimitIntervalSec=60\nStartLimitBurst=5\n\n" +
-		"[Service]\nExecStart=" + config.LerdBinary() + " plugin process run " + plugin + " " + process +
+		"[Service]\nExecStart=" + podman.ShellQuote(config.LerdBinary()) + " plugin process run " + plugin + " " + process +
 		"\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n"
 }
 
@@ -183,6 +183,11 @@ func StartPluginProcess(plugin, process string) error {
 	if err := processesAllowed(p); err != nil {
 		return err
 	}
+	unlock, err := config.LockPluginProcesses()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	unit := plugins.ProcessUnit(plugin, process)
 	changed, err := services.Mgr.WriteServiceUnitIfChanged(unit, pluginProcessUnitContent(plugin, process))
 	if err != nil {
@@ -208,6 +213,11 @@ func StopPluginProcess(plugin, process string) error {
 	if p, proc, ok := plugins.ProcessOfUnit(unit); !ok || p != plugin || proc != process {
 		return fmt.Errorf("invalid plugin process %q of %q", process, plugin)
 	}
+	unlock, err := config.LockPluginProcesses()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if err := removePluginProcessUnit(unit); err != nil {
 		return err
 	}
@@ -250,6 +260,11 @@ func StopUndeclaredPluginProcesses(p *plugins.Plugin) error {
 }
 
 func stopPluginProcessUnits(plugin string, keep func(process string) bool) error {
+	unlock, err := config.LockPluginProcesses()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	removed := false
 	var errs []error
 	for _, unit := range services.Mgr.ListServiceUnits(plugins.ProcessUnit(plugin, "*")) {

@@ -777,7 +777,7 @@ func addProcessStates(p *plugins.Plugin, features []plugins.Feature) {
 // handlePluginProcesses lets a plugin run its own processes with its token:
 // GET lists them with their state, POST <name>/start or <name>/stop.
 func handlePluginProcesses(w http.ResponseWriter, r *http.Request) {
-	if !isLoopbackRequest(r) {
+	if !isLocalControlRequest(r) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}

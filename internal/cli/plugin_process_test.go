@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
@@ -570,5 +571,31 @@ func TestStopUndeclaredPluginProcesses_ReportsAFailedStop(t *testing.T) {
 	}
 	if _, ok := f.units["lerd-plugin-relay-old"]; !ok {
 		t.Error("the unit was deleted although its process may still run")
+	}
+}
+
+// A worker named plugin-relay on site server would be lerd-plugin-relay-server,
+// plugin relay's process server, so the name is refused.
+func TestReservedWorkerName(t *testing.T) {
+	if err := reservedWorkerName("plugin-relay"); err == nil || !strings.Contains(err.Error(), "reserved") {
+		t.Errorf("plugin-relay = %v, want refused", err)
+	}
+	for _, ok := range []string{"queue", "plugins", "myplugin-x"} {
+		if err := reservedWorkerName(ok); err != nil {
+			t.Errorf("%s refused: %v", ok, err)
+		}
+	}
+}
+
+// The lerd binary may live under a path with a space; the unit must still run it.
+func TestPluginProcessUnit_QuotesTheBinary(t *testing.T) {
+	t.Setenv("HOME", "/Users/My Name") // a test binary falls back to ~/.local/bin/lerd
+	bin := config.LerdBinary()
+	if !strings.Contains(bin, " ") {
+		t.Skipf("binary path %q has no space to quote", bin)
+	}
+	content := pluginProcessUnitContent("relay", "server")
+	if got := services.UnitExecBinary(content); got != bin {
+		t.Errorf("unit runs %q, want %q:\n%s", got, bin, content)
 	}
 }
