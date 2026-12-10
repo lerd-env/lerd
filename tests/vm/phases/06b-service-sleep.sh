@@ -121,9 +121,9 @@ lerd service start mysql </dev/null >/dev/null 2>&1
 kept_awake_is() { api GET /api/services | python3 -c 'import json,sys; s=next(s for s in json.load(sys.stdin) if s["name"]==sys.argv[1]); sys.exit(0 if (sys.argv[2] in (s.get("kept_awake_by") or [])) == (sys.argv[3]=="yes") else 1)' "$1" "$2" "$3"; }
 api GET /api/services >/dev/null
 check "lerd idle pin" lerd idle pin "$name"
-check "6.44 the services list names the pinned site keeping mysql awake" wait_for 10 kept_awake_is mysql "$name" yes
+check "6.48 the services list names the pinned site keeping mysql awake" wait_for 10 kept_awake_is mysql "$name" yes
 check "lerd idle unpin" lerd idle unpin "$name"
-check "6.44 and drops it once unpinned" wait_for 10 kept_awake_is mysql "$name" no
+check "6.48 and drops it once unpinned" wait_for 10 kept_awake_is mysql "$name" no
 
 # lerd env's record of what it wired must not outlive the env on a container
 # site: with MAIL_HOST commented out, a pin no longer keeps mailpit awake.
@@ -135,20 +135,20 @@ cp .env .env.vm-bak
 sed -i 's/^MAIL_HOST=/#MAIL_HOST=/' .env
 api GET /api/services >/dev/null
 check "lerd idle pin" lerd idle pin "$name"
-check "6.58 a stale wired record does not keep mailpit awake" wait_for 10 kept_awake_is mailpit "$name" no
+check "6.24 a stale wired record does not keep mailpit awake" wait_for 10 kept_awake_is mailpit "$name" no
 site_services() { api GET /api/sites | python3 -c 'import json,sys; print([s.get("services") for s in json.load(sys.stdin) if s["name"]==sys.argv[1]])' "$1"; }
 overview_drops() { ! site_services "$1" | grep -q "'$2'"; }
 export -f site_services overview_drops api
 # The sites snapshot catches up a moment after the env change, as the list above.
-check "6.58 and the Overview drops mailpit" wait_for 10 overview_drops "$name" mailpit
+check "6.24 and the Overview drops mailpit" wait_for 10 overview_drops "$name" mailpit
 check "lerd idle unpin" lerd idle unpin "$name"
 mv .env.vm-bak .env
 touch .env
 
 wait_for 240 asleep mysql
 check "lerd idle services off" lerd idle services off
-check "6.24 idle services off wakes mysql" wait_for 60 unit_active lerd-mysql
-check "6.24 the real vhost is back" wait_for 30 bash -c "! grep -q _lerd/wake '$vhost'"
+check "6.25 idle services off wakes mysql" wait_for 60 unit_active lerd-mysql
+check "6.25 the real vhost is back" wait_for 30 bash -c "! grep -q _lerd/wake '$vhost'"
 expect_200 "6.24" "$url"
 
 # 6.21 last: it turns snapshots on and restarts the watcher.

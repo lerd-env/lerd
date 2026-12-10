@@ -3,9 +3,11 @@
 
 usage: checkboxes.py list [phase...]        every checkbox with its id
        checkboxes.py coverage <log>...     which checkboxes the logs cover
+       checkboxes.py stable <base> [plan]  fail when a checkbox in base moved
 
 Checkbox ids are <phase>.<n>, numbered in plan order. A check covers a
-checkbox when its name starts with the id ("2.6 https answers 200").
+checkbox when its name starts with the id ("2.6 https answers 200"), so a
+new checkbox goes at the end of its phase, where it moves no other one.
 """
 import re
 import sys
@@ -73,8 +75,28 @@ def coverage(logs):
     return 1 if missing_total else 0
 
 
+def stable(base, plan):
+    """Names each checkbox of base that plan words the same under another id;
+    one reworded where it stands is not a move."""
+    now = {}
+    for i in extract(plan):
+        now.setdefault((i[1], i[2]), []).append(i[0])
+    moved = 0
+    for i in extract(base):
+        # A checkbox worded the same twice in a phase matches in plan order.
+        ids = now.get((i[1], i[2]))
+        new = ids.pop(0) if ids else None
+        if new and new != i[0]:
+            print(f"{i[0]} is now {new}: {i[2][:100]}")
+            moved += 1
+    if moved:
+        print("A checkbox added or removed in the middle of a phase moves the ones after it, "
+              "and the VM checks name them by id; add it at the end of its phase instead.")
+    return 1 if moved else 0
+
+
 def main():
-    if len(sys.argv) < 2 or sys.argv[1] not in ("list", "coverage"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("list", "coverage", "stable"):
         print(__doc__, file=sys.stderr)
         sys.exit(2)
     if sys.argv[1] == "list":
@@ -83,6 +105,12 @@ def main():
             if not want or i[1] in want:
                 print(f"{i[0]}\t{i[2]}")
         return
+    if sys.argv[1] == "stable":
+        if len(sys.argv) not in (3, 4):
+            print(__doc__, file=sys.stderr)
+            sys.exit(2)
+        plan = Path(sys.argv[3]) if len(sys.argv) == 4 else PLAN
+        sys.exit(stable(Path(sys.argv[2]).read_text(), plan.read_text()))
     sys.exit(coverage(sys.argv[2:]))
 
 
