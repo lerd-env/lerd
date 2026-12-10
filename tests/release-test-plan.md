@@ -1312,6 +1312,11 @@ Other surfaces:
       list filtered to it, Show all opens every row heaviest first, the CPU
       column header there ranks by CPU, and a row opens its page and closes
       the list
+- [ ] With no dashboard open for a few minutes, `/api/stats/history` still
+      has a point for each of those minutes, the rows tagged as `/api/stats`
+      tags them (every container on Linux, only the host-side processes on
+      macOS), `?range=7d` comes back as no more than 120 points, and lerd-ui
+      idles no busier than it did before
 
 ---
 

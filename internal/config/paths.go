@@ -625,6 +625,12 @@ func NotificationsDB() string {
 	return filepath.Join(DataDir(), "notifications.db")
 }
 
+// StatsHistoryDB keeps a week of the Resources card's readings, which lerd-ui
+// samples whether or not a dashboard is open.
+func StatsHistoryDB() string {
+	return filepath.Join(DataDir(), "stats-history.db")
+}
+
 // RequestStatsDB is the durable SQLite store of individual requests the watcher
 // writes and lerd-ui reads to build the request-timing analytics view over any
 // window. Unlike the ephemeral snapshot it lives in DataDir so history survives
