@@ -16,6 +16,15 @@ import (
 	"github.com/geodro/lerd/internal/podman"
 )
 
+// refusePluginProcessUnit refuses a worker unit spelled like a plugin process's
+// lerd-plugin-<plugin>-<process>, whatever worker and site names produced it.
+func refusePluginProcessUnit(unitName string) error {
+	if plugins.IsProcessUnit(unitName) {
+		return fmt.Errorf("worker unit %s would take a plugin process's name: rename the worker so its unit does not start with lerd-plugin-", unitName)
+	}
+	return nil
+}
+
 // validateWorkerUnitFields refuses any value that would break out of its line
 // in a generated unit. Every one of these is interpolated into a single-line
 // directive, and a project's .lerd.yaml can set the worker ones, so checking
@@ -24,11 +33,6 @@ import (
 // whole set at the generation boundary makes that structural rather than a
 // property of whichever field someone remembered.
 func validateWorkerUnitFields(unitName string, fields map[string]string) error {
-	// lerd-plugin-<plugin>-<process> belongs to plugin processes, whatever the
-	// worker and site names that spelled it.
-	if plugins.IsProcessUnit(unitName) {
-		return fmt.Errorf("worker unit %s would take a plugin process's name: rename the worker so its unit does not start with lerd-plugin-", unitName)
-	}
 	// Sorted so the same bad unit always names the same field first.
 	names := make([]string, 0, len(fields))
 	for name := range fields {

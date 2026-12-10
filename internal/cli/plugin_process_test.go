@@ -578,12 +578,12 @@ func TestStopUndeclaredPluginProcesses_ReportsAFailedStop(t *testing.T) {
 // either spelling: worker plugin-relay on site server, or plugin on relay-server.
 func TestWorkerUnit_CannotTakeAPluginProcessName(t *testing.T) {
 	for _, unit := range []string{"lerd-plugin-relay-server", WorkerUnitName("relay-server", "", "plugin")} {
-		if err := validateWorkerUnitFields(unit, nil); err == nil || !strings.Contains(err.Error(), "plugin process") {
+		if err := refusePluginProcessUnit(unit); err == nil || !strings.Contains(err.Error(), "plugin process") {
 			t.Errorf("%s = %v, want refused", unit, err)
 		}
 	}
-	for _, unit := range []string{"lerd-queue-shop", WorkerUnitName("shop", "", "plugins")} {
-		if err := validateWorkerUnitFields(unit, nil); err != nil {
+	for _, unit := range []string{"lerd-queue-shop", WorkerUnitName("shop", "", "plugins"), WorkerUnitName("shop", "", "lerd-plugin-watch")} {
+		if err := refusePluginProcessUnit(unit); err != nil {
 			t.Errorf("%s refused: %v", unit, err)
 		}
 	}
@@ -599,5 +599,21 @@ func TestPluginProcessUnit_QuotesTheBinary(t *testing.T) {
 	content := pluginProcessUnitContent("relay", "server")
 	if got := services.UnitExecBinary(content); got != bin {
 		t.Errorf("unit runs %q, want %q:\n%s", got, bin, content)
+	}
+}
+
+// A refused worker is refused before anything changes, so the workers it would
+// replace keep running.
+func TestPrepareWorkerStart_RefusesAPluginProcessNameBeforeStoppingConflicts(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	f.units["lerd-queue-server"] = "x"
+	f.states["lerd-queue-server"] = "active"
+	w := config.FrameworkWorker{Command: "true", ConflictsWith: []string{"queue"}}
+	if _, err := prepareWorkerStart("server", t.TempDir(), "", "plugin-relay", w); err == nil || !strings.Contains(err.Error(), "plugin process") {
+		t.Fatalf("err = %v, want the plugin process name refused", err)
+	}
+	if len(f.calls) != 0 || f.states["lerd-queue-server"] != "active" {
+		t.Errorf("a refused start touched units: %v", f.calls)
 	}
 }
