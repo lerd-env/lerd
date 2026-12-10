@@ -67,6 +67,10 @@ func readHostProcesses() ([]ContainerStat, error) {
 	return rows, nil
 }
 
+// readHostOnly is the whole host read on Linux, where the cgroup pass already
+// measures the containers alongside lerd's own units.
+func readHostOnly() ([]ContainerStat, error) { return readHostProcesses() }
+
 // cpuSample is one unit's cumulative CPU time and the moment it was read.
 type cpuSample struct {
 	usec int64

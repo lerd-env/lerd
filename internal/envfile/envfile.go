@@ -189,6 +189,16 @@ func ReadKey(path, key string) string {
 	return ""
 }
 
+// Unquoted is values as ReadValues would read them back from a dotenv file:
+// trimmed and unquoted. Callers compare layered-on values through it, never write.
+func Unquoted(values map[string]string) map[string]string {
+	out := make(map[string]string, len(values))
+	for k, v := range values {
+		out[k] = strings.Trim(strings.TrimSpace(v), `"'`)
+	}
+	return out
+}
+
 // ReadValues reads path once and returns all non-comment key/value pairs, with
 // each value unquoted the same way ReadKey unquotes a single key. On a duplicate
 // key the first occurrence wins, matching ReadKey, which returns its first

@@ -4,14 +4,14 @@ import DatabaseSnapshotsModal from './DatabaseSnapshotsModal.svelte';
 import type { DatabaseEngine, DatabaseEntry } from '$stores/databases';
 import { autoSnapshot } from '$stores/autoSnapshot';
 
-const { keepSnapshot, loadAutoSnapshot, setSiteAutoSnapshot } = vi.hoisted(() => ({
+const { keepSnapshot, loadAutoSnapshot, toggleSchedule } = vi.hoisted(() => ({
   keepSnapshot: vi.fn(async (): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
   loadAutoSnapshot: vi.fn(async () => {}),
-  setSiteAutoSnapshot: vi.fn(async () => ({ ok: true }))
+  toggleSchedule: vi.fn(async () => ({ ok: true }))
 }));
 vi.mock('$stores/autoSnapshot', async (orig) => {
   const actual = (await orig()) as object;
-  return { ...actual, loadAutoSnapshot, setSiteAutoSnapshot };
+  return { ...actual, loadAutoSnapshot, toggleSchedule };
 });
 vi.mock('$stores/databases', async (orig) => {
   const actual = (await orig()) as object;
@@ -59,7 +59,7 @@ const entry: DatabaseEntry = {
 describe('snapshot retention in the snapshots modal', () => {
   beforeEach(() => {
     keepSnapshot.mockClear();
-    setSiteAutoSnapshot.mockClear();
+    toggleSchedule.mockClear();
     autoSnapshot.set({
       enabled: true,
       every: '24h0m0s',
@@ -91,7 +91,7 @@ describe('snapshot retention in the snapshots modal', () => {
     expect(getByText(/^Next:/)).toBeTruthy();
 
     await fireEvent.click(getByTitle('Leave this database out of the schedule'));
-    await waitFor(() => expect(setSiteAutoSnapshot).toHaveBeenCalledWith('havenly', 'off'));
+    await waitFor(() => expect(toggleSchedule).toHaveBeenCalledWith(expect.anything(), 'mysql', 'havenly'));
   });
 
   it('reads as disabled while the schedule does not cover this database', () => {
@@ -102,15 +102,16 @@ describe('snapshot retention in the snapshots modal', () => {
     expect(getByText('Disabled')).toBeTruthy();
   });
 
-  // A database nothing points at can never be picked up, and says so rather
-  // than offering a control that would do nothing.
-  it('says so when no site points at the database', () => {
+  // A database no site points at, a custom framework's say, is opted in by
+  // itself from the same switch.
+  it('offers a database no site points at to the schedule', async () => {
     autoSnapshot.update((p) => ({ ...p, sites: [] }));
-    const { getByText, queryByTitle } = render(DatabaseSnapshotsModal, {
+    const { getByText, getByTitle } = render(DatabaseSnapshotsModal, {
       props: { engine, entry, onclose: () => {} }
     });
-    expect(getByText(/No linked site points at this database/)).toBeTruthy();
-    expect(queryByTitle(/schedule/)).toBeNull();
+    expect(getByText('Disabled')).toBeTruthy();
+    await fireEvent.click(getByTitle('Snapshot this database on the schedule'));
+    await waitFor(() => expect(toggleSchedule).toHaveBeenCalledWith(expect.anything(), 'mysql', 'havenly'));
   });
 
   it('says when an automatic snapshot expires, and that a kept one does not', () => {

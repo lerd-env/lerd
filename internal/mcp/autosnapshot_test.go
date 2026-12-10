@@ -178,3 +178,30 @@ func TestMCPSnapshotTarget_followsDBHostToCustomService(t *testing.T) {
 		t.Errorf("target = %s/%s, want postgres-18/shop_db", target.Service, target.Database)
 	}
 }
+
+// auto_set with service and database opts that database in by itself; auto
+// reports what is listed so an assistant can see it is covered.
+func TestExecDBAutoSet_database(t *testing.T) {
+	autoSnapshotEnv(t)
+
+	res, _ := execDBAutoSet(map[string]any{"service": "nosuch-engine", "database": "legacy", "mode": "on"})
+	if !strings.Contains(toolText(res), "nosuch-engine") {
+		t.Errorf("an engine without snapshots should be refused by name: %s", toolText(res))
+	}
+
+	cfg, _ := config.LoadGlobal()
+	cfg.AutoSnapshot.Databases = []config.AutoSnapshotDatabase{{Service: "postgres", Database: "legacy"}}
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	res, _ = execDBAuto(nil)
+	if text := toolText(res); !strings.Contains(text, `"databases"`) || !strings.Contains(text, "legacy") {
+		t.Errorf("auto should list the opted-in database: %s", text)
+	}
+
+	res, _ = execDBAutoSet(map[string]any{"service": "postgres", "database": "legacy", "mode": "off"})
+	cfg, _ = config.LoadGlobal()
+	if len(cfg.AutoSnapshot.Databases) != 0 {
+		t.Errorf("off left %+v listed (%s)", cfg.AutoSnapshot.Databases, toolText(res))
+	}
+}

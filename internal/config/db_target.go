@@ -50,6 +50,66 @@ func (b DBEnvBinding) Database(read func(string) string) string {
 	return read(b.NameKey)
 }
 
+// DBConnectionKeys are every key a project's database connection is spelt in: the
+// binding's keys, its database detect rules' keys, and each key lerd writes for a
+// database the framework or an installed database service may put it on.
+func DBConnectionKeys(fw *Framework, b DBEnvBinding) []string {
+	keys := []string{"DB_DATABASE", b.NameKey, b.HostKey, b.URLKey}
+	if fw == nil || len(fw.Env.Services) == 0 {
+		keys = append(keys, "DB_CONNECTION")
+	} else {
+		for name, def := range fw.Env.Services {
+			if IsDBServiceName(name) {
+				for _, rule := range def.Detect {
+					keys = append(keys, rule.Key)
+				}
+			}
+		}
+	}
+	customs, _ := ListCustomServices()
+	for _, svc := range customs {
+		if !IsDBServiceName(svc.Name) {
+			continue
+		}
+		if svc.EnvDetect != nil {
+			keys = append(keys, svc.EnvDetect.Key)
+		}
+		for _, kv := range svc.EnvVars {
+			k, _, _ := strings.Cut(kv, "=")
+			keys = append(keys, k)
+		}
+	}
+	if fw != nil && fw.Env.SQLite != nil {
+		for _, rule := range fw.Env.SQLite.Detect {
+			keys = append(keys, rule.Key)
+		}
+	}
+	for _, vars := range lerdDBVarsOf(fw) {
+		for _, kv := range vars {
+			k, _, _ := strings.Cut(kv, "=")
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return slices.DeleteFunc(slices.Compact(keys), func(k string) bool { return k == "" })
+}
+
+// DropDBConnectionKeys removes from values the keys of the project's database
+// connection, which the services list, db:use and .env.lerd_override choose, and
+// returns them sorted.
+func DropDBConnectionKeys(fw *Framework, b DBEnvBinding, values map[string]string) []string {
+	keys := DBConnectionKeys(fw, b)
+	var dropped []string
+	for k := range values {
+		if slices.Contains(keys, k) {
+			delete(values, k)
+			dropped = append(dropped, k)
+		}
+	}
+	slices.Sort(dropped)
+	return dropped
+}
+
 // NameUpdate is the env change that points this binding at another database.
 func (b DBEnvBinding) NameUpdate(read func(string) string, name string) map[string]string {
 	if b.URLKey != "" {
@@ -282,7 +342,7 @@ func DBTargetsFor(projectDir string) []DBTarget {
 			Database: vals["DB_DATABASE"],
 		})
 	}
-	for _, t := range dsnTargets(vals) {
+	for _, t := range dsnTargets(projectDir, vals) {
 		add(t)
 	}
 	return out
@@ -314,7 +374,7 @@ func declaredDBTargets(projectDir string, bindings []dbServiceBinding, vals map[
 		t := DBTarget{}
 		switch {
 		case b.URLKey != "":
-			t = dsnTarget(vals[b.URLKey])
+			t = dsnTargetIn(projectDir, vals[b.URLKey])
 		case b.NameKey != "" && b.HostKey != "":
 			t = DBTarget{
 				Service:  dbServiceFor(projectDir, vals[b.HostKey], b.service),
@@ -340,7 +400,7 @@ func declaredFallbackTarget(projectDir, service string, vals map[string]string) 
 		return DBTarget{Service: dbServiceFor(projectDir, vals["DB_HOST"], service), Database: db}
 	}
 	family := FamilyOfName(service)
-	for _, t := range dsnTargets(vals) {
+	for _, t := range dsnTargets(projectDir, vals) {
 		if FamilyOfName(t.Service) == family {
 			return t
 		}
@@ -612,7 +672,7 @@ func isLoopbackHost(host string) bool {
 // string, one per service. Keys are visited in sorted order: a project with
 // more than one DSN against the same engine would otherwise be attributed to a
 // different database on every read, since Go randomises map iteration.
-func dsnTargets(vals map[string]string) []DBTarget {
+func dsnTargets(projectDir string, vals map[string]string) []DBTarget {
 	keys := make([]string, 0, len(vals))
 	for k := range vals {
 		keys = append(keys, k)
@@ -621,7 +681,7 @@ func dsnTargets(vals map[string]string) []DBTarget {
 	var out []DBTarget
 	seen := map[string]bool{}
 	for _, k := range keys {
-		t := dsnTarget(vals[k])
+		t := dsnTargetIn(projectDir, vals[k])
 		if t.Service == "" || t.Database == "" || seen[t.Service] {
 			continue
 		}
@@ -648,6 +708,31 @@ func dsnTarget(value string) DBTarget {
 		return DBTarget{}
 	}
 	return DBTarget{Service: service, Database: e.Database}
+}
+
+// dsnTargetIn is dsnTarget plus the host-served site's spelling: a loopback URL
+// on a port one of the project's .lerd.yaml database services publishes. Any
+// other loopback port is a server on the machine, not ours to claim.
+func dsnTargetIn(projectDir, value string) DBTarget {
+	if t := dsnTarget(value); t.Service != "" {
+		return t
+	}
+	value = strings.TrimSpace(value)
+	e := endpointFromURL(value)
+	if !isLoopbackHost(e.Host) || e.Database == "" || strings.Contains(e.Database, "/") {
+		return DBTarget{}
+	}
+	port := atoiOr(effectivePort(value, e))
+	proj, err := LoadProjectConfig(projectDir)
+	if err != nil || port == 0 {
+		return DBTarget{}
+	}
+	for _, svc := range proj.Services {
+		if IsDBServiceName(svc.Name) && svc.Name != "sqlite" && slices.Contains(HostPortsFor(svc.Name), port) {
+			return DBTarget{Service: svc.Name, Database: e.Database}
+		}
+	}
+	return DBTarget{}
 }
 
 // dsnServiceHoldsDatabases keeps a cache or queue connection string out of the

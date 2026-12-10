@@ -45,11 +45,12 @@ func newDbSnapshotAutoCmd(use string) *cobra.Command {
 database snapshotted on a schedule, through the same machinery db:snapshot uses.
 Retention only ever prunes automatic snapshots, and never one you kept with
 db:snapshot:keep. The schedule ships on in opt-in mode, so it covers nothing
-until a site opts in with db:snapshot:auto site <name> on.`,
+until a site opts in with db:snapshot:auto site <name> on. A database no
+linked site points at opts in with db:snapshot:auto database <service> <name> on.`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error { return runDbSnapshotAutoStatus() },
 	}
-	cmd.AddCommand(newDbSnapshotAutoOnCmd(), newDbSnapshotAutoOffCmd(), newDbSnapshotAutoSiteCmd())
+	cmd.AddCommand(newDbSnapshotAutoOnCmd(), newDbSnapshotAutoOffCmd(), newDbSnapshotAutoSiteCmd(), newDbSnapshotAutoDatabaseCmd())
 	cmd.AddCommand(&cobra.Command{
 		Use: "status", Short: "Show the automatic-snapshot policy and what it covers", Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error { return runDbSnapshotAutoStatus() },
@@ -108,6 +109,38 @@ func newDbSnapshotAutoSiteCmd() *cobra.Command {
 			return runDbSnapshotAutoSite(name, mode)
 		},
 	}
+}
+
+func newDbSnapshotAutoDatabaseCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "database <service> <database> <on|off>",
+		Short: "Opt a database no linked site points at in or out of the schedule",
+		Args:  cobra.ExactArgs(3),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return runDbSnapshotAutoDatabase(args[0], args[1], args[2])
+		},
+	}
+}
+
+func runDbSnapshotAutoDatabase(service, database, mode string) error {
+	on := false
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "on":
+		on = true
+	case "off":
+	default:
+		return fmt.Errorf("unknown mode %q, use on or off", mode)
+	}
+	if err := serviceops.SetAutoSnapshotDatabase(service, database, on); err != nil {
+		return err
+	}
+	feedback.Begin()
+	if on {
+		feedback.Done(database + " on " + service + " is snapshotted on the schedule")
+		return nil
+	}
+	feedback.Done(database + " on " + service + " is left out of the schedule")
+	return nil
 }
 
 // autoSnapshotOptions carries only the settings the user actually passed, so
@@ -242,7 +275,11 @@ func runDbSnapshotAutoStatus() error {
 				nextCell = "at the next check"
 			}
 		}
-		rows = append(rows, []string{t.Site, t.Database, t.Service, lastCell, nextCell})
+		site := t.Site
+		if site == "" {
+			site = "-"
+		}
+		rows = append(rows, []string{site, t.Database, t.Service, lastCell, nextCell})
 	}
 	feedback.Table([]string{"SITE", "DATABASE", "ENGINE", "LAST", "NEXT"}, rows)
 	return nil

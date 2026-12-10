@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -305,5 +306,80 @@ func TestSetSiteAutoSnapshot(t *testing.T) {
 	}
 	if err := SetSiteAutoSnapshot("missing", AutoSnapshotOn); err == nil {
 		t.Error("an unknown site should be rejected")
+	}
+}
+
+// A database no site's config names, a custom framework keeping it in XML or
+// PHP, is opted in on its own and then scheduled like any site's database.
+func TestSetAutoSnapshotDatabase_coversADatabaseNoSiteNames(t *testing.T) {
+	setConfigDir(t)
+
+	if err := SetAutoSnapshotDatabase("postgres", "legacy", true); err != nil {
+		t.Fatalf("SetAutoSnapshotDatabase: %v", err)
+	}
+	if err := SetAutoSnapshotDatabase("postgres", "legacy", true); err != nil {
+		t.Fatalf("opting in twice: %v", err)
+	}
+	cfg, _ := LoadGlobal()
+	got := AutoSnapshotTargets(cfg)
+	if len(got) != 1 || got[0].Service != "postgres" || got[0].Database != "legacy" || got[0].Site != "" {
+		t.Fatalf("AutoSnapshotTargets = %+v, want the one listed database", got)
+	}
+
+	cfg.AutoSnapshot.Enabled = false
+	if got := AutoSnapshotTargets(cfg); len(got) != 0 {
+		t.Errorf("schedule off still covers %+v", got)
+	}
+
+	if err := SetAutoSnapshotDatabase("postgres", "legacy", false); err != nil {
+		t.Fatalf("opting out: %v", err)
+	}
+	cfg, _ = LoadGlobal()
+	if got := AutoSnapshotTargets(cfg); len(got) != 0 {
+		t.Errorf("opted out, still covers %+v", got)
+	}
+}
+
+// A database a linked site points at already has a switch, the site's; a second
+// one on the database itself would let the two disagree.
+func TestSetAutoSnapshotDatabase_refusesASitesDatabase(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".env", "DB_HOST=lerd-mysql\nDB_DATABASE=shop\n")
+	if err := SaveSites(&SiteRegistry{Sites: []Site{{Name: "shop", Path: dir, PHPVersion: "8.4"}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	err := SetAutoSnapshotDatabase("mysql", "shop", true)
+	if err == nil || !strings.Contains(err.Error(), "shop") || !strings.Contains(err.Error(), "site") {
+		t.Fatalf("err = %v, want a refusal naming the site", err)
+	}
+}
+
+func TestSetAutoSnapshotDatabase_requiresBothNames(t *testing.T) {
+	setConfigDir(t)
+	if err := SetAutoSnapshotDatabase("", "x", true); err == nil {
+		t.Error("an empty service was accepted")
+	}
+	if err := SetAutoSnapshotDatabase("mysql", "", true); err == nil {
+		t.Error("an empty database was accepted")
+	}
+}
+
+// A listed database a site later points at follows that site's switch, so an
+// opted-out site is not snapshotted behind its back by an older list entry.
+func TestAutoSnapshotTargets_siteSwitchWinsOverTheList(t *testing.T) {
+	setConfigDir(t)
+	if err := SetAutoSnapshotDatabase("mysql", "shop", true); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".env", "DB_HOST=lerd-mysql\nDB_DATABASE=shop\n")
+	if err := SaveSites(&SiteRegistry{Sites: []Site{{Name: "shop", Path: dir, PHPVersion: "8.4", AutoSnapshot: AutoSnapshotOff}}}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := LoadGlobal()
+	if got := AutoSnapshotTargets(cfg); len(got) != 0 {
+		t.Errorf("AutoSnapshotTargets = %+v, want the opted-out site's database left alone", got)
 	}
 }

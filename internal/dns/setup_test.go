@@ -4,6 +4,7 @@ package dns
 
 import (
 	"bytes"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -186,15 +187,30 @@ func TestWriteDnsmasqConfig_pinnedUpstreamOverridesResolv(t *testing.T) {
 	}
 }
 
+func TestWriteDnsmasqConfig_hostLocalUpstreamReplacesDetectedServers(t *testing.T) {
+	writeGlobalConfig(t, "dns:\n  upstream: [127.0.0.1#5354]\n")
+	dir := t.TempDir()
+	fakeResolv := writeTempFile(t, "nameserver 9.9.9.9\n")
+	origPaths := resolvPaths
+	resolvPaths = []string{fakeResolv}
+	t.Cleanup(func() { resolvPaths = origPaths })
+
+	if err := WriteDnsmasqConfig(dir); err != nil {
+		t.Fatal(err)
+	}
+	content := readFile(t, filepath.Join(dir, "lerd.conf"))
+	assertContains(t, content, "server=127.0.0.1#5354\n")
+	assertContains(t, content, "address=/.test/127.0.0.1\n")
+	if strings.Contains(content, "server=9.9.9.9") {
+		t.Errorf("unexpected detected upstream in lerd.conf:\n%s", content)
+	}
+	assertSliceEqual(t, readUpstreamDNS(), []string{"9.9.9.9"})
+}
+
 // --- NM dispatcher script ---
 
 func TestNMDispatcherScript_runsAsRealUser(t *testing.T) {
 	assertContains(t, nmDispatcherScriptFor("test"), "runuser -u")
-}
-
-func TestNMDispatcherScript_prefersPinnedUpstream(t *testing.T) {
-	assertContains(t, nmDispatcherScriptFor("test"), "upstream:")
-	assertContains(t, nmDispatcherScriptFor("test"), "dns_servers=\"$LERD_DNS\"")
 }
 
 // The dispatcher runs as root, so writing the per-user lerd.conf with a plain
@@ -208,8 +224,7 @@ func TestNMDispatcherScript_writesConfigAsUser(t *testing.T) {
 	}
 }
 
-// The awk re-parse of dns.upstream applies no validation, so the server-entry
-// loop must filter to IP/port-shaped tokens before emitting server= lines.
+// The server-entry loop must filter DHCP input before emitting server= lines.
 func TestNMDispatcherScript_filtersUpstreamEntries(t *testing.T) {
 	assertContains(t, nmDispatcherScriptFor("test"), "*[!0-9A-Fa-f:.#]*) continue")
 }
@@ -1075,8 +1090,60 @@ func TestHostUpstreamDNS_keepsLocalResolversButNotResolvedStubs(t *testing.T) {
 	nmcliDNSFunc = func() []string { return nil }
 	defer func() { resolvPaths = origPaths; nmcliDNSFunc = origNmcli }()
 
-	assertSliceEqual(t, hostUpstreamDNS(), []string{"127.0.0.1", "192.168.1.1"})
+	assertSliceEqual(t, detectHostUpstreamDNS(), []string{"127.0.0.1", "192.168.1.1"})
 	assertSliceEqual(t, readUpstreamDNS(), []string{"192.168.1.1"})
+}
+
+func TestApplyResolvedUplink_hostLocalPinUsesLerdOnly(t *testing.T) {
+	writeGlobalConfig(t, "dns:\n  upstream: [127.0.0.1#5354]\n")
+	bin := t.TempDir()
+	log := filepath.Join(bin, "resolvectl.log")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("RESOLVECTL_LOG", log)
+	stub := []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$RESOLVECTL_LOG\"\n")
+	if err := os.WriteFile(filepath.Join(bin, "sudo"), stub, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := applyResolvedUplink("wlan0", "test", []string{"-n"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := readFile(t, log), "-n resolvectl dns wlan0 127.0.0.1:5300\n-n resolvectl domain wlan0 ~test ~.\n"; got != want {
+		t.Errorf("resolvectl calls = %q, want %q", got, want)
+	}
+}
+
+func TestRestoreUpstreamRouting_RestoresNetworkManagerDNSOnExclusiveLinks(t *testing.T) {
+	writeGlobalConfig(t, "dns:\n  enabled: true\n  upstream: [127.0.0.1#5354]\n")
+	originalResolved, originalNM := isSystemdResolvedActive, isNetworkManagerActive
+	t.Cleanup(func() { isSystemdResolvedActive, isNetworkManagerActive = originalResolved, originalNM })
+	isSystemdResolvedActive = func() bool { return true }
+	isNetworkManagerActive = func() bool { return true }
+	bin := t.TempDir()
+	log := filepath.Join(bin, "resolvectl.log")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("RESOLVECTL_LOG", log)
+	stubs := map[string]string{
+		"resolvectl": `printf '%s\n' 'Global:' 'Link 2 (wlan0): 127.0.0.1:5300' 'Link 3 (lerd0): 127.0.0.1:5300' 'Link 4 (eth0): 127.0.0.1:5300 192.0.2.53'`,
+		"nmcli": `case "$*" in
+  *IP4.DOMAIN*wlan0) printf '%s\n' lan.example '~corp.example' ;;
+  *IP4.DNS*wlan0) printf '%s\n' '192.0.2.53 | 192.0.2.54' '2001:db8::53' ;;
+  *) exit 1 ;;
+esac`,
+		"sudo": `printf '%s\n' "$*" >> "$RESOLVECTL_LOG"`,
+	}
+	for name, body := range stubs {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := RestoreUpstreamRouting(); err != nil {
+		t.Fatal(err)
+	}
+	want := "-n resolvectl domain wlan0 lan.example ~corp.example\n-n resolvectl dns wlan0 192.0.2.53 192.0.2.54 2001:db8::53\n"
+	if got := readFile(t, log); got != want {
+		t.Errorf("resolvectl calls = %q, want %q", got, want)
+	}
 }
 
 // runDispatcher runs the hook for an "up" on wlan0 against stub commands, with
@@ -1089,6 +1156,11 @@ func runDispatcher(t *testing.T, listen string) string {
 // ip reporting route as the link's default route.
 func runDispatcherOn(t *testing.T, iface, nmType, route, listen string) string {
 	t.Helper()
+	return runDispatcherWithConfig(t, iface, nmType, route, listen, "")
+}
+
+func runDispatcherWithConfig(t *testing.T, iface, nmType, route, listen, home string) string {
+	t.Helper()
 	bin := t.TempDir()
 	log := filepath.Join(bin, "resolvectl.log")
 	stubs := map[string]string{
@@ -1098,17 +1170,34 @@ func runDispatcherOn(t *testing.T, iface, nmType, route, listen string) string {
 		"ip":         `echo "` + route + `"`,
 		"runuser":    "exit 1",
 	}
+	content := nmDispatcherScriptFor("test")
+	if home != "" {
+		runtime := filepath.Join(bin, "runtime")
+		uidDir := filepath.Join(runtime, "1234")
+		if err := os.MkdirAll(uidDir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		bus, err := net.Listen("unix", filepath.Join(uidDir, "bus"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer bus.Close()
+		content = strings.ReplaceAll(content, "/run/user/", runtime+"/")
+		stubs["getent"] = `echo "tester:x:1234:1234::$TEST_HOME:/bin/sh"`
+		stubs["runuser"] = `shift 3; exec "$@"`
+		stubs["systemctl"] = "exit 0"
+	}
 	for name, body := range stubs {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0755); err != nil {
 			t.Fatal(err)
 		}
 	}
 	script := filepath.Join(bin, "99-lerd-dns")
-	if err := os.WriteFile(script, []byte(nmDispatcherScriptFor("test")), 0755); err != nil {
+	if err := os.WriteFile(script, []byte(content), 0755); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("/bin/sh", script, iface, "up")
-	cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "LISTEN=" + listen}
+	cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "LISTEN=" + listen, "TEST_HOME=" + home}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("dispatcher failed: %v\n%s", err, out)
 	}
@@ -1128,6 +1217,36 @@ func TestNMDispatcherScript_routesUplinkWhenLerdDNSIsServing(t *testing.T) {
 	got := runDispatcher(t, "UNCONN 0 0 127.0.0.1:5300 0.0.0.0:*\n")
 	assertContains(t, got, "dns wlan0 127.0.0.1:5300 192.168.1.1")
 	assertContains(t, got, "domain wlan0 ~test ~.")
+}
+
+func TestNMDispatcherScript_preservesPinnedConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		upstream string
+		uplink   string
+	}{
+		{"network upstream", "192.0.2.53", "dns wlan0 127.0.0.1:5300 192.168.1.1\n"},
+		{"host proxy", "127.0.0.1#5354", "dns wlan0 127.0.0.1:5300\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeGlobalConfig(t, "dns:\n  upstream: ["+tc.upstream+"]\n")
+			home := t.TempDir()
+			dir := filepath.Join(home, ".local/share/lerd/dnsmasq")
+			if err := WriteDnsmasqConfig(dir); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, "lerd.conf")
+			before := readFile(t, path)
+			assertContains(t, before, "server="+tc.upstream+"\n")
+			got := runDispatcherWithConfig(t, "wlan0", "wifi", "", "UNCONN 0 0 127.0.0.1:5300 0.0.0.0:*\n", home)
+			if want := tc.uplink + "domain wlan0 ~test ~.\n"; got != want {
+				t.Errorf("resolvectl calls = %q, want %q", got, want)
+			}
+			if after := readFile(t, path); after != before {
+				t.Errorf("dispatcher changed pinned config:\n%s", after)
+			}
+		})
+	}
 }
 
 func TestNMDispatcherScript_routesUplinkOnlyForLoopbackReachableListeners(t *testing.T) {

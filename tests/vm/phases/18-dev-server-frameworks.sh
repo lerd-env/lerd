@@ -585,4 +585,17 @@ else
 	rm -rf "${PROJECTS:?}/vmrtapp" "$HOME/.config/lerd-vmlane" "$DEFS/vmrt.yaml"
 fi
 
+
+# A host-served site reaches its database on the port lerd publishes, so the
+# schedule has to find it from a loopback URL, not only a lerd-<engine> host.
+dbapp=$PROJECTS/vmdbapp
+rm -rf "$dbapp" && mkdir -p "$dbapp"
+myport=$(python3 -c 'import yaml,os; s=(yaml.safe_load(open(os.path.expanduser("~/.config/lerd/config.yaml"))) or {}).get("services",{}).get("mysql") or {}; print(s.get("published_port") or s.get("port") or 3306)')
+printf 'services: [mysql]\nproxy:\n  command: python3 -m http.server 43720\n  port: 43720\n' >"$dbapp/.lerd.yaml"
+printf 'DATABASE_URL=mysql://root:lerd@127.0.0.1:%s/vmdbapp\n' "$myport" >"$dbapp/.env"
+(cd "$dbapp" && lerd link --yes) </dev/null >/dev/null 2>&1
+check_out "18.27 a loopback database URL puts the site on the snapshot schedule" 'vmdbapp +mysql' bash -c "cd $dbapp && lerd db:snapshot:auto on >/dev/null 2>&1 && lerd db:snapshot:auto site on >/dev/null 2>&1 && lerd db:snapshot:auto status"
+(cd "$dbapp" && lerd db:snapshot:auto site default && lerd db:snapshot:auto off && lerd unlink) </dev/null >/dev/null 2>&1
+rm -rf "$dbapp"
+
 expect_200 18.24 "http://$(site_host "$nest")/"

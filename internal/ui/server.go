@@ -226,6 +226,7 @@ func Start(currentVersion string) error {
 	// pick up dumps the moment `lerd dump on` runs without a UI restart.
 	startDumpsServer()
 	openNotifyHistory()
+	go runStatsHistory()
 
 	// systemd transitions a worker to "failed" without telling lerd-ui (e.g.
 	// after start-limit-hit on a crash loop). The health watcher closes
@@ -432,6 +433,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/workers/heal", withCORS(handleWorkersHeal))
 	mux.HandleFunc("/api/workers/stop", withCORS(handleWorkersStop))
 	mux.HandleFunc("/api/stats", withCORS(handleStats))
+	mux.HandleFunc("/api/stats/history", withCORS(handleStatsHistory))
 	mux.HandleFunc("/api/disk", withCORS(handleDisk))
 	mux.HandleFunc("/api/xdebug/", withCORS(publishAfter(handleXdebugAction, eventbus.KindStatus)))
 	mux.HandleFunc("/api/lerd/start", withCORS(handleLerdStart))
@@ -5917,6 +5919,7 @@ func handleSettingsDNSUpstream(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
+	refreshRouting := dns.HasHostLocalUpstream(cfg.DNS.Upstream) || dns.HasHostLocalUpstream(cleaned)
 	cfg.DNS.Upstream = cleaned
 	if err := config.SaveGlobal(cfg); err != nil {
 		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
@@ -5930,6 +5933,12 @@ func handleSettingsDNSUpstream(w http.ResponseWriter, r *http.Request) {
 		if err := podman.RestartUnit("lerd-dns"); err != nil {
 			writeJSON(w, map[string]any{"ok": false, "error": "saved, but restarting lerd-dns failed: " + err.Error()})
 			return
+		}
+		if refreshRouting {
+			if err := dns.RefreshUpstreamRouting(); err != nil {
+				writeJSON(w, map[string]any{"ok": false, "error": "saved, but applying upstream DNS routing failed: " + err.Error()})
+				return
+			}
 		}
 	}
 	writeJSON(w, map[string]any{"ok": true, "upstream": cleaned})

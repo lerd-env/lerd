@@ -2,7 +2,7 @@
   import Toggle from '$components/Toggle.svelte';
   import Dropdown from '$components/Dropdown.svelte';
   import SegmentedControl from '$components/SegmentedControl.svelte';
-  import { autoSnapshot, saveAutoSnapshot, nextSnapshotAt } from '$stores/autoSnapshot';
+  import { autoSnapshot, saveAutoSnapshot, nextSnapshotAt, coveredCount } from '$stores/autoSnapshot';
   import { intervalParts, intervalDuration, type SnapshotUnit } from '$lib/snapshots';
   import { m } from '../paraglide/messages.js';
 
@@ -37,7 +37,7 @@
   const keepFor = $derived($autoSnapshot.keep_for ? normalizeDuration($autoSnapshot.keep_for) : '');
 
   const nextRun = $derived(nextSnapshotAt($autoSnapshot));
-  const covers = $derived($autoSnapshot.sites.some((s) => s.covered));
+  const covers = $derived(coveredCount($autoSnapshot) > 0);
 
   let error = $state('');
 

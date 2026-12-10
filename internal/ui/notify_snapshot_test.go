@@ -84,3 +84,15 @@ func TestSnapshotRunSurvivesTheCSRFGate(t *testing.T) {
 		t.Errorf("the watcher's notification was blocked (status %d)", rec.Code)
 	}
 }
+
+// Databases opted in without a site make a run that touched no site, which
+// "on 0 sites" would misread.
+func TestSnapshotRunNotification_noSite(t *testing.T) {
+	n := snapshotRunNotification(2, 0)
+	if n.Body != "2 databases." || n.BodyKey != "notify_snapshot_body_databases" {
+		t.Errorf("body = %q, key = %q", n.Body, n.BodyKey)
+	}
+	if got := snapshotRunNotification(1, 0).Body; got != "1 database." {
+		t.Errorf("singular body = %q", got)
+	}
+}
