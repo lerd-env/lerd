@@ -210,6 +210,30 @@ func externalDBPicked(chooser, projectDir string) *CustomService {
 	return nil
 }
 
+// ExternalServiceFilling is the external server .lerd.yaml picked for role, in the
+// project or, for a worktree, its parent site; nil when lerd's own service fills it.
+func ExternalServiceFilling(projectDir, role string) *CustomService {
+	dirs := []string{projectDir}
+	if parent, ok := ParentSiteForWorktreeDir(projectDir); ok {
+		dirs = append(dirs, parent.Path)
+	}
+	for _, dir := range dirs {
+		proj, err := LoadProjectConfig(dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range proj.Services {
+			if !serviceFillsRole(entry, role) {
+				continue
+			}
+			if svc, err := LoadCustomService(entry.Name); err == nil && svc.External != nil {
+				return svc
+			}
+		}
+	}
+	return nil
+}
+
 // ExternalDBEnvMatches reports whether a checkout's env still names the server.
 func ExternalDBEnvMatches(projectDir string, svc *CustomService) bool {
 	e := DBEndpointFor(projectDir)

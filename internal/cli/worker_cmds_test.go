@@ -135,6 +135,41 @@ func TestRequiredServiceFor(t *testing.T) {
 	}
 }
 
+// After lerd service use on a redis server, the queue worker neither waits for
+// nor orders itself after lerd's own redis.
+func TestRequiredServiceFor_AnExternalServerFillsTheRole(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	worker := config.FrameworkWorker{
+		Command:         "php artisan queue:work",
+		RequiresService: &config.WorkerService{Name: "redis", WhenEnv: "QUEUE_CONNECTION=redis"},
+	}
+	site := t.TempDir()
+	writeSiteEnv(t, site, "QUEUE_CONNECTION=redis\n")
+	saveExternal(t, &config.CustomService{Name: "cache", Family: "redis",
+		External: &config.ExternalDB{Host: "cache.lan", Port: 6380}}, "pw")
+	if err := os.WriteFile(filepath.Join(site, ".lerd.yaml"), []byte("services:\n  - cache\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := requiredServiceFor(site, worker); got != "" {
+		t.Errorf("external redis: got %q, want none", got)
+	}
+	if got := requiredServiceUnit(site, worker); got != "" {
+		t.Errorf("external redis: unit ordered after %q, want nothing", got)
+	}
+	if msg := missingRequiredServiceMsg("queue", site, worker); msg != "" {
+		t.Errorf("external redis: start refused: %s", msg)
+	}
+
+	if err := os.WriteFile(filepath.Join(site, ".lerd.yaml"), []byte("services:\n  - redis\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := requiredServiceFor(site, worker); got != "redis" {
+		t.Errorf("lerd's redis: got %q, want %q", got, "redis")
+	}
+}
+
 func writeSiteEnv(t *testing.T, sitePath, body string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(sitePath, ".env"), []byte(body), 0o600); err != nil {
