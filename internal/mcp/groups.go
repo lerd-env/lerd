@@ -509,6 +509,8 @@ func workerTool() mcpTool {
 				"webhook_path":       {Type: "string", Description: "stripe_*: forward path, default /stripe/webhook."},
 				"secret_env_key":     {Type: "string", Description: "stripe_config: .env key of the secret."},
 				"project_name":       {Type: "string", Description: "stripe_config: CLI login."},
+				"thin_events":        {Type: "array", Items: stringItems, Description: "stripe_config: sent instead of snapshot events; [] clears."},
+				"thin_path":          {Type: "string", Description: "stripe_config: own route, keeps snapshot events."},
 			},
 			Required: []string{"action"},
 		},

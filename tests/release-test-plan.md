@@ -959,6 +959,9 @@ lerd worktree add -b feat-x
       stop it. Cover a signup-free one (`--serveo` or `--pinggy`) at minimum
 - [ ] `lerd stripe:config` stores the keys and `lerd stripe:listen` **starts**
       the listener (it once stopped one instead), then stops it
+- [ ] `lerd stripe:listen --thin-events` on a running listener switches it to
+      thin events only, adding `--thin-path` forwards both kinds on two routes,
+      the same route for both is refused, and `--thin-events ""` puts it back
 - [ ] `lerd nginx` opens the site's override, a location-scope block survives a
       `lerd restart`, and `lerd nginx reset` puts it back, **200** after each
 - [ ] A broken directive saved through `lerd nginx edit` is rolled back and the

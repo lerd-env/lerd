@@ -225,6 +225,17 @@ check "lerd stripe:listen starts the listener" lerd stripe:listen
 sleep 5
 check_not "the listener does not fail on a missing flag" 'must specify|--events' bash -c "journalctl --user -u 'lerd-stripe-$name*' --since '-1min'"
 check_out "the unit is the listener, running" '^(active|activating)$' bash -c "systemctl --user is-active \$(systemctl --user list-units 'lerd-stripe-$name*' --no-legend --plain | awk '{print \$1; exit}')"
+check "lerd stripe:listen --thin-events" lerd stripe:listen --thin-events v2.core.account.updated
+check_out "the listener switches to thin events only" '--skip-verify --events v2\.core\.account\.updated ' systemctl --user show "lerd-stripe-$name" -p ExecStart
+check "lerd stripe:listen --thin-path" lerd stripe:listen --thin-path /stripe/thin
+check_out "a thin path forwards both kinds" '--all-snapshot --events v2\.core\.account\.updated --forward-thin-to https?://[^ ]+/stripe/thin ' systemctl --user show "lerd-stripe-$name" -p ExecStart
+# The dummy key is refused only once the CLI has accepted the flags. The
+# listener retries every 5s, so the last 7s hold a run with these flags alone.
+sleep 8
+check_out "the Stripe CLI accepts the two routes" 'Authorization failed' journalctl --user -u "lerd-stripe-$name" --since -7s --no-pager -o cat
+check_out "one route for both kinds is refused" 'same route' bash -c 'lerd stripe:listen --thin-path /stripe/webhook 2>&1 || true'
+check "lerd stripe:config --thin-events '' clears them" lerd stripe:config --thin-events ''
+check_not "no thin settings are left" 'thin_' cat .lerd.yaml
 check "8.20 lerd stripe:listen stop" lerd stripe:listen stop
 skip "stripe webhooks reaching the app" "needs a real Stripe test key"
 

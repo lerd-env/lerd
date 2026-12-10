@@ -21,7 +21,7 @@ const DefaultStripeWebhookPath = "/stripe/webhook"
 var StripeSecretEnvCandidates = []string{"STRIPE_SECRET", "STRIPE_SECRET_KEY", "STRIPE_API_KEY"}
 
 // StripeConfig is the optional per-project Stripe listener config in .lerd.yaml.
-// Both fields are optional: empty values fall back to auto-detection and the
+// All fields are optional: empty values fall back to auto-detection and the
 // default webhook path, so Laravel projects need no config at all.
 type StripeConfig struct {
 	// Path is the webhook route the listener forwards events to, e.g.
@@ -34,6 +34,96 @@ type StripeConfig struct {
 	// saved via `stripe login --project-name`, instead of a key from .env.
 	// Lerd writes it to .lerd.local.yaml, since the login is one developer's.
 	ProjectName string `yaml:"project_name,omitempty"`
+	// ThinEvents are the thin event types to forward. Without a ThinPath they
+	// replace the snapshot events on Path, since Stripe refuses both kinds on
+	// one destination.
+	ThinEvents []string `yaml:"thin_events,omitempty"`
+	// ThinPath is a second route for ThinEvents, keeping every snapshot event
+	// on Path.
+	ThinPath string `yaml:"thin_path,omitempty"`
+}
+
+// StripeForward is what a listener forwards and where. ThinURL is empty when
+// thin events, if any, go to URL in place of the snapshot events.
+type StripeForward struct {
+	URL        string
+	ThinURL    string
+	ThinEvents []string
+}
+
+// Describe says in one line per route what goes where.
+func (f StripeForward) Describe() []string {
+	switch {
+	case len(f.ThinEvents) == 0:
+		return []string{"forwarding to: " + f.URL}
+	case f.ThinURL == "":
+		return []string{"forwarding only thin events to: " + f.URL}
+	}
+	return []string{"forwarding to: " + f.URL, "forwarding thin events to: " + f.ThinURL}
+}
+
+// stripeThinEventRe matches a thin event type, which Stripe prefixes with its
+// API version, and keeps it safe to interpolate into the unit's ExecStart line.
+var stripeThinEventRe = regexp.MustCompile(`^v[0-9]+\.[A-Za-z0-9_.\[\]]+$`)
+
+// validateThin checks the thin settings against the route they share a
+// listener with. A listener Stripe refuses would restart forever.
+func (c StripeConfig) validateThin() error {
+	for _, e := range c.ThinEvents {
+		if !stripeThinEventRe.MatchString(e) {
+			return fmt.Errorf("invalid Stripe thin event %q: expected a versioned type such as v2.core.account.updated", e)
+		}
+	}
+	if c.ThinPath == "" {
+		return nil
+	}
+	if len(c.ThinEvents) == 0 {
+		return fmt.Errorf("the Stripe thin path %s needs thin events to forward", c.ThinPath)
+	}
+	path := c.Path
+	if path == "" {
+		path = DefaultStripeWebhookPath
+	}
+	if ensureLeadingSlash(c.ThinPath) == ensureLeadingSlash(path) {
+		return fmt.Errorf("Stripe cannot send snapshot and thin events to the same route %s: use another thin path, or none to forward only thin events", path)
+	}
+	return nil
+}
+
+// ResolveStripeForward returns what a site's listener forwards under baseURL.
+// An empty path uses the project's saved webhook route.
+func ResolveStripeForward(sitePath, baseURL, path string) (StripeForward, error) {
+	if path == "" {
+		path = StripeWebhookPath(sitePath)
+	}
+	forward := StripeForward{URL: baseURL + path}
+	proj, err := LoadProjectConfig(sitePath)
+	if err != nil || proj.Stripe == nil {
+		return forward, nil
+	}
+	thinPath, err := ValidateStripeWebhookPath(proj.Stripe.ThinPath)
+	if err != nil {
+		return StripeForward{}, err
+	}
+	thin := StripeConfig{Path: path, ThinEvents: proj.Stripe.ThinEvents, ThinPath: thinPath}
+	if err := thin.validateThin(); err != nil {
+		return StripeForward{}, err
+	}
+	forward.ThinEvents = thin.ThinEvents
+	if thinPath != "" {
+		forward.ThinURL = baseURL + thinPath
+	}
+	return forward, nil
+}
+
+// StripeThinSettings returns the saved thin event types and their own route,
+// as stored, for display.
+func StripeThinSettings(sitePath string) (events []string, path string) {
+	proj, err := LoadProjectConfig(sitePath)
+	if err != nil || proj.Stripe == nil {
+		return nil, ""
+	}
+	return proj.Stripe.ThinEvents, proj.Stripe.ThinPath
 }
 
 // StripeAuth is how a listener signs in: an API key, or a project from the
