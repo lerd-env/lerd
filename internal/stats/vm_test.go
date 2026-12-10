@@ -1,6 +1,9 @@
 package stats
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // Under applehv the guest runs in the Virtualization framework's own process,
 // under libkrun in krunkit; vfkit itself holds next to nothing.
@@ -106,6 +109,7 @@ type fakeVMHost struct {
 	opens     map[int]string
 	image     string
 	noMachine bool
+	failing   map[int]bool
 	machines  int
 	looked    []int
 }
@@ -127,9 +131,12 @@ func (h *fakeVMHost) machine() (VMInfo, string, bool) {
 	return VMInfo{Name: "podman-machine-default", CPUs: 4}, h.image, !h.noMachine
 }
 
-func (h *fakeVMHost) holds(pid int, image string) bool {
+func (h *fakeVMHost) holds(pid int, image string) (bool, error) {
 	h.looked = append(h.looked, pid)
-	return h.opens[pid] == image
+	if h.failing[pid] {
+		return false, errors.New("lsof timed out")
+	}
+	return h.opens[pid] == image, nil
 }
 
 func (h *fakeVMHost) row(name string, p vmProc) *ContainerStat {
@@ -208,6 +215,28 @@ func TestVMTracker_TriesAgainAfterTheMachineListFails(t *testing.T) {
 	h.noMachine = false
 	if v := tr.read(h); v == nil || v.row == nil || v.row.MemBytes != 200_000 {
 		t.Errorf("got %+v, want the VM once the machine lists", v)
+	}
+}
+
+// A failed lsof says nothing about the process, so lerd's VM is not written off
+// as someone else's and the next sample asks about it again.
+func TestVMTracker_AsksAgainAfterLsofFails(t *testing.T) {
+	h := &fakeVMHost{
+		running: []vmProc{{pid: 200, cpu: 8}},
+		opens:   map[int]string{200: "lerd.raw"},
+		image:   "lerd.raw",
+		failing: map[int]bool{200: true},
+	}
+	var tr vmTracker
+	if v := tr.read(h); v != nil {
+		t.Fatalf("got %+v with lsof failing, want nothing", v)
+	}
+	h.failing = nil
+	if v := tr.read(h); v == nil || v.row == nil || v.row.MemBytes != 200_000 {
+		t.Fatalf("got %+v, want the VM once lsof answers", v)
+	}
+	if len(h.looked) != 2 {
+		t.Errorf("opened files of %v, want pid 200 asked about twice", h.looked)
 	}
 }
 

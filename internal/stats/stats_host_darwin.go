@@ -4,6 +4,7 @@ package stats
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -71,7 +72,7 @@ func readVM() *vmReading {
 	}
 	v := &vmReading{info: info}
 	for _, p := range h.procs(0) {
-		if h.holds(p.pid, image) {
+		if held, _ := h.holds(p.pid, image); held {
 			v.row = h.row(info.Name, p)
 			break
 		}
@@ -111,9 +112,15 @@ func (macVMHost) machine() (VMInfo, string, bool) {
 	return VMInfo{Name: cfg.Name, CPUs: cfg.CPUs, MemoryBytes: cfg.MemoryBytes, DiskBytes: cfg.DiskBytes}, cfg.ImagePath, true
 }
 
-func (macVMHost) holds(pid int, image string) bool {
-	open, _ := hostOutput("lsof", "-Fn", "-p", strconv.Itoa(pid))
-	return holdsFile(open, image)
+func (macVMHost) holds(pid int, image string) (bool, error) {
+	if image == "" {
+		return false, errors.New("the machine names no disk image")
+	}
+	open, err := hostOutput("lsof", "-Fn", "-p", strconv.Itoa(pid))
+	if err != nil {
+		return false, err
+	}
+	return holdsFile(open, image), nil
 }
 
 func (macVMHost) row(name string, p vmProc) *ContainerStat {

@@ -35,7 +35,8 @@ type vmHost interface {
 	procs(pid int) []vmProc
 	// machine is lerd's machine and the disk image its process holds open.
 	machine() (VMInfo, string, bool)
-	holds(pid int, image string) bool
+	// holds errs when it could not tell, which rules the process out of nothing.
+	holds(pid int, image string) (bool, error)
 	row(name string, p vmProc) *ContainerStat
 }
 
@@ -74,7 +75,11 @@ func (t *vmTracker) read(h vmHost) *vmReading {
 		return nil
 	}
 	for _, p := range fresh {
-		if h.holds(p.pid, image) {
+		held, err := h.holds(p.pid, image)
+		if err != nil {
+			continue
+		}
+		if held {
 			t.pid, t.info = p.pid, info
 			return &vmReading{info: info, row: h.row(info.Name, p)}
 		}
