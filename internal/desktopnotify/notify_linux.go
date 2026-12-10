@@ -5,12 +5,14 @@ package desktopnotify
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os/exec"
 	"sync"
 	"time"
 
 	"github.com/godbus/dbus/v5"
 
+	"github.com/geodro/lerd/internal/systemd"
 	"github.com/geodro/lerd/internal/wsl"
 )
 
@@ -215,13 +217,19 @@ var startActionListener = func() bool {
 // its lerd:// scheme, then an installed PWA via web+lerd://, then the dashboard
 // in the browser.
 func openRoute(route string) {
+	url := browserURL(route)
 	switch {
 	case hasSchemeHandler("lerd"):
-		_ = exec.Command("xdg-open", appSchemeURL(route)).Run()
+		url = appSchemeURL(route)
 	case hasSchemeHandler("web+lerd"):
-		_ = exec.Command("xdg-open", pwaSchemeURL(route)).Run()
-	default:
-		_ = exec.Command("xdg-open", browserURL(route)).Run()
+		url = pwaSchemeURL(route)
+	}
+	// In a scope of its own, or a browser it starts would close with lerd-ui.
+	bin, args := systemd.OwnScope("xdg-open", []string{url})
+	cmd := exec.Command(bin, args...)
+	cmd.Env = systemd.GraphicalEnv()
+	if out, err := cmd.CombinedOutput(); err != nil {
+		fmt.Printf("[notifier] opening a clicked notification: %v: %s\n", err, bytes.TrimSpace(out))
 	}
 }
 

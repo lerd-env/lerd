@@ -12,9 +12,12 @@ import (
 const (
 	// JobWorktreeDatabase creates and drops a worktree's isolated database.
 	JobWorktreeDatabase = "worktree_database"
+	// JobMailNotification tells the user about a mail Mailpit caught. Lerd keeps
+	// doing it until the user lets the plugin send notifications.
+	JobMailNotification = "mail_notification"
 )
 
-var jobs = map[string]bool{JobWorktreeDatabase: true}
+var jobs = map[string]bool{JobWorktreeDatabase: true, JobMailNotification: true}
 
 // SurfaceProvide is the surface a plugin's executable runs under when lerd
 // hands it a job.

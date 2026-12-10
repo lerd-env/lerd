@@ -1720,6 +1720,14 @@ prove what it draws through the API it reads.
       within a few seconds; its declared
       settings save from `lerd share:option` and the dashboard, a secret is
       never sent back, and the run file gets them as `LERD_OPTION_<KEY>`
+- [ ] Each mail Mailpit catches is announced once: by lerd until a plugin
+      providing `mail_notification` is allowed to notify, then by that plugin
+      alone, which gets the mail's id in Mailpit
+- [ ] `#sites/<domain>/plugin:<name>/<id>` opens the plugin's tab on that site, or
+      on the worktree when the domain is a worktree's, and its page gets `<id>`
+      as `lerd.context.open`
+- [ ] On Linux, with lerd-ui started before the desktop session, clicking a native
+      notification opens the desktop app, or the browser without it
 
 ## Phase 16 — two users on one machine (Linux)
 

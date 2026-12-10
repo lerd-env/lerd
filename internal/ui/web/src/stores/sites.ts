@@ -377,6 +377,16 @@ export function openSiteInBrowser(s: Site, branch: string = '', urlOverride?: st
   window.open(url, '_blank', 'noopener');
 }
 
+// siteOfDomain finds the site a link names, by its own domain or a worktree's.
+// A removed worktree's domain still ends in its site's, the longest that fits.
+export function siteOfDomain(all: Site[], domain: string): Site | undefined {
+  return (
+    all.find((s) => s.domain === domain) ??
+    all.find((s) => s.worktrees?.some((w) => w.domain === domain)) ??
+    all.filter((s) => domain.endsWith('.' + s.domain)).sort((a, b) => b.domain.length - a.domain.length)[0]
+  );
+}
+
 export function activeWorktreeDomain(s: Site, branch: string): string {
   if (!branch) return s.domain;
   const wt = (s.worktrees || []).find((w) => w.branch === branch);

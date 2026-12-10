@@ -13,7 +13,7 @@
   import LoadingRow from '$components/LoadingRow.svelte';
   import { accessMode } from '$stores/accessMode';
   import { routeRest, goToTab } from '$stores/route';
-  import { sites, sitesLoaded, type Site } from '$stores/sites';
+  import { sites, sitesLoaded, siteOfDomain, type Site } from '$stores/sites';
   import { sitesSort, type SitesSort } from '$stores/sitesSort';
   import { sortSites } from '$lib/sitesOrder';
   import { status } from '$stores/status';
@@ -36,8 +36,8 @@
   import { m } from '../paraglide/messages.js';
 
   // routeRest may carry a sub-tab (e.g. "<domain>/env"); match the domain segment
-  // so the sidebar row stays highlighted when a sub-tab is deep-linked.
-  const selected = $derived($routeRest.split('/')[0]);
+  // so the sidebar row stays highlighted when a sub-tab or a worktree is deep-linked.
+  const selected = $derived(siteOfDomain($sites, $routeRest.split('/')[0])?.domain);
   const active = $derived($sites.filter((s) => !s.paused));
   const paused = $derived($sites.filter((s) => s.paused));
 

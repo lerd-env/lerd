@@ -15,7 +15,7 @@ SHARE_BINARY=$HOME/.local/bin/lerd-vmshare-test
 
 # A run left half way leaves plugins, a service and a catalog server behind.
 cleanup() {
-	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
+	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare vmmail; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
 	rm -f "$SHARE_BINARY"
 	lerd service remove vmplugcache </dev/null >/dev/null 2>&1
 	pkill -f "http.server $CATPORT" 2>/dev/null
@@ -322,6 +322,39 @@ kill -TERM "$cli_share" 2>/dev/null
 cli_gone="s=\$(curl -fsS '$UI/api/sites') && ! grep -q '\"tunnel_url\":\"https://$name\\.vmshare\\.example\"' <<<\"\$s\""
 check "15.23 ending it in the terminal clears it from the dashboard" wait_for 5 bash -c "$cli_gone"
 lerd plugin remove vmshare </dev/null >/dev/null 2>&1
+
+write_plugin "$W/vmmail" 'api_version: 1
+name: vmmail
+notifications: true
+provides:
+  mail_notification: bin/mail
+' bin/mail '#!/bin/sh
+echo "$1 $LERD_MAIL" >>"$LERD_PLUGIN_DATA/mails"
+'
+rm -f "$DATA/vmmail/mails"
+check "15.24 [partial] a plugin providing mail_notification installs" lerd plugin install "$W/vmmail"
+lerd service start mailpit </dev/null >/dev/null 2>&1
+mailpit_at() { podman port lerd-mailpit "$1/tcp" 2>/dev/null | grep -m1 -o '[0-9]*$'; }
+wait_for 30 curl -fsS "http://127.0.0.1:$(mailpit_at 8025)/api/v1/info"
+send_mail() {
+	printf 'From: vm@example.test\r\nTo: vm@example.test\r\nSubject: %s\r\n\r\nhi\r\n' "$1" >"$W/mail.eml"
+	curl -fsS "smtp://127.0.0.1:$(mailpit_at 1025)" --mail-from vm@example.test --mail-rcpt vm@example.test -T "$W/mail.eml"
+}
+# Subjects carry the run's pid, since the bell keeps what earlier runs sent.
+bell_has="curl -fsS '$UI/api/notifications' | grep -q"
+check "15.24 [partial] Mailpit takes a mail" send_mail "vmmail-before-$$"
+check "15.24 lerd announces it while the plugin is not allowed to" wait_for 10 bash -c "$bell_has vmmail-before-$$"
+check "15.24 and the plugin is not run" test ! -e "$DATA/vmmail/mails"
+check "15.24 [partial] the plugin is allowed to notify" lerd plugin notifications vmmail on
+# Mailpit reports one mail a second.
+sleep 2
+check "15.24 [partial] Mailpit takes another" send_mail "vmmail-after-$$"
+check "15.24 the plugin is run for it" wait_for 10 test -s "$DATA/vmmail/mails"
+check_out "15.24 once, with that mail's id" "^1 send vmmail-after-$$\$" bash -c "
+	read -r action id <'$DATA/vmmail/mails'
+	echo \$(wc -l <'$DATA/vmmail/mails') \$action \$(curl -fsS http://127.0.0.1:$(mailpit_at 8025)/api/v1/message/\$id | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"Subject\"])')"
+check "15.24 and lerd leaves it to the plugin" bash -c "bell=\$(curl -fsS '$UI/api/notifications') && ! grep -q vmmail-after-$$ <<<\"\$bell\""
+lerd plugin remove vmmail </dev/null >/dev/null 2>&1
 
 check "15.18 [partial] lerd plugin remove takes the plugin away" lerd plugin remove vmplug
 check "15.18 its data folder is kept" test -s "$DATA/vmplug/events.log"

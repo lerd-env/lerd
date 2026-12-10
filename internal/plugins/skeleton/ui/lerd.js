@@ -47,6 +47,9 @@ window.lerd = (() => {
       site: params.get('site') || '',
       domain: params.get('domain') || '',
       branch: params.get('branch') || '',
+      // What a link to this site tab points at, the <open> of
+      // #sites/<domain>/plugin:<name>/<open>, such as a notification's.
+      open: params.get('open') || '',
       // The dashboard's language, like en, ro or zh-TW, for a page that
       // translates itself.
       lang: params.get('lang') || 'en'

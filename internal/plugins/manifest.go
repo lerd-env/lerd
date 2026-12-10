@@ -248,6 +248,9 @@ func (p *Plugin) validate() error {
 		if !jobs[job] {
 			return fmt.Errorf("provides unknown job %q", job)
 		}
+		if job == JobMailNotification && !p.Notifications {
+			return fmt.Errorf("provides %s needs notifications: true", job)
+		}
 		if err := p.checkExecutable(run); err != nil {
 			return err
 		}
