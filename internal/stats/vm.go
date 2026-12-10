@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // VMInfo is what the Podman machine the containers run in was given.
@@ -24,6 +25,63 @@ type vmReading struct {
 
 // vmReaderFn is a var so tests stand in for the machine lookup.
 var vmReaderFn = readVM
+
+// vmTrackedReaderFn is the VM for ReadHost, from a lookup made once per VM process.
+var vmTrackedReaderFn = readTrackedVM
+
+// vmHost is what vmTracker asks of the Mac, an interface so tests stand in for it.
+type vmHost interface {
+	// procs lists the VM processes running, or with a pid, that one if it still runs.
+	procs(pid int) []vmProc
+	// machine is lerd's machine and the disk image its process holds open.
+	machine() (VMInfo, string, bool)
+	holds(pid int, image string) bool
+	row(name string, p vmProc) *ContainerStat
+}
+
+// vmTracker remembers which process is lerd's VM, and which VM processes are
+// someone else's, so a sample lists machines and opens files only for a new one.
+type vmTracker struct {
+	mu     sync.Mutex
+	pid    int
+	info   VMInfo
+	others map[int]bool
+}
+
+func (t *vmTracker) read(h vmHost) *vmReading {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.pid != 0 {
+		if p := h.procs(t.pid); len(p) == 1 {
+			return &vmReading{info: t.info, row: h.row(t.info.Name, p[0])}
+		}
+		t.pid = 0
+	}
+	others, fresh := map[int]bool{}, []vmProc{}
+	for _, p := range h.procs(0) {
+		if t.others[p.pid] {
+			others[p.pid] = true
+		} else {
+			fresh = append(fresh, p)
+		}
+	}
+	t.others = others
+	if len(fresh) == 0 {
+		return nil
+	}
+	info, image, ok := h.machine()
+	if !ok {
+		return nil
+	}
+	for _, p := range fresh {
+		if h.holds(p.pid, image) {
+			t.pid, t.info = p.pid, info
+			return &vmReading{info: info, row: h.row(info.Name, p)}
+		}
+		t.others[p.pid] = true
+	}
+	return nil
+}
 
 // vmProcessNames are the processes that hold a guest's memory: the
 // Virtualization framework's own under applehv, krunkit under libkrun.

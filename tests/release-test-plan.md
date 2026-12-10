@@ -1314,8 +1314,8 @@ Other surfaces:
       the list
 - [ ] With no dashboard open for a few minutes, `/api/stats/history` still
       has a point for each of those minutes, the rows tagged as `/api/stats`
-      tags them (every container on Linux, only the host-side processes on
-      macOS), `?range=7d` comes back as no more than 120 points, and lerd-ui
+      tags them (every container on Linux, the host-side processes and the
+      machine on macOS), `?range=7d` comes back as no more than 120 points, and lerd-ui
       idles no busier than it did before
 
 ---
@@ -1648,6 +1648,10 @@ skipped rather than quietly passing it.
       VM overhead kind row shows the machine's footprint less the containers in it so
       the kinds add up to the memory headline, and the host bar splits the
       same way as the kinds
+- [ ] With no dashboard open for a few minutes, `/api/stats/history` has a row
+      of kind `vm` for each of those minutes, its memory close to the machine's
+      row on the Resources card, and after `podman machine stop` and `start`
+      the row carries on under the new process within a minute or two
 
 ## Phase 15 — plugins
 
