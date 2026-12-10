@@ -98,6 +98,8 @@ check_out "16.1 the second user's install names us and lerd quit" "the lerd of u
 	as_u2 bash rc/install.sh --local rc/lerd
 check_out "16.2 the second user's start names us the same way" "the lerd of user $USER is running.*lerd quit" \
 	as_u2 lerd start
+check_out "16.2 the second user's dashboard command refuses to open ours" "not opening the dashboard, it belongs to $USER.*lerd quit" \
+	as_u2 lerd dashboard
 
 lerd quit </dev/null >/dev/null 2>&1
 as_u2 lerd start </dev/null >/dev/null 2>&1
