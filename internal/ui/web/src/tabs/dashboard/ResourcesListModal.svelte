@@ -36,16 +36,20 @@
 
   // Fetched as the dialog opens and when the range changes, never on the card's
   // poll, since a week of history is the costliest read lerd-ui serves.
+  // Only the latest load lands, so an older one for the same range answering late can't.
+  let latest = 0;
   async function load(rg: TimeRange) {
+    const id = ++latest;
     failed = false;
     try {
       const h = await loadStatsHistory(rg);
-      if (rg !== range || !open) return;
+      if (id !== latest || !open) return;
       history = h;
-      fetchedAt = Date.now();
+      // The points are on the server's clock, so the window ends at its time.
+      fetchedAt = h.now ?? Date.now();
       if (moment !== null && !pointAt(h, moment)) moment = null;
     } catch {
-      if (rg !== range || !open) return;
+      if (id !== latest || !open) return;
       // The old range's chart would read as this one's, so it goes.
       history = null;
       failed = true;

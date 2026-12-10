@@ -78,6 +78,13 @@ export function pointAt(h: StatsHistory, at: number): HistoryPoint | undefined {
   return h.points.find((p) => p.at <= at && at < p.at + h.step_ms);
 }
 
+function stepDecimals(step: number): number {
+  if (!(step > 0)) return 2;
+  let d = 0;
+  while (d < 6 && Math.abs(step * 10 ** d - Math.round(step * 10 ** d)) > 1e-6) d++;
+  return d;
+}
+
 // niceTicks picks round gridlines from 0 to at least max, about three of them.
 export function niceTicks(max: number, metric: HistoryMetric): number[] {
   if (!(max > 0)) return [0];
@@ -90,8 +97,10 @@ export function niceTicks(max: number, metric: HistoryMetric): number[] {
   return ticks;
 }
 
-export function axisLabel(v: number, metric: HistoryMetric): string {
-  if (metric === 'cpu') return `${+v.toFixed(2)}%`;
+// A CPU label carries the decimals its gridline step needs, so a quiet machine's
+// steps of thousandths of a percent don't all round to 0%.
+export function axisLabel(v: number, metric: HistoryMetric, step = 0): string {
+  if (metric === 'cpu') return `${+v.toFixed(stepDecimals(step))}%`;
   if (v === 0) return '0';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let i = 0;

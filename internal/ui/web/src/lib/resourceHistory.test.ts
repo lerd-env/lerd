@@ -95,4 +95,13 @@ describe('resource history', () => {
     expect(axisLabel(0, 'memory')).toBe('0');
     expect(axisLabel(2.5, 'cpu')).toBe('2.5%');
   });
+
+  // A quiet Mac charts mostly lerd's idle daemons, so the CPU steps can be
+  // thousandths of a percent, and each gridline must still read differently.
+  it('gives each CPU gridline the decimals its step needs', () => {
+    const ticks = niceTicks(0.007, 'cpu');
+    const labels = ticks.map((t) => axisLabel(t, 'cpu', ticks[1]));
+    expect(labels).toEqual(['0%', '0.0025%', '0.005%', '0.0075%']);
+    expect(axisLabel(4, 'cpu', 2)).toBe('4%');
+  });
 });

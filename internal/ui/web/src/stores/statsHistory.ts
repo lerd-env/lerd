@@ -28,6 +28,8 @@ export interface HistoryPoint {
 // between points is time lerd was not running.
 export interface StatsHistory {
   range: TimeRange;
+  /** The server's time when it answered, in unix milliseconds. */
+  now?: number;
   step_ms: number;
   series: HistorySeries[];
   points: HistoryPoint[];

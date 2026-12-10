@@ -145,7 +145,7 @@
   >
     {#each ticks as t (t)}
       <line x1={PAD.left} x2={PAD.left + plotW} y1={y(t)} y2={y(t)} class="stroke-gray-200 dark:stroke-white/10" stroke-width="1" />
-      <text x={PAD.left - 6} y={y(t)} dy="0.32em" text-anchor="end" class="fill-gray-500 dark:fill-gray-400 text-[10px] tabular-nums">{axisLabel(t, metric)}</text>
+      <text x={PAD.left - 6} y={y(t)} dy="0.32em" text-anchor="end" class="fill-gray-500 dark:fill-gray-400 text-[10px] tabular-nums">{axisLabel(t, metric, ticks[1])}</text>
     {/each}
 
     {#each gaps as g, i (i)}

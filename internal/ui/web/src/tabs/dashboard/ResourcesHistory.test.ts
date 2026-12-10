@@ -136,6 +136,40 @@ describe('Everything running history', () => {
     expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('VM overhead');
   });
 
+  // An older load answering after a newer one for the same range, here a failure
+  // arriving late, must not replace the chart the newer one drew.
+  it('keeps the latest load when an older one answers late', async () => {
+    let failFirst!: (e: Error) => void;
+    loadStatsHistory.mockImplementationOnce(() => new Promise((_, reject) => (failFirst = reject)));
+    const view = open();
+    await fireEvent.click(view.getByRole('button', { name: '24h' }));
+    await fireEvent.click(view.getByRole('button', { name: '1h' }));
+    await waitFor(() => expect(document.querySelector('[data-history-chart]')).not.toBeNull());
+    failFirst(new Error('late'));
+    await new Promise((r) => setTimeout(r, 0));
+    await tick();
+    expect(document.querySelector('[data-history-chart]')).not.toBeNull();
+    expect(document.querySelector('[data-history-empty]')).toBeNull();
+  });
+
+  // The points carry the server's time, so a browser whose clock is off must
+  // still draw them where they fall in the window, not squeezed to one edge.
+  it('ends the window at the server time, not the browser clock', async () => {
+    const h = history();
+    const serverNow = Date.now();
+    loadStatsHistory.mockImplementation(async () => ({ ...h, now: serverNow }));
+    vi.spyOn(Date, 'now').mockReturnValue(serverNow + 30 * MIN);
+    try {
+      open();
+      await waitFor(() => expect(document.querySelector('[data-history-chart]')).not.toBeNull());
+      await fireEvent.pointerMove(document.querySelector('[data-history-chart]')!, { clientX: 449 });
+      const tip = document.querySelector('[data-history-tooltip]')?.textContent?.replace(/\s+/g, ' ') ?? '';
+      expect(tip).toContain('Services 410 B');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   // A tap brings no pointer move before its click, so the click alone must pin.
   it('pins from a click with no hover before it', async () => {
     open();
