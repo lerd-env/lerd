@@ -85,7 +85,9 @@ func runAutoSnapshots(now time.Time) {
 		stamps[t.Key()] = now
 		changed = true
 		took++
-		sites[t.Site] = true
+		if t.Site != "" {
+			sites[t.Site] = true
+		}
 		logger.Info("automatic snapshot taken", "service", t.Service, "database", t.Database, "name", snap.Name)
 
 		removed, err := autoSnapshotPrune(t.Service, t.Database, policy)
@@ -167,7 +169,12 @@ var autoSnapshotNotify = func(databases, sites int) {
 	_ = resp.Body.Close()
 }
 
+// autoSnapshotBranch is empty for a database opted in without a site: git run
+// with no directory would read the watcher's own working tree instead.
 func autoSnapshotBranch(dir string) string {
+	if dir == "" {
+		return ""
+	}
 	out, err := gitpkg.Output(dir, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
 		return ""

@@ -20,6 +20,14 @@ type autoSnapshotPolicy struct {
 	// (none until a site is included).
 	Selection string               `json:"selection"`
 	Sites     []autoSnapshotSiteMC `json:"sites"`
+	// Databases are opted in by themselves, for a database no site points at.
+	Databases []autoSnapshotDBMC `json:"databases"`
+}
+
+type autoSnapshotDBMC struct {
+	Service  string     `json:"service"`
+	Database string     `json:"database"`
+	Last     *time.Time `json:"last,omitempty"`
 }
 
 type autoSnapshotSiteMC struct {
@@ -36,8 +44,19 @@ func execDBAuto(_ map[string]any) (any, *rpcError) {
 	return toolOK(string(data)), nil
 }
 
-// execDBAutoSet writes the policy, or one site's override when site is given.
+// execDBAutoSet writes the policy, one site's override when site is given, or
+// one database's opt-in when database is given.
 func execDBAutoSet(args map[string]any) (any, *rpcError) {
+	if database := strArg(args, "database"); database != "" {
+		service, mode := strArg(args, "service"), strArg(args, "mode")
+		if mode != "on" && mode != "off" {
+			return toolErr(fmt.Sprintf("mode %q: a database is on or off", mode)), nil
+		}
+		if err := serviceops.SetAutoSnapshotDatabase(service, database, mode == "on"); err != nil {
+			return toolErr(err.Error()), nil
+		}
+		return toolOK(fmt.Sprintf("Automatic snapshots for %s on %s: %s", database, service, mode)), nil
+	}
 	if site := strArg(args, "site"); site != "" {
 		mode := strArg(args, "mode")
 		if err := config.SetSiteAutoSnapshot(site, mode); err != nil {
@@ -116,6 +135,7 @@ func readAutoSnapshotPolicy() autoSnapshotPolicy {
 		Keep:      cfg.AutoSnapshotKeep(),
 		Selection: cfg.AutoSnapshotSelection(),
 		Sites:     []autoSnapshotSiteMC{},
+		Databases: []autoSnapshotDBMC{},
 	}
 	if keepFor := cfg.AutoSnapshotKeepFor(); keepFor > 0 {
 		out.KeepFor = keepFor.String()
@@ -132,6 +152,13 @@ func readAutoSnapshotPolicy() autoSnapshotPolicy {
 			row.Last = &last
 		}
 		out.Sites = append(out.Sites, row)
+	}
+	for _, d := range config.AutoSnapshotOwnDatabases(cfg) {
+		row := autoSnapshotDBMC{Service: d.Service, Database: d.Database}
+		if last := lastAutoSnapshotFor(d.Service, d.Database); !last.IsZero() {
+			row.Last = &last
+		}
+		out.Databases = append(out.Databases, row)
 	}
 	return out
 }

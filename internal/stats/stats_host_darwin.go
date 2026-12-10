@@ -16,10 +16,20 @@ import (
 // containersInVM: on macOS podman runs its containers in the Podman machine.
 const containersInVM = true
 
-// readHostProcesses reports lerd's launchd jobs, measured from `ps` since launchd
-// keeps no per-job accounting, plus the containers. With no jobs it returns
-// nothing so Read's own podman fallback is the only podman read.
+// readHostProcesses reports lerd's launchd jobs plus the containers. With no jobs
+// it returns nothing so Read's own podman fallback is the only podman read.
 func readHostProcesses() ([]ContainerStat, error) {
+	jobs, _ := readHostOnly()
+	if len(jobs) == 0 {
+		return nil, nil
+	}
+	containers, _ := readerFn()
+	return mergeJobs(containers, jobs), nil
+}
+
+// readHostOnly reports lerd's launchd jobs alone, measured from `ps` since
+// launchd keeps no per-job accounting. The containers are in the VM, out of reach.
+func readHostOnly() ([]ContainerStat, error) {
 	list, err := hostOutput("launchctl", "list")
 	if err != nil {
 		return nil, nil
@@ -31,12 +41,7 @@ func readHostProcesses() ([]ContainerStat, error) {
 	if err != nil {
 		return nil, nil
 	}
-	jobs := launchdRows(list, procs, hostTotalRAM())
-	if len(jobs) == 0 {
-		return nil, nil
-	}
-	containers, _ := readerFn()
-	return mergeJobs(containers, jobs), nil
+	return launchdRows(list, procs, hostTotalRAM()), nil
 }
 
 func hostOutput(name string, args ...string) (string, error) {

@@ -165,6 +165,48 @@ func SetSiteAutoSnapshot(name, mode string) error {
 	return fmt.Errorf("site %q not found", name)
 }
 
+// AutoSnapshotDatabase names one database opted into the schedule by itself.
+type AutoSnapshotDatabase struct {
+	Service  string `yaml:"service" mapstructure:"service"`
+	Database string `yaml:"database" mapstructure:"database"`
+}
+
+// SetAutoSnapshotDatabase opts one database into the schedule, or out again.
+// A database a linked site points at is refused: the site's override is its
+// switch, and a second one could disagree with it.
+func SetAutoSnapshotDatabase(service, database string, on bool) error {
+	service, database = strings.TrimSpace(service), strings.TrimSpace(database)
+	if service == "" || database == "" {
+		return fmt.Errorf("a service and a database are required")
+	}
+	want := AutoSnapshotDatabase{Service: service, Database: database}
+	if on {
+		if err := ValidateDatabaseName(database); err != nil {
+			return err
+		}
+		for _, t := range AutoSnapshotSiteTargets() {
+			if t.Service == service && t.Database == database {
+				return fmt.Errorf("%s on %s belongs to site %s, opt the site in instead", database, service, t.Site)
+			}
+		}
+	}
+	cfg, err := LoadGlobal()
+	if err != nil {
+		return err
+	}
+	kept := cfg.AutoSnapshot.Databases[:0:0]
+	for _, d := range cfg.AutoSnapshot.Databases {
+		if d != want {
+			kept = append(kept, d)
+		}
+	}
+	if on {
+		kept = append(kept, want)
+	}
+	cfg.AutoSnapshot.Databases = kept
+	return SaveGlobal(cfg)
+}
+
 // AutoSnapshotTarget is one database on the schedule, with the site context a
 // stored snapshot records so it still says where it came from.
 type AutoSnapshotTarget struct {
@@ -224,6 +266,35 @@ func AutoSnapshotTargets(cfg *GlobalConfig) []AutoSnapshotTarget {
 		}
 		seen[t.Key()] = true
 		out = append(out, t)
+	}
+	if !cfg.AutoSnapshotEnabled() {
+		return out
+	}
+	for _, d := range AutoSnapshotOwnDatabases(cfg) {
+		out = append(out, AutoSnapshotTarget{Service: d.Service, Family: autoSnapshotFamily(d.Service), Database: d.Database})
+	}
+	return out
+}
+
+// AutoSnapshotOwnDatabases returns the databases opted in by themselves that no
+// site points at. One a site has since started using follows that site's
+// switch, covered or not, so a list entry never overrides an opted-out site.
+func AutoSnapshotOwnDatabases(cfg *GlobalConfig) []AutoSnapshotDatabase {
+	if cfg == nil || len(cfg.AutoSnapshot.Databases) == 0 {
+		return nil
+	}
+	siteOwned := map[string]bool{}
+	for _, t := range AutoSnapshotSiteTargets() {
+		siteOwned[t.Key()] = true
+	}
+	var out []AutoSnapshotDatabase
+	for _, d := range cfg.AutoSnapshot.Databases {
+		key := AutoSnapshotTarget{Service: d.Service, Database: d.Database}.Key()
+		if siteOwned[key] {
+			continue
+		}
+		siteOwned[key] = true
+		out = append(out, d)
 	}
 	return out
 }

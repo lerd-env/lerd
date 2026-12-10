@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -160,6 +161,39 @@ func TestQuit_StopsWatcherAndVMLast(t *testing.T) {
 			t.Errorf("%s stopped after the VM; `lerd quit` stops processes first", unit)
 		}
 	}
+}
+
+func TestQuit_RestoresUpstreamBeforeStoppingDNS(t *testing.T) {
+	rec := captureTeardown(t)
+	replaceUpstreamRestore(t, func() error { rec.add("restore-upstream"); return nil })
+
+	if err := Quit(SimpleRunner, nil); err != nil {
+		t.Fatal(err)
+	}
+	restore := rec.index("restore-upstream")
+	if restore <= rec.index(podman.WatcherUnit) || restore >= rec.index("lerd-dns") {
+		t.Fatalf("want watcher stopped, upstream restored, then DNS stopped, got %v", rec.steps)
+	}
+}
+
+func TestQuit_KeepsDNSRunningIfUpstreamRestoreFails(t *testing.T) {
+	rec := captureTeardown(t)
+	failure := errors.New("could not restore uplink DNS")
+	replaceUpstreamRestore(t, func() error { return failure })
+
+	if err := Quit(SimpleRunner, nil); !errors.Is(err, failure) {
+		t.Fatalf("Quit error = %v, want %v", err, failure)
+	}
+	if rec.contains("lerd-dns") {
+		t.Fatal("quit stopped DNS while the uplink still depends on it")
+	}
+}
+
+func replaceUpstreamRestore(t *testing.T, run func() error) {
+	t.Helper()
+	original := restoreUpstreamRoutingFn
+	t.Cleanup(func() { restoreUpstreamRoutingFn = original })
+	restoreUpstreamRoutingFn = run
 }
 
 // TestStop_LeavesDNSAndProcessUnitsAlone pins that `lerd stop` is not a

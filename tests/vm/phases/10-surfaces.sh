@@ -359,3 +359,11 @@ check "10.104 [partial] the stats rows carry no VM pool on Linux" bash -c "curl 
 import json,sys
 rows=json.load(sys.stdin)[\"containers\"]
 sys.exit(0 if rows and not any(r.get(\"in_vm\") for r in rows) else 1)'"
+# lerd-ui has been up for the whole run by now, so its minute samples are there.
+check "10.105 [partial] the stats history has recorded tagged rows" wait_for 90 bash -c "curl -s 'http://127.0.0.1:7073/api/stats/history?range=1h' | python3 -c '
+import json,sys
+h=json.load(sys.stdin)
+sys.exit(0 if h[\"points\"] and h[\"points\"][-1][\"rows\"] and any(s.get(\"kind\") for s in h[\"series\"]) else 1)'"
+check "10.105 [partial] a week of history fits in 120 points" bash -c "curl -s 'http://127.0.0.1:7073/api/stats/history?range=7d' | python3 -c '
+import json,sys
+sys.exit(0 if len(json.load(sys.stdin)[\"points\"]) <= 120 else 1)'"

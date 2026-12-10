@@ -464,6 +464,9 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] Internet lookups still resolve while lerd-dns is stopped
 - [ ] `lerd start` puts `127.0.0.1:5300` back on the uplink
 - [ ] **`curl -k ... https://demo.test` → 200** after that `lerd start`
+- [ ] After saving a host-local upstream, external lookups use it and local
+      HTTPS still works after `lerd start` and a network reconnect. `lerd quit`
+      restores the connection's DNS and internet lookups work immediately.
 
 ---
 
@@ -545,6 +548,8 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] In a Laravel 11 project not linked yet, `lerd isolate 8.5` is refused with
       nothing written, `--force` pins it and says link will run 8.4, and
       `lerd link` names the `.php-version` pin it moved
+- [ ] PHP 8.6, which ships no pecl: `lerd php:ext add lzf` builds it from its
+      release tarball and it is loaded
 
 ---
 
@@ -623,6 +628,9 @@ Database operations:
 - [ ] `lerd db:snapshot:auto` schedules snapshots globally and per site,
       retention drops the oldest past the window, and `lerd db:snapshot:keep`
       exempts one from it for good
+- [ ] `lerd db:snapshot:auto database mysql <name> on` lists a database no
+      site points at in the status, and refuses a site's own database naming
+      the site
 - [ ] `lerd db:shell` opens an interactive shell
 - [ ] `lerd db:move --from mysql --to mysql-9-7 --site demo` (a move stays
       within one engine family) moves the schema and
@@ -906,6 +914,12 @@ lerd worktree add -b feat-x
       worktree's `node_modules` is freshly installed and its Vite manifest built
 - [ ] `lerd worktree setup` on a plain git worktree returns only once the
       watcher's `npm ci` for it is done, also where `/home` is a symlink
+- [ ] With `env_overrides` in `.lerd.yaml`, `lerd env` writes a `{{domain}}`
+      value into the main checkout's `.env` resolved for the parent and leaves
+      a value naming `{{branch}}` out, while a new worktree still gets both
+      resolved for its own domain; `lerd unsecure` then moves a `{{scheme}}`
+      value in the main checkout to `http`, and a connection key lerd writes for the
+      database, set by the map, is skipped in the main checkout with a line naming it
 
 ---
 
@@ -1298,6 +1312,11 @@ Other surfaces:
       list filtered to it, Show all opens every row heaviest first, the CPU
       column header there ranks by CPU, and a row opens its page and closes
       the list
+- [ ] With no dashboard open for a few minutes, `/api/stats/history` still
+      has a point for each of those minutes, the rows tagged as `/api/stats`
+      tags them (every container on Linux, only the host-side processes on
+      macOS), `?range=7d` comes back as no more than 120 points, and lerd-ui
+      idles no busier than it did before
 
 ---
 
@@ -1838,6 +1857,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] A site's runtime dropdown sits in front of Node's and lists the
       default version once, plus the version a pin names when it equals the
       default
+- [ ] A host-served site whose `.env` reaches MySQL on loopback, at the port
+      lerd publishes, shows up in `lerd db:snapshot:auto status` once opted in
 
 ## Sign-off
 

@@ -361,3 +361,27 @@ func TestRunAutoSnapshots_stampsBeforeTheEngineSleepsAgain(t *testing.T) {
 		t.Fatal("stamps were not on disk when the engine went back to sleep")
 	}
 }
+
+// A database opted in by itself has no site, so its snapshot carries no branch
+// (the watcher's own working directory is not its project) and the finished-run
+// report counts no site for it.
+func TestRunAutoSnapshots_takesAListedDatabaseWithoutASite(t *testing.T) {
+	autoSnapshotEnv(t)
+	var metas []serviceops.SnapshotMeta
+	autoSnapshotCreate = func(target serviceops.SnapshotTarget, name string, meta serviceops.SnapshotMeta) (*serviceops.Snapshot, error) {
+		metas = append(metas, meta)
+		return &serviceops.Snapshot{Name: name + "-stamp", Service: target.Service, Database: target.Database, Auto: true}, nil
+	}
+	writeAutoSnapshotConfig(t, "auto_snapshot:\n  enabled: true\n  every: 24h\n  databases:\n    - service: postgres\n      database: legacy\n")
+
+	runAutoSnapshots(time.Unix(2_000_000_000, 0))
+	if len(metas) != 1 {
+		t.Fatalf("took %d snapshots, want the listed database", len(metas))
+	}
+	if metas[0].Site != "" || metas[0].GitBranch != "" || !metas[0].Auto {
+		t.Errorf("meta = %+v, want an automatic snapshot with no site and no branch", metas[0])
+	}
+	if len(notified) != 1 || notified[0] != [2]int{1, 0} {
+		t.Errorf("notified %v, want one database across no site", notified)
+	}
+}
