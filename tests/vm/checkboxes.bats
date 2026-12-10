@@ -35,6 +35,23 @@ setup() {
 	[[ $output == *"5.2 is now 5.1: redis wiring lands"* ]]
 }
 
+@test "stable names a checkbox moved to the end of another phase" {
+	printf '%s\n' '## Phase 5 — services' '' '- [ ] mysql starts' '' '## Phase 6 — workers' '' \
+		'- [ ] a queue worker runs' '- [ ] redis wiring' '      lands' >"$HEAD"
+	run python3 "$CB" stable "$BASE" "$HEAD"
+	[ "$status" -ne 0 ]
+	[[ $output == *"5.2 is now 6.2: redis wiring lands"* ]]
+	[[ $output != *"5.1 is"* ]]
+	[[ $output != *"6.1 is"* ]]
+}
+
+@test "stable keeps a checkbox in its own phase when another phase words one the same" {
+	printf '%s\n' '## Phase 5 — services' '' '- [ ] mysql starts' '- [ ] redis wiring' '      lands' '' \
+		'## Phase 6 — workers' '' '- [ ] a queue worker runs' '- [ ] mysql starts' >"$HEAD"
+	run python3 "$CB" stable "$BASE" "$HEAD"
+	[ "$status" -eq 0 ]
+}
+
 @test "stable lets a checkbox's wording change where it stands" {
 	printf '%s\n' '## Phase 5 — services' '' '- [ ] mysql starts with the binary log off' '- [ ] redis wiring' \
 		'      lands' '' '## Phase 6 — workers' '' '- [ ] a queue worker runs' >"$HEAD"

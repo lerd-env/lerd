@@ -76,22 +76,34 @@ def coverage(logs):
 
 
 def stable(base, plan):
-    """Names each checkbox of base that plan words the same under another id;
-    one reworded where it stands is not a move."""
-    now = {}
-    for i in extract(plan):
-        now.setdefault((i[1], i[2]), []).append(i[0])
+    """Names each checkbox of base that plan words the same under another id, in
+    its own phase or another; one reworded where it stands is not a move."""
+    now, old = extract(plan), extract(base)
+    free = list(range(len(now)))
+
+    def take(i, any_phase):
+        # Wording repeated in a phase, or across phases, matches in plan order.
+        for j in free:
+            if now[j][2] == i[2] and (any_phase or now[j][1] == i[1]):
+                free.remove(j)
+                return now[j][0]
+        return None
+
+    # Its own phase first, so a repeat elsewhere can't take a checkbox's place.
+    found = {i[0]: take(i, False) for i in old}
+    for i in old:
+        if found[i[0]] is None:
+            found[i[0]] = take(i, True)
     moved = 0
-    for i in extract(base):
-        # A checkbox worded the same twice in a phase matches in plan order.
-        ids = now.get((i[1], i[2]))
-        new = ids.pop(0) if ids else None
+    for i in old:
+        new = found[i[0]]
         if new and new != i[0]:
             print(f"{i[0]} is now {new}: {i[2][:100]}")
             moved += 1
     if moved:
         print("A checkbox added or removed in the middle of a phase moves the ones after it, "
-              "and the VM checks name them by id; add it at the end of its phase instead.")
+              "and one moved to another phase takes a new id; the VM checks name them by id, "
+              "so add a new checkbox at the end of its phase and leave the others where they are.")
     return 1 if moved else 0
 
 

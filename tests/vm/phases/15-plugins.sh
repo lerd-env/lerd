@@ -362,5 +362,5 @@ check "15.6 [partial] lerd mcp:eject runs once the plugin is gone" lerd mcp:ejec
 check "15.6 the removed plugin's skill is taken away" test ! -e "$SITE_DIR/.claude/skills/lerd-vmplug/SKILL.md"
 
 check "15.20 lerd plugin search against plugins.lerd.sh answers" lerd plugin search
-expect_200 "15.19" "http://$host/"
+expect_200 "15.20" "http://$host/"
 cleanup

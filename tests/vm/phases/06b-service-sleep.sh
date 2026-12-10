@@ -149,7 +149,7 @@ wait_for 240 asleep mysql
 check "lerd idle services off" lerd idle services off
 check "6.25 idle services off wakes mysql" wait_for 60 unit_active lerd-mysql
 check "6.25 the real vhost is back" wait_for 30 bash -c "! grep -q _lerd/wake '$vhost'"
-expect_200 "6.24" "$url"
+expect_200 "6.25" "$url"
 
 # 6.21 last: it turns snapshots on and restarts the watcher.
 # The empty listing is two lines too, so count the snapshot rows.
