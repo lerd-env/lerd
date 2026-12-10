@@ -215,27 +215,36 @@ func externalDBPicked(chooser, projectDir string) *CustomService {
 }
 
 // ExternalServiceFilling is the external server .lerd.yaml picked for role, in the
-// project or, for a worktree, its parent site; nil when lerd's own service fills it.
+// project or, for a worktree that picked nothing for it, its parent site; nil when
+// lerd's own service fills it.
 func ExternalServiceFilling(projectDir, role string) *CustomService {
-	dirs := []string{projectDir}
-	if parent, ok := ParentSiteForWorktreeDir(projectDir); ok {
-		dirs = append(dirs, parent.Path)
+	if svc, picked := externalFilling(projectDir, role); picked {
+		return svc
 	}
-	for _, dir := range dirs {
-		proj, err := LoadProjectConfig(dir)
-		if err != nil {
-			continue
-		}
-		for _, entry := range proj.Services {
-			if !serviceFillsRole(entry, role) {
-				continue
-			}
-			if svc, err := LoadCustomService(entry.Name); err == nil && svc.External != nil {
-				return svc
-			}
-		}
+	if parent, ok := ParentSiteForWorktreeDir(projectDir); ok {
+		svc, _ := externalFilling(parent.Path, role)
+		return svc
 	}
 	return nil
+}
+
+// externalFilling is the external server dir's .lerd.yaml lists for role; picked
+// is true when it lists any service for that role, external or not.
+func externalFilling(dir, role string) (svc *CustomService, picked bool) {
+	proj, err := LoadProjectConfig(dir)
+	if err != nil {
+		return nil, false
+	}
+	for _, entry := range proj.Services {
+		if !serviceFillsRole(entry, role) {
+			continue
+		}
+		picked = true
+		if s, err := LoadCustomService(entry.Name); err == nil && s.External != nil {
+			return s, true
+		}
+	}
+	return nil, picked
 }
 
 // ExternalDBEnvMatches reports whether a checkout's env still names the server.

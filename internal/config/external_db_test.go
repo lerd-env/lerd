@@ -218,6 +218,36 @@ func TestDBTargetsFor_IgnoresAServerTheEnvLeft(t *testing.T) {
 
 // db:use writes .lerd.yaml in the site's folder, and until that is committed a
 // worktree has none, yet it is on the same server.
+// A worktree follows its parent's external server only until its own .lerd.yaml
+// picks a service for that role.
+func TestExternalServiceFilling_AWorktreesOwnPickWins(t *testing.T) {
+	site := externalServiceProject(t, "")
+	if err := SaveCustomService(&CustomService{Name: "cache", Family: "redis", External: &ExternalDB{Host: "cache.lan", Port: 6380}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(site, ".lerd.yaml"), []byte("services:\n  - cache\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	checkout := filepath.Join(t.TempDir(), "shop-feature")
+	if err := os.MkdirAll(checkout, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeWorktreeMeta(t, site, "feature", checkout)
+	if err := AddSite(Site{Name: "shop", Domains: []string{"shop.test"}, Path: site}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := ExternalServiceFilling(checkout, "redis"); got == nil || got.Name != "cache" {
+		t.Fatalf("worktree without a pick: got %+v, want the parent's cache", got)
+	}
+	if err := os.WriteFile(filepath.Join(checkout, ".lerd.yaml"), []byte("services:\n  - redis\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := ExternalServiceFilling(checkout, "redis"); got != nil {
+		t.Errorf("worktree picking lerd's redis: got %+v, want nil", got)
+	}
+}
+
 func TestExternalDBServiceFor_AWorktreeFollowsItsParentsChoice(t *testing.T) {
 	site := externalServiceProject(t, "DB_HOST=host.containers.internal\nDB_PORT=3306\nDB_DATABASE=shop\n")
 	checkout := filepath.Join(t.TempDir(), "shop-feature")
