@@ -12,11 +12,15 @@ export const RANGE_MILLIS: Record<TimeRange, number> = {
   '7d': 7 * 24 * 60 * 60_000
 };
 
-// pointRows turns a bucket back into the rows the live list shows.
+// pointRows turns a bucket back into the rows the live list shows. A container whose
+// kind or site changed in the bucket is two series; their averages add up to its own,
+// listed once under the newer one, as series come oldest first.
 export function pointRows(h: StatsHistory, p: HistoryPoint): ContainerStat[] {
-  return p.rows.map((r) => {
+  const byName = new Map<string, ContainerStat>();
+  for (const r of p.rows) {
     const s = h.series[r.s];
-    return {
+    const prev = byName.get(s.name);
+    byName.set(s.name, {
       name: s.name,
       kind: s.kind as ContainerStat['kind'],
       site: s.site,
@@ -24,12 +28,13 @@ export function pointRows(h: StatsHistory, p: HistoryPoint): ContainerStat[] {
       worktree: s.worktree,
       in_vm: s.in_vm,
       orphaned: s.kind === 'orphaned' || undefined,
-      mem_bytes: r.mem_bytes,
-      cpu_percent: r.cpu_percent,
+      mem_bytes: r.mem_bytes + (prev?.mem_bytes ?? 0),
+      cpu_percent: r.cpu_percent + (prev?.cpu_percent ?? 0),
       mem_limit_bytes: 0,
       mem_percent: 0
-    };
-  });
+    });
+  }
+  return [...byName.values()];
 }
 
 export interface StackPoint {

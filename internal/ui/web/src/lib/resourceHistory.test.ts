@@ -53,6 +53,21 @@ describe('resource history', () => {
     expect(rows.find((r) => r.name === 'lerd-mysql')?.orphaned).toBeUndefined();
   });
 
+  // A container whose kind or site changed is two series, and a bucket over the
+  // change holds both, each averaged as zero for the samples the other covers.
+  it('lists a container that changed series within a bucket once, as its newer self', () => {
+    const h: StatsHistory = {
+      range: '24h',
+      step_ms: 12 * MIN,
+      series: [
+        { name: 'lerd-queue-acme', kind: 'worker', site: 'acme' },
+        { name: 'lerd-queue-acme', kind: 'worker', site: 'acme-v2' }
+      ],
+      points: [{ at: 0, host_mem_bytes: 0, rows: [{ s: 0, mem_bytes: 40, cpu_percent: 1 }, { s: 1, mem_bytes: 60, cpu_percent: 2 }] }]
+    };
+    expect(pointRows(h, h.points[0]).map((r) => [r.name, r.site, r.mem_bytes, r.cpu_percent])).toEqual([['lerd-queue-acme', 'acme-v2', 100, 3]]);
+  });
+
   // A tick landing on a bucket edge can skip one, which is not lerd stopping.
   it('splits runs only where more than one bucket is missing', () => {
     const at = (m: number) => ({ at: m * MIN });

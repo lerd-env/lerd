@@ -169,6 +169,17 @@ describe('Everything running history', () => {
     expect(tip).toContain('Sites 3.00%');
   });
 
+  it('lists a minute that holds one name in two series', async () => {
+    const h = history();
+    h.series.push({ name: 'lerd-mysql', kind: 'service', site: 'acme' });
+    h.points[3].rows.push({ s: 2, mem_bytes: 5, cpu_percent: 0 });
+    loadStatsHistory.mockResolvedValue(h);
+    open();
+    await waitFor(() => expect(document.querySelector('[data-history-chart]')).not.toBeNull());
+    await fireEvent.keyDown(document.querySelector('[data-history-chart]')!, { key: 'End' });
+    expect(listed()).toEqual(['mysql', 'queue-acme']);
+  });
+
   it('says so when nothing has been recorded yet', async () => {
     loadStatsHistory.mockResolvedValue({ range: '1h', step_ms: MIN, series: [], points: [] });
     open();
