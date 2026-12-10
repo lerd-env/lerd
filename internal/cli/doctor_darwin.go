@@ -38,3 +38,6 @@ func PortHolder(string) string { return "" }
 // OtherUserLerd is Linux-only: a macOS user's lerd lives in their own podman
 // machine, so it does not take another user's host ports in the same way.
 func OtherUserLerd() string { return "" }
+
+// OtherUserDashboard is Linux-only, like OtherUserLerd.
+func OtherUserDashboard() string { return "" }

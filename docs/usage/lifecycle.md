@@ -238,7 +238,7 @@ None of this runs on Linux, and nothing is missing there. Podman runs natively, 
 
 lerd is rootless, so every Linux user who runs it has their own stack: their own sites, config, containers and images. Only one of those stacks can serve at a time, because they all want ports 80, 443, 5300 and 7073. lerd turns on linger for the user who installs it, so that user's stack keeps those ports even after they switch user or log out.
 
-The simple way to take turns is `lerd quit` before the next user starts. `lerd stop` is not enough, because it leaves the dashboard and DNS running. When another user's lerd holds the ports, `lerd start` and `lerd install` name that user and say this.
+The simple way to take turns is `lerd quit` before the next user starts. `lerd stop` is not enough, because it leaves the dashboard and DNS running. When another user's lerd holds the ports, `lerd start` and `lerd install` name that user and say this. `lerd dashboard`, the application launcher and the tray's **Open Dashboard** do the same instead of opening that user's dashboard. A browser tab on `lerd.localhost` still shows whichever user's lerd is running.
 
 To have lerd hand the ports over on its own, every user turns on multi-user mode:
 
