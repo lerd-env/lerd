@@ -1,51 +1,48 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Modal from '$components/Modal.svelte';
+  import type { StripeSettings } from '$stores/sites';
   import { m } from '../../paraglide/messages.js';
 
-  // Edits the per-project Stripe webhook route, secret env key and CLI project
-  // (persisted to .lerd.yaml), prefilled with the current values each time it opens.
+  // Edits the project's Stripe listener settings (persisted to .lerd.yaml),
+  // prefilled with the current values each time it opens.
   interface Props {
     open: boolean;
-    path: string;
-    secretEnvKey: string;
-    projectName: string;
+    settings: StripeSettings;
     onclose: () => void;
-    onsave: (
-      path: string,
-      secretEnvKey: string,
-      projectName: string
-    ) => Promise<{ ok: boolean; error?: string }>;
+    onsave: (settings: StripeSettings) => Promise<{ ok: boolean; error?: string }>;
   }
-  let { open, path, secretEnvKey, projectName, onclose, onsave }: Props = $props();
+  let { open, settings, onclose, onsave }: Props = $props();
 
-  let value = $state('');
-  let keyValue = $state('');
-  let projectValue = $state('');
+  let form = $state<StripeSettings>(untrack(() => ({ ...settings })));
   let error = $state('');
   // Bumped on every open, so a save answered after a close and reopen is ignored.
   let opening = 0;
 
-  // Seed only on the open transition (path read untracked), so a live sites
-  // push that updates path mid-edit doesn't overwrite what the user is typing.
+  // Seed only on the open transition (settings read untracked), so a live sites
+  // push that updates them mid-edit doesn't overwrite what the user is typing.
   $effect(() => {
     if (!open) return;
     opening++;
     error = '';
-    value = untrack(() => path) || '/stripe/webhook';
-    keyValue = untrack(() => secretEnvKey) || 'STRIPE_SECRET';
-    projectValue = untrack(() => projectName) || '';
+    form = untrack(() => ({ ...settings }));
   });
 
+  const withSlash = (path: string) => (!path || path.startsWith('/') ? path : '/' + path);
+
   async function save() {
-    const trimmed = value.trim();
-    if (!trimmed) return onclose();
+    const path = form.path.trim();
+    if (!path) return onclose();
+    const thinEvents = form.thinEvents.trim();
     const started = opening;
-    const r = await onsave(
-      trimmed.startsWith('/') ? trimmed : '/' + trimmed,
-      keyValue.trim(),
-      projectValue.trim()
-    );
+    const r = await onsave({
+      path: withSlash(path),
+      secretEnvKey: form.secretEnvKey.trim(),
+      projectName: form.projectName.trim(),
+      thinEvents,
+      // Its field is hidden without events, so a leftover value must not be sent.
+      thinPath: thinEvents ? withSlash(form.thinPath.trim()) : ''
+    });
     if (started !== opening || !open) return;
     if (!r.ok) {
       error = r.error || m.common_requestFailed();
@@ -55,53 +52,35 @@
   }
 </script>
 
-<Modal {open} {onclose} title={m.sites_controls_stripeConfigTitle()} size="sm">
-  <div class="px-5 py-4 space-y-3">
-    <label class="block text-sm text-gray-600 dark:text-gray-400" for="stripe-path">
-      {m.sites_controls_stripePathLabel()}
-    </label>
+{#snippet field(key: keyof StripeSettings, id: string, label: string, hint: string, cell: string, placeholder = '')}
+  <div class="space-y-1.5 {cell}">
+    <label class="block text-sm text-gray-600 dark:text-gray-400" for={id}>{label}</label>
     <input
-      id="stripe-path"
+      {id}
       type="text"
-      bind:value
+      bind:value={form[key]}
+      {placeholder}
       spellcheck="false"
       autocomplete="off"
       onkeydown={(e) => e.key === 'Enter' && save()}
       class="w-full text-sm font-mono px-2.5 py-1.5 rounded-sm border border-gray-200 dark:border-lerd-border bg-white dark:bg-lerd-card text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-lerd-red"
     />
-    <p class="text-[11px] text-gray-500 dark:text-gray-400">
-      {m.sites_controls_stripePathHint()}
-    </p>
-    <label class="block text-sm text-gray-600 dark:text-gray-400" for="stripe-secret-key">
-      {m.sites_controls_stripeSecretKeyLabel()}
-    </label>
-    <input
-      id="stripe-secret-key"
-      type="text"
-      bind:value={keyValue}
-      spellcheck="false"
-      autocomplete="off"
-      onkeydown={(e) => e.key === 'Enter' && save()}
-      class="w-full text-sm font-mono px-2.5 py-1.5 rounded-sm border border-gray-200 dark:border-lerd-border bg-white dark:bg-lerd-card text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-lerd-red"
-    />
-    <p class="text-[11px] text-gray-500 dark:text-gray-400">
-      {m.sites_controls_stripeSecretKeyHint()}
-    </p>
-    <label class="block text-sm text-gray-600 dark:text-gray-400" for="stripe-project">
-      {m.sites_controls_stripeProjectLabel()}
-    </label>
-    <input
-      id="stripe-project"
-      type="text"
-      bind:value={projectValue}
-      spellcheck="false"
-      autocomplete="off"
-      onkeydown={(e) => e.key === 'Enter' && save()}
-      class="w-full text-sm font-mono px-2.5 py-1.5 rounded-sm border border-gray-200 dark:border-lerd-border bg-white dark:bg-lerd-card text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-lerd-red"
-    />
-    <p class="text-[11px] text-gray-500 dark:text-gray-400">
-      {m.sites_controls_stripeProjectHint()}
-    </p>
+    <p class="text-[11px] text-gray-500 dark:text-gray-400">{hint}</p>
+  </div>
+{/snippet}
+
+<Modal {open} {onclose} title={m.sites_controls_stripeConfigTitle()} size="lg">
+  <div class="px-5 py-4 space-y-4">
+    <!-- Where events go on the left, how the listener signs in on the right. -->
+    <div class="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+      {@render field('path', 'stripe-path', m.sites_controls_stripePathLabel(), m.sites_controls_stripePathHint(), 'sm:col-start-1 sm:row-start-1')}
+      {@render field('thinEvents', 'stripe-thin-events', m.sites_controls_stripeThinEventsLabel(), m.sites_controls_stripeThinEventsHint(), 'sm:col-start-1 sm:row-start-2', 'v2.core.account.updated')}
+      {#if form.thinEvents.trim()}
+        {@render field('thinPath', 'stripe-thin-path', m.sites_controls_stripeThinPathLabel(), m.sites_controls_stripeThinPathHint(), 'sm:col-start-1 sm:row-start-3', '/stripe/thin')}
+      {/if}
+      {@render field('secretEnvKey', 'stripe-secret-key', m.sites_controls_stripeSecretKeyLabel(), m.sites_controls_stripeSecretKeyHint(), 'sm:col-start-2 sm:row-start-1')}
+      {@render field('projectName', 'stripe-project', m.sites_controls_stripeProjectLabel(), m.sites_controls_stripeProjectHint(), 'sm:col-start-2 sm:row-start-2')}
+    </div>
     {#if error}
       <pre class="text-[11px] text-red-600 dark:text-red-400 whitespace-pre-wrap break-words bg-red-50 dark:bg-red-900/15 rounded-sm px-2 py-1.5 max-h-32 overflow-y-auto">{error}</pre>
     {/if}

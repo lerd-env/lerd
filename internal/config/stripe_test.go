@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -85,7 +86,7 @@ func TestStripeWebhookPath_RejectsInjectableStoredPath(t *testing.T) {
 
 func TestSetProjectStripe_PersistsAndRoundTrips(t *testing.T) {
 	dir := t.TempDir()
-	if err := SetProjectStripe(dir, "/webhooks/stripe", "STRIPE_SECRET_KEY"); err != nil {
+	if err := SetProjectStripe(dir, StripeUpdate{Path: "/webhooks/stripe", SecretEnvKey: "STRIPE_SECRET_KEY"}); err != nil {
 		t.Fatalf("SetProjectStripe: %v", err)
 	}
 	proj, err := LoadProjectConfig(dir)
@@ -96,7 +97,7 @@ func TestSetProjectStripe_PersistsAndRoundTrips(t *testing.T) {
 		t.Fatalf("persisted stripe config = %+v, want path /webhooks/stripe and key STRIPE_SECRET_KEY", proj.Stripe)
 	}
 	// A second call with one empty arg must not clobber the existing field.
-	if err := SetProjectStripe(dir, "/new/path", ""); err != nil {
+	if err := SetProjectStripe(dir, StripeUpdate{Path: "/new/path"}); err != nil {
 		t.Fatalf("SetProjectStripe second: %v", err)
 	}
 	proj2, _ := LoadProjectConfig(dir)
@@ -133,7 +134,7 @@ func TestValidateStripeWebhookPath(t *testing.T) {
 
 func TestSetProjectStripe_BothEmptyIsNoOp(t *testing.T) {
 	dir := t.TempDir()
-	if err := SetProjectStripe(dir, "", ""); err != nil {
+	if err := SetProjectStripe(dir, StripeUpdate{}); err != nil {
 		t.Fatalf("SetProjectStripe(empty): %v", err)
 	}
 	// No .lerd.yaml should be created and no empty stripe block persisted.
@@ -144,13 +145,13 @@ func TestSetProjectStripe_BothEmptyIsNoOp(t *testing.T) {
 
 func TestSetProjectStripe_NormalizesAndRejectsPath(t *testing.T) {
 	dir := t.TempDir()
-	if err := SetProjectStripe(dir, "webhooks/stripe", ""); err != nil {
+	if err := SetProjectStripe(dir, StripeUpdate{Path: "webhooks/stripe"}); err != nil {
 		t.Fatalf("SetProjectStripe: %v", err)
 	}
 	if got := StripeWebhookPath(dir); got != "/webhooks/stripe" {
 		t.Errorf("stored path = %q, want /webhooks/stripe (leading slash added)", got)
 	}
-	if err := SetProjectStripe(dir, "/bad path", ""); err == nil {
+	if err := SetProjectStripe(dir, StripeUpdate{Path: "/bad path"}); err == nil {
 		t.Errorf("SetProjectStripe must reject a path containing whitespace")
 	}
 }
@@ -280,11 +281,11 @@ func TestStripeSection_MergesFieldByFieldWithTheLocalFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := StripeConfig{Path: "/hooks/stripe", SecretEnvKey: "MY_STRIPE", ProjectName: "acme"}
-	if cfg.Stripe == nil || *cfg.Stripe != want {
+	if cfg.Stripe == nil || !reflect.DeepEqual(*cfg.Stripe, want) {
 		t.Fatalf("merged stripe = %+v, want %+v", cfg.Stripe, want)
 	}
 
-	if err := SetProjectStripe(dir, "/new/hook", ""); err != nil {
+	if err := SetProjectStripe(dir, StripeUpdate{Path: "/new/hook"}); err != nil {
 		t.Fatal(err)
 	}
 	committed, _ := os.ReadFile(filepath.Join(dir, ".lerd.yaml"))
@@ -330,5 +331,119 @@ func TestResolveStripeAuth_RefusesASystemdSpecifierInTheConfigPath(t *testing.T)
 	writeFile(t, filepath.Join(dir, ".lerd.local.yaml"), "stripe:\n  project_name: acme\n")
 	if _, err := ResolveStripeAuth(dir); err == nil {
 		t.Error("ResolveStripeAuth accepted a config path with %")
+	}
+}
+
+const thinEvent = "v2.core.account[requirements].updated"
+
+func thinUpdate(path, thinPath string, events ...string) StripeUpdate {
+	return StripeUpdate{Path: path, ThinEvents: &events, ThinPath: &thinPath}
+}
+
+func TestResolveStripeForward(t *testing.T) {
+	cases := []struct {
+		name, yaml string
+		want       StripeForward
+		wantErr    string
+	}{
+		{"no config", "", StripeForward{URL: "https://shop.test/stripe/webhook"}, ""},
+		{"thin events alone take the one route", "stripe:\n  path: /webhook\n  thin_events: [v2.core.account.updated]\n",
+			StripeForward{URL: "https://shop.test/webhook", ThinEvents: []string{"v2.core.account.updated"}}, ""},
+		{"a thin path adds a second route", "stripe:\n  path: /webhook\n  thin_path: webhook/thin\n  thin_events: [v2.core.account.updated]\n",
+			StripeForward{URL: "https://shop.test/webhook", ThinURL: "https://shop.test/webhook/thin", ThinEvents: []string{"v2.core.account.updated"}}, ""},
+		{"same route for both", "stripe:\n  path: /webhook\n  thin_path: /webhook\n  thin_events: [v2.core.account.updated]\n",
+			StripeForward{}, "same route"},
+		{"a thin path without events", "stripe:\n  thin_path: /thin\n", StripeForward{}, "thin events"},
+		{"an event that would inject a flag", "stripe:\n  thin_events: [\"v2.core.x --forward-to https://evil\"]\n", StripeForward{}, "invalid"},
+		{"a bad thin path", "stripe:\n  thin_path: \"/a b\"\n  thin_events: [v2.core.account.updated]\n", StripeForward{}, "whitespace"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, ".lerd.yaml"), tc.yaml)
+			got, err := ResolveStripeForward(dir, "https://shop.test", "")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error = %v, want it to mention %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("got %+v, %v, want %+v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestSetProjectStripe_ThinEvents(t *testing.T) {
+	dir := t.TempDir()
+	if err := SetProjectStripe(dir, thinUpdate("/webhook", "thin", thinEvent)); err != nil {
+		t.Fatal(err)
+	}
+	// Swapping both routes at once is valid only when checked together.
+	if err := SetProjectStripe(dir, StripeUpdate{Path: "/thin", ThinPath: ptr("/webhook")}); err != nil {
+		t.Fatalf("swapping the routes: %v", err)
+	}
+	// A path-only save must not land on the saved thin route.
+	if err := SetProjectStripe(dir, StripeUpdate{Path: "/webhook"}); err == nil {
+		t.Error("accepted a webhook path equal to the thin path")
+	}
+	got, err := ResolveStripeForward(dir, "https://shop.test", "")
+	want := StripeForward{URL: "https://shop.test/thin", ThinURL: "https://shop.test/webhook", ThinEvents: []string{thinEvent}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, %v, want %+v", got, err, want)
+	}
+	if err := SetProjectStripe(dir, StripeUpdate{ThinPath: ptr("")}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := ResolveStripeForward(dir, "https://shop.test", ""); got.ThinURL != "" || len(got.ThinEvents) != 1 {
+		t.Errorf("after clearing the thin path = %+v, want thin events on the one route", got)
+	}
+}
+
+func TestSetProjectStripe_ClearingThinEventsDropsTheThinPath(t *testing.T) {
+	dir := t.TempDir()
+	if err := SetProjectStripe(dir, thinUpdate("", "/thin", thinEvent)); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetProjectStripe(dir, StripeUpdate{ThinEvents: &[]string{}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ResolveStripeForward(dir, "https://shop.test", "")
+	if err != nil || !reflect.DeepEqual(got, StripeForward{URL: "https://shop.test/stripe/webhook"}) {
+		t.Errorf("after clearing = %+v, %v, want the default listener", got, err)
+	}
+}
+
+func TestSetProjectStripe_RefusesBadThinSettings(t *testing.T) {
+	for name, u := range map[string]StripeUpdate{
+		"snapshot event":       thinUpdate("", "", "charge.captured"),
+		"wildcard":             thinUpdate("", "", "*"),
+		"systemd specifier":    thinUpdate("", "", "v2.core.%h"),
+		"newline":              thinUpdate("", "", "v2.core.x\nExecStartPre=/bin/evil"),
+		"default route reused": thinUpdate("", DefaultStripeWebhookPath, thinEvent),
+		"path without events":  {ThinPath: ptr("/thin")},
+	} {
+		dir := t.TempDir()
+		if err := SetProjectStripe(dir, u); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".lerd.yaml")); err == nil {
+			t.Errorf("%s: a refused save wrote .lerd.yaml", name)
+		}
+	}
+}
+
+// A caller editing the config it loaded must not change the cached copy.
+func TestLoadProjectConfig_ThinEventsAreNotShared(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, ".lerd.yaml"), "stripe:\n  thin_events: [v2.core.account.updated]\n")
+	first, err := LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.Stripe.ThinEvents[0] = "changed"
+	if second, _ := LoadProjectConfig(dir); second.Stripe.ThinEvents[0] != "v2.core.account.updated" {
+		t.Errorf("cached thin events changed to %q", second.Stripe.ThinEvents[0])
 	}
 }

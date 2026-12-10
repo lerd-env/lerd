@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 )
@@ -54,31 +55,61 @@ func SetProjectNodeVersion(dir string, version string) error {
 	})
 }
 
-// SetProjectStripe writes the project's Stripe listener settings (webhook path
-// and/or secret env key) to .lerd.yaml, creating the file if needed. An empty
-// argument leaves the corresponding field untouched; when both are empty this
-// is a no-op so we never materialise an empty "stripe: {}" block or create a
-// .lerd.yaml the project didn't have.
-func SetProjectStripe(dir, path, secretEnvKey string) error {
-	if path == "" && secretEnvKey == "" {
+// StripeUpdate is a change to a project's Stripe listener settings. An empty
+// string or nil pointer leaves the field untouched; a pointer to an empty value
+// clears it.
+type StripeUpdate struct {
+	Path         string
+	SecretEnvKey string
+	ThinEvents   *[]string
+	ThinPath     *string
+}
+
+// SetProjectStripe writes the Stripe listener settings to .lerd.yaml, creating
+// it if needed. The result is checked as a whole first, and an update that
+// changes nothing writes nothing.
+func SetProjectStripe(dir string, u StripeUpdate) error {
+	if u == (StripeUpdate{}) {
 		return nil
-	}
-	normPath, err := ValidateStripeWebhookPath(path)
-	if err != nil {
-		return err
 	}
 	cfg, err := LoadProjectConfig(dir)
 	if err != nil {
 		return err
 	}
-	if cfg.Stripe == nil {
-		cfg.Stripe = &StripeConfig{}
+	var current StripeConfig
+	if cfg.Stripe != nil {
+		current = *cfg.Stripe
 	}
-	if normPath != "" {
-		cfg.Stripe.Path = normPath
+	next := current
+	if u.Path != "" {
+		if next.Path, err = ValidateStripeWebhookPath(u.Path); err != nil {
+			return err
+		}
 	}
-	if secretEnvKey != "" {
-		cfg.Stripe.SecretEnvKey = secretEnvKey
+	if u.SecretEnvKey != "" {
+		next.SecretEnvKey = u.SecretEnvKey
+	}
+	if u.ThinEvents != nil {
+		next.ThinEvents = *u.ThinEvents
+		if len(next.ThinEvents) == 0 {
+			// A thin route means nothing without events to send there.
+			next.ThinEvents, next.ThinPath = nil, ""
+		}
+	}
+	if u.ThinPath != nil {
+		if next.ThinPath, err = ValidateStripeWebhookPath(*u.ThinPath); err != nil {
+			return err
+		}
+	}
+	if err := next.validateThin(); err != nil {
+		return err
+	}
+	if reflect.DeepEqual(next, current) {
+		return nil
+	}
+	cfg.Stripe = &next
+	if reflect.DeepEqual(next, StripeConfig{}) {
+		cfg.Stripe = nil
 	}
 	return SaveProjectConfig(dir, cfg)
 }

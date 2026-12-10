@@ -835,26 +835,23 @@ func execStripeListen(args map[string]any) (any, *rpcError) {
 			return toolErr(err.Error() + "; pass api_key or set project_name with stripe_config"), nil
 		}
 	}
-	webhookPath := strArg(args, "webhook_path")
-	if webhookPath == "" {
-		webhookPath = config.StripeWebhookPath(site.Path)
-	} else {
-		// Validate as the CLI does: an unchecked path interpolates straight
-		// into the unit's ExecStart, where a space adds a stripe-cli argument
-		// and a newline ends the systemd directive.
-		validated, vErr := config.ValidateStripeWebhookPath(webhookPath)
-		if vErr != nil {
-			return toolErr(vErr.Error()), nil
-		}
-		webhookPath = validated
+	// Validate as the CLI does: an unchecked path interpolates straight into
+	// the unit's ExecStart, where a space adds a stripe-cli argument and a
+	// newline ends the systemd directive.
+	webhookPath, err := config.ValidateStripeWebhookPath(strArg(args, "webhook_path"))
+	if err != nil {
+		return toolErr(err.Error()), nil
 	}
 	scheme := "http"
 	if site.Secured {
 		scheme = "https"
 	}
-	forwardTo := scheme + "://" + site.PrimaryDomain() + webhookPath
+	forward, err := config.ResolveStripeForward(site.Path, scheme+"://"+site.PrimaryDomain(), webhookPath)
+	if err != nil {
+		return toolErr(err.Error()), nil
+	}
 	unitName := "lerd-stripe-" + siteName
-	unit := podman.StripeListenUnit(siteName, auth, forwardTo)
+	unit := podman.StripeListenUnit(siteName, auth, forward)
 
 	if err := lerdSystemd.WriteService(unitName, unit); err != nil {
 		return toolErr("writing service unit: " + err.Error()), nil
@@ -863,10 +860,11 @@ func execStripeListen(args map[string]any) (any, *rpcError) {
 		return toolErr("daemon-reload: " + err.Error()), nil
 	}
 	_ = lerdSystemd.SyncBootArming(unitName)
-	if err := lerdSystemd.StartService(unitName); err != nil {
+	// A restart, so a listener already running picks up the new settings.
+	if err := lerdSystemd.RestartService(unitName); err != nil {
 		return toolErr("starting stripe listener: " + err.Error()), nil
 	}
-	return toolOK(fmt.Sprintf("Stripe listener started for %s\nForwarding to: %s\nLogs: journalctl --user -u %s -f", siteName, forwardTo, unitName)), nil
+	return toolOK(fmt.Sprintf("Stripe listener started for %s\n%s\nLogs: journalctl --user -u %s -f", siteName, strings.Join(forward.Describe(), "\n"), unitName)), nil
 }
 
 func execStripeListenStop(args map[string]any) (any, *rpcError) {
@@ -894,9 +892,22 @@ func execStripeConfig(args map[string]any) (any, *rpcError) {
 	secretEnvKey := strArg(args, "secret_env_key")
 	// Presence, not value: an empty project_name clears it.
 	_, hasProject := args["project_name"]
+	update := config.StripeUpdate{Path: webhookPath, SecretEnvKey: secretEnvKey}
+	// An empty list clears the events, so another type must not read as one.
+	if raw, ok := args["thin_events"]; ok {
+		if _, isList := raw.([]any); !isList {
+			return toolErr("thin_events must be a list of event types"), nil
+		}
+		events := strSliceArg(args, "thin_events")
+		update.ThinEvents = &events
+	}
+	if _, ok := args["thin_path"]; ok {
+		thinPath := strArg(args, "thin_path")
+		update.ThinPath = &thinPath
+	}
 
 	// No fields: report current settings instead of writing.
-	if webhookPath == "" && secretEnvKey == "" && !hasProject {
+	if webhookPath == "" && secretEnvKey == "" && !hasProject && update.ThinEvents == nil && update.ThinPath == nil {
 		key, _ := config.ResolveStripeSecret(site.Path)
 		if key == "" {
 			key = "(none found; looked for " + strings.Join(config.StripeSecretEnvCandidates, ", ") + ")"
@@ -905,12 +916,22 @@ func execStripeConfig(args map[string]any) (any, *rpcError) {
 		if project == "" {
 			project = "(none, the .env key is used)"
 		}
-		return toolOK(fmt.Sprintf("Stripe config for %s\nWebhook path: %s\nSecret env key: %s\nCLI project: %s",
-			siteName, config.StripeWebhookPath(site.Path), key, project)), nil
+		thin := "(none)"
+		if events, thinPath := config.StripeThinSettings(site.Path); len(events) > 0 {
+			if thinPath == "" {
+				thinPath = "the webhook path, which gets no other events"
+			}
+			thin = strings.Join(events, ", ") + " to " + thinPath
+		}
+		return toolOK(fmt.Sprintf("Stripe config for %s\nWebhook path: %s\nSecret env key: %s\nCLI project: %s\nThin events: %s",
+			siteName, config.StripeWebhookPath(site.Path), key, project, thin)), nil
 	}
 
 	if err := config.ValidateStripeSettings(webhookPath, strArg(args, "project_name")); err != nil {
 		return toolErr(err.Error()), nil
+	}
+	if err := config.SetProjectStripe(site.Path, update); err != nil {
+		return toolErr("saving stripe config: " + err.Error()), nil
 	}
 	if hasProject {
 		if err := gitpkg.ExcludeLocalOverride(site.Path); err != nil {
@@ -921,9 +942,6 @@ func execStripeConfig(args map[string]any) (any, *rpcError) {
 		}
 	}
 
-	if err := config.SetProjectStripe(site.Path, webhookPath, secretEnvKey); err != nil {
-		return toolErr("saving stripe config: " + err.Error()), nil
-	}
 	// Re-forward a running listener to the new route by rewriting + restarting
 	// its unit; the start path reads the freshly saved path from .lerd.yaml.
 	if lerdSystemd.IsServiceActive("lerd-stripe-" + siteName) {

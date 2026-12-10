@@ -23,10 +23,10 @@ const (
 // that stripe-cli 1.51 made mandatory.
 const StripeCLIImage = "docker.io/stripe/stripe-cli:v1.53.1"
 
-// StripeListenExecStart is the ExecStart of a site's stripe listener unit.
-// --all-snapshot forwards every classic webhook event, which is what listen
-// did before stripe-cli made choosing the events mandatory.
-func StripeListenExecStart(containerName string, auth config.StripeAuth, forwardTo string) string {
+// StripeListenExecStart is the ExecStart of a site's stripe listener unit. Thin
+// events are named through --events, as --thin-events only prints them, and only
+// --forward-thin-to gives them a route beside the --all-snapshot one.
+func StripeListenExecStart(containerName string, auth config.StripeAuth, forward config.StripeForward) string {
 	mount, signIn := "", "--api-key "+auth.APIKey
 	if auth.ProjectName != "" {
 		// Read-write and the whole folder: a login keeps its OAuth token in
@@ -34,8 +34,17 @@ func StripeListenExecStart(containerName string, auth config.StripeAuth, forward
 		mount = strings.Join(HostMountRunArgs(), " ") + " -v " + auth.ConfigDir + ":/root/.config/stripe "
 		signIn = "--project-name " + auth.ProjectName
 	}
-	return fmt.Sprintf("%s run --rm --replace --name %s --network host %s%s%s listen %s --forward-to %s --skip-verify --all-snapshot",
-		PodmanBin(), containerName, UnitRunLogArgs(), mount, StripeCLIImage, signIn, forwardTo)
+	events := "--all-snapshot"
+	if len(forward.ThinEvents) > 0 {
+		thin := "--events " + strings.Join(forward.ThinEvents, ",")
+		if forward.ThinURL == "" {
+			events = thin
+		} else {
+			events += " " + thin + " --forward-thin-to " + forward.ThinURL
+		}
+	}
+	return fmt.Sprintf("%s run --rm --replace --name %s --network host %s%s%s listen %s --forward-to %s --skip-verify %s",
+		PodmanBin(), containerName, UnitRunLogArgs(), mount, StripeCLIImage, signIn, forward.URL, events)
 }
 
 // ToolImages lists every image lerd runs as a throw-away container.
@@ -53,7 +62,7 @@ func StripeLoginArgs(configDir, projectName string) []string {
 // StripeListenUnit is a site's stripe listener service unit. ExecStopPost
 // removes the container, because a stop that lands before it starts leaves it
 // in Created, where --rm never fires.
-func StripeListenUnit(siteName string, auth config.StripeAuth, forwardTo string) string {
+func StripeListenUnit(siteName string, auth config.StripeAuth, forward config.StripeForward) string {
 	containerName := "lerd-stripe-" + siteName
 	return fmt.Sprintf(`[Unit]
 Description=Lerd Stripe Listener (%s)
@@ -68,5 +77,5 @@ ExecStopPost=-%s rm -f --ignore %s
 
 [Install]
 WantedBy=default.target
-`, siteName, StripeListenExecStart(containerName, auth, forwardTo), PodmanBin(), containerName)
+`, siteName, StripeListenExecStart(containerName, auth, forward), PodmanBin(), containerName)
 }
