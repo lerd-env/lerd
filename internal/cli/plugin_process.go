@@ -230,32 +230,34 @@ func StopRevokedPluginProcesses() {
 }
 
 // StopPluginProcesses stops and removes every process unit of the plugin,
-// including one an update no longer declares.
+// including one an update no longer declares, and reports each that failed.
 func StopPluginProcesses(plugin string) error {
 	if !plugins.ValidName(plugin) {
 		return fmt.Errorf("invalid plugin name %q", plugin)
 	}
 	removed := false
+	var errs []error
 	for _, unit := range services.Mgr.ListServiceUnits(plugins.ProcessUnit(plugin, "*")) {
 		// The glob also matches a plugin named <plugin>-<more>.
 		if owner, _, ok := plugins.ProcessOfUnit(unit); !ok || owner != plugin {
 			continue
 		}
 		if err := removePluginProcessUnit(unit); err != nil {
-			return err
+			errs = append(errs, err)
+			continue
 		}
 		removed = true
 	}
-	if !removed {
-		return nil
+	if removed {
+		errs = append(errs, podman.DaemonReloadFn())
 	}
-	return podman.DaemonReloadFn()
+	return errors.Join(errs...)
 }
 
 // removePluginProcessUnit keeps the unit when its stop fails, so the process is
 // never left running outside discovery; an unknown unit already stops cleanly.
 func removePluginProcessUnit(unit string) error {
-	if err := podman.StopUnit(unit); err != nil {
+	if err := podman.StopUnit(unit); err != nil && !errors.Is(err, services.ErrNoSupervisor) {
 		return fmt.Errorf("stopping %s: %w", unit, err)
 	}
 	if err := services.Mgr.RemoveServiceUnit(unit); err != nil {

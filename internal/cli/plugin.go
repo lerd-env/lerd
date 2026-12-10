@@ -272,7 +272,7 @@ func postPluginFailure(f plugins.Failure) {
 func init() {
 	plugins.SetFailureNotifier(postPluginFailure)
 	plugins.AfterCatalogRefresh = StopRevokedPluginProcesses
-	plugins.OnProcessesDenied = func(name string) { _ = StopPluginProcesses(name) }
+	plugins.OnProcessesDenied = StopPluginProcesses
 }
 
 // cwdSiteEnv tells a plugin which site the user is standing in, if any.

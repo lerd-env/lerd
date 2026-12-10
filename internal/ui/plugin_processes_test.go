@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,8 +20,9 @@ import (
 // test reaches systemd, launchd or lerd-supervisor. Unused methods panic.
 type processUnitsFake struct {
 	services.ServiceManager
-	units  map[string]string
-	states map[string]string
+	units   map[string]string
+	states  map[string]string
+	stopErr error
 }
 
 func (f *processUnitsFake) WriteServiceUnitIfChanged(name, content string) (bool, error) {
@@ -38,8 +40,14 @@ func (f *processUnitsFake) ListServiceUnits(glob string) []string {
 	}
 	return out
 }
-func (f *processUnitsFake) Start(n string) error                { f.states[n] = "active"; return nil }
-func (f *processUnitsFake) Stop(n string) error                 { f.states[n] = "inactive"; return nil }
+func (f *processUnitsFake) Start(n string) error { f.states[n] = "active"; return nil }
+func (f *processUnitsFake) Stop(n string) error {
+	if f.stopErr != nil {
+		return f.stopErr
+	}
+	f.states[n] = "inactive"
+	return nil
+}
 func (f *processUnitsFake) Restart(n string) error              { return f.Start(n) }
 func (f *processUnitsFake) UnitStatus(n string) (string, error) { return f.states[n], nil }
 func (f *processUnitsFake) AllUnitStates() map[string]string    { return f.states }
@@ -218,5 +226,19 @@ func TestPluginManager_DenyingProcessesStopsThem(t *testing.T) {
 	}
 	if _, ok := f.units["lerd-plugin-echo-server"]; ok || f.states["lerd-plugin-echo-server"] != "inactive" {
 		t.Errorf("units %v, states %v", f.units, f.states)
+	}
+}
+
+// A deny whose stop failed is reported, not shown as done.
+func TestPluginManager_DenyReportsAStopThatFailed(t *testing.T) {
+	f := installProcessPlugin(t)
+	f.units["lerd-plugin-echo-server"] = "x"
+	f.stopErr = errors.New("job canceled")
+	p, _ := plugins.Find("echo")
+	body, _ := json.Marshal(map[string]any{"allowed": false, "scope": plugins.Scope(p, plugins.PermissionProcess)})
+	rec := httptest.NewRecorder()
+	handlePluginManager(rec, localRequest(http.MethodPost, "/api/plugin-manager/echo/process", string(body)))
+	if rec.Code == http.StatusOK || !strings.Contains(rec.Body.String(), "job canceled") {
+		t.Errorf("answer = %d %s", rec.Code, rec.Body)
 	}
 }

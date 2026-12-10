@@ -106,14 +106,16 @@ func saveAnswer(p *Plugin, perm string, allowed bool, scope string) error {
 		c.SetPluginPermission(p.Name, perm, allowed, scope)
 	})
 	if err == nil && perm == PermissionProcess && !allowed && OnProcessesDenied != nil {
-		OnProcessesDenied(p.Name)
+		if err := OnProcessesDenied(p.Name); err != nil {
+			return fmt.Errorf("not allowed any more, but stopping its processes failed: %w", err)
+		}
 	}
 	return err
 }
 
 // OnProcessesDenied runs when the user takes back a plugin's background
 // processes: lerd wires it to stop and remove what already runs.
-var OnProcessesDenied func(name string)
+var OnProcessesDenied func(name string) error
 
 var permissionLabel = map[string]string{
 	PermissionNotifications: "notifications",

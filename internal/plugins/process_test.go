@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -143,7 +144,7 @@ func TestSetPermission_TellsOnProcessesDenied(t *testing.T) {
 	writePlugin(t, Dir(), "relay", "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/run}\n")
 	var denied []string
 	orig := OnProcessesDenied
-	OnProcessesDenied = func(name string) { denied = append(denied, name) }
+	OnProcessesDenied = func(name string) error { denied = append(denied, name); return nil }
 	t.Cleanup(func() { OnProcessesDenied = orig })
 
 	if err := SetPermission("relay", PermissionProcess, true); err != nil || len(denied) != 0 {
@@ -151,5 +152,22 @@ func TestSetPermission_TellsOnProcessesDenied(t *testing.T) {
 	}
 	if err := SetPermission("relay", PermissionProcess, false); err != nil || len(denied) != 1 || denied[0] != "relay" {
 		t.Fatalf("denying: err %v, denied %v", err, denied)
+	}
+}
+
+// A stop that failed comes back to whoever turned it off, while the answer
+// still holds, so nothing starts again.
+func TestSetPermission_ReturnsAFailedStop(t *testing.T) {
+	isolate(t)
+	writePlugin(t, Dir(), "relay", "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/run}\n")
+	orig := OnProcessesDenied
+	OnProcessesDenied = func(string) error { return errors.New("job canceled") }
+	t.Cleanup(func() { OnProcessesDenied = orig })
+	if err := SetPermission("relay", PermissionProcess, false); err == nil || !strings.Contains(err.Error(), "job canceled") {
+		t.Fatalf("err = %v", err)
+	}
+	p, _ := Find("relay")
+	if got := PermissionState(p, PermissionProcess); got != PermissionDenied {
+		t.Errorf("state = %q, want denied", got)
 	}
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -132,11 +133,11 @@ func TestPrintPluginProcessStatus(t *testing.T) {
 // test reaches systemd, launchd or lerd-supervisor. Unused methods panic.
 type unitFake struct {
 	services.ServiceManager
-	units   map[string]string
-	states  map[string]string
-	calls   []string
-	reloads int
-	stopErr error
+	units    map[string]string
+	states   map[string]string
+	calls    []string
+	reloads  int
+	stopErrs map[string]error
 }
 
 func (f *unitFake) Enable(name string) error {
@@ -181,8 +182,8 @@ func (f *unitFake) Start(name string) error {
 
 func (f *unitFake) Stop(name string) error {
 	f.calls = append(f.calls, "stop:"+name)
-	if f.stopErr != nil {
-		return f.stopErr
+	if err := f.stopErrs[name]; err != nil {
+		return err
 	}
 	f.states[name] = "inactive"
 	return nil
@@ -359,7 +360,7 @@ func TestStopPluginProcess_KeepsTheUnitWhenTheStopFails(t *testing.T) {
 	installNamedProcessPlugin(t, "relay", relayManifest)
 	f := fakeUnits(t)
 	f.units["lerd-plugin-relay-server"] = "x"
-	f.stopErr = errors.New("job canceled")
+	f.stopErrs = map[string]error{"lerd-plugin-relay-server": errors.New("job canceled")}
 	if err := StopPluginProcess("relay", "server"); err == nil {
 		t.Error("a failed stop must be reported")
 	}
@@ -441,5 +442,43 @@ func TestDenyingProcesses_StopsThem(t *testing.T) {
 	}
 	if _, ok := f.units["lerd-plugin-relay-server"]; ok || f.states["lerd-plugin-relay-server"] != "inactive" {
 		t.Errorf("units %v, states %v", f.units, f.states)
+	}
+}
+
+// After lerd quit no supervisor runs, so nothing does: removing still works.
+func TestRemovePlugin_WithNoSupervisorRunning(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	f.units["lerd-plugin-relay-server"] = "x"
+	f.stopErrs = map[string]error{"lerd-plugin-relay-server": fmt.Errorf("stop: %w", services.ErrNoSupervisor)}
+	if err := StopPluginProcess("relay", "server"); err != nil {
+		t.Fatalf("StopPluginProcess: %v", err)
+	}
+	f.units["lerd-plugin-relay-server"] = "x"
+	if err := RemovePlugin("relay"); err != nil {
+		t.Fatalf("RemovePlugin: %v", err)
+	}
+	if _, ok := f.units["lerd-plugin-relay-server"]; ok {
+		t.Error("the unit is still there")
+	}
+}
+
+// One process that will not stop does not keep the others running, and turning
+// the allowance off reports it instead of claiming success.
+func TestDenyingProcesses_ReportsAStopThatFailed(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	f.units["lerd-plugin-relay-server"] = "x"
+	f.units["lerd-plugin-relay-worker"] = "x"
+	f.stopErrs = map[string]error{"lerd-plugin-relay-server": errors.New("job canceled")}
+	err := plugins.SetPermission("relay", plugins.PermissionProcess, false)
+	if err == nil || !strings.Contains(err.Error(), "job canceled") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, ok := f.units["lerd-plugin-relay-worker"]; ok {
+		t.Error("the process after the failing one was left running")
+	}
+	if _, ok := f.units["lerd-plugin-relay-server"]; !ok {
+		t.Error("the unit that failed to stop was removed")
 	}
 }
