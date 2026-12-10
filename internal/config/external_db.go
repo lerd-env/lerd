@@ -118,6 +118,7 @@ func ExternalDBPasswordFile(name string) string {
 var (
 	urlAuthority  = regexp.MustCompile(`://[^/?#]*`)
 	containerAddr = regexp.MustCompile(`^lerd-[a-z0-9.-]+:\d+$`)
+	containerName = regexp.MustCompile(`^lerd-[a-z0-9.-]+$`)
 )
 
 // ExternalDBVars points a service's env vars at the external server. It goes by
@@ -159,6 +160,9 @@ func ExternalDBVars(vars []string, e ExternalDB, host, password string) []string
 			}
 		case containerAddr.MatchString(v):
 			v = addr
+		// A host under a key that does not say so, like Magento's backend_options.server.
+		case containerName.MatchString(v):
+			v = hostValue
 		case strings.Contains(key, "HOST"):
 			v = hostValue
 		case portKey(k):

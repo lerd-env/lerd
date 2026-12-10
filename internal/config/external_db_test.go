@@ -298,6 +298,11 @@ func TestExternalDBVars_ServersOtherThanADatabase(t *testing.T) {
 			[]string{"REDIS_PASSWORD=null", "REDIS_URL=redis://lerd-cache:6379"},
 			[]string{"REDIS_PASSWORD=null", "REDIS_URL=redis://cache.lan:6380"},
 		},
+		"magento's redis server key names no host": {
+			ExternalDB{Port: 6380}, "",
+			[]string{`cache.frontend.default.backend=Magento\Framework\Cache\Backend\Redis`, "cache.frontend.default.backend_options.server=lerd-cache", "cache.frontend.default.backend_options.port=6379"},
+			[]string{`cache.frontend.default.backend=Magento\Framework\Cache\Backend\Redis`, "cache.frontend.default.backend_options.server=cache.lan", "cache.frontend.default.backend_options.port=6380"},
+		},
 		"meilisearch over https with a key": {
 			ExternalDB{Port: 443, Scheme: "https"}, "masterKey",
 			[]string{"MEILISEARCH_HOST=http://lerd-search:7700", "MEILISEARCH_KEY=", "SCOUT_PREFIX={{site}}_"},
