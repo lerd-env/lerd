@@ -16,13 +16,14 @@ container images are a separate distribution with their own notices.
 | --- | --- | --- |
 | charm.land/bubbles/v2 | v2.0.0 | MIT |
 | charm.land/bubbletea/v2 | v2.2.0 | MIT |
-| charm.land/glamour/v2 | v2.0.1 | MIT |
+| charm.land/glamour/v2 | v2.1.0 | MIT |
 | charm.land/huh/v2 | v2.0.3 | MIT |
 | charm.land/lipgloss/v2 | v2.1.1 | MIT |
 | github.com/SherClockHolmes/webpush-go | v1.4.0 | MIT |
 | github.com/alecthomas/chroma/v2 | v2.27.0 | MIT |
 | github.com/atotto/clipboard | v0.1.4 | BSD-3-Clause |
 | github.com/aymerick/douceur | v0.2.0 | MIT |
+| github.com/bits-and-blooms/bitset | v1.24.6 | BSD-3-Clause |
 | github.com/catppuccin/go | v0.3.0 | MIT |
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT |
 | github.com/charmbracelet/colorprofile | v0.4.3 | MIT |
@@ -36,7 +37,7 @@ container images are a separate distribution with their own notices.
 | github.com/charmbracelet/x/windows | v0.2.2 | MIT |
 | github.com/clipperhouse/displaywidth | v0.11.0 | MIT |
 | github.com/clipperhouse/uax29/v2 | v2.7.0 | MIT |
-| github.com/coreos/go-systemd/v22 | v22.7.0 | Apache-2.0 |
+| github.com/coreos/go-systemd/v22 | v22.8.0 | Apache-2.0 |
 | github.com/creack/pty | v1.1.24 | MIT |
 | github.com/dlclark/regexp2/v2 | v2.5.1 | MIT |
 | github.com/dustin/go-humanize | v1.1.0 | MIT |
@@ -63,7 +64,7 @@ container images are a separate distribution with their own notices.
 | github.com/lucasb-eyer/go-colorful | v1.4.1 | MIT |
 | github.com/mattn/go-runewidth | v0.0.31 | MIT |
 | github.com/microcosm-cc/bluemonday | v1.0.27 | BSD-3-Clause |
-| github.com/miekg/dns | v1.1.73 | BSD-3-Clause |
+| github.com/miekg/dns | v1.1.74 | BSD-3-Clause |
 | github.com/minio/crc64nvme | v1.1.1 | Apache-2.0 |
 | github.com/minio/md5-simd | v1.1.2 | Apache-2.0 |
 | github.com/minio/minio-go/v7 | v7.4.1 | Apache-2.0 |
@@ -83,6 +84,8 @@ container images are a separate distribution with their own notices.
 | github.com/spf13/cobra | v1.10.2 | Apache-2.0 |
 | github.com/spf13/pflag | v1.0.10 | BSD-3-Clause |
 | github.com/spf13/viper | v1.21.0 | MIT |
+| github.com/srwiley/oksvg | v0.0.0-20221011165216-be6e8873101c | BSD-3-Clause |
+| github.com/srwiley/rasterx | v0.0.0-20220730225603-2ab79fcdd4ef | BSD-3-Clause |
 | github.com/subosito/gotenv | v1.6.0 | MIT |
 | github.com/tinylib/msgp | v1.6.4 | MIT |
 | github.com/xo/terminfo | v1.3.1 | MIT |
@@ -97,10 +100,11 @@ container images are a separate distribution with their own notices.
 | go.uber.org/multierr | v1.11.0 | MIT |
 | go.uber.org/zap | v1.28.0 | MIT |
 | go.yaml.in/yaml/v3 | v3.0.5 | Apache-2.0 |
-| golang.org/x/crypto | v0.59.0 | BSD-3-Clause |
+| golang.org/x/crypto | v0.60.0 | BSD-3-Clause |
+| golang.org/x/image | v0.45.0 | BSD-3-Clause |
 | golang.org/x/net | v0.63.0 | BSD-3-Clause |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause |
-| golang.org/x/sys | v0.50.0 | BSD-3-Clause |
+| golang.org/x/sys | v0.51.0 | BSD-3-Clause |
 | golang.org/x/term | v0.48.0 | BSD-3-Clause |
 | golang.org/x/text | v0.44.0 | BSD-3-Clause |
 | gopkg.in/ini.v1 | v1.67.3 | Apache-2.0 |
@@ -108,7 +112,7 @@ container images are a separate distribution with their own notices.
 | modernc.org/libc | v1.80.1 | MIT |
 | modernc.org/mathutil | v1.7.1 | BSD-3-Clause |
 | modernc.org/memory | v1.12.1 | BSD-3-Clause |
-| modernc.org/sqlite | v1.63.0 | AGPL |
+| modernc.org/sqlite | v1.64.0 | AGPL |
 
 ### charm.land/bubbles/v2 v2.0.0, charm.land/bubbletea/v2 v2.2.0
 
@@ -138,7 +142,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### charm.land/glamour/v2 v2.0.1
+### charm.land/glamour/v2 v2.1.0
 
 MIT
 
@@ -437,6 +441,40 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### github.com/bits-and-blooms/bitset v1.24.6
+
+BSD-3-Clause
+
+```
+Copyright (c) 2014 the bitset authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### github.com/catppuccin/go v0.3.0
 
 MIT
@@ -634,7 +672,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### github.com/coreos/go-systemd/v22 v22.7.0
+### github.com/coreos/go-systemd/v22 v22.8.0
 
 Apache-2.0
 
@@ -2889,7 +2927,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### github.com/miekg/dns v1.1.73
+### github.com/miekg/dns v1.1.74
 
 BSD-3-Clause
 
@@ -4070,6 +4108,42 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+### github.com/srwiley/oksvg v0.0.0-20221011165216-be6e8873101c, github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef
+
+BSD-3-Clause
+
+```
+BSD 3-Clause License
+
+Copyright (c) 2018, Steven R Wiley
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the copyright holder nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### github.com/subosito/gotenv v1.6.0
 
 MIT
@@ -4592,7 +4666,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### golang.org/x/crypto v0.59.0, golang.org/x/net v0.63.0, golang.org/x/sync v0.25.0, golang.org/x/sys v0.50.0, golang.org/x/term v0.48.0, golang.org/x/text v0.44.0
+### golang.org/x/crypto v0.60.0, golang.org/x/image v0.45.0, golang.org/x/net v0.63.0, golang.org/x/sync v0.25.0, golang.org/x/sys v0.51.0, golang.org/x/term v0.48.0, golang.org/x/text v0.44.0
 
 BSD-3-Clause
 
@@ -5287,7 +5361,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### modernc.org/sqlite v1.63.0
+### modernc.org/sqlite v1.64.0
 
 AGPL
 
