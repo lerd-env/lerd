@@ -178,7 +178,7 @@ func TestPlace_ReportsAnUpdate(t *testing.T) {
 	isolate(t)
 	var updated []string
 	orig := OnUpdated
-	OnUpdated = func(p *Plugin) { updated = append(updated, p.Name) }
+	OnUpdated = func(p *Plugin) error { updated = append(updated, p.Name); return nil }
 	t.Cleanup(func() { OnUpdated = orig })
 
 	src := writePlugin(t, t.TempDir(), "relay", "api_version: 1\nname: relay\n")
@@ -198,5 +198,27 @@ func TestPlace_ReportsAnUpdate(t *testing.T) {
 	}
 	if !slices.Equal(updated, []string{"relay"}) {
 		t.Errorf("updated = %v, want [relay]", updated)
+	}
+}
+
+// A process the update could not stop is reported, while the update itself
+// stays in place.
+func TestPlace_ReportsAProcessTheUpdateLeftRunning(t *testing.T) {
+	isolate(t)
+	orig := OnUpdated
+	OnUpdated = func(*Plugin) error { return errors.New("job canceled") }
+	t.Cleanup(func() { OnUpdated = orig })
+	writePlugin(t, Dir(), "relay", "api_version: 1\nname: relay\n")
+	stage := t.TempDir()
+	staged := filepath.Join(stage, "plugin")
+	if err := os.Rename(writePlugin(t, stage, "relay", "api_version: 1\nname: relay\n"), staged); err != nil {
+		t.Fatal(err)
+	}
+	p, err := place(stage, staged, "", true, nil)
+	if !errors.Is(err, ErrUpdatedWithLeftovers) || !strings.Contains(err.Error(), "job canceled") {
+		t.Fatalf("err = %v, want the leftover reported", err)
+	}
+	if p == nil || p.Name != "relay" {
+		t.Errorf("the update should still be in place, got %v", p)
 	}
 }

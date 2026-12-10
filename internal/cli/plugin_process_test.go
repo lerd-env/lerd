@@ -544,11 +544,31 @@ func TestStopUndeclaredPluginProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	StopUndeclaredPluginProcesses(p)
+	if err := StopUndeclaredPluginProcesses(p); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok := f.units["lerd-plugin-relay-old"]; ok || f.states["lerd-plugin-relay-old"] != "inactive" {
 		t.Error("the process the update dropped still runs")
 	}
 	if _, ok := f.units["lerd-plugin-relay-server"]; !ok || f.states["lerd-plugin-relay-server"] != "active" {
 		t.Error("a process the update kept was stopped")
+	}
+}
+
+// A dropped process that will not stop is an error, so the update reports it.
+func TestStopUndeclaredPluginProcesses_ReportsAFailedStop(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	f.units["lerd-plugin-relay-old"] = "x"
+	f.stopErrs = map[string]error{"lerd-plugin-relay-old": errors.New("job canceled")}
+	p, err := plugins.Find("relay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := StopUndeclaredPluginProcesses(p); err == nil {
+		t.Error("a dropped process that kept running was not reported")
+	}
+	if _, ok := f.units["lerd-plugin-relay-old"]; !ok {
+		t.Error("the unit was deleted although its process may still run")
 	}
 }

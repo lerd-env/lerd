@@ -242,14 +242,11 @@ func StopPluginProcesses(plugin string) error {
 
 // StopUndeclaredPluginProcesses stops right away what an update dropped, rather
 // than leaving it running until its next start finds it gone.
-func StopUndeclaredPluginProcesses(p *plugins.Plugin) {
-	err := stopPluginProcessUnits(p.Name, func(process string) bool {
+func StopUndeclaredPluginProcesses(p *plugins.Plugin) error {
+	return stopPluginProcessUnits(p.Name, func(process string) bool {
 		_, declared := p.Process(process)
 		return declared
 	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "stopping processes %s no longer declares: %v\n", p.Name, err)
-	}
 }
 
 func stopPluginProcessUnits(plugin string, keep func(process string) bool) error {

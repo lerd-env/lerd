@@ -201,10 +201,14 @@ func runPluginUpdate(_ *cobra.Command, args []string) error {
 		}
 	}
 	for _, name := range names {
-		if err := plugins.UpdateListed(name); err != nil {
+		if err := plugins.UpdateListed(name); errors.Is(err, plugins.ErrUpdatedWithLeftovers) {
+			// The update is in, so its permissions are still asked below.
+			feedback.Warn("%v; stop it with `lerd plugin process stop %s <process>`", err, name)
+		} else if err != nil {
 			return err
+		} else {
+			feedback.Done("Updated plugin " + name)
 		}
-		feedback.Done("Updated plugin " + name)
 		if err := askPluginPermissions(name); err != nil {
 			return err
 		}
