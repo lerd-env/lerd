@@ -64,6 +64,27 @@ func TestApplyUpdates_quotesValuesDotenvWouldCut(t *testing.T) {
 	}
 }
 
+// A value carried from one env file to another, as a worktree takes its parent's
+// password, comes out the same: reading undoes the escapes writing added.
+func TestApplyUpdates_roundTripsAQuotedValue(t *testing.T) {
+	want := `p\a "s#s w`
+	parent := writeEnv(t, "DB_PASSWORD=\n")
+	if err := ApplyUpdates(parent, map[string]string{"DB_PASSWORD": want}); err != nil {
+		t.Fatal(err)
+	}
+	carried := ReadValues(parent)["DB_PASSWORD"]
+	if carried != want || ReadKey(parent, "DB_PASSWORD") != want {
+		t.Fatalf("read back %q, want %q", carried, want)
+	}
+	worktree := writeEnv(t, "DB_PASSWORD=\n")
+	if err := ApplyUpdates(worktree, map[string]string{"DB_PASSWORD": carried}); err != nil {
+		t.Fatal(err)
+	}
+	if readEnv(t, worktree) != readEnv(t, parent) {
+		t.Errorf("worktree got:\n%s\nparent has:\n%s", readEnv(t, worktree), readEnv(t, parent))
+	}
+}
+
 func TestApplyUpdates_appendsMissingKey(t *testing.T) {
 	f := writeEnv(t, "APP_NAME=MyApp\n")
 	if err := ApplyUpdates(f, map[string]string{"APP_URL": "http://myapp.test"}); err != nil {

@@ -131,6 +131,16 @@ func dotenvValue(v string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(v) + `"`
 }
 
+// dotenvRead is the value a raw right-hand side holds: a double-quoted one loses
+// the escapes dotenvValue added, so a value carried between files stays the same.
+func dotenvRead(raw string) string {
+	v := strings.TrimSpace(raw)
+	if len(v) >= 2 && v[0] == '"' && v[len(v)-1] == '"' {
+		return strings.NewReplacer(`\\`, `\`, `\"`, `"`).Replace(v[1 : len(v)-1])
+	}
+	return strings.Trim(v, `"'`)
+}
+
 // validateEnvKey rejects keys that would corrupt .env structure if written
 // verbatim: empty keys, keys containing '=', or keys with embedded newlines.
 func validateEnvKey(k string) error {
@@ -173,7 +183,7 @@ func ReadKey(path, key string) string {
 		}
 		k, v, ok := strings.Cut(line, "=")
 		if ok && strings.TrimSpace(k) == key {
-			return strings.Trim(strings.TrimSpace(v), `"'`)
+			return dotenvRead(v)
 		}
 	}
 	return ""
@@ -204,7 +214,7 @@ func ReadValues(path string) map[string]string {
 		}
 		if k = strings.TrimSpace(k); k != "" {
 			if _, seen := out[k]; !seen {
-				out[k] = strings.Trim(strings.TrimSpace(v), `"'`)
+				out[k] = dotenvRead(v)
 			}
 		}
 	}
