@@ -447,3 +447,64 @@ func TestLoadProjectConfig_ThinEventsAreNotShared(t *testing.T) {
 		t.Errorf("cached thin events changed to %q", second.Stripe.ThinEvents[0])
 	}
 }
+
+// A field .lerd.local.yaml sets wins on the next read, so changing it here
+// would not stick and could leave a thin path without events.
+func TestSetProjectStripe_RefusesFieldsTheLocalFileSets(t *testing.T) {
+	const committed = "stripe:\n  path: /hook\n  thin_events: [v2.core.account.updated]\n  thin_path: /thin\n"
+	for name, tc := range map[string]struct {
+		local, field string
+		update       StripeUpdate
+	}{
+		"clearing events under a local thin path": {"thin_path: /mythin", "stripe.thin_path", StripeUpdate{ThinEvents: &[]string{}}},
+		"thin path":   {"thin_path: /mythin", "stripe.thin_path", StripeUpdate{ThinPath: ptr("/other")}},
+		"thin events": {"thin_events: [v2.core.account.created]", "stripe.thin_events", StripeUpdate{ThinEvents: &[]string{thinEvent}}},
+		"path":        {"path: /mine", "stripe.path", StripeUpdate{Path: "/other"}},
+		"secret key":  {"secret_env_key: MINE", "stripe.secret_env_key", StripeUpdate{SecretEnvKey: "OTHER"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, ".lerd.yaml"), committed)
+			writeFile(t, filepath.Join(dir, ".lerd.local.yaml"), "stripe:\n  "+tc.local+"\n")
+			err := SetProjectStripe(dir, tc.update)
+			if err == nil || !strings.Contains(err.Error(), tc.field) {
+				t.Errorf("error = %v, want a refusal naming %s", err, tc.field)
+			}
+			if b, _ := os.ReadFile(filepath.Join(dir, ".lerd.yaml")); string(b) != committed {
+				t.Errorf(".lerd.yaml changed:\n%s", b)
+			}
+		})
+	}
+}
+
+// The dashboard sends every field back, so one the local file sets passes as
+// long as it is unchanged, with or without its leading slash.
+func TestSetProjectStripe_KeepsUnchangedLocalFields(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, ".lerd.yaml"), "stripe:\n  thin_events: [v2.core.account.updated]\n")
+	writeFile(t, filepath.Join(dir, ".lerd.local.yaml"), "stripe:\n  path: mine\n  thin_path: mythin\n")
+	if err := SetProjectStripe(dir, thinUpdate("/mine", "/mythin", thinEvent)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ResolveStripeForward(dir, "", "")
+	if want := (StripeForward{URL: "/mine", ThinURL: "/mythin", ThinEvents: []string{thinEvent}}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v, want %+v", got, err, want)
+	}
+}
+
+// A local file that only blanks the project name must not bring back the
+// settings a save just cleared.
+func TestSetProjectStripe_ClearsBesideABlankLocalProject(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, ".lerd.yaml"), "stripe:\n  project_name: team\n  thin_events: [v2.core.account.updated]\n")
+	writeFile(t, filepath.Join(dir, ".lerd.local.yaml"), "stripe:\n  project_name: \"\"\n")
+	if err := SetProjectStripe(dir, StripeUpdate{ThinEvents: &[]string{}}); err != nil {
+		t.Fatal(err)
+	}
+	if events, _ := StripeThinSettings(dir); len(events) != 0 {
+		t.Errorf("thin events = %v after clearing them", events)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, ".lerd.yaml")); !strings.Contains(string(b), "project_name: team") {
+		t.Errorf("the committed project name was lost:\n%s", b)
+	}
+}

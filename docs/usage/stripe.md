@@ -87,7 +87,7 @@ lerd stripe:login
 
 The listener then mounts your Stripe CLI config folder (`~/.config/stripe`, or under `$XDG_CONFIG_HOME`) into its container and runs with `--project-name acme` instead of `--api-key`. The folder is writable because the Stripe CLI refreshes the login's token in it. A project name takes precedence over any `.env` secret; clear it with `--project-name ""` to go back to the `.env` key. Starting fails with a hint to run `stripe login` if the config file is missing.
 
-The project name is your own login, not the team's, so lerd writes it to the untracked `.lerd.local.yaml` (excluded from git) rather than `.lerd.yaml`. The `stripe:` section merges field by field: `project_name` comes from your local file while `path` and `secret_env_key` keep coming from the committed one, and a field set in `.lerd.local.yaml` wins over the same field in `.lerd.yaml`.
+The project name is your own login, not the team's, so lerd writes it to the untracked `.lerd.local.yaml` (excluded from git) rather than `.lerd.yaml`. The `stripe:` section merges field by field: `project_name` comes from your local file while `path` and `secret_env_key` keep coming from the committed one, and a field set in `.lerd.local.yaml` wins over the same field in `.lerd.yaml`. Changing such a field through lerd is refused, so edit it in `.lerd.local.yaml`.
 
 ### Configuring the route without starting
 

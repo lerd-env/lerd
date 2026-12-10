@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // updateProjectConfig loads .lerd.yaml, applies fn, and saves.
@@ -82,7 +84,7 @@ func SetProjectStripe(dir string, u StripeUpdate) error {
 	}
 	next := current
 	if u.Path != "" {
-		if next.Path, err = ValidateStripeWebhookPath(u.Path); err != nil {
+		if next.Path, err = updatedStripePath(current.Path, u.Path); err != nil {
 			return err
 		}
 	}
@@ -97,7 +99,7 @@ func SetProjectStripe(dir string, u StripeUpdate) error {
 		}
 	}
 	if u.ThinPath != nil {
-		if next.ThinPath, err = ValidateStripeWebhookPath(*u.ThinPath); err != nil {
+		if next.ThinPath, err = updatedStripePath(current.ThinPath, *u.ThinPath); err != nil {
 			return err
 		}
 	}
@@ -107,11 +109,51 @@ func SetProjectStripe(dir string, u StripeUpdate) error {
 	if reflect.DeepEqual(next, current) {
 		return nil
 	}
+	local, err := loadMapping(LocalOverridePath(dir))
+	if err != nil {
+		return err
+	}
+	localStripe := mappingValue(local, "stripe")
+	if err := refuseLocalStripeChange(localStripe, current, next); err != nil {
+		return err
+	}
 	cfg.Stripe = &next
-	if reflect.DeepEqual(next, StripeConfig{}) {
+	// With a local section the save merges field by field and drops an empty
+	// section itself; a nil one would put the committed section back whole.
+	if localStripe == nil && reflect.DeepEqual(next, StripeConfig{}) {
 		cfg.Stripe = nil
 	}
 	return SaveProjectConfig(dir, cfg)
+}
+
+// updatedStripePath validates a new route, keeping the stored spelling when the
+// two differ only in the leading slash, which is not a change.
+func updatedStripePath(current, path string) (string, error) {
+	validated, err := ValidateStripeWebhookPath(path)
+	if err == nil && current != "" && validated == ensureLeadingSlash(current) {
+		return current, nil
+	}
+	return validated, err
+}
+
+// refuseLocalStripeChange refuses a change to a field the local override file
+// sets: the file wins on the next read, so what was checked here would not be
+// what the listener gets.
+func refuseLocalStripeChange(local *yaml.Node, current, next StripeConfig) error {
+	for _, f := range []struct {
+		key     string
+		changed bool
+	}{
+		{"path", next.Path != current.Path},
+		{"secret_env_key", next.SecretEnvKey != current.SecretEnvKey},
+		{"thin_events", !slices.Equal(next.ThinEvents, current.ThinEvents)},
+		{"thin_path", next.ThinPath != current.ThinPath},
+	} {
+		if f.changed && mappingValue(local, f.key) != nil {
+			return LocalOverrideRefusal("stripe." + f.key)
+		}
+	}
+	return nil
 }
 
 // SetProjectStripeProjectName pins the Stripe CLI project a listener signs in

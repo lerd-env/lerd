@@ -893,16 +893,20 @@ func execStripeConfig(args map[string]any) (any, *rpcError) {
 	// Presence, not value: an empty project_name clears it.
 	_, hasProject := args["project_name"]
 	update := config.StripeUpdate{Path: webhookPath, SecretEnvKey: secretEnvKey}
-	// An empty list clears the events, so another type must not read as one.
+	// An empty value clears these, so one of the wrong type must not read as empty.
 	if raw, ok := args["thin_events"]; ok {
-		if _, isList := raw.([]any); !isList {
-			return toolErr("thin_events must be a list of event types"), nil
-		}
+		list, isList := raw.([]any)
 		events := strSliceArg(args, "thin_events")
+		if !isList || len(events) != len(list) {
+			return toolErr("thin_events must be a list of event type strings"), nil
+		}
 		update.ThinEvents = &events
 	}
-	if _, ok := args["thin_path"]; ok {
-		thinPath := strArg(args, "thin_path")
+	if raw, ok := args["thin_path"]; ok {
+		thinPath, isString := raw.(string)
+		if !isString {
+			return toolErr("thin_path must be a string"), nil
+		}
 		update.ThinPath = &thinPath
 	}
 
