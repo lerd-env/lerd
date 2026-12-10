@@ -41,7 +41,7 @@ func TestUseService_PointsTheSiteAtAnExternalServer(t *testing.T) {
 		},
 		"redis with an ACL user": {
 			&config.CustomService{Name: "cache", Family: "redis",
-				EnvVars:  []string{"REDIS_HOST=lerd-redis", "REDIS_PORT=6379", "REDIS_PASSWORD=null", "CACHE_STORE=redis"},
+				EnvVars:  []string{"REDIS_HOST=lerd-redis", "REDIS_PORT=6379", "REDIS_PASSWORD=null", "REDIS_USERNAME=null", "CACHE_STORE=redis"},
 				External: &config.ExternalDB{Host: "cache.lan", Port: 6380, User: "app"}},
 			"pw", "services:\n  - redis\n",
 			[]string{"REDIS_PASSWORD=pw\n", "REDIS_USERNAME=app\n"},
@@ -89,6 +89,25 @@ func TestUseService_PointsTheSiteAtAnExternalServer(t *testing.T) {
 				t.Errorf(".lerd.yaml services = %v", listed)
 			}
 		})
+	}
+}
+
+// Moving from an ACL server to one without a user puts the username back to null.
+func TestUseService_ASecondRedisWithoutAUserClearsTheFirstsUsername(t *testing.T) {
+	dir, _ := foreignDBSite(t, "APP_KEY=base64:x\nDB_CONNECTION=sqlite\n")
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("services:\n  - redis\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vars := []string{"REDIS_HOST=lerd-redis", "REDIS_PORT=6379", "REDIS_PASSWORD=null", "REDIS_USERNAME=null"}
+	saveExternal(t, &config.CustomService{Name: "acl", Family: "redis", EnvVars: vars, External: &config.ExternalDB{Host: "a.lan", Port: 6380, User: "app"}}, "pw")
+	saveExternal(t, &config.CustomService{Name: "plain", Family: "redis", EnvVars: vars, External: &config.ExternalDB{Host: "b.lan", Port: 6381}}, "pw")
+	for _, name := range []string{"acl", "plain"} {
+		if err := useService(dir, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := envOf(t, dir); !strings.Contains(got, "REDIS_USERNAME=null\n") {
+		t.Errorf("the first server's username stayed:\n%s", got)
 	}
 }
 

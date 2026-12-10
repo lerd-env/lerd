@@ -1144,6 +1144,7 @@ var laravelFramework = &Framework{
 					"REDIS_HOST=lerd-redis",
 					"REDIS_PORT=6379",
 					"REDIS_PASSWORD=",
+					"REDIS_USERNAME=null",
 				},
 			},
 			"meilisearch": {
