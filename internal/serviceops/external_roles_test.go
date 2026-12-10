@@ -142,6 +142,32 @@ func TestAddExternalDB_AMeilisearchServerAnswersHealthAndTakesTheKey(t *testing.
 	}
 }
 
+// A redirect would take the key with it, so the probe stops at it instead.
+func TestAddExternalDB_AMeilisearchRedirectKeepsTheKey(t *testing.T) {
+	externalRoleFixture(t)
+	leaked := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/health":
+			io.WriteString(w, `{"status":"available"}`)
+		case "/version":
+			http.Redirect(w, r, "/elsewhere", http.StatusFound)
+		case "/elsewhere":
+			leaked = r.Header.Get("Authorization") != ""
+			io.WriteString(w, `{"pkgVersion":"1.12.3"}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err := AddExternalDB(ExternalRequest{Name: "search", Engine: "meilisearch", Host: srv.URL, Password: "masterKey"})
+	if err == nil || !strings.Contains(err.Error(), "/elsewhere") {
+		t.Errorf("a redirect must fail the probe and name the target: %v", err)
+	}
+	if leaked {
+		t.Error("the key followed the redirect")
+	}
+}
+
 func TestAddExternalDB_AMailServerGreetsFirst(t *testing.T) {
 	externalRoleFixture(t)
 	smtp := serve(t, func(c net.Conn) { io.WriteString(c, "220 mail ESMTP ready\r\n") })

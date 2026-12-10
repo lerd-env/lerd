@@ -96,12 +96,18 @@ func redisCommand(w io.Writer, r *bufio.Reader, args ...string) (string, error) 
 func probeMeilisearch(svc *config.CustomService, key string) (string, error) {
 	e := svc.External
 	base := cmp.Or(e.Scheme, "http") + "://" + net.JoinHostPort(e.LocalHost(), strconv.Itoa(e.Port))
-	client := &http.Client{Timeout: externalProbeTimeout}
+	// A redirect would carry the key along, to plain http even on the same host.
+	client := &http.Client{Timeout: externalProbeTimeout, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
 	res, err := client.Get(base + "/health")
 	if err != nil {
 		return "", err
 	}
 	res.Body.Close()
+	if err := refuseRedirect("/health", res); err != nil {
+		return "", err
+	}
 	if res.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("/health answered %s", res.Status)
 	}
@@ -116,6 +122,9 @@ func probeMeilisearch(svc *config.CustomService, key string) (string, error) {
 		return "", err
 	}
 	defer res.Body.Close()
+	if err := refuseRedirect("/version", res); err != nil {
+		return "", err
+	}
 	if res.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("/version answered %s, so the key is wrong or missing", res.Status)
 	}
@@ -126,6 +135,15 @@ func probeMeilisearch(svc *config.CustomService, key string) (string, error) {
 		return "", errors.New("/version named no version, so it is not a Meilisearch server")
 	}
 	return v.PkgVersion, nil
+}
+
+// refuseRedirect fails a probe the server sent elsewhere, naming where, so the
+// user adds that address rather than lerd following it with the key.
+func refuseRedirect(path string, res *http.Response) error {
+	if res.StatusCode < 300 || res.StatusCode > 399 {
+		return nil
+	}
+	return fmt.Errorf("%s redirected to %q, which lerd does not follow; add the server at that address instead", path, res.Header.Get("Location"))
 }
 
 // probeSMTP waits for the server's 220 greeting; SMTP has no version to read.
