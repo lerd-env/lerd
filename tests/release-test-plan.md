@@ -1748,7 +1748,8 @@ mode is turned off again for both users.
 
 - [ ] While our lerd runs, the second user's `lerd install` names us as the
       user holding the ports and tells us to run `lerd quit`
-- [ ] Its `lerd start` names us the same way
+- [ ] Its `lerd start` names us the same way, and its `lerd dashboard` refuses
+      to open our dashboard and says whose it is
 - [ ] After our `lerd quit`, its `lerd start` serves its site, and the
       dashboard on 7073 lists its site and none of ours
 - [ ] With `lerd multi-user enable` on for both users, putting the second

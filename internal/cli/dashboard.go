@@ -6,6 +6,7 @@ import (
 	"github.com/geodro/lerd/internal/dashboard"
 	"github.com/geodro/lerd/internal/desktopapp"
 	"github.com/geodro/lerd/internal/desktopnotify"
+	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/wsl"
 	"github.com/spf13/cobra"
@@ -31,6 +32,9 @@ func NewDashboardCmd() *cobra.Command {
 }
 
 func runDashboard(withSplash bool) error {
+	if err := refuseOtherUserDashboard(OtherUserDashboard(), desktopnotify.Emit); err != nil {
+		return err
+	}
 	// Opening the dashboard on a stopped lerd is a request to work on
 	// something, so bring the stack up rather than land on a page whose
 	// only content is a button to press.
@@ -85,4 +89,23 @@ func startForDashboard(withSplash bool) error {
 			window.Step(e.Step)
 		}
 	}, nil)
+}
+
+// refuseOtherUserDashboard stops before another user's dashboard is opened as if
+// it were ours. The launcher and the tray have no terminal to show the error in,
+// so there it is a notification as well.
+func refuseOtherUserDashboard(other string, notify func(desktopnotify.Request) (uint32, error)) error {
+	if other == "" {
+		return nil
+	}
+	note := otherUserLerdNote(other)
+	if !feedback.Interactive() {
+		_, _ = notify(desktopnotify.Request{
+			AppName: desktopapp.Name,
+			Summary: "This dashboard belongs to " + other,
+			Body:    note,
+			Urgency: desktopnotify.UrgencyNormal,
+		})
+	}
+	return fmt.Errorf("not opening the dashboard, it belongs to %s: %s", other, note)
 }
