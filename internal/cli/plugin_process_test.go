@@ -556,6 +556,32 @@ func TestStopUndeclaredPluginProcesses(t *testing.T) {
 	}
 }
 
+// An update that changes a process's run sends the permission back to pending,
+// so nothing keeps running from the old executable the answer no longer covers.
+func TestStopUndeclaredPluginProcesses_StopsWhenTheRunChanged(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	f.units["lerd-plugin-relay-server"] = "x"
+	f.states["lerd-plugin-relay-server"] = "active"
+	changed := strings.Replace(relayManifest, "{name: server, run: bin/serve}", "{name: server, run: bin/serve2}", 1)
+	if err := os.WriteFile(filepath.Join(plugins.Dir(), "relay", "bin", "serve2"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(plugins.Dir(), "relay", plugins.ManifestFile), []byte(changed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := plugins.Find("relay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := StopUndeclaredPluginProcesses(p); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.units["lerd-plugin-relay-server"]; ok {
+		t.Error("a process whose run changed kept running without an answer")
+	}
+}
+
 // A dropped process that will not stop is an error, so the update reports it.
 func TestStopUndeclaredPluginProcesses_ReportsAFailedStop(t *testing.T) {
 	installNamedProcessPlugin(t, "relay", relayManifest)

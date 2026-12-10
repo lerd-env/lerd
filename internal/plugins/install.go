@@ -120,12 +120,12 @@ func place(stage, staged, want string, replace bool, src *Source) (*Plugin, erro
 }
 
 // OnUpdated runs once an update replaced an installed plugin: lerd wires it to
-// stop the processes the new version no longer declares.
+// stop the processes the new version no longer declares or no longer may run.
 var OnUpdated func(p *Plugin) error
 
 // ErrUpdatedWithLeftovers is an update that is in place, but left a process it
 // dropped running; stopping it again is the fix, not reinstalling.
-var ErrUpdatedWithLeftovers = errors.New("updated, but a process it no longer declares is still running")
+var ErrUpdatedWithLeftovers = errors.New("updated, but a process it no longer covers is still running")
 
 // ValidName reports whether name can be a plugin's, and so a folder name
 // inside the plugins dir that climbs nowhere.

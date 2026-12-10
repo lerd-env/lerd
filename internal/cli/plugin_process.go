@@ -250,12 +250,13 @@ func StopPluginProcesses(plugin string) error {
 	return stopPluginProcessUnits(plugin, func(string) bool { return false })
 }
 
-// StopUndeclaredPluginProcesses stops right away what an update dropped, rather
-// than leaving it running until its next start finds it gone.
+// StopUndeclaredPluginProcesses stops right away what an update dropped, and
+// every process when a changed run sent the permission back to pending.
 func StopUndeclaredPluginProcesses(p *plugins.Plugin) error {
+	allowed := plugins.PermissionState(p, plugins.PermissionProcess) == plugins.PermissionAllowed
 	return stopPluginProcessUnits(p.Name, func(process string) bool {
 		_, declared := p.Process(process)
-		return declared
+		return declared && allowed
 	})
 }
 
