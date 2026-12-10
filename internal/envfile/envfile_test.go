@@ -41,6 +41,29 @@ func TestApplyUpdates_replacesExistingKey(t *testing.T) {
 	}
 }
 
+// A password with a '#' or a space reaches the app whole, and a value the user
+// already quoted (an override) is written as it is.
+func TestApplyUpdates_quotesValuesDotenvWouldCut(t *testing.T) {
+	f := writeEnv(t, "REDIS_PASSWORD=null\n#DB_PASSWORD=\n")
+	if err := ApplyUpdates(f, map[string]string{
+		"REDIS_PASSWORD": "p#w",
+		"DB_PASSWORD":    `a b"c\`,
+		"MAIL_FROM_NAME": `"Acme Mail"`,
+		"DB_USERNAME":    "me",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := readEnv(t, f)
+	for _, line := range []string{`REDIS_PASSWORD="p#w"`, `DB_PASSWORD="a b\"c\\"`, `MAIL_FROM_NAME="Acme Mail"`, "DB_USERNAME=me"} {
+		if !strings.Contains(got, line+"\n") {
+			t.Errorf("env lacks %s:\n%s", line, got)
+		}
+	}
+	if v := ReadValues(f)["REDIS_PASSWORD"]; v != "p#w" {
+		t.Errorf("read back %q, want p#w", v)
+	}
+}
+
 func TestApplyUpdates_appendsMissingKey(t *testing.T) {
 	f := writeEnv(t, "APP_NAME=MyApp\n")
 	if err := ApplyUpdates(f, map[string]string{"APP_URL": "http://myapp.test"}); err != nil {
