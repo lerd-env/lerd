@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	crand "crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -1116,6 +1117,9 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		if svc := config.ExternalDBServiceFor(site.Path); svc != nil && config.ExternalDBEnvMatches(cwd, svc) {
 			lerdYAMLServices[svc.Name] = true
 		}
+		for _, name := range parentExternalRoleServices(site.Path, cwd) {
+			lerdYAMLServices[name] = true
+		}
 	}
 
 	customs, _ := config.ListCustomServices()
@@ -1585,6 +1589,26 @@ func missingExternalService(cwd string) string {
 		}
 	}
 	return ""
+}
+
+// parentExternalRoleServices names the parent's external redis, search or mail
+// servers a worktree follows, for each role its own .lerd.yaml leaves unpicked.
+func parentExternalRoleServices(parentDir, worktreeDir string) []string {
+	proj, err := config.LoadProjectConfig(parentDir)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, entry := range proj.Services {
+		svc, err := config.LoadCustomService(entry.Name)
+		if err != nil || svc.External == nil || config.ExternalDBFamily(svc.Family) != "" {
+			continue
+		}
+		if picked := config.ExternalServiceFilling(worktreeDir, cmp.Or(config.EnvRoleOf(svc), config.FamilyOf(svc))); picked != nil {
+			names = append(names, picked.Name)
+		}
+	}
+	return names
 }
 
 // externalDBVars points a picked service's env vars at the server it stands for;

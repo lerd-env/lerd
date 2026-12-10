@@ -111,3 +111,41 @@ func TestSiteOnExternal_GoesByTheProjectsChoiceForAServerThatIsNotADatabase(t *t
 		t.Error("the site lists it")
 	}
 }
+
+// A worktree with no .lerd.yaml of its own stays on the parent's external redis
+// when lerd env runs inside it, and lerd's redis is not started for it.
+func TestRunEnv_AWorktreeFollowsItsParentsExternalRedis(t *testing.T) {
+	main, calls := foreignDBSite(t, "APP_KEY=base64:x\nDB_CONNECTION=sqlite\nREDIS_HOST=cache.lan\nREDIS_PORT=6380\n")
+	saveExternal(t, &config.CustomService{Name: "cache", Family: "redis",
+		EnvVars:  []string{"REDIS_HOST=lerd-redis", "REDIS_PORT=6379", "REDIS_PASSWORD=null"},
+		External: &config.ExternalDB{Host: "cache.lan", Port: 6380}}, "pw")
+	checkout := t.TempDir()
+	meta := filepath.Join(main, ".git", "worktrees", "feat")
+	for path, body := range map[string]string{
+		filepath.Join(main, ".lerd.yaml"):  "services:\n  - cache\n",
+		filepath.Join(meta, "HEAD"):        "ref: refs/heads/feat\n",
+		filepath.Join(meta, "gitdir"):      filepath.Join(checkout, ".git") + "\n",
+		filepath.Join(checkout, "artisan"): "",
+		filepath.Join(checkout, ".env"):    "APP_KEY=base64:x\nDB_CONNECTION=sqlite\nREDIS_HOST=lerd-redis\nREDIS_PORT=6379\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(checkout)
+	if err := runEnv(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := envOf(t, checkout)
+	for _, line := range []string{"REDIS_HOST=cache.lan\n", "REDIS_PORT=6380\n", "REDIS_PASSWORD=pw\n"} {
+		if !strings.Contains(got, line) {
+			t.Errorf("worktree env lacks %q:\n%s", line, got)
+		}
+	}
+	if slices.Contains(calls.started, "redis") {
+		t.Errorf("started lerd's redis for the worktree: %+v", calls.started)
+	}
+}
