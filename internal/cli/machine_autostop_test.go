@@ -146,3 +146,25 @@ func TestApplyPHPRuntimeSwitchesToContainerWhenTheMachineIsNeeded(t *testing.T) 
 		t.Errorf("calls = %v, want the one switch", *calls)
 	}
 }
+
+// A reinstall can leave a container site with no unit, so the start parks the
+// VM, then the restore writes the unit back; the start must boot it then.
+func TestRestoredUnitsNeedMachine(t *testing.T) {
+	prev := machineParkedFn
+	t.Cleanup(func() { machineParkedFn = prev })
+	cases := []struct {
+		name            string
+		parked, stillOK bool
+		want            bool
+	}{
+		{"not parked", false, false, false},
+		{"still nothing to run", true, true, false},
+		{"restore wrote a container unit", true, false, true},
+	}
+	for _, c := range cases {
+		machineParkedFn = func() bool { return c.stillOK }
+		if got := restoredUnitsNeedMachine(c.parked); got != c.want {
+			t.Errorf("%s: restoredUnitsNeedMachine = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

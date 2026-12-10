@@ -293,19 +293,25 @@ func TestContainerUnitStartWakesAStoppedMachineFirst(t *testing.T) {
 	var woke []string
 	prev := podman.MachineWake
 	t.Cleanup(func() { podman.MachineWake = prev })
-	podman.MachineWake = func(unit string) error {
+	released := false
+	podman.MachineWake = func(unit string) (func(), error) {
 		if len(*runs) != 0 {
 			t.Error("the machine was woken after podman was already asked to run")
 		}
 		woke = append(woke, unit)
-		return nil
+		return func() {
+			if len(*runs) != 1 {
+				t.Error("the park lock was released before podman ran the container")
+			}
+			released = true
+		}, nil
 	}
 
 	if err := Mgr.Start("lerd-redis"); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(woke, []string{"lerd-redis"}) || len(*runs) != 1 {
-		t.Errorf("woke = %v, runs = %d, want one wake for lerd-redis then its run", woke, len(*runs))
+	if !reflect.DeepEqual(woke, []string{"lerd-redis"}) || len(*runs) != 1 || !released {
+		t.Errorf("woke = %v, runs = %d, released = %v, want one wake for lerd-redis, its run, then release", woke, len(*runs), released)
 	}
 }
 
@@ -320,7 +326,7 @@ func TestContainerUnitStartStopsWhenTheMachineWillNotWake(t *testing.T) {
 	}
 	prev := podman.MachineWake
 	t.Cleanup(func() { podman.MachineWake = prev })
-	podman.MachineWake = func(string) error { return errors.New("vm would not boot") }
+	podman.MachineWake = func(string) (func(), error) { return nil, errors.New("vm would not boot") }
 
 	err := Mgr.Start("lerd-redis")
 	if err == nil || !strings.Contains(err.Error(), "vm would not boot") {

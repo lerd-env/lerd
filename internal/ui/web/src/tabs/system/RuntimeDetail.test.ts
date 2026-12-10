@@ -5,6 +5,7 @@ import { accessMode } from '$stores/accessMode';
 import { loadMachineSize, machineSize } from '$stores/machineSize';
 import { workerExecMode } from '$stores/workerMode';
 import { status } from '$stores/status';
+import { phpRuntime } from '$stores/phpRuntime';
 
 describe('RuntimeDetail', () => {
   beforeEach(() => vi.resetModules());
@@ -153,6 +154,19 @@ describe('RuntimeDetail', () => {
     // The store outlives a render, so wait for this test's answer to land.
     await waitFor(() => expect(container.textContent).not.toContain('Stop the VM when unused'));
     expect(container.textContent).toContain('PHP runtime');
+  });
+
+  // Switching PHP to native on this page makes auto-stop apply without a remount.
+  it('shows VM auto-stop once the runtime switches to native', async () => {
+    settings('container', {}, { machine_auto_stop_applies: false });
+    const { container } = render(RuntimeDetail);
+    await waitFor(() => expect(container.textContent).toContain('PHP runtime'));
+    expect(container.textContent).not.toContain('Stop the VM when unused');
+
+    settings('native', {}, { machine_auto_stop_applies: true, machine_auto_stop: false });
+    phpRuntime.set('native');
+
+    await waitFor(() => expect(container.textContent).toContain('Stop the VM when unused'));
   });
 
   // Container PHP runs in the VM auto-stop holds down, so there is no switch to offer.

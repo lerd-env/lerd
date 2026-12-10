@@ -423,7 +423,18 @@ func StartImage(name string) string {
 // start, podman pulls it silently, with no size and no way to say no.
 func pullStartImage(name string) error {
 	img := StartImage(name)
-	if img == "" || imageExistsFn(img) {
+	if img == "" {
+		return nil
+	}
+	// A VM auto-stop left down knows no image, so it boots before the check.
+	if podman.MachineWake != nil {
+		release, err := podman.MachineWake("lerd-" + name)
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
+	if imageExistsFn(img) {
 		return nil
 	}
 	bytes, _ := imageSizeFn(img)

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import SettingRow from '$components/SettingRow.svelte';
   import SettingToggle from '$components/SettingToggle.svelte';
   import {
@@ -8,9 +7,14 @@
     loadMachineAutoStop,
     toggleMachineAutoStop
   } from '$stores/machineAutoStop';
+  import { phpRuntime } from '$stores/phpRuntime';
   import { m } from '../../paraglide/messages.js';
 
-  onMount(loadMachineAutoStop);
+  // Whether it applies follows the saved PHP runtime, so a switch on this page re-reads it.
+  $effect(() => {
+    void $phpRuntime;
+    loadMachineAutoStop();
+  });
 
   let busy = $state(false);
   async function onToggle() {

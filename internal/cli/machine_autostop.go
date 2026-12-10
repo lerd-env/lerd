@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
 	"slices"
@@ -154,6 +155,22 @@ notice. With no argument the command reports the setting and what needs the VM.`
 			feedback.Note(machineAutoStopSummary(on, refusal, liveMachineNeeds()))
 			return nil
 		},
+	}
+}
+
+// restoredUnitsNeedMachine reports that a start which left the VM down has since
+// restored a unit that runs in it, as after a reinstall dropped the unit files.
+func restoredUnitsNeedMachine(parked bool) bool {
+	return parked && !machineParkedFn()
+}
+
+func warnLerdNetwork(err error) {
+	switch {
+	case err == nil:
+	case errors.Is(err, podman.ErrNetworkNeedsMigration):
+		fmt.Println("  WARN: lerd network schema doesn't match host IPv6 support; run 'lerd install' to recreate")
+	default:
+		fmt.Printf("  WARN: ensure lerd network: %v\n", err)
 	}
 }
 

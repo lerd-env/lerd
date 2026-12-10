@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -572,13 +571,7 @@ func startLerd(emit func(StartEvent), skip []string) error {
 	// inside the Podman Machine VM; it may be absent after a fresh machine
 	// init or if it was pruned. All service containers use --network lerd so
 	// this must succeed before any container is started.
-	if err := ensureNetworkUnlessParked(parked, containerDNS); err != nil {
-		if errors.Is(err, podman.ErrNetworkNeedsMigration) {
-			fmt.Println("  WARN: lerd network schema doesn't match host IPv6 support; run 'lerd install' to recreate")
-		} else {
-			fmt.Printf("  WARN: ensure lerd network: %v\n", err)
-		}
-	}
+	warnLerdNetwork(ensureNetworkUnlessParked(parked, containerDNS))
 
 	// Repair units and shims left pointing at a lerd binary that moved, which
 	// is what a package-manager upgrade of lerd itself does to an install.
@@ -597,6 +590,16 @@ func startLerd(emit func(StartEvent), skip []string) error {
 	// Reconcile custom services against their YAMLs (issue #678): regenerate a
 	// missing quadlet, drop an orphan quadlet with no YAML. Data dirs untouched.
 	reconcileCustomServices()
+
+	// The restore can write units that run in the VM, so a start that left it
+	// down boots it now, before images are prepared and units started.
+	if restoredUnitsNeedMachine(parked) {
+		parked = false
+		if err := ensurePodmanMachineRunning(); err != nil {
+			return err
+		}
+		warnLerdNetwork(podman.EnsureNetwork("lerd", containerDNS))
+	}
 
 	// Heal quadlets whose IPv6 publish lines the host can no longer bind. A
 	// VPN client that turns IPv6 off host-wide takes ::1 with it, and every

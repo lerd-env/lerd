@@ -71,3 +71,39 @@ func TestStartServiceStartsAnInstalledServiceWhileMachineParked(t *testing.T) {
 		t.Fatalf("StartService of an installed service: %v", err)
 	}
 }
+
+// `lerd link` reaches a bare built-in through EnsureServiceRunning, which must
+// refuse a first install the same way, or its new unit reopens the store.
+func TestEnsureServiceRunningRefusesAFirstInstallWhileMachineParked(t *testing.T) {
+	withServiceHome(t)
+	stubLifecycle(t)
+	parkMachine(t)
+
+	wantAutoStopHint(t, EnsureServiceRunning("mailpit"))
+	if _, err := os.Stat(filepath.Join(config.QuadletDir(), "lerd-mailpit.container")); err == nil {
+		t.Error("the refused ensure installed a mailpit unit")
+	}
+}
+
+// A stopped VM answers no image, so it must boot before the image check, or a
+// cached image reads as missing and the pull fails.
+func TestStartServiceWakesTheMachineBeforeCheckingItsImage(t *testing.T) {
+	withServiceHome(t)
+	stubLifecycle(t)
+	writeDepQuadlet(t, "lerd-mailpit")
+	var order []string
+	prevWake := podman.MachineWake
+	podman.MachineWake = func(unit string) (func(), error) {
+		order = append(order, "wake:"+unit)
+		return func() {}, nil
+	}
+	t.Cleanup(func() { podman.MachineWake = prevWake })
+	imageExistsFn = func(string) bool { order = append(order, "image"); return true }
+
+	if err := StartService("mailpit"); err != nil {
+		t.Fatalf("StartService: %v", err)
+	}
+	if len(order) < 2 || order[0] != "wake:lerd-mailpit" || order[1] != "image" {
+		t.Errorf("order = %v, want the VM woken before the image check", order)
+	}
+}

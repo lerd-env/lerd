@@ -63,9 +63,11 @@ func startContainerUnit(name string) error {
 		return err
 	}
 	if podman.MachineWake != nil {
-		if err := podman.MachineWake(name); err != nil {
+		release, err := podman.MachineWake(name)
+		if err != nil {
 			return err
 		}
+		defer release()
 	}
 	podmanStartSem <- struct{}{}
 	defer func() { <-podmanStartSem }()

@@ -16,9 +16,10 @@ var MachineHeal func()
 // needs it, so a stall probe must not boot it. Wired by the darwin CLI.
 var MachineParked func() bool
 
-// MachineWake boots a VM the user let stop, before a container start needs it.
-// Wired by the darwin CLI; nil on Linux and in tests.
-var MachineWake func(unit string) error
+// MachineWake boots a VM the user let stop, before a container start needs it,
+// and holds off parking until release, called once the container runs. Wired by
+// the darwin CLI; nil on Linux and in tests.
+var MachineWake func(unit string) (release func(), err error)
 
 // machineProbeTimeout bounds the "is the VM responsive" probe. A healthy machine
 // answers `podman ps -q` in well under a second, so this only fires on a stall.

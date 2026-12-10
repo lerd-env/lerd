@@ -4,8 +4,11 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
@@ -55,9 +58,31 @@ func selectedMachineState() (string, bool) {
 	return pickMachineState(string(out))
 }
 
+// lockMachinePark is shared by container starts across processes and taken
+// alone by parking, so the VM is never stopped between a start's wake and its run.
+// A lock that cannot be taken is skipped rather than blocking the start.
+func lockMachinePark(how int) (release func()) {
+	if err := os.MkdirAll(config.RunDir(), 0o755); err != nil {
+		return func() {}
+	}
+	f, err := os.OpenFile(filepath.Join(config.RunDir(), "machine-park.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return func() {}
+	}
+	if err := syscall.Flock(int(f.Fd()), how); err != nil {
+		_ = f.Close()
+		return func() {}
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = f.Close()
+	}
+}
+
 // parkMachine stops the VM when it runs no container at all, lerd's or one of
 // the user's own, which keeps it up.
 func parkMachine() {
+	defer lockMachinePark(syscall.LOCK_EX)()
 	name, running := machineStateFn()
 	if name == "" || !running {
 		return
@@ -78,16 +103,22 @@ func parkMachine() {
 }
 
 // wakeStoppedMachine boots a VM auto-stop left down, before unit's container
-// starts in it, and says so. Inert, without even a query, when auto-stop is off.
-func wakeStoppedMachine(unit string) error {
+// starts in it, and says so, holding off parking until release. Inert, without
+// even a query, when auto-stop is off.
+func wakeStoppedMachine(unit string) (release func(), err error) {
 	if cfg, _ := config.LoadGlobal(); cfg == nil || !cfg.MachineAutoStop {
-		return nil
+		return func() {}, nil
 	}
+	release = lockMachinePark(syscall.LOCK_SH)
 	wakeMu.Lock()
 	defer wakeMu.Unlock()
 	if _, running := machineStateFn(); running {
-		return nil
+		return release, nil
 	}
 	feedback.Note(fmt.Sprintf("Starting the Podman Machine for %s, auto-stop left it stopped while nothing needed it", unit))
-	return bootMachineFn()
+	if err := bootMachineFn(); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
 }

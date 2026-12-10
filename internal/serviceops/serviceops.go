@@ -1204,6 +1204,12 @@ func EnsureServiceRunning(name string) error {
 		return resume(name, func() error { return awaitActive(name, unit) })
 	}
 	if IsBuiltin(name) {
+		// A link naming a service never installed must not reopen the store.
+		if !ServiceInstalled(name) {
+			if err := refuseWhileMachineParked(name); err != nil {
+				return err
+			}
+		}
 		if err := EnsureDefaultPresetQuadlet(name); err != nil {
 			return err
 		}

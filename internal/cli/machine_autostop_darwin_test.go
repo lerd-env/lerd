@@ -5,6 +5,7 @@ package cli
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 )
@@ -81,9 +82,11 @@ func useMachineAutoStop(t *testing.T, on bool) {
 func TestWakeStoppedMachineBootsAParkedVM(t *testing.T) {
 	useMachineAutoStop(t, true)
 	_, boots := fakeMachine(t, false, "")
-	if err := wakeStoppedMachine("lerd-mysql"); err != nil {
+	release, err := wakeStoppedMachine("lerd-mysql")
+	if err != nil {
 		t.Fatal(err)
 	}
+	release()
 	if *boots != 1 {
 		t.Errorf("boots = %d, want the VM started once for the container", *boots)
 	}
@@ -92,9 +95,11 @@ func TestWakeStoppedMachineBootsAParkedVM(t *testing.T) {
 func TestWakeStoppedMachineLeavesARunningVM(t *testing.T) {
 	useMachineAutoStop(t, true)
 	_, boots := fakeMachine(t, true, "")
-	if err := wakeStoppedMachine("lerd-mysql"); err != nil {
+	release, err := wakeStoppedMachine("lerd-mysql")
+	if err != nil {
 		t.Fatal(err)
 	}
+	release()
 	if *boots != 0 {
 		t.Error("booted a VM that was already running")
 	}
@@ -106,9 +111,11 @@ func TestWakeStoppedMachineIsInertWhenOff(t *testing.T) {
 	fakeMachine(t, false, "")
 	queried := false
 	machineStateFn = func() (string, bool) { queried = true; return "x", false }
-	if err := wakeStoppedMachine("lerd-mysql"); err != nil {
+	release, err := wakeStoppedMachine("lerd-mysql")
+	if err != nil {
 		t.Fatal(err)
 	}
+	release()
 	if queried {
 		t.Error("the VM was queried with auto-stop off")
 	}
@@ -118,7 +125,30 @@ func TestWakeStoppedMachineReportsABootFailure(t *testing.T) {
 	useMachineAutoStop(t, true)
 	fakeMachine(t, false, "")
 	bootMachineFn = func() error { return errors.New("vfkit crashed") }
-	if err := wakeStoppedMachine("lerd-mysql"); err == nil {
+	if _, err := wakeStoppedMachine("lerd-mysql"); err == nil {
 		t.Error("a VM that would not boot was reported as woken")
+	}
+}
+
+// A start in another process holds parking off from its wake until its
+// container runs, so the VM is not stopped under a container about to start.
+func TestParkMachineWaitsForAStartBetweenWakeAndRun(t *testing.T) {
+	useMachineAutoStop(t, true)
+	stops, _ := fakeMachine(t, true, "")
+	release, err := wakeStoppedMachine("lerd-mysql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parked := make(chan struct{})
+	go func() { parkMachine(); close(parked) }()
+	select {
+	case <-parked:
+		t.Fatal("parking ran while a container start was between its wake and its run")
+	case <-time.After(200 * time.Millisecond):
+	}
+	release()
+	<-parked
+	if *stops != 1 {
+		t.Errorf("stops = %d, want the idle VM parked once the start let go", *stops)
 	}
 }
