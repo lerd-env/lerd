@@ -216,10 +216,8 @@ func TestDBTargetsFor_IgnoresAServerTheEnvLeft(t *testing.T) {
 	}
 }
 
-// db:use writes .lerd.yaml in the site's folder, and until that is committed a
-// worktree has none, yet it is on the same server.
-// A worktree follows its parent's external server only until its own .lerd.yaml
-// picks a service for that role.
+// A worktree with no .lerd.yaml of its own follows its parent's external
+// server, until its own .lerd.yaml picks a service for that role.
 func TestExternalServiceFilling_AWorktreesOwnPickWins(t *testing.T) {
 	site := externalServiceProject(t, "")
 	if err := SaveCustomService(&CustomService{Name: "cache", Family: "redis", External: &ExternalDB{Host: "cache.lan", Port: 6380}}); err != nil {
