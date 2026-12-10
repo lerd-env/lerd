@@ -2266,6 +2266,16 @@ func dashboardMountLocations(pass string) string {
 
 // EnsureNginxConfig copies the base nginx.conf to the data dir if it is missing.
 func EnsureNginxConfig() error {
+	if err := writeNginxConfig(); err != nil {
+		return err
+	}
+	if OnHost() {
+		return RewriteNativeUpstreams()
+	}
+	return nil
+}
+
+func writeNginxConfig() error {
 	nginxDir := config.NginxDir()
 	if err := os.MkdirAll(nginxDir, 0755); err != nil {
 		return err
