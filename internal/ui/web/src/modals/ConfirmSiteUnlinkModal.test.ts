@@ -14,7 +14,7 @@ vi.mock('$stores/sites', async (importOriginal) => {
   const actual = await importOriginal<typeof import('$stores/sites')>();
   return { ...actual, unlinkSite, loadSites, previewSiteDirDelete };
 });
-import { sites } from '$stores/sites';
+import { sites, type Site } from '$stores/sites';
 import { accessMode } from '$stores/accessMode';
 
 describe('ConfirmSiteUnlinkModal', () => {
@@ -56,6 +56,16 @@ describe('ConfirmSiteUnlinkModal', () => {
     await vi.waitFor(() => expect(get(routeRest)).toBe(''));
     expect(get(tab)).toBe('sites');
     expect(location.hash).toBe('#sites');
+  });
+
+  it('leaves the page when its route names a worktree of the unlinked site', async () => {
+    sites.set([{ domain: 'acme.test', name: 'acme', worktrees: [{ branch: 'fix', domain: 'fix.acme.test' }] }] as unknown as Site[]);
+    loadSites.mockImplementation(async () => sites.set([]));
+    location.hash = '#sites/fix.acme.test/plugin:sync';
+    await vi.waitFor(() => expect(get(routeRest)).toBe('fix.acme.test/plugin:sync'));
+    const { getByText } = render(ConfirmSiteUnlinkModal);
+    await fireEvent.click(getByText('Unlink'));
+    await vi.waitFor(() => expect(location.hash).toBe('#sites'));
   });
 
   it('stays on another site page when a different site is unlinked', async () => {

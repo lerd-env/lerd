@@ -89,11 +89,20 @@
 
   const branchOf = (domain: string) => site.worktrees?.find((w) => w.domain === domain)?.branch ?? '';
 
+  // A percent sign that escapes nothing is part of the id itself.
+  function unescape(id: string): string {
+    try {
+      return decodeURIComponent(id);
+    } catch {
+      return id;
+    }
+  }
+
   // What a link to a plugin's tab points at inside it, handed to its page:
   // #sites/<domain>/plugin:<name>/<open>.
   const pluginOpen = $derived.by(() => {
     const [domain, seg, ...open] = $routeRest.split('/');
-    return seg === active && branchOf(domain) === activeWorktreeBranch ? open.join('/') : '';
+    return seg === active && branchOf(domain) === activeWorktreeBranch ? unescape(open.join('/')) : '';
   });
 
   // The route can deep-link a sub-tab (e.g. dump notifications go to
@@ -111,11 +120,11 @@
     } else if (seg.startsWith('plugin:')) {
       active = seg as TabId;
     }
-    // A worktree's domain picks that worktree, and a link to one thing in a
-    // plugin's tab means the checkout it names. Untracked, so the sites poll
-    // does not undo a later pick.
+    // A worktree's domain picks that worktree, and a plugin tab's hash always
+    // names its checkout, so the site's own domain picks the main one. Untracked,
+    // so the sites poll does not undo a later pick.
     const branch = untrack(() => branchOf(parts[0]));
-    if (branch || (seg.startsWith('plugin:') && parts[2])) activeWorktreeBranch = branch;
+    if (branch || seg.startsWith('plugin:')) activeWorktreeBranch = branch;
     if (seg === 'dumps' && isDebugLens(parts[2])) debugLens.set(parts[2] as DebugLens);
   });
 
@@ -146,14 +155,14 @@
   // appeared to do nothing.
   function selectTab(t: TabId) {
     active = t;
-    goToTab('sites', `${site.domain}/${t}`);
+    const domain = t.startsWith('plugin:') ? activeWorktreeDomain(site, activeWorktreeBranch) : site.domain;
+    goToTab('sites', `${domain}/${t}`);
   }
 
-  // Picking another checkout leaves the one a link named, so the hash drops it.
+  // Picking another checkout leaves the one the hash names, so it is rewritten.
   function pickWorktree(branch: string) {
-    const linked = pluginOpen || branchOf($routeRest.split('/')[0]);
     activeWorktreeBranch = branch;
-    if (linked) selectTab(active);
+    if (active.startsWith('plugin:') || branchOf($routeRest.split('/')[0])) selectTab(active);
   }
 
   const tabBtn = (tab: TabId, isActive: boolean) =>

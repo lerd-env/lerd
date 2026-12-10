@@ -249,6 +249,48 @@ func TestMailpitWebhook_AFailingPluginIsReported(t *testing.T) {
 	}
 }
 
+// Mailpit is answered at once, so nothing else holds back a run per mail while
+// a plugin hangs.
+func TestMailpitWebhook_ASlowPluginDoesNotPileUp(t *testing.T) {
+	withHistory(t, "")
+	prev := mailRunWait
+	mailRunWait = 50 * time.Millisecond
+	defer func() { mailRunWait = prev }()
+	gate := filepath.Join(t.TempDir(), "go")
+	writeMailPlugin(t, `echo "$LERD_MAIL" >> "$LERD_PLUGIN_DATA/runs"; i=0; while [ ! -e "`+gate+`" ] && [ $i -lt 500 ]; do i=$((i+1)); sleep 0.02; done`)
+	if err := plugins.SetNotifications("rec", true); err != nil {
+		t.Fatal(err)
+	}
+	runs := func() int {
+		b, _ := os.ReadFile(filepath.Join(plugins.DataDirFor("rec"), "runs"))
+		return strings.Count(string(b), "\n")
+	}
+
+	var wg sync.WaitGroup
+	for range cap(mailRuns) {
+		wg.Go(func() { postMail("slow") })
+	}
+	for deadline := time.Now().Add(5 * time.Second); runs() < cap(mailRuns) && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	postMail("late")
+	if got := runs(); got != cap(mailRuns) {
+		t.Errorf("%d runs at once, want %d", got, cap(mailRuns))
+	}
+	if f, ok := plugins.LastFailure("rec"); !ok || !strings.Contains(f.Error, "still running") {
+		t.Errorf("recorded %+v %v, want the mail it missed explained", f, ok)
+	}
+
+	if err := os.WriteFile(gate, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+	postMail("after")
+	if got := runs(); got != cap(mailRuns)+1 {
+		t.Errorf("%d runs once the slow ones ended, want %d", got, cap(mailRuns)+1)
+	}
+}
+
 // announcedMails lists the mails lerd itself announced, newest first, from the
 // history the bell reads.
 func announcedMails(t *testing.T) []string {

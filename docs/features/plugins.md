@@ -247,7 +247,7 @@ The executable runs as `bin/mail send`, with the request as JSON on stdin and ea
 |---|---|
 | `mail` | the mail's id, which `/api/v1/message/<id>` on Mailpit's web port answers for |
 
-That port is the one published for container port 8025 under `mailpit`'s `secondary_ports` in `/api/services`. The plugin sends the notification itself, through `/api/notifications/plugin`, and lerd reads no answer. Mailpit reports at most one mail a second and skips the rest, so a plugin that must not miss one looks in Mailpit's list for newer mails once that second is over. A run that fails is recorded as the plugin failing, and lerd does not announce that mail in its place.
+That port is the one published for container port 8025 under `mailpit`'s `secondary_ports` in `/api/services`. The plugin sends the notification itself, through `/api/notifications/plugin`, and lerd reads no answer. Mailpit reports at most one mail a second and skips the rest, so a plugin that must not miss one looks in Mailpit's list for newer mails once that second is over. Up to four runs go on at once; a mail that waits 30 seconds for one of them to end is not handed over. That, like a run that fails, is recorded as the plugin failing, and lerd does not announce that mail in its place.
 
 ## Adding a share tool
 
@@ -462,7 +462,7 @@ A page that wants more room, such as a terminal, can cover the whole dashboard w
 
 ### Linking to a site tab
 
-A link can open a site tab, and one thing inside it: `#sites/<domain>/plugin:<name>/<id>` shows the tab on that site, or on a worktree when the domain is the worktree's, and hands the page `<id>` as `open`, `lerd.context.open` in the boilerplate's `ui/lerd.js`. Use it as the `url` of a notification about one item, and let the page open that item when it loads. Lerd before 2.1 opens the tab and drops the id.
+A link can open a site tab, and one thing inside it: `#sites/<domain>/plugin:<name>/<id>` shows the tab on that site, or on a worktree when the domain is the worktree's, and hands the page `<id>` as `open`, `lerd.context.open` in the boilerplate's `ui/lerd.js`. Escape an id that is not plain letters and digits with `encodeURIComponent`; the page gets it unescaped. Use it as the `url` of a notification about one item, and let the page open that item when it loads. Lerd before 2.1 opens the tab and drops the id.
 
 ### Speaking the user's language
 

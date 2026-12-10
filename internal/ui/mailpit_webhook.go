@@ -48,6 +48,13 @@ func (c *mailpitCreatedTime) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// mailRuns is how many runs of the plugin in charge of mail go on at once, and
+// mailRunWait how long a mail waits for one of them to end.
+var (
+	mailRuns    = make(chan struct{}, 4)
+	mailRunWait = 30 * time.Second
+)
+
 // handleMailpitWebhook receives Mailpit's per-message POST and tells the user,
 // through the plugin in charge of mail notifications or else itself. The mailpit
 // container reaches it via host.containers.internal (see the mailpit preset).
@@ -77,6 +84,16 @@ func handleMailpitWebhook(w http.ResponseWriter, r *http.Request) {
 	// Answered before the plugin runs, so a slow one cannot hold Mailpit up.
 	w.WriteHeader(http.StatusNoContent)
 	_ = http.NewResponseController(w).Flush()
+	select {
+	case mailRuns <- struct{}{}:
+		defer func() { <-mailRuns }()
+	case <-time.After(mailRunWait):
+		plugins.Failed(plugins.Failure{
+			Plugin: plugin.Name, Surface: plugins.SurfaceProvide, What: plugins.JobMailNotification + " send",
+			Error: "not run for a new mail: the runs for earlier mails are still running",
+		})
+		return
+	}
 	// Only the id goes to it: the rest of the mail is whatever its sender wrote.
 	// Provide records a failure against the plugin, and nobody is left to tell.
 	_, _ = plugin.Provide(plugins.JobMailNotification, "send", map[string]string{"mail": p.ID})
