@@ -69,6 +69,28 @@ func TestSatisfiesConstraint_BothSpellingsOfOr(t *testing.T) {
 	}
 }
 
+// A locked package can name the major alone ("^8", ">=8", "~8"), which is
+// major.0 to composer; read as unparseable it refused every PHP version.
+func TestSatisfiesConstraint_BareMajor(t *testing.T) {
+	for _, c := range []struct {
+		version, constraint string
+		want                bool
+	}{
+		{"8.4", "^8", true},
+		{"7.4", "^8", false},
+		{"9.0", "^8", false},
+		{"8.4", ">=8", true},
+		{"7.4", ">=8", false},
+		{"8.4", "~8", true},
+		{"8.4", "<9", true},
+		{"9.0", "<9", false},
+	} {
+		if got := satisfiesConstraint(c.version, c.constraint); got != c.want {
+			t.Errorf("satisfiesConstraint(%q, %q) = %v, want %v", c.version, c.constraint, got, c.want)
+		}
+	}
+}
+
 // A framework definition's range describes the framework; composer.json
 // describes what this project actually boots on. Where they disagree the
 // project has to win, so the answer needs to be checkable on its own.
