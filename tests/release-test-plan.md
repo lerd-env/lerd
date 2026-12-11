@@ -1314,6 +1314,8 @@ Other surfaces:
       list filtered to it, Show all opens every row heaviest first, the CPU
       column header there ranks by CPU, and a row opens its page and closes
       the list
+- [ ] `node` run from a dependency's folder under `node_modules` gets the
+      site's Node, not one from the dependency's own `engines.node`
 
 ---
 
