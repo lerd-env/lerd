@@ -561,6 +561,40 @@ func ReplaceProjectDBService(dir string, choice string) error {
 	return SaveProjectConfig(dir, cfg)
 }
 
+// ReplaceProjectRoleService swaps whatever .lerd.yaml lists for role, the service
+// of that name or a drop-in for it, for choice, the way ReplaceProjectDBService
+// does for the database.
+func ReplaceProjectRoleService(dir, choice, role string) error {
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		return err
+	}
+	filtered := cfg.Services[:0]
+	for _, svc := range cfg.Services {
+		if svc.Name != choice && !serviceFillsRole(svc, role) {
+			filtered = append(filtered, svc)
+		}
+	}
+	cfg.Services = append(filtered, ProjectService{Name: choice})
+	return SaveProjectConfig(dir, cfg)
+}
+
+// serviceFillsRole reports whether a .lerd.yaml entry is role or stands in for it.
+func serviceFillsRole(entry ProjectService, role string) bool {
+	if entry.Name == role || FamilyOfName(entry.Name) == role {
+		return true
+	}
+	if svc, err := LoadCustomService(entry.Name); err == nil {
+		return EnvRoleOf(svc) == role
+	}
+	preset := entry.Preset
+	if preset == "" {
+		preset = entry.Name
+	}
+	p, err := LoadPreset(preset)
+	return err == nil && p.FillsRole(role)
+}
+
 // IsDBServiceName reports whether name refers to a database service: sqlite,
 // or any service whose family is mysql, mariadb, postgres, or mongo. Used by
 // the DB-picker logic in `lerd env` and `db_set` to decide what counts as

@@ -179,6 +179,29 @@ else
 	podman rm -f vmextdb >/dev/null 2>&1
 	rm -rf "${PROJECTS:?}/vmextdb"
 fi
+
+# A redis server lerd does not run: added after a PING, then picked by a site.
+if hub_limited; then
+	skip "5.54 service use points a site at an external redis server" "Docker Hub is rate-limiting this network (HTTP 429)"
+else
+	exr=$PROJECTS/vmextredis
+	podman run -d --replace --name vmextredis -p 127.0.0.1:6390:6379 docker.io/library/redis:7-alpine redis-server --requirepass vmext >/dev/null 2>&1
+	check "the external redis answers on 6390" wait_for 60 podman exec vmextredis redis-cli -a vmext ping
+	mkdir -p "$exr"
+	printf '#!/usr/bin/env php
+' >"$exr/artisan"
+	echo '{"require":{"laravel/framework":"^13.0"}}' >"$exr/composer.json"
+	printf 'APP_KEY=base64:dm1leHRkYnZtZXh0ZGJ2bWV4dGRidm1leHRkYnZtZXg=\nDB_CONNECTION=sqlite\nREDIS_HOST=127.0.0.1\nREDIS_PORT=6379\nCACHE_STORE=redis\n' >"$exr/.env"
+	printf 'proxy:\n  command: python3 -m http.server 43621\n  port: 43621\n' >"$exr/.lerd.yaml"
+	check "a Laravel project links as a host-proxy site" bash -c "cd '$exr' && lerd link --yes"
+	check "5.54 lerd service external refuses a wrong redis password" bash -c "! printf typo | lerd service external vmextredis --engine redis --port 6390 --password-stdin"
+	check "5.54 lerd service external adds the redis server after a PING" bash -c "printf vmext | lerd service external vmextredis --engine redis --port 6390 --password-stdin"
+	check_out "5.54 service use points a site at an external redis server" '^REDIS_HOST=127\.0\.0\.1 REDIS_PASSWORD=vmext REDIS_PORT=6390$' bash -c "cd '$exr' && lerd service use vmextredis >/dev/null 2>&1; echo \$(grep -E '^REDIS_(HOST|PORT|PASSWORD)=' .env | sort)"
+	(cd "$exr" && lerd unlink) </dev/null >/dev/null 2>&1
+	lerd service remove vmextredis </dev/null >/dev/null 2>&1
+	podman rm -f vmextredis >/dev/null 2>&1
+	rm -rf "${PROJECTS:?}/vmextredis"
+fi
 lerd service port mysql 3306 </dev/null >/dev/null 2>&1
 check_out "5.14 lerd service expose publishes an extra port" '33061' bash -c 'lerd service expose mysql 33061:3306 >/dev/null 2>&1; podman port lerd-mysql'
 lerd service expose mysql 33061:3306 --remove </dev/null >/dev/null 2>&1

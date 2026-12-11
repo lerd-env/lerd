@@ -671,6 +671,10 @@ Removing a service and what it leaves behind:
       runs `lerd service domain mysql` starts, setting and removing it
 - [ ] `lerd service remove` and `lerd service stop` on a name lerd never
       installed fail with `unknown service`, and neither records the name
+- [ ] `lerd service external <name> --engine redis` refuses a wrong password,
+      adds the server once it answers `PING`, and `lerd service use <name>`
+      writes its host, port and password into the site's env without starting
+      lerd's redis
 
 ---
 

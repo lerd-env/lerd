@@ -41,6 +41,50 @@ func TestApplyUpdates_replacesExistingKey(t *testing.T) {
 	}
 }
 
+// A password with a '#' or a space reaches the app whole, and a value the user
+// already quoted (an override) is written as it is.
+func TestApplyUpdates_quotesValuesDotenvWouldCut(t *testing.T) {
+	f := writeEnv(t, "REDIS_PASSWORD=null\n#DB_PASSWORD=\n")
+	if err := ApplyUpdates(f, map[string]string{
+		"REDIS_PASSWORD": "p#w",
+		"DB_PASSWORD":    `a b"c\`,
+		"MAIL_FROM_NAME": `"Acme Mail"`,
+		"DB_USERNAME":    "me",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := readEnv(t, f)
+	for _, line := range []string{`REDIS_PASSWORD="p#w"`, `DB_PASSWORD="a b\"c\\"`, `MAIL_FROM_NAME="Acme Mail"`, "DB_USERNAME=me"} {
+		if !strings.Contains(got, line+"\n") {
+			t.Errorf("env lacks %s:\n%s", line, got)
+		}
+	}
+	if v := ReadValues(f)["REDIS_PASSWORD"]; v != "p#w" {
+		t.Errorf("read back %q, want p#w", v)
+	}
+}
+
+// A value carried from one env file to another, as a worktree takes its parent's
+// password, comes out the same: reading undoes the escapes writing added.
+func TestApplyUpdates_roundTripsAQuotedValue(t *testing.T) {
+	want := `p\a "s#s w`
+	parent := writeEnv(t, "DB_PASSWORD=\n")
+	if err := ApplyUpdates(parent, map[string]string{"DB_PASSWORD": want}); err != nil {
+		t.Fatal(err)
+	}
+	carried := ReadValues(parent)["DB_PASSWORD"]
+	if carried != want || ReadKey(parent, "DB_PASSWORD") != want {
+		t.Fatalf("read back %q, want %q", carried, want)
+	}
+	worktree := writeEnv(t, "DB_PASSWORD=\n")
+	if err := ApplyUpdates(worktree, map[string]string{"DB_PASSWORD": carried}); err != nil {
+		t.Fatal(err)
+	}
+	if readEnv(t, worktree) != readEnv(t, parent) {
+		t.Errorf("worktree got:\n%s\nparent has:\n%s", readEnv(t, worktree), readEnv(t, parent))
+	}
+}
+
 func TestApplyUpdates_appendsMissingKey(t *testing.T) {
 	f := writeEnv(t, "APP_NAME=MyApp\n")
 	if err := ApplyUpdates(f, map[string]string{"APP_URL": "http://myapp.test"}); err != nil {

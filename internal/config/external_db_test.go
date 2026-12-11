@@ -216,8 +216,36 @@ func TestDBTargetsFor_IgnoresAServerTheEnvLeft(t *testing.T) {
 	}
 }
 
-// db:use writes .lerd.yaml in the site's folder, and until that is committed a
-// worktree has none, yet it is on the same server.
+// A worktree with no .lerd.yaml of its own follows its parent's external
+// server, until its own .lerd.yaml picks a service for that role.
+func TestExternalServiceFilling_AWorktreesOwnPickWins(t *testing.T) {
+	site := externalServiceProject(t, "")
+	if err := SaveCustomService(&CustomService{Name: "cache", Family: "redis", External: &ExternalDB{Host: "cache.lan", Port: 6380}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(site, ".lerd.yaml"), []byte("services:\n  - cache\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	checkout := filepath.Join(t.TempDir(), "shop-feature")
+	if err := os.MkdirAll(checkout, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeWorktreeMeta(t, site, "feature", checkout)
+	if err := AddSite(Site{Name: "shop", Domains: []string{"shop.test"}, Path: site}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := ExternalServiceFilling(checkout, "redis"); got == nil || got.Name != "cache" {
+		t.Fatalf("worktree without a pick: got %+v, want the parent's cache", got)
+	}
+	if err := os.WriteFile(filepath.Join(checkout, ".lerd.yaml"), []byte("services:\n  - redis\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := ExternalServiceFilling(checkout, "redis"); got != nil {
+		t.Errorf("worktree picking lerd's redis: got %+v, want nil", got)
+	}
+}
+
 func TestExternalDBServiceFor_AWorktreeFollowsItsParentsChoice(t *testing.T) {
 	site := externalServiceProject(t, "DB_HOST=host.containers.internal\nDB_PORT=3306\nDB_DATABASE=shop\n")
 	checkout := filepath.Join(t.TempDir(), "shop-feature")
@@ -276,5 +304,73 @@ func TestSameDBURLHost_ComparesEffectivePorts(t *testing.T) {
 				t.Errorf("got %v", got)
 			}
 		})
+	}
+}
+
+// A cache, a search engine and a mail server are wired by what each key is, the
+// way a database is, with no user to write and a URL that carries no credentials.
+func TestExternalDBVars_ServersOtherThanADatabase(t *testing.T) {
+	for name, tc := range map[string]struct {
+		e        ExternalDB
+		password string
+		vars     []string
+		want     []string
+	}{
+		"redis with a password": {
+			ExternalDB{Port: 6380}, "pw",
+			[]string{"REDIS_HOST=lerd-cache", "REDIS_PORT=6379", "REDIS_PASSWORD=", "CACHE_STORE=redis", "REDIS_URL=redis://lerd-cache:6379/0"},
+			[]string{"REDIS_HOST=cache.lan", "REDIS_PORT=6380", "REDIS_PASSWORD=pw", "CACHE_STORE=redis", "REDIS_URL=redis://:pw@cache.lan:6380/0"},
+		},
+		"redis with an ACL user fills the username key": {
+			ExternalDB{Port: 6380, User: "app"}, "pw",
+			[]string{"REDIS_HOST=lerd-cache", "REDIS_PORT=6379", "REDIS_PASSWORD=null", "REDIS_USERNAME=null"},
+			[]string{"REDIS_HOST=cache.lan", "REDIS_PORT=6380", "REDIS_PASSWORD=pw", "REDIS_USERNAME=app"},
+		},
+		"redis without a user puts the username back to null": {
+			ExternalDB{Port: 6380}, "pw",
+			[]string{"REDIS_PASSWORD=null", "REDIS_USERNAME=null"},
+			[]string{"REDIS_PASSWORD=pw", "REDIS_USERNAME=null"},
+		},
+		"redis without one keeps null": {
+			ExternalDB{Port: 6380}, "",
+			[]string{"REDIS_PASSWORD=null", "REDIS_URL=redis://lerd-cache:6379"},
+			[]string{"REDIS_PASSWORD=null", "REDIS_URL=redis://cache.lan:6380"},
+		},
+		"magento's redis server key names no host": {
+			ExternalDB{Port: 6380}, "",
+			[]string{`cache.frontend.default.backend=Magento\Framework\Cache\Backend\Redis`, "cache.frontend.default.backend_options.server=lerd-cache", "cache.frontend.default.backend_options.port=6379"},
+			[]string{`cache.frontend.default.backend=Magento\Framework\Cache\Backend\Redis`, "cache.frontend.default.backend_options.server=cache.lan", "cache.frontend.default.backend_options.port=6380"},
+		},
+		"meilisearch over https with a key": {
+			ExternalDB{Port: 443, Scheme: "https"}, "masterKey",
+			[]string{"MEILISEARCH_HOST=http://lerd-search:7700", "MEILISEARCH_KEY=", "SCOUT_PREFIX={{site}}_"},
+			[]string{"MEILISEARCH_HOST=https://cache.lan:443", "MEILISEARCH_KEY=masterKey", "SCOUT_PREFIX={{site}}_"},
+		},
+		"smtp": {
+			ExternalDB{Port: 2525}, "",
+			[]string{"MAIL_MAILER=smtp", "MAIL_HOST=lerd-mail", "MAIL_PORT=1025", "MAIL_USERNAME=null", "MAILER_DSN=smtp://lerd-mail:1025", "MAIL.transport_smtp_server=lerd-mail:1025", "MAIL.transport_smtp_encrypt=", "MAIL.transport=smtp", "email.SMTPPort=1025"},
+			[]string{"MAIL_MAILER=smtp", "MAIL_HOST=cache.lan", "MAIL_PORT=2525", "MAIL_USERNAME=null", "MAILER_DSN=smtp://cache.lan:2525", "MAIL.transport_smtp_server=cache.lan:2525", "MAIL.transport_smtp_encrypt=", "MAIL.transport=smtp", "email.SMTPPort=2525"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := ExternalDBVars(tc.vars, tc.e, "cache.lan", tc.password)
+			for i := range tc.want {
+				if got[i] != tc.want[i] {
+					t.Errorf("got %s, want %s", got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+// A cache on the same host as the database must not pass for the site's
+// database server, or db commands would run against it.
+func TestExternalDBServiceFor_IgnoresAServerThatIsNotADatabase(t *testing.T) {
+	dir := externalServiceProject(t, "DB_HOST=host.containers.internal\nDB_DATABASE=shop\n")
+	if err := SaveCustomService(&CustomService{Name: "dbngin", Family: "redis", External: &ExternalDB{Host: "host.containers.internal", Port: 6379}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ExternalDBServiceFor(dir); got != nil {
+		t.Errorf("got %s, a redis server", got.Name)
 	}
 }

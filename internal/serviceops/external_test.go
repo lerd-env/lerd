@@ -247,9 +247,9 @@ func TestAddExternalDB_RefusesAPresetsName(t *testing.T) {
 func TestAddExternalDB_RefusesAnEngineItCannotSpeakTo(t *testing.T) {
 	externalFixture(t, "7.2", nil)
 	req := externalReq
-	req.Engine = "redis"
+	req.Engine = "rustfs"
 	if _, err := AddExternalDB(req); err == nil {
-		t.Fatal("redis has no database commands to reuse")
+		t.Fatal("lerd has no way to check a rustfs server answers")
 	}
 }
 

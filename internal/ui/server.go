@@ -4630,7 +4630,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "db:use":
-		writeJSON(w, siteDBUse(site, r.URL.Query().Get("name")))
+		writeJSON(w, siteServiceUse(site, r.URL.Query().Get("name")))
 		return
 	case "db:isolate":
 		branch := r.URL.Query().Get("branch")
