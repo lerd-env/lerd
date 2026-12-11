@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // updateProjectConfig loads .lerd.yaml, applies fn, and saves.
@@ -54,33 +57,103 @@ func SetProjectNodeVersion(dir string, version string) error {
 	})
 }
 
-// SetProjectStripe writes the project's Stripe listener settings (webhook path
-// and/or secret env key) to .lerd.yaml, creating the file if needed. An empty
-// argument leaves the corresponding field untouched; when both are empty this
-// is a no-op so we never materialise an empty "stripe: {}" block or create a
-// .lerd.yaml the project didn't have.
-func SetProjectStripe(dir, path, secretEnvKey string) error {
-	if path == "" && secretEnvKey == "" {
+// StripeUpdate is a change to a project's Stripe listener settings. An empty
+// string or nil pointer leaves the field untouched; a pointer to an empty value
+// clears it.
+type StripeUpdate struct {
+	Path         string
+	SecretEnvKey string
+	ThinEvents   *[]string
+	ThinPath     *string
+}
+
+// SetProjectStripe writes the Stripe listener settings to .lerd.yaml, creating
+// it if needed. The result is checked as a whole first, and an update that
+// changes nothing writes nothing.
+func SetProjectStripe(dir string, u StripeUpdate) error {
+	if u == (StripeUpdate{}) {
 		return nil
-	}
-	normPath, err := ValidateStripeWebhookPath(path)
-	if err != nil {
-		return err
 	}
 	cfg, err := LoadProjectConfig(dir)
 	if err != nil {
 		return err
 	}
-	if cfg.Stripe == nil {
-		cfg.Stripe = &StripeConfig{}
+	var current StripeConfig
+	if cfg.Stripe != nil {
+		current = *cfg.Stripe
 	}
-	if normPath != "" {
-		cfg.Stripe.Path = normPath
+	next := current
+	if u.Path != "" {
+		if next.Path, err = updatedStripePath(current.Path, u.Path); err != nil {
+			return err
+		}
 	}
-	if secretEnvKey != "" {
-		cfg.Stripe.SecretEnvKey = secretEnvKey
+	if u.SecretEnvKey != "" {
+		next.SecretEnvKey = u.SecretEnvKey
+	}
+	if u.ThinEvents != nil {
+		next.ThinEvents = *u.ThinEvents
+		if len(next.ThinEvents) == 0 {
+			// A thin route means nothing without events to send there.
+			next.ThinEvents, next.ThinPath = nil, ""
+		}
+	}
+	if u.ThinPath != nil {
+		if next.ThinPath, err = updatedStripePath(current.ThinPath, *u.ThinPath); err != nil {
+			return err
+		}
+	}
+	if err := next.validateThin(); err != nil {
+		return err
+	}
+	if reflect.DeepEqual(next, current) {
+		return nil
+	}
+	local, err := loadMapping(LocalOverridePath(dir))
+	if err != nil {
+		return err
+	}
+	localStripe := mappingValue(local, "stripe")
+	if err := refuseLocalStripeChange(localStripe, current, next); err != nil {
+		return err
+	}
+	cfg.Stripe = &next
+	// With a local section the save merges field by field and drops an empty
+	// section itself; a nil one would put the committed section back whole.
+	if localStripe == nil && reflect.DeepEqual(next, StripeConfig{}) {
+		cfg.Stripe = nil
 	}
 	return SaveProjectConfig(dir, cfg)
+}
+
+// updatedStripePath validates a new route, keeping the stored spelling when the
+// two differ only in the leading slash, which is not a change.
+func updatedStripePath(current, path string) (string, error) {
+	validated, err := ValidateStripeWebhookPath(path)
+	if err == nil && current != "" && validated == ensureLeadingSlash(current) {
+		return current, nil
+	}
+	return validated, err
+}
+
+// refuseLocalStripeChange refuses a change to a field the local override file
+// sets: the file wins on the next read, so what was checked here would not be
+// what the listener gets.
+func refuseLocalStripeChange(local *yaml.Node, current, next StripeConfig) error {
+	for _, f := range []struct {
+		key     string
+		changed bool
+	}{
+		{"path", next.Path != current.Path},
+		{"secret_env_key", next.SecretEnvKey != current.SecretEnvKey},
+		{"thin_events", !slices.Equal(next.ThinEvents, current.ThinEvents)},
+		{"thin_path", next.ThinPath != current.ThinPath},
+	} {
+		if f.changed && mappingValue(local, f.key) != nil {
+			return LocalOverrideRefusal("stripe." + f.key)
+		}
+	}
+	return nil
 }
 
 // SetProjectStripeProjectName pins the Stripe CLI project a listener signs in
@@ -486,6 +559,40 @@ func ReplaceProjectDBService(dir string, choice string) error {
 		}
 	}
 	return SaveProjectConfig(dir, cfg)
+}
+
+// ReplaceProjectRoleService swaps whatever .lerd.yaml lists for role, the service
+// of that name or a drop-in for it, for choice, the way ReplaceProjectDBService
+// does for the database.
+func ReplaceProjectRoleService(dir, choice, role string) error {
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		return err
+	}
+	filtered := cfg.Services[:0]
+	for _, svc := range cfg.Services {
+		if svc.Name != choice && !serviceFillsRole(svc, role) {
+			filtered = append(filtered, svc)
+		}
+	}
+	cfg.Services = append(filtered, ProjectService{Name: choice})
+	return SaveProjectConfig(dir, cfg)
+}
+
+// serviceFillsRole reports whether a .lerd.yaml entry is role or stands in for it.
+func serviceFillsRole(entry ProjectService, role string) bool {
+	if entry.Name == role || FamilyOfName(entry.Name) == role {
+		return true
+	}
+	if svc, err := LoadCustomService(entry.Name); err == nil {
+		return EnvRoleOf(svc) == role
+	}
+	preset := entry.Preset
+	if preset == "" {
+		preset = entry.Name
+	}
+	p, err := LoadPreset(preset)
+	return err == nil && p.FillsRole(role)
 }
 
 // IsDBServiceName reports whether name refers to a database service: sqlite,

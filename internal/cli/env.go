@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	crand "crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -1116,6 +1117,9 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		if svc := config.ExternalDBServiceFor(site.Path); svc != nil && config.ExternalDBEnvMatches(cwd, svc) {
 			lerdYAMLServices[svc.Name] = true
 		}
+		for _, name := range parentExternalRoleServices(site.Path, cwd) {
+			lerdYAMLServices[name] = true
+		}
 	}
 
 	customs, _ := config.ListCustomServices()
@@ -1285,16 +1289,18 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		// through that mapping, re-pointed at its own container.
 		external := extServices[svc.Name]
 		vars := wiredVarsFor(fw, svc, role, knownEnvKeys, mapped, external, dottedEnv)
-		siteDB := dbName
+		siteDB, nameKey := dbName, ""
 		if svc.External != nil {
-			siteDB = externalSiteDB(cwd, dbName)
+			if isDB {
+				siteDB, nameKey = externalSiteDB(cwd, dbName), config.DBEnvBindingFor(cwd).NameKey
+			}
 			wiredVars, err := externalDBVars(svc, site, vars, siteDB)
 			if err != nil {
 				provisionErrs = append(provisionErrs, err)
 				continue
 			}
 			vars = wiredVars
-			if dropped := dropServerKeys(envOverrides, vars, config.DBEnvBindingFor(cwd).NameKey); len(dropped) > 0 {
+			if dropped := dropServerKeys(envOverrides, vars, nameKey); len(dropped) > 0 {
 				envInfo("  %s sets %s, ignoring them in %s\n", svc.Name, strings.Join(dropped, ", "), envOverrideFile)
 			}
 		}
@@ -1332,7 +1338,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 			if isDB && !dottedEnv && !mapped {
 				updates["DB_DATABASE"] = siteDB
 			}
-			if binding := config.DBEnvBindingFor(cwd); svc.External != nil && binding.NameKey != "" && !strings.Contains(strings.Join(vars, "\n"), "://") {
+			if binding := config.DBEnvBindingFor(cwd); isDB && svc.External != nil && binding.NameKey != "" && !strings.Contains(strings.Join(vars, "\n"), "://") {
 				updates[binding.NameKey] = siteDB
 			}
 		}
@@ -1585,7 +1591,28 @@ func missingExternalService(cwd string) string {
 	return ""
 }
 
-// externalDBVars points a picked service's env vars at the server it stands for.
+// parentExternalRoleServices names the parent's external redis, search or mail
+// servers a worktree follows, for each role its own .lerd.yaml leaves unpicked.
+func parentExternalRoleServices(parentDir, worktreeDir string) []string {
+	proj, err := config.LoadProjectConfig(parentDir)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, entry := range proj.Services {
+		svc, err := config.LoadCustomService(entry.Name)
+		if err != nil || svc.External == nil || config.ExternalDBFamily(svc.Family) != "" {
+			continue
+		}
+		if picked := config.ExternalServiceFilling(worktreeDir, cmp.Or(config.EnvRoleOf(svc), config.FamilyOf(svc))); picked != nil {
+			names = append(names, picked.Name)
+		}
+	}
+	return names
+}
+
+// externalDBVars points a picked service's env vars at the server it stands for;
+// {{site}} names the database only on a database server.
 // A site whose PHP runs on the machine reaches that server over loopback.
 func externalDBVars(svc *config.CustomService, site *config.Site, vars []string, siteDB string) ([]string, error) {
 	password, err := os.ReadFile(config.ExternalDBPasswordFile(svc.Name))
@@ -1598,7 +1625,10 @@ func externalDBVars(svc *config.CustomService, site *config.Site, vars []string,
 	}
 	named := make([]string, 0, len(vars))
 	for _, kv := range vars {
-		named = append(named, strings.ReplaceAll(kv, "{{site}}", siteDB))
+		if config.ExternalDBFamily(svc.Family) != "" {
+			kv = strings.ReplaceAll(kv, "{{site}}", siteDB)
+		}
+		named = append(named, kv)
 	}
 	return config.ExternalDBVars(named, *svc.External, host, string(password)), nil
 }

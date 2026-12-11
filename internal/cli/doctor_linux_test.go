@@ -2,7 +2,10 @@
 
 package cli
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestPortHolder(t *testing.T) {
 	// ss -tlnp only lists the process for sockets the caller owns, so a root
@@ -69,5 +72,19 @@ LISTEN 0      511          0.0.0.0:443       0.0.0.0:*    ino:2 sk:2 cgroup:/sys
 				t.Errorf("otherUserLerdUID(%v, self %s) = %q, want %q", c.ports, c.selfUID, got, c.want)
 			}
 		})
+	}
+}
+
+func TestDashboardPortsLeaveOutDNS(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	// Two lingering users can split the ports at boot. One holding only DNS must
+	// not cost the other their own dashboard.
+	ss := "LISTEN 0 4096 127.0.0.1:5300 0.0.0.0:* uid:1000 ino:1 sk:1 cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/lerd-dns.service <->\n"
+	if got := otherUserLerdUID(ss, dashboardPorts(), "1001"); got != "" {
+		t.Errorf("a DNS-only holder counts as the dashboard's owner: %q", got)
+	}
+	ui := strings.NewReplacer(":5300", ":7073", "lerd-dns", "lerd-ui").Replace(ss)
+	if got := otherUserLerdUID(ui, dashboardPorts(), "1001"); got != "1000" {
+		t.Errorf("owner of 7073 = %q, want 1000", got)
 	}
 }

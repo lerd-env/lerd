@@ -108,12 +108,12 @@ func Read() Snapshot {
 	return summarise(at, rows, vmReaderFn())
 }
 
-// ReadHost is Read limited to the host reader's own pass, with no podman stats
-// stream and no VM lookup, for a caller that reads on a timer with nobody
-// watching. On macOS that leaves out the containers, which run in the VM.
+// ReadHost is Read limited to the host reader's own pass and the VM's own row,
+// with no podman stats stream, for a caller that reads on a timer with nobody
+// watching. On macOS that leaves out the containers, which the VM's row holds.
 func ReadHost() Snapshot {
 	at := time.Now()
-	return summarise(at, readHostLocked(hostOnlyReaderFn), nil)
+	return summarise(at, readHostLocked(hostOnlyReaderFn), vmTrackedReaderFn())
 }
 
 // summarise tags the rows, makes their CPU a share of the host and adds up the totals.

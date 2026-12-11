@@ -80,7 +80,7 @@
       shownRoute = $routeRest;
       if (routeTab) active = routeTab;
     }
-    if (active === 'logs' && svc.external) active = 'databases';
+    if (active === 'logs' && svc.external && hasDatabases) active = 'databases';
     if (active === 'databases' && !hasDatabases) active = fallback;
     if (active === 'snapshots' && !hasSnapshots) active = fallback;
     if (active === 'entities' && !hasEntities) active = fallback;
@@ -123,7 +123,9 @@
   {:else if active === 'entities'}
     <ServiceEntitiesTab {svc} />
   {:else if active === 'logs'}
-    {#if logsIdle}
+    {#if svc.external}
+      <p class="p-3 sm:p-5 text-sm text-gray-500 dark:text-gray-400">{m.externalDb_server({ address: svc.external })}</p>
+    {:else if logsIdle}
       <p class="p-3 sm:p-5 text-sm text-gray-500 dark:text-gray-400">
         {svc.idle_suspended ? m.services_logsSleeping() : m.services_logsStopped()}
       </p>

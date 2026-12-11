@@ -347,13 +347,13 @@ func satisfiesSingle(major, minor int, constraint string) bool {
 	// Operators
 	switch {
 	case strings.HasPrefix(constraint, "^"):
-		cMajor, cMinor := parseMajorMinor(stripOp(constraint, "^"))
+		cMajor, cMinor := operandMajorMinor(stripOp(constraint, "^"))
 		if cMajor < 0 {
 			return false
 		}
 		return major == cMajor && minor >= cMinor
 	case strings.HasPrefix(constraint, "~"):
-		cMajor, cMinor := parseMajorMinor(stripOp(constraint, "~"))
+		cMajor, cMinor := operandMajorMinor(stripOp(constraint, "~"))
 		if cMajor < 0 {
 			return false
 		}
@@ -363,29 +363,38 @@ func satisfiesSingle(major, minor int, constraint string) bool {
 		}
 		return major == cMajor && minor >= cMinor
 	case strings.HasPrefix(constraint, ">="):
-		cMajor, cMinor := parseMajorMinor(stripOp(constraint, ">="))
+		cMajor, cMinor := operandMajorMinor(stripOp(constraint, ">="))
 		return major > cMajor || (major == cMajor && minor >= cMinor)
 	case strings.HasPrefix(constraint, ">"):
-		cMajor, cMinor := parseMajorMinor(stripOp(constraint, ">"))
+		cMajor, cMinor := operandMajorMinor(stripOp(constraint, ">"))
 		return major > cMajor || (major == cMajor && minor > cMinor)
 	case strings.HasPrefix(constraint, "<="):
-		cMajor, cMinor := parseMajorMinor(stripOp(constraint, "<="))
+		cMajor, cMinor := operandMajorMinor(stripOp(constraint, "<="))
 		return major < cMajor || (major == cMajor && minor <= cMinor)
 	case strings.HasPrefix(constraint, "<"):
-		cMajor, cMinor := parseMajorMinor(stripOp(constraint, "<"))
+		cMajor, cMinor := operandMajorMinor(stripOp(constraint, "<"))
 		return major < cMajor || (major == cMajor && minor < cMinor)
 	case strings.HasPrefix(constraint, "!="):
 		// One excluded patch leaves the minor's other patches, so it rules nothing out.
 		if strings.Count(stripOp(constraint, "!="), ".") >= 2 {
 			return true
 		}
-		cMajor, cMinor := parseMajorMinor(stripOp(constraint, "!="))
+		cMajor, cMinor := operandMajorMinor(stripOp(constraint, "!="))
 		return major != cMajor || minor != cMinor
 	default:
 		// Exact match: "8.3" or "8.3.0"
-		cMajor, cMinor := parseMajorMinor(constraint)
+		cMajor, cMinor := operandMajorMinor(constraint)
 		return major == cMajor && minor == cMinor
 	}
+}
+
+// operandMajorMinor parses a constraint's version, where composer reads a bare
+// major such as the "8" in "^8" as 8.0.
+func operandMajorMinor(s string) (int, int) {
+	if !strings.Contains(s, ".") {
+		s += ".0"
+	}
+	return parseMajorMinor(s)
 }
 
 // splitAND splits a constraint on space or comma boundaries, treating each

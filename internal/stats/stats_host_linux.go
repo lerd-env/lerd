@@ -304,3 +304,5 @@ func hostTotalRAM() int64 {
 
 // readVM: on Linux the containers run on the host, with no VM to report.
 func readVM() *vmReading { return nil }
+
+func readTrackedVM() *vmReading { return nil }

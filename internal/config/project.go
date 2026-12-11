@@ -571,6 +571,7 @@ func cloneProjectConfig(in *ProjectConfig) *ProjectConfig {
 	}
 	if in.Stripe != nil {
 		cp := *in.Stripe
+		cp.ThinEvents = append([]string(nil), in.Stripe.ThinEvents...)
 		out.Stripe = &cp
 	}
 	if in.MCPInject != nil {

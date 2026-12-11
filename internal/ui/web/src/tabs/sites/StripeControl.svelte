@@ -3,33 +3,25 @@
   import LogsButton from '$components/LogsButton.svelte';
   import GearButton from '$components/GearButton.svelte';
   import StripeConfigModal from './StripeConfigModal.svelte';
+  import type { StripeSettings } from '$stores/sites';
   import { m } from '../../paraglide/messages.js';
 
-  // Stripe listener toggle plus a gear for the webhook path, secret key and CLI
-  // project, mirroring HorizonControl. The gear works while stopped so the
+  // Stripe listener toggle plus a gear for its settings, mirroring HorizonControl. The gear works while stopped so the
   // route can be set before the first start, which non-Laravel projects need.
   interface Props {
     running: boolean;
     asleep?: boolean;
     loading?: boolean;
-    webhookPath?: string;
-    secretEnvKey?: string;
-    projectName?: string;
+    settings: StripeSettings;
     onToggle: () => void;
-    onSaveConfig: (
-      path: string,
-      secretEnvKey: string,
-      projectName: string
-    ) => Promise<{ ok: boolean; error?: string }>;
+    onSaveConfig: (settings: StripeSettings) => Promise<{ ok: boolean; error?: string }>;
     onLogs?: () => void;
   }
   let {
     running,
     asleep = false,
     loading = false,
-    webhookPath = '',
-    secretEnvKey = '',
-    projectName = '',
+    settings,
     onToggle,
     onSaveConfig,
     onLogs
@@ -61,9 +53,7 @@
 
 <StripeConfigModal
   open={modalOpen}
-  path={webhookPath}
-  {secretEnvKey}
-  {projectName}
+  {settings}
   onclose={() => (modalOpen = false)}
   onsave={onSaveConfig}
 />
