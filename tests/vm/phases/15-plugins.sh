@@ -197,9 +197,9 @@ touch -d '2 days ago' "$HOME"/.local/share/lerd/plugin-catalog-*.json
 systemctl --user daemon-reload && systemctl --user restart lerd-ui
 wait_for 30 curl -fsS "$UI/api/sites" >/dev/null
 printf '{"require":{"vmlane/suggested":"*"}}\n' >"$SITE_DIR/composer.json"
-check_out "15.22 a catalog plugin suggested for a package the site requires is offered" '"vmcat"' curl -fsS "$UI/api/plugin-suggestions?site=$name"
+check_out "15.18 a catalog plugin suggested for a package the site requires is offered" '"vmcat"' curl -fsS "$UI/api/plugin-suggestions?site=$name"
 rm -f "$SITE_DIR/composer.json"
-check_not "15.22 and not once the project stops requiring it" '"vmcat"' curl -fsS "$UI/api/plugin-suggestions?site=$name"
+check_not "15.18 and not once the project stops requiring it" '"vmcat"' curl -fsS "$UI/api/plugin-suggestions?site=$name"
 rm -f "$dropin"
 systemctl --user daemon-reload && systemctl --user restart lerd-ui
 wait_for 30 curl -fsS "$UI/api/sites" >/dev/null
@@ -212,22 +212,22 @@ write_plugin "$W/vmsched" $'api_version: 1\nname: vmsched\nschedules:\n  - {name
 	bin/tick $'#!/bin/sh\necho "$LERD_SCHEDULE $LERD_SURFACE" >>"$LERD_PLUGIN_DATA/ticks"\necho ticked\n'
 ticks=$DATA/vmsched/ticks
 rm -f "$ticks" "$DATA/vmsched/schedule.log"
-check "15.20 [partial] a plugin with a schedule installs" lerd plugin install "$W/vmsched"
-check_out "15.20 its schedule waits for an answer" 'Waiting for your answer' lerd plugin schedule vmsched
+check "15.21 [partial] a plugin with a schedule installs" lerd plugin install "$W/vmsched"
+check_out "15.21 its schedule waits for an answer" 'Waiting for your answer' lerd plugin schedule vmsched
 sleep 75
-check "15.20 nothing runs before it is allowed" test ! -e "$ticks"
-check "15.20 [partial] lerd plugin schedule on allows it" lerd plugin schedule vmsched on
-check "15.20 it runs with its name and the schedule surface" wait_for 150 grep -qx 'tick schedule' "$ticks"
-check "15.20 its output lands in schedule.log" wait_for 10 grep -q ticked "$DATA/vmsched/schedule.log"
-check "15.20 it runs again once its interval has passed" wait_for 150 bash -c "[ \$(wc -l <'$ticks') -ge 2 ]"
-check_out "15.20 lerd plugin schedule reports it allowed" 'Allowed' lerd plugin schedule vmsched
-check "15.20 [partial] off stops it" lerd plugin schedule vmsched off
+check "15.21 nothing runs before it is allowed" test ! -e "$ticks"
+check "15.21 [partial] lerd plugin schedule on allows it" lerd plugin schedule vmsched on
+check "15.21 it runs with its name and the schedule surface" wait_for 150 grep -qx 'tick schedule' "$ticks"
+check "15.21 its output lands in schedule.log" wait_for 10 grep -q ticked "$DATA/vmsched/schedule.log"
+check "15.21 it runs again once its interval has passed" wait_for 150 bash -c "[ \$(wc -l <'$ticks') -ge 2 ]"
+check_out "15.21 lerd plugin schedule reports it allowed" 'Allowed' lerd plugin schedule vmsched
+check "15.21 [partial] off stops it" lerd plugin schedule vmsched off
 before=$(wc -l <"$ticks")
 sleep 130
-check "15.20 nothing runs after off" test "$(wc -l <"$ticks")" -le "$((before + 1))"
+check "15.21 nothing runs after off" test "$(wc -l <"$ticks")" -le "$((before + 1))"
 lerd plugin remove vmsched </dev/null >/dev/null 2>&1
-check "15.20 [partial] it installs again" lerd plugin install "$W/vmsched"
-check_out "15.20 removing the plugin forgot the answer" 'Waiting for your answer' lerd plugin schedule vmsched
+check "15.21 [partial] it installs again" lerd plugin install "$W/vmsched"
+check_out "15.21 removing the plugin forgot the answer" 'Waiting for your answer' lerd plugin schedule vmsched
 lerd plugin remove vmsched </dev/null >/dev/null 2>&1
 
 # A terminal endpoint: keystrokes typed over the websocket reach the shell in
@@ -261,11 +261,11 @@ s.sendall(bytes([0x81, 0x80 | len(bye), 1, 2, 3, 4]) + bytes(b ^ (1, 2, 3, 4)[i 
 s.close()
 PY
 }
-check "15.21 [partial] a plugin with a terminal installs" lerd plugin install "$W/vmterm"
-check_out "15.21 keystrokes over its websocket reach the shell" 'sum-42' term_roundtrip "$name"
-check_out "15.21 the shell runs in the site's folder" "$SITE_DIR" term_roundtrip "$name"
-check "15.21 closing the terminal stops the shell" wait_for 10 bash -c "! kill -0 \$(cat '$DATA/vmterm/pid') 2>/dev/null"
-check_out "15.21 a plain GET lists the site's terminals, none once closed" '^\[\]$' curl -fsS "$UI/api/plugins/vmterm/sh?site=$name"
+check "15.22 [partial] a plugin with a terminal installs" lerd plugin install "$W/vmterm"
+check_out "15.22 keystrokes over its websocket reach the shell" 'sum-42' term_roundtrip "$name"
+check_out "15.22 the shell runs in the site's folder" "$SITE_DIR" term_roundtrip "$name"
+check "15.22 closing the terminal stops the shell" wait_for 10 bash -c "! kill -0 \$(cat '$DATA/vmterm/pid') 2>/dev/null"
+check_out "15.22 a plain GET lists the site's terminals, none once closed" '^\[\]$' curl -fsS "$UI/api/plugins/vmterm/sh?site=$name"
 lerd plugin remove vmterm </dev/null >/dev/null 2>&1
 
 # A share tool: it fetches the site through the proxy lerd hands it, announces
@@ -356,11 +356,11 @@ check_out "15.24 once, with that mail's id" "^1 send vmmail-after-$$\$" bash -c 
 check "15.24 and lerd leaves it to the plugin" bash -c "bell=\$(curl -fsS '$UI/api/notifications') && ! grep -q vmmail-after-$$ <<<\"\$bell\""
 lerd plugin remove vmmail </dev/null >/dev/null 2>&1
 
-check "15.18 [partial] lerd plugin remove takes the plugin away" lerd plugin remove vmplug
-check "15.18 its data folder is kept" test -s "$DATA/vmplug/events.log"
+check "15.19 [partial] lerd plugin remove takes the plugin away" lerd plugin remove vmplug
+check "15.19 its data folder is kept" test -s "$DATA/vmplug/events.log"
 check "15.6 [partial] lerd mcp:eject runs once the plugin is gone" lerd mcp:eject --path "$SITE_DIR"
 check "15.6 the removed plugin's skill is taken away" test ! -e "$SITE_DIR/.claude/skills/lerd-vmplug/SKILL.md"
 
-check "15.19 lerd plugin search against plugins.lerd.sh answers" lerd plugin search
-expect_200 "15.19" "http://$host/"
+check "15.20 lerd plugin search against plugins.lerd.sh answers" lerd plugin search
+expect_200 "15.20" "http://$host/"
 cleanup

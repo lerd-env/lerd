@@ -55,6 +55,10 @@ func TestStatsHistory_ServesTheRecordedRange(t *testing.T) {
 	if got.Range != "24h" || len(got.Points) != 2 || len(got.Series) != 1 || got.Series[0].Name != "lerd-redis" {
 		t.Errorf("24h = %+v", got)
 	}
+	// The client ends its window at the server's time, which the points are on.
+	if now := time.Now().UnixMilli(); got.Now < now-5_000 || got.Now > now {
+		t.Errorf("now = %d, want the server's time, about %d", got.Now, now)
+	}
 	if got := getStatsHistory(t, ""); got.Range != "1h" || len(got.Points) != 1 {
 		t.Errorf("the default range should be the last hour, got %+v", got)
 	}
