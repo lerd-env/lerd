@@ -373,3 +373,10 @@ sys.exit(0 if h[\"points\"] and h[\"points\"][-1][\"rows\"] and any(s.get(\"kind
 check "10.105 [partial] a week of history fits in 120 points" bash -c "curl -s 'http://127.0.0.1:7073/api/stats/history?range=7d' | python3 -c '
 import json,sys
 sys.exit(0 if len(json.load(sys.stdin)[\"points\"]) <= 120 else 1)'"
+# The chart stacks each point's rows by their series, so both must line up.
+check "10.106 [partial] the history the chart draws is in order and its rows name listed series" bash -c "curl -s 'http://127.0.0.1:7073/api/stats/history?range=24h' | python3 -c '
+import json,sys
+h=json.load(sys.stdin)
+at=[p[\"at\"] for p in h[\"points\"]]
+ok=at==sorted(at) and all(0<=r[\"s\"]<len(h[\"series\"]) for p in h[\"points\"] for r in p[\"rows\"])
+sys.exit(0 if h[\"step_ms\"]>0 and at and ok else 1)'"
