@@ -4,6 +4,7 @@ package cli
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,10 +29,11 @@ func TestPickMachineStatePrefersTheDefault(t *testing.T) {
 // real Podman Machine to stop or start.
 func fakeMachine(t *testing.T, running bool, containers string) (stops, boots *int) {
 	t.Helper()
-	prevState, prevPs, prevStop, prevBoot := machineStateFn, runningContainersFn, stopMachineFn, bootMachineFn
+	prevState, prevPs, prevStop, prevBoot, prevNet := machineStateFn, runningContainersFn, stopMachineFn, bootMachineFn, ensureLerdNetworkFn
 	t.Cleanup(func() {
-		machineStateFn, runningContainersFn, stopMachineFn, bootMachineFn = prevState, prevPs, prevStop, prevBoot
+		machineStateFn, runningContainersFn, stopMachineFn, bootMachineFn, ensureLerdNetworkFn = prevState, prevPs, prevStop, prevBoot, prevNet
 	})
+	ensureLerdNetworkFn = func() error { return nil }
 	stops, boots = new(int), new(int)
 	machineStateFn = func() (string, bool) { return "podman-machine-default", running }
 	runningContainersFn = func() (string, error) { return containers, nil }
@@ -127,6 +129,29 @@ func TestWakeStoppedMachineReportsABootFailure(t *testing.T) {
 	bootMachineFn = func() error { return errors.New("vfkit crashed") }
 	if _, err := wakeStoppedMachine("lerd-mysql"); err == nil {
 		t.Error("a VM that would not boot was reported as woken")
+	}
+}
+
+// After a machine reset the parked start never made the lerd network, so the
+// wake makes it before the container that needs it starts.
+func TestWakeStoppedMachineMakesTheLerdNetwork(t *testing.T) {
+	useMachineAutoStop(t, true)
+	_, boots := fakeMachine(t, false, "")
+	var order []string
+	bootMachineFn = func() error { *boots++; order = append(order, "boot"); return nil }
+	ensureLerdNetworkFn = func() error { order = append(order, "network"); return nil }
+	release, err := wakeStoppedMachine("lerd-mysql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if strings.Join(order, ",") != "boot,network" {
+		t.Errorf("order = %v, want the network made after the boot", order)
+	}
+
+	ensureLerdNetworkFn = func() error { return errors.New("netavark failed") }
+	if _, err := wakeStoppedMachine("lerd-mysql"); err == nil || !strings.Contains(err.Error(), "netavark failed") {
+		t.Errorf("err = %v, want the network failure reported", err)
 	}
 }
 

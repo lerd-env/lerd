@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/dns"
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/podman"
 )
@@ -27,6 +29,14 @@ var (
 		}
 		recordMachineLastUp()
 		return nil
+	}
+	// A start that parked the VM skipped the network, gone after a machine reset.
+	ensureLerdNetworkFn = func() error {
+		err := podman.EnsureNetwork("lerd", dns.ReadContainerDNS())
+		if errors.Is(err, podman.ErrNetworkNeedsMigration) {
+			return nil // it exists; lerd start warns about the schema
+		}
+		return err
 	}
 	wakeMu sync.Mutex
 )
@@ -119,6 +129,10 @@ func wakeStoppedMachine(unit string) (release func(), err error) {
 	if err := bootMachineFn(); err != nil {
 		release()
 		return nil, err
+	}
+	if err := ensureLerdNetworkFn(); err != nil {
+		release()
+		return nil, fmt.Errorf("creating the lerd network after waking the Podman Machine: %w", err)
 	}
 	return release, nil
 }
