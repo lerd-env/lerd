@@ -520,6 +520,8 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] A changed provider value reaches the next request after
       `lerd env --yes`, with no restart
 - [ ] The demo's queue worker runs a job that sees the demo's provided value
+- [ ] `lerd env` runs the provider after it writes `.env`: with `APP_URL`
+      removed, a provider that reads it from `.env` sees the value restored
 - [ ] Unlinking a site removes its provided-env file
 - [ ] `lerd php`, `lerd artisan` and a `vendor/bin` command stopped with
       SIGTERM, SIGINT or SIGHUP take what they started in the container with
