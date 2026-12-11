@@ -162,3 +162,33 @@ func TestWorkerList_reportsWhatTheDefinitionMakesTunable(t *testing.T) {
 		t.Errorf("tries option = %+v, want the definition default", queue.Options[1])
 	}
 }
+
+// The framework worker actions start and stop through the CLI's worker path,
+// as queue_start does, so horizon_start obeys the store's rules for Horizon.
+func TestFrameworkWorkerActions_goThroughTheWorkerPath(t *testing.T) {
+	siteWithTunableQueue(t)
+	var calls []string
+	prev := runIn
+	t.Cleanup(func() { runIn = prev })
+	runIn = func(_, _ string, args ...string) (string, error) {
+		calls = append(calls, strings.Join(args, " "))
+		return "", nil
+	}
+	for _, w := range []string{"queue", "horizon", "reverb", "schedule"} {
+		for _, verb := range []string{"start", "stop"} {
+			calls = nil
+			if _, rpcErr := groupDispatch["worker"][w+"_"+verb](map[string]any{"site": "shop"}); rpcErr != nil {
+				t.Fatal(rpcErr)
+			}
+			if want := "worker " + verb + " " + w; len(calls) != 1 || calls[0] != want {
+				t.Errorf("%s_%s ran %v, want %q", w, verb, calls, want)
+			}
+		}
+	}
+	// A site lerd does not serve is refused, as lerd worker stop refuses it.
+	calls = nil
+	res, _ := groupDispatch["worker"]["horizon_stop"](map[string]any{"site": "gone"})
+	if !mcpIsError(res) || len(calls) != 0 {
+		t.Errorf("horizon_stop on an unlinked site = %v, ran %v; want refused", res, calls)
+	}
+}
