@@ -5,7 +5,9 @@ import { paletteOpen } from '$stores/commandPalette';
 import { presets } from '$stores/presets';
 import { services } from '$stores/services';
 import { serviceIcons } from '$stores/serviceIcons';
-import { sites } from '$stores/sites';
+import { routeRest, tab } from '$stores/route';
+import { sites, type Site } from '$stores/sites';
+import { m } from '../paraglide/messages.js';
 import { accessMode } from '$stores/accessMode';
 import { status } from '$stores/status';
 
@@ -83,5 +85,24 @@ describe('CommandPalette service marks', () => {
     presets.set([{ name: 'valkey', description: 'Redis-compatible store' } as never]);
     render(CommandPalette);
     expect(screen.getByText('Install Valkey')).toBeInTheDocument();
+  });
+
+  it('opens the current site from a worktree link, not one whose domain starts the same', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    sites.set([
+      { domain: 'fix.test', name: 'fix' },
+      { domain: 'fix.test.shop.test', name: 'shop', worktrees: [{ branch: 'b', domain: 'b.shop.test' }] }
+    ] as unknown as Site[]);
+    tab.set('sites');
+    for (const route of ['fix.test.shop.test/env', 'b.shop.test/plugin:sync']) {
+      routeRest.set(route);
+      paletteOpen.set(true);
+      const { unmount } = render(CommandPalette);
+      screen.getByText(m.palette_action_openCurrentSite()).click();
+      await vi.waitFor(() => expect(open).toHaveBeenLastCalledWith('http://fix.test.shop.test', '_blank', 'noopener'));
+      open.mockClear();
+      unmount();
+    }
+    open.mockRestore();
   });
 });

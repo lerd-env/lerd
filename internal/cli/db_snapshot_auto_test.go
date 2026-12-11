@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -153,5 +154,15 @@ func TestAutoSnapshotScheduleLine(t *testing.T) {
 	cfg.AutoSnapshot.Selection = config.AutoSnapshotOptIn
 	if got := autoSnapshotScheduleLine(cfg); got != "every 6h, no count limit, covering only the sites that opted in" {
 		t.Errorf("opt-in line = %q", got)
+	}
+}
+
+func TestRunDbSnapshotAutoDatabase_onlyOnOrOff(t *testing.T) {
+	withTempXDG(t)
+	if err := runDbSnapshotAutoDatabase("mysql", "shop", "default"); err == nil || !strings.Contains(err.Error(), "on or off") {
+		t.Errorf("err = %v, want default refused: a database has no policy to follow", err)
+	}
+	if err := runDbSnapshotAutoDatabase("mysql", "shop", "off"); err != nil {
+		t.Errorf("off: %v", err)
 	}
 }

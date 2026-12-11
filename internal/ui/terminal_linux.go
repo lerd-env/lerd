@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 
+	"github.com/geodro/lerd/internal/systemd"
 	"github.com/geodro/lerd/internal/wsl"
 )
 
@@ -74,4 +75,4 @@ func osFallbackScriptTerminals(script string) []terminalCmd {
 
 // terminalBaseEnv carries the graphical session keys a spawned emulator needs to
 // reach the display, which a systemd user service does not always have.
-func terminalBaseEnv() []string { return graphicalEnv() }
+func terminalBaseEnv() []string { return systemd.GraphicalEnv() }

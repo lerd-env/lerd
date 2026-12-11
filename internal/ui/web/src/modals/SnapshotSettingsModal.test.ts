@@ -72,11 +72,12 @@ describe('SnapshotSettingsModal', () => {
   // rather than waiting for the dialog to be closed and opened again.
   it('fills in the per-database block when the policy arrives after the first render', async () => {
     autoSnapshot.set({ enabled: false, every: '24h0m0s', keep: 7, keep_for: '', selection: 'opt_out', sites: [] });
-    const { queryByTitle, findByTitle } = render(DatabaseSnapshotsModal, {
+    const { queryByText, findByText } = render(DatabaseSnapshotsModal, {
       props: { engine, entry, onclose: () => {} }
     });
-    expect(queryByTitle(/schedule/)).toBeNull();
-    expect(await findByTitle(/schedule/)).toBeTruthy();
+    expect(queryByText(/^Next:/)).toBeNull();
+    autoSnapshot.set(policy(true));
+    expect(await findByText(/^Next:/)).toBeTruthy();
   });
 
   // Opt-in and opt-out are the same policy read two ways, so the control has to

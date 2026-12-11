@@ -15,7 +15,7 @@
     type DatabaseEntry
   } from '$stores/databases';
   import { services, serviceLabel } from '$stores/services';
-  import { autoSnapshot, setSiteAutoSnapshot } from '$stores/autoSnapshot';
+  import { autoSnapshot, scheduleFor, toggleSchedule } from '$stores/autoSnapshot';
   import { databaseAdminFor, openDatabaseAdmin } from '$stores/dashboard';
   import { goToTab } from '$stores/route';
   import DatabaseSnapshotsModal from './DatabaseSnapshotsModal.svelte';
@@ -104,19 +104,16 @@
   // reads as staging's data rather than as another database of the parent site.
   const ownerDomain = $derived(active.branch ? `${active.branch}.${active.site}` : active.site);
   const snapshotCount = $derived(active.snapshots?.length ?? 0);
-  // Shown only while the schedule actually covers this database, so the icon's
-  // presence is the answer rather than something to decode.
-  const scheduled = $derived(
-    $autoSnapshot.sites.find((s) => s.service === engine.service && s.database === active.name)
-  );
+  // Lit while the schedule covers this database, dimmed while it does not.
+  const scheduled = $derived(scheduleFor($autoSnapshot, engine.service, active.name));
   let schedulingBusy = $state(false);
 
   // The indicator is the control: one click from the grid includes or excludes
   // this database, which is the whole per-database choice.
   async function toggleScheduled() {
-    if (!scheduled || schedulingBusy) return;
+    if (schedulingBusy) return;
     schedulingBusy = true;
-    await setSiteAutoSnapshot(scheduled.site, scheduled.covered ? 'off' : 'on');
+    await toggleSchedule($autoSnapshot, engine.service, active.name);
     schedulingBusy = false;
   }
   // The installed admin tool that can open this specific database (phpMyAdmin,
@@ -209,7 +206,7 @@
       <p class="truncate text-sm font-semibold text-gray-800 dark:text-gray-100" title={active.name}>{active.name}</p>
       <p class="flex flex-wrap items-center gap-x-1.5 text-xs text-gray-500 dark:text-gray-400">
         <span class="shrink-0 tabular-nums">{formatBytes(active.size_bytes)}</span>
-        {#if scheduled}
+        {#if engine.supports_snapshot}
           <button
             type="button"
             onclick={toggleScheduled}

@@ -464,6 +464,9 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] Internet lookups still resolve while lerd-dns is stopped
 - [ ] `lerd start` puts `127.0.0.1:5300` back on the uplink
 - [ ] **`curl -k ... https://demo.test` → 200** after that `lerd start`
+- [ ] After saving a host-local upstream, external lookups use it and local
+      HTTPS still works after `lerd start` and a network reconnect. `lerd quit`
+      restores the connection's DNS and internet lookups work immediately.
 
 ---
 
@@ -545,6 +548,8 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] In a Laravel 11 project not linked yet, `lerd isolate 8.5` is refused with
       nothing written, `--force` pins it and says link will run 8.4, and
       `lerd link` names the `.php-version` pin it moved
+- [ ] PHP 8.6, which ships no pecl: `lerd php:ext add lzf` builds it from its
+      release tarball and it is loaded
 
 ---
 
@@ -623,6 +628,9 @@ Database operations:
 - [ ] `lerd db:snapshot:auto` schedules snapshots globally and per site,
       retention drops the oldest past the window, and `lerd db:snapshot:keep`
       exempts one from it for good
+- [ ] `lerd db:snapshot:auto database mysql <name> on` lists a database no
+      site points at in the status, and refuses a site's own database naming
+      the site
 - [ ] `lerd db:shell` opens an interactive shell
 - [ ] `lerd db:move --from mysql --to mysql-9-7 --site demo` (a move stays
       within one engine family) moves the schema and
@@ -906,6 +914,12 @@ lerd worktree add -b feat-x
       worktree's `node_modules` is freshly installed and its Vite manifest built
 - [ ] `lerd worktree setup` on a plain git worktree returns only once the
       watcher's `npm ci` for it is done, also where `/home` is a symlink
+- [ ] With `env_overrides` in `.lerd.yaml`, `lerd env` writes a `{{domain}}`
+      value into the main checkout's `.env` resolved for the parent and leaves
+      a value naming `{{branch}}` out, while a new worktree still gets both
+      resolved for its own domain; `lerd unsecure` then moves a `{{scheme}}`
+      value in the main checkout to `http`, and a connection key lerd writes for the
+      database, set by the map, is skipped in the main checkout with a line naming it
 
 ---
 
@@ -945,6 +959,9 @@ lerd worktree add -b feat-x
       stop it. Cover a signup-free one (`--serveo` or `--pinggy`) at minimum
 - [ ] `lerd stripe:config` stores the keys and `lerd stripe:listen` **starts**
       the listener (it once stopped one instead), then stops it
+- [ ] `lerd stripe:listen --thin-events` on a running listener switches it to
+      thin events only, adding `--thin-path` forwards both kinds on two routes,
+      the same route for both is refused, and `--thin-events ""` puts it back
 - [ ] `lerd nginx` opens the site's override, a location-scope block survives a
       `lerd restart`, and `lerd nginx reset` puts it back, **200** after each
 - [ ] A broken directive saved through `lerd nginx edit` is rolled back and the
@@ -1298,6 +1315,11 @@ Other surfaces:
       list filtered to it, Show all opens every row heaviest first, the CPU
       column header there ranks by CPU, and a row opens its page and closes
       the list
+- [ ] With no dashboard open for a few minutes, `/api/stats/history` still
+      has a point for each of those minutes, the rows tagged as `/api/stats`
+      tags them (every container on Linux, only the host-side processes on
+      macOS), `?range=7d` comes back as no more than 120 points, and lerd-ui
+      idles no busier than it did before
 
 ---
 
@@ -1511,6 +1533,9 @@ skipped rather than quietly passing it.
 - [ ] `lerd php:ext` and `lerd php:pkg` refuse under this runtime, and
       `lerd shell` says there is no container to enter rather than starting one
 - [ ] Xdebug, `dump()` and the profiler all still work, **200 with each**
+- [ ] With nginx on the host, its `nginx.conf` says `worker_processes 4;`,
+      `_native-upstreams.conf` says `keepalive 24;`, and right after a burst
+      of requests to a site the Profiler view still loads, **200**
 - [ ] With Xdebug on, switch native to container and back: the ini is rewritten
       each way, and `lerd php -v` inside the container shows no failed load of
       the native `xdebug.so`
@@ -1587,8 +1612,10 @@ skipped rather than quietly passing it.
 - [ ] Switching back to the container runtime brings every site home,
       **https → 200**
 - [ ] With the debug bridge on, `go run ./tools/bench` finishes all three runs
-      on the native runtime with no 502 or 504, and the Mac's TIME_WAIT count
-      (`netstat -an -p tcp | grep -c TIME_WAIT`) stays in the hundreds during it
+      on the native runtime with no 502 or 504, and TIME_WAIT to the native PHP
+      pools (`netstat -an -p tcp | grep TIME_WAIT | grep -cE '\.94[0-9]{2} '`)
+      stays in the hundreds during it; the bench's own client adds about 1.5k
+      more on :80, from nginx closing a connection every 1000 requests
 - [ ] `lerd php:runtime native` prints that nginx moved to the host, `lerd status`
       shows `nginx (host)`, every site including a paused one answers, and
       `lerd php:runtime container` brings the nginx container back the same way
@@ -1713,6 +1740,14 @@ prove what it draws through the API it reads.
       within a few seconds; its declared
       settings save from `lerd share:option` and the dashboard, a secret is
       never sent back, and the run file gets them as `LERD_OPTION_<KEY>`
+- [ ] Each mail Mailpit catches is announced once: by lerd until a plugin
+      providing `mail_notification` is allowed to notify, then by that plugin
+      alone, which gets the mail's id in Mailpit
+- [ ] `#sites/<domain>/plugin:<name>/<id>` opens the plugin's tab on that site, or
+      on the worktree when the domain is a worktree's, and its page gets `<id>`
+      as `lerd.context.open`
+- [ ] On Linux, with lerd-ui started before the desktop session, clicking a native
+      notification opens the desktop app, or the browser without it
 
 ## Phase 16 — two users on one machine (Linux)
 
@@ -1727,7 +1762,8 @@ mode is turned off again for both users.
 
 - [ ] While our lerd runs, the second user's `lerd install` names us as the
       user holding the ports and tells us to run `lerd quit`
-- [ ] Its `lerd start` names us the same way
+- [ ] Its `lerd start` names us the same way, and its `lerd dashboard` refuses
+      to open our dashboard and says whose it is
 - [ ] After our `lerd quit`, its `lerd start` serves its site, and the
       dashboard on 7073 lists its site and none of ours
 - [ ] With `lerd multi-user enable` on for both users, putting the second
@@ -1842,6 +1878,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] A site's runtime dropdown sits in front of Node's and lists the
       default version once, plus the version a pin names when it equals the
       default
+- [ ] A host-served site whose `.env` reaches MySQL on loopback, at the port
+      lerd publishes, shows up in `lerd db:snapshot:auto status` once opted in
 
 ## Sign-off
 

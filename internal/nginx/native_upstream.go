@@ -25,16 +25,24 @@ func fpmUpstream(site *config.Site, phpVersion string) (string, int) {
 // drops one whose port comes round again: a 504 after fastcgi_connect_timeout.
 const nativeUpstreamsFile = "_native-upstreams.conf"
 
-// nativeKeepalive is how many idle connections each nginx worker keeps per
-// pool. Fewer churned enough of them to run the Mac out of ports under load;
-// nativephp's pm.max_children leaves room for this many on 16 workers.
-const nativeKeepalive = 8
+// Idle connections each nginx worker keeps per pool: 8 on the container's
+// auto workers, 24 on the host's 4, which leaves 32 of nativephp's 128
+// children for direct connections such as profiler.localhost.
+const (
+	nativeKeepalive     = 8
+	nativeKeepaliveHost = 24
+	hostNginxWorkers    = 4
+)
 
 func nativeUpstreamName(version string) string { return "lerd_native_php" + phpShort(version) }
 
 // renderNativeUpstreams lists every version a site can run, so the file never
 // changes when one switches PHP version.
 func renderNativeUpstreams() string {
+	keepalive := nativeKeepalive
+	if OnHost() {
+		keepalive = nativeKeepaliveHost
+	}
 	var b strings.Builder
 	b.WriteString("# Managed by lerd: the native PHP pools, reused across requests.\n")
 	for _, v := range config.SupportedPHPVersions {
@@ -43,7 +51,7 @@ func renderNativeUpstreams() string {
 			continue
 		}
 		fmt.Fprintf(&b, "upstream %s {\n    server %s:%d;\n    keepalive %d;\n    keepalive_timeout 10s;\n}\n",
-			nativeUpstreamName(v), hostGateway, port, nativeKeepalive)
+			nativeUpstreamName(v), hostGateway, port, keepalive)
 	}
 	return b.String()
 }
@@ -68,6 +76,30 @@ func ensureNativeUpstreamsFor(rendered []byte) error {
 	if !bytes.Contains(rendered, []byte("fastcgi_pass lerd_native_php")) {
 		return nil
 	}
+	return writeNativeUpstreams()
+}
+
+func writeNativeUpstreams() error {
+	if OnHost() {
+		// Limit workers before increasing the per-worker connection cache.
+		path := filepath.Join(config.NginxDir(), "nginx.conf")
+		conf, err := os.ReadFile(path)
+		switch {
+		case os.IsNotExist(err):
+			if err := writeNginxConfig(); err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		default:
+			if translated := hostForm(conf); !bytes.Equal(conf, translated) {
+				config.GuardRealWrite(path)
+				if err := WriteFileAtomic(path, translated, 0644); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	path := filepath.Join(config.NginxConfD(), nativeUpstreamsFile)
 	want := []byte(renderNativeUpstreams())
 	if have, err := os.ReadFile(path); err == nil && bytes.Equal(have, asHost(want)) {
@@ -81,9 +113,10 @@ func ensureNativeUpstreamsFor(rendered []byte) error {
 // wherever nginx now runs: nginx loads it whether or not any vhost names it.
 func RewriteNativeUpstreams() error {
 	path := filepath.Join(config.NginxConfD(), nativeUpstreamsFile)
-	if _, err := os.Stat(path); err != nil {
+	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return nil
+	} else if err != nil {
+		return err
 	}
-	config.GuardRealWrite(path)
-	return writeConf(path, []byte(renderNativeUpstreams()))
+	return writeNativeUpstreams()
 }

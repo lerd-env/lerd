@@ -4,6 +4,7 @@
   import {
     sites,
     openSiteInBrowser,
+    siteOfDomain,
     toggleTLS,
     toggleLANShare,
     toggleQueue,
@@ -21,7 +22,7 @@
   import { openDocs } from '$stores/dashboard';
   import { theme } from '$stores/theme';
   import { loadVersion } from '$stores/version';
-  import { goToTab, tab } from '$stores/route';
+  import { goToTab, routeRest, tab } from '$stores/route';
   import { accessMode } from '$stores/accessMode';
   import { paletteOpen, openCommandPalette, closeCommandPalette } from '$stores/commandPalette';
   import {
@@ -238,7 +239,7 @@
       hint: 'browser',
       group: 'actions',
       action: () => {
-        const cur = $sites.find((s) => location.hash.startsWith('#sites/' + s.domain));
+        const cur = $tab === 'sites' ? siteOfDomain($sites, $routeRest.split('/')[0]) : undefined;
         if (cur) openSiteInBrowser(cur);
       }
     });

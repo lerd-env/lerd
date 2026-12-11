@@ -141,6 +141,8 @@ export interface Site {
   stripe_webhook_path?: string;
   stripe_secret_env_key?: string;
   stripe_project_name?: string;
+  stripe_thin_events?: string[];
+  stripe_thin_path?: string;
   schedule_running?: boolean;
   schedule_failing?: boolean;
   reverb_running?: boolean;
@@ -375,6 +377,16 @@ export function openSiteInBrowser(s: Site, branch: string = '', urlOverride?: st
     list.map((x) => (x.name === s.name ? { ...x, idle: false, idle_suspended: false } : x))
   );
   window.open(url, '_blank', 'noopener');
+}
+
+// siteOfDomain finds the site a link names, by its own domain or a worktree's.
+// A removed worktree's domain still ends in its site's, the longest that fits.
+export function siteOfDomain(all: Site[], domain: string): Site | undefined {
+  return (
+    all.find((s) => s.domain === domain) ??
+    all.find((s) => s.worktrees?.some((w) => w.domain === domain)) ??
+    all.filter((s) => domain.endsWith('.' + s.domain)).sort((a, b) => b.domain.length - a.domain.length)[0]
+  );
 }
 
 export function activeWorktreeDomain(s: Site, branch: string): string {
@@ -855,20 +867,33 @@ export const toggleReverb = (s: Site) =>
   postAction(site(s.domain, s.reverb_running ? 'reverb:stop' : 'reverb:start'));
 export const toggleStripe = (s: Site) =>
   postAction(site(s.domain, s.stripe_running ? 'stripe:stop' : 'stripe:start'));
-export const setStripeConfig = (
-  s: Site,
-  path: string,
-  secretEnvKey: string,
-  projectName: string
-) =>
+// The Stripe listener settings as the dashboard edits them. thinEvents is the
+// comma-separated text of the field; the backend splits it.
+export interface StripeSettings {
+  path: string;
+  secretEnvKey: string;
+  projectName: string;
+  thinEvents: string;
+  thinPath: string;
+}
+export const stripeSettings = (s: Site): StripeSettings => ({
+  path: s.stripe_webhook_path || '/stripe/webhook',
+  secretEnvKey: s.stripe_secret_env_key || 'STRIPE_SECRET',
+  projectName: s.stripe_project_name || '',
+  thinEvents: (s.stripe_thin_events || []).join(', '),
+  thinPath: s.stripe_thin_path || ''
+});
+export const setStripeConfig = (s: Site, v: StripeSettings) =>
   postAction(
     site(s.domain, 'stripe:config') +
-      '?path=' +
-      encodeURIComponent(path) +
-      '&secret_env_key=' +
-      encodeURIComponent(secretEnvKey) +
-      '&project_name=' +
-      encodeURIComponent(projectName)
+      '?' +
+      new URLSearchParams({
+        path: v.path,
+        secret_env_key: v.secretEnvKey,
+        project_name: v.projectName,
+        thin_events: v.thinEvents,
+        thin_path: v.thinPath
+      })
   );
 // Saves the values for a worker's tunable options to the project's .lerd.yaml.
 // The backend drops what matches the framework default and restarts the worker

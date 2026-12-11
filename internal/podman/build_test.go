@@ -127,8 +127,8 @@ func TestBuildCustomExtBlock_BuiltinDeps(t *testing.T) {
 	if !strings.Contains(block, "apk add --no-cache imap-dev krb5-dev openssl-dev c-client && ") {
 		t.Errorf("imap block must apk add its built-in deps before installing:\n%s", block)
 	}
-	if !strings.Contains(block, "yes '' | pecl install imap") {
-		t.Errorf("imap block must feed default answers to PECL prompts:\n%s", block)
+	if !strings.Contains(block, "(lerd-pecl-install imap && docker-php-ext-enable imap)") {
+		t.Errorf("imap block must install through lerd-pecl-install, which answers PECL's prompts:\n%s", block)
 	}
 	if !strings.Contains(block, "|| true; }") {
 		t.Errorf("block must keep the `|| true` resilience guard:\n%s", block)
@@ -151,7 +151,7 @@ func TestBuildCustomExtBlock_UserDepsUnionedWithBuiltin(t *testing.T) {
 	}
 	// yaml: no deps anywhere → no apk add
 	for _, line := range strings.Split(block, "\n") {
-		if strings.Contains(line, "pecl install yaml") && strings.Contains(line, "apk add") {
+		if strings.Contains(line, "lerd-pecl-install yaml") && strings.Contains(line, "apk add") {
 			t.Errorf("yaml block should not have an apk add line:\n%s", line)
 		}
 	}
@@ -184,6 +184,27 @@ func TestBuildCustomExtBlockWithToolchain(t *testing.T) {
 	}
 	if !strings.Contains(block, "|| true; }") {
 		t.Errorf("block must keep the `|| true` resilience guard:\n%s", block)
+	}
+}
+
+// PHP 8.6 images ship no pecl, so a user extension layered onto the prebuilt
+// runtime image needs the installer that falls back to the release tarball.
+func TestRuntimeStageCarriesThePeclInstaller(t *testing.T) {
+	tmpl, err := GetQuadletTemplate("lerd-php-fpm.Containerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := tmpl[strings.LastIndex(tmpl, "\nFROM "):]
+	if !strings.Contains(runtime, "COPY --from=builder /usr/local/bin/lerd-pecl-install /usr/local/bin/lerd-pecl-install") {
+		t.Error("the runtime stage must carry lerd-pecl-install for user extensions built on the fast path")
+	}
+	for _, block := range []string{
+		buildCustomExtBlock("8.6", []string{"excimer"}, nil),
+		buildCustomExtBlockWithToolchain("8.6", []string{"excimer"}, nil),
+	} {
+		if !strings.Contains(block, "lerd-pecl-install excimer") || strings.Contains(block, "pecl install") {
+			t.Errorf("a user extension must build through lerd-pecl-install, not pecl directly:\n%s", block)
+		}
 	}
 }
 

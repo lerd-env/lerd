@@ -68,6 +68,20 @@ type Snapshot struct {
 var readerFn = readPodmanStats
 var hostReaderFn = readHostProcesses
 
+// hostOnlyReaderFn is the host reader without its podman read, for ReadHost.
+var hostOnlyReaderFn = readHostOnly
+
+// hostReadMu keeps Read and ReadHost from reading the host at once: on Linux each
+// read measures CPU against the counters the previous one left behind.
+var hostReadMu sync.Mutex
+
+func readHostLocked(fn func() ([]ContainerStat, error)) []ContainerStat {
+	hostReadMu.Lock()
+	defer hostReadMu.Unlock()
+	rows, _ := fn()
+	return rows
+}
+
 // numCPU reports the host core count used to normalize the per-core CPU sum into a
 // host fraction. A function var so tests can pin it and assert deterministically
 // regardless of the machine they run on.
@@ -83,19 +97,31 @@ const CacheTTL = 30 * time.Second
 // Read returns a fresh snapshot. Callers that need caching go through Cached,
 // which shares one refresh between lerd-ui and the TUI.
 func Read() Snapshot {
-	out := Snapshot{
-		Containers: []ContainerStat{},
-		UpdatedAt:  time.Now(),
-	}
-
+	at := time.Now()
 	// The host reader measures containers and lerd's own processes in one cheap
 	// pass. Streaming `podman stats` per refresh cost more CPU than it measured,
 	// so it is only the fallback, and on macOS the source for container rows.
-	rows, _ := hostReaderFn()
+	rows := readHostLocked(hostReaderFn)
 	if len(rows) == 0 {
 		rows, _ = readerFn()
 	}
-	vm := vmReaderFn()
+	return summarise(at, rows, vmReaderFn())
+}
+
+// ReadHost is Read limited to the host reader's own pass, with no podman stats
+// stream and no VM lookup, for a caller that reads on a timer with nobody
+// watching. On macOS that leaves out the containers, which run in the VM.
+func ReadHost() Snapshot {
+	at := time.Now()
+	return summarise(at, readHostLocked(hostOnlyReaderFn), nil)
+}
+
+// summarise tags the rows, makes their CPU a share of the host and adds up the totals.
+func summarise(at time.Time, rows []ContainerStat, vm *vmReading) Snapshot {
+	out := Snapshot{
+		Containers: []ContainerStat{},
+		UpdatedAt:  at,
+	}
 	if vm != nil {
 		out.VM = &vm.info
 		if vm.row != nil {

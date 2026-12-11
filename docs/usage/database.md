@@ -16,7 +16,7 @@ Database commands work with any project type: Laravel, Symfony, NestJS, Next.js,
 | `lerd db:restore <name> [-A] [-f]` | Restore a database from a stored snapshot |
 | `lerd db:snapshot:rm <name> [-A]` | Delete a stored snapshot |
 | `lerd db:snapshot:keep <name> [--off]` | Keep an automatic snapshot for good, exempt from retention |
-| `lerd db:snapshot:auto status\|on\|off\|site` | Configure scheduled snapshots, globally or per site |
+| `lerd db:snapshot:auto status\|on\|off\|site\|database` | Configure scheduled snapshots, globally, per site, or per database |
 | `lerd db create [name]` | Same as `db:create` (subcommand form) |
 | `lerd db import [-s service] [-d name] <file.sql>` | Same as `db:import` (subcommand form) |
 | `lerd db export [-s service] [-d name]` | Same as `db:export` (subcommand form) |
@@ -84,7 +84,7 @@ The tab's header says how many of the engine's databases are on the schedule and
 
 **System → Snapshots** carries the same table for every engine at once, with an extra **Service** column and a service filter beside the site and time ones. It reads the snapshots straight off disk, so a stopped or sleeping engine's snapshots are listed without waking it; keeping and downloading work on them as they are, while restoring and deleting still need the engine running.
 
-**Which databases are covered is set per database**, and the quickest way is the clock next to a database's size on the Databases grid: it is lit while the schedule covers that database, dimmed while it does not, and clicking it includes or excludes it in one go. The same switch, with a line saying when the schedule last ran and next runs, is in that database's snapshots dialog. A database no linked site points at carries neither, since the schedule resolves its targets through sites.
+**Which databases are covered is set per database**, and the quickest way is the clock next to a database's size on the Databases grid: it is lit while the schedule covers that database, dimmed while it does not, and clicking it includes or excludes it in one go. The same switch, with a line saying when the schedule last ran and next runs, is in that database's snapshots dialog. A database no linked site points at has the same switch: it is opted in by itself, as `lerd db:snapshot:auto database` does.
 
 Clicking that switch records an explicit yes or no for the database, so changing the selection mode afterwards leaves it where you put it. `lerd db:snapshot:auto site <name> default` hands one back to the policy.
 
@@ -222,6 +222,8 @@ lerd db:snapshot:auto on --selection opt-in     # nothing until a site opts in
 lerd db:snapshot:auto on --selection opt-out    # everything except what opts out
 ```
 
+A site's database is read from its env file: the framework's database keys, or any connection string aimed at a lerd engine. A site served from the host, such as a Go or Rust binary, reaches its engine on loopback (`postgres://…@127.0.0.1:5434/app`), which counts when the port is one the database service in its `.lerd.yaml` publishes.
+
 A site follows that mode unless you say otherwise: under opt-out you exclude a noisy site, under opt-in you include the two that matter. The schedule's own switch still gates everything, so turning it off stops every site, including one that opted in.
 
 ```bash
@@ -230,9 +232,16 @@ lerd db:snapshot:auto site shop off   # that site, never
 lerd db:snapshot:auto site shop default
 ```
 
+A database no linked site points at, such as one a custom framework keeps in an XML or PHP config lerd does not read, is opted in by itself. It is covered whenever the schedule is on, whatever the selection mode. A database a site already points at is refused here, because the site's own switch decides for it.
+
+```bash
+lerd db:snapshot:auto database postgres legacy on
+lerd db:snapshot:auto database postgres legacy off
+```
+
 #### Knowing it ran
 
-A finished run raises a **Snapshots taken** notification naming how many databases it took and on how many sites, in its own category so it can be muted on its own (System → Notifications). It stays quiet when a run takes nothing, and nothing is announced when a run starts.
+A finished run raises a **Snapshots taken** notification naming how many databases it took and on how many sites (only the databases, when none belonged to a site), in its own category so it can be muted on its own (System → Notifications). It stays quiet when a run takes nothing, and nothing is announced when a run starts.
 
 #### Retention, and keeping one for good
 

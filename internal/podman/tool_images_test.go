@@ -23,7 +23,7 @@ func TestToolImagesCarryNoS3Client(t *testing.T) {
 // :latest moved onto it under every install; a listener has to name its events
 // on an image that knows the flag.
 func TestStripeListenExecStart_NamesItsEventsOnAPinnedImage(t *testing.T) {
-	got := StripeListenExecStart("lerd-stripe-shop", config.StripeAuth{APIKey: "sk_test_x"}, "https://shop.test/stripe/webhook")
+	got := StripeListenExecStart("lerd-stripe-shop", config.StripeAuth{APIKey: "sk_test_x"}, config.StripeForward{URL: "https://shop.test/stripe/webhook"})
 	for _, want := range []string{
 		" run --rm --replace --name lerd-stripe-shop --network host ",
 		StripeCLIImage + " listen --api-key sk_test_x --forward-to https://shop.test/stripe/webhook --skip-verify --all-snapshot",
@@ -40,10 +40,10 @@ func TestStripeListenExecStart_NamesItsEventsOnAPinnedImage(t *testing.T) {
 // A listener stopped before its container started leaves it in Created, where
 // --rm never fires and lerd uninstall, which removes units, leaves it behind.
 func TestStripeListenUnit_RemovesItsContainerOnStop(t *testing.T) {
-	got := StripeListenUnit("shop", config.StripeAuth{APIKey: "sk_test_x"}, "https://shop.test/stripe/webhook")
+	got := StripeListenUnit("shop", config.StripeAuth{APIKey: "sk_test_x"}, config.StripeForward{URL: "https://shop.test/stripe/webhook"})
 	for _, want := range []string{
 		"Description=Lerd Stripe Listener (shop)\n",
-		"ExecStart=" + StripeListenExecStart("lerd-stripe-shop", config.StripeAuth{APIKey: "sk_test_x"}, "https://shop.test/stripe/webhook") + "\n",
+		"ExecStart=" + StripeListenExecStart("lerd-stripe-shop", config.StripeAuth{APIKey: "sk_test_x"}, config.StripeForward{URL: "https://shop.test/stripe/webhook"}) + "\n",
 		"ExecStopPost=-" + PodmanBin() + " rm -f --ignore lerd-stripe-shop\n",
 	} {
 		if !strings.Contains(got, want) {
@@ -56,7 +56,7 @@ func TestStripeListenUnit_RemovesItsContainerOnStop(t *testing.T) {
 // unlabelled so SELinux lets the container use a folder under home.
 func TestStripeListenExecStart_SignsInWithASavedProject(t *testing.T) {
 	auth := config.StripeAuth{ProjectName: "acme", ConfigDir: "/home/dev/.config/stripe"}
-	got := StripeListenExecStart("lerd-stripe-shop", auth, "https://shop.test/stripe/webhook")
+	got := StripeListenExecStart("lerd-stripe-shop", auth, config.StripeForward{URL: "https://shop.test/stripe/webhook"})
 	want := PodmanBin() + " run --rm --replace --name lerd-stripe-shop --network host " + UnitRunLogArgs() +
 		strings.Join(HostMountRunArgs(), " ") +
 		" -v /home/dev/.config/stripe:/root/.config/stripe " +
@@ -75,5 +75,25 @@ func TestStripeLoginArgs_SavesIntoTheHostConfig(t *testing.T) {
 		" -v /home/dev/.config/stripe:/root/.config/stripe " + StripeCLIImage + " login --project-name acme"
 	if got != want {
 		t.Errorf("args =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// Thin events alone take over the one route; with their own route the snapshot
+// events keep coming. The CLI refuses both kinds on one destination, and its
+// --thin-events flag prints them without forwarding.
+func TestStripeListenExecStart_ThinEvents(t *testing.T) {
+	auth := config.StripeAuth{APIKey: "sk_test_x"}
+	events := []string{"v2.core.account.updated", "v2.core.account[requirements].updated"}
+	forward := config.StripeForward{URL: "https://shop.test/webhook", ThinEvents: events}
+	one := StripeListenExecStart("lerd-stripe-shop", auth, forward)
+	want := " --forward-to https://shop.test/webhook --skip-verify --events v2.core.account.updated,v2.core.account[requirements].updated"
+	if !strings.HasSuffix(one, want) {
+		t.Errorf("one route: ExecStart = %q, want suffix %q", one, want)
+	}
+	forward.ThinURL = "https://shop.test/thin"
+	two := StripeListenExecStart("lerd-stripe-shop", auth, forward)
+	want = " --forward-to https://shop.test/webhook --skip-verify --all-snapshot --events v2.core.account.updated,v2.core.account[requirements].updated --forward-thin-to https://shop.test/thin"
+	if !strings.HasSuffix(two, want) {
+		t.Errorf("two routes: ExecStart = %q, want suffix %q", two, want)
 	}
 }

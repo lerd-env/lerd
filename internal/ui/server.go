@@ -25,6 +25,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	_ "embed"
 
@@ -226,6 +227,7 @@ func Start(currentVersion string) error {
 	// pick up dumps the moment `lerd dump on` runs without a UI restart.
 	startDumpsServer()
 	openNotifyHistory()
+	go runStatsHistory()
 
 	// systemd transitions a worker to "failed" without telling lerd-ui (e.g.
 	// after start-limit-hit on a crash loop). The health watcher closes
@@ -433,6 +435,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/workers/heal", withCORS(handleWorkersHeal))
 	mux.HandleFunc("/api/workers/stop", withCORS(handleWorkersStop))
 	mux.HandleFunc("/api/stats", withCORS(handleStats))
+	mux.HandleFunc("/api/stats/history", withCORS(handleStatsHistory))
 	mux.HandleFunc("/api/disk", withCORS(handleDisk))
 	mux.HandleFunc("/api/xdebug/", withCORS(publishAfter(handleXdebugAction, eventbus.KindStatus)))
 	mux.HandleFunc("/api/lerd/start", withCORS(handleLerdStart))
@@ -586,101 +589,6 @@ func withCORS(h http.HandlerFunc) http.HandlerFunc {
 		}
 		h(w, r)
 	}
-}
-
-// graphicalSessionKeys lists the env vars a GUI terminal needs to attach to
-// the user's compositor. Missing any of these (notably WAYLAND_DISPLAY /
-// DISPLAY) causes the spawned terminal to exit silently after fork.
-var graphicalSessionKeys = []string{
-	"WAYLAND_DISPLAY",
-	"DISPLAY",
-	"XAUTHORITY",
-	"XDG_SESSION_TYPE",
-	"XDG_CURRENT_DESKTOP",
-	"XDG_RUNTIME_DIR",
-	"XDG_DATA_DIRS",
-	"DBUS_SESSION_BUS_ADDRESS",
-}
-
-// graphicalEnv returns os.Environ() enriched with graphical-session vars
-// pulled from the systemd user manager and (as a last resort) probed from
-// $XDG_RUNTIME_DIR. When lerd-ui runs as a lingering user service started at
-// boot, its own env has no DISPLAY / WAYLAND_DISPLAY, so any GUI child it
-// spawns dies on startup. This helper patches that up at spawn time.
-//
-// Darwin doesn't need this (Terminal/iTerm are launched via `open` which
-// reattaches to the user's Aqua session), so the caller should skip it there.
-func graphicalEnv() []string {
-	env := os.Environ()
-	have := map[string]string{}
-	for _, kv := range env {
-		if i := strings.IndexByte(kv, '='); i > 0 {
-			have[kv[:i]] = kv[i+1:]
-		}
-	}
-
-	merged := map[string]string{}
-	for _, k := range graphicalSessionKeys {
-		if v := have[k]; v != "" {
-			merged[k] = v
-		}
-	}
-
-	if out, err := exec.Command("systemctl", "--user", "show-environment").Output(); err == nil {
-		sc := bufio.NewScanner(strings.NewReader(string(out)))
-		for sc.Scan() {
-			line := sc.Text()
-			i := strings.IndexByte(line, '=')
-			if i <= 0 {
-				continue
-			}
-			k, v := line[:i], line[i+1:]
-			for _, want := range graphicalSessionKeys {
-				if k == want && merged[k] == "" && v != "" {
-					merged[k] = v
-				}
-			}
-		}
-	}
-
-	if merged["WAYLAND_DISPLAY"] == "" {
-		runtimeDir := merged["XDG_RUNTIME_DIR"]
-		if runtimeDir == "" {
-			runtimeDir = have["XDG_RUNTIME_DIR"]
-		}
-		if runtimeDir == "" {
-			runtimeDir = fmt.Sprintf("/run/user/%d", os.Getuid())
-		}
-		if entries, err := os.ReadDir(runtimeDir); err == nil {
-			for _, e := range entries {
-				name := e.Name()
-				if strings.HasPrefix(name, "wayland-") && !strings.HasSuffix(name, ".lock") {
-					merged["WAYLAND_DISPLAY"] = name
-					if merged["XDG_RUNTIME_DIR"] == "" {
-						merged["XDG_RUNTIME_DIR"] = runtimeDir
-					}
-					break
-				}
-			}
-		}
-	}
-
-	out := make([]string, 0, len(env)+len(merged))
-	for _, kv := range env {
-		i := strings.IndexByte(kv, '=')
-		if i <= 0 {
-			out = append(out, kv)
-			continue
-		}
-		if _, overridden := merged[kv[:i]]; overridden {
-			continue
-		}
-		out = append(out, kv)
-	}
-	for k, v := range merged {
-		out = append(out, k+"="+v)
-	}
-	return out
 }
 
 // terminalCmd is a terminal emulator binary and the args that open it at a dir.
@@ -1060,6 +968,8 @@ type SiteResponse struct {
 	StripeWebhookPath  string         `json:"stripe_webhook_path,omitempty"`
 	StripeSecretEnvKey string         `json:"stripe_secret_env_key,omitempty"`
 	StripeProjectName  string         `json:"stripe_project_name,omitempty"`
+	StripeThinEvents   []string       `json:"stripe_thin_events,omitempty"`
+	StripeThinPath     string         `json:"stripe_thin_path,omitempty"`
 	ScheduleRunning    bool           `json:"schedule_running"`
 	ScheduleFailing    bool           `json:"schedule_failing,omitempty"`
 	ReverbRunning      bool           `json:"reverb_running"`
@@ -1380,6 +1290,8 @@ func buildSites() ([]SiteResponse, error) {
 			StripeWebhookPath:    e.StripeWebhookPath,
 			StripeSecretEnvKey:   e.StripeSecretEnvKey,
 			StripeProjectName:    e.StripeProjectName,
+			StripeThinEvents:     e.StripeThinEvents,
+			StripeThinPath:       e.StripeThinPath,
 			ScheduleRunning:      e.ScheduleRunning,
 			ScheduleFailing:      e.ScheduleFailing,
 			ReverbRunning:        e.ReverbRunning,
@@ -4579,15 +4491,26 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			// A CLI project signs in without it; don't pin a key .env lacks.
 			secretEnvKey = ""
 		}
+		update := config.StripeUpdate{Path: path, SecretEnvKey: secretEnvKey}
+		if r.URL.Query().Has("thin_events") {
+			events := strings.FieldsFunc(r.URL.Query().Get("thin_events"), func(c rune) bool {
+				return c == ',' || unicode.IsSpace(c)
+			})
+			update.ThinEvents = &events
+		}
+		if r.URL.Query().Has("thin_path") {
+			thinPath := r.URL.Query().Get("thin_path")
+			update.ThinPath = &thinPath
+		}
+		if err := config.SetProjectStripe(site.Path, update); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
+			return
+		}
 		if r.URL.Query().Has("project_name") {
 			if err := cli.SetStripeProjectName(site.Path, projectName); err != nil {
 				writeJSON(w, SiteActionResponse{Error: err.Error()})
 				return
 			}
-		}
-		if err := config.SetProjectStripe(site.Path, path, secretEnvKey); err != nil {
-			writeJSON(w, SiteActionResponse{Error: err.Error()})
-			return
 		}
 		// Re-forward to the new route immediately when a listener is already
 		// running; no-op otherwise.
@@ -5927,6 +5850,7 @@ func handleSettingsDNSUpstream(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
+	refreshRouting := dns.HasHostLocalUpstream(cfg.DNS.Upstream) || dns.HasHostLocalUpstream(cleaned)
 	cfg.DNS.Upstream = cleaned
 	if err := config.SaveGlobal(cfg); err != nil {
 		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
@@ -5940,6 +5864,12 @@ func handleSettingsDNSUpstream(w http.ResponseWriter, r *http.Request) {
 		if err := podman.RestartUnit("lerd-dns"); err != nil {
 			writeJSON(w, map[string]any{"ok": false, "error": "saved, but restarting lerd-dns failed: " + err.Error()})
 			return
+		}
+		if refreshRouting {
+			if err := dns.RefreshUpstreamRouting(); err != nil {
+				writeJSON(w, map[string]any{"ok": false, "error": "saved, but applying upstream DNS routing failed: " + err.Error()})
+				return
+			}
 		}
 	}
 	writeJSON(w, map[string]any{"ok": true, "upstream": cleaned})

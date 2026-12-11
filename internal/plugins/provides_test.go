@@ -28,6 +28,18 @@ func TestReadPlugin_RefusesAJobLerdDoesNotHave(t *testing.T) {
 	}
 }
 
+// Lerd hands mail notifications over only to a plugin the user lets notify, so
+// one that never asks could never do the job.
+func TestReadPlugin_MailNotificationNeedsNotifications(t *testing.T) {
+	const manifest = "api_version: 1\nname: p\nprovides:\n  mail_notification: bin/run\n"
+	if _, err := ReadPlugin(writePlugin(t, t.TempDir(), "p", manifest)); err == nil || !strings.Contains(err.Error(), "notifications: true") {
+		t.Fatalf("err = %v, want the missing key named", err)
+	}
+	if _, err := ReadPlugin(writePlugin(t, t.TempDir(), "p", manifest+"notifications: true\n")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestProviderOf(t *testing.T) {
 	isolate(t)
 	if ProviderOf(JobWorktreeDatabase) != nil {
