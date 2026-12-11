@@ -17,7 +17,7 @@ import (
 // MCP, parked-directory watcher) stops the site's workers — including a
 // host-proxy site's always-restart dev server.
 func init() {
-	siteops.RemoveProvidedEnv = removeProvidedEnv
+	siteops.RemoveProvidedEnv = dropProvidedEnv
 	siteops.StopSiteWorkers = func(site *config.Site) {
 		stopWorkersByName(site, collectRunningWorkers(site))
 		// collectRunningWorkers only reports active units (correct for pause,

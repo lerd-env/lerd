@@ -129,33 +129,59 @@ func TestRefreshProvidedEnv_RunsTakeTurns(t *testing.T) {
 	}
 }
 
-// An unlink during a run waits for its write, then removes the file, so the
-// run's output cannot outlive the site.
-func TestRemoveProvidedEnv_WaitsForARunInProgress(t *testing.T) {
+// hangingProvider is a provider that signals when it runs and then waits for
+// release, so a test can act while a refresh is in progress.
+func hangingProvider(t *testing.T) (site config.Site, release func(), done <-chan error) {
+	t.Helper()
 	d := t.TempDir()
 	provider := fmt.Sprintf(`touch %[1]q/started; while [ ! -e %[1]q/release ]; do sleep 0.01; done; printf 'SECRET=x\\n'`, d)
-	site := providerSite(t, provider)
+	site = providerSite(t, provider)
 	if err := config.ApproveSiteCommand(site.Name, provider); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.WriteFile(filepath.Join(d, "release"), nil, 0o600) })
+	release = func() { _ = os.WriteFile(filepath.Join(d, "release"), nil, 0o600) }
+	t.Cleanup(release)
 	run := make(chan error, 1)
 	go func() { run <- refreshProvidedEnv(site, false) }()
 	for _, err := os.Stat(filepath.Join(d, "started")); err != nil; _, err = os.Stat(filepath.Join(d, "started")) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	removed := make(chan struct{})
-	go func() { removeProvidedEnv(site.Name); close(removed) }()
-	time.Sleep(100 * time.Millisecond)
-	if err := os.WriteFile(filepath.Join(d, "release"), nil, 0o600); err != nil {
+	return site, release, run
+}
+
+// Unlink never waits on the provider lock, so a provider that hangs cannot
+// hold an unlink, or the watcher behind it, after the site left the registry.
+func TestTeardownSite_ReturnsWhileAProviderHangs(t *testing.T) {
+	site, release, run := hangingProvider(t)
+	stop := siteops.StopSiteWorkers
+	siteops.StopSiteWorkers = nil
+	t.Cleanup(func() { siteops.StopSiteWorkers = stop })
+	site.Domains = []string{"app.test"}
+	torn := make(chan struct{})
+	go func() { siteops.TeardownSite(&site, nil); close(torn) }()
+	select {
+	case <-torn:
+	case <-time.After(5 * time.Second):
+		t.Error("unlink waited on a provider run that had not finished")
+	}
+	release()
+	<-run
+	<-torn
+}
+
+// A run the unlink overtook drops what it wrote, so its secrets cannot
+// outlive a site that left the registry while the provider ran.
+func TestRefreshProvidedEnv_SiteUnregisteredMidRunLeavesNoFile(t *testing.T) {
+	site, release, run := hangingProvider(t)
+	if err := config.RemoveSite(site.Name); err != nil {
 		t.Fatal(err)
 	}
+	release()
 	if err := <-run; err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
-	<-removed
 	if _, err := os.Stat(config.ProvidedEnvFile(site.Name)); !os.IsNotExist(err) {
-		t.Errorf("the run's file outlived the unlink: %v", err)
+		t.Errorf("the run's file outlived the site: %v", err)
 	}
 }
 

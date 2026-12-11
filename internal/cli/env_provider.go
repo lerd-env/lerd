@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -57,7 +58,22 @@ func refreshProvidedEnv(site config.Site, approve bool) error {
 		dropProvidedEnv(site.Name)
 		return fmt.Errorf("env_provider failed: %w", err)
 	}
-	return storeProvidedEnv(site.Name, append(providedEnvHeader(site), stdout.Bytes()...))
+	if err := storeProvidedEnv(site.Name, append(providedEnvHeader(site), stdout.Bytes()...)); err != nil {
+		return err
+	}
+	// Unlink never waits on a run, so one it overtook drops what it wrote here;
+	// unlink updates the registry before its own drop, so either order is safe.
+	if !siteStillServed(site.Name) {
+		dropProvidedEnv(site.Name)
+	}
+	return nil
+}
+
+// siteStillServed reports whether the registry still serves the site. One that
+// cannot be read proves nothing, so the file stays.
+func siteStillServed(name string) bool {
+	reg, err := config.LoadSites()
+	return err != nil || slices.ContainsFunc(reg.Sites, func(s config.Site) bool { return s.Name == name && !s.Ignored })
 }
 
 // lockProvidedEnv makes the site's provider runs take turns across the CLI, the
@@ -79,15 +95,6 @@ func lockProvidedEnv(siteName string) (unlock func(), err error) {
 		return nil, err
 	}
 	return func() { _ = f.Close() }, nil
-}
-
-// removeProvidedEnv drops the site's file under its lock, so an unlink waits
-// for a run in progress rather than let that run's write outlive the site.
-func removeProvidedEnv(siteName string) {
-	if unlock, err := lockProvidedEnv(siteName); err == nil {
-		defer unlock()
-	}
-	dropProvidedEnv(siteName)
 }
 
 // validProvidedEnvSite mirrors the prepend's check on LERD_SITE, so a name lerd
