@@ -519,10 +519,6 @@ left there is where resolved fails over after one dropped upstream query:
       never see each other's across 400 alternating concurrent requests
 - [ ] A changed provider value reaches the next request after
       `lerd env --yes`, with no restart
-- [ ] A changed provider command run by `lerd env` with no terminal waits for
-      approval and removes the site's provided-env file
-- [ ] A provider that then fails removes the site's provided-env file, and
-      the next request sees none of the values it gave before
 - [ ] The demo's queue worker runs a job that sees the demo's provided value
 - [ ] Unlinking a site removes its provided-env file
 - [ ] `lerd php`, `lerd artisan` and a `vendor/bin` command stopped with
@@ -556,6 +552,10 @@ left there is where resolved fails over after one dropped upstream query:
       `lerd isolate 8.4`, the bare major read as `^8.0`
 - [ ] PHP 8.6, which ships no pecl: `lerd php:ext add lzf` builds it from its
       release tarball and it is loaded
+- [ ] A changed provider command run by `lerd env` with no terminal waits for
+      approval and removes the site's provided-env file
+- [ ] A provider that fails after giving values removes the site's
+      provided-env file, and the next request sees none of the values it gave
 
 ---
 
