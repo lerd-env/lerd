@@ -460,4 +460,9 @@ check_out "4.38 isolate --force there says link will run it on the framework's n
 check_out "4.38 lerd link names the .php-version pin it moved" 'PHP 8\.5 is pinned in \.php-version' bash -c "cd '$pin' && lerd link"
 (cd "$pin" && lerd unlink) </dev/null >/dev/null 2>&1
 rm -rf "$pin"
+# A constraint naming the major alone, "^8", is ^8.0 to composer and must not refuse every version.
+bare=$PROJECTS/vmphpbare
+mkdir -p "$bare" && echo '{"require":{"php":"^8"}}' >"$bare/composer.json"
+check_out "4.39 isolate accepts 8.4 for a project that requires php ^8" '^8\.4$' bash -c "cd '$bare' && lerd isolate 8.4 >/dev/null 2>&1; cat .php-version"
+rm -rf "$bare"
 reclaim

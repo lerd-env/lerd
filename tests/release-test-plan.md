@@ -548,6 +548,8 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] In a Laravel 11 project not linked yet, `lerd isolate 8.5` is refused with
       nothing written, `--force` pins it and says link will run 8.4, and
       `lerd link` names the `.php-version` pin it moved
+- [ ] A project whose `composer.json` requires `"php": "^8"` takes
+      `lerd isolate 8.4`, the bare major read as `^8.0`
 - [ ] PHP 8.6, which ships no pecl: `lerd php:ext add lzf` builds it from its
       release tarball and it is loaded
 
