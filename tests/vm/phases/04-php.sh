@@ -85,14 +85,14 @@ if [ "${RUN_TIER3:-}" = 1 ]; then
 	check_out "4.13 8.6 serves a released build" '^8\.6\.[0-9]+$' curl -sk "$url"
 	check_out "4.14 8.6 ships redis, imagick and mongodb, no igbinary, pcov or xdebug" '^ok$' bash -c 'm=$(podman exec lerd-php86-fpm php -m); for e in redis imagick mongodb; do grep -qx $e <<<"$m" || exit 1; done; for e in igbinary pcov xdebug; do grep -qx $e <<<"$m" && exit 1; done; echo ok'
 	# 8.6 ships no pecl, so a user extension has to come from its release tarball.
-	check_out "4.39 on 8.6 lerd php:ext add lzf builds it without pecl and loads" '^lzf$' bash -c 'lerd php:ext add lzf >/dev/null && podman exec lerd-php86-fpm php -m'
+	check_out "4.40 on 8.6 lerd php:ext add lzf builds it without pecl and loads" '^lzf$' bash -c 'lerd php:ext add lzf >/dev/null && podman exec lerd-php86-fpm php -m'
 	lerd php:ext remove lzf </dev/null >/dev/null 2>&1
 	lerd use 8.5 </dev/null >/dev/null 2>&1
 else
 	skip "4.12 legacy 7.4" "tier 3, set RUN_TIER3=1"
 	skip "4.13 PHP 8.6" "tier 3, set RUN_TIER3=1"
 	skip "4.14 the 8.6 extension set" "tier 3, set RUN_TIER3=1"
-	skip "4.39 a user extension on 8.6" "tier 3, set RUN_TIER3=1"
+	skip "4.40 a user extension on 8.6" "tier 3, set RUN_TIER3=1"
 fi
 
 shell_out=$(cd / && pty_run 8 'php -v\nexit\n' lerd shell 8.5)
@@ -463,6 +463,6 @@ rm -rf "$pin"
 # A constraint naming the major alone, "^8", is ^8.0 to composer and must not refuse every version.
 bare=$PROJECTS/vmphpbare
 mkdir -p "$bare" && echo '{"require":{"php":"^8"}}' >"$bare/composer.json"
-check_out "4.40 isolate accepts 8.4 for a project that requires php ^8" '^8\.4$' bash -c "cd '$bare' && lerd isolate 8.4 >/dev/null 2>&1; cat .php-version"
+check_out "4.39 isolate accepts 8.4 for a project that requires php ^8" '^8\.4$' bash -c "cd '$bare' && lerd isolate 8.4 >/dev/null 2>&1; cat .php-version"
 rm -rf "$bare"
 reclaim
