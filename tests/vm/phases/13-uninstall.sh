@@ -52,10 +52,11 @@ echo "database: $db"
 # On WSL the uninstall took the Windows side; the reinstall on top brings it back.
 if grep -qi microsoft /proc/version; then
 	# An ssh session has no Windows PATH, so cmd.exe is named in full.
-	check_out "13.15 lerd.exe works from Windows again after the reinstall" '^lerd version' bash -c '/mnt/c/Windows/System32/cmd.exe /c "%LOCALAPPDATA%\lerd\bin\lerd.exe --version" 2>/dev/null | tr -d "\r"'
+	check_out "13.17 lerd.exe works from Windows again after the reinstall" '^lerd version' bash -c '/mnt/c/Windows/System32/cmd.exe /c "%LOCALAPPDATA%\lerd\bin\lerd.exe --version" 2>/dev/null | tr -d "\r"'
 else
-	skip "13.15 WSL: lerd.exe back after the reinstall" "not a WSL guest"
+	skip "13.17 WSL: lerd.exe back after the reinstall" "not a WSL guest"
 fi
+todo "13.15 macOS: lerd install offers the desktop app once" "by hand on macOS"
 
 
 # --force wipes the data, so it runs last, after the keep-data checks above.

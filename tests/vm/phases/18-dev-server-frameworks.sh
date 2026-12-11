@@ -471,7 +471,7 @@ check "18.18 the declared port comes back once free" on_port "$nest" "$port"
 check "18.18 and the site answers" answers "$nest" 'Hello SAVED'
 # A stop right after a start used to leave a node past the SIGTERM for systemd's 90s.
 u=$(unit "$nest")
-check "18.25 a dev server stopped right after it starts stops within 20s" bash -c "systemctl --user start $u; sleep 1; s=\$(date +%s); systemctl --user stop $u; [ \$((\$(date +%s) - s)) -le 20 ]"
+check "18.19 a dev server stopped right after it starts stops within 20s" bash -c "systemctl --user start $u; sleep 1; s=\$(date +%s); systemctl --user stop $u; [ \$((\$(date +%s) - s)) -le 20 ]"
 systemctl --user start "$u"
 check "and it serves again" wait_for 60 answers "$nest" 'Hello SAVED'
 
@@ -480,8 +480,8 @@ lerd idle on </dev/null >/dev/null 2>&1
 lerd idle timeout 1m </dev/null
 check "the site falls asleep" wait_for 240 bash -c "! systemctl --user is-active -q $(unit "$nest")"
 hold_port "$port"
-check "18.19 a sleeping site wakes on another port" answers "$nest" 'Hello SAVED'
-check "18.19 with nginx following" wait_for 30 moved "$nest"
+check "18.20 a sleeping site wakes on another port" answers "$nest" 'Hello SAVED'
+check "18.20 with nginx following" wait_for 30 moved "$nest"
 free_port
 (cd "$nest" && lerd restart) </dev/null
 lerd idle timeout "${idle_was:-30m}" </dev/null
@@ -490,15 +490,15 @@ lerd idle timeout "${idle_was:-30m}" </dev/null
 (cd "$nest" && lerd stop) </dev/null >/dev/null 2>&1
 hold_port "$port"
 lerd start </dev/null
-check "18.20 lerd start moves it as well" answers "$nest" 'Hello SAVED'
-check "18.20 with nginx following" moved "$nest"
+check "18.21 lerd start moves it as well" answers "$nest" 'Hello SAVED'
+check "18.21 with nginx following" moved "$nest"
 free_port
 (cd "$nest" && lerd restart) </dev/null
 
 sed -i "s/port: $port/port: 43155/" "$nest/.lerd.yaml"
 (cd "$nest" && lerd link --yes) </dev/null
-check "18.21 an edited port reaches nginx and the server" on_port "$nest" 43155
-check "18.21 and the site answers" answers "$nest" 'Hello SAVED'
+check "18.22 an edited port reaches nginx and the server" on_port "$nest" 43155
+check "18.22 and the site answers" answers "$nest" 'Hello SAVED'
 
 # A command that names its port is never moved, and doctor says why it is down.
 fixed=$PROJECTS/vmfixed
@@ -509,8 +509,8 @@ printf 'proxy:\n  command: node server.js 43500\n  port: 43500\n' >"$fixed/.lerd
 hold_port 43500
 (cd "$fixed" && lerd link --yes) </dev/null
 sleep 4
-check "18.22 a command naming its port is not moved" bash -c "[ '$(registry_port "$fixed")' = 43500 ]"
-check_out "18.22 doctor names the taken port" 'another process has port 43500' bash -c "cd $fixed && lerd site:doctor"
+check "18.23 a command naming its port is not moved" bash -c "[ '$(registry_port "$fixed")' = 43500 ]"
+check_out "18.23 doctor names the taken port" 'another process has port 43500' bash -c "cd $fixed && lerd site:doctor"
 free_port
 check "the server recovers once the port is free" wait_for 60 answers "$fixed" 'fixed ok'
 (cd "$fixed" && lerd unlink) </dev/null >/dev/null 2>&1
@@ -524,8 +524,8 @@ check "the worktree is a checkout of its own" bash -c "[ -n '$wt' ] && [ '$wt' !
 [ -d "$wt/node_modules" ] || (cd "$wt" && npm ci) </dev/null >/dev/null 2>&1
 [ "$wt" != "$nest" ] && sed -i 's/Hello SAVED/Hello BRANCH/' "$wt/src/app.service.ts"
 # The site's wildcard answers 200 for any branch name, so only the branch's own text counts.
-check "18.23 the worktree serves its own code" wait_for 120 bash -c "curl -s --max-time 20 http://vmbranch.$(site_host "$nest")/ | grep -q 'Hello BRANCH'"
-expect_200 18.23 "http://vmbranch.$(site_host "$nest")/"
+check "18.24 the worktree serves its own code" wait_for 120 bash -c "curl -s --max-time 20 http://vmbranch.$(site_host "$nest")/ | grep -q 'Hello BRANCH'"
+expect_200 18.24 "http://vmbranch.$(site_host "$nest")/"
 check "and the site still serves its own" answers "$nest" 'Hello SAVED'
 # A vite worker's dev-server setup rewrites the worktree's vhost; a stub package
 # and config are enough to reach it, the worker itself need not come up.
@@ -533,8 +533,8 @@ mkdir -p "$wt/node_modules/vite"
 echo 'export default {}' >"$wt/vite.config.js"
 (cd "$wt" && lerd worker start vite) </dev/null >/dev/null 2>&1
 wtconf="$CONFD/vmbranch.$(site_host "$nest").conf"
-check "18.28 a vite worker started in the worktree keeps its vhost a proxy" bash -c "grep -q proxy_pass '$wtconf' && ! grep -q fastcgi_pass '$wtconf'"
-check "18.28 and the worktree still serves its own code" wait_for 60 bash -c "curl -s --max-time 20 http://vmbranch.$(site_host "$nest")/ | grep -q 'Hello BRANCH'"
+check "18.25 a vite worker started in the worktree keeps its vhost a proxy" bash -c "grep -q proxy_pass '$wtconf' && ! grep -q fastcgi_pass '$wtconf'"
+check "18.25 and the worktree still serves its own code" wait_for 60 bash -c "curl -s --max-time 20 http://vmbranch.$(site_host "$nest")/ | grep -q 'Hello BRANCH'"
 (cd "$wt" && lerd worker stop vite) </dev/null >/dev/null 2>&1
 (cd "$nest" && lerd worktree remove vmbranch) </dev/null
 
@@ -552,7 +552,9 @@ rt_reset() {
 }
 rt_reset
 if command -v shellcheck >/dev/null 2>&1 || [ -e "$HOME/.local/share/mise/shims/shellcheck" ]; then
-	skip "18.26 runtime on link" "shellcheck is already installed outside lerd's lane"
+	skip "18.27 runtime on link" "shellcheck is already installed outside lerd's lane"
+	skip "18.28 System > Runtimes" "shellcheck is already installed outside lerd's lane"
+	skip "18.29 a second release line" "shellcheck is already installed outside lerd's lane"
 else
 	rtcmd='sh -c '"'"'shellcheck --version >/dev/null && exec python3 -m http.server "$PORT" --bind "$HOST"'"'"''
 	define rt go.mod rtlane "$rtcmd" 43700 true true $'runtime: {name: shellcheck, label: ShellCheck, binary: [shellcheck]}\n  tools: [{name: vmlane-snip, binary: [sh], why: is a lane fixture, snippet: {files: [~/.config/lerd-vmlane/snip.toml], contains: vmlane-marker, content: "[vmlane]\\nmarker = \\"vmlane-marker\\"\\n"}}]'
@@ -560,40 +562,40 @@ else
 	(cd "$rtapp" 2>/dev/null && lerd unlink) </dev/null >/dev/null 2>&1
 	rm -rf "${PROJECTS:?}/vmrtapp" "$HOME/.config/lerd-vmlane"
 	mkdir -p "$rtapp" && printf 'module vmrtapp\n\ngo 1.22\n\nrequire rtlane-vmlane v1.0.0\n' >"$rtapp/go.mod" && echo 'runtime served' >"$rtapp/index.html"
-	check_out "18.26 a link without its runtime says what to install" 'ShellCheck is not installed.*runtime:install shellcheck@latest' bash -c "cd $rtapp && lerd link --yes"
-	check "18.26 the site's page names the missing runtime" wait_for 30 bash -c "curl -s http://$(site_host "$rtapp")/ | grep -q 'ShellCheck is not installed'"
-	check_out "18.26 doctor fails it with the install" 'fix: runtime_install_shellcheck@latest' bash -c "cd $rtapp && lerd site:doctor"
-	check_out "18.26 System > Runtimes lists it as missing" '"tool":"shellcheck@latest"[^}]*"installed":false' curl -s "$api/runtimes"
-	check_out "18.26 and names the site that runs on it" '"tool":"shellcheck@latest"[^}]*"sites":\[[^]]*"'"$(site_host "$rtapp")"'"' curl -s "$api/runtimes"
+	check_out "18.27 a link without its runtime says what to install" 'ShellCheck is not installed.*runtime:install shellcheck@latest' bash -c "cd $rtapp && lerd link --yes"
+	check "18.27 the site's page names the missing runtime" wait_for 30 bash -c "curl -s http://$(site_host "$rtapp")/ | grep -q 'ShellCheck is not installed'"
+	check_out "18.27 doctor fails it with the install" 'fix: runtime_install_shellcheck@latest' bash -c "cd $rtapp && lerd site:doctor"
+	check_out "18.28 System > Runtimes lists it as missing" '"tool":"shellcheck@latest"[^}]*"installed":false' curl -s "$api/runtimes"
+	check_out "18.28 and names the site that runs on it" '"tool":"shellcheck@latest"[^}]*"sites":\[[^]]*"'"$(site_host "$rtapp")"'"' curl -s "$api/runtimes"
 	mkdir -p "$(dirname "$rt_mark")" && touch "$rt_mark"
-	check_out "18.26 the dashboard installs it through mise" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/install?name=shellcheck@latest' | tail -3"
-	check "18.26 and the site comes up by itself" wait_for 120 answers "$rtapp" 'runtime served'
-	check_out "18.26 and System > Runtimes shows the version mise installed" '"tool":"shellcheck@latest"[^}]*"installed":true[^}]*"version":"[0-9]' curl -s "$api/runtimes"
-	check_out "18.26 doctor offers to turn an unused tool on for every project" 'fix: build_tool_snippet_vmlane_snip' bash -c "cd $rtapp && lerd site:doctor"
-	check_out "18.26 the fix writes the user-wide file" 'vmlane-marker' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/sites/$(site_host "$rtapp")/doctor/fix/build_tool_snippet_vmlane_snip/run' >/dev/null; cat ~/.config/lerd-vmlane/snip.toml"
-	check "18.26 and never the project's" test ! -e "$rtapp/.config"
+	check_out "18.27 the dashboard installs it through mise" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/install?name=shellcheck@latest' | tail -3"
+	check "18.27 and the site comes up by itself" wait_for 120 answers "$rtapp" 'runtime served'
+	check_out "18.28 and System > Runtimes shows the version mise installed" '"tool":"shellcheck@latest"[^}]*"installed":true[^}]*"version":"[0-9]' curl -s "$api/runtimes"
+	check_out "18.27 doctor offers to turn an unused tool on for every project" 'fix: build_tool_snippet_vmlane_snip' bash -c "cd $rtapp && lerd site:doctor"
+	check_out "18.27 the fix writes the user-wide file" 'vmlane-marker' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/sites/$(site_host "$rtapp")/doctor/fix/build_tool_snippet_vmlane_snip/run' >/dev/null; cat ~/.config/lerd-vmlane/snip.toml"
+	check "18.27 and never the project's" test ! -e "$rtapp/.config"
 	# Versions as Node's work: a second line beside the default, a site's own pin
 	# in its .tool-versions, and the default picked from the page.
-	check_out "18.26 a second line installs beside the default" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/install?name=shellcheck@latest&version=0.9' | tail -3"
+	check_out "18.29 a second line installs beside the default" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/install?name=shellcheck@latest&version=0.9' | tail -3"
 	rt_other=$(curl -s "$api/runtimes" | grep -o '"tool":"shellcheck@latest"[^}]*' | grep -o '"other_versions":\["[^"]*' | sed 's/.*\["//')
-	check_out "18.26 and gets a row of its own" '^0\.9\.' echo "$rt_other"
-	check_out "18.26 a site pins it in its .tool-versions" 'shellcheck 0\.9\.' bash -c "curl -s -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/site-version?name=shellcheck@latest&domain=$(site_host "$rtapp")&version=$rt_other' >/dev/null; cat $rtapp/.tool-versions"
-	check_out "18.26 and the page files the site under it" '"sites_by_version":\{[^}]*"'"$rt_other"'":\["'"$(site_host "$rtapp")"'"' curl -s "$api/runtimes"
-	check "18.26 back to the default drops the pin" bash -c "curl -s -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/site-version?name=shellcheck@latest&domain=$(site_host "$rtapp")&version=' >/dev/null; test ! -e $rtapp/.tool-versions"
-	check_out "18.26 the page makes it the default" '"ok":true' curl -s -X POST -H 'X-Lerd-CSRF: 1' "$api/runtimes/default?name=shellcheck@latest&version=$rt_other"
-	check_out "18.26 and mise's global config says so" '"tool":"shellcheck@latest"[^}]*"version":"0\.9\.' curl -s "$api/runtimes"
+	check_out "18.29 and gets a row of its own" '^0\.9\.' echo "$rt_other"
+	check_out "18.29 a site pins it in its .tool-versions" 'shellcheck 0\.9\.' bash -c "curl -s -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/site-version?name=shellcheck@latest&domain=$(site_host "$rtapp")&version=$rt_other' >/dev/null; cat $rtapp/.tool-versions"
+	check_out "18.29 and the page files the site under it" '"sites_by_version":\{[^}]*"'"$rt_other"'":\["'"$(site_host "$rtapp")"'"' curl -s "$api/runtimes"
+	check "18.29 back to the default drops the pin" bash -c "curl -s -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/site-version?name=shellcheck@latest&domain=$(site_host "$rtapp")&version=' >/dev/null; test ! -e $rtapp/.tool-versions"
+	check_out "18.29 the page makes it the default" '"ok":true' curl -s -X POST -H 'X-Lerd-CSRF: 1' "$api/runtimes/default?name=shellcheck@latest&version=$rt_other"
+	check_out "18.29 and mise's global config says so" '"tool":"shellcheck@latest"[^}]*"version":"0\.9\.' curl -s "$api/runtimes"
 	# No framework at all: only its .lerd.yaml command calls the runtime's program.
 	rtcmdapp=$PROJECTS/vmrtcmd
 	rm -rf "$rtcmdapp" && mkdir -p "$rtcmdapp"
 	printf 'proxy:\n  command: sh -c '"'"'shellcheck --version >/dev/null; exec python3 -m http.server "$PORT"'"'"'\n  port: 43710\n' >"$rtcmdapp/.lerd.yaml"
 	(cd "$rtcmdapp" && lerd link --yes) </dev/null >/dev/null 2>&1
-	check_out "18.26 a site whose .lerd.yaml command calls it counts too" '"tool":"shellcheck@latest"[^}]*"sites":\[[^]]*"'"$(site_host "$rtcmdapp")"'"' curl -s "$api/runtimes"
+	check_out "18.28 a site whose .lerd.yaml command calls it counts too" '"tool":"shellcheck@latest"[^}]*"sites":\[[^]]*"'"$(site_host "$rtcmdapp")"'"' curl -s "$api/runtimes"
 	(cd "$rtcmdapp" && lerd unlink) </dev/null >/dev/null 2>&1
 	rm -rf "$rtcmdapp"
-	check_out "18.26 remove refuses while a site runs on it" 'cannot remove ShellCheck, linked sites run on it' lerd runtime:remove shellcheck@latest
+	check_out "18.28 remove refuses while a site runs on it" 'cannot remove ShellCheck, linked sites run on it' lerd runtime:remove shellcheck@latest
 	(cd "$rtapp" && lerd unlink) </dev/null >/dev/null 2>&1
-	check_out "18.26 the dashboard removes it once no site runs on it" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/remove?name=shellcheck@latest' | tail -3"
-	check_out "18.26 and System > Runtimes lists it as missing again" '"tool":"shellcheck@latest"[^}]*"installed":false' curl -s "$api/runtimes"
+	check_out "18.28 the dashboard removes it once no site runs on it" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/remove?name=shellcheck@latest' | tail -3"
+	check_out "18.28 and System > Runtimes lists it as missing again" '"tool":"shellcheck@latest"[^}]*"installed":false' curl -s "$api/runtimes"
 	rt_reset
 	rm -rf "${PROJECTS:?}/vmrtapp" "$HOME/.config/lerd-vmlane" "$DEFS/vmrt.yaml"
 fi
@@ -607,8 +609,8 @@ myport=$(python3 -c 'import yaml,os; s=(yaml.safe_load(open(os.path.expanduser("
 printf 'services: [mysql]\nproxy:\n  command: python3 -m http.server 43720\n  port: 43720\n' >"$dbapp/.lerd.yaml"
 printf 'DATABASE_URL=mysql://root:lerd@127.0.0.1:%s/vmdbapp\n' "$myport" >"$dbapp/.env"
 (cd "$dbapp" && lerd link --yes) </dev/null >/dev/null 2>&1
-check_out "18.27 a loopback database URL puts the site on the snapshot schedule" 'vmdbapp +mysql' bash -c "cd $dbapp && lerd db:snapshot:auto on >/dev/null 2>&1 && lerd db:snapshot:auto site on >/dev/null 2>&1 && lerd db:snapshot:auto status"
+check_out "18.31 a loopback database URL puts the site on the snapshot schedule" 'vmdbapp +mysql' bash -c "cd $dbapp && lerd db:snapshot:auto on >/dev/null 2>&1 && lerd db:snapshot:auto site on >/dev/null 2>&1 && lerd db:snapshot:auto status"
 (cd "$dbapp" && lerd db:snapshot:auto site default && lerd db:snapshot:auto off && lerd unlink) </dev/null >/dev/null 2>&1
 rm -rf "$dbapp"
 
-expect_200 18.24 "http://$(site_host "$nest")/"
+expect_200 18.26 "http://$(site_host "$nest")/"

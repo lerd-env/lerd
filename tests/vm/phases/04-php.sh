@@ -85,14 +85,14 @@ if [ "${RUN_TIER3:-}" = 1 ]; then
 	check_out "4.13 8.6 serves a released build" '^8\.6\.[0-9]+$' curl -sk "$url"
 	check_out "4.14 8.6 ships redis, imagick and mongodb, no igbinary, pcov or xdebug" '^ok$' bash -c 'm=$(podman exec lerd-php86-fpm php -m); for e in redis imagick mongodb; do grep -qx $e <<<"$m" || exit 1; done; for e in igbinary pcov xdebug; do grep -qx $e <<<"$m" && exit 1; done; echo ok'
 	# 8.6 ships no pecl, so a user extension has to come from its release tarball.
-	check_out "4.39 on 8.6 lerd php:ext add lzf builds it without pecl and loads" '^lzf$' bash -c 'lerd php:ext add lzf >/dev/null && podman exec lerd-php86-fpm php -m'
+	check_out "4.40 on 8.6 lerd php:ext add lzf builds it without pecl and loads" '^lzf$' bash -c 'lerd php:ext add lzf >/dev/null && podman exec lerd-php86-fpm php -m'
 	lerd php:ext remove lzf </dev/null >/dev/null 2>&1
 	lerd use 8.5 </dev/null >/dev/null 2>&1
 else
 	skip "4.12 legacy 7.4" "tier 3, set RUN_TIER3=1"
 	skip "4.13 PHP 8.6" "tier 3, set RUN_TIER3=1"
 	skip "4.14 the 8.6 extension set" "tier 3, set RUN_TIER3=1"
-	skip "4.39 a user extension on 8.6" "tier 3, set RUN_TIER3=1"
+	skip "4.40 a user extension on 8.6" "tier 3, set RUN_TIER3=1"
 fi
 
 shell_out=$(cd / && pty_run 8 'php -v\nexit\n' lerd shell 8.5)
@@ -190,6 +190,11 @@ rm -f /tmp/lerd-vm-bleed.txt "$site/public/bleed.php"
 sed -i 's/^LERD_VM_SHARED=from-phpsite$/LERD_VM_SHARED=rotated/' "$site/lerd-vm-provider.sh"
 lerd env --yes </dev/null >/dev/null 2>&1
 check_out "4.25 a rotated value reaches the next request" '^rotated\|' curl -sk "$url/env.php"
+# The provider supplies keys .env.example lists and .env lacks, so the doctor
+# must not report them as drift.
+echo 'LERD_VM_SHARED=' >>"$site/.env.example"
+check_not "4.41 site:doctor reports no env drift for a provided key" 'Env Drift' bash -c "cd $site && lerd site:doctor"
+sed -i '/^LERD_VM_SHARED=$/d' "$site/.env.example"
 # The watcher runs providers under systemd's bare PATH; a CLI in ~/.local/bin
 # still has to be found, so lerd env runs here under that PATH alone.
 mkdir -p "$HOME/.local/bin"
@@ -197,7 +202,7 @@ printf '#!/bin/sh\nprintf "LERD_VM_SHARED=from-local-bin\\n"\n' >"$HOME/.local/b
 chmod +x "$HOME/.local/bin/lerd-vm-secrets"
 sed -i 's/^env_provider: .*/env_provider: lerd-vm-secrets/' "$site/.lerd.yaml"
 (cd "$site" && env -i HOME="$HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" PATH=/usr/bin:/bin "$(command -v lerd)" env --yes) </dev/null >/dev/null 2>&1
-check_out "4.41 a provider in ~/.local/bin runs under a daemon's bare PATH" '^from-local-bin\|' curl -sk "$url/env.php"
+check_out "4.42 a provider in ~/.local/bin runs under a daemon's bare PATH" '^from-local-bin\|' curl -sk "$url/env.php"
 rm -f "$HOME/.local/bin/lerd-vm-secrets"
 sed -i 's/^env_provider: .*/env_provider: sh lerd-vm-provider.sh/' "$site/.lerd.yaml"
 
@@ -447,12 +452,12 @@ else
 fi
 # The site's Node reaches the PHP container from link on; until then the shims say they run the image's.
 rm -rf "$HOME/.local/share/lerd/node-musl"
-check_out "4.37 lerd php says it runs the image's Node while the site's build is missing" 'lerd shell' bash -c "cd $DEMO_DIR && lerd php -r '' 2>&1"
+check_out "10.82 lerd php says it runs the image's Node while the site's build is missing" 'lerd shell' bash -c "cd $DEMO_DIR && lerd php -r '' 2>&1"
 check "lerd link" bash -c "cd $DEMO_DIR && lerd link </dev/null"
 # The site pins a major (22); the container's build of it may be a newer minor than the host's.
 # lerd node runs the site's Node: a bare node is the guest's, or none at all, and
 # the shim is absent when nvm or fnm manages Node.
-check_out "4.37 after lerd link, composer in the container runs the site's Node" '^same$' bash -c "cd $DEMO_DIR && h=\$(lerd node --version) && c=\$(lerd composer exec -- node --version 2>/dev/null) && if [ \"\${h%%.*}\" = \"\${c%%.*}\" ]; then echo same; else echo \"host \$h container \$c\"; fi"
+check_out "10.82 after lerd link, composer in the container runs the site's Node" '^same$' bash -c "cd $DEMO_DIR && h=\$(lerd node --version) && c=\$(lerd composer exec -- node --version 2>/dev/null) && if [ \"\${h%%.*}\" = \"\${c%%.*}\" ]; then echo same; else echo \"host \$h container \$c\"; fi"
 # A version whose unit outlived its image (a failed build, a podman rmi) builds it on start.
 img=$PROJECTS/vmphpimg
 mkdir -p "$img" && echo 8.3 >"$img/.php-version"
@@ -473,6 +478,6 @@ rm -rf "$pin"
 # A constraint naming the major alone, "^8", is ^8.0 to composer and must not refuse every version.
 bare=$PROJECTS/vmphpbare
 mkdir -p "$bare" && echo '{"require":{"php":"^8"}}' >"$bare/composer.json"
-check_out "4.40 isolate accepts 8.4 for a project that requires php ^8" '^8\.4$' bash -c "cd '$bare' && lerd isolate 8.4 >/dev/null 2>&1; cat .php-version"
+check_out "4.39 isolate accepts 8.4 for a project that requires php ^8" '^8\.4$' bash -c "cd '$bare' && lerd isolate 8.4 >/dev/null 2>&1; cat .php-version"
 rm -rf "$bare"
 reclaim

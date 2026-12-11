@@ -240,7 +240,7 @@ jobs:
   # split jobs; always() stops a failed dependency from leaving it skipped, which would count as passing.
   gate-linux:
     name: Build & Test
-    needs: [ui, test, race, lint, docs]
+    needs: [ui, test, race, lint, docs, checkboxes]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -266,7 +266,7 @@ jobs:
           sudo /tmp/bats-core/install.sh /usr/local
 
       - name: Run installer tests
-        run: bats tests/installer/installer.bats tests/installer/pick-distro.bats tests/installer/elevation.bats tests/vm/vm.bats
+        run: bats tests/installer/installer.bats tests/installer/pick-distro.bats tests/installer/elevation.bats tests/vm/vm.bats tests/vm/checkboxes.bats
 
       - name: Run the comment hook's tests
         run: bats tests/hooks/pre-commit.bats
@@ -288,3 +288,21 @@ jobs:
 
       - name: Every comment block the pull request touches stays within three lines
         run: .githooks/pre-commit "origin/${{ github.base_ref }}"
+
+  # The release lanes' checks name a checkbox by its id, so one already in the
+  # plan keeps it: a new checkbox goes at the end of its phase. The steps, not the
+  # job, skip off a pull request so Build & Test can require the job.
+  checkboxes:
+    name: Checkbox ids
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+
+      - name: No checkbox already in the release test plan changes its id
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --depth 1 origin "$BASE"
+          python3 tests/vm/checkboxes.py stable <(git show FETCH_HEAD:tests/release-test-plan.md)

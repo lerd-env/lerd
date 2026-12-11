@@ -552,6 +552,8 @@ left there is where resolved fails over after one dropped upstream query:
       `lerd isolate 8.4`, the bare major read as `^8.0`
 - [ ] PHP 8.6, which ships no pecl: `lerd php:ext add lzf` builds it from its
       release tarball and it is loaded
+- [ ] With a provider set, `lerd site:doctor` shows no Env Drift for a key
+      `.env.example` lists and only the provider supplies
 - [ ] A provider that is a CLI in `~/.local/bin` runs from `lerd env` under
       systemd's bare `PATH` (`env -i PATH=/usr/bin:/bin`), as the watcher's
       start on boot runs it
@@ -1329,6 +1331,11 @@ Other surfaces:
       tags them (every container on Linux, the host-side processes and the
       machine on macOS), `?range=7d` comes back as no more than 120 points, and lerd-ui
       idles no busier than it did before
+- [ ] Show all draws a chart above its list for 15m, 1h, 24h or 7d, memory
+      or CPU, stacked by the card's kinds and colours with the time lerd was
+      stopped left as a gap; hovering shows each kind's total, clicking pins
+      that moment so the list shows what ran then, × goes back to now, and the
+      history is fetched only as the dialog opens or the range changes
 
 ---
 
