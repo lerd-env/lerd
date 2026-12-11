@@ -1111,9 +1111,6 @@ Dashboard (drive it in a browser, not with curl):
 - [ ] System > PHP carries Xdebug, its mode and the version's action menu on
       every version's row, not above the tabs; both dropdowns open in full
       over the list, and at phone width the buttons wrap under the version
-- [ ] System > PHP's header **Check for updates** reads every version past the
-      cache on both runtimes; a native version shows **Update build** only once
-      a newer build is published
 - [ ] A command pinned to a site's control row runs from there, survives a
       reload, and unpins again
 - [ ] The shell button opens the terminal the desktop is configured to use, not
@@ -1346,6 +1343,9 @@ Other surfaces:
       history is fetched only as the dialog opens or the range changes
 - [ ] `node` run from a dependency's folder under `node_modules` gets the
       site's Node, not one from the dependency's own `engines.node`
+- [ ] System > PHP's header **Check for updates** reads every version past the
+      cache on both runtimes; a native version shows **Update build** only once
+      a newer build is published
 
 ---
 

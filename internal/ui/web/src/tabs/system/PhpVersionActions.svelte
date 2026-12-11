@@ -140,8 +140,9 @@
 
   const versionActions = $derived.by<ButtonMenuAction[]>(() => {
     if (native) {
-      // The page header's check finds a newer build; until then there is none to take.
-      const nativeActs: ButtonMenuAction[] = baseUpdate ? [updateAction] : [];
+      // The header's check finds a newer build. One with no recorded patch
+      // predates the stamps and cannot be compared, so it stays offered.
+      const nativeActs: ButtonMenuAction[] = baseUpdate || !fpm?.patch ? [updateAction] : [];
       if (!isDefault) {
         nativeActs.push({
           id: 'remove',

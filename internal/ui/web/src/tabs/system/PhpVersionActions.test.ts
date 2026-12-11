@@ -135,4 +135,15 @@ describe('PhpVersionActions', () => {
     expect(screen.getByText('Update build')).toBeInTheDocument();
     phpRuntimeStore.set('container');
   });
+
+  // A build from before lerd stamped its patch cannot be compared with the pins,
+  // so its update stays offered rather than becoming unreachable.
+  it('offers the native update on a build with no recorded patch', async () => {
+    phpRuntimeStore.set('native');
+    setStatus({ patch: '' });
+    render(PhpVersionActions, { props: { version: '8.4' } });
+    await tick();
+    expect(screen.getByText('Update build')).toBeInTheDocument();
+    phpRuntimeStore.set('container');
+  });
 });

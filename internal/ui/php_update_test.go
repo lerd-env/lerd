@@ -47,7 +47,7 @@ func TestCheckAllPHPUpdates_NativeRefreshesThePinsOnce(t *testing.T) {
 	stubPHPState(t, false)
 	refreshes := 0
 	prev := refreshNativePinsFn
-	refreshNativePinsFn = func() { refreshes++ }
+	refreshNativePinsFn = func() bool { refreshes++; return true }
 	t.Cleanup(func() { refreshNativePinsFn = prev })
 	phpState("8.4", true)
 	phpStateFn = func(string, bool) phpImageState { return phpImageState{Patch: "8.4.2", Update: true} }
@@ -71,5 +71,16 @@ func TestCheckAllPHPUpdates_ContainerReadsEveryBase(t *testing.T) {
 
 	if len(read) != 2 || read[0] != "8.3" || read[1] != "8.4" {
 		t.Errorf("read bases %v, want [8.3 8.4]", read)
+	}
+}
+
+func TestCheckAllPHPUpdates_NativeFetchFailureIsReported(t *testing.T) {
+	stubPHPState(t, false)
+	prev := refreshNativePinsFn
+	refreshNativePinsFn = func() bool { return false }
+	t.Cleanup(func() { refreshNativePinsFn = prev })
+
+	if checkAllPHPUpdates([]string{"8.4"}, true) {
+		t.Error("a check that could not fetch the published builds reported success")
 	}
 }

@@ -20,7 +20,7 @@ type phpImageState struct {
 var (
 	phpStateFn          = readPHPState
 	refreshPHPBaseFn    = func(version string) any { return podman.RefreshBaseImageFreshness(version) }
-	refreshNativePinsFn = func() { tools.Refresh(context.Background()) }
+	refreshNativePinsFn = func() bool { _, ok := tools.RefreshChecked(context.Background()); return ok }
 )
 
 // readPHPState asks the host build under the native runtime, where the patch
@@ -42,10 +42,12 @@ func phpUnitKey(version string) string {
 }
 
 // checkAllPHPUpdates reads every version's update past the cache. The native
-// pins are one manifest for every version, so they are fetched once.
-func checkAllPHPUpdates(versions []string, native bool) {
+// pins are one manifest for every version, so they are fetched once; false
+// means they could not be, and the answer is the cached one.
+func checkAllPHPUpdates(versions []string, native bool) bool {
+	ok := true
 	if native {
-		refreshNativePinsFn()
+		ok = refreshNativePinsFn()
 	}
 	for _, v := range versions {
 		if !native {
@@ -53,6 +55,7 @@ func checkAllPHPUpdates(versions []string, native bool) {
 		}
 		updates.dropFor(phpUnitKey(v))
 	}
+	return ok
 }
 
 // handlePHPCheckUpdates is the PHP page's "Check for updates"; the status
@@ -63,7 +66,10 @@ func handlePHPCheckUpdates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	native := nativeRuntimeActive()
-	checkAllPHPUpdates(installedPHPVersionsFor(native), native)
+	if !checkAllPHPUpdates(installedPHPVersionsFor(native), native) {
+		http.Error(w, "could not fetch the published PHP builds", http.StatusBadGateway)
+		return
+	}
 	writeJSON(w, map[string]any{"ok": true})
 }
 

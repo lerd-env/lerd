@@ -186,12 +186,23 @@ func sources() []source {
 // the endpoint leaves the cached pins in place rather than reverting to the
 // embedded ones, so being offline never reads as "nothing to update".
 func Refresh(ctx context.Context) *Manifest {
+	m, _ := RefreshChecked(ctx)
+	return m
+}
+
+// RefreshChecked is Refresh that also says whether every published manifest
+// was fetched, since a failed fetch falls back to the cached pins silently.
+func RefreshChecked(ctx context.Context) (*Manifest, bool) {
+	ok := true
 	for _, src := range sources() {
-		if fetched, data := fetchPublished(ctx, src.urls); fetched != nil {
-			writeCache(src.cache, data)
+		fetched, data := fetchPublished(ctx, src.urls)
+		if fetched == nil {
+			ok = false
+			continue
 		}
+		writeCache(src.cache, data)
 	}
-	return Load(ctx)
+	return Load(ctx), ok
 }
 
 func manifestCachePath() string {
