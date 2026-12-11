@@ -144,3 +144,14 @@ check "6.64 MCP schedule_start runs the unit lerd worker start writes" bash -c "
 check "6.64 [partial] and it is running" wait_for 30 sched_up "$name"
 mcp_call worker "{\"action\":\"schedule_stop\",\"site\":\"$name\"}" >/dev/null
 check "6.64 [partial] MCP schedule_stop stops it" bash -c "! systemctl --user is-active -q 'lerd-schedule-$name.timer' && ! systemctl --user is-active -q 'lerd-schedule-$name.service'"
+# requires_service reads QUEUE_CONNECTION as dotenv does, so an inline comment
+# after redis still holds the queue back until redis runs.
+redis_was=$(podman inspect -f '{{.State.Running}}' lerd-redis 2>/dev/null)
+qc=$(grep -m1 '^QUEUE_CONNECTION=' .env)
+lerd worker stop queue </dev/null >/dev/null 2>&1
+lerd service stop redis </dev/null >/dev/null 2>&1
+sed -i 's/^QUEUE_CONNECTION=.*/QUEUE_CONNECTION=redis # was database/' .env
+check_out "6.65 a queue on redis named with an inline comment waits for redis" 'needs the redis service' bash -c 'lerd worker start queue </dev/null 2>&1'
+sed -i "s/^QUEUE_CONNECTION=.*/${qc:-QUEUE_CONNECTION=database}/" .env
+[ "$redis_was" = true ] && lerd service start redis </dev/null >/dev/null 2>&1
+lerd worker start queue </dev/null >/dev/null 2>&1
