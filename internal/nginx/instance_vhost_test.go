@@ -2,6 +2,7 @@ package nginx
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -164,6 +165,43 @@ func TestVhostDrift_reportsAMissingInstanceVhost(t *testing.T) {
 		t.Fatal(err)
 	}
 	readConf(t, path)
+}
+
+// A worktree serves each instance too, so one setup after a failed add is told
+// to run, and brings it back, when the worktree's vhost of an instance is missing.
+func TestMissingInstanceVhost_coversWorktrees(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, twoInstances)
+	wt := filepath.Join(t.TempDir(), "app-feat")
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"},
+		{"worktree", "add", "-q", "-b", "feat", wt},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = site.Path
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v (%s)", args, err, out)
+		}
+	}
+	if err := config.AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplySite(site); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateWorktreeVhost("feat.app.test", wt, "8.4", "app", "feat"); err != nil {
+		t.Fatal(err)
+	}
+	if got := MissingInstanceVhost(site); got != "" {
+		t.Fatalf("fresh vhosts: missing %q, want none", got)
+	}
+	if err := os.Remove(filepath.Join(confD, "feat.app.test.instance-us.conf")); err != nil {
+		t.Fatal(err)
+	}
+	if got := MissingInstanceVhost(site); got != "feat.us.app.test" {
+		t.Errorf("missing %q, want feat.us.app.test", got)
+	}
 }
 
 const instanceWorkerSubdomain = `custom_workers:

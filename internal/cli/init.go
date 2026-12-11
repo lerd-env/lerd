@@ -19,6 +19,7 @@ import (
 	nodeDet "github.com/geodro/lerd/internal/node"
 	phpPkg "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/webserver"
 	"github.com/spf13/cobra"
 )
 
@@ -1324,6 +1325,10 @@ func settledRegistration(cwd string) (config.Site, bool) {
 	}
 	plan, err := linker.Resolve(cwd, cfg, linker.CLIPolicy("", false, nil))
 	if err != nil || !plan.MatchesRegistration(*existing) {
+		return config.Site{}, false
+	}
+	// A failed lerd instance add leaves the registration alone but the instance unserved.
+	if webserver.MissingInstanceVhost(*existing) != "" {
 		return config.Site{}, false
 	}
 	return *existing, true

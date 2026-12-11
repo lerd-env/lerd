@@ -538,6 +538,7 @@ setup:
   - label: "Run migrations"
     command: "php bin/console doctrine:migrations:migrate --no-interaction"
     default: true
+    per_instance: true                               # once per instance, as that instance (optional, default: false)
     check:
       composer: doctrine/doctrine-migrations-bundle  # skipped if package not installed
   - label: "Install the app"                         # placeholders work here too
@@ -718,6 +719,8 @@ built-in set for a button in the dashboard and is a different thing entirely.
 The <code v-pre>{{site}}</code>, <code v-pre>{{site_testing}}</code>, <code v-pre>{{bucket}}</code>, <code v-pre>{{domain}}</code>, <code v-pre>{{scheme}}</code>, and <code v-pre>{{&lt;service&gt;_version}}</code> placeholders listed above are expanded in three places: the `env.services` vars, every `setup:` command, and every `commands:` entry. They resolve against the registered site the command runs for. A git worktree is not a registered site, so a command run against one resolves <code v-pre>{{site}}</code> but leaves <code v-pre>{{domain}}</code> and <code v-pre>{{scheme}}</code> alone.
 
 This is what lets a framework whose bootstrap needs to know where the site lives declare that step as data. Magento 2.4 removed its web installer, so a fresh store is installed with `bin/magento setup:install --base-url=… --db-name=…`; the definition can now express exactly that. A step that creates schema should carry `default: false` so it is opt-in rather than running on every `lerd setup`, and it should gate itself on `check: missing_file:` naming the file the install writes, so it is offered on a project that has never been bootstrapped and nowhere else. `default: false` alone is not enough for that: `lerd setup --all` runs every step it is offered regardless of the default, and rerunning an installer over a working app is how its data goes away.
+
+`per_instance: true` marks a setup step that acts on an [instance's](instances.md) own state, such as its database. On an app with instances, `lerd setup` and the MCP setup tool run it once per instance, as that instance, and not on the checkout, whose database no instance uses. `lerd instance add` runs the new instance's `per_instance` steps that are `default: true`, after it creates the database and before it starts the instance's workers, so a queue worker never starts on empty tables. An app without instances runs the step once, as before, and so does an older lerd, which ignores the key.
 
 A framework whose fresh project is unusable until its own installer runs declares that installer as `install:` rather than as a setup step. Setup offers it ticked while its `missing_file` is absent and not at all once the file exists, so a scaffolded Drupal lands installed and a working one is never reinstalled. It is a block of its own because a setup step runs as plain arguments with no shell, and because a binary that predates the block ignores it, where the same step in `setup:` would be offered on every project by a binary that predates `missing_file`.
 

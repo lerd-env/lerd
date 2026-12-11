@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/geodro/lerd/internal/activityping"
 	"github.com/geodro/lerd/internal/certs"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
@@ -18,6 +19,7 @@ import (
 	"github.com/geodro/lerd/internal/linker"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
+	"github.com/geodro/lerd/internal/sitetpl"
 	"github.com/geodro/lerd/internal/webserver"
 	"github.com/spf13/cobra"
 )
@@ -109,8 +111,15 @@ func runInstanceAdd(name string, inst config.InstanceConfig) error {
 	if err := site.AddInstance(name, inst); err != nil {
 		return err
 	}
+	// The watcher would serve the new instance at once, before its setup.
+	instancesAppliedFn(site.Name, name)
 	if err := refreshProvidedEnv(*site, false); err != nil {
 		feedback.Warn("%v", err)
+	}
+	// Its database and schema first, so its workers never start on empty tables.
+	instanceAdded(site, name)
+	if err := instanceSetupFn(site, name); err != nil {
+		return fmt.Errorf("instance %s is in .lerd.yaml, but its setup failed, so lerd neither serves it nor starts its workers; fix the failure and run 'lerd setup', which sets it up, serves it and starts its workers: %w", name, err)
 	}
 	if err := applyInstanceChangeFn(site); err != nil {
 		return err
@@ -119,7 +128,7 @@ func runInstanceAdd(name string, inst config.InstanceConfig) error {
 	if err != nil {
 		return err
 	}
-	instanceAdded(site, name)
+	startInstanceWorkers(site, name)
 	feedback.Begin()
 	feedback.Done("added instance " + feedback.Val(name) + " to " + site.Name + " at " + feedback.Val(added.PrimaryDomain()))
 	return nil
@@ -154,6 +163,47 @@ func instanceAdded(site *config.Site, name string) {
 		copyInstanceDBToWorktrees(site, service, db)
 	}
 }
+
+// runInstanceSetup runs the framework's per_instance setup steps that are on
+// by default, such as a migration, as the new instance.
+func runInstanceSetup(site *config.Site, name string) error {
+	tplCtx := sitetpl.ForSite(site)
+	for _, sc := range frameworkForSetup(site, site.Path).SetupSteps(site.Path, config.SetupNewInstance) {
+		feedback.Line(sc.Label)
+		if err := runSetupStepAs(site.Path, sitetpl.Apply(sc.Command, tplCtx), name); err != nil {
+			return fmt.Errorf("%s: %w", sc.Label, err)
+		}
+	}
+	return nil
+}
+
+// instancesAppliedFn is activityping.InstancesApplied; a seam for tests.
+var instancesAppliedFn = activityping.InstancesApplied
+
+// instanceSetupFn is runInstanceSetup; a seam so tests run no container.
+var instanceSetupFn = runInstanceSetup
+
+// startInstanceWorkers starts the new instance's copy of each worker it runs,
+// as lerd start would: its workers: list, its own values and its conflicts.
+func startInstanceWorkers(site *config.Site, name string) {
+	if site.Paused {
+		return
+	}
+	fw := frameworkForSetup(site, site.Path)
+	for _, wn := range slices.Sorted(maps.Keys(fw.Workers)) {
+		w := fw.Workers[wn]
+		insts, _ := site.InstancesRunningWorker(wn, w)
+		if !slices.ContainsFunc(insts, func(i config.Instance) bool { return i.Name == name }) {
+			continue
+		}
+		if err := startInstanceWorkerFn(site.Name, site.Path, name, site.PHPVersion, wn, w, false); err != nil {
+			feedback.Warn("starting worker %s: %v", wn, err)
+		}
+	}
+}
+
+// startInstanceWorkerFn is startWorkerAs; a seam so tests start no unit.
+var startInstanceWorkerFn = startWorkerAs
 
 // instanceServerDatabase names an instance's database and the service holding
 // it, read before the instance is gone, or nothing for one on SQLite.
@@ -389,6 +439,32 @@ func (w *InstanceWatch) Seed(site config.Site) {
 	w.swap(&site, false)
 }
 
+// Adopt records the site's named instance as applied without applying it, for
+// an edit lerd made and applies itself, as lerd instance add does. Any other
+// change to the site's instances is still applied.
+func (w *InstanceWatch) Adopt(siteName, name string) {
+	site, err := config.FindSite(siteName)
+	if err != nil {
+		return
+	}
+	now, err := site.Instances()
+	if err != nil {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	was, seen := w.seen[site.Name]
+	if !seen {
+		return
+	}
+	rec := slices.DeleteFunc(slices.Clone(was), func(i config.Instance) bool { return i.Name == name })
+	if i := slices.IndexFunc(now, func(i config.Instance) bool { return i.Name == name }); i >= 0 {
+		rec = append(rec, now[i])
+		slices.SortFunc(rec, func(a, b config.Instance) int { return strings.Compare(a.Name, b.Name) })
+	}
+	w.seen[site.Name] = rec
+}
+
 // Apply brings lerd in line with the site's instances when they changed since
 // they were recorded, and reports whether they had. A refused set is left to
 // the refusal, so lerd keeps serving what it served.
@@ -408,15 +484,16 @@ func (w *InstanceWatch) Apply(site *config.Site) (bool, error) {
 	if err := refreshProvidedEnv(*site, false); err != nil {
 		feedback.Warn("%v", err)
 	}
-	if err := applyInstanceChangeFn(site); err != nil {
-		return true, err
-	}
-	// A database db.database now names is created as a new instance's is.
+	// A database db.database now names is created as a new instance's is,
+	// before its domain serves and a request can wake its workers.
 	for _, inst := range now {
 		i := slices.IndexFunc(was, func(i config.Instance) bool { return i.Name == inst.Name })
 		if i < 0 || site.InstanceDatabase(was[i]) != site.InstanceDatabase(inst) {
 			instanceAdded(site, inst.Name)
 		}
+	}
+	if err := applyInstanceChangeFn(site); err != nil {
+		return true, err
 	}
 	return true, nil
 }

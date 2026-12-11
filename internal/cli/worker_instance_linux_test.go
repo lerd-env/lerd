@@ -361,17 +361,17 @@ func TestInstanceWatch_appliesAnEditLerdDidNotMake(t *testing.T) {
 }
 
 // A db.database edit lerd did not make creates the database now named, as for
-// a new instance, so the instance does not boot on one that does not exist.
-func TestInstanceWatch_createsAChangedDatabase(t *testing.T) {
+// a new instance, before its domain serves, so it never boots on none.
+func TestInstanceWatch_createsAChangedDatabaseBeforeServing(t *testing.T) {
 	site := isolateInstanceSite(t)
 	swapMgr(t, &exactListMgr{})
 	stubFPMEnsure(t)
 	prevApply, prevRun, prevCreate := applyInstanceChangeFn, ensureServiceRunning, createDatabase
 	t.Cleanup(func() { applyInstanceChangeFn, ensureServiceRunning, createDatabase = prevApply, prevRun, prevCreate })
-	applyInstanceChangeFn = func(*config.Site) error { return nil }
+	var steps []string
+	applyInstanceChangeFn = func(*config.Site) error { steps = append(steps, "apply"); return nil }
 	ensureServiceRunning = func(string) error { return nil }
-	var created []string
-	createDatabase = func(svc, name string) (bool, error) { created = append(created, svc+"/"+name); return true, nil }
+	createDatabase = func(svc, name string) (bool, error) { steps = append(steps, "db "+svc+"/"+name); return true, nil }
 
 	var w InstanceWatch
 	w.Seed(site)
@@ -381,8 +381,60 @@ func TestInstanceWatch_createsAChangedDatabase(t *testing.T) {
 	if changed, err := w.Apply(&site); !changed || err != nil {
 		t.Fatalf("changed=%v err=%v, want the edit applied", changed, err)
 	}
-	if !slices.Equal(created, []string{"mysql/shop_america"}) {
-		t.Errorf("created %v, want us's new database alone", created)
+	if want := []string{"db mysql/shop_america", "apply"}; !slices.Equal(steps, want) {
+		t.Errorf("steps = %v, want us's new database alone, created before serving", steps)
+	}
+}
+
+// An edit lerd applied itself, as lerd instance add does, is left alone when
+// the watcher sees it, so the watcher never serves an instance before its setup.
+func TestInstanceWatch_leavesAnAdoptedEditAlone(t *testing.T) {
+	site := isolateInstanceSite(t)
+	prevApply, prevCreate := applyInstanceChangeFn, createDatabase
+	t.Cleanup(func() { applyInstanceChangeFn, createDatabase = prevApply, prevCreate })
+	var steps []string
+	applyInstanceChangeFn = func(*config.Site) error { steps = append(steps, "apply"); return nil }
+	createDatabase = func(svc, name string) (bool, error) { steps = append(steps, "db "+svc+"/"+name); return true, nil }
+
+	var w InstanceWatch
+	w.Seed(site)
+	if err := os.WriteFile(filepath.Join(site.Path, ".lerd.yaml"), []byte("framework: acme\ninstances:\n  ap: {}\n  eu: {}\n  us:\n    db: {database: shop_us}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w.Adopt(site.Name, "ap")
+	if changed, err := w.Apply(&site); changed || err != nil || len(steps) > 0 {
+		t.Errorf("changed=%v err=%v steps=%v, want the adopted edit left alone", changed, err, steps)
+	}
+}
+
+// A pull that lands beside lerd instance add, in the same pass, is still
+// applied: only the instance lerd adds is left to it.
+func TestInstanceWatch_appliesAnEditBesideTheAdoptedInstance(t *testing.T) {
+	site := isolateInstanceSite(t)
+	swapMgr(t, &exactListMgr{})
+	stubFPMEnsure(t)
+	prevApply, prevRun, prevCreate := applyInstanceChangeFn, ensureServiceRunning, createDatabase
+	t.Cleanup(func() { applyInstanceChangeFn, ensureServiceRunning, createDatabase = prevApply, prevRun, prevCreate })
+	var steps []string
+	applyInstanceChangeFn = func(*config.Site) error { steps = append(steps, "apply"); return nil }
+	ensureServiceRunning = func(string) error { return nil }
+	createDatabase = func(svc, name string) (bool, error) { steps = append(steps, "db "+svc+"/"+name); return true, nil }
+
+	var w InstanceWatch
+	w.Seed(site)
+	// lerd instance add apac, while a pull removes eu.
+	if err := os.WriteFile(filepath.Join(site.Path, ".lerd.yaml"), []byte("framework: acme\ninstances:\n  apac: {}\n  us:\n    db: {database: shop_us}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w.Adopt(site.Name, "apac")
+	if changed, err := w.Apply(&site); !changed || err != nil {
+		t.Fatalf("changed=%v err=%v, want eu's removal applied", changed, err)
+	}
+	if want := []string{"apply"}; !slices.Equal(steps, want) {
+		t.Errorf("steps = %v, want the removal served and nothing made for apac", steps)
+	}
+	if changed, _ := w.Apply(&site); changed {
+		t.Error("a second pass applied the edit again")
 	}
 }
 

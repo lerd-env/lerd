@@ -566,11 +566,7 @@ func planSetupSteps(cwd string, skipOpen bool) []setupStep {
 				steps = append(steps, step)
 			}
 			tplCtx := sitetpl.ForSite(site)
-			for _, sc := range fw.Setup {
-				// Skip commands whose check doesn't pass.
-				if sc.Check != nil && !config.MatchesRule(cwd, *sc.Check) {
-					continue
-				}
+			for _, sc := range fw.SetupSteps(cwd, config.SetupOffered) {
 				setupCmd := sc
 				setupCmd.Command = sitetpl.Apply(setupCmd.Command, tplCtx)
 				enabled := setupCmd.Default
@@ -578,7 +574,7 @@ func planSetupSteps(cwd string, skipOpen bool) []setupStep {
 					label:   setupCmd.Label,
 					enabled: enabled,
 					run: func() error {
-						return execInContainer(cwd, setupCmd.Command)
+						return runSetupStep(site, cwd, setupCmd)
 					},
 				})
 			}
@@ -805,11 +801,36 @@ func frameworkInstallStep(cwd string, fw *config.Framework) (setupStep, bool) {
 	}, true
 }
 
-func execInContainer(dir, command string) error {
+// runSetupStep runs a framework setup step in the checkout at cwd, or for a
+// per_instance step on an app with instances once per instance, as that instance.
+func runSetupStep(site *config.Site, cwd string, sc config.FrameworkSetupCmd) error {
+	return site.RunSetupStep(sc, func(instance string) error {
+		if instance == "" {
+			return setupExecFn(cwd, sc.Command)
+		}
+		return runSetupStepAs(cwd, sc.Command, instance)
+	})
+}
+
+// runSetupStepAs runs a setup command as the named instance, in its checkout.
+func runSetupStepAs(cwd, command, instance string) error {
+	env, err := phpDet.InstanceEnv(cwd, instance, "", strings.Fields(command))
+	if err != nil {
+		return err
+	}
+	feedback.Line("as " + feedback.Val(instance))
+	return setupExecFn(cwd, command, env...)
+}
+
+// setupExecFn is execInContainer; a seam so tests run no container.
+var setupExecFn = execInContainer
+
+func execInContainer(dir, command string, env ...string) error {
 	// A dev-server site has no PHP container: its steps run on the host, the
 	// way its framework commands do.
 	if site, err := config.FindSiteByPath(dir); err == nil && site != nil && site.IsHostProxy() {
 		c := newCommandExec(dir, command)
+		c.Env = append(c.Env, env...)
 		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 		return c.Run()
 	}
@@ -819,7 +840,7 @@ func execInContainer(dir, command string) error {
 		version = cfg.PHP.DefaultVersion
 	}
 	if parts := strings.Fields(command); len(parts) > 0 {
-		if took, err := execOnHostIfNative(dir, parts); took {
+		if took, err := execOnHostIfNative(dir, parts, env...); took {
 			return err
 		}
 	}
@@ -836,6 +857,9 @@ func execInContainer(dir, command string) error {
 		return fmt.Errorf("empty setup command")
 	}
 	cmdArgs := append([]string{"exec", "-i", "-w", dir}, debugSiteEnvArgs(dir)...)
+	for _, e := range env {
+		cmdArgs = append(cmdArgs, "--env="+e)
+	}
 	cmdArgs = append(cmdArgs, container)
 	cmdArgs = append(cmdArgs, parts...)
 	cmd := podman.Cmd(cmdArgs...)

@@ -3,6 +3,7 @@ package nginx
 import (
 	"fmt"
 	"html"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"text/template"
 
 	"github.com/geodro/lerd/internal/config"
+	gitpkg "github.com/geodro/lerd/internal/git"
 )
 
 // servedInstances is the site's instances, or none when it declares none or
@@ -138,6 +140,42 @@ func instanceVhostDrift(site config.Site) (path, detail string) {
 		want[name] = asHost(rendered)
 	}
 	return subVhostDrift(site.PrimaryDomain(), "instance", want)
+}
+
+// MissingInstanceVhost names an instance lerd would serve on the site's domain
+// or a worktree's that has no vhost on disk, or is "" when none is missing or
+// the site serves a page lerd swapped in, such as a paused site's.
+func MissingInstanceVhost(site config.Site) string {
+	if len(servedInstances(site)) == 0 {
+		return ""
+	}
+	if _, ok, err := renderSiteVhost(site); err != nil || !ok {
+		return ""
+	}
+	if _, err := instancesPageFile(site.PrimaryDomain()); err != nil {
+		return ""
+	}
+	want, _ := instanceVhosts(site, sitePHPVersion(site), site.Secured)
+	for _, name := range slices.Sorted(maps.Keys(want)) {
+		if !confExists(subVhostConf(site.PrimaryDomain(), "instance", name)) {
+			return name
+		}
+	}
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	for _, wt := range wts {
+		for _, inst := range servedInstances(site) {
+			host := inst.WorktreeDomain(wt.Branch)
+			if !hostServedBySite(host) && !confExists(subVhostConf(wt.Domain, "instance", inst.Name)) {
+				return host
+			}
+		}
+	}
+	return ""
+}
+
+func confExists(name string) bool {
+	_, err := os.Stat(filepath.Join(config.NginxConfD(), name))
+	return err == nil
 }
 
 // writeWorktreeInstanceVhosts serves a worktree of an app with instances as the

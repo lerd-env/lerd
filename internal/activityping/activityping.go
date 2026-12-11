@@ -1,6 +1,6 @@
-// Package activityping is the host-side client for the lerd-watcher's idle
-// control socket: it keeps a worked-on site awake under idle-suspend and asks
-// the watcher to resume all suspended workers when the feature is switched off.
+// Package activityping is the host-side client for the lerd-watcher's control
+// socket: it keeps a worked-on site awake under idle-suspend, toggles the
+// feature, and hands the watcher state the CLI changed.
 package activityping
 
 import (
@@ -27,6 +27,16 @@ func Forget(name string) {
 		return
 	}
 	send("forget " + name)
+}
+
+// InstancesApplied tells the watcher lerd applies the site's named instance
+// itself, so the watcher's own apply of the edit leaves that instance alone.
+// No-op on an empty site or instance.
+func InstancesApplied(site, instance string) {
+	if site == "" || instance == "" {
+		return
+	}
+	send("instances " + site + " " + instance)
 }
 
 // Enable tells the watcher idle-suspend was turned on, so it spins up the engine,

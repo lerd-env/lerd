@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -310,6 +311,29 @@ func InstanceDBTargets(dir string) []DBTarget {
 // RunsWorker reports whether the instance runs the named worker.
 func (i Instance) RunsWorker(name string) bool {
 	return slices.Contains(i.Workers, name)
+}
+
+// RunSetupStep calls run once for the checkout, with no instance, or for a
+// per_instance step of an app with instances once as each instance; each is
+// tried, so one failing does not skip the rest, and their failures are joined.
+func (s *Site) RunSetupStep(sc FrameworkSetupCmd, run func(instance string) error) error {
+	var insts []Instance
+	if sc.PerInstance {
+		var err error
+		if insts, err = s.Instances(); err != nil {
+			return err
+		}
+	}
+	if len(insts) == 0 {
+		return run("")
+	}
+	var errs []error
+	for _, inst := range insts {
+		if err := run(inst.Name); err != nil {
+			errs = append(errs, fmt.Errorf("instance %s: %w", inst.Name, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Instances resolves the site's instances from its .lerd.yaml, sorted by name.

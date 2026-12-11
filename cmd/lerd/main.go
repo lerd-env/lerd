@@ -717,6 +717,8 @@ func newWatchCmd() *cobra.Command {
 			// regenerated so they don't point at the old, now-dead address.
 			watcher.OnGatewayIPChange = cli.RegenerateHostProxyVhostsOnGatewayChange
 			watcher.RepointStaleHostProxy = cli.RepointStaleHostProxySites
+			var instances cli.InstanceWatch
+			watcher.OnInstancesApplied = instances.Adopt
 			go watcher.WatchHostGateway(30*time.Second, nil)
 
 			// Restart a running dev server after its packages are installed again,
@@ -803,7 +805,6 @@ func newWatchCmd() *cobra.Command {
 
 			// Watch key site config files and signal queue:restart on change.
 			go func() {
-				var instances cli.InstanceWatch
 				err := watcher.WatchSiteFiles(
 					func() []string {
 						reg, err := config.LoadSites()

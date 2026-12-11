@@ -3908,34 +3908,16 @@ func execSetup(args map[string]any) (any, *rpcError) {
 	}
 
 	var out bytes.Buffer
-	ran, skipped, failed := 0, 0, 0
-	for _, step := range fw.Setup {
+	steps := fw.SetupSteps(projectPath, config.SetupDefaults)
+	ran, skipped, failed := 0, len(fw.Setup)-len(steps), 0
+	for _, step := range steps {
 		if calls.context().Err() != nil {
 			return toolErr("setup cancelled:\n" + stripANSI(strings.TrimSpace(out.String()))), nil
 		}
-		if !step.Default {
-			skipped++
+		if strings.TrimSpace(step.Command) == "" {
 			continue
 		}
-		if step.Check != nil && !config.MatchesRule(projectPath, *step.Check) {
-			skipped++
-			continue
-		}
-		parts := strings.Fields(step.Command)
-		if len(parts) == 0 {
-			continue
-		}
-		fmt.Fprintf(&out, "\n--- %s ---\n", step.Label)
-		var runErr error
-		if native {
-			runErr = runOnHost(projectPath, parts, &out)
-		} else {
-			cmd := podman.Cmd(append([]string{"exec", "-i", "-w", projectPath, container}, parts...)...)
-			cmd.Stdout = &out
-			cmd.Stderr = &out
-			runErr = runCall(cmd, container)
-		}
-		if err := runErr; err != nil {
+		if err := runSetupStepMCP(site, projectPath, container, native, step, &out); err != nil {
 			fmt.Fprintf(&out, "[WARN] %s failed: %v\n", step.Label, err)
 			failed++
 			continue
@@ -3948,6 +3930,35 @@ func execSetup(args map[string]any) (any, *rpcError) {
 	}
 	summary := fmt.Sprintf("%s setup: %d ran, %d skipped, %d failed.", fw.Label, ran, skipped, failed)
 	return toolOK(summary + "\n" + stripANSI(strings.TrimSpace(out.String()))), nil
+}
+
+// runSetupStepMCP runs one setup step in the checkout, or for a per_instance
+// step of an app with instances once per instance, as that instance, as lerd
+// setup does.
+func runSetupStepMCP(site *config.Site, projectPath, container string, native bool, step config.FrameworkSetupCmd, out *bytes.Buffer) error {
+	parts := strings.Fields(step.Command)
+	return site.RunSetupStep(step, func(inst string) error {
+		var env []string
+		if inst != "" {
+			var err error
+			if env, err = phpDet.InstanceEnv(projectPath, inst, "", parts); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "\n--- %s as %s ---\n", step.Label, inst)
+		} else {
+			fmt.Fprintf(out, "\n--- %s ---\n", step.Label)
+		}
+		if native {
+			return runOnHost(projectPath, parts, out, env...)
+		}
+		args := []string{"exec", "-i", "-w", projectPath}
+		for _, e := range env {
+			args = append(args, "--env", e)
+		}
+		cmd := podman.Cmd(append(append(args, container), parts...)...)
+		cmd.Stdout, cmd.Stderr = out, out
+		return runCall(cmd, container)
+	})
 }
 
 func execSitePHP(args map[string]any) (any, *rpcError) {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/geodro/lerd/internal/certs"
 	"github.com/geodro/lerd/internal/config"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/imagepull"
 	nodeDet "github.com/geodro/lerd/internal/node"
 	phpDet "github.com/geodro/lerd/internal/php"
@@ -180,10 +181,26 @@ func FinishSiteOnly(site config.Site, phpVersion string) error {
 			return fmt.Errorf("generating vhost: %w", err)
 		}
 	}
+	applyInstanceWorktreeVhosts(site)
 
 	_ = podman.EnsureXdebugIni(phpVersion)
 	_ = podman.WriteFPMQuadlet(phpVersion)
 	return nil
+}
+
+// applyInstanceWorktreeVhosts rewrites the worktree vhosts of a site with
+// instances, which serve each instance there, as an instance change does.
+func applyInstanceWorktreeVhosts(site config.Site) {
+	if insts, _ := site.Instances(); len(insts) == 0 || site.Paused {
+		return
+	}
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	for _, wt := range wts {
+		php := config.WorktreePHPVersion(wt.Path, site.PHPVersion)
+		if err := webserver.ApplyWorktree(wt.Domain, wt.Path, php, site.PrimaryDomain(), site.Name, wt.Branch, site.Secured); err != nil {
+			fmt.Printf("[WARN] worktree %s: %v\n", wt.Branch, err)
+		}
+	}
 }
 
 // PublishLinks performs the work a batch of links needs exactly once: reload

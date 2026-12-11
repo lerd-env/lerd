@@ -526,6 +526,37 @@ type FrameworkSetupCmd struct {
 	Command string         `yaml:"command"`
 	Default bool           `yaml:"default,omitempty"`
 	Check   *FrameworkRule `yaml:"check,omitempty"` // only show when check passes (file exists or composer package installed)
+	// PerInstance runs the step once per instance of an app with instances, as
+	// that instance, instead of once on the checkout: a migration, for one.
+	PerInstance bool `yaml:"per_instance,omitempty"`
+}
+
+// SetupSelection names which of a definition's setup steps a caller runs.
+type SetupSelection int
+
+const (
+	// SetupOffered is every step whose check holds, as lerd setup offers them.
+	SetupOffered SetupSelection = iota
+	// SetupDefaults is the offered steps on by default, as an unattended setup runs them.
+	SetupDefaults
+	// SetupNewInstance is the default steps that act on an instance, as a new one runs them.
+	SetupNewInstance
+)
+
+// SetupSteps returns, in order, the definition's setup steps for the checkout
+// at dir that sel takes.
+func (f *Framework) SetupSteps(dir string, sel SetupSelection) []FrameworkSetupCmd {
+	var out []FrameworkSetupCmd
+	for _, sc := range f.Setup {
+		if sc.Check != nil && !MatchesRule(dir, *sc.Check) {
+			continue
+		}
+		if (sel != SetupOffered && !sc.Default) || (sel == SetupNewInstance && !sc.PerInstance) {
+			continue
+		}
+		out = append(out, sc)
+	}
+	return out
 }
 
 // ServiceSuggestion is a service preset a definition suggests, with the reason

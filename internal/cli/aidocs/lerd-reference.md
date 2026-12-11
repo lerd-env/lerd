@@ -35,7 +35,7 @@ Read `diag` `action: "status"` for `dns.tld` and `dns.enabled` instead of assumi
 #### `site` — sites and their configuration
 Actions: `list` (discover sites — CALL FIRST), `link`, `unlink`, `domain_add`, `domain_remove`, `group_assign`, `group_unassign`, `group_label`, `group_db`, `group_list`, `tls_enable`, `tls_disable`, `tls_renew`, `php`, `node`, `pause`, `unpause`, `restart`, `rebuild`, `runtime`, `nginx_read`, `nginx_write`, `nginx_reset`, `park`, `unpark`. `unlink` never deletes files (`--delete-files` is the user's call).
 - `container_build_failed`: still on the old image, `rebuild`
-- `instances`: an app with `instances:` runs as several, each with its own `domain`, `database` and `workers`; pass `instance` to the tools that boot the app or use its database
+- `instances`: an app with `instances:` runs as several, each with its own domain, database, and workers; app-booting and database tools take `instance`
 - `link` registers a directory; a non-PHP project without a definition needs `.lerd.yaml` `container.port` + a Containerfile, or it registers as PHP
 - `link` runs `lerd link` and returns its output verbatim, so read the reply. It will NOT start a `proxy.command` dev server (`command not approved`); ask the user to run `lerd link --yes`
 - `domain_*` take a domain without the `.test` TLD; you can't remove the last domain
@@ -62,7 +62,7 @@ Actions: `start`, `stop`, `restart`, `pin`, `unpin`, `update`, `rollback`, `migr
 #### `db` — databases
 Actions: `list`, `set`, `move`, `create`, `export`, `import`, `snapshot`, `snapshots`, `restore`, `snapshot_delete`, `snapshot_keep`, `auto`, `auto_set`, `extension_list`, `extension_add`.
 - `list` reports an engine's databases with sizes; `service` picks the engine, else it resolves from the project. No introspect command, nothing to report
-- with instances, `export`/`import`/snapshot actions/`extension_*` need `instance` (or `database`)
+- with instances, `export`/`import`/snapshots/`extension_*` need `instance` or `database`
 - `set` picks the project DB (`database`: sqlite, mysql, postgres, or a family alternate like mariadb / postgres-pgvector / mysql-5-7); persists to `.lerd.yaml`, writes the keys the framework declares for that engine, starts the service, creates the DB + `_testing`. sqlite is a wiring the framework declares, not a service: nothing is installed or started and it is not among the site's services, so never report it as stopped or missing. Moving between engines clears the framework's cache, which otherwise serves errors from definitions built against the old database
 - `move` migrates sites between two installed same-family services (`from`/`to`, `sites: [...]` or `all: true`) and repoints each `.env`; source data is left intact
 - `create`/`export`/`import` auto-detect service and database; pass `service` to override. `import` drops a hosted provider's ownership/DEFINER statements (which can never apply here) and creates any extension the dump's types need; pass `fresh: true` to empty the database first so a dump replaces what is there instead of colliding with it. What an engine can list and act on is declared in its preset, so this is not a mysql/postgres-only set
@@ -96,7 +96,7 @@ Actions: `versions`, `node_install`, `node_uninstall`, `node_manager`, `php_list
 #### `worker` — background workers
 Actions: `list` (CALL FIRST), `start`, `stop`, `add`, `remove`, `health`, `heal`, `mode_get`, `mode_set`, and the framework workers `queue_start`, `queue_stop`, `horizon_start`, `horizon_stop`, `reverb_start`, `reverb_stop`, `schedule_start`, `schedule_stop`, `stripe_start`, `stripe_stop`, `stripe_config`.
 - call `list` to discover a site's workers before `start`; pass `branch` to target a per-worktree unit
-- with instances, `start`/`stop` act on every instance's copy; `instance` narrows to one
+- with instances, `start`/`stop` reach every instance unless `instance` names one
 - `queue_*`, `horizon_*`, `reverb_*` and `schedule_*` are `start`/`stop` of that worker, as its framework definition allows; Horizon needs a Redis queue
 - `list` reports each worker's tunable `options` (name, definition default, project value); `start`/`queue_start` take them back as `options: ["name=value"]`, persisted to `.lerd.yaml`, so pass one only to change it; an undeclared name is refused
 - `add` saves a custom worker to `.lerd.yaml` (or the user overlay with `global: true`); does not auto-start
@@ -108,7 +108,7 @@ Actions: `list` (CALL FIRST), `start`, `stop`, `add`, `remove`, `health`, `heal`
 
 #### `exec` — run tooling in the PHP-FPM container
 Actions: `artisan` (Laravel), `console` (other frameworks), `composer`, `vendor_bins`, `vendor_run`, `commands_list`, `commands_run`, `command_add`, `command_remove`.
-- `artisan`/`console`/`composer` take `args` (array); tinker needs `--execute=<code>`. With `instances:` in `.lerd.yaml`, `artisan`/`console` need `instance` (its test command takes none)
+- `artisan`/`console`/`composer` take `args` (array); tinker needs `--execute=<code>`. With instances, `artisan`/`console` need `instance`; the `test` tool takes none
 - **Tests: the `test` tool**, not vendor_run or a shell: no arguments runs all; `file`, `filter` narrow
 - `vendor_run` runs other tooling (pint, phpstan): `vendor_bins`, then `bin` + `args`. `lerd cpx <package>` (CLI-only) runs a package's binary without adding it
 - `commands_*`/`command_*` list, run, add and remove the on-demand commands in a site's `.lerd.yaml` `commands:` block; `commands_run` needs `force: true` for confirm-gated commands
@@ -120,7 +120,7 @@ Actions: `list`, `add`, `remove`, `prune`, `search`, `update`, `project_new`, `s
 - `remove` refuses to drop a definition a linked site still uses (pass `force: true` to override); `prune` removes every definition no site uses
 - `search`/`update` use the community store; definitions auto-fetch on link, so `update` is the manual refresh (no `name` refreshes the catalogue and all installed definitions; with `name` it fetches that one, auto-detecting version from `composer.lock`)
 - `project_new` scaffolds a new project (absolute `path`, default laravel) from the definition the store publishes now, with `version` for an older major, refused if the store has none, and `starter` to start from a store starter; follow with `site` `link` + `env` `setup`. `lerd setup --list-steps` prints the setup plan as JSON; `--step` runs the named ones
-- `setup` runs the framework's post-install steps (migrations, storage:link…) — MANDATORY after `env setup` on new/cloned projects; idempotent. A framework's own installer (Drupal's site install) is not among them: hand the user `lerd setup`
+- `setup` runs the framework's post-install steps (migrations, storage:link…) — MANDATORY after `env setup` on new/cloned projects; idempotent. With instances, `per_instance` steps run as each instance, not the checkout. A framework's own installer (Drupal's site install) is not among them: hand the user `lerd setup`
 
 #### `diag` — diagnostics & observability
 Actions: `status`, `doctor`, `doctor_fix`, `site_doctor`, `which`, `check`, `dns_diagnose`, `bug_report`, `analyze_queries`, `route_timing`, `optimize_route`, `dumps_recent`, `dumps_status`, `dumps_clear`, `dumps_toggle`, `dumps_buffer`, `browser_events`, `browser_toggle`, `browser_presets`, `profiler_toggle`, `profiler_status`, `profiler_clear`, `profiler_report`, `xdebug_on`, `xdebug_off`, `xdebug_status`.

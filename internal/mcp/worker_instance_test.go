@@ -5,11 +5,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
 )
 
@@ -115,5 +117,44 @@ func TestDbDatabaseArg_ignoresTheServersLERDInstance(t *testing.T) {
 	var required *config.InstanceRequiredError
 	if db, err := dbDatabaseArg(dir, map[string]any{}); !errors.As(err, &required) {
 		t.Errorf("db = %q, err = %v; want a refusal naming no instance", db, err)
+	}
+}
+
+// The setup tool runs a per_instance step as each instance and not on the
+// checkout, as lerd setup does, and any other step once on the checkout.
+func TestExecSetup_perInstanceRunsAsEachInstance(t *testing.T) {
+	dir := siteWithTunableQueue(t)
+	def := filepath.Join(config.StoreFrameworksDir(), "tinyfw.yaml")
+	body, _ := os.ReadFile(def)
+	setup := "setup:\n  - {label: link, command: php artisan storage:link, default: true}\n  - {label: migrate, command: php artisan migrate, default: true, per_instance: true}\n"
+	if err := os.WriteFile(def, append(body, setup...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("framework: tinyfw\ninstances:\n  eu: {}\n  us: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	version, err := phpDet.VersionForDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	container := phpDet.FPMContainerForDir(dir, version)
+	// A podman whose FPM container is up, logging each exec.
+	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "podman.log")
+	script := "#!/bin/sh\ncase \"$1\" in\n  ps) printf '" + container + "\\t1\\n' ;;\n  inspect) echo true ;;\n  exec) echo \"$*\" >>" + log + " ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(bin, "podman"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if _, rpcErr := execSetup(map[string]any{"path": dir}); rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+	raw, _ := os.ReadFile(log)
+	// execguard tags each exec with its own LERD_EXEC, which says nothing here.
+	got := regexp.MustCompile(`--env LERD_EXEC=\S+ `).ReplaceAllString(string(raw), "")
+	want := "exec -i -w " + dir + " " + container + " php artisan storage:link\n" +
+		"exec -i -w " + dir + " --env LERD_INSTANCE=eu " + container + " php artisan migrate\n" +
+		"exec -i -w " + dir + " --env LERD_INSTANCE=us " + container + " php artisan migrate\n"
+	if got != want {
+		t.Errorf("podman ran:\n%s\nwant:\n%s", got, want)
 	}
 }
