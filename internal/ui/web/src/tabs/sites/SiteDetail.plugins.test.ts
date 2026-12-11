@@ -1,10 +1,12 @@
-import { render, fireEvent } from '@testing-library/svelte';
+import { render, fireEvent, waitFor } from '@testing-library/svelte';
 import { it, expect, beforeEach, vi } from 'vitest';
 import SiteDetail from './SiteDetail.svelte';
 import { plugins } from '$stores/plugins';
+import { routeRest } from '$stores/route';
 import type { Site } from '$stores/sites';
 
 beforeEach(() => {
+  routeRest.set('');
   plugins.set([
     { name: 'agents', site_tab: { title: 'Agents', url: '/plugins/agents/ui/tab.html' } },
     { name: 'sync', site_tab: { title: 'Sync', url: '/plugins/sync/ui/tab.html' } }
@@ -99,4 +101,43 @@ it('follows the checkout picked in the worktree picker', async () => {
   await fireEvent.click(checkoutButton('main'));
   expect((await findByRole('tab', { name: 'Database' })).getAttribute('aria-selected')).toBe('true');
   expect(queryByRole('tab', { name: 'Laravel' })).toBeNull();
+});
+
+// A plugin's notification links to one thing in its tab, such as a mail.
+it('hands the page what a link to its tab points at, and only that page', async () => {
+  routeRest.set('shop.test/plugin:sync/run/42');
+  const { container, findByTitle } = render(SiteDetail, { props: { site: site() } });
+  const opens = () => new URL(container.querySelector('iframe')!.src).searchParams.get('open');
+  await findByTitle('Sync');
+  expect(opens()).toBe('run/42');
+
+  routeRest.set('shop.test/plugin:sync/run/43');
+  await waitFor(() => expect(opens()).toBe('run/43'));
+
+  routeRest.set('shop.test/plugin:agents');
+  await findByTitle('Agents');
+  expect(opens()).toBeNull();
+});
+
+// The link names the site, so it must not land in a worktree picked earlier,
+// and a worktree picked afterwards is not what the link was about.
+it('opens a link on the main checkout and not in a worktree', async () => {
+  globalThis.fetch = vi.fn(
+    async (url: string) => new Response(String(url).includes('git-status') ? '{"checkouts":[]}' : '{}')
+  ) as unknown as typeof fetch;
+  routeRest.set('shop.test/plugin:sync');
+  const { container, findByTitle, getAllByText } = render(SiteDetail, {
+    props: { site: site({ branch: 'main', worktrees: [{ branch: 'feat', domain: 'feat.shop.test' }] }) }
+  });
+  await findByTitle('Sync');
+  const params = () => new URL(container.querySelector('iframe')!.src).searchParams;
+  const pick = () => fireEvent.click(getAllByText('feat')[0].closest('button')!);
+  await pick();
+  await waitFor(() => expect(params().get('branch')).toBe('feat'));
+
+  routeRest.set('shop.test/plugin:sync/42');
+  await waitFor(() => expect([params().get('branch'), params().get('open')]).toEqual(['', '42']));
+
+  await pick();
+  await waitFor(() => expect([params().get('branch'), params().get('open')]).toEqual(['feat', null]));
 });

@@ -41,11 +41,28 @@ lerd stripe:listen --path /webhooks/stripe # custom webhook path (persisted to .
 lerd stripe:listen --api-key sk_test_...   # override key
 lerd stripe:listen --secret-env-key STRIPE_SECRET_KEY # pin the .env key (persisted)
 lerd stripe:listen --project-name acme     # sign in with a saved Stripe CLI login (persisted)
+lerd stripe:listen --thin-events v2.core.account.updated # forward thin events (persisted)
 ```
 
 The target URL is auto-detected from the registered site in the current directory. Run `lerd link` first if the project is not yet registered.
 
 The listener forwards every snapshot event, the classic webhook events Stripe sends to a v1 endpoint (`--all-snapshot`), and runs a pinned Stripe CLI release, since the CLI refuses to listen without an event selection from 1.51 on.
+
+### Thin events
+
+By default the listener forwards only snapshot events. Name the thin events you want with `--thin-events`, comma-separated. Stripe does not let one route receive both kinds, so choose how they arrive:
+
+```bash
+# One route: /webhook gets these thin events and nothing else
+lerd stripe:listen --path /webhook --thin-events v2.core.account.updated
+
+# Two routes: /webhook keeps every snapshot event, /webhook/thin gets the thin ones
+lerd stripe:listen --path /webhook --thin-events v2.core.account.updated --thin-path /webhook/thin
+```
+
+With one route, snapshot events such as the ones Cashier relies on stop arriving until you clear the setting or add a `--thin-path`. Events from connected accounts go to the same routes, so there is no separate Connect option to set.
+
+`--thin-path ""` goes back to one route, and `--thin-events ""` goes back to snapshot events only. Quote names that contain brackets, such as `'v2.core.account[requirements].updated'`, so your shell leaves them alone.
 
 ### Secret detection
 
@@ -70,11 +87,11 @@ lerd stripe:login
 
 The listener then mounts your Stripe CLI config folder (`~/.config/stripe`, or under `$XDG_CONFIG_HOME`) into its container and runs with `--project-name acme` instead of `--api-key`. The folder is writable because the Stripe CLI refreshes the login's token in it. A project name takes precedence over any `.env` secret; clear it with `--project-name ""` to go back to the `.env` key. Starting fails with a hint to run `stripe login` if the config file is missing.
 
-The project name is your own login, not the team's, so lerd writes it to the untracked `.lerd.local.yaml` (excluded from git) rather than `.lerd.yaml`. The `stripe:` section merges field by field: `project_name` comes from your local file while `path` and `secret_env_key` keep coming from the committed one, and a field set in `.lerd.local.yaml` wins over the same field in `.lerd.yaml`.
+The project name is your own login, not the team's, so lerd writes it to the untracked `.lerd.local.yaml` (excluded from git) rather than `.lerd.yaml`. The `stripe:` section merges field by field: `project_name` comes from your local file while `path` and `secret_env_key` keep coming from the committed one, and a field set in `.lerd.local.yaml` wins over the same field in `.lerd.yaml`. Changing such a field through lerd is refused, so edit it in `.lerd.local.yaml`.
 
 ### Configuring the route without starting
 
-`lerd stripe:config` shows or sets the webhook path, secret env key and CLI project without touching the listener:
+`lerd stripe:config` shows or sets the webhook path, secret env key, CLI project and thin events without touching the listener:
 
 ```bash
 lerd stripe:config                              # show current route and resolved secret key
@@ -91,6 +108,9 @@ Both `stripe:config` and `stripe:listen` write the same optional `stripe:` block
 stripe:
   path: /webhooks/stripe      # optional, defaults to /stripe/webhook
   secret_env_key: STRIPE_API_KEY  # optional, defaults to auto-detection
+  thin_events:                # optional, replaces the snapshot events unless thin_path is set
+    - v2.core.account.updated
+  thin_path: /webhooks/stripe/thin # optional, a second route for the thin events
   project_name: acme          # optional, kept in .lerd.local.yaml: a `stripe login` login used instead of .env
 ```
 
@@ -118,7 +138,7 @@ Logs are also available live in the **web UI**, see [Web UI](#web-ui) below.
 
 ### Options
 
-These flags apply to `stripe:listen`; `stripe:config` accepts `--path`, `--secret-env-key` and `--project-name` only.
+These flags apply to `stripe:listen`; `stripe:config` accepts all of them except `--api-key`.
 
 | Flag | Default | Description |
 |---|---|---|
@@ -126,10 +146,12 @@ These flags apply to `stripe:listen`; `stripe:config` accepts `--path`, `--secre
 | `--path` | `/stripe/webhook` | Webhook route path on your app (persisted to `.lerd.yaml`) |
 | `--secret-env-key` | auto-detected | Which `.env` key holds the Stripe secret (persisted to `.lerd.yaml`) |
 | `--project-name` | none | Sign in with this `stripe login --project-name` login instead of the `.env` key (persisted to `.lerd.yaml`) |
+| `--thin-events` | none | Thin events to forward, replacing the snapshot events unless `--thin-path` is set (persisted to `.lerd.yaml`) |
+| `--thin-path` | none | Separate route for the thin events, keeping the snapshot events on `--path` (persisted to `.lerd.yaml`) |
 
 ### Web UI
 
-When a Stripe secret is detected in a site's `.env` (under any of the recognised keys), or a Stripe CLI project is set, a **Stripe** toggle appears in the site detail panel alongside HTTPS and Queue. Toggling it starts or stops the listener. A gear next to the toggle opens a small modal for setting the webhook route, the `.env` key that holds the secret and the Stripe CLI project, mirroring the Horizon control. The key field is prefilled with the detected key; saving a key that has no value in `.env` is refused unless a CLI project is set, since that would hide the control. While running:
+When a Stripe secret is detected in a site's `.env` (under any of the recognised keys), or a Stripe CLI project is set, a **Stripe** toggle appears in the site detail panel alongside HTTPS and Queue. Toggling it starts or stops the listener. A gear next to the toggle opens a small modal for setting the webhook route, the `.env` key that holds the secret, the Stripe CLI project and the [thin events](#thin-events), mirroring the Horizon control. The thin events path appears once you enter at least one event. The key field is prefilled with the detected key; saving a key that has no value in `.env` is refused unless a CLI project is set, since that would hide the control. While running:
 
 - A violet dot appears next to the site in the sidebar.
 - A **Stripe** log tab opens automatically beside PHP-FPM and Queue.

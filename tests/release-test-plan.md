@@ -959,6 +959,9 @@ lerd worktree add -b feat-x
       stop it. Cover a signup-free one (`--serveo` or `--pinggy`) at minimum
 - [ ] `lerd stripe:config` stores the keys and `lerd stripe:listen` **starts**
       the listener (it once stopped one instead), then stops it
+- [ ] `lerd stripe:listen --thin-events` on a running listener switches it to
+      thin events only, adding `--thin-path` forwards both kinds on two routes,
+      the same route for both is refused, and `--thin-events ""` puts it back
 - [ ] `lerd nginx` opens the site's override, a location-scope block survives a
       `lerd restart`, and `lerd nginx reset` puts it back, **200** after each
 - [ ] A broken directive saved through `lerd nginx edit` is rolled back and the
@@ -1528,6 +1531,9 @@ skipped rather than quietly passing it.
 - [ ] `lerd php:ext` and `lerd php:pkg` refuse under this runtime, and
       `lerd shell` says there is no container to enter rather than starting one
 - [ ] Xdebug, `dump()` and the profiler all still work, **200 with each**
+- [ ] With nginx on the host, its `nginx.conf` says `worker_processes 4;`,
+      `_native-upstreams.conf` says `keepalive 24;`, and right after a burst
+      of requests to a site the Profiler view still loads, **200**
 - [ ] With Xdebug on, switch native to container and back: the ini is rewritten
       each way, and `lerd php -v` inside the container shows no failed load of
       the native `xdebug.so`
@@ -1604,8 +1610,10 @@ skipped rather than quietly passing it.
 - [ ] Switching back to the container runtime brings every site home,
       **https → 200**
 - [ ] With the debug bridge on, `go run ./tools/bench` finishes all three runs
-      on the native runtime with no 502 or 504, and the Mac's TIME_WAIT count
-      (`netstat -an -p tcp | grep -c TIME_WAIT`) stays in the hundreds during it
+      on the native runtime with no 502 or 504, and TIME_WAIT to the native PHP
+      pools (`netstat -an -p tcp | grep TIME_WAIT | grep -cE '\.94[0-9]{2} '`)
+      stays in the hundreds during it; the bench's own client adds about 1.5k
+      more on :80, from nginx closing a connection every 1000 requests
 - [ ] `lerd php:runtime native` prints that nginx moved to the host, `lerd status`
       shows `nginx (host)`, every site including a paused one answers, and
       `lerd php:runtime container` brings the nginx container back the same way
@@ -1720,6 +1728,14 @@ prove what it draws through the API it reads.
       within a few seconds; its declared
       settings save from `lerd share:option` and the dashboard, a secret is
       never sent back, and the run file gets them as `LERD_OPTION_<KEY>`
+- [ ] Each mail Mailpit catches is announced once: by lerd until a plugin
+      providing `mail_notification` is allowed to notify, then by that plugin
+      alone, which gets the mail's id in Mailpit
+- [ ] `#sites/<domain>/plugin:<name>/<id>` opens the plugin's tab on that site, or
+      on the worktree when the domain is a worktree's, and its page gets `<id>`
+      as `lerd.context.open`
+- [ ] On Linux, with lerd-ui started before the desktop session, clicking a native
+      notification opens the desktop app, or the browser without it
 - [ ] A plugin's declared process is asked about at install like a
       schedule, refuses to start until `lerd plugin process on <plugin>`, runs
       nothing until `lerd plugin process start <plugin> <process>`, then runs in the plugin's
@@ -1742,7 +1758,8 @@ mode is turned off again for both users.
 
 - [ ] While our lerd runs, the second user's `lerd install` names us as the
       user holding the ports and tells us to run `lerd quit`
-- [ ] Its `lerd start` names us the same way
+- [ ] Its `lerd start` names us the same way, and its `lerd dashboard` refuses
+      to open our dashboard and says whose it is
 - [ ] After our `lerd quit`, its `lerd start` serves its site, and the
       dashboard on 7073 lists its site and none of ours
 - [ ] With `lerd multi-user enable` on for both users, putting the second

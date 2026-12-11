@@ -3,9 +3,11 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
 	"github.com/spf13/cobra"
 )
 
@@ -25,7 +27,7 @@ func TestNewStripeCmds_ConfigCommandAndFlags(t *testing.T) {
 	if cfg == nil {
 		t.Fatal("NewStripeCmds() must include a stripe:config command")
 	}
-	for _, f := range []string{"path", "secret-env-key", "project-name"} {
+	for _, f := range []string{"path", "secret-env-key", "project-name", "thin-events", "thin-path"} {
 		if cfg.Flags().Lookup(f) == nil {
 			t.Errorf("stripe:config missing --%s flag", f)
 		}
@@ -37,7 +39,7 @@ func TestNewStripeCmds_ConfigCommandAndFlags(t *testing.T) {
 	if listen == nil {
 		t.Fatal("NewStripeCmds() must include a stripe:listen command")
 	}
-	for _, f := range []string{"path", "secret-env-key", "api-key", "project-name"} {
+	for _, f := range []string{"path", "secret-env-key", "api-key", "project-name", "thin-events", "thin-path"} {
 		if listen.Flags().Lookup(f) == nil {
 			t.Errorf("stripe:listen missing --%s flag", f)
 		}
@@ -130,5 +132,69 @@ func TestStripeLoginSite_ResolvesAWorktreeToItsParent(t *testing.T) {
 	}
 	if got := stripeLoginSite(t.TempDir()); got != nil {
 		t.Errorf("stripeLoginSite(unrelated) = %v, want nil", got)
+	}
+}
+
+// stripe:config saves thin events and their route, an unrelated change keeps
+// them, and an empty --thin-events goes back to the normal listener.
+func TestStripeConfigCmd_ThinEvents(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := config.AddSite(config.Site{Name: "shop", Path: dir, Domains: []string{"shop.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) error {
+		cmd := newStripeConfigCmd()
+		cmd.SilenceUsage, cmd.SilenceErrors = true, true
+		cmd.SetArgs(args)
+		return cmd.Execute()
+	}
+	resolve := func() config.StripeForward {
+		t.Helper()
+		f, err := config.ResolveStripeForward(dir, "https://shop.test", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	if err := run("--path", "/webhook", "--thin-events", "v2.core.account.updated,v2.core.account.created", "--thin-path", "/thin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("--path", "/hook"); err != nil {
+		t.Fatal(err)
+	}
+	if f := resolve(); f.URL != "https://shop.test/hook" || f.ThinURL != "https://shop.test/thin" || len(f.ThinEvents) != 2 {
+		t.Errorf("saved = %+v", f)
+	}
+	if err := run("--thin-path", "/hook", "--project-name", "acme"); err == nil {
+		t.Error("accepted one route for both kinds of event")
+	}
+	if got := config.StripeProjectName(dir); got != "" {
+		t.Errorf("a refused save still set the project to %q", got)
+	}
+	if err := run("--thin-events", ""); err != nil {
+		t.Fatal(err)
+	}
+	if f := resolve(); f.ThinURL != "" || len(f.ThinEvents) != 0 {
+		t.Errorf("after clearing = %+v", f)
+	}
+}
+
+// Starting a unit that is already running does nothing, so listening again
+// with new settings has to restart it.
+func TestStripeStartExplicit_RestartsARunningListener(t *testing.T) {
+	swapMgr(t, &fakeServiceMgr{})
+	fake := &statefulLifecycle{active: map[string]bool{"lerd-stripe-shop": true}}
+	podman.UnitLifecycle = fake
+	t.Cleanup(func() { podman.UnitLifecycle = nil })
+
+	forward := config.StripeForward{URL: "https://shop.test/webhook", ThinEvents: []string{"v2.core.account.updated"}}
+	if err := stripeStartExplicit("shop", config.StripeAuth{APIKey: "sk_test_x"}, forward); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(fake.calls, "restart lerd-stripe-shop") {
+		t.Errorf("calls = %v, want a restart", fake.calls)
 	}
 }

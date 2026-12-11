@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import DetailPanel from '$components/DetailPanel.svelte';
   import SiteHeader from './SiteHeader.svelte';
   import SiteOverview from './SiteOverview.svelte';
@@ -86,6 +87,24 @@
   // and the tab row marks it, without forgetting the choice for when it returns.
   const shown = $derived((active.startsWith('plugin:') && !activePlugin) || (active === 'build' && !canBuild) ? 'overview' : active);
 
+  const branchOf = (domain: string) => site.worktrees?.find((w) => w.domain === domain)?.branch ?? '';
+
+  // A percent sign that escapes nothing is part of the id itself.
+  function unescape(id: string): string {
+    try {
+      return decodeURIComponent(id);
+    } catch {
+      return id;
+    }
+  }
+
+  // What a link to a plugin's tab points at inside it, handed to its page:
+  // #sites/<domain>/plugin:<name>/<open>.
+  const pluginOpen = $derived.by(() => {
+    const [domain, seg, ...open] = $routeRest.split('/');
+    return seg === active && branchOf(domain) === activeWorktreeBranch ? unescape(open.join('/')) : '';
+  });
+
   // The route can deep-link a sub-tab (e.g. dump notifications go to
   // #sites/<domain>/dumps). When the second segment names a tab, honour it
   // and overwrite the stored selection. A third segment names the Debug lens,
@@ -101,6 +120,11 @@
     } else if (seg.startsWith('plugin:')) {
       active = seg as TabId;
     }
+    // A worktree's domain picks that worktree, and a plugin tab's hash always
+    // names its checkout, so the site's own domain picks the main one. Untracked,
+    // so the sites poll does not undo a later pick.
+    const branch = untrack(() => branchOf(parts[0]));
+    if (branch || seg.startsWith('plugin:')) activeWorktreeBranch = branch;
     if (seg === 'dumps' && isDebugLens(parts[2])) debugLens.set(parts[2] as DebugLens);
   });
 
@@ -131,7 +155,14 @@
   // appeared to do nothing.
   function selectTab(t: TabId) {
     active = t;
-    goToTab('sites', `${site.domain}/${t}`);
+    const domain = t.startsWith('plugin:') ? activeWorktreeDomain(site, activeWorktreeBranch) : site.domain;
+    goToTab('sites', `${domain}/${t}`);
+  }
+
+  // Picking another checkout leaves the one the hash names, so it is rewritten.
+  function pickWorktree(branch: string) {
+    activeWorktreeBranch = branch;
+    if (active.startsWith('plugin:') || branchOf($routeRest.split('/')[0])) selectTab(active);
   }
 
   const tabBtn = (tab: TabId, isActive: boolean) =>
@@ -169,7 +200,7 @@
     {site}
     tabs={site.paused || !hasExtraTabs ? undefined : tabs}
     {activeWorktreeBranch}
-    onWorktreeChange={(b) => (activeWorktreeBranch = b)}
+    onWorktreeChange={pickWorktree}
     onOpenNginx={() => (nginxOpen = true)}
   />
   {#if site.paused}
@@ -215,7 +246,7 @@
         plugin={activePlugin.name}
         url={activePlugin.site_tab.url}
         title={activePlugin.site_tab.title}
-        context={{ site: site.name ?? '', domain: activeWorktreeDomain(site, activeWorktreeBranch), branch: activeWorktreeBranch }}
+        context={{ site: site.name ?? '', domain: activeWorktreeDomain(site, activeWorktreeBranch), branch: activeWorktreeBranch, ...(pluginOpen && { open: pluginOpen }) }}
       />
     </div>
   {/if}

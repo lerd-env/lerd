@@ -153,6 +153,10 @@ type EnrichedSite struct {
 	StripeSecretEnvKey string
 	// StripeProjectName is the Stripe CLI login the listener signs in with.
 	StripeProjectName string
+	// StripeThinEvents are the thin events the listener forwards, to
+	// StripeThinPath when set and to the webhook path alone otherwise.
+	StripeThinEvents []string
+	StripeThinPath   string
 
 	// Custom framework workers
 	FrameworkWorkers []WorkerInfo
@@ -573,6 +577,7 @@ func (e *EnrichedSite) enrichStripe() {
 	}
 	e.StripeSecretSet = true
 	e.StripeWebhookPath = config.StripeWebhookPath(e.Path)
+	e.StripeThinEvents, e.StripeThinPath = config.StripeThinSettings(e.Path)
 	status, _ := unitStatusFn("lerd-stripe-" + e.Name)
 	e.StripeRunning = status == "active"
 }

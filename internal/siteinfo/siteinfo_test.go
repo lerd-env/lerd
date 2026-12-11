@@ -1048,6 +1048,17 @@ func TestEnrichStripe(t *testing.T) {
 			t.Errorf("StripeProjectName = %q, want acme", e.StripeProjectName)
 		}
 	})
+
+	t.Run("thin events and their route are reported", func(t *testing.T) {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, ".env"), []byte("STRIPE_SECRET=sk_test_x\n"), 0644)
+		os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("stripe:\n  thin_events: [v2.core.account.updated]\n  thin_path: /thin\n"), 0644)
+		e := &EnrichedSite{Path: dir, Name: "shop"}
+		e.enrichStripe()
+		if len(e.StripeThinEvents) != 1 || e.StripeThinEvents[0] != "v2.core.account.updated" || e.StripeThinPath != "/thin" {
+			t.Errorf("thin settings = %v, %q", e.StripeThinEvents, e.StripeThinPath)
+		}
+	})
 }
 
 // ── Worker enrichment ───────────────────────────────────────────────────────

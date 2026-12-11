@@ -216,7 +216,7 @@ A portable, self-contained description of a project's local environment. Created
 | `container` | Custom container config for non-PHP sites. When present, lerd builds a dedicated container from the project's Containerfile and nginx reverse-proxies to it. See below and [Custom Containers](./usage/custom-containers.md) |
 | `custom_workers` | Custom worker definitions (name to config map). Works for both PHP and custom container sites. See below |
 | `db` | Database targeting for non-PHP projects: `service` (e.g. `mysql`, `postgres`) and `database` name |
-| `stripe` | Optional Stripe webhook listener config: `path` (forward route, defaults to `/stripe/webhook`), `secret_env_key` (which `.env` key holds the secret, defaults to auto-detection) and `project_name` (a `stripe login --project-name` login used instead of the `.env` secret, written to `.lerd.local.yaml`). See [Stripe](./usage/stripe.md) |
+| `stripe` | Optional Stripe webhook listener config: `path` (forward route, defaults to `/stripe/webhook`), `secret_env_key` (which `.env` key holds the secret, defaults to auto-detection), `project_name` (a `stripe login --project-name` login used instead of the `.env` secret, written to `.lerd.local.yaml`), plus `thin_events` and `thin_path` to forward thin events. See [Stripe](./usage/stripe.md) |
 | `mcp_inject` | Set `false` to opt the project out of automatic AI/MCP config refresh. `lerd update`/`install` then never rewrites this project's committed MCP config or skill files. An explicit `lerd mcp:inject` still writes. See [MCP](./features/mcp.md#project-scoped-registration) |
 
 ### Basic example

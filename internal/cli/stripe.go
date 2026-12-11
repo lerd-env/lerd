@@ -111,10 +111,11 @@ func newStripeConfigCmd() *cobra.Command {
 	var webhookPath string
 	var secretEnvKey string
 	var projectName string
+	var thin stripeThinFlags
 
 	cmd := &cobra.Command{
 		Use:   "stripe:config",
-		Short: "Show or set the Stripe webhook path, secret env key and CLI project for the current site (without starting the listener)",
+		Short: "Show or set the Stripe webhook path, secret env key, CLI project and thin events for the current site (without starting the listener)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cwd, err := os.Getwd()
@@ -127,7 +128,7 @@ func newStripeConfigCmd() *cobra.Command {
 			}
 
 			// No flags: report the current config instead of writing anything.
-			if !cmd.Flags().Changed("path") && !cmd.Flags().Changed("secret-env-key") && !cmd.Flags().Changed("project-name") {
+			if !cmd.Flags().Changed("path") && !cmd.Flags().Changed("secret-env-key") && !cmd.Flags().Changed("project-name") && !thin.changed(cmd) {
 				key, _ := config.ResolveStripeSecret(cwd)
 				if key == "" {
 					key = "(none found; looked for " + strings.Join(config.StripeSecretEnvCandidates, ", ") + ")"
@@ -138,25 +139,31 @@ func newStripeConfigCmd() *cobra.Command {
 				if name := config.StripeProjectName(cwd); name != "" {
 					fmt.Printf("  CLI project:    %s (used instead of the .env key)\n", name)
 				}
+				if events, thinPath := config.StripeThinSettings(cwd); len(events) > 0 {
+					fmt.Printf("  Thin events:    %s\n", strings.Join(events, ", "))
+					if thinPath == "" {
+						thinPath = "(none, the webhook path gets only thin events)"
+					}
+					fmt.Printf("  Thin path:      %s\n", thinPath)
+				}
 				return nil
 			}
 			if err := config.ValidateStripeSettings(webhookPath, projectName); err != nil {
 				return err
 			}
-			if cmd.Flags().Changed("project-name") {
-				if err := SetStripeProjectName(cwd, projectName); err != nil {
-					return err
-				}
-			}
-
 			// Only persist the path when --path was actually passed; its default
 			// value must not overwrite a previously-saved custom route.
 			pathArg := ""
 			if cmd.Flags().Changed("path") {
 				pathArg = webhookPath
 			}
-			if err := config.SetProjectStripe(cwd, pathArg, secretEnvKey); err != nil {
+			if err := config.SetProjectStripe(cwd, thin.update(cmd, pathArg, secretEnvKey)); err != nil {
 				return err
+			}
+			if cmd.Flags().Changed("project-name") {
+				if err := SetStripeProjectName(cwd, projectName); err != nil {
+					return err
+				}
 			}
 			fmt.Printf("Updated Stripe config for %s\n", site.Name)
 			fmt.Printf("  Webhook path:   %s\n", config.StripeWebhookPath(cwd))
@@ -168,7 +175,35 @@ func newStripeConfigCmd() *cobra.Command {
 	cmd.Flags().StringVar(&webhookPath, "path", config.DefaultStripeWebhookPath, "Webhook route path on your app")
 	cmd.Flags().StringVar(&secretEnvKey, "secret-env-key", "", "Which .env key holds the Stripe secret")
 	cmd.Flags().StringVar(&projectName, "project-name", "", "Sign in with this Stripe CLI login (stripe login --project-name) instead of the .env key (\"\" clears it)")
+	thin.register(cmd)
 	return cmd
+}
+
+// stripeThinFlags are the thin event flags stripe:config and stripe:listen share.
+type stripeThinFlags struct {
+	events []string
+	path   string
+}
+
+func (f *stripeThinFlags) register(cmd *cobra.Command) {
+	cmd.Flags().StringSliceVar(&f.events, "thin-events", nil, "Comma-separated thin events to forward, replacing the normal events unless --thin-path is set (persisted to .lerd.yaml, \"\" clears them)")
+	cmd.Flags().StringVar(&f.path, "thin-path", "", "Separate route for the thin events, so the normal events keep coming too (persisted to .lerd.yaml, \"\" clears it)")
+}
+
+func (f *stripeThinFlags) changed(cmd *cobra.Command) bool {
+	return cmd.Flags().Changed("thin-events") || cmd.Flags().Changed("thin-path")
+}
+
+// update adds the thin flags that were passed to a settings change.
+func (f *stripeThinFlags) update(cmd *cobra.Command, path, secretEnvKey string) config.StripeUpdate {
+	u := config.StripeUpdate{Path: path, SecretEnvKey: secretEnvKey}
+	if cmd.Flags().Changed("thin-events") {
+		u.ThinEvents = &f.events
+	}
+	if cmd.Flags().Changed("thin-path") {
+		u.ThinPath = &f.path
+	}
+	return u
 }
 
 func newStripeListenCmd() *cobra.Command {
@@ -176,6 +211,7 @@ func newStripeListenCmd() *cobra.Command {
 	var webhookPath string
 	var secretEnvKey string
 	var projectName string
+	var thin stripeThinFlags
 
 	cmd := &cobra.Command{
 		Use:   "stripe:listen",
@@ -190,19 +226,15 @@ func newStripeListenCmd() *cobra.Command {
 				return err
 			}
 
-			// --path and --secret-env-key persist to .lerd.yaml so the UI
-			// toggle and install restore reuse them. Persist before resolving
-			// so a same-invocation override takes effect immediately. Only pass
-			// the path when --path was actually given, otherwise its default
-			// value would clobber a previously-saved custom route.
-			if cmd.Flags().Changed("path") || cmd.Flags().Changed("secret-env-key") {
-				pathArg := ""
-				if cmd.Flags().Changed("path") {
-					pathArg = webhookPath
-				}
-				if err := config.SetProjectStripe(cwd, pathArg, secretEnvKey); err != nil {
-					return err
-				}
+			// Saved to .lerd.yaml before resolving, so they apply to this start and
+			// to later ones. --path only when given: its default would overwrite a
+			// saved custom route.
+			pathArg := ""
+			if cmd.Flags().Changed("path") {
+				pathArg = webhookPath
+			}
+			if err := config.SetProjectStripe(cwd, thin.update(cmd, pathArg, secretEnvKey)); err != nil {
+				return err
 			}
 
 			if cmd.Flags().Changed("project-name") {
@@ -239,7 +271,11 @@ func newStripeListenCmd() *cobra.Command {
 				return err
 			}
 
-			if err := stripeStartExplicit(siteName, auth, base+config.StripeWebhookPath(cwd)); err != nil {
+			forward, err := config.ResolveStripeForward(cwd, base, "")
+			if err != nil {
+				return err
+			}
+			if err := stripeStartExplicit(siteName, auth, forward); err != nil {
 				return err
 			}
 			if site, err := config.FindSite(siteName); err == nil {
@@ -252,6 +288,7 @@ func newStripeListenCmd() *cobra.Command {
 	cmd.Flags().StringVar(&webhookPath, "path", config.DefaultStripeWebhookPath, "Webhook route path on your app (persisted to .lerd.yaml)")
 	cmd.Flags().StringVar(&secretEnvKey, "secret-env-key", "", "Which .env key holds the Stripe secret (persisted to .lerd.yaml)")
 	cmd.Flags().StringVar(&projectName, "project-name", "", "Sign in with this Stripe CLI login (stripe login --project-name) instead of the .env key (persisted to .lerd.yaml)")
+	thin.register(cmd)
 	// stop hangs off the starter rather than sitting beside it at the root:
 	// two root commands whose Use began with stripe:listen made cobra resolve
 	// the documented `lerd stripe:listen` to an arbitrary one of the two.
@@ -287,8 +324,8 @@ func newStripeListenStopCmd() *cobra.Command {
 // writeStripeUnit writes (and enables on first write) the lerd-stripe-<site>
 // service unit without starting it. Shared by the CLI path (starts right
 // after) and the install restore path (defers start to the worker phase).
-func writeStripeUnit(siteName string, auth config.StripeAuth, forwardTo string) error {
-	changed, err := writeStripeUnitFile(siteName, auth, forwardTo)
+func writeStripeUnit(siteName string, auth config.StripeAuth, forward config.StripeForward) error {
+	changed, err := writeStripeUnitFile(siteName, auth, forward)
 	if err != nil || !changed {
 		return err
 	}
@@ -303,9 +340,9 @@ func writeStripeUnit(siteName string, auth config.StripeAuth, forwardTo string) 
 
 // writeStripeUnitFile writes the listener unit without reloading systemd, for
 // a caller that reloads once for a batch. Reports whether the file changed.
-func writeStripeUnitFile(siteName string, auth config.StripeAuth, forwardTo string) (bool, error) {
+func writeStripeUnitFile(siteName string, auth config.StripeAuth, forward config.StripeForward) (bool, error) {
 	unitName := "lerd-stripe-" + siteName
-	unit := podman.StripeListenUnit(siteName, auth, forwardTo)
+	unit := podman.StripeListenUnit(siteName, auth, forward)
 
 	changed, err := services.Mgr.WriteServiceUnitIfChanged(unitName, unit)
 	if err != nil {
@@ -314,24 +351,27 @@ func writeStripeUnitFile(siteName string, auth config.StripeAuth, forwardTo stri
 	return changed, nil
 }
 
-func stripeStartExplicit(siteName string, auth config.StripeAuth, forwardTo string) error {
-	if err := writeStripeUnit(siteName, auth, forwardTo); err != nil {
+func stripeStartExplicit(siteName string, auth config.StripeAuth, forward config.StripeForward) error {
+	if err := writeStripeUnit(siteName, auth, forward); err != nil {
 		return err
 	}
-	return launchStripeUnit(siteName, forwardTo)
+	// A restart, so a listener already running picks up the new settings.
+	return launchStripeUnit(siteName, forward, podman.RestartUnit)
 }
 
-// launchStripeUnit starts a listener whose unit is already written and loaded.
-func launchStripeUnit(siteName, forwardTo string) error {
+// launchStripeUnit runs a listener whose unit is already written and loaded.
+// launch is podman.StartUnit or podman.RestartUnit (not services.Mgr) so
+// AfterUnitChange fires and the dashboard reflects the new state by itself.
+func launchStripeUnit(siteName string, forward config.StripeForward, launch func(string) error) error {
 	unitName := "lerd-stripe-" + siteName
-	// podman.StartUnit (not services.Mgr.Start) so AfterUnitChange fires
-	// and the dashboard reflects the new state without a manual refresh.
-	if err := podman.StartUnit(unitName); err != nil {
+	if err := launch(unitName); err != nil {
 		return fmt.Errorf("starting stripe listener: %w", err)
 	}
 
 	feedback.Start("starting stripe listener").OK("")
-	feedback.Note("forwarding to: " + forwardTo)
+	for _, line := range forward.Describe() {
+		feedback.Note(line)
+	}
 	feedback.Note("logs: " + unitLogHint(unitName))
 	return nil
 }
@@ -363,8 +403,11 @@ func prepareStripeStart(siteName, sitePath, siteBaseURL string) (bool, func() er
 	if err != nil {
 		return false, nil, err
 	}
-	forwardTo := siteBaseURL + config.StripeWebhookPath(sitePath)
-	changed, err := writeStripeUnitFile(siteName, auth, forwardTo)
+	forward, err := config.ResolveStripeForward(sitePath, siteBaseURL, "")
+	if err != nil {
+		return false, nil, err
+	}
+	changed, err := writeStripeUnitFile(siteName, auth, forward)
 	if err != nil {
 		return false, nil, err
 	}
@@ -374,7 +417,7 @@ func prepareStripeStart(siteName, sitePath, siteBaseURL string) (bool, func() er
 				feedback.Warn("enable: %v", err)
 			}
 		}
-		if err := launchStripeUnit(siteName, forwardTo); err != nil {
+		if err := launchStripeUnit(siteName, forward, podman.StartUnit); err != nil {
 			return err
 		}
 		ClearIdleSuspendOnStart(siteName, sitePath, "stripe")
@@ -391,7 +434,11 @@ func StripeRestoreUnit(siteName, sitePath, siteBaseURL string) error {
 	if err != nil {
 		return err
 	}
-	return writeStripeUnit(siteName, auth, siteBaseURL+config.StripeWebhookPath(sitePath))
+	forward, err := config.ResolveStripeForward(sitePath, siteBaseURL, "")
+	if err != nil {
+		return err
+	}
+	return writeStripeUnit(siteName, auth, forward)
 }
 
 // restoreStripeWorker rewrites the listener unit even when it is already

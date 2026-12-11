@@ -2,7 +2,7 @@
   import Modal from '$components/Modal.svelte';
   import DetailButton from '$components/DetailButton.svelte';
   import { closeModal, modal } from '$stores/modals';
-  import { unlinkSite, loadSites, sites, previewSiteDirDelete, type SiteDirReport } from '$stores/sites';
+  import { unlinkSite, loadSites, sites, siteOfDomain, previewSiteDirDelete, type SiteDirReport } from '$stores/sites';
   import { accessMode } from '$stores/accessMode';
   import { routeRest, goToTab } from '$stores/route';
   import { get } from 'svelte/store';
@@ -41,6 +41,7 @@
     busy = true;
     error = '';
     const domain = target.domain;
+    const before = get(sites);
     const res = deleteDir ? await unlinkSite(domain, typed) : await unlinkSite(domain);
     busy = false;
     if (!res.ok) {
@@ -50,7 +51,7 @@
     await loadSites();
     closeModal();
     // Leave the route of a site that no longer exists, so the URL and tab title stop naming it.
-    if (get(routeRest).split('/')[0] === domain) goToTab('sites');
+    if (siteOfDomain(before, get(routeRest).split('/')[0])?.domain === domain) goToTab('sites');
   }
 </script>
 

@@ -13,6 +13,7 @@
     toggleReverb,
     toggleStripe,
     setStripeConfig,
+    stripeSettings,
     toggleWorker,
     saveWorkerOptions,
     setWorktreeDBIsolated,
@@ -527,11 +528,9 @@
           running={Boolean(site.stripe_running)}
           asleep={asleepWorkers.has('stripe')}
           loading={isPending('stripe')}
-          webhookPath={site.stripe_webhook_path}
-          secretEnvKey={site.stripe_secret_env_key}
-          projectName={site.stripe_project_name}
+          settings={stripeSettings(site)}
           onToggle={() => transition('stripe', !site.stripe_running, () => toggleStripe(site))}
-          onSaveConfig={(path, key, project) => setStripeConfig(site, path, key, project)}
+          onSaveConfig={(settings) => setStripeConfig(site, settings)}
           onLogs={logsFor('stripe')}
         />
       {/if}
