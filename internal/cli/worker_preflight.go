@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
-	"github.com/geodro/lerd/internal/envfile"
 	nodeDet "github.com/geodro/lerd/internal/node"
 	"github.com/geodro/lerd/internal/podman"
 )
@@ -141,11 +140,8 @@ func requiredServiceFor(sitePath string, w config.FrameworkWorker) string {
 	if w.RequiresService == nil || w.RequiresService.Name == "" {
 		return ""
 	}
-	if cond := w.RequiresService.WhenEnv; cond != "" {
-		key, want, ok := strings.Cut(cond, "=")
-		if !ok || envfile.ReadKey(filepath.Join(sitePath, ".env"), key) != want {
-			return ""
-		}
+	if cond := w.RequiresService.WhenEnv; cond != "" && !config.EnvHolds(sitePath, cond) {
+		return ""
 	}
 	if config.ExternalServiceFilling(sitePath, w.RequiresService.Name) != nil {
 		return ""

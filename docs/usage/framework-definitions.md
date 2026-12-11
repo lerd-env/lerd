@@ -466,8 +466,10 @@ workers:
                                   #   name: redis
                                   #   when_env: QUEUE_CONNECTION=redis
                                   # `when_env` narrows the requirement to sites whose .env
-                                  # carries that KEY=VALUE. lerd refuses the start and names
-                                  # the service instead of letting the worker crash-loop.
+                                  # carries that KEY=VALUE, read as dotenv reads it, so an
+                                  # inline `# comment` after the value still counts. lerd
+                                  # refuses the start and names the service instead of
+                                  # letting the worker crash-loop.
     restart: always               # a systemd Restart= policy (default: always). Validated
                                   # before the unit is written; a value this lerd does not
                                   # know is refused rather than written, since systemd

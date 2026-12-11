@@ -684,6 +684,8 @@ Removing a service and what it leaves behind:
 
 - [ ] `lerd queue:start`, dispatch a job, it runs; `lerd queue:stop` stops it
 - [ ] `lerd schedule:start` / `stop`
+- [ ] With redis stopped and `QUEUE_CONNECTION=redis # a comment` in `.env`,
+      `lerd worker start queue` refuses and says to start redis
 - [ ] `lerd worker list` shows the framework's workers from the store YAML
 - [ ] `lerd worker start <name>` / `stop <name>` for a non-queue worker
 - [ ] Horizon: `lerd horizon:start`, its dashboard route answers **200**,
