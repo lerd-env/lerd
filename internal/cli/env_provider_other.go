@@ -49,7 +49,7 @@ func RestoreProvidedEnv() {
 		if err == nil && !slices.ContainsFunc(cur.Sites, func(c config.Site) bool {
 			return c.Name == s.Name && !c.Ignored
 		}) {
-			dropProvidedEnv(s.Name)
+			removeProvidedEnv(s.Name)
 		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
@@ -31,6 +32,11 @@ func refreshProvidedEnv(site config.Site, approve bool) error {
 	if !validProvidedEnvSite(site.Name) {
 		return fmt.Errorf("env_provider: site name %q cannot name a provided env file", site.Name)
 	}
+	unlock, err := lockProvidedEnv(site.Name)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if approve {
 		if err := config.ApproveSiteCommand(site.Name, proj.EnvProvider); err != nil {
 			return err
@@ -52,6 +58,36 @@ func refreshProvidedEnv(site config.Site, approve bool) error {
 		return fmt.Errorf("env_provider failed: %w", err)
 	}
 	return storeProvidedEnv(site.Name, append(providedEnvHeader(site), stdout.Bytes()...))
+}
+
+// lockProvidedEnv makes the site's provider runs take turns across the CLI, the
+// dashboard and the watcher, from the run to its write or drop, so a slow run
+// that fails cannot drop the file a newer one wrote meanwhile.
+func lockProvidedEnv(siteName string) (unlock func(), err error) {
+	if !validProvidedEnvSite(siteName) {
+		return nil, fmt.Errorf("site name %q cannot name a lock file", siteName)
+	}
+	if err := os.MkdirAll(config.RunDir(), 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(config.RunDir(), "provided-env-"+siteName+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return func() { _ = f.Close() }, nil
+}
+
+// removeProvidedEnv drops the site's file under its lock, so an unlink waits
+// for a run in progress rather than let that run's write outlive the site.
+func removeProvidedEnv(siteName string) {
+	if unlock, err := lockProvidedEnv(siteName); err == nil {
+		defer unlock()
+	}
+	dropProvidedEnv(siteName)
 }
 
 // validProvidedEnvSite mirrors the prepend's check on LERD_SITE, so a name lerd
