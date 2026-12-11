@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 
 	"github.com/geodro/lerd/internal/config"
@@ -106,7 +107,24 @@ var execPluginProcess = func(cmd *exec.Cmd) error {
 	if err := os.Chdir(cmd.Dir); err != nil {
 		return err
 	}
-	return syscall.Exec(cmd.Path, cmd.Args, cmd.Env)
+	return syscall.Exec(cmd.Path, cmd.Args, lastEnvWins(cmd.Env))
+}
+
+// lastEnvWins keeps each key's last value, as exec.Cmd does: syscall.Exec
+// passes duplicates through and getenv would read lerd's PATH, not the plugin's.
+func lastEnvWins(env []string) []string {
+	at := map[string]int{}
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		k, _, _ := strings.Cut(kv, "=")
+		if i, ok := at[k]; ok {
+			out[i] = kv
+			continue
+		}
+		at[k] = len(out)
+		out = append(out, kv)
+	}
+	return out
 }
 
 // runPluginProcess becomes the declared process. A plugin that is gone, revoked,

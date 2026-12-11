@@ -211,6 +211,7 @@ func Start(currentVersion string) error {
 		publishStatus()
 	})
 	go watchUpdates()
+	go watchPluginProcesses(10*time.Second, func() { eventbus.Default.Publish(eventbus.KindServices) })
 
 	// Drop the cache to idle cadence whenever the desktop session is idle
 	// or locked, so a focused tab on an unattended laptop still saves

@@ -643,3 +643,13 @@ func TestPrepareWorkerStart_RefusesAPluginProcessNameBeforeStoppingConflicts(t *
 		t.Errorf("a refused start touched units: %v", f.calls)
 	}
 }
+
+// The process replaces lerd through syscall.Exec, which keeps duplicate keys, so
+// the plugin's PATH has to be the only one or env reads lerd's first.
+func TestLastEnvWins(t *testing.T) {
+	got := lastEnvWins([]string{"PATH=/usr/bin", "HOME=/h", "PATH=/opt/lerd/bin:/usr/bin", "LERD_PROCESS=server"})
+	want := []string{"PATH=/opt/lerd/bin:/usr/bin", "HOME=/h", "LERD_PROCESS=server"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

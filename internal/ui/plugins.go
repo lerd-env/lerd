@@ -831,6 +831,31 @@ var (
 	pluginProcessStatus = podman.UnitStatus
 )
 
+// pluginProcessStateKey is every started process with its state, so a change in
+// any of them, a crash included, differs from the last one seen.
+func pluginProcessStateKey() string {
+	var b strings.Builder
+	for _, s := range pluginProcessServices() {
+		b.WriteString(s.PluginProcess + "=" + s.Status + "\n")
+	}
+	return b.String()
+}
+
+// watchPluginProcesses publishes the services when a plugin process changes on
+// its own: they are host processes, so the container poll never sees them.
+func watchPluginProcesses(every time.Duration, publish func()) {
+	last := pluginProcessStateKey()
+	for range time.Tick(every) {
+		if visibleClients.Load() == 0 {
+			continue
+		}
+		if cur := pluginProcessStateKey(); cur != last {
+			last = cur
+			publish()
+		}
+	}
+}
+
 // pluginProcessServices lists each started plugin process beside the workers,
 // so the dashboard's Workers card shows it with its state.
 func pluginProcessServices() []ServiceResponse {

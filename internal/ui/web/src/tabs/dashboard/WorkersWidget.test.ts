@@ -170,5 +170,8 @@ describe('WorkersWidget', () => {
     expect(screen.getByText('relay/server')).toBeInTheDocument();
     expect(screen.getByText('keg/mysql')).toBeVisible();
     expect(container.textContent).toContain('1 down');
+    expect(container.textContent).not.toContain('Nothing needs healing');
+    expect(container.textContent).toContain('1 failing');
+    expect(screen.queryByText('Heal all')).toBeNull();
   });
 });

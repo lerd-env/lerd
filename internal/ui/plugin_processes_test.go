@@ -277,3 +277,21 @@ func TestPluginProcessServices_ListsEachStartedProcess(t *testing.T) {
 		t.Errorf("second = %+v", got[1])
 	}
 }
+
+// A process that crashes on its own changes the key, which is what makes the
+// watcher publish the services to an open dashboard.
+func TestPluginProcessStateKey_ChangesWhenAProcessFails(t *testing.T) {
+	prevUnits, prevStatus := pluginProcessUnits, pluginProcessStatus
+	t.Cleanup(func() { pluginProcessUnits, pluginProcessStatus = prevUnits, prevStatus })
+	state := "active"
+	pluginProcessUnits = func() []string { return []string{"lerd-plugin-relay-server"} }
+	pluginProcessStatus = func(string) (string, error) { return state, nil }
+	before := pluginProcessStateKey()
+	if pluginProcessStateKey() != before {
+		t.Fatal("the key changed with nothing changing")
+	}
+	state = "failed"
+	if pluginProcessStateKey() == before {
+		t.Error("a failed process left the key as it was")
+	}
+}
