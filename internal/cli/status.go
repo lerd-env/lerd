@@ -73,18 +73,21 @@ func NewStatusCmd() *cobra.Command {
 // printNativePHPStatus reports the host pools, which are what serves under the
 // native runtime. Looking for images there failed every version at once while
 // PHP was up, since none of them has an image and the rebuild it pointed at
-// refuses on this runtime.
-func printNativePHPStatus(versions []string, running func(string) bool) {
+// refuses on this runtime. A pool lerd start does not keep reads as idle.
+func printNativePHPStatus(versions []string, running func(string) bool, kept map[string]bool) {
 	if len(versions) == 0 {
 		warn2("PHP versions", "none installed — run: lerd use 8.4")
 		return
 	}
 	for _, v := range versions {
-		if running(v) {
+		switch {
+		case running(v):
 			ok2("PHP " + v)
-			continue
+		case kept[v]:
+			fail2("PHP "+v, "pool not running", "lerd start")
+		default:
+			note2("PHP "+v, "idle — no site uses it")
 		}
-		fail2("PHP "+v, "pool not running", "lerd start")
 	}
 }
 
@@ -214,7 +217,7 @@ func runStatus(_ *cobra.Command, _ []string) error {
 	// PHP
 	if cfg.PHPRuntimeMode() == config.PHPRuntimeNative {
 		fmt.Println("\n[PHP (native)]")
-		printNativePHPStatus(nativephp.ListInstalled(), nativephp.Running)
+		printNativePHPStatus(nativephp.ListInstalled(), nativephp.Running, phpVersionsKept())
 	} else {
 		fmt.Println("\n[PHP FPM]")
 		printContainerPHPStatus()

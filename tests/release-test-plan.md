@@ -1673,6 +1673,9 @@ skipped rather than quietly passing it.
       of kind `vm` for each of those minutes, its memory close to the machine's
       row on the Resources card, and after `podman machine stop` and `start`
       the row carries on under the new process within a minute or two
+- [ ] With a second PHP version installed that no site uses and that is not
+      the default, `lerd start` leaves its pool stopped and `lerd status`
+      shows it as idle, not as a pool that is not running
 
 ## Phase 15 — plugins
 
