@@ -684,8 +684,6 @@ Removing a service and what it leaves behind:
 
 - [ ] `lerd queue:start`, dispatch a job, it runs; `lerd queue:stop` stops it
 - [ ] `lerd schedule:start` / `stop`
-- [ ] With redis stopped and `QUEUE_CONNECTION=redis # a comment` in `.env`,
-      `lerd worker start queue` refuses and says to start redis
 - [ ] `lerd worker list` shows the framework's workers from the store YAML
 - [ ] `lerd worker start <name>` / `stop <name>` for a non-queue worker
 - [ ] Horizon: `lerd horizon:start`, its dashboard route answers **200**,
@@ -844,6 +842,8 @@ The store's package layer sits under the definitions:
 - [ ] macOS: a custom worker whose command is `sh -c "FOO=bar php artisan
       queue:work"`: kill its host-side `podman exec` and one `queue:work` comes
       back in the container, not two; `lerd worker stop` leaves none
+- [ ] With redis stopped and `QUEUE_CONNECTION=redis # a comment` in `.env`,
+      `lerd worker start queue` refuses and says to start redis
 
 ---
 
