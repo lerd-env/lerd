@@ -58,6 +58,7 @@ check_out "Xdebug is loaded on 8.3" '^xdebug$' podman exec lerd-php83-fpm php -m
 expect_200 4.7 "$url"
 check "lerd xdebug off 8.3" lerd xdebug off 8.3
 expect_200 4.8 "$url"
+check_out "10.108 the PHP page's Check for updates reads every version" '"ok":true' curl -s -X POST -H 'X-Lerd-CSRF: 1' http://127.0.0.1:7073/api/php-versions/check-updates
 check "lerd php:ext add ds" lerd php:ext add ds
 check_out "4.9 ds is loaded, and adding redis is refused" '(^| )ds .*already ships' bash -c 'podman exec lerd-php83-fpm php -m | grep -x ds; lerd php:ext add redis 2>&1'
 check_not "4.10 lerd php:ext remove ds rebuilds cleanly" '^ds$' bash -c 'lerd php:ext remove ds >/dev/null && podman exec lerd-php83-fpm php -m'

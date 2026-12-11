@@ -214,31 +214,14 @@ export async function updatePhpVersions(
   return results;
 }
 
-// BaseImageStatus compares a version's image against the prebuilt base it was
-// built from. null when there is nothing to report: no recorded base (a local
-// build) or a registry that could not answer.
-export interface BaseImageStatus {
-  version: string;
-  ref?: string;
-  built_digest?: string;
-  latest_digest?: string;
-  stale: boolean;
-}
-
-// checkPhpUpdates forces a fresh registry read for a version's base image,
-// bypassing the digest cache. ok is false when the request itself failed.
-export async function checkPhpUpdates(
-  version: string
-): Promise<{ ok: boolean; status: BaseImageStatus | null }> {
+// checkAllPhpUpdates reads every installed version's update past the cache,
+// the base images in a container and the published builds natively.
+export async function checkAllPhpUpdates(): Promise<boolean> {
   try {
-    const res = await apiFetch('/api/php-versions/' + encodeURIComponent(version) + '/updates', {
-      method: 'POST'
-    });
-    if (!res.ok) return { ok: false, status: null };
-    const data = (await res.json().catch(() => null)) as BaseImageStatus | null;
-    return { ok: true, status: data };
+    const res = await apiFetch('/api/php-versions/check-updates', { method: 'POST' });
+    return res.ok;
   } catch {
-    return { ok: false, status: null };
+    return false;
   }
 }
 

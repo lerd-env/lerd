@@ -340,6 +340,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/nginx/", withCORS(handleNginxRoutes))
 	mux.HandleFunc("/api/php-versions", withCORS(handlePHPVersions))
 	mux.HandleFunc("/api/php-installable", withCORS(handlePHPInstallable))
+	mux.HandleFunc("/api/php-versions/check-updates", withCORS(publishAfter(handlePHPCheckUpdates, eventbus.KindStatus)))
 	mux.HandleFunc("/api/php-versions/install", withCORS(publishAfter(handlePHPInstall, eventbus.KindStatus, eventbus.KindSites)))
 	mux.HandleFunc("/api/php-versions/", withCORS(publishAfter(handlePHPVersionAction, eventbus.KindStatus, eventbus.KindSites)))
 	mux.HandleFunc("/api/node-versions", withCORS(handleNodeVersions))
@@ -3074,9 +3075,13 @@ func buildVersionResponse(currentVersion string, info *lerdUpdate.UpdateInfo) Ve
 }
 
 func handlePHPVersions(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, installedPHPVersions(nativeRuntimeActive(),
+	writeJSON(w, installedPHPVersionsFor(nativeRuntimeActive()))
+}
+
+func installedPHPVersionsFor(native bool) []string {
+	return installedPHPVersions(native,
 		func() []string { v, _ := phpPkg.ListInstalled(); return v },
-		nativephp.ListInstalled))
+		nativephp.ListInstalled)
 }
 
 func handleNodeVersions(w http.ResponseWriter, _ *http.Request) {
