@@ -240,7 +240,7 @@ jobs:
   # split jobs; always() stops a failed dependency from leaving it skipped, which would count as passing.
   gate-linux:
     name: Build & Test
-    needs: [ui, test, race, lint, docs]
+    needs: [ui, test, race, lint, docs, checkboxes]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -290,15 +290,17 @@ jobs:
         run: .githooks/pre-commit "origin/${{ github.base_ref }}"
 
   # The release lanes' checks name a checkbox by its id, so one already in the
-  # plan keeps it: a new checkbox goes at the end of its phase.
+  # plan keeps it: a new checkbox goes at the end of its phase. The steps, not the
+  # job, skip off a pull request so Build & Test can require the job.
   checkboxes:
     name: Checkbox ids
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
 
       - name: No checkbox already in the release test plan changes its id
+        if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.base_ref }}
         run: |
