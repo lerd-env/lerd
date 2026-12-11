@@ -42,3 +42,34 @@ func TestPHPState_ManualCheckReplacesTheAnswer(t *testing.T) {
 		t.Error("PHP 8.4 still shows the answer from before the manual check")
 	}
 }
+
+func TestCheckAllPHPUpdates_NativeRefreshesThePinsOnce(t *testing.T) {
+	stubPHPState(t, false)
+	refreshes := 0
+	prev := refreshNativePinsFn
+	refreshNativePinsFn = func() { refreshes++ }
+	t.Cleanup(func() { refreshNativePinsFn = prev })
+	phpState("8.4", true)
+	phpStateFn = func(string, bool) phpImageState { return phpImageState{Patch: "8.4.2", Update: true} }
+
+	checkAllPHPUpdates([]string{"8.3", "8.4"}, true)
+
+	if refreshes != 1 {
+		t.Errorf("refreshed the pins %d times, want 1", refreshes)
+	}
+	if !phpState("8.4", true).Update {
+		t.Error("PHP 8.4 still shows the answer from before the check")
+	}
+}
+
+func TestCheckAllPHPUpdates_ContainerReadsEveryBase(t *testing.T) {
+	stubPHPState(t, false)
+	var read []string
+	refreshPHPBaseFn = func(v string) any { read = append(read, v); return nil }
+
+	checkAllPHPUpdates([]string{"8.3", "8.4"}, false)
+
+	if len(read) != 2 || read[0] != "8.3" || read[1] != "8.4" {
+		t.Errorf("read bases %v, want [8.3 8.4]", read)
+	}
+}

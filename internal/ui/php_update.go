@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"context"
+	"net/http"
 	"strings"
 
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/tools"
 )
 
 // phpImageState is what the status shows for a PHP version's build: the patch
@@ -15,8 +18,9 @@ type phpImageState struct {
 
 // Seams so the cached answer can be tested without podman or the registry.
 var (
-	phpStateFn       = readPHPState
-	refreshPHPBaseFn = func(version string) any { return podman.RefreshBaseImageFreshness(version) }
+	phpStateFn          = readPHPState
+	refreshPHPBaseFn    = func(version string) any { return podman.RefreshBaseImageFreshness(version) }
+	refreshNativePinsFn = func() { tools.Refresh(context.Background()) }
 )
 
 // readPHPState asks the host build under the native runtime, where the patch
@@ -33,9 +37,38 @@ func readPHPState(version string, native bool) phpImageState {
 	return st
 }
 
+func phpUnitKey(version string) string {
+	return "lerd-php" + strings.ReplaceAll(version, ".", "") + "-fpm"
+}
+
+// checkAllPHPUpdates reads every version's update past the cache. The native
+// pins are one manifest for every version, so they are fetched once.
+func checkAllPHPUpdates(versions []string, native bool) {
+	if native {
+		refreshNativePinsFn()
+	}
+	for _, v := range versions {
+		if !native {
+			refreshPHPBaseFn(v)
+		}
+		updates.dropFor(phpUnitKey(v))
+	}
+}
+
+// handlePHPCheckUpdates is the PHP page's "Check for updates"; the status
+// event that follows carries the answers.
+func handlePHPCheckUpdates(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.NotFound(w, r)
+		return
+	}
+	native := nativeRuntimeActive()
+	checkAllPHPUpdates(installedPHPVersionsFor(native), native)
+	writeJSON(w, map[string]any{"ok": true})
+}
+
 // phpState is a PHP version's state from lerd-ui's hourly cache, keyed by its
 // FPM unit, so a rebuild restarting that unit drops it.
 func phpState(version string, native bool) phpImageState {
-	key := "lerd-php" + strings.ReplaceAll(version, ".", "") + "-fpm"
-	return cachedUpdate(updates, key, func() phpImageState { return phpStateFn(version, native) })
+	return cachedUpdate(updates, phpUnitKey(version), func() phpImageState { return phpStateFn(version, native) })
 }

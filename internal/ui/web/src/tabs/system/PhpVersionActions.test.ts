@@ -103,7 +103,6 @@ describe('PhpVersionActions', () => {
 
     await openMenu(container);
     expect(screen.getByText('Rebuild image')).toBeInTheDocument();
-    expect(screen.getByText('Check for updates')).toBeInTheDocument();
   });
 
   it('promotes rebuild to the button once the base is republished', () => {
@@ -123,14 +122,17 @@ describe('PhpVersionActions', () => {
     expect(screen.getByText('Terminal').closest('button')).not.toBeDisabled();
   });
 
-  // The action reads the pins past their cache and downloads only when they
-  // moved, so it is how you ask whether there is anything. Disabled, a build
-  // replaced without its version changing could never be taken from here.
-  it('leaves the native update action clickable with nothing known to fetch', async () => {
+  // The page header's check reads the pins past their cache, so the native
+  // update only shows once there is a newer build to take.
+  it('offers the native update only once a newer build is published', async () => {
     phpRuntimeStore.set('native');
     render(PhpVersionActions, { props: { version: '8.4' } });
     await tick();
-    expect(screen.getByText('Update build').closest('button')).not.toBeDisabled();
+    expect(screen.queryByText('Update build')).toBeNull();
+
+    setStatus({ update_available: true });
+    await tick();
+    expect(screen.getByText('Update build')).toBeInTheDocument();
     phpRuntimeStore.set('container');
   });
 });
