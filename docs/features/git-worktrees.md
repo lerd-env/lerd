@@ -272,7 +272,7 @@ When a worktree is removed (via `git worktree remove` directly or `lerd worktree
 3. LAN-share proxy + registry entry (port released).
 4. Isolated database, *only* via `lerd worktree remove`'s explicit prompt or the daemon's `scanWorktrees` startup sweep. Plain `git worktree remove` leaves the DB and its registry entry alone, so the user can recover by re-adding the worktree without losing migrations or seed data.
 
-Only the removed worktree is torn down. The other worktrees of the site keep their vhosts and nginx overrides as they were, whether that is a proxy to a dev server or the paused page.
+Only the removed worktree is torn down. The other worktrees of the site keep their vhosts and nginx overrides as they were, whether that is a proxy to a dev server or the paused page. Another site's worktrees are never touched either, including those of a site linked at a subdomain of this one's domain, such as `admin.myapp.test` next to `myapp.test`.
 
 The startup sweep also catches any registry entries whose worktree directory disappeared while the watcher was offline, restarting `lerd-watcher` reconciles state.
 
