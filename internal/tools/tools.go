@@ -186,23 +186,23 @@ func sources() []source {
 // the endpoint leaves the cached pins in place rather than reverting to the
 // embedded ones, so being offline never reads as "nothing to update".
 func Refresh(ctx context.Context) *Manifest {
-	m, _ := RefreshChecked(ctx)
-	return m
+	for _, src := range sources() {
+		if fetched, data := fetchPublished(ctx, src.urls); fetched != nil {
+			writeCache(src.cache, data)
+		}
+	}
+	return Load(ctx)
 }
 
-// RefreshChecked is Refresh that also says whether every published manifest
-// was fetched, since a failed fetch falls back to the cached pins silently.
-func RefreshChecked(ctx context.Context) (*Manifest, bool) {
-	ok := true
-	for _, src := range sources() {
-		fetched, data := fetchPublished(ctx, src.urls)
-		if fetched == nil {
-			ok = false
-			continue
-		}
-		writeCache(src.cache, data)
+// RefreshNativePHP refreshes only the native PHP builds' manifest and says
+// whether it was fetched, so the PHP page's check does not hang on the tools one.
+func RefreshNativePHP(ctx context.Context) bool {
+	fetched, data := fetchPublished(ctx, origin.NativePHPManifestURLs())
+	if fetched == nil {
+		return false
 	}
-	return Load(ctx), ok
+	writeCache(nativeCachePath(), data)
+	return true
 }
 
 func manifestCachePath() string {

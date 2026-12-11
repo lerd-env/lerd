@@ -20,7 +20,7 @@ type phpImageState struct {
 var (
 	phpStateFn          = readPHPState
 	refreshPHPBaseFn    = func(version string) any { return podman.RefreshBaseImageFreshness(version) }
-	refreshNativePinsFn = func() bool { _, ok := tools.RefreshChecked(context.Background()); return ok }
+	refreshNativePinsFn = func() bool { return tools.RefreshNativePHP(context.Background()) }
 )
 
 // readPHPState asks the host build under the native runtime, where the patch
