@@ -185,6 +185,22 @@ func TestRefreshProvidedEnv_SiteUnregisteredMidRunLeavesNoFile(t *testing.T) {
 	}
 }
 
+// A run whose command .lerd.yaml no longer names drops what it wrote, so a
+// removed or changed provider cannot have its old output served.
+func TestRefreshProvidedEnv_ProviderChangedMidRunLeavesNoFile(t *testing.T) {
+	site, release, run := hangingProvider(t)
+	if err := config.SaveProjectConfig(site.Path, &config.ProjectConfig{EnvProvider: "printf 'NEWER=1\\n'"}); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if err := <-run; err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if _, err := os.Stat(config.ProvidedEnvFile(site.Name)); !os.IsNotExist(err) {
+		t.Errorf("the old command's file outlived it: %v", err)
+	}
+}
+
 // A site with no provider needs no file, so a name that cannot name one is
 // no error there, as an unslugged directory name such as "my app" is not.
 func TestRefreshProvidedEnv_NoProviderTakesAnyName(t *testing.T) {

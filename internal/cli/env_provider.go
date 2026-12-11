@@ -61,12 +61,19 @@ func refreshProvidedEnv(site config.Site, approve bool) error {
 	if err := storeProvidedEnv(site.Name, append(providedEnvHeader(site), stdout.Bytes()...)); err != nil {
 		return err
 	}
-	// Unlink never waits on a run, so one it overtook drops what it wrote here;
-	// unlink updates the registry before its own drop, so either order is safe.
-	if !siteStillServed(site.Name) {
+	// Unlink and an edit never wait on a run, so one they overtook drops what it
+	// wrote here; each saves its change before its own drop, so either order is safe.
+	if !siteStillServed(site.Name) || !providerStillCurrent(site.Path, proj.EnvProvider) {
 		dropProvidedEnv(site.Name)
 	}
 	return nil
+}
+
+// providerStillCurrent reports whether .lerd.yaml still names the command that
+// ran. One that cannot be read proves nothing, so the file stays.
+func providerStillCurrent(dir, ran string) bool {
+	proj, err := config.LoadProjectConfig(dir)
+	return err != nil || (proj != nil && proj.EnvProvider == ran)
 }
 
 // siteStillServed reports whether the registry still serves the site. One that
