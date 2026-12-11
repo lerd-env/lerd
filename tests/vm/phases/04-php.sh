@@ -190,6 +190,11 @@ rm -f /tmp/lerd-vm-bleed.txt "$site/public/bleed.php"
 sed -i 's/^LERD_VM_SHARED=from-phpsite$/LERD_VM_SHARED=rotated/' "$site/lerd-vm-provider.sh"
 lerd env --yes </dev/null >/dev/null 2>&1
 check_out "4.25 a rotated value reaches the next request" '^rotated\|' curl -sk "$url/env.php"
+# The provider supplies keys .env.example lists and .env lacks, so the doctor
+# must not report them as drift.
+echo 'LERD_VM_SHARED=' >>"$site/.env.example"
+check_not "4.41 site:doctor reports no env drift for a provided key" 'Env Drift' bash -c "cd $site && lerd site:doctor"
+sed -i '/^LERD_VM_SHARED=$/d' "$site/.env.example"
 
 # A command of its own for the worker to run, since a queued closure cannot be
 # serialised from tinker's eval'd code. The worker loads the provided env when

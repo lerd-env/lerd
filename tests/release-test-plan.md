@@ -552,6 +552,8 @@ left there is where resolved fails over after one dropped upstream query:
       `lerd isolate 8.4`, the bare major read as `^8.0`
 - [ ] PHP 8.6, which ships no pecl: `lerd php:ext add lzf` builds it from its
       release tarball and it is loaded
+- [ ] With a provider set, `lerd site:doctor` shows no Env Drift for a key
+      `.env.example` lists and only the provider supplies
 
 ---
 
