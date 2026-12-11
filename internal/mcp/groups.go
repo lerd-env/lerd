@@ -185,16 +185,16 @@ var groupDispatch = map[string]map[string]handlerFn{
 		// the group action into the selector it expects.
 		"mode_get": func(a map[string]any) (any, *rpcError) { a["action"] = "get"; return execWorkersMode(a) },
 		"mode_set": func(a map[string]any) (any, *rpcError) { a["action"] = "set"; return execWorkersMode(a) },
-		// queue_start/queue_stop are the queue worker's own spelling of
-		// start/stop, kept because assistants reach for them by name.
-		"queue_start":    func(a map[string]any) (any, *rpcError) { a["worker"] = "queue"; return execWorkerStart(a) },
-		"queue_stop":     func(a map[string]any) (any, *rpcError) { a["worker"] = "queue"; return execWorkerStop(a) },
-		"horizon_start":  execHorizonStart,
-		"horizon_stop":   execHorizonStop,
-		"reverb_start":   execReverbStart,
-		"reverb_stop":    execReverbStop,
-		"schedule_start": execScheduleStart,
-		"schedule_stop":  execScheduleStop,
+		// The framework workers' own spellings of start/stop, kept because
+		// assistants reach for them by name; each is worker start or stop.
+		"queue_start":    namedWorker("queue", execWorkerStart),
+		"queue_stop":     namedWorker("queue", execWorkerStop),
+		"horizon_start":  namedWorker("horizon", execWorkerStart),
+		"horizon_stop":   namedWorker("horizon", execWorkerStop),
+		"reverb_start":   namedWorker("reverb", execWorkerStart),
+		"reverb_stop":    namedWorker("reverb", execWorkerStop),
+		"schedule_start": namedWorker("schedule", execWorkerStart),
+		"schedule_stop":  namedWorker("schedule", execWorkerStop),
 		"stripe_start":   execStripeListen,
 		"stripe_stop":    execStripeListenStop,
 		"stripe_config":  execStripeConfig,
@@ -483,7 +483,7 @@ func runtimeTool() mcpTool {
 func workerTool() mcpTool {
 	return mcpTool{
 		Name:        "worker",
-		Description: "Manage workers. action: list (CALL FIRST), start, stop, add, remove, health, heal, mode_get, mode_set. Framework workers: queue_*, horizon_*, reverb_*, schedule_*, stripe_* (start/stop/config). Use horizon_* instead of queue_* when laravel/horizon is installed. list reports each worker's tunable options; start takes them back.",
+		Description: "Manage workers. action: list (CALL FIRST), start, stop, add, remove, health, heal, mode_get, mode_set. Framework workers: queue_*, horizon_*, reverb_*, schedule_*, stripe_* (start/stop/config). Each is start/stop of that worker, as its framework definition allows. list reports each worker's tunable options; start takes them back.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
@@ -611,5 +611,14 @@ func diagTool() mcpTool {
 			},
 			Required: []string{"action"},
 		},
+	}
+}
+
+// namedWorker runs a worker start or stop for the worker the action names, so
+// it takes the same path as worker start: the store's rules, unit and checks.
+func namedWorker(worker string, exec func(map[string]any) (any, *rpcError)) func(map[string]any) (any, *rpcError) {
+	return func(a map[string]any) (any, *rpcError) {
+		a["worker"] = worker
+		return exec(a)
 	}
 }

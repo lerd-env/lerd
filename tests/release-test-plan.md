@@ -684,6 +684,9 @@ Removing a service and what it leaves behind:
 
 - [ ] `lerd queue:start`, dispatch a job, it runs; `lerd queue:stop` stops it
 - [ ] `lerd schedule:start` / `stop`
+- [ ] Over MCP, `schedule_start` starts the same unit `lerd worker start
+      schedule` writes, a timer or a service as the definition gives it, and
+      `schedule_stop` stops it
 - [ ] `lerd worker list` shows the framework's workers from the store YAML
 - [ ] `lerd worker start <name>` / `stop <name>` for a non-queue worker
 - [ ] Horizon: `lerd horizon:start`, its dashboard route answers **200**,

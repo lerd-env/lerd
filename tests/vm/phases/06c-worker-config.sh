@@ -131,3 +131,16 @@ check_out "6.61 a worker started with no .lerd.yaml writes it with the worker li
 mv .git.vm-bak .git
 mv .lerd.yaml.vm-bak .lerd.yaml
 lerd worker start queue </dev/null >/dev/null 2>&1
+# MCP's framework worker actions take the CLI's worker path, so schedule_start
+# writes the very unit lerd worker start does: a timer or a service, as the
+# definition gives it, and schedule_stop takes it down.
+sched_unit() { systemctl --user cat "lerd-schedule-$name.timer" "lerd-schedule-$name.service" 2>/dev/null; }
+sched_up() { systemctl --user is-active -q "lerd-schedule-$1.timer" || systemctl --user is-active -q "lerd-schedule-$1.service"; }
+lerd worker start schedule </dev/null >/dev/null 2>&1
+cli_unit=$(sched_unit)
+lerd worker stop schedule </dev/null >/dev/null 2>&1
+mcp_call worker "{\"action\":\"schedule_start\",\"site\":\"$name\"}" >/dev/null
+check "6.64 MCP schedule_start runs the unit lerd worker start writes" bash -c "[ -n \"\$1\" ] && [ \"\$1\" = \"\$2\" ]" _ "$cli_unit" "$(sched_unit)"
+check "6.64 [partial] and it is running" wait_for 30 sched_up "$name"
+mcp_call worker "{\"action\":\"schedule_stop\",\"site\":\"$name\"}" >/dev/null
+check "6.64 [partial] MCP schedule_stop stops it" bash -c "! systemctl --user is-active -q 'lerd-schedule-$name.timer' && ! systemctl --user is-active -q 'lerd-schedule-$name.service'"
