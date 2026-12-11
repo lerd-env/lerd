@@ -97,6 +97,39 @@ func TestAutoStopUnusedFPMs_leavesAContainerRunningACommand(t *testing.T) {
 	}
 }
 
+// The versions lerd status counts as needed are the ones autoStopUnusedFPMs
+// keeps: an active site's and the default, never a paused site's.
+func TestPHPVersionsKept(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.PHP.DefaultVersion = "8.5"
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	for name, v := range map[string]string{"live": "8.4", "asleep": "8.3"} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, ".php-version"), []byte(v+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := config.AddSite(config.Site{Name: name, Path: dir, Domains: []string{name + ".test"}, PHPVersion: v, Paused: name == "asleep"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	kept := phpVersionsKept()
+
+	for v, want := range map[string]bool{"8.5": true, "8.4": true, "8.3": false, "8.2": false} {
+		if kept[v] != want {
+			t.Errorf("kept[%s] = %v, want %v", v, kept[v], want)
+		}
+	}
+}
+
 // podman top prints php-fpm's own master and pools for an idle container; any
 // other process is a command still running in it.
 func TestFPMTopHasCommand(t *testing.T) {

@@ -1654,6 +1654,9 @@ skipped rather than quietly passing it.
       VM overhead kind row shows the machine's footprint less the containers in it so
       the kinds add up to the memory headline, and the host bar splits the
       same way as the kinds
+- [ ] With a second PHP version installed that no site uses and that is not
+      the default, `lerd start` leaves its pool stopped and `lerd status`
+      shows it as idle, not as a pool that is not running
 
 ## Phase 15 — plugins
 

@@ -115,7 +115,7 @@ systemctl --user start  lerd-php84-fpm
 systemctl --user stop   lerd-php84-fpm
 ```
 
-**`lerd status`**: stopped FPM containers for unused versions are reported as a warning, not an error.
+**`lerd status`**: a version no site uses reads as idle rather than as an error, whether it is a stopped FPM container or, on the native runtime, a pool `lerd start` stops for want of a site. On the native runtime, a version a site or worktree runs on, or the default, is still reported as not running when it is down.
 
 ## Pre-built images
 
