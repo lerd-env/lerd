@@ -4,7 +4,6 @@
   import {
     startPhp,
     stopPhp,
-    checkPhpUpdates,
     confirmPhpDownload,
     openPhpShell
   } from '$stores/phpVersions';
@@ -34,7 +33,6 @@
   let xdebugMenuOpen = $state(false);
   let xdebugRootEl: HTMLDivElement | undefined = $state();
   let xdebugMenuStyle = $state('');
-  let checking = $state(false);
 
   // Reset when the version changes so an open xdebug menu doesn't follow it.
   $effect(() => {
@@ -108,29 +106,6 @@
     }
   }
 
-  // Reads through to the registry, so it answers even when the cached digest is
-  // hours old. The result is a toast: a line in the row would push the controls
-  // out of line. The badge follows from the status.
-  async function runCheckUpdates() {
-    checking = true;
-    try {
-      const res = await checkPhpUpdates(version);
-      const label = 'PHP ' + version;
-      if (!res.ok) {
-        notifyLocalInfo('update_check', label, m.system_php_checkUpdatesFailed());
-        return;
-      }
-      notifyLocalInfo(
-        'update_check',
-        label,
-        res.status?.stale ? m.system_php_checkUpdatesFound() : m.system_php_checkUpdatesUpToDate()
-      );
-      await loadStatus();
-    } finally {
-      checking = false;
-    }
-  }
-
   // The shell runs in the host's terminal emulator, so the only thing the tab
   // can report is a launcher that never came up; the session itself lives out
   // there. A stopped container has nothing to exec into, hence the guard.
@@ -141,7 +116,7 @@
     }
   }
 
-  const versionBusy = $derived(fpmBusy || checking);
+  const versionBusy = $derived(fpmBusy);
 
   const rebuildAction = $derived<ButtonMenuAction>({
     id: 'rebuild',
@@ -154,9 +129,6 @@
     }
   });
 
-  // Always clickable: it reads the pins past their cache and downloads only
-  // when they moved, so it is how you ask whether there is anything. A build
-  // replaced without its version changing would otherwise be unreachable here.
   const updateAction = $derived<ButtonMenuAction>({
     id: 'update',
     tone: baseUpdate ? 'success' : undefined,
@@ -168,7 +140,8 @@
 
   const versionActions = $derived.by<ButtonMenuAction[]>(() => {
     if (native) {
-      const nativeActs: ButtonMenuAction[] = [updateAction];
+      // The page header's check finds a newer build; until then there is none to take.
+      const nativeActs: ButtonMenuAction[] = baseUpdate ? [updateAction] : [];
       if (!isDefault) {
         nativeActs.push({
           id: 'remove',
@@ -196,14 +169,6 @@
         title: m.system_php_shellTitle(),
         disabled: !running,
         onclick: openShell
-      },
-      {
-        id: 'check-updates',
-        icon: checkUpdatesIcon,
-        label: checking ? m.services_checkUpdatesChecking() : m.system_php_checkUpdates(),
-        title: m.system_php_checkUpdatesTitle(),
-        disabled: checking,
-        onclick: runCheckUpdates
       }
     ];
     if (!baseUpdate) {
@@ -258,9 +223,6 @@
 {/snippet}
 {#snippet terminalIcon()}
   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-{/snippet}
-{#snippet checkUpdatesIcon()}
-  <svg class={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 4 21 10 15 10"/></svg>
 {/snippet}
 
 <div bind:this={xdebugRootEl} class="relative inline-flex">

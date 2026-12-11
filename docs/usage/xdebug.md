@@ -18,7 +18,7 @@ Related: [PHP versions per project](/usage/php-versions), [php.ini overrides](/u
 | `lerd xdebug status` | Show Xdebug enabled/disabled state and active mode for all installed PHP versions |
 | `lerd xdebug pause [site] [--list] [--pid PID]` | Break the IDE debugger into a running worker/CLI process via Xdebug's control socket. `--list` shows candidate processes |
 
-In the dashboard, the same toggle and its mode sit on the version's row in System > PHP once you pick it.
+In the dashboard, the same toggle and its mode sit on each version's row in System > PHP.
 
 ## Turning it on
 

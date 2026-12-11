@@ -40,11 +40,25 @@ describe('PhpPage', () => {
     expect(dialog.queryByText('PHP 8.3')).toBeNull();
   });
 
+  it('checks every version for updates from the header', async () => {
+    const calls: string[] = [];
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push((init?.method ?? 'GET') + ' ' + url);
+      return new Response('{"ok":true}', { status: 200 });
+    }) as unknown as typeof fetch;
+    render(PhpPage);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }));
+
+    expect(calls.some((c) => c.startsWith('POST ') && c.endsWith('/api/php-versions/check-updates'))).toBe(true);
+  });
+
   it('leaves Update all to the viewer with control', () => {
     accessMode.set({ localControl: false, local: false, lanExposed: true, checked: true });
     status.update((s) => ({ ...s, php_fpms: [{ version: '8.4', running: true, update_available: true }] as never }));
     render(PhpPage);
     expect(screen.queryByRole('button', { name: 'Update all' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull();
   });
 
   // Every runtime page lists its versions as rows and installs from the last
@@ -59,12 +73,13 @@ describe('PhpPage', () => {
   });
 
   // The controls act on one version, so they ride on the row that is picked.
-  it('puts Xdebug on the selected version row only', () => {
+  // Xdebug is per version, so every row carries its own toggle, not just the picked one.
+  it('puts Xdebug on every version row', () => {
     render(PhpPage, { props: { initialVersion: '8.4' } });
     const xdebug = screen.getAllByText('Xdebug');
-    expect(xdebug).toHaveLength(1);
-    const row = screen.getByRole('button', { name: /PHP 8\.4/ }).parentElement!;
-    expect(row.contains(xdebug[0])).toBe(true);
+    expect(xdebug).toHaveLength(2);
+    const row = screen.getByRole('button', { name: /PHP 8\.3/ }).parentElement!;
+    expect(xdebug.some((x) => row.contains(x))).toBe(true);
   });
 
   // A notification opens #system/php-8.4 on a fresh page, before the list has

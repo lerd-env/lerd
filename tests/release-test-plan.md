@@ -1109,8 +1109,11 @@ Dashboard (drive it in a browser, not with curl):
       launchers and settings stay on screen
 - [ ] The System tab's LAN and remote-access toggles match the CLI state
 - [ ] System > PHP carries Xdebug, its mode and the version's action menu on
-      the selected row only, not above the tabs; both dropdowns open in full
+      every version's row, not above the tabs; both dropdowns open in full
       over the list, and at phone width the buttons wrap under the version
+- [ ] System > PHP's header **Check for updates** reads every version past the
+      cache on both runtimes; a native version shows **Update build** only once
+      a newer build is published
 - [ ] A command pinned to a site's control row runs from there, survives a
       reload, and unpins again
 - [ ] The shell button opens the terminal the desktop is configured to use, not

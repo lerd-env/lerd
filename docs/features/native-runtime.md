@@ -78,7 +78,7 @@ A patch is sometimes rebuilt without PHP itself changing, which is what happens 
 
 The binaries land in `~/.local/share/lerd/bin` as `php-native-<version>`, with their loadable extensions in `~/.local/share/lerd/native-php/<version>/modules`. Extensions are kept per version because they are named for the extension rather than the build, and a module only loads into the PHP it was compiled against. An update replaces the binary and its extensions together and then restarts the pool, since a running pool holds both open and keeps serving what it started with.
 
-**System → PHP** follows the runtime too. A version here offers **Update build** and **Remove**, and nothing that names an image: there is no base to rebuild, no ports to map and no container to open a shell in. Update is `php:update` for that one version, downloading the published build and restarting its pool, and Remove takes the host build down and deletes its binaries, extensions and generated pool config, which is what it takes for the version to actually leave the list.
+**System → PHP** follows the runtime too. A version here offers **Remove**, plus **Update build** once a newer build is published, and nothing that names an image: there is no base to rebuild, no ports to map and no container to open a shell in. Update is `php:update` for that one version, downloading the published build and restarting its pool, and Remove takes the host build down and deletes its binaries, extensions and generated pool config, which is what it takes for the version to actually leave the list. The published builds are cached for a day; **Check for updates** in the page header reads them again right away.
 
 ## What stays the same
 
