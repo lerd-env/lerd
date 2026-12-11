@@ -100,6 +100,7 @@
   "dashboard_disk_modalTitle": "Odzyskaj miejsce na dysku",
   "dashboard_disk_ownerLerd": "Obrazy Lerd",
   "dashboard_disk_ownerOther": "Inne obrazy",
+  "dashboard_disk_refreshFailed": "Czyszczenie zostało wykonane, ale nie udało się odświeżyć listy dysku. Spróbuj ponownie, aby zobaczyć, co zostało.",
   "dashboard_disk_reclaimable": "Odzyskiwalny dysk",
   "dashboard_disk_split": "{lerd} Lerd, {other} inne",
   "dashboard_disk_usageBody": "Własne obrazy Lerd zajmują {size} w {count} obraz(ach). Nic z tego nie zostanie usunięte podczas czyszczenia, dopóki jest używane.",

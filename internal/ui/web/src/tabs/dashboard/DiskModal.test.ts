@@ -26,9 +26,19 @@ function props(images: DiskImage[], over: Record<string, unknown> = {}) {
   };
 }
 
+// jsdom has no scrollIntoView, so a test that stubs it puts back whatever was
+// there, or nothing, rather than leaving the stub for the tests after it.
+const scrollDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+function stubScroll() {
+  const fn = vi.fn();
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { value: fn, configurable: true, writable: true });
+  return fn;
+}
+
 describe('DiskModal', () => {
   afterEach(() => {
-    vi.restoreAllMocks();
+    if (scrollDescriptor) Object.defineProperty(Element.prototype, 'scrollIntoView', scrollDescriptor);
+    else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 
   // One place for disk: what lerd holds and what a cleanup takes back sit
@@ -63,8 +73,7 @@ describe('DiskModal', () => {
   // Clean up on the card opens the same dialog, so it lands on the reclaim
   // section rather than leaving it below the image list.
   it('scrolls to the reclaim section when opened there', async () => {
-    const scrolled = vi.fn();
-    Element.prototype.scrollIntoView = scrolled;
+    const scrolled = stubScroll();
     const { getByText } = render(DiskModal, { props: props([img()], { section: 'reclaim' }) });
     await tick();
     expect(scrolled).toHaveBeenCalledTimes(1);
@@ -72,11 +81,24 @@ describe('DiskModal', () => {
   });
 
   it('stays at the top when opened from the disk figure', async () => {
-    const scrolled = vi.fn();
-    Element.prototype.scrollIntoView = scrolled;
+    const scrolled = stubScroll();
     render(DiskModal, { props: props([img()], { section: 'used' }) });
     await tick();
     expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('leaves no scrollIntoView stub behind for the next test', () => {
+    expect(Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')).toEqual(scrollDescriptor);
+  });
+
+  it('shows a refresh that failed in place of the lists, with Retry', () => {
+    const { getByText, queryByText } = render(DiskModal, {
+      props: props([img()], { stale: true, onretry: () => {} })
+    });
+    expect(getByText(/could not be refreshed/)).toBeTruthy();
+    expect(getByText('Retry')).toBeTruthy();
+    expect(queryByText('lerd-php84-fpm:local')).toBeNull();
+    expect(queryByText('Reclaim')).toBeNull();
   });
 
   // The whole point of the owner split: a user deciding whether to press the

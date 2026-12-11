@@ -11,11 +11,12 @@ vi.mock('$stores/stats', async (orig) => ({
   ...(await orig<typeof import('$stores/stats')>()),
   startStatsPolling: () => () => {}
 }));
-const { runCleanup } = vi.hoisted(() => ({ runCleanup: vi.fn() }));
+const { runCleanup, refreshDisk } = vi.hoisted(() => ({ runCleanup: vi.fn(), refreshDisk: vi.fn() }));
 vi.mock('$stores/disk', async (orig) => ({
   ...(await orig<typeof import('$stores/disk')>()),
   startDiskPolling: () => () => {},
-  runCleanup
+  runCleanup,
+  refreshDisk
 }));
 
 function snap(over: Partial<DiskSnapshot> = {}): DiskSnapshot {
@@ -138,7 +139,7 @@ describe('ResourcesWidget disk block', () => {
     disk.set(before);
     runCleanup.mockImplementation(async () => {
       disk.set(snap({ used_by_lerd_bytes: 900, used_images: [before.used_images[0]] }));
-      return { ok: true, removed: 1, reclaimedBytes: 300 };
+      return { ok: true, removed: 1, reclaimedBytes: 300, refreshed: true };
     });
     const { getByText, queryByText, getAllByRole } = render(ResourcesWidget);
     getByText('Clean up').click();
@@ -150,6 +151,37 @@ describe('ResourcesWidget disk block', () => {
     expect(getByText('lerd-php84-fpm:local')).toBeTruthy();
     expect(queryByText('docker.io/library/redis:7.0')).toBeNull();
     expect(queryByText('Reclaim disk')).toBeNull();
+  });
+
+  // A refresh that never landed would leave the removed images on screen as if
+  // current, so the dialog says so and offers to read again instead.
+  it('says the list could not be refreshed after a reclaim, and retries', async () => {
+    const before = snap({
+      used_by_lerd_bytes: 1200,
+      used_images: [{ ref: 'lerd-php84-fpm:local', in_use: true, bytes: 900 }],
+      reclaimable_bytes: 300,
+      lerd_bytes: 300,
+      images: [{ id: 'docker.io/library/redis:7.0', desc: 'unused service image', owner: 'lerd', bytes: 300 }]
+    });
+    disk.set(before);
+    runCleanup.mockResolvedValue({ ok: true, removed: 1, reclaimedBytes: 300, refreshed: false });
+    refreshDisk.mockImplementation(async () => {
+      disk.set(snap({ used_by_lerd_bytes: 900, used_images: before.used_images }));
+      return true;
+    });
+    const { getByText, queryByText } = render(ResourcesWidget);
+    getByText('Clean up').click();
+    await tick();
+    await fireEvent.click(getByText('Reclaim'));
+    await tick();
+    expect(getByText(/could not be refreshed/)).toBeTruthy();
+    expect(queryByText('docker.io/library/redis:7.0')).toBeNull();
+    expect(queryByText('Reclaim')).toBeNull();
+    await fireEvent.click(getByText('Retry'));
+    await tick();
+    expect(refreshDisk).toHaveBeenCalledTimes(1);
+    expect(queryByText(/could not be refreshed/)).toBeNull();
+    expect(getByText('lerd-php84-fpm:local')).toBeTruthy();
   });
 
   it('stays hidden while the scan is unavailable', () => {

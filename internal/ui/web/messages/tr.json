@@ -100,6 +100,7 @@
   "dashboard_disk_modalTitle": "Disk alanı geri kazan",
   "dashboard_disk_ownerLerd": "Lerd imajları",
   "dashboard_disk_ownerOther": "Diğer imajlar",
+  "dashboard_disk_refreshFailed": "Temizlik çalıştı, ancak disk listesi yenilenemedi. Geriye ne kaldığını görmek için yeniden deneyin.",
   "dashboard_disk_reclaimable": "Geri kazanılabilir disk",
   "dashboard_disk_split": "{lerd} Lerd, {other} diğer",
   "dashboard_disk_usageBody": "Lerd'in kendi imajları {count} imajda {size} yer kaplıyor. Referans verildiği sürece temizlikte hiçbiri silinmez.",

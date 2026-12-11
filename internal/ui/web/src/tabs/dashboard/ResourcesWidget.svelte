@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, untrack } from 'svelte';
   import DashboardCard from './DashboardCard.svelte';
   import DetailButton from '$components/DetailButton.svelte';
   import Icon from '$components/Icon.svelte';
@@ -10,7 +10,7 @@
   import { stats, statsLoaded, startStatsPolling, formatBytes } from '$stores/stats';
   import { tooltip } from '$lib/tooltip';
   import { goToTab } from '$stores/route';
-  import { disk, startDiskPolling, runCleanup } from '$stores/disk';
+  import { disk, startDiskPolling, runCleanup, refreshDisk } from '$stores/disk';
   import { serviceAction } from '$stores/services';
   import { accessMode } from '$stores/accessMode';
   import { KIND_COLORS, kindTotals, memorySegments, type KindGroup } from '$lib/resourceKinds';
@@ -38,13 +38,27 @@
     diskOpen = true;
   }
 
-  // A reclaim reloads the snapshot, so the dialog stays to show what is left.
+  // A reclaim reloads the snapshot, so the dialog stays to show what is left,
+  // or says the lists are old until a read lands.
+  let stale = $state(false);
+  $effect(() => {
+    void $disk;
+    untrack(() => (stale = false));
+  });
+
   async function doCleanup() {
     cleaning = true;
     cleanupError = undefined;
     const res = await runCleanup();
     cleaning = false;
     if (!res.ok) cleanupError = res.error ?? 'Cleanup failed';
+    else if (!res.refreshed) stale = true;
+  }
+
+  async function retryRefresh() {
+    cleaning = true;
+    await refreshDisk();
+    cleaning = false;
   }
 
   // Orphans get their own list: they are not lerd's to count as running.
@@ -264,7 +278,9 @@
   section={diskSection}
   loading={cleaning}
   error={cleanupError}
+  {stale}
   onconfirm={doCleanup}
+  onretry={retryRefresh}
   onclose={() => {
     if (!cleaning) diskOpen = false;
   }}

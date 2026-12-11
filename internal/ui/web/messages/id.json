@@ -100,6 +100,7 @@
   "dashboard_disk_modalTitle": "Reklamasi disk",
   "dashboard_disk_ownerLerd": "Image Lerd",
   "dashboard_disk_ownerOther": "Image lainnya",
+  "dashboard_disk_refreshFailed": "Pembersihan sudah berjalan, tetapi daftar disk tidak dapat diperbarui. Coba lagi untuk melihat yang tersisa.",
   "dashboard_disk_reclaimable": "Disk yang bisa direklamasi",
   "dashboard_disk_split": "{lerd} Lerd, {other} lainnya",
   "dashboard_disk_usageBody": "Image milik Lerd memakai {size} pada {count} image. Tidak ada yang dihapus saat pembersihan selama masih dirujuk.",

@@ -100,6 +100,7 @@
   "dashboard_disk_modalTitle": "回收磁碟空間",
   "dashboard_disk_ownerLerd": "Lerd 映像檔",
   "dashboard_disk_ownerOther": "其他映像檔",
+  "dashboard_disk_refreshFailed": "清理已執行，但無法重新整理磁碟清單。請重試以查看剩餘的項目。",
   "dashboard_disk_reclaimable": "可回收磁碟",
   "dashboard_disk_split": "Lerd {lerd}，其他 {other}",
   "dashboard_disk_usageBody": "Lerd 自身的映像檔共 {count} 個，佔用 {size}。每一列都是該映像檔所有層的完整大小，因此共用同一基底的列會互相重疊，總計則只計算一次共用層。只要仍被引用，清理就不會移除其中任何項目。",

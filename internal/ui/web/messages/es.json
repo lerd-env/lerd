@@ -100,6 +100,7 @@
   "dashboard_disk_modalTitle": "Recuperar disco",
   "dashboard_disk_ownerLerd": "Imágenes de Lerd",
   "dashboard_disk_ownerOther": "Otras imágenes",
+  "dashboard_disk_refreshFailed": "La limpieza se ejecutó, pero no se pudo actualizar la lista del disco. Reintenta para ver lo que queda.",
   "dashboard_disk_reclaimable": "Disco recuperable",
   "dashboard_disk_split": "{lerd} Lerd, {other} otras",
   "dashboard_disk_usageBody": "Las imágenes propias de Lerd ocupan {size} en {count} imagen(es). Nada de esto se elimina en una limpieza mientras siga referenciado.",

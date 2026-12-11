@@ -100,6 +100,7 @@
   "dashboard_disk_modalTitle": "Récupérer de l'espace disque",
   "dashboard_disk_ownerLerd": "Images Lerd",
   "dashboard_disk_ownerOther": "Autres images",
+  "dashboard_disk_refreshFailed": "Le nettoyage a été effectué, mais la liste du disque n'a pas pu être actualisée. Réessayez pour voir ce qui reste.",
   "dashboard_disk_reclaimable": "Disque récupérable",
   "dashboard_disk_split": "{lerd} Lerd, {other} autres",
   "dashboard_disk_usageBody": "Les images de Lerd occupent {size} sur {count} image(s). Rien n'est supprimé par un nettoyage tant que c'est référencé.",
