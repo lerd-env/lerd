@@ -1333,6 +1333,8 @@ Other surfaces:
       stopped left as a gap; hovering shows each kind's total, clicking pins
       that moment so the list shows what ran then, × goes back to now, and the
       history is fetched only as the dialog opens or the range changes
+- [ ] `node` run from a dependency's folder under `node_modules` gets the
+      site's Node, not one from the dependency's own `engines.node`
 
 ---
 
