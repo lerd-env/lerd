@@ -197,7 +197,7 @@ printf '#!/bin/sh\nprintf "LERD_VM_SHARED=from-local-bin\\n"\n' >"$HOME/.local/b
 chmod +x "$HOME/.local/bin/lerd-vm-secrets"
 sed -i 's/^env_provider: .*/env_provider: lerd-vm-secrets/' "$site/.lerd.yaml"
 (cd "$site" && env -i HOME="$HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" PATH=/usr/bin:/bin "$(command -v lerd)" env --yes) </dev/null >/dev/null 2>&1
-check_out "4.25 a provider in ~/.local/bin runs under a daemon's bare PATH" '^from-local-bin\|' curl -sk "$url/env.php"
+check_out "4.41 a provider in ~/.local/bin runs under a daemon's bare PATH" '^from-local-bin\|' curl -sk "$url/env.php"
 rm -f "$HOME/.local/bin/lerd-vm-secrets"
 sed -i 's/^env_provider: .*/env_provider: sh lerd-vm-provider.sh/' "$site/.lerd.yaml"
 
