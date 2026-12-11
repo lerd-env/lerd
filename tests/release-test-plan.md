@@ -850,6 +850,8 @@ The store's package layer sits under the definitions:
 - [ ] Over MCP, `schedule_start` starts the same unit `lerd worker start
       schedule` writes, a timer or a service as the definition gives it, and
       `schedule_stop` stops it
+- [ ] With redis stopped and `QUEUE_CONNECTION=redis # a comment` in `.env`,
+      `lerd worker start queue` refuses and says to start redis
 
 ---
 
