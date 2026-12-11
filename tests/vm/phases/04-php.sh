@@ -458,6 +458,11 @@ check "lerd link" bash -c "cd $DEMO_DIR && lerd link </dev/null"
 # lerd node runs the site's Node: a bare node is the guest's, or none at all, and
 # the shim is absent when nvm or fnm manages Node.
 check_out "10.82 after lerd link, composer in the container runs the site's Node" '^same$' bash -c "cd $DEMO_DIR && h=\$(lerd node --version) && c=\$(lerd composer exec -- node --version 2>/dev/null) && if [ \"\${h%%.*}\" = \"\${c%%.*}\" ]; then echo same; else echo \"host \$h container \$c\"; fi"
+# A dependency's install script runs node from its own folder; its loose engines range must not beat the site's pin.
+dep=$DEMO_DIR/node_modules/vm-engines-dep
+mkdir -p "$dep" && echo '{"engines":{"node":">= 10"}}' >"$dep/package.json"
+check_out "10.107 node run from inside node_modules gets the site's Node, not the dependency's engines" '^same$' bash -c "h=\$(cd $DEMO_DIR && lerd node --version) && d=\$(cd $dep && lerd node --version) && if [ \"\$h\" = \"\$d\" ]; then echo same; else echo \"site \$h dependency \$d\"; fi"
+rm -rf "$dep"
 # A version whose unit outlived its image (a failed build, a podman rmi) builds it on start.
 img=$PROJECTS/vmphpimg
 mkdir -p "$img" && echo 8.3 >"$img/.php-version"
