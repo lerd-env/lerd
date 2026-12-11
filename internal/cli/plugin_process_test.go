@@ -293,6 +293,59 @@ func TestStopPluginProcess_StopsAndRemovesItsUnit(t *testing.T) {
 	}
 }
 
+// A process stopping itself would take this CLI down with its group, so the stop
+// goes to lerd-ui with the plugin's token and the unit is left to it.
+func TestStopFromCLI_InsideTheProcessGoesThroughLerdUI(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", relayManifest)
+	f := fakeUnits(t)
+	if err := StartPluginProcess("relay", "server"); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.URL.Path+" "+r.Header.Get(plugins.TokenHeader))
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	t.Setenv("LERD_PROCESS", "server")
+	t.Setenv("LERD_PLUGIN_NAME", "relay")
+	t.Setenv("LERD_API_URL", srv.URL)
+	t.Setenv("LERD_API_TOKEN", "tok")
+
+	if err := stopPluginProcessFromCLI("relay", "server"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{"POST /api/plugin-processes/server/stop tok"}) {
+		t.Errorf("requests = %v", got)
+	}
+	if _, ok := f.units["lerd-plugin-relay-server"]; !ok {
+		t.Error("the CLI removed the unit itself instead of leaving it to lerd-ui")
+	}
+
+	// Another plugin's process, or lerd-ui down, stops in place.
+	t.Setenv("LERD_PLUGIN_NAME", "other")
+	if err := stopPluginProcessFromCLI("relay", "server"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.units["lerd-plugin-relay-server"]; ok || len(got) != 1 {
+		t.Errorf("a stop of another plugin's process should run in place: %v %v", f.units, got)
+	}
+}
+
+func TestStopFromCLI_ReportsWhatLerdUIRefused(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "plugin relay declares no process nope", http.StatusNotFound)
+	}))
+	defer srv.Close()
+	t.Setenv("LERD_PROCESS", "server")
+	t.Setenv("LERD_PLUGIN_NAME", "relay")
+	t.Setenv("LERD_API_URL", srv.URL)
+	t.Setenv("LERD_API_TOKEN", "tok")
+	if err := stopPluginProcessFromCLI("relay", "nope"); err == nil || !strings.Contains(err.Error(), "declares no process nope") {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestPluginProcessStates(t *testing.T) {
 	installNamedProcessPlugin(t, "relay", relayManifest)
 	f := fakeUnits(t)

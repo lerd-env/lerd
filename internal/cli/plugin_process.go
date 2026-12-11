@@ -3,10 +3,13 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
@@ -42,7 +45,7 @@ func newPluginProcessCmd() *cobra.Command {
 		Short: "Stop one of a plugin's processes",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
-			if err := StopPluginProcess(args[0], args[1]); err != nil {
+			if err := stopPluginProcessFromCLI(args[0], args[1]); err != nil {
 				return err
 			}
 			feedback.Done("Stopped " + args[0] + "/" + args[1])
@@ -240,6 +243,31 @@ func StopPluginProcess(plugin, process string) error {
 		return err
 	}
 	return podman.DaemonReloadFn()
+}
+
+// stopPluginProcessFromCLI sends a stop asked from inside one of the plugin's own
+// processes through lerd-ui, as stopping that process takes its process group or
+// cgroup down, this CLI with it, before the unit is removed.
+func stopPluginProcessFromCLI(plugin, process string) error {
+	url, token := os.Getenv("LERD_API_URL"), os.Getenv("LERD_API_TOKEN")
+	if os.Getenv("LERD_PROCESS") == "" || os.Getenv("LERD_PLUGIN_NAME") != plugin || url == "" || token == "" {
+		return StopPluginProcess(plugin, process)
+	}
+	req, err := http.NewRequest(http.MethodPost, url+"/api/plugin-processes/"+process+"/stop", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set(plugins.TokenHeader, token)
+	resp, err := (&http.Client{Timeout: 2 * time.Minute}).Do(req)
+	if err != nil {
+		return StopPluginProcess(plugin, process) // lerd-ui is not running
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	return fmt.Errorf("stopping %s/%s: %s", plugin, process, strings.TrimSpace(string(body)))
 }
 
 // RemovePlugin removes a plugin together with its processes and, through
