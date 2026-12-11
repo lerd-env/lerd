@@ -162,6 +162,12 @@ for l in lists(d):
 print(d if not sizes else sizes)
 sys.exit(0 if sizes == sorted(sizes, reverse=True) and sizes else 1)'"
 
+# The Disk dialog reads both of its sections from the one /api/disk response.
+check "11.35 [partial] the disk response carries lerd's images and what a cleanup reclaims" bash -c "curl -s $api/disk | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+sys.exit(0 if isinstance(d.get(\"used_images\"), list) and isinstance(d.get(\"images\"), list) and d[\"used_images\"] else 1)'"
+
 check_out "lerd cleanup auto status" 'on|off|enabled|disabled' lerd cleanup auto status
 check "lerd cleanup auto off" lerd cleanup auto off
 check "lerd cleanup auto on" lerd cleanup auto on

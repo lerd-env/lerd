@@ -92,6 +92,7 @@
   "dashboard_disk_cleanup": "Temizle",
   "dashboard_disk_held": "Çalışan kapsayıcılar {size} daha tutuyor, yeniden başlatınca boşalır",
   "dashboard_disk_idle": "boşta",
+  "dashboard_disk_idleNote": "Boşta, hiçbir konteynerin onu çalıştırmadığı anlamına gelir. Temizlik, boştaki bir imajı yalnızca Lerd'in yönettiği hiçbir şey artık ona başvurmadığında kaldırır, örneğin eski bir servis sürümünü.",
   "dashboard_disk_inUse": "kullanımda",
   "dashboard_disk_modalBody": "Bu öğeler yaklaşık {size} boşaltmak için kaldırılabilir:",
   "dashboard_disk_modalConfirm": "Geri kazan",

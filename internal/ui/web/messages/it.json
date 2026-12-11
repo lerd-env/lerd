@@ -92,6 +92,7 @@
   "dashboard_disk_cleanup": "Pulisci",
   "dashboard_disk_held": "{size} in più trattenuti dai container in esecuzione, liberati al riavvio",
   "dashboard_disk_idle": "inattiva",
+  "dashboard_disk_idleNote": "Inattiva significa che nessun container la esegue. Una pulizia rimuove un'immagine inattiva solo quando nulla di ciò che Lerd gestisce la nomina più, come una vecchia versione di un servizio.",
   "dashboard_disk_inUse": "in uso",
   "dashboard_disk_modalBody": "Questi elementi possono essere rimossi per liberare circa {size}:",
   "dashboard_disk_modalConfirm": "Recupera",

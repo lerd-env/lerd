@@ -92,6 +92,7 @@
   "dashboard_disk_cleanup": "Curăță",
   "dashboard_disk_held": "încă {size} ocupați de containere active, eliberați la repornire",
   "dashboard_disk_idle": "inactivă",
+  "dashboard_disk_idleNote": "Inactivă înseamnă că niciun container nu o rulează. O curățare elimină o imagine inactivă doar când nimic din ce gestionează Lerd nu o mai numește, cum ar fi o versiune veche a unui serviciu.",
   "dashboard_disk_inUse": "în uz",
   "dashboard_disk_modalBody": "Aceste elemente pot fi șterse pentru a elibera aproximativ {size}:",
   "dashboard_disk_modalConfirm": "Recuperează",

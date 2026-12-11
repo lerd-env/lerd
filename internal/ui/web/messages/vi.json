@@ -92,6 +92,7 @@
   "dashboard_disk_cleanup": "Dọn dẹp",
   "dashboard_disk_held": "{size} nữa đang bị các container đang chạy giữ, được giải phóng khi khởi động lại",
   "dashboard_disk_idle": "nhàn rỗi",
+  "dashboard_disk_idleNote": "Nhàn rỗi nghĩa là không container nào đang chạy nó. Việc dọn dẹp chỉ xóa một image nhàn rỗi khi không còn thứ gì Lerd quản lý tham chiếu tới nó, chẳng hạn một phiên bản dịch vụ cũ.",
   "dashboard_disk_inUse": "đang dùng",
   "dashboard_disk_modalBody": "Có thể xóa các mục này để giải phóng khoảng {size}:",
   "dashboard_disk_modalConfirm": "Thu hồi",

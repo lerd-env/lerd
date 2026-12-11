@@ -92,6 +92,7 @@
   "dashboard_disk_cleanup": "Aufräumen",
   "dashboard_disk_held": "{size} weitere von laufenden Containern belegt, werden beim Neustart frei",
   "dashboard_disk_idle": "ungenutzt",
+  "dashboard_disk_idleNote": "Ungenutzt heißt, dass kein Container es ausführt. Eine Bereinigung entfernt ein ungenutztes Image erst, wenn nichts, was Lerd verwaltet, es noch nennt, etwa eine alte Dienstversion.",
   "dashboard_disk_inUse": "in Benutzung",
   "dashboard_disk_modalBody": "Diese Elemente können entfernt werden, um etwa {size} freizugeben:",
   "dashboard_disk_modalConfirm": "Freigeben",

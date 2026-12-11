@@ -92,6 +92,7 @@
   "dashboard_disk_cleanup": "Wyczyść",
   "dashboard_disk_held": "{size} więcej zajęte przez działające kontenery, zwalniane po restarcie",
   "dashboard_disk_idle": "nieużywany",
+  "dashboard_disk_idleNote": "Nieużywany oznacza, że żaden kontener go nie uruchamia. Czyszczenie usuwa nieużywany obraz dopiero wtedy, gdy nic, czym zarządza Lerd, już go nie wskazuje, na przykład starą wersję usługi.",
   "dashboard_disk_inUse": "używany",
   "dashboard_disk_modalBody": "Te elementy można usunąć, aby zwolnić około {size}:",
   "dashboard_disk_modalConfirm": "Odzyskaj",

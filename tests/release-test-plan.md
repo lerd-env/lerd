@@ -1419,6 +1419,10 @@ Other surfaces:
       `lerd start` has run, though tmpfs came back empty
 - [ ] `lerd status` lists podman by name and version only, and its card under
       System > Tools shows the version with no pill, hint or update button
+- [ ] The resources card's disk figure and its Clean up button open one Disk
+      dialog, lerd's images first and what a cleanup reclaims below with the
+      Reclaim button, Clean up landing on the reclaim section, and after a
+      reclaim the dialog stays open on what is left
 
 ---
 

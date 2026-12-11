@@ -92,6 +92,7 @@
   "dashboard_disk_cleanup": "クリーンアップ",
   "dashboard_disk_held": "実行中のコンテナがさらに {size} を保持しています。再起動で解放されます",
   "dashboard_disk_idle": "未使用",
+  "dashboard_disk_idleNote": "未使用とは、どのコンテナも実行していないことを意味します。クリーンアップは、古いサービスのバージョンのように、Lerd が管理するものから参照されなくなった未使用イメージだけを削除します。",
   "dashboard_disk_inUse": "使用中",
   "dashboard_disk_modalBody": "これらの項目を削除すると約 {size} を解放できます:",
   "dashboard_disk_modalConfirm": "回収",

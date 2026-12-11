@@ -92,6 +92,7 @@
   "dashboard_disk_cleanup": "清理",
   "dashboard_disk_held": "執行中的容器還佔用 {size}，重新啟動後釋放",
   "dashboard_disk_idle": "閒置",
+  "dashboard_disk_idleNote": "閒置表示沒有容器在執行它。清理只會移除 Lerd 管理的項目都不再引用的閒置映像檔，例如舊版的服務。",
   "dashboard_disk_inUse": "使用中",
   "dashboard_disk_modalBody": "移除這些項目可釋放約 {size}：",
   "dashboard_disk_modalConfirm": "回收",

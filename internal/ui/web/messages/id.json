@@ -92,6 +92,7 @@
   "dashboard_disk_cleanup": "Bersihkan",
   "dashboard_disk_held": "{size} lagi ditahan oleh kontainer yang berjalan, dibebaskan saat mulai ulang",
   "dashboard_disk_idle": "menganggur",
+  "dashboard_disk_idleNote": "Menganggur berarti tidak ada kontainer yang menjalankannya. Pembersihan hanya menghapus image yang menganggur setelah tidak ada lagi yang dikelola Lerd menyebutnya, seperti versi layanan lama.",
   "dashboard_disk_inUse": "dipakai",
   "dashboard_disk_modalBody": "Item ini dapat dihapus untuk membebaskan sekitar {size}:",
   "dashboard_disk_modalConfirm": "Reklamasi",

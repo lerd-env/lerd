@@ -92,6 +92,7 @@
   "dashboard_disk_cleanup": "Limpiar",
   "dashboard_disk_held": "{size} más retenidos por contenedores en ejecución, se liberan al reiniciar",
   "dashboard_disk_idle": "inactiva",
+  "dashboard_disk_idleNote": "Inactiva significa que ningún contenedor la ejecuta. Una limpieza solo elimina una imagen inactiva cuando nada de lo que gestiona Lerd la sigue nombrando, como una versión antigua de un servicio.",
   "dashboard_disk_inUse": "en uso",
   "dashboard_disk_modalBody": "Estos elementos se pueden eliminar para liberar unos {size}:",
   "dashboard_disk_modalConfirm": "Recuperar",

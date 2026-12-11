@@ -11,9 +11,11 @@ vi.mock('$stores/stats', async (orig) => ({
   ...(await orig<typeof import('$stores/stats')>()),
   startStatsPolling: () => () => {}
 }));
+const { runCleanup } = vi.hoisted(() => ({ runCleanup: vi.fn() }));
 vi.mock('$stores/disk', async (orig) => ({
   ...(await orig<typeof import('$stores/disk')>()),
-  startDiskPolling: () => () => {}
+  startDiskPolling: () => () => {},
+  runCleanup
 }));
 
 function snap(over: Partial<DiskSnapshot> = {}): DiskSnapshot {
@@ -98,6 +100,56 @@ describe('ResourcesWidget disk block', () => {
     const { getByText } = render(ResourcesWidget);
     expect(getByText('Clean up')).toBeTruthy();
     expect(getByText('1.00 GB Lerd, 2.00 GB other')).toBeTruthy();
+  });
+
+  // Clean up and the disk figure open the one dialog, so what lerd holds is
+  // there beside what the cleanup would take.
+  it('opens the same dialog from Clean up, with lerd images beside what it reclaims', async () => {
+    disk.set(
+      snap({
+        used_by_lerd_bytes: 900,
+        used_images: [{ ref: 'lerd-php84-fpm:local', in_use: true, bytes: 900 }],
+        reclaimable_bytes: 300,
+        lerd_bytes: 300,
+        images: [{ id: 'docker.io/library/redis:7.0', desc: 'unused service image', owner: 'lerd', bytes: 300 }]
+      })
+    );
+    const { getByText, getAllByRole } = render(ResourcesWidget);
+    getByText('Clean up').click();
+    await tick();
+    expect(getAllByRole('dialog')).toHaveLength(1);
+    expect(getByText('lerd-php84-fpm:local')).toBeTruthy();
+    expect(getByText('docker.io/library/redis:7.0')).toBeTruthy();
+  });
+
+  // A reclaim refreshes the snapshot, so the dialog stays to show what is left
+  // rather than closing on the user.
+  it('keeps the dialog open after a reclaim, showing what is left', async () => {
+    const before = snap({
+      used_by_lerd_bytes: 1200,
+      used_images: [
+        { ref: 'lerd-php84-fpm:local', in_use: true, bytes: 900 },
+        { ref: 'docker.io/library/redis:7.0', in_use: false, bytes: 300 }
+      ],
+      reclaimable_bytes: 300,
+      lerd_bytes: 300,
+      images: [{ id: 'docker.io/library/redis:7.0', desc: 'unused service image', owner: 'lerd', bytes: 300 }]
+    });
+    disk.set(before);
+    runCleanup.mockImplementation(async () => {
+      disk.set(snap({ used_by_lerd_bytes: 900, used_images: [before.used_images[0]] }));
+      return { ok: true, removed: 1, reclaimedBytes: 300 };
+    });
+    const { getByText, queryByText, getAllByRole } = render(ResourcesWidget);
+    getByText('Clean up').click();
+    await tick();
+    await fireEvent.click(getByText('Reclaim'));
+    await tick();
+    expect(runCleanup).toHaveBeenCalledTimes(1);
+    expect(getAllByRole('dialog')).toHaveLength(1);
+    expect(getByText('lerd-php84-fpm:local')).toBeTruthy();
+    expect(queryByText('docker.io/library/redis:7.0')).toBeNull();
+    expect(queryByText('Reclaim disk')).toBeNull();
   });
 
   it('stays hidden while the scan is unavailable', () => {

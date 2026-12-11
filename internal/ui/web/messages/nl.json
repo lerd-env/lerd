@@ -92,6 +92,7 @@
   "dashboard_disk_cleanup": "Opruimen",
   "dashboard_disk_held": "{size} meer vastgehouden door draaiende containers, vrijgemaakt bij herstart",
   "dashboard_disk_idle": "ongebruikt",
+  "dashboard_disk_idleNote": "Ongebruikt betekent dat geen container het draait. Een opschoning verwijdert een ongebruikte image pas als niets wat Lerd beheert er nog naar verwijst, zoals een oude serviceversie.",
   "dashboard_disk_inUse": "in gebruik",
   "dashboard_disk_modalBody": "Deze items kunnen worden verwijderd om ongeveer {size} vrij te maken:",
   "dashboard_disk_modalConfirm": "Vrijmaken",
