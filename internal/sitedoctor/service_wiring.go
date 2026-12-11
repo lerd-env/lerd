@@ -92,6 +92,10 @@ func unwiredServicesOn(path, envFile string, fw *config.Framework, loopback bool
 		if name == "sqlite" || external[strings.ToLower(name)] {
 			continue
 		}
+		// A server lerd does not run has no container for the env to name.
+		if svc, err := config.LoadCustomService(name); err == nil && svc.External != nil {
+			continue
+		}
 		if !frameworkWiresService(fw, name, presets[name]) {
 			continue
 		}

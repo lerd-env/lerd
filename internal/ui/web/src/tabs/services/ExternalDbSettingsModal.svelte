@@ -66,10 +66,12 @@
           <label class={labelClass} for="ext-new-password">{m.externalDb_password()}</label>
           <input id="ext-new-password" type="password" bind:value={password} class={fieldClass} disabled={saving} autocomplete="new-password" placeholder={m.externalDb_keepPassword()} />
         </div>
-        <div>
-          <label class={labelClass} for="ext-new-tools">{m.externalDb_tools()}</label>
-          <input id="ext-new-tools" bind:value={tools} class={fieldClass} disabled={saving} autocomplete="off" spellcheck="false" />
-        </div>
+        {#if svc.external_tools}
+          <div>
+            <label class={labelClass} for="ext-new-tools">{m.externalDb_tools()}</label>
+            <input id="ext-new-tools" bind:value={tools} class={fieldClass} disabled={saving} autocomplete="off" spellcheck="false" />
+          </div>
+        {/if}
       </form>
     {/if}
     {#if error}

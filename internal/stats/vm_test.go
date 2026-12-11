@@ -1,6 +1,9 @@
 package stats
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // Under applehv the guest runs in the Virtualization framework's own process,
 // under libkrun in krunkit; vfkit itself holds next to nothing.
@@ -98,4 +101,168 @@ func pinVM(t *testing.T, v *vmReading) {
 	prev := vmReaderFn
 	vmReaderFn = func() *vmReading { return v }
 	t.Cleanup(func() { vmReaderFn = prev })
+}
+
+// fakeVMHost is a Mac with VM processes running, each holding the disk image in opens.
+type fakeVMHost struct {
+	running   []vmProc
+	opens     map[int]string
+	image     string
+	noMachine bool
+	failing   map[int]bool
+	machines  int
+	looked    []int
+}
+
+func (h *fakeVMHost) procs(pid int) []vmProc {
+	if pid == 0 {
+		return h.running
+	}
+	for _, p := range h.running {
+		if p.pid == pid {
+			return []vmProc{p}
+		}
+	}
+	return nil
+}
+
+func (h *fakeVMHost) machine() (VMInfo, string, bool) {
+	h.machines++
+	return VMInfo{Name: "podman-machine-default", CPUs: 4}, h.image, !h.noMachine
+}
+
+func (h *fakeVMHost) holds(pid int, image string) (bool, error) {
+	h.looked = append(h.looked, pid)
+	if h.failing[pid] {
+		return false, errors.New("lsof timed out")
+	}
+	return h.opens[pid] == image, nil
+}
+
+func (h *fakeVMHost) row(name string, p vmProc) *ContainerStat {
+	return &ContainerStat{Name: name, MemBytes: int64(p.pid) * 1000, CPUPercent: p.cpu}
+}
+
+// The history samples every minute, so the machine list and lsof are paid once
+// and each later sample only measures the process already found.
+func TestVMTracker_FindsTheVMOnceThenMeasuresOnlyIt(t *testing.T) {
+	h := &fakeVMHost{
+		running: []vmProc{{pid: 100, cpu: 1}, {pid: 200, cpu: 8}},
+		opens:   map[int]string{100: "docker.raw", 200: "lerd.raw"},
+		image:   "lerd.raw",
+	}
+	var tr vmTracker
+	for i := 0; i < 2; i++ {
+		v := tr.read(h)
+		if v == nil || v.row == nil || v.row.Name != "podman-machine-default" || v.row.MemBytes != 200_000 || v.info.CPUs != 4 {
+			t.Fatalf("read %d = %+v, want lerd's VM, pid 200", i+1, v)
+		}
+	}
+	if h.machines != 1 || len(h.looked) != 2 {
+		t.Errorf("listed machines %d times and opened files of %v, want once for each VM process", h.machines, h.looked)
+	}
+}
+
+// A restarted VM is a new process, so it is looked up again, while a VM process
+// already found to be someone else's is not opened again.
+func TestVMTracker_LooksAgainOnceTheVMRestarts(t *testing.T) {
+	h := &fakeVMHost{
+		running: []vmProc{{pid: 100, cpu: 1}, {pid: 200, cpu: 8}},
+		opens:   map[int]string{100: "docker.raw", 200: "lerd.raw"},
+		image:   "lerd.raw",
+	}
+	var tr vmTracker
+	tr.read(h)
+	h.running = []vmProc{{pid: 100, cpu: 1}, {pid: 300, cpu: 2}}
+	h.opens[300] = "lerd.raw"
+	h.looked = nil
+	v := tr.read(h)
+	if v == nil || v.row == nil || v.row.MemBytes != 300_000 {
+		t.Fatalf("got %+v, want the restarted VM, pid 300", v)
+	}
+	if h.machines != 2 || len(h.looked) != 1 || h.looked[0] != 300 {
+		t.Errorf("listed machines %d times and opened files of %v, want twice and only pid 300", h.machines, h.looked)
+	}
+}
+
+// With lerd's VM stopped a sample costs one ps, even beside another VM on the Mac.
+func TestVMTracker_ListsNoMachineWhileLerdsVMIsStopped(t *testing.T) {
+	h := &fakeVMHost{image: "lerd.raw"}
+	var tr vmTracker
+	if v := tr.read(h); v != nil || h.machines != 0 {
+		t.Fatalf("got %+v after listing machines %d times, want nothing and no list", v, h.machines)
+	}
+	h.running = []vmProc{{pid: 100, cpu: 1}}
+	h.opens = map[int]string{100: "docker.raw"}
+	tr.read(h)
+	if v := tr.read(h); v != nil || h.machines != 1 || len(h.looked) != 1 {
+		t.Errorf("got %+v, listed machines %d times, opened %v, want nothing and someone else's VM checked once", v, h.machines, h.looked)
+	}
+}
+
+// A failed machine list rules nothing out, so the next sample finds the VM.
+func TestVMTracker_TriesAgainAfterTheMachineListFails(t *testing.T) {
+	h := &fakeVMHost{
+		running:   []vmProc{{pid: 200, cpu: 8}},
+		opens:     map[int]string{200: "lerd.raw"},
+		image:     "lerd.raw",
+		noMachine: true,
+	}
+	var tr vmTracker
+	if v := tr.read(h); v != nil {
+		t.Fatalf("got %+v with no machine listed, want nothing", v)
+	}
+	h.noMachine = false
+	if v := tr.read(h); v == nil || v.row == nil || v.row.MemBytes != 200_000 {
+		t.Errorf("got %+v, want the VM once the machine lists", v)
+	}
+}
+
+// A failed lsof says nothing about the process, so lerd's VM is not written off
+// as someone else's and the next sample asks about it again.
+func TestVMTracker_AsksAgainAfterLsofFails(t *testing.T) {
+	h := &fakeVMHost{
+		running: []vmProc{{pid: 200, cpu: 8}},
+		opens:   map[int]string{200: "lerd.raw"},
+		image:   "lerd.raw",
+		failing: map[int]bool{200: true},
+	}
+	var tr vmTracker
+	if v := tr.read(h); v != nil {
+		t.Fatalf("got %+v with lsof failing, want nothing", v)
+	}
+	h.failing = nil
+	if v := tr.read(h); v == nil || v.row == nil || v.row.MemBytes != 200_000 {
+		t.Fatalf("got %+v, want the VM once lsof answers", v)
+	}
+	if len(h.looked) != 2 {
+		t.Errorf("opened files of %v, want pid 200 asked about twice", h.looked)
+	}
+}
+
+// The minute sample counts the VM the way the card does, its footprint standing in
+// for the containers in it, which the history does not read on the Mac.
+func TestReadHost_CountsTheTrackedVM(t *testing.T) {
+	pinNumCPU(t, 1)
+	prevHost := hostOnlyReaderFn
+	hostOnlyReaderFn = func() ([]ContainerStat, error) {
+		return []ContainerStat{{Name: "lerd-ui", MemBytes: 50_000_000, MemLimit: 48_000_000_000, CPUPercent: 1}}, nil
+	}
+	t.Cleanup(func() { hostOnlyReaderFn = prevHost })
+	prev := vmTrackedReaderFn
+	vmTrackedReaderFn = func() *vmReading {
+		return &vmReading{
+			info: VMInfo{Name: "podman-machine-default"},
+			row:  &ContainerStat{Name: "podman-machine-default", MemBytes: 4_000_000_000, MemLimit: 48_000_000_000, CPUPercent: 8},
+		}
+	}
+	t.Cleanup(func() { vmTrackedReaderFn = prev })
+
+	resp := ReadHost()
+	if len(resp.Containers) != 2 || resp.Containers[0].Kind != KindVM {
+		t.Fatalf("rows = %+v, want lerd-ui and the VM first, of kind vm", resp.Containers)
+	}
+	if resp.TotalMemBytes != 4_050_000_000 || resp.HostUsedBytes != 4_050_000_000 || resp.TotalCPUPercent != 9 {
+		t.Errorf("total = %d, host used = %d, cpu = %v, want lerd-ui plus the VM", resp.TotalMemBytes, resp.HostUsedBytes, resp.TotalCPUPercent)
+	}
 }

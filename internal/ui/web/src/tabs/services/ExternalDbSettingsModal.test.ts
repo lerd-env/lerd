@@ -23,6 +23,12 @@ describe('ExternalDbSettingsModal', () => {
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('asks a server that is not a database for no tools folder', () => {
+    render(ExternalDbSettingsModal, { props: { ...props, svc: { name: 'cache', status: 'active', external: 'cache.lan:6379' } as Service } });
+    expect(screen.getByLabelText('Password')).toBeTruthy();
+    expect(screen.queryByLabelText('Client tools folder')).toBeNull();
+  });
+
   it('keeps the form open with the reason when the server refuses', async () => {
     apiFetch.mockResolvedValue({ ok: false, text: async () => 'could not connect: access denied' });
     render(ExternalDbSettingsModal, { props });

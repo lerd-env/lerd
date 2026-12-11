@@ -74,6 +74,7 @@ func NewServiceCmd() *cobra.Command {
 	cmd.AddCommand(newServiceListCmd())
 	cmd.AddCommand(newServiceAddCmd())
 	cmd.AddCommand(newServiceExternalCmd())
+	cmd.AddCommand(newServiceUseCmd())
 	cmd.AddCommand(newServicePresetCmd())
 	cmd.AddCommand(newServiceSearchCmd())
 	cmd.AddCommand(newServiceUpdateCmd())

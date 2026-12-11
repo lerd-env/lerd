@@ -145,7 +145,8 @@ func missingRequiredServiceMsg(workerName, sitePath string, w config.FrameworkWo
 }
 
 // requiredServiceFor returns the service the worker needs on this site, or ""
-// when it declares none or its env condition doesn't hold here.
+// when it declares none, its env condition doesn't hold here, or an external
+// server the project picked fills that role instead of lerd's container.
 func requiredServiceFor(sitePath string, w config.FrameworkWorker) string {
 	if w.RequiresService == nil || w.RequiresService.Name == "" {
 		return ""
@@ -155,6 +156,9 @@ func requiredServiceFor(sitePath string, w config.FrameworkWorker) string {
 		if !ok || envfile.ReadKey(filepath.Join(sitePath, ".env"), key) != want {
 			return ""
 		}
+	}
+	if config.ExternalServiceFilling(sitePath, w.RequiresService.Name) != nil {
+		return ""
 	}
 	return w.RequiresService.Name
 }

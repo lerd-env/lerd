@@ -97,3 +97,49 @@ func TestRegenSiteOrWorktreeVhost_FollowsTheParentSite(t *testing.T) {
 		t.Errorf("worktree vhost does not point at the parent's PHP 8.5 upstream:\n%s", data)
 	}
 }
+
+// TestRegenSiteOrWorktreeVhost_KeepsHostProxyWorktreeAProxy covers starting a
+// dev-server worker such as vite in a host-proxy site's worktree. The app is
+// served by its own dev server, so an FPM vhost there answers every request 502.
+func TestRegenSiteOrWorktreeVhost_KeepsHostProxyWorktreeAProxy(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+
+	root := t.TempDir()
+	sitePath := filepath.Join(root, "app")
+	wtPath := filepath.Join(root, "app-feature")
+	makeWorktree(t, sitePath, wtPath, "feature")
+	head := filepath.Join(sitePath, ".git", "worktrees", "feature", "HEAD")
+	if err := os.WriteFile(head, []byte("ref: refs/heads/feature\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wtPath, ".env"), []byte("PORT=4322\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	site := config.Site{
+		Name:        "app",
+		Path:        sitePath,
+		Domains:     []string{"app.test"},
+		HostPort:    4321,
+		HostCommand: "cargo run",
+	}
+	if err := config.AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+
+	regenSiteOrWorktreeVhost(&site, wtPath)
+
+	data, err := os.ReadFile(filepath.Join(config.NginxConfD(), "feature.app.test.conf"))
+	if err != nil {
+		t.Fatalf("reading the worktree vhost: %v", err)
+	}
+	s := string(data)
+	if strings.Contains(s, "fastcgi_pass") {
+		t.Errorf("host-proxy worktree vhost was rewritten as a PHP-FPM site:\n%s", s)
+	}
+	if !strings.Contains(s, "proxy_pass") || !strings.Contains(s, "4322") {
+		t.Errorf("host-proxy worktree vhost must proxy to the worktree's dev server on 4322:\n%s", s)
+	}
+}

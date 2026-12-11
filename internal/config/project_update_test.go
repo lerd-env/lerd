@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -717,5 +718,48 @@ func TestRemoveProjectServiceRefusesAnUnlistedService(t *testing.T) {
 	}
 	if err := RemoveProjectService(t.TempDir(), "mysql"); err == nil {
 		t.Fatal("removing from a project without .lerd.yaml succeeded")
+	}
+}
+
+// ── ReplaceProjectRoleService ───────────────────────────────────────────────
+
+// Whatever filled the role goes, a drop-in included, and nothing else does.
+func TestReplaceProjectRoleService_ReplacesWhatFilledTheRole(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	if err := SaveCustomService(&CustomService{Name: "valkey", Image: "img", Family: "valkey", EnvRole: "redis"}); err != nil {
+		t.Fatal(err)
+	}
+	dir := setupProjectConfig(t, &ProjectConfig{
+		Services: []ProjectService{{Name: "mysql"}, {Name: "redis"}, {Name: "valkey"}, {Name: "meilisearch"}},
+	})
+	if err := ReplaceProjectRoleService(dir, "cache", "redis"); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range loadConfig(t, dir).Services {
+		got = append(got, s.Name)
+	}
+	if strings.Join(got, ",") != "cache,meilisearch,mysql" {
+		t.Errorf("services = %v", got)
+	}
+}
+
+// An entry naming a preset that is not installed still counts by the preset's family.
+func TestReplaceProjectRoleService_ReplacesAnUninstalledPresetEntry(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := setupProjectConfig(t, &ProjectConfig{
+		Services: []ProjectService{{Name: "local-cache", Preset: "redis"}, {Name: "mysql"}},
+	})
+	if err := ReplaceProjectRoleService(dir, "cache", "redis"); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range loadConfig(t, dir).Services {
+		got = append(got, s.Name)
+	}
+	if strings.Join(got, ",") != "cache,mysql" {
+		t.Errorf("services = %v", got)
 	}
 }

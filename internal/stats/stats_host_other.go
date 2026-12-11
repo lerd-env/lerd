@@ -15,3 +15,5 @@ func readHostOnly() ([]ContainerStat, error) { return nil, nil }
 
 // readVM has no VM to report where lerd has no Podman machine.
 func readVM() *vmReading { return nil }
+
+func readTrackedVM() *vmReading { return nil }
