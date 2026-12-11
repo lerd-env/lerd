@@ -844,6 +844,9 @@ The store's package layer sits under the definitions:
 - [ ] macOS: a custom worker whose command is `sh -c "FOO=bar php artisan
       queue:work"`: kill its host-side `podman exec` and one `queue:work` comes
       back in the container, not two; `lerd worker stop` leaves none
+- [ ] Over MCP, `schedule_start` starts the same unit `lerd worker start
+      schedule` writes, a timer or a service as the definition gives it, and
+      `schedule_stop` stops it
 
 ---
 
