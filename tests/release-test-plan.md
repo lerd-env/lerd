@@ -519,8 +519,6 @@ left there is where resolved fails over after one dropped upstream query:
       never see each other's across 400 alternating concurrent requests
 - [ ] A changed provider value reaches the next request after
       `lerd env --yes`, with no restart
-- [ ] With a provider set, `lerd site:doctor` shows no Env Drift for a key
-      `.env.example` lists and only the provider supplies
 - [ ] The demo's queue worker runs a job that sees the demo's provided value
 - [ ] Unlinking a site removes its provided-env file
 - [ ] `lerd php`, `lerd artisan` and a `vendor/bin` command stopped with
@@ -554,6 +552,8 @@ left there is where resolved fails over after one dropped upstream query:
       `lerd isolate 8.4`, the bare major read as `^8.0`
 - [ ] PHP 8.6, which ships no pecl: `lerd php:ext add lzf` builds it from its
       release tarball and it is loaded
+- [ ] With a provider set, `lerd site:doctor` shows no Env Drift for a key
+      `.env.example` lists and only the provider supplies
 
 ---
 
