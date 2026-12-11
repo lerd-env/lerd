@@ -56,6 +56,10 @@ workers:
   boxed:
     label: Boxed
     command: $6
+  vite:
+    label: Vite
+    command: vite
+    host: true
 commands:
   - name: check
     label: Check
@@ -523,6 +527,15 @@ check "the worktree is a checkout of its own" bash -c "[ -n '$wt' ] && [ '$wt' !
 check "18.23 the worktree serves its own code" wait_for 120 bash -c "curl -s --max-time 20 http://vmbranch.$(site_host "$nest")/ | grep -q 'Hello BRANCH'"
 expect_200 18.23 "http://vmbranch.$(site_host "$nest")/"
 check "and the site still serves its own" answers "$nest" 'Hello SAVED'
+# A vite worker's dev-server setup rewrites the worktree's vhost; a stub package
+# and config are enough to reach it, the worker itself need not come up.
+mkdir -p "$wt/node_modules/vite"
+echo 'export default {}' >"$wt/vite.config.js"
+(cd "$wt" && lerd worker start vite) </dev/null >/dev/null 2>&1
+wtconf="$CONFD/vmbranch.$(site_host "$nest").conf"
+check "18.28 a vite worker started in the worktree keeps its vhost a proxy" bash -c "grep -q proxy_pass '$wtconf' && ! grep -q fastcgi_pass '$wtconf'"
+check "18.28 and the worktree still serves its own code" wait_for 60 bash -c "curl -s --max-time 20 http://vmbranch.$(site_host "$nest")/ | grep -q 'Hello BRANCH'"
+(cd "$wt" && lerd worker stop vite) </dev/null >/dev/null 2>&1
 (cd "$nest" && lerd worktree remove vmbranch) </dev/null
 
 # A project linked without the runtime its framework names, a small mise tool

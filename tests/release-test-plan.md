@@ -1857,6 +1857,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] A port edited in `.lerd.yaml` reaches nginx and the server on `lerd link`
 - [ ] A command that names its port is never moved, and doctor names the port
 - [ ] A worktree of a dev-server site answers **200** on its own server
+- [ ] Starting a vite worker in that worktree keeps its vhost a proxy and the
+  worktree keeps serving its own code
 - [ ] The first site answers **200** after all of it
 - [ ] A project linked without the runtime its framework declares says so on
       link, on its page and in doctor, and comes up by itself once the
