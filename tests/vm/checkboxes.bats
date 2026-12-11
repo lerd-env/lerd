@@ -45,9 +45,10 @@ setup() {
 	[[ $output != *"6.1 is"* ]]
 }
 
-@test "stable keeps a checkbox in its own phase when another phase words one the same" {
-	printf '%s\n' '## Phase 5 — services' '' '- [ ] mysql starts' '- [ ] redis wiring' '      lands' '' \
-		'## Phase 6 — workers' '' '- [ ] a queue worker runs' '- [ ] mysql starts' >"$HEAD"
+@test "stable keeps a checkbox in its own phase when an earlier phase words one the same" {
+	printf '%s\n' '## Phase 4 — php' '' '- [ ] mysql starts' '' \
+		'## Phase 5 — services' '' '- [ ] mysql starts' '- [ ] redis wiring' '      lands' '' \
+		'## Phase 6 — workers' '' '- [ ] a queue worker runs' >"$HEAD"
 	run python3 "$CB" stable "$BASE" "$HEAD"
 	[ "$status" -eq 0 ]
 }
