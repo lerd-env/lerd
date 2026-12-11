@@ -384,7 +384,8 @@ func lerdSelf() string {
 	return "lerd"
 }
 
-func runIn(dir, name string, args ...string) (string, error) {
+// runIn runs a command in dir; a var so tests need no lerd binary.
+var runIn = func(dir, name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()

@@ -12,6 +12,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
+	"github.com/geodro/lerd/internal/hostbin"
 	"github.com/geodro/lerd/internal/tools"
 )
 
@@ -51,6 +52,10 @@ func refreshProvidedEnv(site config.Site, approve bool) error {
 	var stdout bytes.Buffer
 	cmd := exec.Command("/bin/sh", "-c", proj.EnvProvider)
 	cmd.Dir = site.Path
+	// The watcher runs it under a daemon's bare PATH, so the dirs hostbin knows
+	// a CLI is installed to follow the project's own.
+	path := strings.Join(append([]string{HostCommandPath(site.Path)}, hostbin.ExtraDirs()...), string(os.PathListSeparator))
+	cmd.Env = append(os.Environ(), "PATH="+path)
 	cmd.Stdout = &stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {

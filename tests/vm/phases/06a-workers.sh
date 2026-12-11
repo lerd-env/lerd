@@ -113,24 +113,25 @@ t=$(journal_now)
 check "the queue alone goes to sleep" wait_for 150 idle_logged "$t" suspended "$name"
 t=$(journal_now)
 lerd schedule:start </dev/null >/dev/null 2>&1
-check "6.43 a worker started while the site sleeps is put to sleep too" wait_for 150 idle_logged "$t" suspended "$name"
+check "6.44 a worker started while the site sleeps is put to sleep too" wait_for 150 idle_logged "$t" suspended "$name"
 check_not "the schedule is down" '^active$' systemctl --user is-active "lerd-schedule-$name"
 # Pausing a sleeping site hands its sleeping workers to the pause, so turning
 # idle off must not wake them while the site stays paused.
 check "lerd pause a sleeping site" lerd pause "$name"
 check "lerd idle off" lerd idle off
 sleep 10
-check_not "6.56 idle off leaves a paused site's workers asleep" '^active$' systemctl --user is-active "lerd-queue-$name"
+check_not "6.45 idle off leaves a paused site's workers asleep" '^active$' systemctl --user is-active "lerd-queue-$name"
 check "lerd unpause" lerd unpause "$name"
 check "and unpause brings them back" wait_for 30 unit_active "lerd-queue-$name"
 # A worker that runs behind a pause, however it got there, is swept up.
 check "lerd pause" lerd pause "$name"
 lerd queue:start </dev/null >/dev/null 2>&1
 unit_down() { ! unit_active "$1"; }
-check "6.57 the watcher stops a worker running on a paused site" wait_for 180 unit_down "lerd-queue-$name"
+check "6.46 the watcher stops a worker running on a paused site" wait_for 180 unit_down "lerd-queue-$name"
 check "lerd unpause" lerd unpause "$name"
 check "and unpause brings it back" wait_for 30 unit_active "lerd-queue-$name"
+todo "6.47 after a reboot a PHP version only a paused site uses is stopped" "needs a reboot"
 
-check_out "6.25 [partial] queue:start's flags match its tune_command placeholders" '--tries' lerd queue:start --help
-check_out "6.26 [partial] a worker with a reload variant gets its reload toggle" 'reload' bash -c "cd '$wk' && lerd horizon:reload --help"
-check_out "6.39 [partial] lerd framework list prints the store's packages" 'horizon' bash -c "cd '$wk' && lerd framework list"
+check_out "6.26 [partial] queue:start's flags match its tune_command placeholders" '--tries' lerd queue:start --help
+check_out "6.27 [partial] a worker with a reload variant gets its reload toggle" 'reload' bash -c "cd '$wk' && lerd horizon:reload --help"
+check_out "6.40 [partial] lerd framework list prints the store's packages" 'horizon' bash -c "cd '$wk' && lerd framework list"
