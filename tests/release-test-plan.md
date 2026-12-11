@@ -548,8 +548,12 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] In a Laravel 11 project not linked yet, `lerd isolate 8.5` is refused with
       nothing written, `--force` pins it and says link will run 8.4, and
       `lerd link` names the `.php-version` pin it moved
+- [ ] A project whose `composer.json` requires `"php": "^8"` takes
+      `lerd isolate 8.4`, the bare major read as `^8.0`
 - [ ] PHP 8.6, which ships no pecl: `lerd php:ext add lzf` builds it from its
       release tarball and it is loaded
+- [ ] With a provider set, `lerd site:doctor` shows no Env Drift for a key
+      `.env.example` lists and only the provider supplies
 
 ---
 
@@ -671,6 +675,10 @@ Removing a service and what it leaves behind:
       runs `lerd service domain mysql` starts, setting and removing it
 - [ ] `lerd service remove` and `lerd service stop` on a name lerd never
       installed fail with `unknown service`, and neither records the name
+- [ ] `lerd service external <name> --engine redis` refuses a wrong password,
+      adds the server once it answers `PING`, and `lerd service use <name>`
+      writes its host, port and password into the site's env without starting
+      lerd's redis
 
 ---
 
@@ -1317,9 +1325,14 @@ Other surfaces:
       the list
 - [ ] With no dashboard open for a few minutes, `/api/stats/history` still
       has a point for each of those minutes, the rows tagged as `/api/stats`
-      tags them (every container on Linux, only the host-side processes on
-      macOS), `?range=7d` comes back as no more than 120 points, and lerd-ui
+      tags them (every container on Linux, the host-side processes and the
+      machine on macOS), `?range=7d` comes back as no more than 120 points, and lerd-ui
       idles no busier than it did before
+- [ ] Show all draws a chart above its list for 15m, 1h, 24h or 7d, memory
+      or CPU, stacked by the card's kinds and colours with the time lerd was
+      stopped left as a gap; hovering shows each kind's total, clicking pins
+      that moment so the list shows what ran then, × goes back to now, and the
+      history is fetched only as the dialog opens or the range changes
 
 ---
 
@@ -1658,6 +1671,10 @@ skipped rather than quietly passing it.
       VM overhead kind row shows the machine's footprint less the containers in it so
       the kinds add up to the memory headline, and the host bar splits the
       same way as the kinds
+- [ ] With no dashboard open for a few minutes, `/api/stats/history` has a row
+      of kind `vm` for each of those minutes, its memory close to the machine's
+      row on the Resources card, and after `podman machine stop` and `start`
+      the row carries on under the new process within a minute or two
 - [ ] With every service paused and no FrankenPHP or custom container site,
       `lerd machine auto-stop on` stops the VM, `lerd start` leaves it stopped,
       `lerd status` and `lerd doctor` call it stopped by choice with no red
@@ -1861,6 +1878,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] A port edited in `.lerd.yaml` reaches nginx and the server on `lerd link`
 - [ ] A command that names its port is never moved, and doctor names the port
 - [ ] A worktree of a dev-server site answers **200** on its own server
+- [ ] Starting a vite worker in that worktree keeps its vhost a proxy and the
+  worktree keeps serving its own code
 - [ ] The first site answers **200** after all of it
 - [ ] A project linked without the runtime its framework declares says so on
       link, on its page and in doctor, and comes up by itself once the

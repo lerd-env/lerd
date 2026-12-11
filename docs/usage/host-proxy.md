@@ -189,6 +189,8 @@ Start your server however you like; nginx proxies the domain to it.
 
 [Git worktrees](../features/git-worktrees.md) of a host-proxy site each run their own dev server from the worktree checkout, mirroring the parent's command on their own auto-assigned port, behind the worktree domain (`branch.site.test`) using the parent's wildcard certificate for HTTPS. Add one from the dashboard's worktree modal or with `git worktree add`; lerd detects it and wires the per-worktree dev server automatically. The modal omits the assets build step for host-proxy sites since the dev server runs continuously.
 
+Starting a dev-server worker such as Vite in a worktree leaves its domain proxied to the worktree's own dev server, never served as a PHP site.
+
 A worktree keeps its port for good: lerd writes it to the worktree's `.env` under `PORT` (or `port_env_key`), or, for a project that keeps its environment elsewhere, such as a secrets manager, records it on the parent site. Each worktree's port stays reserved, so worktrees started together never share one.
 
 [Database isolation and cloning](database.md) work for host-proxy worktrees: lerd clones the parent database into a per-worktree database and repoints the worktree's `.env`. Migrations are never run as part of isolation, the clone already carries the schema, so there is no need for lerd to know your migration command. If you isolate with an empty schema instead of cloning, run your own migration command in the worktree.

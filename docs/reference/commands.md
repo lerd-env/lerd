@@ -264,7 +264,8 @@ Switch the PHP runtime for the current site between shared PHP-FPM and per-site 
 | `lerd service pin <name>` | Pin a service so it is never auto-stopped, whether no site uses it or every site using it is idle |
 | `lerd service unpin <name>` | Unpin a service so it can be auto-stopped when unused |
 | `lerd service add [file.yaml]` | Register a new custom service (from a YAML file or flags) |
-| `lerd service external <name> [--engine] [--host] [--port] [--user] [--tools] [--password-stdin] [--update]` | Add a MySQL, MariaDB or PostgreSQL server lerd does not run as a service, using the client tools on your machine, found on your `PATH` or in the `--tools` folder. `--update` changes its password or tools folder |
+| `lerd service external <name> [--engine] [--host] [--port] [--user] [--tools] [--password-stdin] [--update]` | Add a MySQL, MariaDB, PostgreSQL, redis, Meilisearch or mail server lerd does not run as a service, after checking it answers. A database uses the client tools on your machine, found on your `PATH` or in the `--tools` folder. `--update` changes its password, key or tools folder |
+| `lerd service use <name>` | Point this project at an external server you added, in place of the service filling its role, and rewrite its env |
 | `lerd service preset [name]` | List presets, or install one (use `--version` for multi-version presets); a store-only preset is fetched on demand |
 | `lerd service search [query]` | Browse the external service-preset store; filter by name, description, or family |
 | `lerd service remove <name> [--purge] [--no-snapshot]` | Stop and remove a service (custom or default). With `--purge`, snapshot every database on it, then rename the data dir aside (recoverable as `<name>.pre-remove-<ts>`). `--no-snapshot` skips the snapshot |

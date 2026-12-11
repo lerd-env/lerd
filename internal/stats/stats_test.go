@@ -13,6 +13,7 @@ import (
 // services: a test that cares pins its own with pinVM or pinRowContext.
 func TestMain(m *testing.M) {
 	vmReaderFn = func() *vmReading { return nil }
+	vmTrackedReaderFn = func() *vmReading { return nil }
 	rowContextFn = func() rowContext { return rowContext{} }
 	os.Exit(m.Run())
 }

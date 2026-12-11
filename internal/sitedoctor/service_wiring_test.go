@@ -106,6 +106,20 @@ func TestCheckServiceWiring_ignoresAnExternallyManagedService(t *testing.T) {
 	}
 }
 
+// A server lerd does not run has no container to name; lerd env points the env
+// at its own host instead.
+func TestCheckServiceWiring_ignoresAnExternalServer(t *testing.T) {
+	dir := wiringProject(t, "services:\n  - cache\n", ".env", "REDIS_HOST=cache.lan\n")
+	if err := config.SaveCustomService(&config.CustomService{Name: "cache", Family: "redis", External: &config.ExternalDB{Host: "cache.lan", Port: 6379}}); err != nil {
+		t.Fatal(err)
+	}
+
+	c, ok := checkServiceWiring(dir, ".env", wiringFramework())
+	if !ok || c.Status != StatusOK {
+		t.Errorf("check = %+v (ok=%v), want ok for an external server", c, ok)
+	}
+}
+
 // sqlite has no container to reference.
 func TestCheckServiceWiring_ignoresSqlite(t *testing.T) {
 	dir := wiringProject(t, "services:\n  - sqlite\n", ".env", "DB_CONNECTION=sqlite\n")
