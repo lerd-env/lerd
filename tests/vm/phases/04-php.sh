@@ -227,7 +227,7 @@ rm -f "$DEMO_DIR/storage/lerd-vm-env" "$DEMO_DIR/app/Console/Commands/LerdVmEnv.
 sed -i '/^APP_URL=/d' "$DEMO_DIR/.env"
 sed -i "s|^env_provider: .*|env_provider: sed -n 's/^APP_URL=/LERD_VM_SEEN_URL=/p' .env|" "$DEMO_DIR/.lerd.yaml"
 (cd "$DEMO_DIR" && lerd env --yes) </dev/null >/dev/null 2>&1
-check_out "4.26 lerd env runs the provider on the .env it just wrote" '^LERD_VM_SEEN_URL=' cat "$(provided "$(site_name "$DEMO_DIR")")"
+check_out "4.41 lerd env runs the provider on the .env it just wrote" '^LERD_VM_SEEN_URL=' cat "$(provided "$(site_name "$DEMO_DIR")")"
 cp /tmp/lerd-vm-demo-lerd.yaml "$DEMO_DIR/.lerd.yaml"
 (cd "$DEMO_DIR" && lerd env; lerd queue:stop; [ "$queue_was" = active ] && lerd queue:start) </dev/null >/dev/null 2>&1
 
