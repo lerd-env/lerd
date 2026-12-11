@@ -158,4 +158,17 @@ describe('WorkersWidget', () => {
     expect(screen.getByText('shop')).toBeInTheDocument();
     expect(screen.getByText('idle')).toBeInTheDocument();
   });
+  // A plugin's long-lived process shows beside the site workers, and one that
+  // keeps crashing reads as down with its group opened.
+  it('lists plugin processes in their own group, a failed one as down', () => {
+    services.set([
+      { name: 'plugin-relay-server', status: 'active', plugin_process: 'relay/server' },
+      { name: 'plugin-keg-mysql', status: 'failed', plugin_process: 'keg/mysql' }
+    ] as never);
+    const { container } = render(WorkersWidget);
+    expect(groupLabels(container)).toEqual(['Plugins']);
+    expect(screen.getByText('relay/server')).toBeInTheDocument();
+    expect(screen.getByText('keg/mysql')).toBeVisible();
+    expect(container.textContent).toContain('1 down');
+  });
 });

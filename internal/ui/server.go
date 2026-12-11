@@ -1472,6 +1472,8 @@ type ServiceResponse struct {
 	WorkerSite         string   `json:"worker_site,omitempty"`
 	WorkerName         string   `json:"worker_name,omitempty"`
 	WorkerLabel        string   `json:"worker_label,omitempty"`
+	// PluginProcess is <plugin>/<process> for a plugin's long-lived process.
+	PluginProcess string `json:"plugin_process,omitempty"`
 	// Set when this worker entry is for a per-worktree unit
 	// (lerd-<wname>-<site>-<wt>); empty for parent-site workers.
 	WorkerWorktree       string `json:"worker_worktree,omitempty"`
@@ -1901,6 +1903,7 @@ func buildServicesList() []ServiceResponse {
 			services = append(services, frameworkWorkerServicesForSite(s, fw2, frameworkUnitStatus, gitpkg.DetectWorktrees)...)
 		}
 	}
+	services = append(services, pluginProcessServices()...)
 	hidden, domains := streamingHiddenNow()
 	return hideStreamingServices(services, hidden, domains)
 }

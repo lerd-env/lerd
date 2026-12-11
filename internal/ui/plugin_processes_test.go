@@ -253,3 +253,27 @@ func TestPluginManager_DenyReportsAStopThatFailed(t *testing.T) {
 		t.Errorf("answer = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// A started plugin process reaches the services list as a worker-like row,
+// with its state, so the dashboard's Workers card can show it.
+func TestPluginProcessServices_ListsEachStartedProcess(t *testing.T) {
+	prevUnits, prevStatus := pluginProcessUnits, pluginProcessStatus
+	t.Cleanup(func() { pluginProcessUnits, pluginProcessStatus = prevUnits, prevStatus })
+	pluginProcessUnits = func() []string { return []string{"lerd-plugin-relay-server", "lerd-plugin-keg-mysql"} }
+	pluginProcessStatus = func(u string) (string, error) {
+		if u == "lerd-plugin-keg-mysql" {
+			return "failed", nil
+		}
+		return "active", nil
+	}
+	got := pluginProcessServices()
+	if len(got) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+	if got[0].Name != "plugin-relay-server" || got[0].PluginProcess != "relay/server" || got[0].Status != "active" {
+		t.Errorf("first = %+v", got[0])
+	}
+	if got[1].PluginProcess != "keg/mysql" || got[1].Status != "failed" {
+		t.Errorf("second = %+v", got[1])
+	}
+}

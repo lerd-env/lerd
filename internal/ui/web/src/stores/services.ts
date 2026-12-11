@@ -87,6 +87,8 @@ export interface Service {
   worker_label?: string;
   worker_worktree?: string;
   worker_worktree_domain?: string;
+  // <plugin>/<process> for a plugin's long-lived process.
+  plugin_process?: string;
   update_strategy?: string;
   update_available?: boolean;
   latest_version?: string;
@@ -171,11 +173,16 @@ function isWorker(s: Service): boolean {
       s.stripe_listener_site ||
       s.schedule_worker_site ||
       s.reverb_site ||
-      s.worker_site
+      s.worker_site ||
+      s.plugin_process
   );
 }
 
 export const coreServices = derived(services, ($s) => $s.filter((x) => !isWorker(x)));
+
+// Plugin processes show on the dashboard's Workers card only: their start and
+// stop go through the plugin's own commands, not the service actions.
+export const pluginProcesses = derived(services, ($s) => $s.filter((x) => x.plugin_process));
 
 // The core services list bucketed by the service's category (databases, cache,
 // messaging…) so the middle panel shows one labelled section per type instead
@@ -793,6 +800,7 @@ export function workerSiteName(s: Service): string {
     s.reverb_site ||
     s.stripe_listener_site ||
     s.worker_site ||
+    s.plugin_process ||
     s.name;
   return s.worker_worktree ? base + '/' + s.worker_worktree : base;
 }
@@ -816,6 +824,7 @@ export function parentSiteDomain(s: Service): string | null {
 }
 
 export function detailLabel(s: Service): string {
+  if (s.plugin_process) return 'Plugin process';
   if (s.queue_site) return 'Queue worker';
   if (s.horizon_site) return 'Horizon';
   if (s.stripe_listener_site) return 'Stripe listener';

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"cmp"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -17,7 +18,9 @@ import (
 
 	lerdcli "github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/lifecycle"
 	"github.com/geodro/lerd/internal/plugins"
+	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/siteinfo"
 	"github.com/geodro/lerd/internal/siteops"
 )
@@ -819,4 +822,31 @@ func handlePluginProcesses(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// pluginProcessUnits and pluginProcessStatus are seams for tests over the
+// units a plugin's processes run as.
+var (
+	pluginProcessUnits  = lifecycle.RegisteredPluginProcessUnits
+	pluginProcessStatus = podman.UnitStatus
+)
+
+// pluginProcessServices lists each started plugin process beside the workers,
+// so the dashboard's Workers card shows it with its state.
+func pluginProcessServices() []ServiceResponse {
+	var out []ServiceResponse
+	for _, u := range pluginProcessUnits() {
+		plugin, process, ok := plugins.ProcessOfUnit(u)
+		if !ok {
+			continue
+		}
+		state, _ := pluginProcessStatus(u)
+		out = append(out, ServiceResponse{
+			Name:          strings.TrimPrefix(u, "lerd-"),
+			Status:        cmp.Or(state, "inactive"),
+			EnvVars:       map[string]string{},
+			PluginProcess: plugin + "/" + process,
+		})
+	}
+	return out
 }

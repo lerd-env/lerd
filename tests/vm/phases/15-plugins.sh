@@ -369,6 +369,7 @@ check "15.27 [partial] the plugin starts it through the API with its token" lerd
 check "15.27 it runs in the plugin's folder with its name" wait_for 15 grep -qx "server process $PDIR/vmproc" "$DATA/vmproc/env"
 check_out "15.27 lerd plugin process status shows it active" 'server +active' lerd plugin process status vmproc
 check_out "15.27 lerd status lists it" 'vmproc/server' lerd status
+check_out "15.27 the dashboard's services list carries it for the Workers card" '"plugin_process":"vmproc/server"' curl -fsS "$UI/api/services"
 check_out "15.27 the API lists it" '"name":"server","state":"active"' lerd vmproc:api GET ""
 first=$(cat "$DATA/vmproc/pid")
 kill -9 "$first" 2>/dev/null
