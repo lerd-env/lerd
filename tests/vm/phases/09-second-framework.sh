@@ -99,17 +99,17 @@ check_out "lerd wp runs the command" 'WP-CLI' bash -c "cd $wp && lerd wp --versi
 # printed, so both a value and an error used to come back blank.
 (cd "$wp" && { lerd wp core is-installed 2>/dev/null || { lerd db create </dev/null; lerd wp core install --url="$(site_url "$wp")" --title=vm --admin_user=vm --admin_password=vm --admin_email=vm@example.test --skip-email; }; } </dev/null >/dev/null 2>&1)
 tinker() { curl -s -X POST -H 'X-Lerd-CSRF: 1' -H 'Content-Type: application/json' -d "{\"code\":$2}" "$api/sites/$(site_host "$1")/tinker"; }
-check_out "9.18 the dashboard's tinker shows a WordPress bare expression" 'string\(2\) \\"vm\\"' tinker "$wp" '"get_bloginfo(\"name\")"'
-check_out "9.18 and a WordPress fatal's message" 'Call to undefined function vm_nope' tinker "$wp" '"vm_nope()"'
-check_out "9.18 and a Drupal bare expression" '"stdout":"[^"]*\\"1[0-9]\.' tinker "$drup" '"\\Drupal::VERSION"'
+check_out "9.13 the dashboard's tinker shows a WordPress bare expression" 'string\(2\) \\"vm\\"' tinker "$wp" '"get_bloginfo(\"name\")"'
+check_out "9.13 and a WordPress fatal's message" 'Call to undefined function vm_nope' tinker "$wp" '"vm_nope()"'
+check_out "9.13 and a Drupal bare expression" '"stdout":"[^"]*\\"1[0-9]\.' tinker "$drup" '"\\Drupal::VERSION"'
 
 # Yii 3 writes its PHP range as a hyphen range ("8.2 - 8.5"), which lerd used to
 # read as matching nothing, so link fell back to 8.2 under a lock needing 8.4.
 scaffold y3 yii 3 >/dev/null 2>&1
 y3=$PROJECTS/y3
-check_out "9.19 Yii 3 links on the Yii 3 definition, on PHP 8.4 or newer" '^y3 .* 8\.([4-9]|[1-9][0-9]) .*yii 3' lerd sites
-check_out "9.19 [partial] the Yii 3 app answers" '^200$' code "$(site_url "$y3")"
-check_out "9.19 and its tinker has the DI container" 'Yiisoft.{1,4}Di.{1,4}Container' tinker "$y3" '"get_class($container)"'
+check_out "9.14 Yii 3 links on the Yii 3 definition, on PHP 8.4 or newer" '^y3 .* 8\.([4-9]|[1-9][0-9]) .*yii 3' lerd sites
+check_out "9.14 [partial] the Yii 3 app answers" '^200$' code "$(site_url "$y3")"
+check_out "9.14 and its tinker has the DI container" 'Yiisoft.{1,4}Di.{1,4}Container' tinker "$y3" '"get_class($container)"'
 
 # Packages: horizon belongs to Laravel only, messenger to Symfony only. Horizon
 # goes into phase 6's throwaway project, never demo, where it would supersede
@@ -130,12 +130,12 @@ sail=$PROJECTS/sailapp
 skip "9.11 lerd sail / lerd import sail" "skipped by the maintainer for this release"
 
 check "lerd composer global require laravel/installer" lerd composer global require laravel/installer --no-interaction
-check_out "9.13 [partial] the global binary runs on the host" 'Laravel Installer' bash -ic 'laravel --version'
+check_out "9.15 [partial] the global binary runs on the host" 'Laravel Installer' bash -ic 'laravel --version'
 
 # NativePHP: desktop and mobile are package layers on Laravel.
 nat=$PROJECTS/natvm
 # Always a fresh project: on an earlier run's, setup --all seeds again and fails
-# on the rows it left, and native:install has already filled what 9.16 names.
+# on the rows it left, and native:install has already filled what 9.18 names.
 [ -d "$nat" ] && (cd "$nat" && lerd unlink </dev/null >/dev/null 2>&1)
 rm -rf "${PROJECTS:?}/natvm"
 (cd "$PROJECTS" && lerd new natvm </dev/null >/dev/null 2>&1)
@@ -143,11 +143,11 @@ rm -rf "${PROJECTS:?}/natvm"
 (cd "$nat" && lerd link </dev/null >/dev/null 2>&1 && lerd composer require nativephp/desktop nativephp/php-bin -W --no-interaction </dev/null >/dev/null 2>&1)
 check_not "a NativePHP desktop project finishes setup --all" '✗' bash -c "cd $nat && lerd link && lerd setup --all --skip-open"
 # Before native:install the package check has something missing to name.
-check_out "9.16 site:doctor runs the package's own check and names what is missing" 'nativephp_runtime|native:install' bash -c "cd $nat && lerd site:doctor"
+check_out "9.18 site:doctor runs the package's own check and names what is missing" 'nativephp_runtime|native:install' bash -c "cd $nat && lerd site:doctor"
 # The worker appears once native:install has put NativePHP's own PHP in place.
 check "native:install" bash -c "cd $nat && lerd run native:install"
 check_out "its worker comes from the package layer" 'native' bash -c "cd $nat && lerd worker list"
-check_out "9.14 its commands come from the package layer" 'native:install' bash -c "cd $nat && lerd run"
+check_out "9.16 its commands come from the package layer" 'native:install' bash -c "cd $nat && lerd run"
 # The mobile half conflicts with the desktop package in one project, so it
 # gets a Laravel project of its own.
 natm=$PROJECTS/natmob
@@ -157,7 +157,7 @@ if [ ! -d "$natm/vendor" ]; then
 fi
 check "the mobile half installs" bash -c "cd $natm && (grep -q nativephp/mobile composer.json || lerd composer require nativephp/mobile -W --no-interaction)"
 check_out "its commands are offered on Laravel" 'native:install-mobile' bash -c "cd $natm && lerd run"
-check_not "9.15 [partial] and not on Symfony" 'native:install-mobile' bash -c "cd $SHOP_DIR && lerd run"
+check_not "9.17 [partial] and not on Symfony" 'native:install-mobile' bash -c "cd $SHOP_DIR && lerd run"
 
 # A framework definition can hand PHP server variables through nginx, which is
 # how Testbench finds the package it serves. A throwaway user definition keyed
@@ -181,6 +181,6 @@ nginx:
     VM_BAD: "$price"
 YAML
 check_out "the dollar entry is dropped with a warning at link" 'dropping vmfcgi fastcgi param VM_BAD' bash -c "cd $fcgi && lerd link"
-check_out "9.17 fastcgi_params reach PHP with {{root}} expanded, the dollar entry left out" "^${fcgi}\|nobad$" curl -s --max-time 30 "$(site_url "$fcgi")"
+check_out "9.19 fastcgi_params reach PHP with {{root}} expanded, the dollar entry left out" "^${fcgi}\|nobad$" curl -s --max-time 30 "$(site_url "$fcgi")"
 (cd "$fcgi" && lerd unlink </dev/null >/dev/null 2>&1)
 rm -rf "$fcgi" "$HOME/.config/lerd/frameworks/vmfcgi.yaml"

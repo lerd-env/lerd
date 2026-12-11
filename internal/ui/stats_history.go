@@ -50,6 +50,8 @@ func sampleStatsHistory(st *statshistory.Store) {
 
 type statsHistoryResponse struct {
 	Range string `json:"range"`
+	// Now is the server's time, which the points are on, for the client to end its window at.
+	Now int64 `json:"now"`
 	statshistory.History
 }
 
@@ -61,14 +63,14 @@ func handleStatsHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	window, label := analyticsRange(r.URL.Query().Get("range"))
-	resp := statsHistoryResponse{Range: label, History: statshistory.History{
+	now := time.Now()
+	resp := statsHistoryResponse{Range: label, Now: now.UnixMilli(), History: statshistory.History{
 		StepMillis: statshistory.Step(window).Milliseconds(),
 		Series:     []statshistory.Series{},
 		Points:     []statshistory.Point{},
 	}}
 	if st := statsHistory.Load(); st != nil {
 		hidden, _ := streamingHiddenNow()
-		now := time.Now()
 		h, err := st.Range(now.Add(-window), now, hidden)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)

@@ -89,14 +89,14 @@ func TestCheckEnvDrift(t *testing.T) {
 
 	// No .env.example → not applicable.
 	writeEnv(t, dir, ".env", "APP_KEY=x\n")
-	if _, ok := checkEnvDrift(dir, envPath, examplePath); ok {
+	if _, ok := checkEnvDrift(dir, envPath, examplePath, false); ok {
 		t.Error("expected drift check skipped when no .env.example")
 	}
 
 	// Example declares two keys the .env lacks → warn listing both.
 	writeEnv(t, dir, ".env.example", "APP_KEY=\nNEW_ONE=\nNEW_TWO=\n")
 	writeEnv(t, dir, ".env", "APP_KEY=x\n")
-	c, ok := checkEnvDrift(dir, envPath, examplePath)
+	c, ok := checkEnvDrift(dir, envPath, examplePath, false)
 	if !ok || c.Status != StatusWarn {
 		t.Fatalf("missing keys: got ok=%v status=%q, want true/warn", ok, c.Status)
 	}
@@ -106,8 +106,28 @@ func TestCheckEnvDrift(t *testing.T) {
 
 	// All example keys present → ok.
 	writeEnv(t, dir, ".env", "APP_KEY=x\nNEW_ONE=1\nNEW_TWO=2\n")
-	if c, ok := checkEnvDrift(dir, envPath, examplePath); !ok || c.Status != StatusOK {
+	if c, ok := checkEnvDrift(dir, envPath, examplePath, false); !ok || c.Status != StatusOK {
 		t.Errorf("aligned env: got ok=%v status=%q, want true/ok", ok, c.Status)
+	}
+
+	// A provider supplies the values, so .env is meant to lack them → skipped.
+	writeEnv(t, dir, ".env", "APP_KEY=x\n")
+	if _, ok := checkEnvDrift(dir, envPath, examplePath, true); ok {
+		t.Error("expected drift check skipped when an env_provider supplies the values")
+	}
+}
+
+// Run reads the provider from .lerd.yaml, so a site on one reports no drift.
+func TestRun_envProviderSkipsEnvDrift(t *testing.T) {
+	dir := t.TempDir()
+	writeEnv(t, dir, ".env", "APP_ENV=dev\n")
+	writeEnv(t, dir, ".env.example", "APP_ENV=\nSECRET=\n")
+	writeEnv(t, dir, ".lerd.yaml", "env_provider: op inject -i .env.tpl\n")
+	fw := &config.Framework{Name: "generic", Env: config.FrameworkEnvConf{File: ".env", ExampleFile: ".env.example"}}
+	for _, c := range Run(context.Background(), dir, fw).Checks {
+		if c.Name == "env_drift" {
+			t.Errorf("env_drift ran for a site whose env_provider supplies the values: %+v", c)
+		}
 	}
 }
 
@@ -134,7 +154,7 @@ func TestCheckEnvDrift_classifiesRequiredVsOptional(t *testing.T) {
 	writeEnv(t, dir, filepath.Join("resources", "js", "app.js"),
 		"const api = import.meta.env.VITE_THING;\nconsole.log(api);\n")
 
-	c, ok := checkEnvDrift(dir, envPath, examplePath)
+	c, ok := checkEnvDrift(dir, envPath, examplePath, false)
 	if !ok || c.Status != StatusWarn {
 		t.Fatalf("got ok=%v status=%q, want true/warn", ok, c.Status)
 	}
@@ -211,7 +231,7 @@ func TestCheckEnvDrift_ignoresCompiledPublicBundle(t *testing.T) {
 		t.Errorf("VITE_STALE in public/ should be ignored, got referenced")
 	}
 
-	c, ok := checkEnvDrift(dir, envPath, examplePath)
+	c, ok := checkEnvDrift(dir, envPath, examplePath, false)
 	if !ok {
 		t.Fatalf("expected a drift check result")
 	}
