@@ -89,6 +89,37 @@ func TestSiteInstances_refusesARuntimeOfItsOwn(t *testing.T) {
 	}
 }
 
+// A site named with "@" may declare no instances, since its instances' keys
+// could name another site's instance: acme@b's instance c and acme's b in c.
+func TestSiteInstances_refusesASiteNamedWithAt(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n")
+	site := Site{Name: "acme@b", Path: dir, Domains: []string{"acme.test"}}
+	if all, err := site.Instances(); err == nil || !strings.Contains(err.Error(), "'@'") || all != nil {
+		t.Errorf("Instances() = %v, %v, want a refusal naming '@'", all, err)
+	}
+}
+
+// Site acme's instance eu would write its values as acme@eu, the file site
+// acme@eu writes as its own, so the instance is refused while that site is linked.
+func TestSiteInstances_refusesAKeyAnotherSiteOwns(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	for _, other := range []string{"acme@eu", "acme@eu@feat"} {
+		t.Run(other, func(t *testing.T) {
+			if err := SaveSites(&SiteRegistry{Sites: []Site{site, {Name: other, Domains: []string{"x.test"}, Path: t.TempDir()}}}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := site.Instances(); err == nil || !strings.Contains(err.Error(), other) {
+				t.Errorf("Instances err = %v, want a refusal naming site %s", err, other)
+			}
+		})
+	}
+}
+
 // Each instance has a database of its own: on SQLite a file it names, on a
 // server the one db.database names, which its env_overrides may not redirect.
 func TestSiteInstances_ownDatabase(t *testing.T) {
@@ -365,6 +396,29 @@ func TestSiteInstanceValues_dropsAnUnknownPlaceholder(t *testing.T) {
 	}
 	if got["APP_CONFIG_CACHE"] != "cache/config-eu.php" {
 		t.Errorf("APP_CONFIG_CACHE = %q, the known placeholder should still expand", got["APP_CONFIG_CACHE"])
+	}
+}
+
+// {{instance_key}} is the instance's values-file key, so the instance in a
+// worktree gets a prefix of its own, apart from the same instance in main.
+func TestSiteInstanceValues_instanceKeyPerCheckout(t *testing.T) {
+	setConfigDir(t)
+	fw := acmeWithSQLite()
+	fw.InstanceEnv = map[string]string{"REDIS_PREFIX": "{{instance_key}}_database_"}
+	installStoreFramework(t, fw)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, "acme.lock", "")
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	inst, err := site.Instance("eu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := site.InstanceValues(inst)["REDIS_PREFIX"]; got != "acme@eu_database_" {
+		t.Errorf("main REDIS_PREFIX = %q, want acme@eu_database_", got)
+	}
+	if got := site.WorktreeInstanceValues(inst, "feat", t.TempDir())["REDIS_PREFIX"]; got != "acme@eu@feat_database_" {
+		t.Errorf("worktree REDIS_PREFIX = %q, want acme@eu@feat_database_", got)
 	}
 }
 

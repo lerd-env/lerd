@@ -336,6 +336,9 @@ func (s *Site) Instances() ([]Instance, error) {
 	if err := s.instanceUnitsFree(out); err != nil {
 		return nil, err
 	}
+	if err := s.instanceKeysFree(out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -359,6 +362,24 @@ func (s *Site) instanceUnitsFree(all []Instance) error {
 	for _, inst := range all {
 		if other, ok := owner[s.Name+"-"+inst.Name]; ok {
 			return fmt.Errorf("instance %s of %s would share its worker units with site %s, rename one", inst.Name, s.Name, other)
+		}
+	}
+	return nil
+}
+
+// instanceKeysFree refuses an instance whose values key, <site>@<inst>, another
+// registered site holds as its own name, or as the start of its worktrees' keys.
+func (s *Site) instanceKeysFree(all []Instance) error {
+	reg, err := LoadSites()
+	if err != nil {
+		return nil
+	}
+	for _, inst := range all {
+		key := ProvidedEnvKey(s.Name, inst.Name, "")
+		for _, o := range reg.Sites {
+			if o.Name == key || strings.HasPrefix(o.Name, key+"@") {
+				return fmt.Errorf("instance %s of %s would share its values with site %s, whose name holds '@'; rename one", inst.Name, s.Name, o.Name)
+			}
 		}
 	}
 	return nil
@@ -553,7 +574,7 @@ func RefreshInstanceValues(site *Site) {
 // checkout's env file: the base URL and database name, the project's env_overrides,
 // the framework's instance_env, then its own env_overrides, a later one winning.
 func (s *Site) InstanceValues(inst Instance) map[string]string {
-	return s.instanceValues(inst, "")
+	return s.instanceValues(inst, "", "")
 }
 
 // WorktreeInstance is the instance as the worktree on branch serves it: under
@@ -571,24 +592,27 @@ func (s *Site) WorktreeInstance(inst Instance, branch string) Instance {
 // on branch, checked out at wtPath, serves it, with the env_overrides a
 // worktree takes, {{branch}} too, and the worktree's own connection options.
 func (s *Site) WorktreeInstanceValues(inst Instance, branch, wtPath string) map[string]string {
-	return s.instanceValues(s.WorktreeInstance(inst, branch), wtPath)
+	return s.instanceValues(s.WorktreeInstance(inst, branch), branch, wtPath)
 }
 
 // warnedInstanceEnv holds the instance_env keys already reported for an
 // unknown placeholder, since lerd resolves the values many times in one run.
 var warnedInstanceEnv sync.Map
 
-// instanceValues resolves an instance's values; wtPath is the worktree's
-// checkout, or "" for the main checkout.
-func (s *Site) instanceValues(inst Instance, wtPath string) map[string]string {
+// instanceValues resolves an instance's values; branch and wtPath name the
+// worktree's checkout, or are "" for the main checkout.
+func (s *Site) instanceValues(inst Instance, branch, wtPath string) map[string]string {
 	scheme := "http"
 	if s.Secured {
 		scheme = "https"
 	}
 	domain := inst.PrimaryDomain()
 	tmpl := EnvTemplate(s.Path, domain, scheme)
+	// {{instance_key}} names the instance in this checkout as its values file
+	// does, so state it shares by name, such as a Redis prefix, is its own.
+	own := strings.NewReplacer("{{instance}}", inst.Name, "{{instance_key}}", ProvidedEnvKey(s.Name, inst.Name, branch))
 	expand := func(v string) string {
-		return tmpl.Replace(strings.ReplaceAll(v, "{{instance}}", inst.Name))
+		return tmpl.Replace(own.Replace(v))
 	}
 	values := map[string]string{}
 	if _, key := URLTargetFor(s.Path); key != "" {
@@ -687,6 +711,8 @@ func (s *Site) instancesSupported() error {
 		return fmt.Errorf("%s declares instances:, which need the shared PHP-FPM runtime, and it runs in a custom container", s.Name)
 	case s.IsHostProxy():
 		return fmt.Errorf("%s declares instances:, which need the shared PHP-FPM runtime, and it is served by a host process", s.Name)
+	case strings.Contains(s.Name, "@"):
+		return fmt.Errorf("%s declares instances:, and its name holds '@', which lerd keeps to name an instance's values; relink it under a name without '@'", s.Name)
 	}
 	return NativePHPUnsupported("instances:")
 }
