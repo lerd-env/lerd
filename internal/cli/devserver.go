@@ -242,6 +242,12 @@ func regenSiteOrWorktreeVhost(site *config.Site, sitePath string) {
 	if !ok {
 		return
 	}
+	if site.IsHostProxy() {
+		if err := GenerateHostProxyWorktreeVhost(*site, sitePath, wt.Domain); err == nil {
+			_ = webserver.Reload()
+		}
+		return
+	}
 	phpVer := site.PHPVersion
 	if resolved, err := phpVersionForDir(sitePath); err == nil && resolved != "" {
 		phpVer = resolved
