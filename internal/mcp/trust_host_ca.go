@@ -34,5 +34,10 @@ func execTrustHostCA(args map[string]any) (any, *rpcError) {
 	if err != nil {
 		return toolErr("saved, but the rebuild failed:\n" + stripANSI(rebuilt)), nil
 	}
-	return toolOK(stripANSI(set + "\n" + rebuilt)), nil
+	// The setting's own output says to run the rebuild that just ran.
+	saved := "on: the PHP images now trust the root CAs this machine added"
+	if mode == "off" {
+		saved = "off: the PHP images no longer trust the root CAs this machine added"
+	}
+	return toolOK(saved + "\n" + rebuilt), nil
 }

@@ -131,3 +131,21 @@ func TestTrustHostCA_skipsFrankenPHPSitesTheRebuildSkips(t *testing.T) {
 		t.Fatalf("isErr=%v text=%q ran %v", isErr, text, *ran)
 	}
 }
+
+// The CLI's "run lerd php:rebuild" hint is stale once the rebuild has run, and
+// an assistant reading it could rebuild every image again.
+func TestTrustHostCA_doesNotAskForTheRebuildItRan(t *testing.T) {
+	stubPHPDownloads(t, nil)
+	prev := runLerdLongFn
+	t.Cleanup(func() { runLerdLongFn = prev })
+	runLerdLongFn = func(_ bool, args ...string) (string, error) {
+		if args[0] == "php:trust-host-ca" {
+			return "✓ PHP images will trust the root CAs this machine added, run 'lerd php:rebuild' to apply it now", nil
+		}
+		return "✓ PHP-FPM images rebuilt", nil
+	}
+	text, isErr := trustCall(t, map[string]any{"mode": "on"})
+	if isErr || strings.Contains(text, "php:rebuild") || !strings.Contains(text, "rebuilt") {
+		t.Fatalf("isErr=%v text=%q", isErr, text)
+	}
+}
