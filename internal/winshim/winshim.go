@@ -62,6 +62,10 @@ func ParseConfig(s string) (Config, error) {
 // LinuxPath turns a \\wsl.localhost\<distro>\... (or \\wsl$\...) path into the
 // path inside that distro. ok is false for any other path.
 func LinuxPath(winPath, distro string) (string, bool) {
+	// PhpStorm and other JVM tools write the same UNC path with forward slashes.
+	if strings.HasPrefix(winPath, "//") {
+		winPath = strings.ReplaceAll(winPath, "/", `\`)
+	}
 	for _, host := range []string{`\\wsl.localhost\`, `\\wsl$\`} {
 		prefix := host + distro
 		if len(winPath) < len(prefix) || !strings.EqualFold(winPath[:len(prefix)], prefix) {

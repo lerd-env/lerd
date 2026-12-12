@@ -58,6 +58,17 @@ check_out "Xdebug is loaded on 8.3" '^xdebug$' podman exec lerd-php83-fpm php -m
 expect_200 4.7 "$url"
 check "lerd xdebug off 8.3" lerd xdebug off 8.3
 expect_200 4.8 "$url"
+# An IDE that listens and never answers holds any PHP Xdebug starts; the restart's readiness probe must not wait on it.
+python3 - <<'PY' &
+import socket
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("0.0.0.0", 9003)); s.listen(64); held = []
+while True: held.append(s.accept())
+PY
+ide=$!
+sleep 1
+check "4.42 lerd xdebug on and off finish while an IDE listens on 9003" bash -c 'exec 3<>/dev/tcp/127.0.0.1/9003 && timeout 120 lerd xdebug on 8.3 --mode debug && timeout 120 lerd xdebug off 8.3'
+kill "$ide"
 check_out "10.106 the PHP page's Check for updates reads every version" '"ok":true' curl -s -X POST -H 'X-Lerd-CSRF: 1' http://127.0.0.1:7073/api/php-versions/check-updates
 check "lerd php:ext add ds" lerd php:ext add ds
 check_out "4.9 ds is loaded, and adding redis is refused" '(^| )ds .*already ships' bash -c 'podman exec lerd-php83-fpm php -m | grep -x ds; lerd php:ext add redis 2>&1'
