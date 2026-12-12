@@ -1,0 +1,31 @@
+package mcp
+
+import "github.com/geodro/lerd/internal/config"
+
+// execTrustHostCA turns php:trust-host-ca on or off and rebuilds the PHP
+// images, since the setting only reaches PHP through a rebuild.
+func execTrustHostCA(args map[string]any) (any, *rpcError) {
+	mode := strArg(args, "mode")
+	if mode == "" {
+		cfg, err := config.LoadGlobal()
+		if err != nil {
+			return toolErr("loading config: " + err.Error()), nil
+		}
+		if cfg.PHP.TrustHostCA {
+			return toolOK("on: the PHP images trust the root CAs this machine added"), nil
+		}
+		return toolOK("off: the PHP images do not trust the root CAs this machine added"), nil
+	}
+	if mode != "on" && mode != "off" {
+		return toolErr(`mode must be on or off, got "` + mode + `"`), nil
+	}
+	set, err := runIn("", lerdSelf(), "php:trust-host-ca", mode)
+	if err != nil {
+		return toolErr(stripANSI(set)), nil
+	}
+	rebuilt, err := runIn("", lerdSelf(), "php:rebuild")
+	if err != nil {
+		return toolErr("saved, but the rebuild failed:\n" + stripANSI(rebuilt)), nil
+	}
+	return toolOK(stripANSI(set + "\n" + rebuilt)), nil
+}

@@ -458,8 +458,8 @@ else
 	check "lerd php:trust-host-ca on" lerd php:trust-host-ca on
 	check "lerd php:rebuild 8.4" lerd php:rebuild 8.4
 	check_out "4.34 with php:trust-host-ca on a rebuilt image reaches a host signed by that root" '^http-200$' hc_probe
-	lerd php:trust-host-ca off </dev/null >/dev/null 2>&1
-	check "lerd php:rebuild 8.4" lerd php:rebuild 8.4
+	check_out "4.46 the MCP runtime tool reports trust_host_ca on" 'on: the PHP images trust' mcp_call runtime '{"action":"trust_host_ca"}'
+	check_not "4.46 its mode off saves and rebuilds the images" '"isError":true' mcp_call runtime '{"action":"trust_host_ca","mode":"off"}'
 	check_out "4.34 turning it off and rebuilding takes the root out again" '^curl-60$' hc_probe
 	systemctl --user stop lerd-vm-hostca 2>/dev/null
 	sudo rm -f "$hc_anchor/lerd-vm-company.crt" && sudo $hc_update >/dev/null 2>&1
