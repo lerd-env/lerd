@@ -64,6 +64,9 @@ func (p *Plugin) executables() []string {
 	for _, t := range p.ShareTools {
 		out = append(out, t.Run)
 	}
+	for _, proc := range p.Processes {
+		out = append(out, proc.Run)
+	}
 	return out
 }
 

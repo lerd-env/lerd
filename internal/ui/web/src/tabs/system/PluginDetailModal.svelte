@@ -8,7 +8,7 @@
   import Toggle from '$components/Toggle.svelte';
   import DOMPurify from 'dompurify';
   import { apiUrl } from '$lib/api';
-  import { loadPluginDocs, loadPluginLogs, authorProfile, type PluginFailure, type PluginFeature, type PluginSchedule } from '$stores/plugins';
+  import { loadPluginDocs, loadPluginLogs, loadManagedPlugins, authorProfile, type PluginFailure, type PluginFeature, type PluginSchedule } from '$stores/plugins';
   import { m } from '../../paraglide/messages.js';
 
   // One plugin in full, from an installed or a catalog card; an installed one
@@ -44,13 +44,22 @@
     schedule?: 'none' | 'pending' | 'allowed' | 'denied';
     schedules?: PluginSchedule[];
     onschedule?: (allowed: boolean) => void;
+    // Set for an installed plugin with processes: whether they may run in the background.
+    process?: 'none' | 'pending' | 'allowed' | 'denied';
+    onprocess?: (allowed: boolean) => void;
     onclose: () => void;
     actions?: Snippet;
   }
-  let { name, description, version, author, icon, images = [], repo, commit, adds = [], requires = [], missing = [], platforms = [], lerd, tags = [], error, installed = false, update, updateVersion, changes, features = [], hasDocs = false, notifications = 'none', onnotifications, schedule = 'none', schedules = [], onschedule, onclose, actions }: Props = $props();
+  let { name, description, version, author, icon, images = [], repo, commit, adds = [], requires = [], missing = [], platforms = [], lerd, tags = [], error, installed = false, update, updateVersion, changes, features = [], hasDocs = false, notifications = 'none', onnotifications, schedule = 'none', schedules = [], onschedule, process = 'none', onprocess, onclose, actions }: Props = $props();
 
   type Tab = 'overview' | 'features' | 'docs' | 'logs';
   let tab = $state<Tab>('overview');
+  // Processes start, stop and fail outside the dashboard, so an open Features tab polls their state.
+  $effect(() => {
+    if (!installed || tab !== 'features' || !features.some((f) => f.kind === 'process')) return;
+    const id = setInterval(() => void loadManagedPlugins().catch(() => {}), 5000);
+    return () => clearInterval(id);
+  });
   const tabs = $derived([
     { id: 'overview' as Tab, label: m.sites_tabs_overview() },
     { id: 'features' as Tab, label: m.system_plugins_tabFeatures(), hidden: !features.length && !adds.length },
@@ -86,7 +95,13 @@
     share_tool: m.system_plugins_feature_share_tool,
     service: m.system_plugins_feature_service,
     framework: m.system_plugins_feature_framework,
-    notifications: m.system_plugins_feature_notifications
+    notifications: m.system_plugins_feature_notifications,
+    process: m.system_plugins_feature_process
+  };
+  const PROCESS_STATES: Record<string, { label: () => string; tone: string }> = {
+    active: { label: m.common_running, tone: 'text-green-600 dark:text-green-400' },
+    failed: { label: m.common_failed, tone: 'text-red-600 dark:text-red-400' },
+    inactive: { label: m.common_stopped, tone: 'text-gray-400' }
   };
 
   const PLATFORM_NAMES: Record<string, string> = { linux: 'Linux', macos: 'macOS' };
@@ -232,6 +247,12 @@
           {/each}
         </dd>
       {/if}
+      {#if installed && process !== 'none' && onprocess}
+        {@render label(m.system_plugins_process())}
+        <dd class="flex items-center">
+          <Toggle on={process === 'allowed'} title={m.system_plugins_process()} onclick={() => onprocess?.(process !== 'allowed')} />
+        </dd>
+      {/if}
       {#if tags.length}
         {@render label(m.system_plugins_tags())}
         <dd class="flex flex-wrap gap-1">
@@ -246,6 +267,7 @@
             <li class="min-w-0">
               <span class="text-[10px] uppercase tracking-wider text-gray-400">{FEATURE_LABELS[f.kind]?.() ?? f.kind}</span>
               {#if f.name}<span class="ml-1.5 font-mono text-gray-700 dark:text-gray-200">{f.name}</span>{/if}
+              {#if f.state}{@const st = PROCESS_STATES[f.state]}<span class="ml-1.5 {st?.tone ?? 'text-gray-400'}">{st?.label() ?? f.state}</span>{/if}
               {#if f.detail}<p class="text-gray-500 dark:text-gray-400 break-words">{f.detail}</p>{/if}
             </li>
           {/each}

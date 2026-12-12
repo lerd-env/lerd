@@ -15,7 +15,7 @@ SHARE_BINARY=$HOME/.local/bin/lerd-vmshare-test
 
 # A run left half way leaves plugins, a service and a catalog server behind.
 cleanup() {
-	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare vmmail; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
+	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare vmmail vmproc; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
 	rm -f "$SHARE_BINARY"
 	lerd service remove vmplugcache </dev/null >/dev/null 2>&1
 	pkill -f "http.server $CATPORT" 2>/dev/null
@@ -355,6 +355,34 @@ check_out "15.24 once, with that mail's id" "^1 send vmmail-after-$$\$" bash -c 
 	echo \$(wc -l <'$DATA/vmmail/mails') \$action \$(curl -fsS http://127.0.0.1:$(mailpit_at 8025)/api/v1/message/\$id | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"Subject\"])')"
 check "15.24 and lerd leaves it to the plugin" bash -c "bell=\$(curl -fsS '$UI/api/notifications') && ! grep -q vmmail-after-$$ <<<\"\$bell\""
 lerd plugin remove vmmail </dev/null >/dev/null 2>&1
+
+# A long-lived process: nothing runs until the plugin starts it, lerd keeps it
+# running, and stopping or removing the plugin takes it down with its unit.
+write_plugin "$W/vmproc" $'api_version: 1\nname: vmproc\nrequires: [curl]\ncommands:\n  - {name: api, run: bin/api}\nprocesses:\n  - {name: server, run: bin/server}\n' \
+	bin/server $'#!/bin/sh\necho "$LERD_PROCESS $LERD_SURFACE $(pwd)" >"$LERD_PLUGIN_DATA/env"\necho $$ >"$LERD_PLUGIN_DATA/pid"\nexec sleep 600\n' \
+	bin/api $'#!/bin/sh\nexec curl -fsS -X "$1" -H "X-Lerd-Plugin-Token: $LERD_API_TOKEN" "$LERD_API_URL/api/plugin-processes$2"\n'
+check "15.27 [partial] a plugin with a process installs" lerd plugin install "$W/vmproc"
+check "15.27 nothing runs before it is started" test ! -e "$DATA/vmproc/pid"
+check_out "15.27 a start the user has not allowed is refused" 'lerd plugin process on vmproc' lerd plugin process start vmproc server
+check "15.27 [partial] lerd plugin process on allows it" lerd plugin process on vmproc
+check "15.27 [partial] the plugin starts it through the API with its token" lerd vmproc:api POST /server/start
+check "15.27 it runs in the plugin's folder with its name" wait_for 15 grep -qx "server process $PDIR/vmproc" "$DATA/vmproc/env"
+check_out "15.27 lerd plugin process status shows it active" 'server +active' lerd plugin process status vmproc
+check_out "15.27 lerd status lists it" 'vmproc/server' lerd status
+check_out "15.27 the dashboard's services list carries it for the Workers card" '"plugin_process":"vmproc/server"' curl -fsS "$UI/api/services"
+check_out "15.27 the API lists it" '"name":"server","state":"active"' lerd vmproc:api GET ""
+first=$(cat "$DATA/vmproc/pid")
+kill -9 "$first" 2>/dev/null
+check "15.27 lerd starts it again when it dies" wait_for 20 bash -c "test \"\$(cat '$DATA/vmproc/pid')\" != '$first' && kill -0 \$(cat '$DATA/vmproc/pid')"
+check "15.27 [partial] lerd plugin process stop stops it" lerd plugin process stop vmproc server
+check "15.27 the process ends" wait_for 15 bash -c "! kill -0 \$(cat '$DATA/vmproc/pid') 2>/dev/null"
+check_out "15.27 its unit is gone" 'server +inactive' lerd plugin process status vmproc
+check "15.27 [partial] lerd plugin process start starts it again" lerd plugin process start vmproc server
+check "15.27 [partial] lerd plugin process off takes the allowance back" lerd plugin process off vmproc
+check "15.27 and stops it" wait_for 15 bash -c "! kill -0 \$(cat '$DATA/vmproc/pid') 2>/dev/null"
+check "15.27 [partial] allowed and started once more" bash -c "lerd plugin process on vmproc && lerd plugin process start vmproc server"
+check "15.27 [partial] removing the plugin" lerd plugin remove vmproc
+check "15.27 stops its process" wait_for 15 bash -c "! kill -0 \$(cat '$DATA/vmproc/pid') 2>/dev/null"
 
 check "15.19 [partial] lerd plugin remove takes the plugin away" lerd plugin remove vmplug
 check "15.19 its data folder is kept" test -s "$DATA/vmplug/events.log"

@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -95,6 +96,7 @@ func place(stage, staged, want string, replace bool, src *Source) (*Plugin, erro
 		}
 	}
 	dest := filepath.Join(Dir(), name)
+	replaced := false
 	if _, err := os.Stat(dest); err == nil {
 		if !replace {
 			return nil, fmt.Errorf("plugin %s is already installed; remove it first", name)
@@ -102,13 +104,28 @@ func place(stage, staged, want string, replace bool, src *Source) (*Plugin, erro
 		if err := os.Rename(dest, filepath.Join(stage, previousName)); err != nil {
 			return nil, err
 		}
+		replaced = true
 	}
 	if err := os.Rename(named, dest); err != nil {
 		return nil, err
 	}
 	ClearFailure(name)
-	return ReadPlugin(dest)
+	p, err := ReadPlugin(dest)
+	if err == nil && replaced && OnUpdated != nil {
+		if err := OnUpdated(p); err != nil {
+			return p, fmt.Errorf("plugin %s was %w: %w", name, ErrUpdatedWithLeftovers, err)
+		}
+	}
+	return p, err
 }
+
+// OnUpdated runs once an update replaced an installed plugin: lerd wires it to
+// stop the processes the new version no longer declares or no longer may run.
+var OnUpdated func(p *Plugin) error
+
+// ErrUpdatedWithLeftovers is an update that is in place, but left a process it
+// dropped running; stopping it again is the fix, not reinstalling.
+var ErrUpdatedWithLeftovers = errors.New("updated, but a process it no longer covers is still running")
 
 // ValidName reports whether name can be a plugin's, and so a folder name
 // inside the plugins dir that climbs nowhere.

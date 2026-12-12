@@ -12,6 +12,7 @@ import (
 	"github.com/geodro/lerd/internal/feedback"
 	gitpkg "github.com/geodro/lerd/internal/git"
 	phpDet "github.com/geodro/lerd/internal/php"
+	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
 	lerdSystemd "github.com/geodro/lerd/internal/systemd"
@@ -310,6 +311,12 @@ func prepareWorkerStart(siteName, sitePath, phpVersion, workerName string, w con
 	}
 	if err := worktreeWorkerBlock(siteName, sitePath, workerName, w); err != nil {
 		return nil, err
+	}
+	// Checked before env changes or conflicting workers stop; the writer checks again.
+	if unit, _ := workerNames(siteName, sitePath, workerName); unit != "" {
+		if err := refusePluginProcessUnit(unit); err != nil {
+			return nil, err
+		}
 	}
 	// Before the unit exists, or the worker boots on the parent's queue and
 	// takes its jobs.
@@ -832,7 +839,7 @@ func StopAllWorkersForWorktree(siteName, wtBase string) error {
 		// Defensive trim: globs can theoretically return false positives
 		// or the mgr may widen the result set. Skip anything that doesn't
 		// actually end in our suffix.
-		if !strings.HasSuffix(unit, suffix) {
+		if !strings.HasSuffix(unit, suffix) || plugins.IsProcessUnit(unit) {
 			continue
 		}
 		workerName := strings.TrimSuffix(strings.TrimPrefix(unit, "lerd-"), suffix)
@@ -851,7 +858,7 @@ func StopAllWorkersForWorktree(siteName, wtBase string) error {
 // is not a worker unit for siteName.
 func workerNameForSiteUnit(unit, siteName string) (string, bool) {
 	rem, ok := strings.CutPrefix(unit, "lerd-")
-	if !ok {
+	if !ok || plugins.IsProcessUnit(unit) {
 		return "", false
 	}
 	marker := "-" + siteName
@@ -979,7 +986,7 @@ func findOrphanedWorkers(siteName string, known map[string]bool) []string {
 	for _, unit := range units {
 		workerName := strings.TrimPrefix(unit, prefix)
 		workerName = strings.TrimSuffix(workerName, suffix)
-		if workerName == "" || known[workerName] {
+		if workerName == "" || known[workerName] || plugins.IsProcessUnit(unit) {
 			continue
 		}
 		if hostProxySite && workerName == config.HostProxyWorkerName {

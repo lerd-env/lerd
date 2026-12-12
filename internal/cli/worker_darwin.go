@@ -50,6 +50,9 @@ func writeWorkerUnitFile(unitName, label, siteName, sitePath, phpVersion, comman
 	// Generation-boundary guard so every caller is covered (incl. the boot
 	// restore path): every value below is a line of the unit, and a cloned
 	// repo's .lerd.yaml can set the worker ones.
+	if err := refusePluginProcessUnit(unitName); err != nil {
+		return false, err
+	}
 	if err := validateWorkerUnitFields(unitName, map[string]string{
 		"command":     command,
 		"label":       label,

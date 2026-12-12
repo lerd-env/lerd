@@ -211,6 +211,7 @@ func Start(currentVersion string) error {
 		publishStatus()
 	})
 	go watchUpdates()
+	go watchPluginProcesses(10*time.Second, func() { eventbus.Default.Publish(eventbus.KindServices) })
 
 	// Drop the cache to idle cadence whenever the desktop session is idle
 	// or locked, so a focused tab on an unattended laptop still saves
@@ -265,6 +266,8 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/notifications/target", withCORS(handleNotifyTarget))
 	mux.HandleFunc("/api/notifications/kinds", withCORS(handleNotifyKinds))
 	mux.HandleFunc("/api/notifications/plugin", handlePluginMessage)
+	mux.HandleFunc("/api/plugin-processes", handlePluginProcesses)
+	mux.HandleFunc("/api/plugin-processes/", handlePluginProcesses)
 	mux.HandleFunc("/api/lan-qr/", withCORS(handleLANQR))
 	mux.HandleFunc("/api/public-qr/", withCORS(handlePublicQR))
 	mux.HandleFunc("/api/share-tools", withCORS(handleShareTools))
@@ -1471,6 +1474,8 @@ type ServiceResponse struct {
 	WorkerSite         string   `json:"worker_site,omitempty"`
 	WorkerName         string   `json:"worker_name,omitempty"`
 	WorkerLabel        string   `json:"worker_label,omitempty"`
+	// PluginProcess is <plugin>/<process> for a plugin's long-lived process.
+	PluginProcess string `json:"plugin_process,omitempty"`
 	// Set when this worker entry is for a per-worktree unit
 	// (lerd-<wname>-<site>-<wt>); empty for parent-site workers.
 	WorkerWorktree       string `json:"worker_worktree,omitempty"`
@@ -1900,6 +1905,7 @@ func buildServicesList() []ServiceResponse {
 			services = append(services, frameworkWorkerServicesForSite(s, fw2, frameworkUnitStatus, gitpkg.DetectWorktrees)...)
 		}
 	}
+	services = append(services, pluginProcessServices()...)
 	hidden, domains := streamingHiddenNow()
 	return hideStreamingServices(services, hidden, domains)
 }

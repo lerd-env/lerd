@@ -60,6 +60,8 @@ var loopbackOnlyRoutePrefixes = []string{
 	"/api/project",
 	// Installs code that later runs as the user.
 	"/api/plugin-manager",
+	// Starts and stops plugin code as the user, with a plugin's token.
+	"/api/plugin-processes",
 }
 
 // loopbackOnlySiteSubactions are the per-site actions (under

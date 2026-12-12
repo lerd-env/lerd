@@ -213,6 +213,23 @@ func TestStop_LeavesDNSAndProcessUnitsAlone(t *testing.T) {
 	}
 }
 
+// A plugin's processes stop with the rest of lerd, and keep their units so
+// the next start brings them back.
+func TestStop_StopsPluginProcesses(t *testing.T) {
+	rec := captureTeardown(t)
+	seedServiceUnits(t, "lerd-plugin-relay-server")
+
+	if err := Stop(SimpleRunner); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if !rec.contains("lerd-plugin-relay-server") {
+		t.Errorf("`lerd stop` left a plugin process running; stopped %v", rec.steps)
+	}
+	if !slices.Contains(RegisteredPluginProcessUnits(), "lerd-plugin-relay-server") {
+		t.Error("the unit should stay for the next start")
+	}
+}
+
 // TestQuit_RunsTheHostCleanupBeforeTheVMStop pins that `lerd quit` clears a
 // directly-launched tray before `podman machine stop`, not after. The VM stop
 // takes seconds, and a tray icon still on screen through it reads as a hung

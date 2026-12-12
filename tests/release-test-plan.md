@@ -1776,6 +1776,15 @@ prove what it draws through the API it reads.
       as `lerd.context.open`
 - [ ] On Linux, with lerd-ui started before the desktop session, clicking a native
       notification opens the desktop app, or the browser without it
+- [ ] A plugin's declared process is asked about at install like a
+      schedule, refuses to start until `lerd plugin process on <plugin>`, runs
+      nothing until `lerd plugin process start <plugin> <process>`, then runs in the plugin's
+      folder with `LERD_PROCESS` set as the unit `lerd-plugin-<plugin>-<process>`,
+      shows as active in `lerd plugin process status`, `lerd status` and
+      under Plugins on the dashboard's Workers card, is
+      started again by lerd when it dies, starts and lists through the API with
+      the plugin's token, and is stopped and its unit removed by `stop`, by
+      `lerd plugin process off`, and by removing the plugin
 
 ## Phase 16 — two users on one machine (Linux)
 

@@ -80,6 +80,19 @@ describe('services store', () => {
     expect(groups.find((g) => g.key === 'schedule')).toBeUndefined();
   });
 
+  // A plugin process is neither a core service nor a site worker: its start
+  // and stop belong to the plugin, so only the dashboard's Workers card lists it.
+  it('keeps plugin processes out of the core services and the worker groups', async () => {
+    const { services, coreServices, workerGroups, pluginProcesses } = await import('./services');
+    services.set([
+      { name: 'mysql', status: 'active', site_count: 1 },
+      { name: 'plugin-relay-server', status: 'active', site_count: 0, plugin_process: 'relay/server' }
+    ]);
+    expect(get(coreServices).map((s) => s.name)).toEqual(['mysql']);
+    expect(get(workerGroups)).toEqual([]);
+    expect(get(pluginProcesses).map((s) => s.name)).toEqual(['plugin-relay-server']);
+  });
+
   it('groups core services by category in CATEGORY_ORDER, sorted by name', async () => {
     const { services, coreServiceGroups } = await import('./services');
     services.set([

@@ -276,3 +276,25 @@ func TestFinishedDaemonRunsAgainOnAdopt(t *testing.T) {
 	}
 	waitUntil(t, "the daemon to run again", func() bool { return spawned(dir) })
 }
+
+// Running reports a recorded process only while that same process lives, so a
+// caller between two supervisors never takes a reused pid for the worker.
+func TestRunningFollowsTheRecordedProcess(t *testing.T) {
+	dir := t.TempDir()
+	if Running(dir, "w") {
+		t.Fatal("nothing recorded reads as running")
+	}
+	pid := orphan(t)
+	if err := (registry{dir: dir}).record("w", pid); err != nil {
+		t.Fatal(err)
+	}
+	if !Running(dir, "w") {
+		t.Fatal("a recorded live process reads as not running")
+	}
+	if err := (registry{dir: dir}).write("w", entry{PID: pid, Start: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if Running(dir, "w") {
+		t.Error("a pid whose start time differs is someone else's process")
+	}
+}

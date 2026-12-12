@@ -3,6 +3,7 @@
 package services
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,12 @@ import (
 func init() {
 	Mgr = &linuxServiceManager{}
 }
+
+// ErrNoSupervisor never comes back on Linux, where systemd runs every unit.
+var ErrNoSupervisor = errors.New("lerd-supervisor is not running")
+
+// RunnerProcessRunning is false on Linux, which has no runner units.
+func RunnerProcessRunning(string) bool { return false }
 
 type linuxServiceManager struct{}
 

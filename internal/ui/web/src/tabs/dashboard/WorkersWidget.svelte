@@ -4,7 +4,7 @@
   import StatusDot from '$components/StatusDot.svelte';
   import WorkerIcon from '$components/WorkerIcon.svelte';
   import FrameworkMark from '$components/FrameworkMark.svelte';
-  import { workerGroups, workerSiteName, parentSiteDomain, type Service } from '$stores/services';
+  import { workerGroups, pluginProcesses, workerSiteName, parentSiteDomain, type Service } from '$stores/services';
   import { sites } from '$stores/sites';
   import { get } from 'svelte/store';
   import {
@@ -104,6 +104,9 @@
     for (const g of $workerGroups) {
       map.set(g.key, { key: g.key, label: g.label, running: g.items, asleep: [] });
     }
+    if ($pluginProcesses.length > 0) {
+      map.set('plugin', { key: 'plugin', label: 'Plugins', running: $pluginProcesses, asleep: [] });
+    }
     const addAsleep = (worker: string, label: string, site: string) => {
       let g = map.get(worker);
       if (!g) {
@@ -134,9 +137,12 @@
     groups.reduce((n, g) => n + g.running.filter((i) => i.status === 'active').length, 0)
   );
   const asleepCount = $derived(groups.reduce((n, g) => n + g.asleep.length, 0));
-  const failingCount = $derived($unhealthyWorkers.length);
+  // A failed plugin process counts as failing too, though Heal all only knows site workers.
+  const failingProcesses = $derived($pluginProcesses.filter((p) => p.status === 'failed').length);
+  const failingCount = $derived($unhealthyWorkers.length + failingProcesses);
 
   function isItemFailing(item: Service): boolean {
+    if (item.plugin_process) return item.status === 'failed';
     return unhealthyFor(item) !== undefined;
   }
 
@@ -152,6 +158,10 @@
   }
 
   function jumpToSite(item: Service) {
+    if (item.plugin_process) {
+      goToTab('plugins');
+      return;
+    }
     const domain = parentSiteDomain(item);
     if (domain) {
       goToTab('sites', domain);
@@ -287,7 +297,7 @@
   {/if}
 
   {#snippet footer()}
-    {#if failingCount > 0}
+    {#if $unhealthyWorkers.length > 0}
       {@const pct = $healTotalCount > 0 ? Math.round(($healDoneCount / $healTotalCount) * 100) : 0}
       <button
         onclick={onHeal}
@@ -300,7 +310,7 @@
           {m.dashboard_workers_healAll()}
         {/if}
       </button>
-    {:else}
+    {:else if failingCount === 0}
       <span class="text-xs text-gray-500 dark:text-gray-400">{m.dashboard_workers_allGood()}</span>
     {/if}
   {/snippet}

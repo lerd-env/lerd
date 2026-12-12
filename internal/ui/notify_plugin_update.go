@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
+	lerdcli "github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/push"
@@ -27,6 +28,7 @@ func watchPluginUpdates() {
 			for _, u := range newPluginUpdates() {
 				dispatchNotification(pluginUpdateNotification(u))
 			}
+			lerdcli.StopRevokedPluginProcesses()
 			for _, r := range newRevocations() {
 				dispatchNotification(revocationNotification(r))
 			}

@@ -339,3 +339,22 @@ func TestListing_ChangesURL(t *testing.T) {
 		t.Errorf("a host lerd cannot compare on gives no link, got %q", got)
 	}
 }
+
+// A fetched catalog can carry a new revocation, so whoever stops a revoked
+// plugin's processes hears of every successful refresh, and of no failed one.
+func TestRefreshCatalog_TellsAfterCatalogRefresh(t *testing.T) {
+	isolate(t)
+	calls := 0
+	orig := AfterCatalogRefresh
+	AfterCatalogRefresh = func() { calls++ }
+	t.Cleanup(func() { AfterCatalogRefresh = orig })
+
+	serveIndex(t)
+	if err := RefreshCatalogOlderThan(0); err != nil || calls != 1 {
+		t.Fatalf("after a refresh: err %v, %d calls", err, calls)
+	}
+	CatalogURL = "http://127.0.0.1:1/index.json"
+	if err := RefreshCatalogOlderThan(0); err == nil || calls != 1 {
+		t.Fatalf("a failed fetch must not call it: err %v, %d calls", err, calls)
+	}
+}
