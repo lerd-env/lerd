@@ -1,0 +1,109 @@
+package mcp
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	lerdNode "github.com/geodro/lerd/internal/node"
+	"github.com/geodro/lerd/internal/tools"
+)
+
+func stubUpdateChecks(t *testing.T, nginxBehind bool, nginxErr error) {
+	t.Helper()
+	prevNode, prevTools, prevNginx := nodeStatusesFn, toolStatusesFn, nginxCheckFn
+	t.Cleanup(func() { nodeStatusesFn, toolStatusesFn, nginxCheckFn = prevNode, prevTools, prevNginx })
+	nodeStatusesFn = func(context.Context) []lerdNode.VersionStatus {
+		return []lerdNode.VersionStatus{{Major: "22", Installed: "22.1.0", Latest: "22.4.0", UpdateAvailable: true}}
+	}
+	toolStatusesFn = func(context.Context) []tools.ToolStatus {
+		return []tools.ToolStatus{{Name: "composer", Installed: "2.8.0", Pinned: "2.8.4", Present: true, UpdateAvailable: true}}
+	}
+	nginxCheckFn = func() (bool, error) { return nginxBehind, nginxErr }
+}
+
+func runtimeCall(t *testing.T, args map[string]any) (string, bool) {
+	t.Helper()
+	h, ok := groupDispatch["runtime"][args["action"].(string)]
+	if !ok {
+		t.Fatalf("runtime has no action %v", args["action"])
+	}
+	res, _ := h(args)
+	return toolText(res), resultIsError(res)
+}
+
+func TestUpdates_reportsNodeToolsAndNginx(t *testing.T) {
+	stubUpdateChecks(t, true, nil)
+	text, isErr := runtimeCall(t, map[string]any{"action": "updates"})
+	if isErr {
+		t.Fatalf("error: %s", text)
+	}
+	for _, want := range []string{`"latest": "22.4.0"`, `"pinned": "2.8.4"`, `"nginx": {`, `"update_available": true`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %s in:\n%s", want, text)
+		}
+	}
+}
+
+func TestUpdates_anUnreachableRegistryIsNotUpToDate(t *testing.T) {
+	stubUpdateChecks(t, false, errors.New("registry unreachable"))
+	text, _ := runtimeCall(t, map[string]any{"action": "updates"})
+	if !strings.Contains(text, "registry unreachable") {
+		t.Fatalf("the nginx check's error was dropped:\n%s", text)
+	}
+}
+
+func TestUpdate_runsTheTargetsCommand(t *testing.T) {
+	for _, tc := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"target": "php"}, "php:update"},
+		{map[string]any{"target": "php", "version": "8.4"}, "php:update 8.4"},
+		{map[string]any{"target": "node", "version": "22"}, "node:update 22"},
+		{map[string]any{"target": "nginx"}, "nginx update"},
+		{map[string]any{"target": "tools"}, "tools:update"},
+	} {
+		var got []string
+		prev := runIn
+		runIn = func(_, _ string, args ...string) (string, error) { got = args; return "ok", nil }
+		tc.args["action"] = "update"
+		text, isErr := runtimeCall(t, tc.args)
+		runIn = prev
+		if isErr || strings.Join(got, " ") != tc.want {
+			t.Errorf("%v ran %v (isErr=%v %s), want %s", tc.args, got, isErr, text, tc.want)
+		}
+	}
+}
+
+func TestUpdate_refusesWhatItCannotUpdate(t *testing.T) {
+	ran := false
+	prev := runIn
+	t.Cleanup(func() { runIn = prev })
+	runIn = func(string, string, ...string) (string, error) { ran = true; return "", nil }
+	for _, args := range []map[string]any{
+		{"action": "update"},
+		{"action": "update", "target": "python"},
+		{"action": "update", "target": "nginx", "version": "1.27"},
+	} {
+		if text, isErr := runtimeCall(t, args); !isErr || text == "" {
+			t.Errorf("%v: isErr=%v text=%q", args, isErr, text)
+		}
+	}
+	if ran {
+		t.Fatal("a refused update still ran a command")
+	}
+}
+
+func TestUpdate_reportsAFailure(t *testing.T) {
+	prev := runIn
+	t.Cleanup(func() { runIn = prev })
+	runIn = func(string, string, ...string) (string, error) {
+		return "Node 18 is not installed", errors.New("exit 1")
+	}
+	text, isErr := runtimeCall(t, map[string]any{"action": "update", "target": "node", "version": "18"})
+	if !isErr || !strings.Contains(text, "Node 18 is not installed") {
+		t.Fatalf("isErr=%v text=%q", isErr, text)
+	}
+}
