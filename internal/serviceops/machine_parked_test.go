@@ -107,3 +107,34 @@ func TestStartServiceWakesTheMachineBeforeCheckingItsImage(t *testing.T) {
 		t.Errorf("order = %v, want the VM woken before the image check", order)
 	}
 }
+
+// The CLI, MCP and dashboard check a service's image before StartService, so
+// the wake (and the refusal for a never-installed one) must come first there.
+func TestWakeForStartRefusesFirstAndWakesAnInstalledService(t *testing.T) {
+	withServiceHome(t)
+	stubLifecycle(t)
+	parkMachine(t)
+	var woke []string
+	prevWake := podman.MachineWake
+	podman.MachineWake = func(unit string) (func(), error) {
+		woke = append(woke, unit)
+		return func() {}, nil
+	}
+	t.Cleanup(func() { podman.MachineWake = prevWake })
+
+	_, err := ActionDownload("mailpit", "start", "")
+	wantAutoStopHint(t, err)
+	if len(woke) != 0 {
+		t.Fatalf("woke %v for a service the store refuses", woke)
+	}
+
+	writeDepQuadlet(t, "lerd-mailpit")
+	release, err := WakeForStart("mailpit")
+	if err != nil {
+		t.Fatalf("WakeForStart of an installed service: %v", err)
+	}
+	release()
+	if len(woke) != 1 || woke[0] != "lerd-mailpit" {
+		t.Errorf("woke = %v, want lerd-mailpit", woke)
+	}
+}

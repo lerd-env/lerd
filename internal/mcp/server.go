@@ -532,7 +532,10 @@ func execServiceStart(args map[string]any) (any, *rpcError) {
 	if name == "" {
 		return toolErr("name is required"), nil
 	}
-	pending, _ := serviceops.ActionDownload(name, "start", "")
+	pending, err := serviceops.ActionDownload(name, "start", "")
+	if err != nil {
+		return toolErr("starting " + name + ": " + err.Error()), nil
+	}
 	if gate := downloadGate(args, pending, "Starting "+name); gate != nil {
 		return gate, nil
 	}

@@ -413,6 +413,20 @@ func refuseWhileMachineParked(name string) error {
 	return fmt.Errorf("%s runs in a container, and auto-stop keeps the Podman Machine stopped while nothing needs it; run `lerd machine auto-stop off` to add container services again", name)
 }
 
+// WakeForStart gives the refusal a never-installed built-in gets while parked,
+// then wakes a VM auto-stop left down, so an image check sees the real store.
+func WakeForStart(name string) (release func(), err error) {
+	if IsBuiltin(name) && !ServiceInstalled(name) {
+		if err := refuseWhileMachineParked(name); err != nil {
+			return nil, err
+		}
+	}
+	if podman.MachineWake == nil {
+		return func() {}, nil
+	}
+	return podman.MachineWake("lerd-" + name)
+}
+
 // installPresetOnImage is InstallPresetStreaming on a given image, so a
 // reinstall puts back the patch release the service ran, not the preset's tag.
 func installPresetOnImage(name, version, image string, emit func(PhaseEvent)) (*config.CustomService, error) {
