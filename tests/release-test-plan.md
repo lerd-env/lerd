@@ -549,6 +549,8 @@ left there is where resolved fails over after one dropped upstream query:
       `lerd isolate 8.4`, the bare major read as `^8.0`
 - [ ] PHP 8.6, which ships no pecl: `lerd php:ext add lzf` builds it from its
       release tarball and it is loaded
+- [ ] `lerd env` runs the provider after it writes `.env`: with `APP_URL`
+      removed, a provider that reads it from `.env` sees the value restored
 
 ---
 
