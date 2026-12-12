@@ -312,12 +312,21 @@ func (m *Model) footChips() []footChip {
 	if m.detailMode == detailSettings {
 		return []footChip{back, nav("↑↓", "nav"), act("space", "toggle"), nav("esc", "back"), nav("?", "help")}
 	}
-	if len(timingScopes(m.currentSite())) > 1 {
-		return []footChip{back, nav("1-5", "tabs"), nav("b", "worktree"), nav("↑↓", "nav"), act("space", "toggle"), act("s", "start"), act("x", "stop"), act("r", "restart"), nav("l", "logs"),
-			act("t", "shell"), nav("?", "help")}
+	site := m.currentSite()
+	pickInstance, pickCheckout := len(m.siteInstances(site)) > 1, len(timingScopes(site)) > 1
+	chips := []footChip{back, nav("1-5", "tabs")}
+	if pickInstance {
+		chips = append(chips, nav("i", "instance"))
 	}
-	return []footChip{back, nav("1-5", "tabs"), nav("↑↓", "nav"), act("space", "toggle"), act("s", "start"), act("x", "stop"), act("r", "restart"), nav("l", "logs"),
-		act("t", "shell"), nav("S", "settings"), nav("Y", "system"), nav("D", "debug"), nav("?", "help")}
+	if pickCheckout {
+		chips = append(chips, nav("b", "worktree"))
+	}
+	chips = append(chips, nav("↑↓", "nav"), act("space", "toggle"), act("s", "start"), act("x", "stop"), act("r", "restart"), nav("l", "logs"), act("t", "shell"))
+	// The window keys make room for the checkout keys a site with them needs.
+	if !pickInstance && !pickCheckout {
+		chips = append(chips, nav("S", "settings"), nav("Y", "system"), nav("D", "debug"))
+	}
+	return append(chips, nav("?", "help"))
 }
 
 // renderHints is the single bottom line of the main area: site health counts

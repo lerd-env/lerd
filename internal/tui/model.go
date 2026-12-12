@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"github.com/geodro/lerd/internal/spxreport"
@@ -168,6 +169,9 @@ type Model struct {
 	// and timingScope are the cycle positions for the window and the branch.
 	timingRange int
 	timingScope int
+	// instancePick names the instance the site view follows: its URL, worker
+	// rows and log targets. A site without it follows its first instance.
+	instancePick string
 	// timingProfiles is the freshest SPX capture per slow route, when one exists.
 	timingProfiles map[string]spxreport.Profile
 	timingKey      string
@@ -898,6 +902,14 @@ func (m *Model) handleMainKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "u":
 		return m, m.actionServiceUpdate()
 
+	case "i":
+		// On a site with instances i walks them; the URL, the workers and the
+		// logs follow the one picked.
+		if m.activeTab == tabSites && m.detailMode == detailSite && len(m.siteInstances(m.currentSite())) > 1 {
+			m.cycleSiteInstance(1)
+		}
+		return m, nil
+
 	case "b":
 		// On a site b walks its checkout and worktrees, which also scopes the
 		// timing panel; on the Services tab it stays the service rollback.
@@ -1398,6 +1410,14 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 					return m, m.cycleSiteBranch(i - m.timingScope)
 				}
 			}
+			if site := m.currentSite(); site != nil {
+				for i, inst := range site.Instances {
+					if zone.Get(fmt.Sprintf("siteinstance:%d", i)).InBounds(msg) {
+						m.instancePick = inst.Name
+						return m, nil
+					}
+				}
+			}
 			tabs := availableSiteTabs(m.currentSite())
 			for i := range tabs {
 				if zone.Get(fmt.Sprintf("sitetab:%d", i)).InBounds(msg) {
@@ -1778,7 +1798,7 @@ func (m *Model) currentLogTargets() []LogTarget {
 		if s == nil {
 			return nil
 		}
-		return logTargetsForSite(s)
+		return logTargetsForSite(s, m.siteWorktree(s), m.siteInstance(s))
 	case tabServices:
 		svc := m.currentService()
 		if svc == nil {
@@ -1802,7 +1822,7 @@ func (m *Model) currentLogTargets() []LogTarget {
 	return nil
 }
 
-func logTargetsForSite(s *siteinfo.EnrichedSite) []LogTarget {
+func logTargetsForSite(s *siteinfo.EnrichedSite, wt *siteinfo.WorktreeInfo, inst *siteinfo.InstanceInfo) []LogTarget {
 	var out []LogTarget
 	if s.ContainerPort > 0 {
 		out = append(out, LogTarget{
@@ -1824,13 +1844,28 @@ func logTargetsForSite(s *siteinfo.EnrichedSite) []LogTarget {
 		})
 	}
 
+	// A worktree journals its own workers, each the picked instance's copy
+	// when it runs one; a worker the picked instance does not run has none.
+	if wt != nil {
+		for _, fw := range wt.FrameworkWorkers {
+			if !workerShown(s, wt, inst, fw.Name) {
+				continue
+			}
+			out = append(out, LogTarget{
+				Kind:  kindJournal,
+				ID:    worktreeWorkerUnit(s, wt, fw.Name, inst),
+				Label: wt.Branch + " · " + cmp.Or(fw.Label, fw.Name),
+			})
+		}
+	}
+
 	addUnit := func(present bool, unitSuffix, label string) {
-		if !present || s.RunsPerInstance(unitSuffix) {
+		if !present || wt != nil || !workerShown(s, nil, inst, unitSuffix) {
 			return
 		}
 		out = append(out, LogTarget{
 			Kind:  kindJournal,
-			ID:    siteWorkerUnit(s, unitSuffix),
+			ID:    siteWorkerUnit(s, unitSuffix, inst),
 			Label: s.Name + " · " + label,
 		})
 	}
@@ -1839,27 +1874,7 @@ func logTargetsForSite(s *siteinfo.EnrichedSite) []LogTarget {
 	addUnit(s.HasReverb, "reverb", "reverb")
 	addUnit(s.HasHorizon, "horizon", "horizon")
 	for _, fw := range s.FrameworkWorkers {
-		if s.RunsPerInstance(fw.Name) {
-			continue
-		}
-		label := fw.Label
-		if label == "" {
-			label = fw.Name
-		}
-		out = append(out, LogTarget{
-			Kind:  kindJournal,
-			ID:    siteWorkerUnit(s, fw.Name),
-			Label: s.Name + " · " + label,
-		})
-	}
-	for _, inst := range s.Instances {
-		for _, w := range inst.Workers {
-			out = append(out, LogTarget{
-				Kind:  kindJournal,
-				ID:    config.InstanceWorkerUnit(w.Name, s.Name, inst.Name),
-				Label: s.Name + " · " + siteWorkerName(w) + " (" + inst.Name + ")",
-			})
-		}
+		addUnit(true, fw.Name, cmp.Or(fw.Label, fw.Name))
 	}
 	for _, path := range appLogPathsForSite(s) {
 		out = append(out, LogTarget{

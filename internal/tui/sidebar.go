@@ -384,10 +384,6 @@ func (m *Model) renderSidebar(w, h int) []string {
 			}
 			g := siteGlyph(s, m.snap.IdleSuspend && m.snap.Pinned[s.Name])
 			list = append(list, item(it.key, []seg{sp(indent, nil), g, sp(glyphGap(g)+name, nil)}, tag))
-			// Its instances follow it, dim and unselectable: the site's row owns them.
-			for _, inst := range s.Instances {
-				list = append(list, row(surf.s1, w, sp("     ◆ ", colDim), sp(inst.Domain, colDim)))
-			}
 		case sideService:
 			s := m.visibleServices()[it.idx]
 			var tag []seg

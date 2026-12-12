@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -149,7 +150,7 @@ func TestLogTargetsForSite_IncludesFPMAndWorkers(t *testing.T) {
 		HasQueueWorker: true,
 		HasHorizon:     true,
 	}
-	targets := logTargetsForSite(s)
+	targets := logTargetsForSite(s, nil, nil)
 	if len(targets) < 3 {
 		t.Fatalf("expected at least 3 targets (fpm+queue+horizon), got %d", len(targets))
 	}
@@ -171,7 +172,7 @@ func TestLogTargetsForSite_FrankenPHP(t *testing.T) {
 		PHPVersion: "8.3",
 		Runtime:    "frankenphp",
 	}
-	targets := logTargetsForSite(s)
+	targets := logTargetsForSite(s, nil, nil)
 	if len(targets) < 1 {
 		t.Fatalf("expected at least 1 target, got %d", len(targets))
 	}
@@ -191,7 +192,7 @@ func TestLogTargetsForSite_CustomContainer(t *testing.T) {
 		Name:          "nodeapp",
 		ContainerPort: 3000,
 	}
-	targets := logTargetsForSite(s)
+	targets := logTargetsForSite(s, nil, nil)
 	if len(targets) != 1 || targets[0].Kind != kindPodman {
 		t.Fatalf("custom container should get exactly one podman target, got %+v", targets)
 	}
@@ -391,37 +392,48 @@ func assertKindCount(t *testing.T, kinds []detailKind, want detailKind, count in
 	}
 }
 
-func TestLogTargetsForSite_IncludesInstanceWorkers(t *testing.T) {
+// One target per worker, as the dashboard keeps one Queue tab: its unit is the
+// picked instance's copy, and a worker run once stays the site's.
+func TestLogTargetsForSite_FollowThePickedInstance(t *testing.T) {
 	s := &siteinfo.EnrichedSite{
 		Name: "alpha", Path: "/tmp/missing-so-no-app-logs", PHPVersion: "8.3", HasQueueWorker: true,
-		Instances: []siteinfo.InstanceInfo{{Name: "eu", Workers: []siteinfo.WorkerInfo{{Name: "queue", Label: "Queue Worker"}, {Name: "vite", Label: "Vite"}}}},
+		FrameworkWorkers: []siteinfo.WorkerInfo{{Name: "vite", Label: "Vite"}},
+		Instances: []siteinfo.InstanceInfo{
+			{Name: "eu", Workers: []siteinfo.WorkerInfo{{Name: "queue"}}},
+			{Name: "us", Workers: []siteinfo.WorkerInfo{{Name: "queue"}}},
+		},
 	}
-	labels := map[string]string{}
-	for _, tg := range logTargetsForSite(s) {
-		if tg.ID == "lerd-queue-alpha" {
-			t.Fatalf("the site's own queue never runs beside its instances' copies: %+v", tg)
+	journals := func(inst *siteinfo.InstanceInfo) []string {
+		var ids []string
+		for _, tg := range logTargetsForSite(s, nil, inst) {
+			if tg.Kind == kindJournal {
+				ids = append(ids, tg.ID)
+			}
 		}
-		if tg.Kind == kindJournal {
-			labels[tg.ID] = tg.Label
-		}
+		return ids
 	}
-	// A built-in reads as the site's own target does, beside it, not by its label.
-	if got := labels["lerd-queue-alpha-eu"]; got != "alpha · queue (eu)" {
-		t.Errorf("eu queue target = %q, want alpha · queue (eu)", got)
+	if got, want := journals(&s.Instances[1]), []string{"lerd-queue-alpha-us", "lerd-vite-alpha"}; !slices.Equal(got, want) {
+		t.Errorf("targets for us = %v, want %v", got, want)
 	}
-	if got := labels["lerd-vite-alpha-eu"]; got != "alpha · Vite (eu)" {
-		t.Errorf("eu vite target = %q, want alpha · Vite (eu)", got)
+	if got, want := journals(&s.Instances[0]), []string{"lerd-queue-alpha-eu", "lerd-vite-alpha"}; !slices.Equal(got, want) {
+		t.Errorf("targets for eu = %v, want %v", got, want)
 	}
 }
 
-// A worker the instances run has no unit of the site's own, so the overview
-// names the instances' units, as a glob systemctl takes, not one that never runs.
-func TestSiteWorkerUnit_NamesTheInstanceUnits(t *testing.T) {
-	s := &siteinfo.EnrichedSite{Name: "alpha", Instances: []siteinfo.InstanceInfo{{Name: "eu", Workers: []siteinfo.WorkerInfo{{Name: "queue"}}}}}
-	if got := siteWorkerUnit(s, "queue"); got != "lerd-queue-alpha-*" {
-		t.Errorf("queue unit = %q, want lerd-queue-alpha-*", got)
-	}
-	if got := siteWorkerUnit(s, "vite"); got != "lerd-vite-alpha" {
-		t.Errorf("vite unit = %q, want lerd-vite-alpha", got)
+// A worker the picked instance runs names its unit, and one run once the site's own.
+func TestSiteWorkerUnit_NamesThePickedInstancesUnit(t *testing.T) {
+	s := &siteinfo.EnrichedSite{Name: "alpha", Instances: []siteinfo.InstanceInfo{
+		{Name: "eu", Workers: []siteinfo.WorkerInfo{{Name: "queue"}}},
+		{Name: "us", Workers: []siteinfo.WorkerInfo{{Name: "queue"}, {Name: "reverb"}}},
+	}}
+	for _, c := range []struct{ worker, inst, want string }{
+		{"queue", "eu", "lerd-queue-alpha-eu"},
+		{"reverb", "us", "lerd-reverb-alpha-us"},
+		{"vite", "eu", "lerd-vite-alpha"},
+	} {
+		inst := &s.Instances[slices.IndexFunc(s.Instances, func(i siteinfo.InstanceInfo) bool { return i.Name == c.inst })]
+		if got := siteWorkerUnit(s, c.worker, inst); got != c.want {
+			t.Errorf("%s on %s = %q, want %q", c.worker, c.inst, got, c.want)
+		}
 	}
 }

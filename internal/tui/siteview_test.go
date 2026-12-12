@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -143,5 +144,140 @@ func TestSiteViewHeaderNamesAFailedImageBuild(t *testing.T) {
 	m.snap.Sites[0].ContainerBuildFailed = true
 	if out := ansi.Strip(m.renderSiteView(140, 40)); !strings.Contains(out, "image build failed") {
 		t.Errorf("header does not name the failed build:\n%s", out)
+	}
+}
+
+func instanceSiteModel() *Model {
+	m := siteViewModel()
+	s := &m.snap.Sites[0]
+	s.HasQueueWorker, s.QueueRunning = true, true
+	s.FrameworkWorkers = []siteinfo.WorkerInfo{{Name: "vite", Label: "Vite"}}
+	s.Worktrees = []siteinfo.WorktreeInfo{{Branch: "feat", Domain: "feat.shop.test", Path: "/home/dev/Code/shop-feat"}}
+	s.Instances = []siteinfo.InstanceInfo{
+		{Name: "eu", Domain: "eu.shop.test", Workers: []siteinfo.WorkerInfo{{Name: "queue", Running: true}}},
+		{Name: "us", Domain: "us.shop.test", Workers: []siteinfo.WorkerInfo{{Name: "queue"}}},
+	}
+	return m
+}
+
+// The view follows one instance, its first until i picks another: the URL,
+// the worker rows and their units read as that instance's.
+func TestSiteViewFollowsThePickedInstance(t *testing.T) {
+	m := instanceSiteModel()
+	out := ansi.Strip(m.renderSiteView(160, 45))
+	for _, want := range []string{"https://eu.shop.test", "instances   ◆ eu   ◆ us", "lerd-queue-shop-eu"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q before picking:\n%s", want, out)
+		}
+	}
+
+	m.cycleSiteInstance(1)
+	out = ansi.Strip(m.renderSiteView(160, 45))
+	if !strings.Contains(out, "https://us.shop.test") || !strings.Contains(out, "lerd-queue-shop-us") {
+		t.Fatalf("after i the view should follow us:\n%s", out)
+	}
+	if !strings.Contains(out, "queue              stopped  lerd-queue-shop-us") {
+		t.Errorf("us's queue is stopped, the row should not read the site's running state:\n%s", out)
+	}
+
+	m.timingScope = 1
+	if got := m.siteURLDomain(m.currentSite()); got != "feat.us.shop.test" {
+		t.Errorf("a worktree serves the picked instance under its label, got %q", got)
+	}
+}
+
+// Toggling a worker the picked instance runs starts that instance's copy only.
+func TestToggleWorkerTargetsThePickedInstance(t *testing.T) {
+	m := instanceSiteModel()
+	m.instancePick = "us"
+	if cmd := m.toggleWorker(m.currentSite(), "queue"); cmd == nil || !strings.Contains(m.status, "starting queue worker for shop (us)") {
+		t.Fatalf("status %q", m.status)
+	}
+	if cmd := m.toggleWorker(m.currentSite(), "vite"); cmd == nil || !strings.Contains(m.status, "starting vite worker for shop…") {
+		t.Fatalf("a worker run once stays the site's, status %q", m.status)
+	}
+}
+
+// A worktree tab follows the picked instance's worktree copy of a worker, and
+// drops a worker the picked instance does not run there.
+func TestWorktreeTabFollowsThePickedInstancesCopy(t *testing.T) {
+	m := instanceSiteModel()
+	s := &m.snap.Sites[0]
+	s.Worktrees[0].FrameworkWorkers = []siteinfo.WorkerInfo{{Name: "queue"}, {Name: "schedule"}}
+	s.Worktrees[0].InstanceWorkers = map[string][]siteinfo.WorkerInfo{
+		"eu": {{Name: "queue"}, {Name: "schedule"}},
+		"us": {{Name: "queue", Running: true}},
+	}
+	m.timingScope, m.instancePick = 1, "us"
+
+	out := ansi.Strip(m.renderSiteView(160, 45))
+	if !strings.Contains(out, "running  lerd-queue-shop-us-shop-feat") || strings.Contains(out, "schedule") {
+		t.Errorf("the worktree tab should show us's running queue copy and no schedule:\n%s", out)
+	}
+	var journals []string
+	for _, tg := range logTargetsForSite(s, m.siteWorktree(s), m.siteInstance(s)) {
+		if tg.Kind == kindJournal {
+			journals = append(journals, tg.ID)
+		}
+	}
+	if want := []string{"lerd-queue-shop-us-shop-feat"}; !slices.Equal(journals, want) {
+		t.Errorf("worktree log targets = %v, want %v", journals, want)
+	}
+
+	rows := m.siteRows(s)
+	row := rows[slices.IndexFunc(rows, func(r detailRow) bool { return r.kind == kindWorktreeWorker })]
+	if cmd := m.toggleWorktreeWorker(s, row); cmd == nil || !strings.Contains(m.status, "queue on feat (us)") {
+		t.Errorf("status %q", m.status)
+	}
+}
+
+// One instance is nothing to pick: no pill row, as one checkout draws no branch
+// pills, while the view still follows it.
+func TestSiteViewWithOneInstanceDrawsNoPills(t *testing.T) {
+	m := instanceSiteModel()
+	m.snap.Sites[0].Instances = m.snap.Sites[0].Instances[:1]
+	out := ansi.Strip(m.renderSiteView(160, 45))
+	if strings.Contains(out, "instances   ◆") || !strings.Contains(out, "https://eu.shop.test") {
+		t.Errorf("one instance should draw no pills yet follow eu:\n%s", out)
+	}
+}
+
+// A worker only another instance runs has no row in the picked one's view.
+func TestSiteRowsHideAWorkerThePickedInstanceDoesNotRun(t *testing.T) {
+	m := instanceSiteModel()
+	s := &m.snap.Sites[0]
+	s.HasReverb = true
+	s.Instances[0].Workers = append(s.Instances[0].Workers, siteinfo.WorkerInfo{Name: "reverb"})
+	has := func() bool {
+		return slices.ContainsFunc(m.siteRows(s), func(r detailRow) bool { return r.workerName == "reverb" })
+	}
+	if !has() {
+		t.Error("eu runs reverb, its view should list it")
+	}
+	m.instancePick = "us"
+	if has() {
+		t.Error("us runs no reverb, its view should not list it")
+	}
+}
+
+// A worktree left out of the instances serves none of them: no pills, no i,
+// and its URL is its own.
+func TestLeftOutWorktreeShowsNoInstances(t *testing.T) {
+	m := instanceSiteModel()
+	m.snap.Sites[0].Worktrees[0].InstancesLeftOut = true
+	m.timingScope = 1
+	if got := m.siteURLDomain(m.currentSite()); got != "feat.shop.test" {
+		t.Errorf("URL = %q, want the worktree's own feat.shop.test", got)
+	}
+	out := ansi.Strip(m.renderSiteView(160, 45))
+	if strings.Contains(out, "instances   ◆") {
+		t.Errorf("a left-out worktree should draw no instance pills:\n%s", out)
+	}
+	if slices.ContainsFunc(m.footChips(), func(c footChip) bool { return c.label == "instance" }) {
+		t.Error("a left-out worktree should offer no i")
+	}
+	m.timingScope = 0
+	if !slices.ContainsFunc(m.footChips(), func(c footChip) bool { return c.label == "instance" }) {
+		t.Error("the main checkout still offers i")
 	}
 }
