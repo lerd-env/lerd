@@ -87,7 +87,7 @@ describe('status store', () => {
     expect(get(lerdStatusColor)).toBe('red');
   });
 
-  it('lerdStatusColor is yellow when healthy with update', async () => {
+  it('lerdStatusColor stays green when an update is available', async () => {
     const { status, statusLoaded, lerdStatusColor } = await import('./status');
     const { version } = await import('./version');
     statusLoaded.set(true);
@@ -98,7 +98,7 @@ describe('status store', () => {
       watcher_running: true
     }));
     version.update((v) => ({ ...v, hasUpdate: true }));
-    expect(get(lerdStatusColor)).toBe('yellow');
+    expect(get(lerdStatusColor)).toBe('green');
   });
 
   it('lerdStatusColor is green when healthy', async () => {
