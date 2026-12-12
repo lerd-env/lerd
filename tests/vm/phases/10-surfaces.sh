@@ -177,6 +177,8 @@ cp /tmp/lerd-vm-web.php routes/web.php
 lerd dump off </dev/null >/dev/null 2>&1
 todo "10.47 the Messages lens and the SPX hot function" "needs a notification channel and a slow profiled route"
 
+todo "10.107 a healthy stack with a lerd update available keeps System health Healthy" "dashboard styling, no check yet"
+
 # --- request linking: 10.91-10.93
 # Each request names the id its debug events carry, nginx logs it beside the
 # request, SPX writes it on the capture, and lerd-ui keeps it over a restart.
