@@ -125,6 +125,8 @@ var phpStatusFn = func(version string) phpUpdateStatus {
 		st.Patch, st.Update = nativephp.BuildStatusFor(tools.Load(context.Background()), version)
 		return st
 	}
+	// The patch cache fills in the background, which a one-shot call never sees.
+	podman.RefreshFPMPHPVersion(version)
 	st.Patch = podman.FPMPHPVersion(version)
 	if base := podman.CheckBaseImageFreshness(version); base != nil {
 		st.Update = base.Stale
