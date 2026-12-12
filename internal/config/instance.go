@@ -191,11 +191,14 @@ func DeclaredInstanceNames(dir string) []string {
 // lists less any that a conflicting worker supersedes. ok is false when the
 // worker runs once for the site: it is not per instance, or there are none.
 func (s *Site) WorkerInstances(name string, w FrameworkWorker) (insts []Instance, ok bool) {
-	if !w.IsPerInstance() {
-		return nil, false
-	}
 	all, _ := s.Instances()
-	if len(all) == 0 {
+	return s.WorkerInstancesAmong(all, name, w)
+}
+
+// WorkerInstancesAmong is WorkerInstances over the site's instances already
+// resolved, all, for a caller that asks about every worker of the site.
+func (s *Site) WorkerInstancesAmong(all []Instance, name string, w FrameworkWorker) (insts []Instance, ok bool) {
+	if !w.IsPerInstance() || len(all) == 0 {
 		return nil, false
 	}
 	for _, inst := range all {
@@ -368,7 +371,7 @@ func (s *Site) Instances() ([]Instance, error) {
 
 // instancesAgainst is Instances with the other sites' units already built, or
 // nil to build them once the cheaper checks pass.
-func (s *Site) instancesAgainst(others map[string]unitOwner) ([]Instance, error) {
+func (s *Site) instancesAgainst(others unitOwners) ([]Instance, error) {
 	proj, err := LoadProjectConfig(s.Path)
 	if err != nil || len(proj.Instances) == 0 {
 		return nil, err
@@ -401,7 +404,7 @@ func (s *Site) instancesAgainst(others map[string]unitOwner) ([]Instance, error)
 // instanceUnitsFree refuses an instance whose units, -<inst> and -<inst>-<slug> in
 // each worktree, another site runs. Its worktrees' units count only against a
 // newcomer, since a worktree that collides is left out instead.
-func (s *Site) instanceUnitsFree(all []Instance, worktrees []string, others map[string]unitOwner, newcomer bool) error {
+func (s *Site) instanceUnitsFree(all []Instance, worktrees []string, others unitOwners, newcomer bool) error {
 	owner := map[string]string{}
 	for name, o := range others {
 		if newcomer || !o.worktree {
@@ -499,8 +502,8 @@ type unitOwner struct {
 // otherSitesUnits maps each unit name, lerd-<worker>-<name>, that another site
 // runs to its owner: the site's own, its instances', and their copies in its
 // worktrees. instancesOnly skips the sites without instances.
-func (s *Site) otherSitesUnits(instancesOnly bool) map[string]unitOwner {
-	owner := map[string]unitOwner{}
+func (s *Site) otherSitesUnits(instancesOnly bool) unitOwners {
+	owner := unitOwners{}
 	reg, err := LoadSites()
 	if err != nil {
 		return owner
@@ -519,13 +522,30 @@ func (s *Site) otherSitesUnits(instancesOnly bool) map[string]unitOwner {
 		}
 		paths := o.worktreeCheckouts()
 		for i, base := range bases {
-			owner[base] = unitOwner{site: o.Name, instance: i > 0}
+			owner.add(base, unitOwner{site: o.Name, instance: i > 0})
 			for _, p := range paths {
-				owner[base+"-"+WorktreeUnitSlug(filepath.Base(p))] = unitOwner{site: o.Name, instance: i > 0, worktree: true}
+				owner.add(base+"-"+WorktreeUnitSlug(filepath.Base(p)), unitOwner{site: o.Name, instance: i > 0, worktree: true})
 			}
 		}
 	}
 	return owner
+}
+
+// unitOwners maps a unit name to what runs it.
+type unitOwners map[string]unitOwner
+
+// add records u as running name. Two owners of one name merge, so neither's
+// claim is lost: an instance runs it if either says so, a worktree only if both
+// do, and the site named is the instance's.
+func (m unitOwners) add(name string, u unitOwner) {
+	if prev, ok := m[name]; ok {
+		if prev.instance || !u.instance {
+			u.site = prev.site
+		}
+		u.instance = u.instance || prev.instance
+		u.worktree = u.worktree && prev.worktree
+	}
+	m[name] = u
 }
 
 // worktreeCheckouts lists the paths of the site's worktrees, or none before cli

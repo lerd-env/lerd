@@ -805,6 +805,36 @@ func TestSiteInstances_leavesOutAnotherSitesOlderWorktree(t *testing.T) {
 	}
 }
 
+// Site x's instance y-z-w and site x-y's worktree z-w both run lerd-<worker>-x-y-z-w.
+// The later owner must not hide the instance, or site x-y-z could add worktree w.
+func TestSiteWorktreeUnitsFree_twoSitesOwningOneUnitKeepTheInstance(t *testing.T) {
+	setConfigDir(t)
+	sites := []Site{
+		{Name: "x", Domains: []string{"x.test"}, Path: t.TempDir()},
+		{Name: "x-y", Domains: []string{"x-y.test"}, Path: t.TempDir()},
+		{Name: "x-y-z", Domains: []string{"x-y-z.test"}, Path: t.TempDir()},
+	}
+	for _, s := range sites {
+		if err := AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prev := WorktreeCheckouts
+	t.Cleanup(func() { WorktreeCheckouts = prev })
+	WorktreeCheckouts = func(s *Site) []string {
+		if s.Name == "x-y" {
+			return []string{"/wt/z-w"}
+		}
+		return nil
+	}
+	writeProjectFile(t, sites[0].Path, ".lerd.yaml", "instances:\n  y-z-w: {}\n")
+	writeProjectFile(t, sites[2].Path, ".lerd.yaml", "instances:\n  q: {}\n")
+
+	if err := sites[2].WorktreeUnitsFree("/p/w"); err == nil || !strings.Contains(err.Error(), "x-y-z-w would be site x's") {
+		t.Errorf("x-y-z adding worktree w: %v, want a refusal naming site x", err)
+	}
+}
+
 // A per-instance worker's subdomain sits under each instance's domain, so the
 // paused page and the idle engine find the site from it, and not the site's own.
 func TestFindSiteByHost_resolvesAnInstanceWorkerSubdomain(t *testing.T) {

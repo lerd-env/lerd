@@ -189,6 +189,8 @@ func RegisteredFrameworkWorkerUnits() []string {
 			continue
 		}
 		fw, _ := config.GetFrameworkForDirLocal(s.Framework, s.Path)
+		insts, _ := s.Instances()
+		declared := config.DeclaredInstanceNames(s.Path)
 		for _, w := range proj.RunWorkers() {
 			if w == "stripe" {
 				continue
@@ -198,11 +200,11 @@ func RegisteredFrameworkWorkerUnits() []string {
 				def = fw.Workers[w]
 			}
 			// A worker run per instance has no unit of the site's own, as lerd worker start writes none.
-			if _, perInstance := s.WorkerInstances(w, def); !perInstance {
+			if _, perInstance := s.WorkerInstancesAmong(insts, w, def); !perInstance {
 				out = append(out, config.WorkerUnit(w, s.Name, ""))
 			}
 			// An instance's unit exists only for a worker that runs per instance.
-			for _, inst := range config.DeclaredInstanceNames(s.Path) {
+			for _, inst := range declared {
 				out = append(out, services.Mgr.ListServiceUnits(config.InstanceWorkerUnit(w, s.Name, inst))...)
 			}
 		}
