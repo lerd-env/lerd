@@ -688,6 +688,8 @@ Removing a service and what it leaves behind:
       adds the server once it answers `PING`, and `lerd service use <name>`
       writes its host, port and password into the site's env without starting
       lerd's redis
+- [ ] The MCP `service` tool's `external` adds a redis server once it
+      answers, and its `use` points a site at that server
 
 ---
 
@@ -1029,6 +1031,9 @@ lerd worktree add -b feat-x
 - [ ] `lerd init --fresh` on a custom container with its own `containerfile` and
       `build_context`, every answer left at its default, keeps both in
       `.lerd.yaml` and the site still serves
+- [ ] With `lerd lan:expose` on, a dashboard claim issued on `127.0.0.1:7073`
+      and redeemed on `lerd.localhost` redirects to the requested page on
+      `http://lerd.localhost`
 
 ---
 
@@ -1920,13 +1925,16 @@ compiler skips Rails. The lane needs at least one guest with all four.
       command calls the runtime's program, remove is refused while that site
       is linked and takes the runtime off the machine once it is unlinked
 - [ ] A runtime page installs a second release line beside the default, a
-      site pins it from its dropdown into its .tool-versions and back, and
-      the radio makes it mise's global default
+      site pins it from its dropdown into its .tool-versions and back,
+      `lerd runtime:use --site` pins it by the site's name, and the radio
+      makes it mise's global default
 - [ ] A site's runtime dropdown sits in front of Node's and lists the
       default version once, plus the version a pin names when it equals the
       default
 - [ ] A host-served site whose `.env` reaches MySQL on loopback, at the port
       lerd publishes, shows up in `lerd db:snapshot:auto status` once opted in
+- [ ] The MCP `logs` tool lists `build` for a compiled site and its fetch
+      returns the compiler's error from a failed build
 
 ## Phase 19 — instances
 

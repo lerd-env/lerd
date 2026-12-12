@@ -52,9 +52,11 @@ host_local_upstream_roundtrip() (
 	proxy_pid=
 	save_upstream() {
 		curl -fsS -H 'X-Lerd-CSRF: 1' -H 'Content-Type: application/json' \
-			-d "$1" "$api/dns-upstream" | python3 -c 'import json, sys; result = json.load(sys.stdin); print(result); sys.exit(not result["ok"])'
+			-d "$1" "$api/dns-upstream" -o "$scratch/save.json"
+		python3 -c 'import json, sys; result = json.load(open(sys.argv[1])); print(result); sys.exit(not result["ok"])' "$scratch/save.json"
 	}
-	prior=$(curl -fsS "$api" | python3 -c 'import json, sys; print(json.dumps({"upstream": json.load(sys.stdin).get("dns_upstream") or []}))')
+	curl -fsS "$api" -o "$scratch/settings.json"
+	prior=$(python3 -c 'import json, sys; print(json.dumps({"upstream": json.load(open(sys.argv[1])).get("dns_upstream") or []}))' "$scratch/settings.json")
 	cleanup_upstream() {
 		systemctl --user is-active --quiet lerd-ui || lerd start || true
 		save_upstream "$prior" || true
