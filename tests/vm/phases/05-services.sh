@@ -197,7 +197,10 @@ else
 	check "5.54 lerd service external refuses a wrong redis password" bash -c "! printf typo | lerd service external vmextredis --engine redis --port 6390 --password-stdin"
 	check "5.54 lerd service external adds the redis server after a PING" bash -c "printf vmext | lerd service external vmextredis --engine redis --port 6390 --password-stdin"
 	check_out "5.54 service use points a site at an external redis server" '^REDIS_HOST=127\.0\.0\.1 REDIS_PASSWORD=vmext REDIS_PORT=6390$' bash -c "cd '$exr' && lerd service use vmextredis >/dev/null 2>&1; echo \$(grep -E '^REDIS_(HOST|PORT|PASSWORD)=' .env | sort)"
+	check_out "5.55 the MCP service tool adds the redis server" 'Added vmextmcp' mcp_call service '{"action":"external","name":"vmextmcp","engine":"redis","port":"6390","password":"vmext"}'
+	check_out "5.55 the MCP service tool points the site at it" 'now uses vmextmcp' mcp_call service "{\"action\":\"use\",\"name\":\"vmextmcp\",\"path\":\"$exr\"}"
 	(cd "$exr" && lerd unlink) </dev/null >/dev/null 2>&1
+	lerd service remove vmextmcp </dev/null >/dev/null 2>&1
 	lerd service remove vmextredis </dev/null >/dev/null 2>&1
 	podman rm -f vmextredis >/dev/null 2>&1
 	rm -rf "${PROJECTS:?}/vmextredis"
