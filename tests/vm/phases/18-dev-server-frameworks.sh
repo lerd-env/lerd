@@ -300,6 +300,7 @@ RS
 	systemctl --user start "$(unit "$rs")"
 	check "18.11 a failed build says so" wait_for 120 page '<h1>Build failed</h1>'
 	check "18.11 the dashboard shows the compiler's error" tail_has 'cannot find value'
+	check_out "18.32 the MCP logs tool reads the compiler's error" 'cannot find value' mcp_call logs "{\"action\":\"fetch\",\"source\":\"build\",\"path\":\"$rs\"}"
 	check_not "18.11 the page keeps the compiler's output to itself" 'cannot find value' curl -s "http://$(site_host "$rs")/"
 	check_not "18.11 the failed build is not rebuilt on every restart" 'building with.*building with' \
 		bash -c "sleep 12; journalctl --user -u $(unit "$rs") --since '-15s' --no-pager | tr '\n' ' '"
@@ -598,9 +599,9 @@ else
 	(cd "$rtapp" && lerd unlink) </dev/null >/dev/null 2>&1
 	check_out "18.28 the dashboard removes it once no site runs on it" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/remove?name=shellcheck@latest' | tail -3"
 	check_out "18.28 and System > Runtimes lists it as missing again" '"tool":"shellcheck@latest"[^}]*"installed":false' curl -s "$api/runtimes"
-	check_out "18.32 the MCP runtime tool lists it as not installed" 'shellcheck@latest +not installed' mcp_call runtime '{"action":"lang_list"}'
-	check "18.32 its lang_install installs it through mise" mcp_ok runtime '{"action":"lang_install","name":"shellcheck@latest"}'
-	check_out "18.32 and lang_list then shows it installed" 'shellcheck@latest +installed' mcp_call runtime '{"action":"lang_list"}'
+	check_out "18.33 the MCP runtime tool lists it as not installed" 'shellcheck@latest +not installed' mcp_call runtime '{"action":"lang_list"}'
+	check "18.33 its lang_install installs it through mise" mcp_ok runtime '{"action":"lang_install","name":"shellcheck@latest"}'
+	check_out "18.33 and lang_list then shows it installed" 'shellcheck@latest +installed' mcp_call runtime '{"action":"lang_list"}'
 	rt_reset
 	rm -rf "${PROJECTS:?}/vmrtapp" "$HOME/.config/lerd-vmlane" "$DEFS/vmrt.yaml"
 fi

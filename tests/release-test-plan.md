@@ -688,6 +688,8 @@ Removing a service and what it leaves behind:
       adds the server once it answers `PING`, and `lerd service use <name>`
       writes its host, port and password into the site's env without starting
       lerd's redis
+- [ ] The MCP `service` tool's `external` adds a redis server once it
+      answers, and its `use` points a site at that server
 
 ---
 
@@ -1931,6 +1933,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
       default
 - [ ] A host-served site whose `.env` reaches MySQL on loopback, at the port
       lerd publishes, shows up in `lerd db:snapshot:auto status` once opted in
+- [ ] The MCP `logs` tool lists `build` for a compiled site and its fetch
+      returns the compiler's error from a failed build
 - [ ] The MCP `runtime` tool's `lang_list` shows a declared runtime as not
       installed, `lang_install` installs it through mise, and `lang_list` then
       shows it installed

@@ -203,6 +203,8 @@ That replaces whatever `.lerd.yaml` lists for the role, `redis` or `valkey` here
 
 The server shows on the Services page, marked offline when it stops answering, and `lerd service external <name> --update` changes its password or key, then rewrites the env of every site listing it.
 
+An AI assistant connected to lerd's [MCP server](../features/mcp.md) can do both steps for you, with the `service` tool's `external` and `use` actions. It asks you for the password, and the same connection check runs before anything is saved.
+
 ## Using a service you run on the host
 
 Moving lerd's published port lets a host-installed server keep its own. The step past that is pointing a project at your server instead of lerd's container: the database you already have, with your data and your users, while lerd keeps managing everything else.
