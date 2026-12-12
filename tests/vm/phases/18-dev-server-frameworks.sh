@@ -597,7 +597,7 @@ else
 	check_out "18.28 the dashboard removes it once no site runs on it" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/remove?name=shellcheck@latest' | tail -3"
 	check_out "18.28 and System > Runtimes lists it as missing again" '"tool":"shellcheck@latest"[^}]*"installed":false' curl -s "$api/runtimes"
 	check_out "18.32 the MCP runtime tool lists it as not installed" 'shellcheck@latest +not installed' mcp_call runtime '{"action":"lang_list"}'
-	check_not "18.32 its lang_install installs it through mise" '"isError":true' mcp_call runtime '{"action":"lang_install","name":"shellcheck@latest"}'
+	check "18.32 its lang_install installs it through mise" mcp_ok runtime '{"action":"lang_install","name":"shellcheck@latest"}'
 	check_out "18.32 and lang_list then shows it installed" 'shellcheck@latest +installed' mcp_call runtime '{"action":"lang_list"}'
 	rt_reset
 	rm -rf "${PROJECTS:?}/vmrtapp" "$HOME/.config/lerd-vmlane" "$DEFS/vmrt.yaml"
