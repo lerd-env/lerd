@@ -1328,6 +1328,8 @@ Other surfaces:
       past 9, and clears once they are read, also in a second open window; Mailpit
       opened inside the dashboard neither changes it nor raises popups of its own,
       and clicking a desktop notification marks it read in the bell
+- [ ] With more than 50 notifications recorded, the bell lists them all, up to
+      200, and its unread count goes past 50
 - [ ] On a FrankenPHP site, adding a domain, toggling a page plugin and changing
       its PHP version each keep it proxying to its own container, **200**
 - [ ] With idle-suspend on, a pinned site's cup on the dashboard, the Sites list
