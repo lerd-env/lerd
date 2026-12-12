@@ -1364,6 +1364,8 @@ Other surfaces:
       a newer build is published
 - [ ] With DNS, nginx and the watcher running and a newer lerd release out,
       the dashboard's System health pill stays Healthy, not Attention
+- [ ] With more than 50 notifications recorded, the bell lists them all, up to
+      200, and its unread count goes past 50
 
 ---
 
