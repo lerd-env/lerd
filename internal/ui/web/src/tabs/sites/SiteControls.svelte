@@ -15,6 +15,7 @@
     setStripeConfig,
     stripeSettings,
     toggleWorker,
+    instanceWorker,
     saveWorkerOptions,
     setWorktreeDBIsolated,
     siteHasLogSources,
@@ -44,9 +45,37 @@
   interface Props {
     site: Site;
     activeWorktreeBranch?: string;
+    instance?: string;
     build?: SiteBuild | null;
   }
-  let { site, activeWorktreeBranch = '', build = null }: Props = $props();
+  let { site, activeWorktreeBranch = '', instance = '', build = null }: Props = $props();
+
+  // ctl wires every worker toggle: a worker run per instance shows and toggles
+  // the picked instance's copy, and hides where that instance does not run it;
+  // one run once stays the checkout's own.
+  type Ctl = { running: boolean; failing: boolean; loading: boolean; disabled: boolean; onToggle: () => void };
+  function shown(name: string): boolean {
+    const { perInstance, copy } = instanceWorker(site, activeWorktreeBranch, instance, name);
+    return !perInstance || Boolean(copy);
+  }
+  function ctl(
+    key: string,
+    name: string,
+    running: boolean | undefined,
+    failing: boolean | undefined,
+    toggle: () => Promise<{ ok: boolean; error?: string }>
+  ): Ctl {
+    const { copy } = instanceWorker(site, activeWorktreeBranch, instance, name);
+    const inst = instance;
+    if (copy) {
+      key = `${key}@${inst}`;
+      ({ running, failing } = copy);
+      toggle = () => toggleWorker(site, copy, activeWorktreeBranch, inst);
+    }
+    const on = Boolean(running);
+    const pending = isPending(key);
+    return { running: on, failing: Boolean(failing), loading: pending, disabled: pending, onToggle: () => transition(key, !on, toggle) };
+  }
 
   const activeWorktree = $derived.by(() => {
     if (!activeWorktreeBranch) return undefined;
@@ -193,6 +222,13 @@
       : site.framework_workers || [];
     for (const w of sourceWorkers) {
       reconcile('worker:' + w.name, Boolean(w.running));
+    }
+    const copies = activeWorktreeBranch
+      ? activeWorktree?.instance_workers?.[instance] || []
+      : site.instances?.find((i) => i.name === instance)?.workers || [];
+    for (const w of copies) {
+      const running = Boolean(w.running);
+      for (const key of [w.name, 'worker:' + w.name]) reconcile(`${key}@${instance}`, running);
     }
   });
 
@@ -441,7 +477,7 @@
     {/if}
 
     {#if activeWorktreeBranch}
-      {@const wtWorkers = activeWorktree?.framework_workers || []}
+      {@const wtWorkers = (activeWorktree?.framework_workers || []).filter((w) => shown(w.name))}
       {#if wtWorkers.length === 0}
         <span
           class="text-[11px] text-gray-500 dark:text-gray-400 italic"
@@ -451,75 +487,64 @@
         </span>
       {:else}
         {#each wtWorkers as w (w.name)}
+          {@const c = ctl('worker:' + w.name, w.name, w.running, w.failing, () => toggleWorker(site, w, activeWorktreeBranch))}
           <WorkerControl
             label={w.label || w.name}
-            running={Boolean(w.running)}
-            failing={Boolean(w.failing)}
+            {...c}
             unreachable={Boolean(w.unreachable)}
-            loading={isPending('worker:' + w.name)}
-            disabled={isPending('worker:' + w.name)}
-            onToggle={() => transition('worker:' + w.name, !w.running, () => toggleWorker(site, w, activeWorktreeBranch))}
             onLogs={logsFor('worker:' + w.name)}
-            title={w.running ? m.sites_controls_workerToggle_on({ label: w.label || w.name }) : m.sites_controls_workerToggle_off({ label: w.label || w.name })}
+            title={c.running ? m.sites_controls_workerToggle_on({ label: w.label || w.name }) : m.sites_controls_workerToggle_off({ label: w.label || w.name })}
           />
         {/each}
       {/if}
     {:else}
-      {#if site.has_queue_worker}
+      {#if site.has_queue_worker && shown('queue')}
+        {@const c = ctl('queue', 'queue', site.queue_running, site.queue_failing, () => toggleQueue(site))}
         <WorkerControl
           label={m.sites_controls_queue()}
-          running={Boolean(site.queue_running)}
+          {...c}
           asleep={asleepWorkers.has('queue')}
-          failing={Boolean(site.queue_failing)}
-          loading={isPending('queue')}
-          disabled={isPending('queue')}
           options={site.worker_options?.queue || []}
-          onToggle={() => transition('queue', !site.queue_running, () => toggleQueue(site))}
           onSaveOptions={(values) => saveOptions('queue', values)}
           onLogs={logsFor('queue')}
-          title={site.queue_failing ? m.sites_controls_queueToggle_failing() : site.queue_running ? m.sites_controls_queueToggle_on() : m.sites_controls_queueToggle_off()}
+          title={c.failing ? m.sites_controls_queueToggle_failing() : c.running ? m.sites_controls_queueToggle_on() : m.sites_controls_queueToggle_off()}
         />
       {/if}
 
-      {#if site.has_horizon}
+      {#if site.has_horizon && shown('horizon')}
+        {@const c = ctl('horizon', 'horizon', site.horizon_running, site.horizon_failing, () => toggleHorizon(site))}
         <HorizonControl
-          running={Boolean(site.horizon_running)}
+          running={c.running}
+          failing={c.failing}
+          onToggle={c.onToggle}
           asleep={asleepWorkers.has('horizon')}
-          failing={Boolean(site.horizon_failing)}
           reload={Boolean(site.horizon_reload)}
-          horizonLoading={isPending('horizon') || reloadRestarting}
+          horizonLoading={c.loading || reloadRestarting}
           reloadLoading={reloadRestarting}
-          onToggle={() => transition('horizon', !site.horizon_running, () => toggleHorizon(site))}
           onToggleReload={onToggleHorizonReload}
           onLogs={logsFor('horizon')}
         />
       {/if}
 
-      {#if site.has_schedule_worker}
+      {#if site.has_schedule_worker && shown('schedule')}
+        {@const c = ctl('schedule', 'schedule', site.schedule_running, site.schedule_failing, () => toggleSchedule(site))}
         <WorkerControl
           label={m.sites_controls_schedule()}
-          running={Boolean(site.schedule_running)}
+          {...c}
           asleep={asleepWorkers.has('schedule')}
-          failing={Boolean(site.schedule_failing)}
-          loading={isPending('schedule')}
-          disabled={isPending('schedule')}
-          onToggle={() => transition('schedule', !site.schedule_running, () => toggleSchedule(site))}
           onLogs={logsFor('schedule')}
-          title={site.schedule_running ? m.sites_controls_scheduleToggle_on() : m.sites_controls_scheduleToggle_off()}
+          title={c.running ? m.sites_controls_scheduleToggle_on() : m.sites_controls_scheduleToggle_off()}
         />
       {/if}
 
-      {#if site.has_reverb}
+      {#if site.has_reverb && shown('reverb')}
+        {@const c = ctl('reverb', 'reverb', site.reverb_running, site.reverb_failing, () => toggleReverb(site))}
         <WorkerControl
           label={m.sites_controls_reverb()}
-          running={Boolean(site.reverb_running)}
+          {...c}
           asleep={asleepWorkers.has('reverb')}
-          failing={Boolean(site.reverb_failing)}
-          loading={isPending('reverb')}
-          disabled={isPending('reverb')}
-          onToggle={() => transition('reverb', !site.reverb_running, () => toggleReverb(site))}
           onLogs={logsFor('reverb')}
-          title={site.reverb_running ? m.sites_controls_reverbToggle_on() : m.sites_controls_reverbToggle_off()}
+          title={c.running ? m.sites_controls_reverbToggle_on() : m.sites_controls_reverbToggle_off()}
         />
       {/if}
 
@@ -535,26 +560,23 @@
         />
       {/if}
 
-      {#each site.framework_workers || [] as w (w.name)}
+      {#each (site.framework_workers || []).filter((w) => shown(w.name)) as w (w.name)}
         {@const isVite = w.name === 'vite'}
         {@const shortLabel = isVite ? m.sites_controls_vite() : w.label || w.name}
+        {@const c = ctl('worker:' + w.name, w.name, w.running, w.failing, () => toggleWorker(site, w))}
         <WorkerControl
           label={shortLabel}
-          running={Boolean(w.running)}
+          {...c}
           asleep={asleepWorkers.has(w.name)}
-          failing={Boolean(w.failing)}
           unreachable={Boolean(w.unreachable)}
-          loading={isPending('worker:' + w.name)}
-          disabled={isPending('worker:' + w.name)}
           options={site.worker_options?.[w.name] || []}
-          onToggle={() => transition('worker:' + w.name, !w.running, () => toggleWorker(site, w))}
           onSaveOptions={(values) => saveOptions(w.name, values)}
           onLogs={logsFor('worker:' + w.name)}
           title={isVite
-            ? w.running
+            ? c.running
               ? m.sites_controls_viteToggle_on()
               : m.sites_controls_viteToggle_off()
-            : w.running
+            : c.running
               ? 'Stop ' + shortLabel
               : 'Start ' + shortLabel}
         />

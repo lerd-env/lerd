@@ -398,27 +398,22 @@ describe('SiteTinkerTab instances', () => {
     ]
   } as unknown as Site;
 
-  it('runs against the first instance by default and against the one picked', async () => {
+  // The checkout tab picks the instance; Tinker follows it and offers no picker of its own.
+  it('runs against the instance the site tab picked', async () => {
     localStorage.setItem('tinker:app.test:draft', 'User::count();');
     vi.mocked(runTinker).mockClear();
-    const { getByTitle, getByLabelText, getByRole } = render(SiteTinkerTab, { props: { site: withInstances } });
+    const { getByLabelText, queryByRole, rerender } = render(SiteTinkerTab, { props: { site: withInstances, instance: 'us' } });
     await tick();
-    const picker = getByTitle('Instance the code runs against');
-    expect(picker.textContent).toContain('eu');
+    expect(queryByRole('listbox')).toBeNull();
+    expect(document.body.textContent).not.toContain('Instance the code runs against');
 
-    await fireEvent.click(getByLabelText('Run'));
-    await tick();
-    expect(vi.mocked(runTinker)).toHaveBeenLastCalledWith('app.test', 'User::count();', '', 'eu');
-
-    await fireEvent.click(picker);
-    await fireEvent.click(getByRole('option', { name: /us/ }));
     await fireEvent.click(getByLabelText('Run'));
     await tick();
     expect(vi.mocked(runTinker)).toHaveBeenLastCalledWith('app.test', 'User::count();', '', 'us');
-  });
 
-  it('offers no instance choice on a site without instances', () => {
-    const { queryByTitle } = render(SiteTinkerTab, { props: { site } });
-    expect(queryByTitle('Instance the code runs against')).toBeNull();
+    await rerender({ site: withInstances, instance: 'eu' });
+    await fireEvent.click(getByLabelText('Run'));
+    await tick();
+    expect(vi.mocked(runTinker)).toHaveBeenLastCalledWith('app.test', 'User::count();', '', 'eu');
   });
 });

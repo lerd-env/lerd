@@ -11,6 +11,27 @@ describe('domains store', () => {
     globalThis.fetch = realFetch;
   });
 
+  // The add runs setup and migrations, so its lines stream in before the answer.
+  it('addInstance streams the add and answers with its done payload', async () => {
+    const urls: string[] = [];
+    const stream = (body: string) =>
+      new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+    globalThis.fetch = vi.fn(async (url: unknown) => {
+      urls.push(String(url));
+      return String(url).includes('name=zz')
+        ? stream('data: migrating zz\n\nevent: done\ndata: {"ok":false,"error":"migrate: failed"}\n\n')
+        : stream('data: migrating eu\n\ndata: added instance eu\n\nevent: done\ndata: {"ok":true}\n\n');
+    }) as unknown as typeof fetch;
+    const { addInstance } = await import('./domains');
+    const site = { domain: 'acme.test' } as unknown as import('./sites').Site;
+
+    const lines: string[] = [];
+    expect(await addInstance(site, 'eu', 'acme_europe', (l) => lines.push(l))).toEqual({ ok: true, error: undefined });
+    expect(lines).toEqual(['migrating eu', 'added instance eu']);
+    expect(urls[0]).toMatch(/\/api\/sites\/acme\.test\/instance:add\?name=eu&database=acme_europe$/);
+    expect(await addInstance(site, 'zz')).toEqual({ ok: false, error: 'migrate: failed' });
+  });
+
   it('addDomain posts to /domain:add with name', async () => {
     const calls: string[] = [];
     globalThis.fetch = vi.fn(async (url: unknown) => {

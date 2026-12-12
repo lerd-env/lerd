@@ -23,6 +23,7 @@
     openFolder,
     loadSites,
     activeWorktreeDomain,
+    checkoutInstances,
     toggleTLS,
     toggleLANShare,
     startTunnel,
@@ -52,6 +53,7 @@
   import ShareLink from './ShareLink.svelte';
   import ShareMenu from './ShareMenu.svelte';
   import WorkspaceMenuItems from './WorkspaceMenuItems.svelte';
+  import InstanceTabs from './InstanceTabs.svelte';
   import GitStatusBadge from '$components/GitStatusBadge.svelte';
   import GitSync from '$components/GitSync.svelte';
   import BrowserLogsSiteToggle from '$components/BrowserLogsSiteToggle.svelte';
@@ -71,6 +73,9 @@
     tabs?: Snippet;
     activeWorktreeBranch?: string;
     onWorktreeChange?: (branch: string) => void;
+    // The picked instance, which the URL and the open button follow.
+    instance?: string;
+    onInstanceChange?: (name: string) => void;
     onOpenNginx?: () => void;
   }
   let {
@@ -78,6 +83,8 @@
     tabs,
     activeWorktreeBranch = '',
     onWorktreeChange = () => {},
+    instance = '',
+    onInstanceChange = () => {},
     onOpenNginx = () => {}
   }: Props = $props();
 
@@ -123,7 +130,7 @@
     }
   }
 
-  const activeDomain = $derived(activeWorktreeDomain(site, activeWorktreeBranch));
+  const activeDomain = $derived(activeWorktreeDomain(site, activeWorktreeBranch, instance));
   const activeWorktree = $derived.by(() => {
     if (!activeWorktreeBranch) return undefined;
     return (site.worktrees || []).find((w) => w.branch === activeWorktreeBranch);
@@ -266,7 +273,8 @@
   const showLanToggle = $derived(!site.paused && ($accessMode.localControl || lanOn));
 
   function openTarget() {
-    openSiteInBrowser(site, activeWorktreeBranch, remoteView && lanOn && lanURL ? lanURL : undefined);
+    const instanceURL = instance ? scheme + activeDomain : undefined;
+    openSiteInBrowser(site, activeWorktreeBranch, remoteView && lanOn && lanURL ? lanURL : instanceURL);
   }
 
   async function togglePause() {
@@ -352,8 +360,10 @@
       {#each tabEntries as e (e.isMain ? '__main__' : e.branch)}
         {@const isActive = e.isMain ? activeWorktreeBranch === '' : e.branch === activeWorktreeBranch}
         {@const git = checkoutFor(gitCheckouts, e)}
+        {@const withInstances = isActive && checkoutInstances(site, e.isMain ? '' : e.branch).length > 0}
+        <!-- The active tab grows to hold its instances, so its branch keeps the cap. -->
         <div
-          class="group flex items-center rounded-lg transition-colors max-w-56 shrink-0 {isActive
+          class="group flex items-center rounded-lg transition-colors shrink-0 {withInstances ? '' : 'max-w-56'} {isActive
             ? 'bg-white dark:bg-white/10 shadow-sm dark:shadow-none'
             : 'hover:bg-gray-200/60 dark:hover:bg-white/5'}"
         >
@@ -361,7 +371,7 @@
             type="button"
             onclick={() => pickWorktree(e)}
             use:tooltip={`${e.gitBranch} · ${e.domain}`}
-            class="flex items-center gap-1.5 pl-3 pr-3 py-2 text-xs min-w-0 {isActive
+            class="flex items-center gap-1.5 pl-3 pr-3 py-2 text-xs min-w-0 {withInstances ? 'max-w-48' : ''} {isActive
               ? 'text-gray-800 dark:text-gray-100 font-medium'
               : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}"
           >
@@ -424,6 +434,15 @@
                 <path d="M8 9l4-4 4 4M16 15l-4 4-4-4" />
               </svg>
             </button>
+          {/if}
+          {#if withInstances}
+            <InstanceTabs
+              {site}
+              active={instance}
+              branch={e.isMain ? '' : e.branch}
+              onpick={onInstanceChange}
+              onadd={e.isMain ? () => openDomainModal(site, { instances: true }) : undefined}
+            />
           {/if}
         </div>
       {/each}

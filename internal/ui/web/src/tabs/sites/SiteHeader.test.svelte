@@ -6,8 +6,10 @@
     site: Site;
     withTabs?: boolean;
     activeWorktreeBranch?: string;
+    instance?: string;
+    onInstanceChange?: (name: string) => void;
   }
-  let { site, withTabs = true, activeWorktreeBranch = '' }: Props = $props();
+  let { site, withTabs = true, activeWorktreeBranch = '', instance = '', onInstanceChange }: Props = $props();
 </script>
 
 {#snippet tabs()}
@@ -15,4 +17,4 @@
   <button type="button">Env</button>
 {/snippet}
 
-<SiteHeader {site} {activeWorktreeBranch} tabs={withTabs ? tabs : undefined} />
+<SiteHeader {site} {activeWorktreeBranch} {instance} {onInstanceChange} tabs={withTabs ? tabs : undefined} />

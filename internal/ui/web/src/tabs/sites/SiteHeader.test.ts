@@ -483,3 +483,66 @@ describe('SiteHeader git status poll', () => {
     expect(gitReads()).toBe(before);
   });
 });
+
+describe('SiteHeader instances', () => {
+  const instanceSite = {
+    ...worktreeSite,
+    tls: true,
+    instances: [
+      { name: 'eu', domain: 'eu.app.test' },
+      { name: 'us', domain: 'us.app.test' }
+    ]
+  } as unknown as Site;
+
+  // The active checkout's tab holds its instances; the URL follows the picked one.
+  it("shows the instances in the main tab and the picked one's URL", async () => {
+    const onInstanceChange = vi.fn();
+    const { getByRole, getAllByRole, getByLabelText } = render(Harness, {
+      props: { site: instanceSite, instance: 'eu', onInstanceChange }
+    });
+    const chips = getAllByRole('button', { pressed: true }).concat(getAllByRole('button', { pressed: false }));
+    expect(chips.map((c) => c.textContent?.trim()).sort()).toEqual(['eu', 'us']);
+    expect(getByRole('button', { pressed: true }).textContent?.trim()).toBe('eu');
+    expect(getByLabelText('Manage domains').textContent?.replace(/\s/g, '')).toBe('https://eu.app.test');
+
+    await fireEvent.click(getByRole('button', { name: 'us' }));
+    expect(onInstanceChange).toHaveBeenCalledWith('us');
+  });
+
+  it("serves the picked instance under the worktree's label, and only the main tab adds one", () => {
+    const { container, getByText, queryByLabelText } = render(Harness, {
+      props: { site: instanceSite, instance: 'us', activeWorktreeBranch: 'feat' }
+    });
+    expect(container.textContent).toContain('feat.us.app.test');
+    expect(getByText('us').closest('button')?.getAttribute('aria-pressed')).toBe('true');
+    expect(queryByLabelText('Add an instance')).toBeNull();
+  });
+
+  it('opens Manage Domains on its instances from the + in the main tab', async () => {
+    const { modal } = await import('$stores/modals');
+    const { get } = await import('svelte/store');
+    const { getByLabelText } = render(Harness, { props: { site: instanceSite, instance: 'eu' } });
+    await fireEvent.click(getByLabelText('Add an instance'));
+    expect(get(modal)).toMatchObject({ kind: 'domain', domainInstances: true });
+    modal.set({ kind: null });
+  });
+
+  // A worktree left out of the instances serves none, so it reads as a site without them.
+  it('shows no instance strip in a worktree left out of the instances, and its own URL', () => {
+    const leftOut = {
+      ...instanceSite,
+      worktrees: [{ branch: 'feat', domain: 'feat.app.test', path: '/home/u/Code/app-feat', instances_left_out: true }]
+    } as unknown as Site;
+    const { queryByRole, container } = render(Harness, { props: { site: leftOut, activeWorktreeBranch: 'feat' } });
+    expect(queryByRole('group', { name: 'Instances' })).toBeNull();
+    expect(container.textContent).toContain('feat.app.test');
+    expect(container.textContent).not.toContain('feat.eu.app.test');
+    // The main tab still holds them.
+    expect(render(Harness, { props: { site: leftOut, instance: 'eu' } }).getAllByRole('group', { name: 'Instances' })).toHaveLength(1);
+  });
+
+  it('shows no instance strip on a site without instances', () => {
+    const { queryByRole } = render(Harness, { props: { site: worktreeSite } });
+    expect(queryByRole('group', { name: 'Instances' })).toBeNull();
+  });
+});

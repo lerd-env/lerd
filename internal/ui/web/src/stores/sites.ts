@@ -120,6 +120,12 @@ export interface Site {
     tunnel_tool?: string;
     tunnel_external?: boolean;
     framework_workers?: FrameworkWorker[];
+    // Each instance's worktree copy of the workers the worktree runs per instance.
+    instance_workers?: Record<string, FrameworkWorker[]>;
+    // The checkout folder as worker unit names spell it.
+    unit_slug?: string;
+    // The worktree serves none of the site's instances.
+    instances_left_out?: boolean;
     idle_suspended_workers?: string[];
   }>;
   // The instances the site runs as, each on its own domain with its own
@@ -305,19 +311,6 @@ export function siteBroken(s: Site): boolean {
 
 export const brokenSites = derived(sites, ($s) => $s.filter(siteBroken));
 
-const siteTabWorkerNames: Record<string, () => string> = {
-  queue: () => m.sites_tabs_queue(),
-  schedule: () => m.sites_tabs_schedule(),
-  horizon: () => m.sites_tabs_horizon(),
-  reverb: () => m.sites_tabs_reverb()
-};
-
-// siteWorkerName is the name a site's tabs show a worker under: a built-in's
-// short name, as its own toggle and log tab read, so an instance's copy matches.
-export function siteWorkerName(w: Pick<FrameworkWorker, 'name' | 'label'>): string {
-  return Object.hasOwn(siteTabWorkerNames, w.name) ? siteTabWorkerNames[w.name]() : (w.label || w.name);
-}
-
 export type WorkerDotColor = 'amber' | 'violet' | 'emerald' | 'sky' | 'indigo';
 
 export interface WorkerDot {
@@ -410,10 +403,37 @@ export function siteOfDomain(all: Site[], domain: string): Site | undefined {
   );
 }
 
-export function activeWorktreeDomain(s: Site, branch: string): string {
+// The instances the checkout on branch serves: none in a worktree left out of
+// them, which then reads as a site without instances.
+export function checkoutInstances(s: Site, branch: string): NonNullable<Site['instances']> {
+  if (branch && (s.worktrees || []).find((w) => w.branch === branch)?.instances_left_out) return [];
+  return s.instances ?? [];
+}
+
+// The domain the checkout on branch answers on, as the picked instance when one
+// is named: a worktree serves each instance under its own label.
+export function activeWorktreeDomain(s: Site, branch: string, instance: string = ''): string {
+  const inst = instance ? s.instances?.find((i) => i.name === instance) : undefined;
+  if (inst) return branch ? `${branch}.${inst.domain}` : inst.domain;
   if (!branch) return s.domain;
   const wt = (s.worktrees || []).find((w) => w.branch === branch);
   return wt?.domain || s.domain;
+}
+
+// The copy of worker a checkout's tab shows for the picked instance. perInstance
+// says the checkout runs the worker once per instance, so a missing copy means
+// the picked instance does not run it and the worker is hidden.
+export function instanceWorker(
+  s: Site,
+  branch: string,
+  instance: string,
+  worker: string
+): { perInstance: boolean; copy?: FrameworkWorker } {
+  const byInstance: Record<string, FrameworkWorker[]> = branch
+    ? ((s.worktrees || []).find((w) => w.branch === branch)?.instance_workers ?? {})
+    : Object.fromEntries((s.instances || []).map((i) => [i.name, i.workers || []]));
+  const perInstance = Object.values(byInstance).some((ws) => ws.some((w) => w.name === worker));
+  return { perInstance, copy: byInstance[instance]?.find((w) => w.name === worker) };
 }
 
 function site(path: string, action: string): string {
@@ -927,11 +947,17 @@ export async function saveWorkerOptions(
   return postAction(site(s.domain, `worker:${worker}:options`), { values });
 }
 
-export const toggleWorker = (s: Site, w: FrameworkWorker, branch: string = '') =>
+// An instance names that instance's copy of the worker, as lerd worker -i does.
+export const toggleWorker = (s: Site, w: FrameworkWorker, branch: string = '', instance: string = '') =>
   postAction(
     site(s.domain, 'worker:' + w.name + (w.running ? ':stop' : ':start')) +
-      (branch ? `?branch=${encodeURIComponent(branch)}` : '')
+      query({ branch, instance })
   );
+
+function query(params: Record<string, string>): string {
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+  return q ? '?' + q : '';
+}
 
 export type TinkerResponse = {
   ok: boolean;

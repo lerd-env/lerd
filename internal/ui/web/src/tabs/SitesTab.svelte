@@ -590,18 +590,6 @@
   </button>
 {/snippet}
 
-{#snippet instanceRows(s: Site)}
-  {#each s.instances ?? [] as inst (inst.name)}
-    <button
-      onclick={() => select(s)}
-      class="w-full flex items-center gap-2 pl-9 pr-3 py-1.5 text-left text-xs transition-colors border-b border-lerd-chromeborder/50 dark:border-lerd-border/50 text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-white/3"
-    >
-      <Icon name="cube" class="w-3.5 h-3.5 shrink-0" />
-      <span class="flex-1 truncate">{inst.domain}</span>
-    </button>
-  {/each}
-{/snippet}
-
 {#snippet sectionRows(key: string)}
   <!-- An empty section keeps a little height so it stays a drop target.
        Rows swallow mousedown here: the workspace zone wrapping this section is
@@ -623,7 +611,6 @@
     {#each zones[key] ?? [] as item (item.id)}
       <div animate:flip={{ duration: FLIP_MS }}>
         {@render siteRow(item.site, false)}
-        {@render instanceRows(item.site)}
         {#each secondariesFor(item.site) as sec (sec.domain)}
           {@render siteRow(sec, true)}
         {/each}

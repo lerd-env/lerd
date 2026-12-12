@@ -87,3 +87,70 @@ describe('SiteControls runtime version', () => {
     expect(page.getByRole('option', { name: 'Rust 1.80.1' })).toBeTruthy();
   });
 });
+
+// A worker the picked instance runs shows and toggles that instance's copy.
+describe('SiteControls on an app with instances', () => {
+  const app = site({
+    custom_container: false,
+    has_queue_worker: true,
+    queue_running: true,
+    framework_workers: [{ name: 'vite', label: 'Vite', running: false }],
+    instances: [
+      { name: 'eu', domain: 'eu.app.test', workers: [{ name: 'queue', label: 'Queue Worker', running: true }] },
+      { name: 'us', domain: 'us.app.test', workers: [{ name: 'queue', label: 'Queue Worker', running: false }] }
+    ]
+  });
+  const queueOn = (instance: string) =>
+    render(SiteControls, { props: { site: app, instance } })
+      .getAllByRole('button', { name: 'Queue' })
+      .at(-1)!
+      .className.includes('bg-emerald-50/60');
+
+  it("shows the picked instance's state of a worker it runs", () => {
+    expect(queueOn('eu')).toBe(true);
+    expect(queueOn('us')).toBe(false);
+  });
+
+  it("starts only the picked instance's copy, and leaves a worker run once to the site", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const page = render(SiteControls, { props: { site: app, instance: 'us' } });
+    await fireEvent.click(page.getByRole('button', { name: 'Queue' }));
+    await fireEvent.click(page.getByRole('button', { name: 'Vite' }));
+    const urls = fetchMock.mock.calls.map((c) => String(c[0]));
+    expect(urls).toContainEqual(expect.stringMatching(/\/api\/sites\/app\.test\/worker:queue:start\?instance=us$/));
+    expect(urls).toContainEqual(expect.stringMatching(/\/api\/sites\/app\.test\/worker:vite:start$/));
+    vi.unstubAllGlobals();
+  });
+
+  it("hides a worker the picked instance does not run, and toggles a worktree's instance copy", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const wt = site({
+      ...app,
+      has_schedule_worker: true,
+      instances: [...(app.instances || []), { name: 'ap', domain: 'ap.app.test', workers: [{ name: 'schedule', label: 'Schedule' }] }],
+      worktrees: [
+        {
+          branch: 'feat',
+          domain: 'feat.app.test',
+          path: '/home/u/app-feat',
+          framework_workers: [{ name: 'queue', label: 'Queue' }],
+          instance_workers: { us: [{ name: 'queue', label: 'Queue', running: true }] }
+        }
+      ]
+    });
+    expect(render(SiteControls, { props: { site: wt, instance: 'ap' } }).queryAllByRole('button', { name: 'Queue' })).toHaveLength(0);
+
+    const page = render(SiteControls, { props: { site: wt, instance: 'us', activeWorktreeBranch: 'feat' } });
+    await fireEvent.click(page.getByRole('button', { name: 'Queue' }));
+    expect(fetchMock.mock.calls.map((c) => String(c[0]))).toContainEqual(
+      expect.stringMatching(/\/worker:queue:stop\?branch=feat&instance=us$/)
+    );
+    vi.unstubAllGlobals();
+  });
+});

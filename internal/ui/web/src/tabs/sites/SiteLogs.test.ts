@@ -1,5 +1,6 @@
 import { render, fireEvent } from '@testing-library/svelte';
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { tick } from 'svelte';
 import SiteLogs from './SiteLogs.svelte';
 import { routeRest } from '$stores/route';
 import type { Site } from '$stores/sites';
@@ -38,45 +39,6 @@ describe('SiteLogs tabs', () => {
     expect(getByText('Queue !')).toBeTruthy();
   });
 
-  it("offers each instance's worker its own tab, named for the instance", () => {
-    const { getByText } = render(SiteLogs, {
-      props: {
-        site: site({
-          instances: [
-            {
-              name: 'eu',
-              domain: 'eu.app.test',
-              workers: [
-                { name: 'queue', label: 'Queue Worker', running: true },
-                { name: 'schedule', label: 'Task Scheduler' },
-                { name: 'vite', label: 'Vite' }
-              ]
-            }
-          ]
-        })
-      }
-    });
-    expect(getByText('Queue (eu)')).toBeTruthy();
-    expect(getByText('Schedule (eu)')).toBeTruthy();
-    expect(getByText('Vite (eu)')).toBeTruthy();
-  });
-
-  it("drops the site's own tab for a worker its instances run, since that unit never runs", () => {
-    const { queryByText } = render(SiteLogs, {
-      props: {
-        site: site({
-          has_queue_worker: true,
-          framework_workers: [{ name: 'vite', label: 'Vite', running: true }],
-          instances: [
-            { name: 'eu', domain: 'eu.app.test', workers: [{ name: 'queue', label: 'Queue', running: true }] }
-          ]
-        })
-      }
-    });
-    expect(queryByText('Queue')).toBeNull();
-    expect(queryByText('Vite')).toBeTruthy();
-  });
-
   it('offers no worker tab for a site that has none', () => {
     const { queryByText } = render(SiteLogs, { props: { site: site() } });
     expect(queryByText('Queue')).toBeNull();
@@ -113,5 +75,100 @@ describe('SiteLogs source deep link', () => {
     });
     await fireEvent.click(getByText('Queue'));
     expect(location.hash).toBe('#sites/app.test/logs/queue');
+  });
+});
+
+describe('SiteLogs on an app with instances', () => {
+  const urls: string[] = [];
+  class StubEventSource {
+    constructor(url: string) {
+      urls.push(url);
+    }
+    addEventListener() {}
+    close() {}
+  }
+  afterEach(() => {
+    routeRest.set('');
+    urls.length = 0;
+    vi.unstubAllGlobals();
+  });
+
+  const withInstances = site({
+    has_queue_worker: true,
+    queue_running: true,
+    framework_workers: [{ name: 'vite', label: 'Vite' }],
+    instances: [
+      { name: 'eu', domain: 'eu.app.test', workers: [{ name: 'queue', label: 'Queue Worker', running: true }] },
+      { name: 'us', domain: 'us.app.test', workers: [{ name: 'queue', label: 'Queue Worker' }] }
+    ]
+  });
+
+  // One Queue tab however many instances run it, streaming the picked one's unit.
+  it("keeps one tab per worker and streams the picked instance's copy", async () => {
+    vi.stubGlobal('EventSource', StubEventSource);
+    routeRest.set('app.test/logs/queue');
+    const { getAllByText, rerender } = render(SiteLogs, { props: { site: withInstances, instance: 'eu' } });
+    expect(getAllByText(/Queue/)).toHaveLength(1);
+    expect(urls.at(-1)).toMatch(/\/api\/worker\/app\/queue\/eu\/logs$/);
+
+    await rerender({ site: withInstances, instance: 'us' });
+    expect(urls.at(-1)).toMatch(/\/api\/worker\/app\/queue\/us\/logs$/);
+  });
+
+  it("streams a worker run once, and a worktree's own unit, without the instance", async () => {
+    vi.stubGlobal('EventSource', StubEventSource);
+    routeRest.set('app.test/logs/worker:vite');
+    const { rerender } = render(SiteLogs, { props: { site: withInstances, instance: 'eu' } });
+    expect(urls.at(-1)).toMatch(/\/api\/worker\/app\/vite\/logs$/);
+
+    const wt = site({ ...withInstances, worktrees: [{ branch: 'feat', domain: 'feat.app.test', path: '/home/u/app-feat', unit_slug: 'app-feat', framework_workers: [{ name: 'queue', running: true }] }] });
+    await rerender({ site: wt, instance: 'eu', activeWorktreeBranch: 'feat' });
+    routeRest.set('feat.app.test/logs/worker:queue');
+    await tick();
+    expect(urls.at(-1)).toMatch(/\/api\/worker\/app-app-feat\/queue\/logs$/);
+  });
+
+  it("streams the picked instance's worktree copy, and drops a worker it does not run", async () => {
+    vi.stubGlobal('EventSource', StubEventSource);
+    routeRest.set('app.test/logs/worker:queue');
+    const wt = site({
+      ...withInstances,
+      worktrees: [
+        {
+          branch: 'feat',
+          domain: 'feat.app.test',
+          path: '/home/u/app-feat',
+          unit_slug: 'app-feat',
+          framework_workers: [{ name: 'queue' }, { name: 'schedule' }],
+          instance_workers: { eu: [{ name: 'queue', running: true }, { name: 'schedule' }], us: [{ name: 'queue' }] }
+        }
+      ]
+    });
+    const { queryByText } = render(SiteLogs, { props: { site: wt, instance: 'us', activeWorktreeBranch: 'feat' } });
+    await tick();
+    expect(urls.at(-1)).toMatch(/\/api\/worker\/app\/queue\/us\/app-feat\/logs$/);
+    expect(queryByText('schedule')).toBeNull();
+  });
+
+  // A dotted folder (acme.com-feat) names its units with dashes, which is what the route takes.
+  it('names a dotted worktree folder by its unit slug', async () => {
+    vi.stubGlobal('EventSource', StubEventSource);
+    routeRest.set('app.test/logs/worker:queue');
+    const wt = site({
+      ...withInstances,
+      worktrees: [
+        {
+          branch: 'feat',
+          domain: 'feat.app.test',
+          path: '/home/u/acme.com-feat',
+          unit_slug: 'acme-com-feat',
+          framework_workers: [{ name: 'queue' }],
+          instance_workers: { eu: [{ name: 'queue', running: true }] }
+        }
+      ]
+    });
+    render(SiteLogs, { props: { site: wt, instance: 'eu', activeWorktreeBranch: 'feat' } });
+    await tick();
+    expect(urls.at(-1)).toMatch(/\/api\/worker\/app\/queue\/eu\/acme-com-feat\/logs$/);
   });
 });
