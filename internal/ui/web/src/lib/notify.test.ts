@@ -882,18 +882,18 @@ describe('notification centre', () => {
 
   // Hidden kinds still take rows on the server, so the cap is applied to what
   // the user would see, or a run of dumps pushes the mail out.
-  it('shows the newest fifty the prefs let through', async () => {
+  it('shows the newest two hundred the prefs let through', async () => {
     const rows: StubEntry[] = [];
-    for (let id = 120; id >= 1; id--) {
-      rows.push({ id, at: id, read: false, notification: { kind: id > 60 ? 'dump' : 'mail', title: `n${id}` } });
+    for (let id = 300; id >= 1; id--) {
+      rows.push({ id, at: id, read: false, notification: { kind: id > 250 ? 'dump' : 'mail', title: `n${id}` } });
     }
     const server = stubHistoryServer(rows);
     const notify = await import('./notify');
     notify.notifyDelivery.set('browser');
     await notify.loadNotificationHistory();
     const ids = get(notify.notificationHistory).map((r) => r.id);
-    expect(ids).toHaveLength(50);
-    expect(ids[0]).toBe(60);
+    expect(ids).toHaveLength(200);
+    expect(ids[0]).toBe(250);
     server.restore();
   });
 
