@@ -413,13 +413,23 @@ func refuseWhileMachineParked(name string) error {
 	return fmt.Errorf("%s runs in a container, and auto-stop keeps the Podman Machine stopped while nothing needs it; run `lerd machine auto-stop off` to add container services again", name)
 }
 
-// WakeForStart gives the refusal a never-installed built-in gets while parked,
-// then wakes a VM auto-stop left down, so an image check sees the real store.
-func WakeForStart(name string) (release func(), err error) {
+// refuseFirstStart is the refusal a never-installed built-in gets while parked.
+// It reads config only, so a GET such as a download estimate may call it.
+func refuseFirstStart(name string) error {
 	if IsBuiltin(name) && !ServiceInstalled(name) {
-		if err := refuseWhileMachineParked(name); err != nil {
-			return nil, err
-		}
+		return refuseWhileMachineParked(name)
+	}
+	return nil
+}
+
+// WakeForStart refuses a first install while parked, then wakes a VM auto-stop
+// left down so an image check sees the real store. An external server needs no VM.
+func WakeForStart(name string) (release func(), err error) {
+	if err := refuseFirstStart(name); err != nil {
+		return nil, err
+	}
+	if svc, err := config.LoadCustomService(name); err == nil && svc.External != nil {
+		return func() {}, nil
 	}
 	if podman.MachineWake == nil {
 		return func() {}, nil

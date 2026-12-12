@@ -108,33 +108,73 @@ func TestStartServiceWakesTheMachineBeforeCheckingItsImage(t *testing.T) {
 	}
 }
 
-// The CLI, MCP and dashboard check a service's image before StartService, so
-// the wake (and the refusal for a never-installed one) must come first there.
+// The CLI and MCP check a service's image before StartService, so the wake
+// (and the refusal for a never-installed one) must come first there.
 func TestWakeForStartRefusesFirstAndWakesAnInstalledService(t *testing.T) {
 	withServiceHome(t)
 	stubLifecycle(t)
 	parkMachine(t)
-	var woke []string
-	prevWake := podman.MachineWake
-	podman.MachineWake = func(unit string) (func(), error) {
-		woke = append(woke, unit)
-		return func() {}, nil
-	}
-	t.Cleanup(func() { podman.MachineWake = prevWake })
+	woke := recordWakes(t)
 
-	_, err := ActionDownload("mailpit", "start", "")
+	_, err := WakeForStart("mailpit")
 	wantAutoStopHint(t, err)
-	if len(woke) != 0 {
-		t.Fatalf("woke %v for a service the store refuses", woke)
-	}
-
 	writeDepQuadlet(t, "lerd-mailpit")
 	release, err := WakeForStart("mailpit")
 	if err != nil {
 		t.Fatalf("WakeForStart of an installed service: %v", err)
 	}
 	release()
-	if len(woke) != 1 || woke[0] != "lerd-mailpit" {
-		t.Errorf("woke = %v, want lerd-mailpit", woke)
+	if len(*woke) != 1 || (*woke)[0] != "lerd-mailpit" {
+		t.Errorf("woke = %v, want lerd-mailpit once", *woke)
 	}
+}
+
+// The dashboard's estimate is a GET, so it may refuse but never boot the VM.
+func TestActionDownloadRefusesButNeverWakes(t *testing.T) {
+	withServiceHome(t)
+	stubLifecycle(t)
+	parkMachine(t)
+	woke := recordWakes(t)
+
+	_, err := ActionDownload("mailpit", "start", "")
+	wantAutoStopHint(t, err)
+	writeDepQuadlet(t, "lerd-mailpit")
+	_, _ = ActionDownload("mailpit", "start", "")
+	_, _ = ActionDownload("mailpit", "reinstall", "")
+	if len(*woke) != 0 {
+		t.Errorf("an estimate woke %v", *woke)
+	}
+}
+
+// StartService does nothing for an external server, so neither does the wake.
+func TestWakeForStartLeavesTheVMDownForAnExternalServer(t *testing.T) {
+	withServiceHome(t)
+	stubLifecycle(t)
+	parkMachine(t)
+	woke := recordWakes(t)
+	ext := &config.CustomService{Name: "extdb", Family: "mysql", External: &config.ExternalDB{Host: "127.0.0.1", Port: 3306}}
+	if err := config.SaveCustomService(ext); err != nil {
+		t.Fatalf("SaveCustomService: %v", err)
+	}
+
+	release, err := WakeForStart("extdb")
+	if err != nil {
+		t.Fatalf("WakeForStart: %v", err)
+	}
+	release()
+	if len(*woke) != 0 {
+		t.Errorf("woke %v for an external server", *woke)
+	}
+}
+
+func recordWakes(t *testing.T) *[]string {
+	t.Helper()
+	var woke []string
+	prev := podman.MachineWake
+	podman.MachineWake = func(unit string) (func(), error) {
+		woke = append(woke, unit)
+		return func() {}, nil
+	}
+	t.Cleanup(func() { podman.MachineWake = prev })
+	return &woke
 }

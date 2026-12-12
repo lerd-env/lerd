@@ -61,15 +61,9 @@ func ActionDownload(name, action, tag string) (podman.PendingDownload, error) {
 	case "rollback":
 		_, previous := serviceImageRefs(name)
 		return podman.DescribeDownload(previous), nil
-	case "start", "reinstall":
-		release, err := WakeForStart(name)
-		if err != nil {
+	case "start":
+		if err := refuseFirstStart(name); err != nil {
 			return podman.PendingDownload{}, err
-		}
-		defer release()
-		if action == "reinstall" {
-			current, _ := serviceImageRefs(name)
-			return podman.DescribeDownload(current), nil
 		}
 		return podman.DescribeDownload(StartImage(name)), nil
 	case "add":
@@ -82,6 +76,9 @@ func ActionDownload(name, action, tag string) (podman.PendingDownload, error) {
 			return d, nil
 		}
 		return podman.PendingDownload{}, nil
+	case "reinstall":
+		current, _ := serviceImageRefs(name)
+		return podman.DescribeDownload(current), nil
 	}
 	return podman.PendingDownload{}, fmt.Errorf("unknown action %q", action)
 }

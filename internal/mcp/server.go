@@ -532,10 +532,12 @@ func execServiceStart(args map[string]any) (any, *rpcError) {
 	if name == "" {
 		return toolErr("name is required"), nil
 	}
-	pending, err := serviceops.ActionDownload(name, "start", "")
+	release, err := serviceops.WakeForStart(name)
 	if err != nil {
 		return toolErr("starting " + name + ": " + err.Error()), nil
 	}
+	defer release()
+	pending, _ := serviceops.ActionDownload(name, "start", "")
 	if gate := downloadGate(args, pending, "Starting "+name); gate != nil {
 		return gate, nil
 	}
@@ -1490,6 +1492,11 @@ func execServiceReinstall(args map[string]any) (any, *rpcError) {
 	if name == "" {
 		return toolErr("name is required"), nil
 	}
+	release, err := serviceops.WakeForStart(name)
+	if err != nil {
+		return toolErr("reinstalling " + name + ": " + err.Error()), nil
+	}
+	defer release()
 	pending, _ := serviceops.ActionDownload(name, "reinstall", "")
 	if gate := downloadGate(args, pending, "Reinstalling "+name); gate != nil {
 		return gate, nil
