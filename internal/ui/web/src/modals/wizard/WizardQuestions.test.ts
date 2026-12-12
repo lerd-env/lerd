@@ -1,6 +1,7 @@
 import { render } from '@testing-library/svelte';
 import { describe, it, expect } from 'vitest';
 import WizardQuestions from './WizardQuestions.svelte';
+import { status } from '$stores/status';
 
 const questions = {
   dir: '/home/u/acme',
@@ -33,5 +34,16 @@ describe('WizardQuestions', () => {
     const mailpit = getByText('mailpit').closest('label');
     expect(mailpit?.textContent?.trim()).toBe('mailpit');
     expect(container.querySelectorAll('input[type=checkbox]:checked').length).toBe(1);
+  });
+
+  // Each ticked service would be installed as a container the VM must run.
+  it('offers no services while the VM is stopped by choice', () => {
+    status.update((s) => ({ ...s, machine_stopped_by_choice: true }));
+    try {
+      const { queryByText } = render(WizardQuestions, { questions, answers, onchange: () => {} });
+      expect(queryByText('mailpit')).toBeNull();
+    } finally {
+      status.update((s) => ({ ...s, machine_stopped_by_choice: false }));
+    }
   });
 });

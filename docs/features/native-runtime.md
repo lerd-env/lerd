@@ -55,6 +55,24 @@ A FrankenPHP site keeps its own container and is served by the host's nginx too.
 
 While nginx runs on the host, Homebrew's nginx is listed under **System → Tools** with the version Homebrew would upgrade it to, and its update runs `brew upgrade nginx` and restarts lerd's nginx. Podman is listed there too, for its version only: lerd never upgrades it, so that stays yours to run.
 
+## Letting the VM stop
+
+With PHP and nginx on the host, the Podman machine only runs what is still a container: services, FrankenPHP and custom container sites, nginx when something keeps it in its container, and the FPM containers a FrankenPHP site's worktrees use. When none of those is installed and enabled, the VM holds memory and CPU for nothing, so lerd can leave it stopped:
+
+```bash
+lerd machine auto-stop on    # let the VM stay stopped while no container is installed and unpaused
+lerd machine auto-stop off   # back to the default, lerd start keeps it running
+lerd machine auto-stop       # show the setting and what needs the VM right now
+```
+
+Or from the dashboard: **System → Runtime → Stop the VM when unused**. It is off by default, and `config.yaml` keeps it as `machine_auto_stop: true`.
+
+With it on and no container service or site installed and unpaused, `lerd start` leaves it stopped, and turning it on stops a VM that is running. Neither stops a VM that still runs a container, one of your own included, and they say so instead. This goes by what is installed and not paused, not by what is busy: an idle service that is only asleep still holds the VM up, since waking it from a stopped VM would add a boot to its first request. Pausing the last service is enough: the next `lerd start` stops the VM. Starting anything already installed that runs as a container, a paused service from the dashboard or `lerd service start`, linking a FrankenPHP site, boots the VM first and says why, so nothing has to be turned off to get it back. A `lerd start` that restores a container site's or a service's missing unit, as after a reinstall, boots the VM for it too. `lerd status` shows the VM as stopped by choice, `lerd doctor` reports podman as stopped by choice rather than failing it, and waking from sleep no longer restarts a VM that is meant to be down.
+
+Adding a new container service is different: it would bring back the VM you chose to stop, so while the VM is stopped by choice the dashboard closes the service store. Add a service, Discover, the command palette, the site wizard and a site's suggested services offer no presets, and say why where the store would be; an external database server stays on offer, since it needs no VM. `lerd service preset`, a first `lerd service start` of a service never installed, linking a site that would install one, and the same calls from the dashboard API and MCP are refused with a pointer to `lerd machine auto-stop off`. Container PHP runs every site in the VM, so the Container/Native switch under System, Runtime is hidden in the same state, and `lerd php:runtime container` is refused with the same pointer. Turn auto-stop off and everything comes back.
+
+The setting only exists on macOS with native PHP. Linux runs containers without a VM, and on the container runtime every site is served from it, so `lerd machine auto-stop on` is refused there with the reason, and the dashboard does not show the toggle.
+
 ## Installing and updating
 
 The builds are downloaded, not compiled here. Switching to the native runtime fetches whatever versions your sites run, verifying each against a published sha256, and `lerd use <version>` fetches one on demand:

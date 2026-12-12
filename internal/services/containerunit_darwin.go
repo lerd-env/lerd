@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
 )
 
 // A container unit on macOS is the `podman run -d` argv for one container,
@@ -60,6 +61,13 @@ func startContainerUnit(name string) error {
 	args, err := containerArgs(name)
 	if err != nil {
 		return err
+	}
+	if podman.MachineWake != nil {
+		release, err := podman.MachineWake(name)
+		if err != nil {
+			return err
+		}
+		defer release()
 	}
 	podmanStartSem <- struct{}{}
 	defer func() { <-podmanStartSem }()

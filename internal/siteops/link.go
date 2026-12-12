@@ -219,6 +219,14 @@ func PublishLinks(phpVersions []string, names ...string) error {
 // quadlet that runs the framework's entrypoint, generate an nginx proxy
 // vhost, update container hosts, and reload nginx.
 func FinishFrankenPHPLink(site config.Site) error {
+	// A VM auto-stop left down can neither build nor find the image, so it boots first.
+	if podman.MachineWake != nil {
+		release, err := podman.MachineWake(podman.FrankenPHPContainerName(site.Name))
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
 	entrypoint, env := site.FrankenPHPQuadletSpec()
 
 	_ = podman.WriteContainerHosts()

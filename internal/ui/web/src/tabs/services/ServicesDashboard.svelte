@@ -21,6 +21,7 @@
     type ServiceUpdateResult
   } from '$stores/services';
   import { installablePresets, presetsLoaded, loadPresets, matchesExternalDb } from '$stores/presets';
+  import { machineStoppedByChoice } from '$stores/status';
   import { accessMode } from '$stores/accessMode';
   import { routeRest, goToTab } from '$stores/route';
   import { groupByCategory, categoryOf, categoryChips, CATEGORY_LABELS } from '$lib/presetCategories';
@@ -136,8 +137,14 @@
       </section>
     {:else if $accessMode.localControl}
       <section class="space-y-3">
-        <CatalogFilter bind:query bind:category {categories} placeholder={m.services_preset_searchPlaceholder()} groupLabel={m.services_dash_discover()} />
-        {#if !$presetsLoaded}
+        {#if !$machineStoppedByChoice}
+          <CatalogFilter bind:query bind:category {categories} placeholder={m.services_preset_searchPlaceholder()} groupLabel={m.services_dash_discover()} />
+        {/if}
+        {#if $machineStoppedByChoice}
+          <!-- Every preset needs the VM auto-stop holds down; an external server needs none. -->
+          <p class="text-sm text-gray-500 dark:text-gray-400">{m.services_preset_machineStopped()}</p>
+          <ExternalDbCard />
+        {:else if !$presetsLoaded}
           <p class="text-xs text-gray-400">{m.common_loading()}</p>
         {:else if $installablePresets.length === 0}
           <p class="text-sm text-gray-500 dark:text-gray-400">{m.services_preset_allInstalled()}</p>

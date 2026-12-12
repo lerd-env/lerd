@@ -12,6 +12,7 @@
   import { serviceLabel } from '$stores/services';
   import { confirmDownload } from '$stores/downloadConfirm';
   import { loadSites, suggestionWhy, type ServiceSuggestion } from '$stores/sites';
+  import { machineStoppedByChoice } from '$stores/status';
   import { m } from '../../paraglide/messages.js';
 
   interface Props {
@@ -82,6 +83,8 @@
       </span>
     </span>
   </span>
+  <!-- Adding installs a container, which needs the VM auto-stop holds down. -->
+  {#if !$machineStoppedByChoice}
   <button
     type="button"
     disabled={busy}
@@ -92,6 +95,7 @@
   >
     <Icon name={busy ? 'spinner' : 'plus'} class="w-3.5 h-3.5 {busy ? 'animate-spin' : ''}" />
   </button>
+  {/if}
   <CardCloseButton
     label={m.sites_suggestedService_dismiss({ name: serviceLabel(name) })}
     disabled={busy}

@@ -6,6 +6,7 @@ import { services, servicesLoaded, type Service } from '$stores/services';
 import { accessMode } from '$stores/accessMode';
 import { presets, presetsLoaded } from '$stores/presets';
 import { routeRest } from '$stores/route';
+import { status } from '$stores/status';
 
 const updateServices = vi.fn();
 vi.mock('$stores/services', async (importOriginal) => {
@@ -198,5 +199,19 @@ describe('ServicesDashboard', () => {
     expect(await findByText('Updated')).toBeTruthy();
     expect(getByText('pull failed')).toBeTruthy();
     expect(within(getByRole('dialog')).getByText('latest')).toBeTruthy();
+  });
+
+  it('closes Discover to presets while the VM is stopped by choice', () => {
+    status.update((s) => ({ ...s, machine_stopped_by_choice: true }));
+    try {
+      routeRest.set('_discover');
+      const { queryByText, getByText, container } = render(ServicesDashboard);
+      expect(queryByText('Valkey')).toBeNull();
+      expect(queryByText('Kafka')).toBeNull();
+      expect(getByText('External database server')).toBeTruthy();
+      expect(container.textContent).toContain('Container services need the Podman VM');
+    } finally {
+      status.update((s) => ({ ...s, machine_stopped_by_choice: false }));
+    }
   });
 });
