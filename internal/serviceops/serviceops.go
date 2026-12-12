@@ -410,7 +410,7 @@ func refuseWhileMachineParked(name string) error {
 	if podman.MachineParked == nil || !podman.MachineParked() {
 		return nil
 	}
-	return fmt.Errorf("%s runs in a container, and auto-stop keeps the Podman Machine stopped while nothing needs it; run `lerd machine auto-stop off` to add container services again", name)
+	return fmt.Errorf("%s runs in a container, and auto-stop keeps the Podman Machine stopped while no container is installed and unpaused; run `lerd machine auto-stop off` to add container services again", name)
 }
 
 // refuseFirstStart is the refusal a never-installed built-in gets while parked.

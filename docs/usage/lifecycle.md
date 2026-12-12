@@ -311,7 +311,7 @@ The default depends on the runtime. With native PHP the VM only runs services, s
 ## `lerd machine auto-stop` (macOS)
 
 ```bash
-lerd machine auto-stop on    # let the VM stay stopped while nothing needs it
+lerd machine auto-stop on    # let the VM stay stopped while no container is installed and unpaused
 lerd machine auto-stop off   # lerd start keeps it running (the default)
 lerd machine auto-stop       # show the setting and what needs the VM
 ```

@@ -532,7 +532,7 @@ func startLerd(emit func(StartEvent), skip []string) error {
 	parked := machineStoppedByChoice()
 	if parked {
 		parkMachine()
-		feedback.Note("Podman Machine left stopped, nothing needs it (lerd machine auto-stop)")
+		feedback.Note("Podman Machine left stopped, no container service or site is installed and unpaused (lerd machine auto-stop)")
 	} else if err := ensurePodmanMachineRunning(); err != nil {
 		return err
 	}

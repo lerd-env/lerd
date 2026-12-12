@@ -106,7 +106,7 @@ func parkMachine() {
 		feedback.Note("The Podman Machine still runs " + strings.Join(names, ", ") + ", so it stays up")
 		return
 	}
-	feedback.Line("Stopping the Podman Machine, nothing needs it…")
+	feedback.Line("Stopping the Podman Machine, no container is installed and unpaused…")
 	if err := stopMachineFn(name); err != nil {
 		feedback.Warn("%v", err)
 	}
@@ -134,7 +134,7 @@ func wakeStoppedMachine(unit string) (release func(), err error) {
 	if _, running := machineStateFn(); running {
 		return release, nil
 	}
-	feedback.Note(fmt.Sprintf("Starting the Podman Machine for %s, auto-stop left it stopped while nothing needed it", unit))
+	feedback.Note(fmt.Sprintf("Starting the Podman Machine for %s, auto-stop left it stopped while no container was installed and unpaused", unit))
 	if err := bootMachineFn(); err != nil {
 		release()
 		return nil, err

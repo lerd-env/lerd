@@ -53,9 +53,9 @@ func machineAutoStopSummary(on bool, refusal string, needs []string) string {
 	case refusal != "":
 		return "auto-stop is on but does nothing here: " + refusal
 	case len(needs) > 0:
-		return "auto-stop is on, the Podman Machine stays up for: " + strings.Join(needs, ", ")
+		return "auto-stop is on, the Podman Machine stays up for these installed, unpaused containers: " + strings.Join(needs, ", ")
 	}
-	return "auto-stop is on: nothing needs the Podman Machine, so lerd leaves it stopped"
+	return "auto-stop is on: no container service or site is installed and unpaused, so lerd leaves the Podman Machine stopped"
 }
 
 // liveMachineNeeds lists what lerd would run as a container right now.
@@ -94,11 +94,11 @@ func refuseContainerRuntimeWhileParked(mode string) error {
 	if mode != config.PHPRuntimeContainer || !machineParkedFn() {
 		return nil
 	}
-	return fmt.Errorf("container PHP runs every site in the Podman Machine, which auto-stop keeps stopped while nothing needs it; run `lerd machine auto-stop off` first")
+	return fmt.Errorf("container PHP runs every site in the Podman Machine, which auto-stop keeps stopped while no container is installed and unpaused; run `lerd machine auto-stop off` first")
 }
 
 // SetMachineAutoStop saves the setting, refusing to turn it on where it cannot
-// apply, and stops the VM at once when it is on and nothing needs it.
+// apply, and stops the VM at once when it is on and no container is installed and unpaused.
 func SetMachineAutoStop(on bool) error {
 	cfg, err := config.LoadGlobal()
 	if err != nil {
@@ -129,7 +129,7 @@ func podmanUnreachableFinding(parked bool) (status, msg, hint string) {
 func newMachineAutoStopCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "auto-stop [on|off]",
-		Short: "Let the Podman Machine VM stay stopped while nothing needs it (macOS, native PHP)",
+		Short: "Let the Podman Machine VM stay stopped while no container is installed and unpaused (macOS, native PHP)",
 		Long: `Let the Podman Machine VM stay stopped while nothing lerd runs needs it.
 
 Under native PHP the VM only runs containers: services, FrankenPHP and custom

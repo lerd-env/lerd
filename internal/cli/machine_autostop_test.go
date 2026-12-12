@@ -74,8 +74,8 @@ func TestMachineAutoStopSummary(t *testing.T) {
 	}{
 		{"off", false, "", nil, "off"},
 		{"refused", true, "no VM here", nil, "no VM here"},
-		{"needed", true, "", []string{"lerd-mysql", "lerd-redis"}, "lerd-mysql, lerd-redis"},
-		{"parked", true, "", nil, "nothing needs"},
+		{"needed", true, "", []string{"lerd-mysql", "lerd-redis"}, "installed, unpaused containers: lerd-mysql, lerd-redis"},
+		{"parked", true, "", nil, "installed and unpaused"},
 	}
 	for _, c := range cases {
 		if got := machineAutoStopSummary(c.on, c.refusal, c.needs); !strings.Contains(got, c.want) {
