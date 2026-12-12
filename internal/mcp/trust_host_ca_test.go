@@ -113,3 +113,21 @@ func TestTrustHostCA_disclosesMissingImagesBeforeSavingAnything(t *testing.T) {
 		t.Fatalf("confirm: isErr=%v ran %v", isErr, *ran)
 	}
 }
+
+// php:rebuild skips paused and ignored FrankenPHP sites, so their images are
+// never pulled and need no approval.
+func TestTrustHostCA_skipsFrankenPHPSitesTheRebuildSkips(t *testing.T) {
+	ran := recordLerd(t, "")
+	stubPHPDownloads(t, map[string]bool{"franken-base:8.4": true})
+	for _, s := range []config.Site{
+		{Name: "paused", Domains: []string{"paused.test"}, Path: t.TempDir(), PHPVersion: "8.4", Runtime: "frankenphp", Paused: true},
+		{Name: "ignored", Domains: []string{"ignored.test"}, Path: t.TempDir(), PHPVersion: "8.4", Runtime: "frankenphp", Ignored: true},
+	} {
+		if err := config.AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if text, isErr := trustCall(t, map[string]any{"mode": "on"}); isErr || len(*ran) != 2 {
+		t.Fatalf("isErr=%v text=%q ran %v", isErr, text, *ran)
+	}
+}
