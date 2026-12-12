@@ -9,6 +9,7 @@ import (
 	"github.com/geodro/lerd/internal/imagepull"
 	"github.com/geodro/lerd/internal/nativephp"
 	lerdNode "github.com/geodro/lerd/internal/node"
+	"github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/tools"
 )
@@ -117,6 +118,10 @@ type phpUpdateStatus struct {
 	Update  bool   `json:"update_available"`
 }
 
+// runtimePHPFn lists the versions the current runtime serves: host builds on
+// the native runtime, container units otherwise.
+var runtimePHPFn = php.InstalledForRuntime
+
 // phpStatusFn asks the host build under the native runtime and the base
 // image's registry digest otherwise, the same answers the dashboard shows.
 var phpStatusFn = func(version string) phpUpdateStatus {
@@ -136,7 +141,7 @@ var phpStatusFn = func(version string) phpUpdateStatus {
 
 // phpStatuses reports every installed version, or why they could not be listed.
 func phpStatuses() any {
-	versions, err := installedPHPFn()
+	versions, err := runtimePHPFn()
 	if err != nil {
 		return map[string]string{"error": "could not list PHP versions: " + err.Error()}
 	}

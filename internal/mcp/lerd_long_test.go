@@ -22,17 +22,31 @@ func TestTailLines_keepsTheEndAndCountsTheRest(t *testing.T) {
 	}
 }
 
-// Cancelling the call stops a command that is already running.
-func TestRunLerdLong_stopsWhenTheCallIsCancelled(t *testing.T) {
+// sleepAbortedAfter runs run("1") as lerd with the call cancelled 100ms in.
+func sleepAbortedAfter(t *testing.T, run func(...string) (string, error)) (time.Duration, error) {
+	t.Helper()
 	prev := lerdLongBinary
 	t.Cleanup(func() { lerdLongBinary = prev })
 	lerdLongBinary = func() string { return "sleep" }
 	calls.begin("t1")
 	defer calls.end("t1")
-	go func() { time.Sleep(200 * time.Millisecond); calls.abort("t1") }()
+	go func() { time.Sleep(100 * time.Millisecond); calls.abort("t1") }()
 	start := time.Now()
-	_, err := runLerdLong("30")
-	if err != errCancelled || time.Since(start) > 10*time.Second {
-		t.Fatalf("err = %v after %s, want the call's cancellation within seconds", err, time.Since(start))
+	_, err := run("1")
+	return time.Since(start), err
+}
+
+func TestRunLerdCancellable_stopsWhenTheCallIsCancelled(t *testing.T) {
+	took, err := sleepAbortedAfter(t, runLerdCancellable)
+	if err != errCancelled || took >= time.Second {
+		t.Fatalf("err = %v after %s, want the call's cancellation before the command ends", err, took)
+	}
+}
+
+// A rebuild stopped halfway leaves PHP and its workers down.
+func TestRunLerdLong_finishesWhenTheCallIsCancelled(t *testing.T) {
+	took, err := sleepAbortedAfter(t, runLerdLong)
+	if err != nil || took < time.Second {
+		t.Fatalf("err = %v after %s, want the command to run to its end", err, took)
 	}
 }

@@ -22,9 +22,11 @@ func stubUpdateChecks(t *testing.T, nginxBehind bool, nginxErr error) {
 		return []tools.ToolStatus{{Name: "composer", Installed: "2.8.0", Pinned: "2.8.4", Present: true, UpdateAvailable: true}}
 	}
 	nginxCheckFn = func() (bool, error) { return nginxBehind, nginxErr }
-	prevV, prevP := installedPHPFn, phpStatusFn
-	t.Cleanup(func() { installedPHPFn, phpStatusFn = prevV, prevP })
-	installedPHPFn = func() ([]string, error) { return []string{"8.4"}, nil }
+	prevV, prevR, prevP := installedPHPFn, runtimePHPFn, phpStatusFn
+	t.Cleanup(func() { installedPHPFn, runtimePHPFn, phpStatusFn = prevV, prevR, prevP })
+	// The native runtime's builds, not the container units left from before it.
+	installedPHPFn = func() ([]string, error) { return []string{"7.4"}, nil }
+	runtimePHPFn = func() ([]string, error) { return []string{"8.4"}, nil }
 	phpStatusFn = func(v string) phpUpdateStatus { return phpUpdateStatus{Version: v, Patch: "8.4.1", Update: true} }
 }
 
@@ -48,6 +50,9 @@ func TestUpdates_reportsPHPNodeToolsAndNginx(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %s in:\n%s", want, text)
 		}
+	}
+	if strings.Contains(text, `"7.4"`) {
+		t.Errorf("listed a container version the runtime does not use:\n%s", text)
 	}
 }
 
@@ -92,7 +97,7 @@ func TestUpdate_disclosesImagesBeforeDownloading(t *testing.T) {
 		stubImages(t, map[string]bool{"php-base:8.5": true}, true)
 		ran := false
 		prev := runLerdLongFn
-		runLerdLongFn = func(...string) (string, error) { ran = true; return "ok", nil }
+		runLerdLongFn = func(bool, ...string) (string, error) { ran = true; return "ok", nil }
 		tc.args["action"] = "update"
 		text, isErr := runtimeCall(t, tc.args)
 		if !isErr || !strings.Contains(text, tc.want) || !strings.Contains(text, "confirm: true") || ran {
@@ -110,7 +115,7 @@ func TestUpdate_localImagesNeedNoConfirm(t *testing.T) {
 	stubImages(t, map[string]bool{"php-base:8.5": true}, false)
 	prev := runLerdLongFn
 	t.Cleanup(func() { runLerdLongFn = prev })
-	runLerdLongFn = func(...string) (string, error) { return "ok", nil }
+	runLerdLongFn = func(bool, ...string) (string, error) { return "ok", nil }
 	for _, args := range []map[string]any{
 		{"action": "update", "target": "php", "version": "8.4"},
 		{"action": "update", "target": "nginx"},
@@ -135,7 +140,7 @@ func TestUpdate_runsTheTargetsCommand(t *testing.T) {
 	} {
 		var got []string
 		prev := runLerdLongFn
-		runLerdLongFn = func(args ...string) (string, error) { got = args; return "ok", nil }
+		runLerdLongFn = func(_ bool, args ...string) (string, error) { got = args; return "ok", nil }
 		tc.args["action"] = "update"
 		text, isErr := runtimeCall(t, tc.args)
 		runLerdLongFn = prev
@@ -149,7 +154,7 @@ func TestUpdate_refusesWhatItCannotUpdate(t *testing.T) {
 	ran := false
 	prev := runLerdLongFn
 	t.Cleanup(func() { runLerdLongFn = prev })
-	runLerdLongFn = func(...string) (string, error) { ran = true; return "", nil }
+	runLerdLongFn = func(bool, ...string) (string, error) { ran = true; return "", nil }
 	for _, args := range []map[string]any{
 		{"action": "update"},
 		{"action": "update", "target": "python"},
@@ -167,7 +172,7 @@ func TestUpdate_refusesWhatItCannotUpdate(t *testing.T) {
 func TestUpdate_reportsAFailure(t *testing.T) {
 	prev := runLerdLongFn
 	t.Cleanup(func() { runLerdLongFn = prev })
-	runLerdLongFn = func(...string) (string, error) {
+	runLerdLongFn = func(bool, ...string) (string, error) {
 		return "Node 18 is not installed", errors.New("exit 1")
 	}
 	text, isErr := runtimeCall(t, map[string]any{"action": "update", "target": "node", "version": "18"})
@@ -183,7 +188,7 @@ func TestUpdate_nginxAsksWhenTheCheckFails(t *testing.T) {
 	ran := false
 	prev := runLerdLongFn
 	t.Cleanup(func() { runLerdLongFn = prev })
-	runLerdLongFn = func(...string) (string, error) { ran = true; return "ok", nil }
+	runLerdLongFn = func(bool, ...string) (string, error) { ran = true; return "ok", nil }
 	text, isErr := runtimeCall(t, map[string]any{"action": "update", "target": "nginx"})
 	if !isErr || !strings.Contains(text, "nginx:alpine") || ran {
 		t.Fatalf("isErr=%v ran=%v text=%q", isErr, ran, text)
