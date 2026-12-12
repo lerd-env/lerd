@@ -688,8 +688,8 @@ Removing a service and what it leaves behind:
       adds the server once it answers `PING`, and `lerd service use <name>`
       writes its host, port and password into the site's env without starting
       lerd's redis
-- [ ] The MCP `service` tool's `external` adds a redis server once it
-      answers, and its `use` points a site at that server
+- [ ] The MCP `service` tool has no `external` action, and its `use`
+      points a site at a server added with `lerd service external`
 
 ---
 
