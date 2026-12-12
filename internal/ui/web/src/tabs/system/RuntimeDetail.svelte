@@ -28,7 +28,8 @@
   // every PHP process is a host process, so there is no exec versus
   // per-worker-container choice left to make.
   let selected = $state<PHPRuntime>('container');
-  const showWorkerMode = $derived($workerModeApplies && selected !== 'native');
+  // Stopped by choice means native PHP, and the picker that sets selected is hidden.
+  const showWorkerMode = $derived($workerModeApplies && !$machineStoppedByChoice && selected !== 'native');
 </script>
 
 <div class="flex-1 flex flex-col min-h-0">

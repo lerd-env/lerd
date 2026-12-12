@@ -177,6 +177,7 @@ describe('RuntimeDetail', () => {
       const { container } = render(RuntimeDetail);
       await waitFor(() => expect(container.textContent).toContain('Stop the VM when unused'));
       expect(container.textContent).not.toContain('PHP runtime');
+      expect(container.textContent).not.toContain('Worker');
     } finally {
       status.update((s) => ({ ...s, machine_stopped_by_choice: false }));
     }
