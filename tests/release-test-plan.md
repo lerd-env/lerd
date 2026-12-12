@@ -563,6 +563,8 @@ left there is where resolved fails over after one dropped upstream query:
       provided-env file, and the next request sees none of the values it gave
 - [ ] `lerd env` runs the provider after it writes `.env`: with `APP_URL`
       removed, a provider that reads it from `.env` sees the value restored
+- [ ] With an IDE listening on port 9003 that never answers, `lerd xdebug on 8.3
+      --mode debug` and `lerd xdebug off 8.3` both finish
 
 ---
 

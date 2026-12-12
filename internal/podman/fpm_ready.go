@@ -7,10 +7,10 @@ import (
 	"time"
 )
 
-// fpmReadyProbe asks PHP inside the container whether php-fpm is accepting
-// connections on the port nginx proxies to. PHP is the one interpreter an FPM
-// image is guaranteed to carry, so this needs no extra tooling in the image.
-var fpmReadyProbe = []string{"php", "-r", `exit(@fsockopen("127.0.0.1", 9000) ? 0 : 1);`}
+// fpmReadyProbe asks the container's PHP, the one tool every FPM image has,
+// whether php-fpm accepts connections on nginx's port. Xdebug stays off, or a
+// listening IDE would pause the probe and hold the restart open.
+var fpmReadyProbe = []string{"php", "-d", "xdebug.mode=off", "-r", `exit(@fsockopen("127.0.0.1", 9000) ? 0 : 1);`}
 
 // FPMUnitName is the systemd unit and container name for a PHP version.
 func FPMUnitName(version string) string {
