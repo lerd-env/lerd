@@ -475,7 +475,7 @@ func runtimeTool() mcpTool {
 				"shared":    {Type: "boolean", Description: "ini_*: target the shared file (all versions)."},
 				"manager":   {Type: "string", Enum: lerdNode.Selectable(), Description: "node_manager: target; omit to report the current one."},
 				"content":   {Type: "string", Description: "ini_write: full php.ini contents."},
-				"confirm":   {Type: "boolean", Description: "ext_add: proceed with the disclosed base image download."},
+				"confirm":   {Type: "boolean", Description: "ext_add/update: proceed with the disclosed download."},
 				"target":    {Type: "string", Enum: []string{"php", "node", "nginx", "tools"}, Description: "update: what to update; php/node take version (omit for all)."},
 			},
 			Required: []string{"action"},

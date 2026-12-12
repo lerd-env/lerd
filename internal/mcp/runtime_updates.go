@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/geodro/lerd/internal/imagepull"
 	lerdNode "github.com/geodro/lerd/internal/node"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/tools"
@@ -16,6 +17,12 @@ var (
 	nodeStatusesFn = lerdNode.Statuses
 	toolStatusesFn = tools.StatusAll
 	nginxCheckFn   = podman.CheckNginxUpdate
+	// The nginx tag is always local, so its new image is sized by name.
+	nginxDownloadFn = func() podman.PendingDownload {
+		image := podman.ServiceImage(podman.WebServerUnit)
+		bytes, _ := imagepull.Size(image)
+		return podman.PendingDownload{Image: image, Bytes: bytes}
+	}
 )
 
 // execRuntimeUpdates reports the Node, host tool and nginx updates the
@@ -62,6 +69,12 @@ func execRuntimeUpdate(args map[string]any) (any, *rpcError) {
 		}
 		cmd = append(cmd, version)
 	}
+	if gate, err := updateGate(args, target, version); err != nil || gate != nil {
+		if err != nil {
+			return toolErr(err.Error()), nil
+		}
+		return gate, nil
+	}
 	out, err := runIn("", lerdSelf(), cmd...)
 	if err != nil {
 		return toolErr(stripANSI(out)), nil
@@ -70,4 +83,26 @@ func execRuntimeUpdate(args map[string]any) (any, *rpcError) {
 		out = "Done: lerd " + strings.Join(cmd, " ")
 	}
 	return toolOK(stripANSI(out)), nil
+}
+
+// updateGate discloses the images a php or nginx update would pull and holds
+// it for confirm: true; node and tools fetch no image.
+func updateGate(args map[string]any, target, version string) (map[string]any, error) {
+	switch target {
+	case "php":
+		var versions []string
+		if version != "" {
+			versions = []string{version}
+		}
+		return phpRebuildGate(args, versions, "Updating PHP")
+	case "nginx":
+		if boolArg(args, "confirm") {
+			return nil, nil
+		}
+		if behind, _ := nginxCheckFn(); !behind {
+			return nil, nil
+		}
+		return downloadGate(args, nginxDownloadFn(), "Updating nginx"), nil
+	}
+	return nil, nil
 }

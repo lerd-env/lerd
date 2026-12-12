@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	lerdNode "github.com/geodro/lerd/internal/node"
+	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/tools"
 )
 
@@ -54,7 +55,68 @@ func TestUpdates_anUnreachableRegistryIsNotUpToDate(t *testing.T) {
 	}
 }
 
+// stubImages makes every PHP base image local except those in missing, and
+// nginx behind when nginxBehind, its new image 40 MiB.
+func stubImages(t *testing.T, missing map[string]bool, nginxBehind bool) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	prevV, prevP, prevF, prevC, prevN := installedPHPFn, phpDownloadFn, frankenDownloadFn, nginxCheckFn, nginxDownloadFn
+	t.Cleanup(func() {
+		installedPHPFn, phpDownloadFn, frankenDownloadFn, nginxCheckFn, nginxDownloadFn = prevV, prevP, prevF, prevC, prevN
+	})
+	installedPHPFn = func() ([]string, error) { return []string{"8.4", "8.5"}, nil }
+	phpDownloadFn = func(v string) podman.PendingDownload {
+		return podman.PendingDownload{Image: "php-base:" + v, Bytes: 300 << 20, Local: !missing["php-base:"+v]}
+	}
+	frankenDownloadFn = func(v string) podman.PendingDownload { return podman.PendingDownload{Image: "franken-base:" + v, Local: true} }
+	nginxCheckFn = func() (bool, error) { return nginxBehind, nil }
+	nginxDownloadFn = func() podman.PendingDownload { return podman.PendingDownload{Image: "nginx:alpine", Bytes: 40 << 20} }
+}
+
+func TestUpdate_disclosesImagesBeforeDownloading(t *testing.T) {
+	for _, tc := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"target": "php"}, "php-base:8.5"},
+		{map[string]any{"target": "php", "version": "8.5"}, "php-base:8.5"},
+		{map[string]any{"target": "nginx"}, "nginx:alpine"},
+	} {
+		stubImages(t, map[string]bool{"php-base:8.5": true}, true)
+		ran := false
+		prev := runIn
+		runIn = func(string, string, ...string) (string, error) { ran = true; return "ok", nil }
+		tc.args["action"] = "update"
+		text, isErr := runtimeCall(t, tc.args)
+		if !isErr || !strings.Contains(text, tc.want) || !strings.Contains(text, "confirm: true") || ran {
+			t.Errorf("%v: isErr=%v ran=%v text=%q", tc.args, isErr, ran, text)
+		}
+		tc.args["confirm"] = true
+		if _, isErr := runtimeCall(t, tc.args); isErr || !ran {
+			t.Errorf("%v with confirm: isErr=%v ran=%v", tc.args, isErr, ran)
+		}
+		runIn = prev
+	}
+}
+
+func TestUpdate_localImagesNeedNoConfirm(t *testing.T) {
+	stubImages(t, map[string]bool{"php-base:8.5": true}, false)
+	prev := runIn
+	t.Cleanup(func() { runIn = prev })
+	runIn = func(string, string, ...string) (string, error) { return "ok", nil }
+	for _, args := range []map[string]any{
+		{"action": "update", "target": "php", "version": "8.4"},
+		{"action": "update", "target": "nginx"},
+	} {
+		if text, isErr := runtimeCall(t, args); isErr {
+			t.Errorf("%v: %s", args, text)
+		}
+	}
+}
+
 func TestUpdate_runsTheTargetsCommand(t *testing.T) {
+	stubImages(t, nil, false)
 	for _, tc := range []struct {
 		args map[string]any
 		want string
