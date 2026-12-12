@@ -1930,6 +1930,9 @@ compiler skips Rails. The lane needs at least one guest with all four.
       default
 - [ ] A host-served site whose `.env` reaches MySQL on loopback, at the port
       lerd publishes, shows up in `lerd db:snapshot:auto status` once opted in
+- [ ] The MCP `runtime` tool's `lang_list` shows a declared runtime as not
+      installed, `lang_install` installs it through mise, and `lang_list` then
+      shows it installed
 
 ## Sign-off
 
