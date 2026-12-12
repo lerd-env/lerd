@@ -300,6 +300,7 @@ RS
 	systemctl --user start "$(unit "$rs")"
 	check "18.11 a failed build says so" wait_for 120 page '<h1>Build failed</h1>'
 	check "18.11 the dashboard shows the compiler's error" tail_has 'cannot find value'
+	check_out "18.32 the MCP logs tool reads the compiler's error" 'cannot find value' mcp_call logs "{\"action\":\"fetch\",\"source\":\"build\",\"path\":\"$rs\"}"
 	check_not "18.11 the page keeps the compiler's output to itself" 'cannot find value' curl -s "http://$(site_host "$rs")/"
 	check_not "18.11 the failed build is not rebuilt on every restart" 'building with.*building with' \
 		bash -c "sleep 12; journalctl --user -u $(unit "$rs") --since '-15s' --no-pager | tr '\n' ' '"
@@ -582,6 +583,8 @@ else
 	check_out "18.29 a site pins it in its .tool-versions" 'shellcheck 0\.9\.' bash -c "curl -s -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/site-version?name=shellcheck@latest&domain=$(site_host "$rtapp")&version=$rt_other' >/dev/null; cat $rtapp/.tool-versions"
 	check_out "18.29 and the page files the site under it" '"sites_by_version":\{[^}]*"'"$rt_other"'":\["'"$(site_host "$rtapp")"'"' curl -s "$api/runtimes"
 	check "18.29 back to the default drops the pin" bash -c "curl -s -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/site-version?name=shellcheck@latest&domain=$(site_host "$rtapp")&version=' >/dev/null; test ! -e $rtapp/.tool-versions"
+	check_out "18.29 lerd runtime:use --site pins it by the site's name" "shellcheck $rt_other" bash -c "lerd runtime:use shellcheck@latest $rt_other --site vmrtapp >/dev/null && cat $rtapp/.tool-versions"
+	lerd runtime:use shellcheck@latest default --site vmrtapp </dev/null >/dev/null 2>&1
 	check_out "18.29 the page makes it the default" '"ok":true' curl -s -X POST -H 'X-Lerd-CSRF: 1' "$api/runtimes/default?name=shellcheck@latest&version=$rt_other"
 	check_out "18.29 and mise's global config says so" '"tool":"shellcheck@latest"[^}]*"version":"0\.9\.' curl -s "$api/runtimes"
 	# No framework at all: only its .lerd.yaml command calls the runtime's program.
