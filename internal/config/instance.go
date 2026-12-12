@@ -896,8 +896,7 @@ func InstanceNames(all []Instance) []string {
 }
 
 // instancesSupported refuses the runtimes that serve a site from a container or
-// a process of its own, where one per instance is not built yet, and the native
-// runtime, which has no tmpfs for an instance's values.
+// a process of its own, where one per instance is not built yet.
 func (s *Site) instancesSupported() error {
 	switch {
 	case s.IsFrankenPHP():
@@ -909,7 +908,7 @@ func (s *Site) instancesSupported() error {
 	case strings.Contains(s.Name, "@"):
 		return fmt.Errorf("%s declares instances:, and its name holds '@', which lerd keeps to name an instance's values; relink it under a name without '@'", s.Name)
 	}
-	return NativePHPUnsupported("instances:")
+	return nil
 }
 
 // sqliteInstancesSeparate refuses instances of a SQLite project unless each

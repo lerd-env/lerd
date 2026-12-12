@@ -98,4 +98,6 @@ Extensions that cannot be compiled into a static binary, Xdebug and pcov among t
 
 `lerd php:ext` and `lerd php:pkg` refuse here, and `lerd shell` says there is no container to enter rather than starting one. `lerd doctor` follows the runtime as well: it reports the builds installed on the host instead of the FPM images, since there are none to inspect and the rebuild it would otherwise name refuses here. Switching a site's PHP version, with `lerd isolate`, the dashboard or MCP, checks for the version's host build the same way, and when one is missing says so and how to fetch it rather than suggesting a rebuild.
 
+An `env_provider` is refused here, since its output is secret and the native runtime has no tmpfs to keep it in. [Instances](../usage/instances.md) work: their values are not secret, so lerd writes each one to a file only you can read under its run directory, and requests, workers and console commands load it as they do in a container. A console command in an app with instances refuses to run without `-i`, as it does there.
+
 A version with no published native build cannot be installed at all, and the native runtime needs PHP 8.1 or newer. Switching names the sites standing in the way rather than failing one at a time.

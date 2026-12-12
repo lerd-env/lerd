@@ -1,11 +1,13 @@
 package config
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
-// The native PHP runtime has no tmpfs for the values file an instance's
-// requests read, so instances are refused there as env_provider is, with the
-// same message, and served again once the install is back on the container.
-func TestSiteInstances_refusedOnTheNativeRuntime(t *testing.T) {
+// The native PHP runtime serves instances, with their values under lerd's run
+// directory, while the container runtime keeps them in the VM.
+func TestSiteInstances_servedOnTheNativeRuntime(t *testing.T) {
 	setConfigDir(t)
 	dir := t.TempDir()
 	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n")
@@ -16,22 +18,23 @@ func TestSiteInstances_refusedOnTheNativeRuntime(t *testing.T) {
 	if err := SaveGlobal(cfg); err != nil {
 		t.Fatal(err)
 	}
-	all, err := site.Instances()
-	if want := "instances: is not supported on the native PHP runtime yet"; err == nil || err.Error() != want || all != nil {
-		t.Fatalf("Instances() = %v, %v, want the refusal %q", all, err, want)
+	if all, err := site.Instances(); err != nil || len(all) != 1 {
+		t.Fatalf("on the native runtime Instances() = %v, %v, want eu", all, err)
+	}
+	if got, want := ProvidedEnvFile("acme@eu"), filepath.Join(RunDir(), "env", "acme@eu.env"); got != want {
+		t.Errorf("ProvidedEnvFile = %q, want %q", got, want)
 	}
 
 	cfg.PHP.Runtime = PHPRuntimeContainer
 	if err := SaveGlobal(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if all, err := site.Instances(); err != nil || len(all) != 1 {
-		t.Fatalf("on the container runtime Instances() = %v, %v, want eu", all, err)
+	if got := ProvidedEnvFile("acme@eu"); got != "" {
+		t.Errorf("on the container runtime ProvidedEnvFile = %q, want none on the Mac", got)
 	}
 }
 
-// env_provider's refusal and the instances' come from one helper, so the two
-// can never word the same limit differently.
+// env_provider stays refused on the native runtime.
 func TestNativePHPUnsupported_wordsEnvProvidersRefusal(t *testing.T) {
 	setConfigDir(t)
 	cfg, _ := LoadGlobal()

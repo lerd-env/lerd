@@ -22,7 +22,7 @@ func (c *GlobalConfig) PHPRuntimeMode() string {
 }
 
 // NativePHPUnsupported refuses a feature, named as its .lerd.yaml key, that
-// reaches PHP through the FPM containers' tmpfs, which the native runtime lacks.
+// keeps secrets in the FPM containers' tmpfs, which the native runtime lacks.
 func NativePHPUnsupported(feature string) error {
 	if cfg, err := LoadGlobal(); err == nil && cfg.PHPRuntimeMode() == PHPRuntimeNative {
 		return fmt.Errorf("%s is not supported on the native PHP runtime yet", feature)
