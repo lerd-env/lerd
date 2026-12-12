@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"charm.land/huh/v2"
 	"github.com/geodro/lerd/internal/config"
@@ -888,9 +889,14 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	if err := refreshProvidedEnv(*site, envAssumeYes); err != nil {
-		feedback.Warn("%v", err)
-	}
+	// The provider reads the env file as this run leaves it: at step 5a, or on
+	// the way out of a run that stops sooner, such as a site with no framework.
+	refreshProvider := sync.OnceFunc(func() {
+		if err := refreshProvidedEnv(*site, envAssumeYes); err != nil {
+			feedback.Warn("%v", err)
+		}
+	})
+	defer refreshProvider()
 
 	fw, err := envFramework(site, cwd)
 	if err != nil {
@@ -1503,6 +1509,10 @@ func runEnv(_ *cobra.Command, _ []string) error {
 			feedback.Warn("could not record the services wired into %s: %v", site.Name, err)
 		}
 	}
+
+	// 5a. The provider runs on the env file as written, before anything below
+	//     boots the app, so both see the values this run wrote.
+	refreshProvider()
 
 	// 5b. A framework caches the container definitions it builds from this
 	//     configuration, so one built against the old database outlives the

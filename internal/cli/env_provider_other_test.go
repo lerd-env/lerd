@@ -322,6 +322,43 @@ func TestRestoreProvidedEnv_UnreadableRegistryKeepsFile(t *testing.T) {
 	}
 }
 
+// lerd env runs the provider after it writes .env, so a provider that reads
+// .env sees the values this run wrote rather than the ones before it.
+func TestRunEnv_ProviderReadsTheEnvItWrote(t *testing.T) {
+	dir, _ := foreignDBSite(t, "APP_KEY=base64:x\n")
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	provider := "sed -n 's/^APP_URL=/SEEN_URL=/p' .env"
+	if err := config.SaveProjectConfig(dir, &config.ProjectConfig{EnvProvider: provider}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.ApproveSiteCommand("shop", provider); err != nil {
+		t.Fatal(err)
+	}
+	if err := runEnv(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := os.ReadFile(config.ProvidedEnvFile("shop")); !strings.Contains(string(body), "SEEN_URL=http://shop.test") {
+		t.Errorf("provided env = %q, want the APP_URL lerd env just wrote", body)
+	}
+}
+
+// A site lerd env writes no env file for still gets its provider run, since
+// lerd env is how its secrets are refreshed.
+func TestRunEnv_ProviderRunsForASiteWithNoFramework(t *testing.T) {
+	provider := "printf 'SECRET=plain\\n'"
+	site := providerSite(t, provider)
+	if err := config.ApproveSiteCommand(site.Name, provider); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(site.Path)
+	if err := runEnv(nil, nil); err == nil {
+		t.Fatal("want lerd env to refuse a site with no framework")
+	}
+	if body, _ := os.ReadFile(config.ProvidedEnvFile(site.Name)); !strings.Contains(string(body), "SECRET=plain") {
+		t.Errorf("provided env = %q, want the provider's output", body)
+	}
+}
+
 // The provider finds a CLI in an install dir hostbin knows, as the watcher's
 // start on boot, with systemd's bare PATH, has to.
 func TestRefreshProvidedEnv_FindsACLIOutsideADaemonsPath(t *testing.T) {

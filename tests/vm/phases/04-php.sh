@@ -246,6 +246,12 @@ rm -f "$DEMO_DIR/storage/lerd-vm-env"
 wait_for 60 test -s "$DEMO_DIR/storage/lerd-vm-env"
 check_out "4.26 the queue worker's job sees the demo's provided value" '^from-demo$' cat "$DEMO_DIR/storage/lerd-vm-env"
 rm -f "$DEMO_DIR/storage/lerd-vm-env" "$DEMO_DIR/app/Console/Commands/LerdVmEnv.php"
+# lerd env puts APP_URL back, and the provider runs after that write, so a
+# provider reading .env sees the value this run wrote.
+sed -i '/^APP_URL=/d' "$DEMO_DIR/.env"
+sed -i "s|^env_provider: .*|env_provider: sed -n 's/^APP_URL=/LERD_VM_SEEN_URL=/p' .env|" "$DEMO_DIR/.lerd.yaml"
+(cd "$DEMO_DIR" && lerd env --yes) </dev/null >/dev/null 2>&1
+check_out "4.45 lerd env runs the provider on the .env it just wrote" '^LERD_VM_SEEN_URL=' cat "$(provided "$(site_name "$DEMO_DIR")")"
 cp /tmp/lerd-vm-demo-lerd.yaml "$DEMO_DIR/.lerd.yaml"
 (cd "$DEMO_DIR" && lerd env; lerd queue:stop; [ "$queue_was" = active ] && lerd queue:start) </dev/null >/dev/null 2>&1
 

@@ -561,6 +561,8 @@ left there is where resolved fails over after one dropped upstream query:
       approval and removes the site's provided-env file
 - [ ] A provider that fails after giving values removes the site's
       provided-env file, and the next request sees none of the values it gave
+- [ ] `lerd env` runs the provider after it writes `.env`: with `APP_URL`
+      removed, a provider that reads it from `.env` sees the value restored
 
 ---
 
