@@ -26,6 +26,7 @@
 | `lerd tray on` / `lerd tray off` | Turn the tray applet on or off. `off` quits the running applet, takes `lerd-tray.service` out of the autostart set, and stops `lerd start` and `lerd install` from launching it again; the preference lives in `config.yaml` under `tray.disabled` and the dashboard's System page carries the same switch |
 | `lerd dns:check` | Walk the DNS chain (lerd-dns service, lerd-dns config, port 5300, dig at 5300, resolver hookup, interface routing, system lookup) and print the layered status with a remediation hint per failure |
 | `lerd status` | Health summary: DNS, nginx, PHP-FPM containers, watcher, services, cert expiry, LAN exposure and dashboard remote access; shows a notice if an update is available |
+| `lerd machine auto-stop [on\|off]` | macOS with native PHP: let the Podman Machine VM stay stopped while no service, container site or nginx container needs it, and boot it with a notice when something does. Off by default; refused on Linux and the container runtime. See [letting the VM stop](../features/native-runtime.md#letting-the-vm-stop) |
 | `lerd which` | Show resolved PHP version, Node version, document root, and nginx config for the current site |
 | `lerd about` | Show version, build info, and project URL |
 | `lerd version` | Print the installed version, the same line as `lerd --version` |

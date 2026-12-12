@@ -398,7 +398,43 @@ func discloseImagePull(image string, emit func(PhaseEvent)) {
 // so a dependency that fails to start still leaves the service installed on
 // disk; this matters for reinstall, which has already removed the prior copy.
 func InstallPresetStreaming(name, version string, emit func(PhaseEvent)) (*config.CustomService, error) {
+	if err := refuseWhileMachineParked(name); err != nil {
+		return nil, err
+	}
 	return installPresetOnImage(name, version, "", emit)
+}
+
+// refuseWhileMachineParked closes the container service store while auto-stop
+// keeps the Podman Machine stopped, rather than a new install booting it again.
+func refuseWhileMachineParked(name string) error {
+	if podman.MachineParked == nil || !podman.MachineParked() {
+		return nil
+	}
+	return fmt.Errorf("%s runs in a container, and auto-stop keeps the Podman Machine stopped while no container is installed and unpaused; run `lerd machine auto-stop off` to add container services again", name)
+}
+
+// refuseFirstStart is the refusal a never-installed built-in gets while parked.
+// It reads config only, so a GET such as a download estimate may call it.
+func refuseFirstStart(name string) error {
+	if IsBuiltin(name) && !ServiceInstalled(name) {
+		return refuseWhileMachineParked(name)
+	}
+	return nil
+}
+
+// WakeForStart refuses a first install while parked, then wakes a VM auto-stop
+// left down so an image check sees the real store. An external server needs no VM.
+func WakeForStart(name string) (release func(), err error) {
+	if err := refuseFirstStart(name); err != nil {
+		return nil, err
+	}
+	if svc, err := config.LoadCustomService(name); err == nil && svc.External != nil {
+		return func() {}, nil
+	}
+	if podman.MachineWake == nil {
+		return func() {}, nil
+	}
+	return podman.MachineWake("lerd-" + name)
 }
 
 // installPresetOnImage is InstallPresetStreaming on a given image, so a
@@ -474,6 +510,9 @@ var installReprovFn = ReprovisionLinkedSites
 // need to pull the image before registering (so a failed pull leaves nothing
 // behind) should use resolvePresetForInstall + registerPreset instead.
 func InstallPresetByName(name, version string) (*config.CustomService, error) {
+	if err := refuseWhileMachineParked(name); err != nil {
+		return nil, err
+	}
 	svc, err := resolvePresetForInstall(name, version)
 	if err != nil {
 		return nil, err
@@ -1189,6 +1228,12 @@ func EnsureServiceRunning(name string) error {
 		return resume(name, func() error { return awaitActive(name, unit) })
 	}
 	if IsBuiltin(name) {
+		// A link naming a service never installed must not reopen the store.
+		if !ServiceInstalled(name) {
+			if err := refuseWhileMachineParked(name); err != nil {
+				return err
+			}
+		}
 		if err := EnsureDefaultPresetQuadlet(name); err != nil {
 			return err
 		}

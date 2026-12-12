@@ -104,6 +104,31 @@ func TestProjectQuestionsSeedFromSavedConfig(t *testing.T) {
 	}
 }
 
+// While auto-stop parks the machine the wizard hides the services checklist,
+// so only the services the project already declares are answered for it.
+func TestProjectQuestionsKeepGuessedServicesOutWhileParked(t *testing.T) {
+	isolateSetupPlan(t)
+	dir := t.TempDir()
+	writePlanFixture(t, dir, map[string]string{
+		"composer.json": `{"require":{}}`,
+		".env":          "REDIS_HOST=127.0.0.1\nMEILISEARCH_HOST=http://127.0.0.1:7700\n",
+	})
+
+	parkMachineForTest(t, false)
+	if q := questionsFor(t, dir); len(q.Services) == 0 {
+		t.Fatal("the .env should suggest services when the machine runs")
+	}
+	parkMachineForTest(t, true)
+	if q := questionsFor(t, dir); len(q.Services) != 0 {
+		t.Errorf("services = %v, want none the user cannot see", q.Services)
+	}
+
+	writePlanFixture(t, dir, map[string]string{".lerd.yaml": "services:\n  - redis\n"})
+	if q := questionsFor(t, dir); len(q.Services) != 1 || q.Services[0] != "redis" {
+		t.Errorf("services = %v, want the declared redis kept", q.Services)
+	}
+}
+
 // Answers become .lerd.yaml, which is what link then applies: the same file the
 // terminal wizard writes, so a project configured from the dashboard is
 // portable and re-linkable exactly like one configured on a terminal.

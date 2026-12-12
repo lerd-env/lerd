@@ -5,6 +5,7 @@
   import WizardCheckList from './WizardCheckList.svelte';
   import type { ProjectAnswers, ProjectQuestions } from '$stores/wizard';
   import { suggestionWhy } from '$stores/sites';
+  import { machineStoppedByChoice } from '$stores/status';
   import { m } from '../../paraglide/messages.js';
 
   interface Props {
@@ -177,7 +178,8 @@
     </WizardField>
   {/if}
 
-  {#if serviceItems.length > 0}
+  <!-- Each ticked service is a container, and auto-stop holds the VM down. -->
+  {#if serviceItems.length > 0 && !$machineStoppedByChoice}
     <WizardField label={m.siteWizard_services()}>
       <WizardCheckList
         items={serviceItems}

@@ -213,6 +213,11 @@ func runStatus(_ *cobra.Command, _ []string) error {
 		note2("kept off the host", why)
 	}
 
+	if machineStoppedByChoice() {
+		fmt.Println("\n[Podman Machine]")
+		note2("Podman Machine", "stopped by choice, nothing lerd runs needs it (lerd machine auto-stop)")
+	}
+
 	// PHP
 	if cfg.PHPRuntimeMode() == config.PHPRuntimeNative {
 		fmt.Println("\n[PHP (native)]")

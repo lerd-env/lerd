@@ -118,8 +118,13 @@ func runDoctorInto(w io.Writer, useColor bool) (DoctorReport, error) {
 		fail("podman binary", "not found in PATH", "install podman: https://podman.io/docs/installation")
 		rep.fixLast(manualFix)
 	} else if runErr := podman.RunSilent("info"); runErr != nil {
-		fail("podman", "podman info failed — daemon not running?", podmanDaemonHint())
-		rep.fixLast(manualFix)
+		switch status, msg, hint := podmanUnreachableFinding(machineStoppedByChoice()); status {
+		case "info":
+			info("podman", msg)
+		default:
+			fail("podman", msg, hint)
+			rep.fixLast(manualFix)
+		}
 	} else {
 		ok("podman")
 	}
