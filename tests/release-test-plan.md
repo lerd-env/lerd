@@ -1349,6 +1349,8 @@ Other surfaces:
 - [ ] System > PHP's header **Check for updates** reads every version past the
       cache on both runtimes; a native version shows **Update build** only once
       a newer build is published
+- [ ] With DNS, nginx and the watcher running and a newer lerd release out,
+      the dashboard's System health pill stays Healthy, not Attention
 
 ---
 
