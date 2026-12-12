@@ -275,6 +275,12 @@ func InstanceWorkerUnit(worker, site, instance string) string {
 	return WorkerUnit(worker, site, "") + "-" + instance
 }
 
+// WorktreeInstanceWorkerUnit names the unit an instance's worker runs as in a
+// worktree, lerd-<worker>-<site>-<instance>-<slug>, the slug last as WorkerUnit puts it.
+func WorktreeInstanceWorkerUnit(worker, site, instance, worktree string) string {
+	return InstanceWorkerUnit(worker, site, instance) + "-" + WorktreeUnitSlug(worktree)
+}
+
 // SplitInstanceWorkerUnit reads a unit name without its "lerd-" back into the
 // worker and instance InstanceWorkerUnit built it from, for one of instances.
 func SplitInstanceWorkerUnit(body, site string, instances []string) (worker, instance string, ok bool) {

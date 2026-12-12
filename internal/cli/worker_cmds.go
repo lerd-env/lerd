@@ -307,7 +307,8 @@ func runWorkerStop(name, instance string) error {
 		if err := checkWorkerInstance(site, cwd, name, fw.Workers[name], instance); err != nil {
 			return err
 		}
-		return stopWorkerUnit(config.InstanceWorkerUnit(name, site.Name, instance), name+" ("+instance+")", site.Name)
+		unit, _ := instanceWorkerNames(site.Name, cwd, instance, name)
+		return stopWorkerUnit(unit, instanceWorkerLabel(name, instance), site.Name)
 	}
 	if _, ok := fw.Workers[name]; !ok {
 		if !isServiceActiveOrRestarting(WorkerUnitName(site.Name, cwd, name)) {

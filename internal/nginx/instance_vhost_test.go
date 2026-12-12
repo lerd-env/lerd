@@ -204,6 +204,48 @@ func TestMissingInstanceVhost_coversWorktrees(t *testing.T) {
 	}
 }
 
+// A worktree checked out in a directory named us would run instance us's units,
+// so it serves no instance, and the missing-vhost check passes it by; the other
+// worktree still serves every instance.
+func TestGenerateWorktreeVhost_leavesOutAWorktreeNamedLikeAnInstance(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, twoInstances)
+	root := t.TempDir()
+	feat, us := filepath.Join(root, "app-feat"), filepath.Join(root, "us")
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"},
+		{"worktree", "add", "-q", "-b", "feat", feat},
+		{"worktree", "add", "-q", "-b", "fix", us},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = site.Path
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v (%s)", args, err, out)
+		}
+	}
+	if err := config.AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplySite(site); err != nil {
+		t.Fatal(err)
+	}
+	for _, wt := range []struct{ domain, path, branch string }{{"feat.app.test", feat, "feat"}, {"fix.app.test", us, "fix"}} {
+		if err := GenerateWorktreeVhost(wt.domain, wt.path, "8.4", "app", wt.branch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if m, _ := filepath.Glob(filepath.Join(confD, "fix.app.test.instance-*.conf")); len(m) != 0 {
+		t.Errorf("the worktree in us serves instances: %v", m)
+	}
+	for _, name := range []string{"eu", "us"} {
+		readConf(t, filepath.Join(confD, "feat.app.test.instance-"+name+".conf"))
+	}
+	if got := MissingInstanceVhost(site); got != "" {
+		t.Errorf("missing %q, want none, the worktree in us being left out", got)
+	}
+}
+
 const instanceWorkerSubdomain = `custom_workers:
   ws:
     command: php artisan ws:serve

@@ -87,6 +87,25 @@ func splitWorktreeArgs(args []string) (flags, positionals []string) {
 	return flags, positionals
 }
 
+// WorktreeAddPath names the directory `git worktree add args` creates: its first
+// positional, past the values of the options that take one, or "" when none.
+func WorktreeAddPath(args []string) string {
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--":
+			if i+1 < len(args) {
+				return args[i+1]
+			}
+			return ""
+		case a == "-b" || a == "-B" || a == "--reason":
+			i++
+		case !strings.HasPrefix(a, "-"):
+			return a
+		}
+	}
+	return ""
+}
+
 // WorktreeCheckoutPath returns "<root>/<site>-<branch>", root being the site or,
 // with worktree_location: sibling, its parent, so IDEs don't index every branch
 // with the site. A numeric suffix is bumped while the path exists.

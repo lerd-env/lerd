@@ -1065,6 +1065,10 @@ func writeWorktreeVhost(tmplName, domain, path, phpVersion, certDomain, siteName
 
 	if parent, _ := config.FindSite(siteName); parent != nil {
 		if insts := servedInstances(*parent); len(insts) > 0 {
+			// A worktree whose units would be another's serves no instance.
+			if parent.WorktreeInstanceClash(path).Taken() {
+				insts = nil
+			}
 			return writeWorktreeInstanceVhosts(tmpl, data, *parent, insts)
 		}
 	}

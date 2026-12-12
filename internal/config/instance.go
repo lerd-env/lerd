@@ -206,6 +206,29 @@ func (s *Site) WorkerInstances(name string, w FrameworkWorker) (insts []Instance
 	return insts, true
 }
 
+// WorktreeWorkerInstances is WorkerInstances for a worktree that runs the worker:
+// a worktree keeps its own list, so every instance runs it there but one whose
+// own workers: list leaves it out.
+func (s *Site) WorktreeWorkerInstances(name string, w FrameworkWorker) (insts []Instance, ok bool) {
+	if !w.IsPerInstance() {
+		return nil, false
+	}
+	all, _ := s.Instances()
+	if len(all) == 0 {
+		return nil, false
+	}
+	proj, _ := LoadProjectConfig(s.Path)
+	for _, inst := range all {
+		if own := proj.Instances[inst.Name].Workers; own != nil && !slices.Contains(*own, name) {
+			continue
+		}
+		if !s.supersededOn(inst, name) {
+			insts = append(insts, inst)
+		}
+	}
+	return insts, true
+}
+
 // supersededOn reports whether another worker the instance runs replaces name
 // there: one saved on and allowed by its values whose conflicts_with names it,
 // so lerd start keeps name down where starting that worker stopped it.
@@ -340,6 +363,12 @@ func (s *Site) RunSetupStep(sc FrameworkSetupCmd, run func(instance string) erro
 // A site without instances: returns none. A site lerd cannot run as instances
 // returns an error that says why, and no instances.
 func (s *Site) Instances() ([]Instance, error) {
+	return s.instancesAgainst(nil)
+}
+
+// instancesAgainst is Instances with the other sites' units already built, or
+// nil to build them once the cheaper checks pass.
+func (s *Site) instancesAgainst(others map[string]unitOwner) ([]Instance, error) {
 	proj, err := LoadProjectConfig(s.Path)
 	if err != nil || len(proj.Instances) == 0 {
 		return nil, err
@@ -357,7 +386,10 @@ func (s *Site) Instances() ([]Instance, error) {
 	if err := s.instanceDatabasesFree(out); err != nil {
 		return nil, err
 	}
-	if err := s.instanceUnitsFree(out); err != nil {
+	if others == nil {
+		others = s.otherSitesUnits(false)
+	}
+	if err := s.instanceUnitsFree(out, nil, others, false); err != nil {
 		return nil, err
 	}
 	if err := s.instanceKeysFree(out); err != nil {
@@ -366,26 +398,165 @@ func (s *Site) Instances() ([]Instance, error) {
 	return out, nil
 }
 
-// instanceUnitsFree refuses an instance whose units, lerd-<worker>-<site>-<inst>,
-// another registered site would also run: as its own, or as one of its instances.
-func (s *Site) instanceUnitsFree(all []Instance) error {
-	reg, err := LoadSites()
+// instanceUnitsFree refuses an instance whose units, -<inst> and -<inst>-<slug> in
+// each worktree, another site runs. Its worktrees' units count only against a
+// newcomer, since a worktree that collides is left out instead.
+func (s *Site) instanceUnitsFree(all []Instance, worktrees []string, others map[string]unitOwner, newcomer bool) error {
+	owner := map[string]string{}
+	for name, o := range others {
+		if newcomer || !o.worktree {
+			owner[name] = o.site
+		}
+	}
+	for _, inst := range all {
+		names := []string{s.Name + "-" + inst.Name}
+		for _, path := range worktrees {
+			names = append(names, s.Name+"-"+inst.Name+"-"+WorktreeUnitSlug(filepath.Base(path)))
+		}
+		for _, name := range names {
+			if other, ok := owner[name]; ok {
+				return fmt.Errorf("instance %s of %s would share its worker units, lerd-<worker>-%s, with site %s; rename one", inst.Name, s.Name, name, other)
+			}
+		}
+	}
+	return s.worktreeUnitsFree(all, worktrees)
+}
+
+// WorktreeUnitsFree refuses a worktree to be checked out at path whose units
+// for the app's instances are already another's, before git makes it.
+func (s *Site) WorktreeUnitsFree(path string) error {
+	if c := s.WorktreeInstanceClash(path); c.Taken() {
+		return fmt.Errorf("worktree %s of %s: %s; pick another directory", filepath.Base(path), s.Name, c)
+	}
+	return nil
+}
+
+// WorktreeClash names a unit a worktree would run that is already another's.
+// OwnUnits marks the worktree's own lerd-<worker>-<site>-<slug> as the one taken,
+// so it runs no worker at all; else it runs only no instance.
+type WorktreeClash struct {
+	Unit, Owner string
+	OwnUnits    bool
+}
+
+// Taken reports whether the worktree clashes at all.
+func (c WorktreeClash) Taken() bool { return c.Owner != "" }
+
+func (c WorktreeClash) String() string {
+	return fmt.Sprintf("lerd-<worker>-%s would be %s's unit", c.Unit, c.Owner)
+}
+
+// WorktreeInstanceClash names what runs a unit the worktree at wtPath would run:
+// its own, which any instance's wins, even on a site without instances, or its
+// copy of an instance, which any other site's wins. Such a worktree is left out.
+func (s *Site) WorktreeInstanceClash(wtPath string) WorktreeClash {
+	others := s.otherSitesUnits(len(DeclaredInstanceNames(s.Path)) == 0)
+	all, err := s.instancesAgainst(others)
 	if err != nil {
-		return nil
+		all = nil
 	}
 	owner := map[string]string{}
+	for name, o := range others {
+		if o.instance {
+			owner[name] = "site " + o.site
+		}
+	}
+	for _, inst := range all {
+		owner[s.Name+"-"+inst.Name] = "instance " + inst.Name
+	}
+	slug := WorktreeUnitSlug(filepath.Base(wtPath))
+	for _, p := range s.worktreeCheckouts() {
+		other := WorktreeUnitSlug(filepath.Base(p))
+		if other == slug {
+			continue
+		}
+		for _, inst := range all {
+			owner[s.Name+"-"+inst.Name+"-"+other] = "worktree " + filepath.Base(p) + "'s copy of instance " + inst.Name
+		}
+	}
+	if other, ok := owner[s.Name+"-"+slug]; ok {
+		return WorktreeClash{Unit: s.Name + "-" + slug, Owner: other, OwnUnits: true}
+	}
+	for name, o := range others {
+		owner[name] = "site " + o.site
+	}
+	for _, inst := range all {
+		name := s.Name + "-" + inst.Name + "-" + slug
+		if other, ok := owner[name]; ok {
+			return WorktreeClash{Unit: name, Owner: other}
+		}
+	}
+	return WorktreeClash{}
+}
+
+// unitOwner is the site that runs a unit, whether an instance of it runs the
+// unit, and whether it runs in one of its worktrees.
+type unitOwner struct {
+	site               string
+	instance, worktree bool
+}
+
+// otherSitesUnits maps each unit name, lerd-<worker>-<name>, that another site
+// runs to its owner: the site's own, its instances', and their copies in its
+// worktrees. instancesOnly skips the sites without instances.
+func (s *Site) otherSitesUnits(instancesOnly bool) map[string]unitOwner {
+	owner := map[string]unitOwner{}
+	reg, err := LoadSites()
+	if err != nil {
+		return owner
+	}
 	for _, o := range reg.Sites {
 		if o.Name == s.Name {
 			continue
 		}
-		owner[o.Name] = o.Name
-		for _, inst := range DeclaredInstanceNames(o.Path) {
-			owner[o.Name+"-"+inst] = o.Name
+		insts := DeclaredInstanceNames(o.Path)
+		if instancesOnly && len(insts) == 0 {
+			continue
+		}
+		bases := []string{o.Name}
+		for _, inst := range insts {
+			bases = append(bases, o.Name+"-"+inst)
+		}
+		paths := o.worktreeCheckouts()
+		for i, base := range bases {
+			owner[base] = unitOwner{site: o.Name, instance: i > 0}
+			for _, p := range paths {
+				owner[base+"-"+WorktreeUnitSlug(filepath.Base(p))] = unitOwner{site: o.Name, instance: i > 0, worktree: true}
+			}
 		}
 	}
+	return owner
+}
+
+// worktreeCheckouts lists the paths of the site's worktrees, or none before cli
+// wires WorktreeCheckouts.
+func (s *Site) worktreeCheckouts() []string {
+	if WorktreeCheckouts == nil {
+		return nil
+	}
+	return WorktreeCheckouts(s)
+}
+
+// worktreeUnitsFree refuses an instance whose units, -<inst> on the checkout and
+// -<inst>-<slug> in each worktree, a worktree's own units or another instance's share.
+func (s *Site) worktreeUnitsFree(all []Instance, worktrees []string) error {
+	owner := map[string]string{}
+	var slugs []string
+	for _, path := range worktrees {
+		slug := WorktreeUnitSlug(filepath.Base(path))
+		owner[slug] = "worktree " + filepath.Base(path)
+		slugs = append(slugs, slug)
+	}
 	for _, inst := range all {
-		if other, ok := owner[s.Name+"-"+inst.Name]; ok {
-			return fmt.Errorf("instance %s of %s would share its worker units with site %s, rename one", inst.Name, s.Name, other)
+		suffixes := []string{inst.Name}
+		for _, slug := range slugs {
+			suffixes = append(suffixes, inst.Name+"-"+slug)
+		}
+		for _, suffix := range suffixes {
+			if other, taken := owner[suffix]; taken && other != "instance "+inst.Name {
+				return fmt.Errorf("instance %s of %s would share its worker units, lerd-<worker>-%s-%s, with %s; rename one", inst.Name, s.Name, s.Name, suffix, other)
+			}
+			owner[suffix] = "instance " + inst.Name
 		}
 	}
 	return nil
@@ -489,7 +660,7 @@ func (s *Site) AddInstance(name string, inst InstanceConfig) error {
 	if err := s.instanceDatabasesFree(all); err != nil {
 		return err
 	}
-	if err := s.instanceUnitsFree(all); err != nil {
+	if err := s.instanceUnitsFree(all, s.worktreeCheckouts(), s.otherSitesUnits(false), true); err != nil {
 		return err
 	}
 	return SaveProjectConfig(s.Path, cfg)
@@ -788,6 +959,10 @@ func serverInstancesKeepDB(dir string, all []Instance) error {
 	}
 	return nil
 }
+
+// WorktreeCheckouts, when set, lists the paths of the site's worktree checkouts;
+// cli wires it, since reading them takes the git package.
+var WorktreeCheckouts func(site *Site) []string
 
 // WorktreeOf, when set, resolves a worktree checkout to its site and branch
 // label; cli wires it, since reading the branch takes the git package.

@@ -381,11 +381,11 @@ var restartWorktreeWorkersFn = restartRunningWorktreeWorkers
 // at wtPath, so a process holding a database connection reconnects to the
 // database its env now names.
 func restartRunningWorktreeWorkers(site *config.Site, wtPath string) error {
-	base := config.WorktreeUnitSlug(filepath.Base(wtPath))
 	for _, w := range collectRunningWorktreeWorkers(site, wtPath) {
-		unit := config.WorkerUnit(w, site.Name, base)
-		if err := podman.RestartUnit(unit); err != nil {
-			return fmt.Errorf("restarting %s: %w", unit, err)
+		for _, ref := range checkoutWorkerUnits(site.Name, wtPath, w) {
+			if err := podman.RestartUnit(ref.unit); err != nil {
+				return fmt.Errorf("restarting %s: %w", ref.unit, err)
+			}
 		}
 	}
 	return nil

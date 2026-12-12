@@ -206,7 +206,7 @@ func writeWorkerExecUnit(unitName, siteName, sitePath, instance, phpVersion, com
 	_ = fpmUnit
 	container := resolveWorkerFPMUnit(siteName, phpVersion)
 
-	podmanExec := buildWorkerExecCommand(podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, unitName, container, command, append(instanceEnvArgs(instance), workerExecEnvArgs(sitePath)...))
+	podmanExec := buildWorkerExecCommand(podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, unitName, container, command, append(instanceEnvArgs(sitePath, instance), workerExecEnvArgs(sitePath)...))
 	script := buildDarwinExecWorkerGuardScript(pidFile, podman.PodmanBin(), container, unitName, sitePath, command, podmanExec)
 	if err := os.WriteFile(scriptPath, []byte(script), 0755); err != nil {
 		return false, fmt.Errorf("writing worker guard script: %w", err)
@@ -355,7 +355,7 @@ func restoreWorkerAs(siteName, sitePath, instance, phpVersion, workerName string
 	if label == "" {
 		label = workerName
 	}
-	writeWorkerUnitFile(unitName, label, displaySite, sitePath, instance, phpVersion, command, restart, w.Schedule, fpmUnit, requiredServiceUnit(sitePath, instanceEnv(siteName, instance), w), w.Host) //nolint:errcheck
+	writeWorkerUnitFile(unitName, label, displaySite, sitePath, instance, phpVersion, command, restart, w.Schedule, fpmUnit, requiredServiceUnit(sitePath, instanceEnv(siteName, sitePath, instance), w), w.Host) //nolint:errcheck
 }
 
 // workerBinDirs puts a native site's php ahead of any language-manager dirs on

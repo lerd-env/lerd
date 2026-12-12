@@ -75,7 +75,7 @@ BindsTo=%s.service
 [Service]
 Type=oneshot
 ExecStart=%s exec -w %s --env=LERD_SITE=%s --env=%s=%s%s %s%s %s
-`, label, siteName, fpmUnit, fpmUnit, requires, podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, workerTagEnv, unitName, instanceEnvFlag(instance), workerColorArgs(), container, command)
+`, label, siteName, fpmUnit, fpmUnit, requires, podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, workerTagEnv, unitName, instanceEnvFlag(sitePath, instance), workerColorArgs(), container, command)
 
 		timerUnit := fmt.Sprintf(`[Unit]
 Description=Lerd %s timer (%s)
@@ -114,7 +114,7 @@ ExecStart=%s exec -w %s --env=LERD_SITE=%s --env=%s=%s%s%s %s%s %s
 
 [Install]
 WantedBy=default.target
-`, label, siteName, fpmUnit, fpmUnit, requires, restart, podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, workerTagEnv, unitName, instanceEnvFlag(instance), workerExecEnvFlags(sitePath), workerColorArgs(), container, command)
+`, label, siteName, fpmUnit, fpmUnit, requires, restart, podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, workerTagEnv, unitName, instanceEnvFlag(sitePath, instance), workerExecEnvFlags(sitePath), workerColorArgs(), container, command)
 
 	// A previous run may have written a sibling .timer for this unit
 	// (e.g. before the framework yaml dropped its `schedule:` field).
@@ -280,7 +280,7 @@ func restoreWorkerAs(siteName, sitePath, instance, phpVersion, workerName string
 		label = workerName
 	}
 
-	changed, err := writeWorkerUnitFile(unitName, label, displaySite, sitePath, instance, phpVersion, command, restart, w.Schedule, fpmUnit, requiredServiceUnit(sitePath, instanceEnv(siteName, instance), w), w.Host)
+	changed, err := writeWorkerUnitFile(unitName, label, displaySite, sitePath, instance, phpVersion, command, restart, w.Schedule, fpmUnit, requiredServiceUnit(sitePath, instanceEnv(siteName, sitePath, instance), w), w.Host)
 	if err != nil {
 		feedback.Warn("writing worker unit %s: %v", unitName, err)
 		return

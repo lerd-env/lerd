@@ -504,11 +504,23 @@ func collectRunningWorkers(site *config.Site) []string {
 // names them, so a worker only the branch declares counts too.
 func collectRunningWorktreeWorkers(site *config.Site, wtPath string) []string {
 	wtBase := config.WorktreeUnitSlug(filepath.Base(wtPath))
+	clash := site.WorktreeInstanceClash(wtPath)
+	if clash.OwnUnits {
+		return nil
+	}
 	var active []string
 	states := siteinfo.AllUnitStates()
-	for wName := range worktreeWorkerDefs(site, wtPath) {
-		unit := config.WorkerUnit(wName, site.Name, wtBase)
-		if unitIsActiveOrActivating(unit) || timerIsActive(states, unit) {
+	for wName, w := range worktreeWorkerDefs(site, wtPath) {
+		if clash.Taken() && w.IsPerInstance() {
+			continue
+		}
+		units := []string{config.WorkerUnit(wName, site.Name, wtBase)}
+		for _, inst := range config.DeclaredInstanceNames(site.Path) {
+			units = append(units, config.WorktreeInstanceWorkerUnit(wName, site.Name, inst, wtBase))
+		}
+		if slices.ContainsFunc(units, func(unit string) bool {
+			return unitIsActiveOrActivating(unit) || timerIsActive(states, unit)
+		}) {
 			active = append(active, wName)
 		}
 	}

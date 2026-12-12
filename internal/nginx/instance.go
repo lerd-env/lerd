@@ -163,6 +163,9 @@ func MissingInstanceVhost(site config.Site) string {
 	}
 	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
 	for _, wt := range wts {
+		if site.WorktreeInstanceClash(wt.Path).Taken() {
+			continue
+		}
 		for _, inst := range servedInstances(site) {
 			host := inst.WorktreeDomain(wt.Branch)
 			if !hostServedBySite(host) && !confExists(subVhostConf(wt.Domain, "instance", inst.Name)) {

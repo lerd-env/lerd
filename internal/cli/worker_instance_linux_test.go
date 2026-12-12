@@ -6,6 +6,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -464,5 +465,125 @@ func TestInstanceWatch_refreshesValuesFromTheCheckoutsEnv(t *testing.T) {
 	body, err := os.ReadFile(config.ProvidedEnvFile(config.ProvidedEnvKey("acme", "eu", "")))
 	if want := `DATABASE_URL="mysql://root:lerd@lerd-mysql-9-7:3306/acme_eu?charset=utf8mb4"`; err != nil || !strings.Contains(string(body), want) {
 		t.Errorf("eu's values = %q, %v; want %s", body, err, want)
+	}
+}
+
+// A database isolation restarts a worktree's queue as each instance it runs as,
+// never as the worktree's own unit, which an app with instances does not write.
+func TestRestartRunningWorktreeWorkers_restartsEachInstancesUnit(t *testing.T) {
+	site, wt := instanceWorktree(t)
+	eu := "lerd-queue-acme-eu-" + config.WorktreeUnitSlug(filepath.Base(wt))
+	swapMgr(t, &exactListMgr{stopTrackingMgr{listResults: map[string][]string{eu: {eu}}}})
+	lc := &statefulLifecycle{active: map[string]bool{eu: true}}
+	podman.UnitLifecycle = lc
+	t.Cleanup(func() { podman.UnitLifecycle = nil })
+
+	if err := restartRunningWorktreeWorkers(site, wt); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"restart " + eu}; !slices.Equal(lc.calls, want) {
+		t.Errorf("calls = %v, want %v", lc.calls, want)
+	}
+}
+
+// The paused sweep stops each instance's unit of a worktree worker and records
+// the worker once, for unpause to start again.
+func TestSweepPausedWorktrees_stopsEachInstancesUnit(t *testing.T) {
+	site, wt := instanceWorktree(t)
+	slug := config.WorktreeUnitSlug(filepath.Base(wt))
+	eu, us := "lerd-queue-acme-eu-"+slug, "lerd-horizon-acme-us-"+slug
+	site.Paused = true
+	if err := config.AddSite(*site); err != nil {
+		t.Fatal(err)
+	}
+	mgr := &exactListMgr{stopTrackingMgr{listResults: map[string][]string{eu: {eu}, us: {us}}}}
+	swapMgr(t, mgr)
+	podman.UnitLifecycle = &statefulLifecycle{active: map[string]bool{eu: true, us: true}}
+	t.Cleanup(func() { podman.UnitLifecycle = nil })
+	prev := podman.DaemonReloadFn
+	podman.DaemonReloadFn = func() error { return nil }
+	t.Cleanup(func() { podman.DaemonReloadFn = prev })
+
+	if n := sweepPausedWorktrees(site); n != 2 {
+		t.Errorf("stopped %d workers, want horizon and queue", n)
+	}
+	if got := slices.Sorted(slices.Values(mgr.removeServiceCalls)); !slices.Equal(got, []string{us, eu}) {
+		t.Errorf("removed %v, want %v", got, []string{us, eu})
+	}
+	if s, _ := config.FindSite("acme"); !slices.Equal(slices.Sorted(slices.Values(s.PausedWorktreeWorkers[slug])), []string{"horizon", "queue"}) {
+		t.Errorf("recorded %v, want horizon and queue", s.PausedWorktreeWorkers[slug])
+	}
+}
+
+// A start in a worktree writes a unit per instance there, and the worktree keeps
+// the choice to itself: neither of the main checkout's files records it.
+func TestWorkerStartForSite_worktreeRunsEachInstanceAndKeepsTheList(t *testing.T) {
+	site, wt := instanceWorktree(t)
+	mgr := &unitCaptureMgr{units: map[string]string{}}
+	swapMgr(t, mgr)
+	stubStartAndReload(t)
+	if err := WorkerStartForSite("acme", wt, "8.4", "reverb", config.FrameworkWorker{Command: "php artisan reverb:start"}, true); err != nil {
+		t.Fatal(err)
+	}
+	slug := config.WorktreeUnitSlug(filepath.Base(wt))
+	if got := slices.Sorted(maps.Keys(mgr.units)); !slices.Equal(got, []string{"lerd-reverb-acme-eu-" + slug}) {
+		t.Errorf("wrote %v, want eu's reverb alone, since us's workers: list leaves it out", got)
+	}
+	for _, f := range []string{".lerd.yaml", ".lerd.local.yaml"} {
+		if b, _ := os.ReadFile(filepath.Join(site.Path, f)); strings.Contains(string(b), "reverb") {
+			t.Errorf("the main checkout's %s records reverb:\n%s", f, b)
+		}
+	}
+}
+
+// Once the app has instances, a worktree's queue as no instance would boot the
+// app as none, so restoring the queue there retires that unit.
+func TestRestoreWorker_worktreeRetiresItsInstanceLessCopy(t *testing.T) {
+	_, wt := instanceWorktree(t)
+	plain := "lerd-queue-acme-" + config.WorktreeUnitSlug(filepath.Base(wt))
+	mgr := &unitCaptureMgr{units: map[string]string{}}
+	mgr.listResults = map[string][]string{plain: {plain}}
+	swapMgr(t, mgr)
+	stubStartAndReload(t)
+
+	restoreWorker("acme", wt, "8.4", "queue", config.FrameworkWorker{Command: "php artisan queue:work"})
+	if !slices.Equal(mgr.removeServiceCalls, []string{plain}) {
+		t.Errorf("removed %v, want the worktree's own %s", mgr.removeServiceCalls, plain)
+	}
+	if _, ok := mgr.units[plain]; ok {
+		t.Errorf("wrote %s again", plain)
+	}
+}
+
+// A worktree checked out in a directory named eu would run its own units as
+// lerd-<worker>-acme-eu, instance eu's on the main checkout. It is left out:
+// nothing starts there, and no stop, restart or removal reaches eu's unit.
+func TestLeftOutWorktree_neverTouchesTheInstancesUnit(t *testing.T) {
+	site, _ := instanceWorktree(t)
+	eu := filepath.Join(t.TempDir(), "eu")
+	if out, err := exec.Command("git", "-C", site.Path, "worktree", "add", "-q", "-b", "other", eu).CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v (%s)", err, out)
+	}
+	mainEU := "lerd-queue-acme-eu"
+	mgr := &unitCaptureMgr{units: map[string]string{}}
+	mgr.listResults = map[string][]string{mainEU: {mainEU}, "lerd-*-acme-eu": {mainEU}}
+	swapMgr(t, mgr)
+	stubStartAndReload(t)
+	lc := &statefulLifecycle{active: map[string]bool{mainEU: true}}
+	podman.UnitLifecycle = lc
+	queue := config.FrameworkWorker{Command: "php artisan queue:work"}
+
+	if err := WorkerStartForSite("acme", eu, "8.4", "queue", queue, true); err != nil {
+		t.Fatal(err)
+	}
+	_ = WorkerStopForSite("acme", eu, "queue")
+	if err := restartRunningWorktreeWorkers(site, eu); err != nil {
+		t.Fatal(err)
+	}
+	if err := StopAllWorkersForWorktree("acme", "eu"); err != nil {
+		t.Fatal(err)
+	}
+	if len(mgr.units) > 0 || len(mgr.removeServiceCalls) > 0 || len(lc.calls) > 0 {
+		t.Errorf("wrote %v, removed %v, called %v; want instance eu's unit left alone", slices.Sorted(maps.Keys(mgr.units)), mgr.removeServiceCalls, lc.calls)
 	}
 }

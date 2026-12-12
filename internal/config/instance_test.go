@@ -618,6 +618,193 @@ func TestSiteInstances_refusesUnitsAnotherSitesInstanceOwns(t *testing.T) {
 	}
 }
 
+// A worktree whose units would be another's is left out of the instances alone,
+// so the instances still resolve. A directory named eu owns instance eu's units,
+// and eu's copy in worktree feat would be instance eu-feat's.
+func TestSiteWorktreeInstanceClash_leavesOutTheWorktreeAlone(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	if err := AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	prev := WorktreeCheckouts
+	t.Cleanup(func() { WorktreeCheckouts = prev })
+	WorktreeCheckouts = func(*Site) []string { return []string{"/wt/feat", "/wt/eu"} }
+
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n  eu-feat: {}\n")
+	if insts, err := site.Instances(); err != nil || len(insts) != 2 {
+		t.Fatalf("Instances = %v, %v; want both, whatever the worktrees", InstanceNames(insts), err)
+	}
+	for _, c := range []struct {
+		path, unit string
+		own        bool
+	}{
+		{"/wt/eu", "acme-eu", true},
+		{"/wt/feat", "acme-eu-feat", false},
+	} {
+		got := site.WorktreeInstanceClash(c.path)
+		if got.Unit != c.unit || got.OwnUnits != c.own || !strings.Contains(got.String(), "instance eu") {
+			t.Errorf("%s: clash = %+v, want unit %s, own %v, naming instance eu", c.path, got, c.unit, c.own)
+		}
+	}
+	if got := site.WorktreeInstanceClash("/wt/fix"); got.Taken() {
+		t.Errorf("/wt/fix: clash = %+v, want none", got)
+	}
+
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  us: {}\n")
+	WorktreeCheckouts = func(*Site) []string { return []string{"/wt/feat"} }
+	if err := site.AddInstance("us-feat", InstanceConfig{}); err == nil || !strings.Contains(err.Error(), "us-feat") {
+		t.Errorf("adding us-feat beside worktree feat: %v, want a refusal", err)
+	}
+}
+
+// App acme's instance eu runs lerd-queue-acme-eu-feat in worktree feat, which
+// is site acme-eu-feat's own queue: worktree feat is left out of the instances,
+// and lerd instance add refuses eu while both are there.
+func TestSiteWorktreeInstanceClash_anotherSitesUnits(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	for _, s := range []Site{site, {Name: "acme-eu-feat", Domains: []string{"acme-eu-feat.test"}, Path: t.TempDir()}} {
+		if err := AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prev := WorktreeCheckouts
+	t.Cleanup(func() { WorktreeCheckouts = prev })
+	WorktreeCheckouts = func(*Site) []string { return []string{"/wt/feat"} }
+
+	// LoadProjectConfig caches by mtime and size, so a same-size rewrite within one
+	// clock tick reads stale. This file is sized apart from the next one for that.
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  usa: {}\n")
+	if err := site.AddInstance("eu", InstanceConfig{}); err == nil || !strings.Contains(err.Error(), "site acme-eu-feat") {
+		t.Errorf("adding eu beside worktree feat: %v, want a refusal naming site acme-eu-feat", err)
+	}
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n")
+	if _, err := site.Instances(); err != nil {
+		t.Fatalf("Instances: %v, want eu resolved", err)
+	}
+	if got := site.WorktreeInstanceClash("/wt/feat"); got.Unit != "acme-eu-feat" || got.Owner != "site acme-eu-feat" {
+		t.Errorf("clash = %+v, want acme-eu-feat, site acme-eu-feat's", got)
+	}
+}
+
+// Site acme-eu-feat's worktree x runs lerd-<worker>-acme-eu-feat-x, the unit
+// acme's instance eu would run in acme's worktree feat-x.
+func TestSiteWorktreeInstanceClash_anotherSitesWorktreeUnits(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	for _, s := range []Site{site, {Name: "acme-eu-feat", Domains: []string{"acme-eu-feat.test"}, Path: t.TempDir()}} {
+		if err := AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prev := WorktreeCheckouts
+	t.Cleanup(func() { WorktreeCheckouts = prev })
+	WorktreeCheckouts = func(s *Site) []string {
+		if s.Name == "acme-eu-feat" {
+			return []string{"/other/x"}
+		}
+		return []string{"/wt/feat-x"}
+	}
+
+	// LoadProjectConfig caches by mtime and size, so a same-size rewrite within one
+	// clock tick reads stale. This file is sized apart from the next one for that.
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  usa: {}\n")
+	if err := site.AddInstance("eu", InstanceConfig{}); err == nil || !strings.Contains(err.Error(), "acme-eu-feat-x") {
+		t.Errorf("adding eu beside worktree feat-x: %v, want a refusal naming acme-eu-feat-x", err)
+	}
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n")
+	if _, err := site.Instances(); err != nil {
+		t.Fatalf("Instances: %v, want eu resolved", err)
+	}
+	if got := site.WorktreeInstanceClash("/wt/feat-x"); got.Unit != "acme-eu-feat-x" || got.Owner != "site acme-eu-feat" {
+		t.Errorf("clash = %+v, want acme-eu-feat-x, site acme-eu-feat's", got)
+	}
+}
+
+// Sites acme-app and acme-eu-feat have no instances. Their worktrees feat and x
+// would run lerd-<worker>-acme-app-feat, acme's instance app-feat's unit, and
+// -acme-eu-feat-x, acme's instance eu's in its worktree feat-x.
+func instanceUnitNeighbours(t *testing.T) (acme, acmeApp, acmeEUFeat Site) {
+	t.Helper()
+	setConfigDir(t)
+	acme = Site{Name: "acme", Domains: []string{"acme.test"}, Path: t.TempDir()}
+	acmeApp = Site{Name: "acme-app", Domains: []string{"acme-app.test"}, Path: t.TempDir()}
+	acmeEUFeat = Site{Name: "acme-eu-feat", Domains: []string{"acme-eu-feat.test"}, Path: t.TempDir()}
+	for _, s := range []Site{acme, acmeApp, acmeEUFeat} {
+		if err := AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prev := WorktreeCheckouts
+	t.Cleanup(func() { WorktreeCheckouts = prev })
+	WorktreeCheckouts = func(s *Site) []string {
+		if s.Name == "acme" {
+			return []string{"/wt/feat-x"}
+		}
+		return nil
+	}
+	return acme, acmeApp, acmeEUFeat
+}
+
+// A site without instances refuses a worktree whose own units another site's
+// instance runs, on its checkout or in its worktree.
+func TestSiteWorktreeUnitsFree_aSiteWithoutInstancesRefusesAnInstancesUnit(t *testing.T) {
+	acme, acmeApp, acmeEUFeat := instanceUnitNeighbours(t)
+	writeProjectFile(t, acme.Path, ".lerd.yaml", "instances:\n  eu: {}\n  app-feat: {}\n")
+
+	if err := acmeApp.WorktreeUnitsFree("/y/feat"); err == nil || !strings.Contains(err.Error(), "acme-app-feat would be site acme's") {
+		t.Errorf("acme-app adding worktree feat: %v, want a refusal naming site acme", err)
+	}
+	if err := acmeEUFeat.WorktreeUnitsFree("/z/x"); err == nil || !strings.Contains(err.Error(), "acme-eu-feat-x would be site acme's") {
+		t.Errorf("acme-eu-feat adding worktree x: %v, want a refusal naming site acme", err)
+	}
+	if err := acmeApp.WorktreeUnitsFree("/y/other"); err != nil {
+		t.Errorf("acme-app adding worktree other: %v, want it allowed", err)
+	}
+}
+
+// Worktrees that were there first refuse a newcomer instance, and when the
+// instances arrive anyway, as by a pull, the worktrees are left out, not them.
+func TestSiteInstances_leavesOutAnotherSitesOlderWorktree(t *testing.T) {
+	acme, acmeApp, acmeEUFeat := instanceUnitNeighbours(t)
+	inner := WorktreeCheckouts
+	WorktreeCheckouts = func(s *Site) []string {
+		switch s.Name {
+		case "acme-app":
+			return []string{"/y/feat"}
+		case "acme-eu-feat":
+			return []string{"/z/x"}
+		}
+		return inner(s)
+	}
+
+	// LoadProjectConfig caches by mtime and size, so a same-size rewrite within one
+	// clock tick reads stale. This file is sized apart from the next one for that.
+	writeProjectFile(t, acme.Path, ".lerd.yaml", "instances:\n  usa: {}\n")
+	for name, owner := range map[string]string{"app-feat": "site acme-app", "eu": "site acme-eu-feat"} {
+		if err := acme.AddInstance(name, InstanceConfig{}); err == nil || !strings.Contains(err.Error(), owner) {
+			t.Errorf("adding %s: %v, want a refusal naming %s", name, err, owner)
+		}
+	}
+	writeProjectFile(t, acme.Path, ".lerd.yaml", "instances:\n  eu: {}\n  app-feat: {}\n")
+	if all, err := acme.Instances(); err != nil || len(all) != 2 {
+		t.Fatalf("Instances = %v, %v, want eu and app-feat", all, err)
+	}
+	for _, tc := range []struct {
+		site       Site
+		path, unit string
+	}{{acmeApp, "/y/feat", "acme-app-feat"}, {acmeEUFeat, "/z/x", "acme-eu-feat-x"}} {
+		got := tc.site.WorktreeInstanceClash(tc.path)
+		if !got.OwnUnits || got.Unit != tc.unit || got.Owner != "site acme" {
+			t.Errorf("%s's clash = %+v, want its own unit %s left to site acme", tc.site.Name, got, tc.unit)
+		}
+	}
+}
+
 // A per-instance worker's subdomain sits under each instance's domain, so the
 // paused page and the idle engine find the site from it, and not the site's own.
 func TestFindSiteByHost_resolvesAnInstanceWorkerSubdomain(t *testing.T) {

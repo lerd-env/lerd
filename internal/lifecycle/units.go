@@ -247,11 +247,26 @@ func WorktreeWorkerUnits(siteName, wtBase string) []string {
 	if siteName == "" || wtBase == "" {
 		return nil
 	}
-	suffix := "-" + siteName + "-" + config.WorktreeUnitSlug(wtBase)
+	slug := config.WorktreeUnitSlug(wtBase)
+	suffixes := []string{"-" + siteName + "-" + slug}
+	if s, err := config.FindSite(siteName); err == nil {
+		// A worktree left out of the instances writes no instance unit, and one
+		// whose own unit names are an instance's has none of its own to stop.
+		switch c := s.WorktreeInstanceClash(wtBase); {
+		case c.OwnUnits:
+			return nil
+		case !c.Taken():
+			for _, inst := range config.DeclaredInstanceNames(s.Path) {
+				suffixes = append(suffixes, "-"+siteName+"-"+inst+"-"+slug)
+			}
+		}
+	}
 	var out []string
-	for _, u := range services.Mgr.ListServiceUnits("lerd-*" + suffix) {
-		if strings.HasSuffix(u, suffix) && !plugins.IsProcessUnit(u) {
-			out = append(out, u)
+	for _, suffix := range suffixes {
+		for _, u := range services.Mgr.ListServiceUnits("lerd-*" + suffix) {
+			if strings.HasSuffix(u, suffix) && !plugins.IsProcessUnit(u) && !slices.Contains(out, u) {
+				out = append(out, u)
+			}
 		}
 	}
 	return out

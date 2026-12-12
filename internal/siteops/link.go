@@ -181,26 +181,33 @@ func FinishSiteOnly(site config.Site, phpVersion string) error {
 			return fmt.Errorf("generating vhost: %w", err)
 		}
 	}
-	applyInstanceWorktreeVhosts(site)
+	if insts, _ := site.Instances(); len(insts) > 0 && !site.Paused {
+		for _, w := range ApplyWorktreeVhosts(site) {
+			fmt.Printf("[WARN] %s\n", w)
+		}
+	}
 
 	_ = podman.EnsureXdebugIni(phpVersion)
 	_ = podman.WriteFPMQuadlet(phpVersion)
 	return nil
 }
 
-// applyInstanceWorktreeVhosts rewrites the worktree vhosts of a site with
-// instances, which serve each instance there, as an instance change does.
-func applyInstanceWorktreeVhosts(site config.Site) {
-	if insts, _ := site.Instances(); len(insts) == 0 || site.Paused {
-		return
-	}
+// ApplyWorktreeVhosts rewrites each worktree's vhost, which serves the site's
+// instances there, and returns what to warn of: a failed write, and a worktree
+// left out of the instances because its units would be another's.
+func ApplyWorktreeVhosts(site config.Site) []string {
+	var warnings []string
 	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
 	for _, wt := range wts {
+		if c := site.WorktreeInstanceClash(wt.Path); c.Taken() {
+			warnings = append(warnings, fmt.Sprintf("worktree %s is left out of the instances: %s", wt.Branch, c))
+		}
 		php := config.WorktreePHPVersion(wt.Path, site.PHPVersion)
 		if err := webserver.ApplyWorktree(wt.Domain, wt.Path, php, site.PrimaryDomain(), site.Name, wt.Branch, site.Secured); err != nil {
-			fmt.Printf("[WARN] worktree %s: %v\n", wt.Branch, err)
+			warnings = append(warnings, fmt.Sprintf("worktree %s: %v", wt.Branch, err))
 		}
 	}
+	return warnings
 }
 
 // PublishLinks performs the work a batch of links needs exactly once: reload

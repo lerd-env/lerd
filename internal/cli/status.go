@@ -44,8 +44,8 @@ type labeledUnit struct{ label, unit string }
 func workerStatusUnits(s config.Site, w string) []labeledUnit {
 	unit := config.WorkerUnit(w, s.Name, "")
 	out := []labeledUnit{{s.Name + "/" + w, unit}}
-	for _, iu := range instanceWorkerUnits(s.Name, s.Path, w) {
-		out = append(out, labeledUnit{s.Name + "/" + instanceWorkerLabel(unit, iu, w), iu})
+	for _, inst := range runningInstanceWorkers(s.Name, s.Path, w) {
+		out = append(out, labeledUnit{s.Name + "/" + instanceWorkerLabel(w, inst), config.InstanceWorkerUnit(w, s.Name, inst)})
 	}
 	return out
 }

@@ -186,6 +186,30 @@ func TestExecWorktreeAdd_waitsForThePipeline(t *testing.T) {
 	}
 }
 
+// git_args can name any directory, so the tool refuses one named like an
+// instance before git runs, as lerd worktree add does.
+func TestExecWorktreeAdd_refusesADirectoryNamedLikeAnInstance(t *testing.T) {
+	repo := initRepoSite(t, "demo")
+	stubWorktreeWait(t, 0)
+	if err := os.WriteFile(filepath.Join(repo, ".lerd.yaml"), []byte("instances:\n  eu: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	result, rpcErr := execWorktreeAdd(map[string]any{
+		"site":     "demo",
+		"git_args": []any{"-b", "other", filepath.Join(t.TempDir(), "eu")},
+	})
+	if rpcErr != nil {
+		t.Fatal("unexpected rpc error:", rpcErr.Message)
+	}
+	if text := resultText(t, result); !strings.Contains(text, "instance eu") {
+		t.Errorf("result = %s, want a refusal naming instance eu", text)
+	}
+	if gitpkg.BranchExists(repo, "other") {
+		t.Error("git created the worktree's branch before the refusal")
+	}
+}
+
 // A pipeline still running is not an error, the tree just is not safe to touch
 // yet, so the caller is told rather than handed a failure.
 func TestExecWorktreeAdd_reportsAnUnfinishedPipeline(t *testing.T) {

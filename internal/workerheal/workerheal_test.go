@@ -518,6 +518,10 @@ func TestResolveWorkerUnit(t *testing.T) {
 	if s, w, p := resolveWorkerUnit("queue-app-feat", sites, instances, "!/home/app"); s != "app" || w != "queue" || p != "" {
 		t.Errorf("instance unit: got %q/%q/%q, want app/queue/empty", s, w, p)
 	}
+	// A worktree's instance unit names the instance before the worktree.
+	if s, w, p := resolveWorkerUnit("vite-app-eu-feat-x", sites, instances, "/home/u/wt/feat-x"); s != "app" || w != "vite" || p != "/home/u/wt/feat-x" {
+		t.Errorf("worktree instance unit: got %q/%q/%q, want app/vite//home/u/wt/feat-x", s, w, p)
+	}
 	// Site shop-app's instance eu ends like app's, so the longest site wins,
 	// whatever order the map is read in.
 	sites["shop-app"] = "/home/u/shop-app"

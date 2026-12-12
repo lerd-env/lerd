@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 	"github.com/geodro/lerd/internal/linker"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
+	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/sitetpl"
 	"github.com/geodro/lerd/internal/webserver"
 	"github.com/spf13/cobra"
@@ -202,6 +204,26 @@ func startInstanceWorkers(site *config.Site, name string) {
 			feedback.Warn("starting worker %s: %v", wn, err)
 		}
 	}
+	startInstanceWorktreeWorkers(site, name, fw)
+}
+
+// startInstanceWorktreeWorkers starts the new instance's copy of each worker a
+// worktree already runs for the other instances, as that worktree's start would.
+func startInstanceWorktreeWorkers(site *config.Site, name string, fw *config.Framework) {
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	for _, wt := range wts {
+		for _, wn := range slices.Sorted(maps.Keys(fw.Workers)) {
+			w := fw.Workers[wn]
+			running := runningInstanceWorkers(site.Name, wt.Path, wn)
+			if len(running) == 0 || slices.Contains(running, name) || !slices.Contains(workerInstances(site.Name, wt.Path, wn, w), name) {
+				continue
+			}
+			php := config.WorktreePHPVersion(wt.Path, site.PHPVersion)
+			if err := startInstanceWorkerFn(site.Name, wt.Path, name, php, wn, w, false); err != nil {
+				feedback.Warn("starting worker %s in worktree %s: %v", wn, wt.Branch, err)
+			}
+		}
+	}
 }
 
 // startInstanceWorkerFn is startWorkerAs; a seam so tests start no unit.
@@ -250,7 +272,6 @@ var fillServiceUp = func(service string) bool {
 // copy of each instance's its registry entry does not record, as isolating it
 // gave the instances it had then. The registry is the signal; no server is asked.
 func ensureWorktreeInstanceDBs(site *config.Site) {
-	entries, _ := config.WorktreeDBsForSite(site.Name)
 	type instanceDB struct{ db, service string }
 	var dbs []instanceDB
 	for _, name := range config.DeclaredInstanceNames(site.Path) {
@@ -258,8 +279,18 @@ func ensureWorktreeInstanceDBs(site *config.Site) {
 			dbs = append(dbs, instanceDB{db, service})
 		}
 	}
+	entries, _ := config.WorktreeDBsForSite(site.Name)
+	if len(dbs) == 0 || len(entries) == 0 {
+		return
+	}
+	// A worktree left out of the instances runs none, so it gets no copy.
+	leftOut := map[string]bool{}
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	for _, wt := range wts {
+		leftOut[wt.Branch] = site.WorktreeInstanceClash(wt.Path).Taken()
+	}
 	for _, e := range entries {
-		if e.Provider != "" || e.Leftover {
+		if e.Provider != "" || e.Leftover || leftOut[e.Branch] {
 			continue
 		}
 		for _, d := range dbs {
@@ -384,15 +415,28 @@ func stopInstanceWorkers(site *config.Site, instance string, listed []string) {
 	for _, w := range listed {
 		names[w] = true
 	}
+	// A worktree left out of the instances runs no copy, and its name may be another's.
+	var wts []gitpkg.Worktree
+	all, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	for _, wt := range all {
+		if !site.WorktreeInstanceClash(wt.Path).Taken() {
+			wts = append(wts, wt)
+		}
+	}
 	removed := false
 	for _, worker := range slices.Sorted(maps.Keys(names)) {
-		unit := config.InstanceWorkerUnit(worker, site.Name, instance)
-		if len(services.Mgr.ListServiceUnits(unit)) == 0 {
-			continue
+		units := []string{config.InstanceWorkerUnit(worker, site.Name, instance)}
+		for _, wt := range wts {
+			units = append(units, config.WorktreeInstanceWorkerUnit(worker, site.Name, instance, filepath.Base(wt.Path)))
 		}
-		if step, err := removeWorkerUnit(unit, worker); err == nil {
-			step.OK("")
-			removed = true
+		for _, unit := range units {
+			if len(services.Mgr.ListServiceUnits(unit)) == 0 {
+				continue
+			}
+			if step, err := removeWorkerUnit(unit, instanceWorkerLabel(worker, instance)); err == nil {
+				step.OK("")
+				removed = true
+			}
 		}
 	}
 	if err := podman.DaemonReloadIfNeeded(removed); err != nil {
@@ -408,12 +452,8 @@ func applyInstanceChange(site *config.Site) error {
 		return applyPausedInstanceChange(site)
 	}
 	// Ahead of the change's reload: each worktree serves every instance too.
-	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
-	for _, wt := range wts {
-		php := config.WorktreePHPVersion(wt.Path, site.PHPVersion)
-		if err := webserver.ApplyWorktree(wt.Domain, wt.Path, php, site.PrimaryDomain(), site.Name, wt.Branch, site.Secured); err != nil {
-			feedback.Warn("worktree %s: %v", wt.Branch, err)
-		}
+	for _, w := range siteops.ApplyWorktreeVhosts(*site) {
+		feedback.Warn("%s", w)
 	}
 	warnings, err := instanceDomainChangeFn(site, site.PrimaryDomain())
 	if err != nil {

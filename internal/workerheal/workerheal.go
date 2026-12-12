@@ -125,7 +125,7 @@ func resolveWorkerUnit(body string, sitePaths map[string]string, instances map[s
 		workingDir = ""
 	}
 	if workingDir != "" && !isSiteCheckout(sitePaths, workingDir) {
-		if s, w := resolveWorktreeUnit(body, sitePaths, workingDir); s != "" {
+		if s, w := resolveWorktreeUnit(body, sitePaths, instances, workingDir); s != "" {
 			return s, w, workingDir
 		}
 	}
@@ -158,13 +158,22 @@ func isSiteCheckout(sitePaths map[string]string, dir string) bool {
 }
 
 // resolveWorktreeUnit resolves a unit against its checkout directory, returning
-// empty when the unit is not a worktree's.
-func resolveWorktreeUnit(body string, sitePaths map[string]string, workingDir string) (site, worker string) {
+// empty when the unit is not a worktree's. An instance's unit names it before
+// the worktree, so it is read as the main checkout's instance units are.
+func resolveWorktreeUnit(body string, sitePaths map[string]string, instances map[string][]string, workingDir string) (site, worker string) {
 	slug := config.WorktreeUnitSlug(filepath.Base(workingDir))
 	if slug == "" || !strings.HasSuffix(body, "-"+slug) {
 		return "", ""
 	}
 	core := strings.TrimSuffix(body, "-"+slug)
+	for s, names := range instances {
+		if w, _, ok := config.SplitInstanceWorkerUnit(core, s, names); ok && (len(s) > len(site) || len(s) == len(site) && s < site) {
+			site, worker = s, w
+		}
+	}
+	if site != "" {
+		return site, worker
+	}
 	for s := range sitePaths {
 		if strings.HasSuffix(core, "-"+s) && len(s) > len(site) {
 			site, worker = s, strings.TrimSuffix(core, "-"+s)

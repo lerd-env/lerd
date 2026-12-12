@@ -1135,7 +1135,7 @@ func restoreSavedWorker(siteName, sitePath, phpVersion, workerName string, w con
 	}
 	blocked := map[string]error{}
 	for _, inst := range insts {
-		if err := workerRulesBlock(sitePath, instanceEnv(siteName, inst), workerName, w); err != nil {
+		if err := workerRulesBlock(sitePath, instanceEnv(siteName, sitePath, inst), workerName, w); err != nil {
 			blocked[inst] = err
 		}
 	}

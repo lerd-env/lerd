@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -47,11 +49,58 @@ func TestCheckWorkerInstance(t *testing.T) {
 		{"left out by workers:", dir, "queue", "us", "workers: list", queue},
 		{"undeclared", dir, "queue", "ap", `no instance "ap"`, queue},
 		{"runs once", dir, "assets", "eu", "runs once", config.FrameworkWorker{PerInstance: &once}},
-		{"worktree", filepath.Join(dir, ".worktrees", "feat"), "queue", "eu", "worktree", queue},
 	} {
 		if err := checkWorkerInstance(site, c.dir, c.worker, c.w, c.instance); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want it to say %q", c.name, err, c.want)
 		}
+	}
+}
+
+// instanceWorktree is app acme, a git checkout on a framework with a queue,
+// whose instance us runs horizon alone, with a worktree on branch feat.
+func instanceWorktree(t *testing.T) (*config.Site, string) {
+	t.Helper()
+	site := gitRepo(t, "")
+	xdg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	t.Setenv("XDG_DATA_HOME", xdg)
+	if err := config.SaveFramework(&config.Framework{Name: "testfw", Workers: map[string]config.FrameworkWorker{
+		"queue":   {Command: "php artisan queue:work"},
+		"horizon": {Command: "php artisan horizon"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(site, ".lerd.yaml"), []byte("framework: testfw\nworkers: [queue]\ninstances:\n  eu: {}\n  us:\n    workers: [horizon]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wt := addWorktree(t, site, "feat")
+	if err := config.AddSite(config.Site{Name: "acme", Path: site, Domains: []string{"acme.test"}, PHPVersion: "8.4", Framework: "testfw"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := config.FindSite("acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, wt
+}
+
+// A worktree runs each instance's worker as a unit of its own, named for the
+// worktree too, so it never takes over the main checkout's unit for that instance.
+func TestCheckWorkerInstance_worktree(t *testing.T) {
+	s, wt := instanceWorktree(t)
+	queue := config.FrameworkWorker{Command: "php artisan queue:work"}
+	if err := checkWorkerInstance(s, wt, "queue", queue, "eu"); err != nil {
+		t.Errorf("eu runs queue in the worktree: %v", err)
+	}
+	if err := checkWorkerInstance(s, wt, "queue", queue, "us"); err == nil {
+		t.Error("us leaves queue out in the worktree too, want a refusal")
+	}
+	slug := config.WorktreeUnitSlug(filepath.Base(wt))
+	if unit, _ := instanceWorkerNames("acme", wt, "eu", "queue"); unit != "lerd-queue-acme-eu-"+slug {
+		t.Errorf("unit = %q, want lerd-queue-acme-eu-%s", unit, slug)
+	}
+	if got := instanceEnvFlag(wt, "eu"); got != " --env=LERD_INSTANCE=eu --env=LERD_BRANCH=feat" {
+		t.Errorf("env flag = %q, want the instance and the branch", got)
 	}
 }
 
@@ -184,5 +233,23 @@ func TestQueueRestartForSite_restartsEachInstancesQueue(t *testing.T) {
 	got, _ := os.ReadFile(log)
 	if !strings.Contains(string(got), "LERD_INSTANCE=eu") || !strings.Contains(string(got), "queue:restart") {
 		t.Errorf("podman ran %q, want eu's queue:restart, as eu", got)
+	}
+}
+
+// lerd worktree add refuses, before git runs, a directory whose name would give
+// the worktree instance eu's units.
+func TestWorktreeAddCmd_refusesADirectoryNamedLikeAnInstance(t *testing.T) {
+	site, _ := instanceWorktree(t)
+	t.Chdir(site.Path)
+
+	cmd := newWorktreeAddCmd()
+	cmd.SetArgs([]string{"-b", "other", filepath.Join(t.TempDir(), "eu")})
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "instance eu") {
+		t.Fatalf("lerd worktree add = %v, want a refusal naming instance eu", err)
+	}
+	if out, _ := exec.Command("git", "-C", site.Path, "branch", "--list", "other").Output(); len(out) > 0 {
+		t.Error("git created the worktree's branch before the refusal")
 	}
 }

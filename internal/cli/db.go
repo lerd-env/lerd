@@ -15,6 +15,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/serviceops"
 	"github.com/spf13/cobra"
@@ -87,7 +88,20 @@ func newDbExportCmd(use string) *cobra.Command {
 	return cmd
 }
 
-func init() { config.WorktreeOf = FindParentSiteForWorktree }
+func init() {
+	config.WorktreeOf = FindParentSiteForWorktree
+	config.WorktreeCheckouts = worktreeCheckoutPaths
+}
+
+// worktreeCheckoutPaths lists the paths of the site's worktree checkouts.
+func worktreeCheckoutPaths(site *config.Site) []string {
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	paths := make([]string, len(wts))
+	for i, wt := range wts {
+		paths[i] = wt.Path
+	}
+	return paths
+}
 
 // addDBInstanceFlag gives a db command -i, which points it at an instance's
 // database. On an app with instances one is required, as for the console, unless
