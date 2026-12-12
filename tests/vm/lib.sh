@@ -411,10 +411,20 @@ hub_limited() {
 # mcp_call <tool> <json-arguments>: one tools/call to lerd's MCP server over
 # stdio, from the current directory; prints the response.
 mcp_call() {
-	printf '%s\n%s\n' \
-		'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"lerd-vm","version":"1"}}}' \
-		"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" |
-		timeout 900 lerd mcp 2>/dev/null | grep '"id":2'
+	# stdin stays open until the reply: lerd mcp cancels a running call when it closes.
+	timeout 900 python3 - "$1" "$2" <<'PY'
+import json, subprocess, sys
+p = subprocess.Popen(["lerd", "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+def send(o):
+    p.stdin.write(json.dumps(o) + "\n"); p.stdin.flush()
+send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "lerd-vm", "version": "1"}}})
+send({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": sys.argv[1], "arguments": json.loads(sys.argv[2])}})
+for line in p.stdout:
+    if '"id":2' in line:
+        print(line, end="")
+        break
+p.stdin.close(); p.wait()
+PY
 }
 
 # mcp_ok <tool> <json-arguments>: mcp_call that fails unless the reply is a

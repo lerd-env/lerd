@@ -12,7 +12,7 @@ func stubLerd(t *testing.T, out string, err error) *[]string {
 	var got []string
 	prev := runLerdLongFn
 	t.Cleanup(func() { runLerdLongFn = prev })
-	runLerdLongFn = func(args ...string) (string, error) {
+	runLerdLongFn = func(_ bool, args ...string) (string, error) {
 		got = args
 		return out, err
 	}
@@ -102,5 +102,22 @@ func TestLang_hostWideChangesWaitForConfirm(t *testing.T) {
 	got := stubLerd(t, "", nil)
 	if text, isErr := callRuntime(t, map[string]any{"action": "lang_use", "name": "go", "version": "1.22.0", "site": "api"}); isErr || *got == nil {
 		t.Errorf("a site pin asked for confirm: %q", text)
+	}
+}
+
+// An install stopped halfway is a download mise starts over, so it may stop
+// with the session; use writes config and runs to its end.
+func TestLangRuntime_onlyTheInstallStopsWithTheSession(t *testing.T) {
+	prev := runLerdLongFn
+	t.Cleanup(func() { runLerdLongFn = prev })
+	stops := map[string]bool{}
+	runLerdLongFn = func(cancellable bool, args ...string) (string, error) {
+		stops[args[0]] = cancellable
+		return "", nil
+	}
+	callRuntime(t, map[string]any{"action": "lang_install", "name": "go", "version": "1.24", "confirm": true})
+	callRuntime(t, map[string]any{"action": "lang_use", "name": "go", "version": "1.24", "confirm": true})
+	if !stops["runtime:install"] || stops["runtime:use"] {
+		t.Fatalf("cancellable per command = %v", stops)
 	}
 }

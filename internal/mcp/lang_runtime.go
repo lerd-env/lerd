@@ -6,7 +6,7 @@ import "strings"
 // mise lerd ships and refuse a runtime no installed framework declares.
 
 func execLangList(map[string]any) (any, *rpcError) {
-	return runLerdRuntime("runtime:list")
+	return runLerdRuntime(runLerdLong, "runtime:list")
 }
 
 func execLangInstall(args map[string]any) (any, *rpcError) {
@@ -21,7 +21,7 @@ func execLangInstall(args map[string]any) (any, *rpcError) {
 	if v := strArg(args, "version"); v != "" {
 		cmd = append(cmd, v)
 	}
-	return runLerdRuntime(cmd...)
+	return runLerdRuntime(runLerdCancellable, cmd...)
 }
 
 func execLangUse(args map[string]any) (any, *rpcError) {
@@ -35,16 +35,16 @@ func execLangUse(args map[string]any) (any, *rpcError) {
 	} else if !boolArg(args, "confirm") {
 		return toolErr("Without site this makes " + name + " " + version + " the default for every project on this machine. Nothing has been changed. Tell the user, or pass site to pin it for one project, then re-run this call with confirm: true."), nil
 	}
-	return runLerdRuntime(cmd...)
+	return runLerdRuntime(runLerdLong, cmd...)
 }
 
-func runLerdRuntime(cmd ...string) (any, *rpcError) {
-	out, err := runLerdLong(cmd...)
+func runLerdRuntime(run func(...string) (string, error), cmd ...string) (any, *rpcError) {
+	out, err := run(cmd...)
 	if err != nil {
-		return toolErr(stripANSI(out)), nil
+		return toolErr(out), nil
 	}
 	if out == "" {
 		out = "Done: lerd " + strings.Join(cmd, " ")
 	}
-	return toolOK(stripANSI(out)), nil
+	return toolOK(out), nil
 }
