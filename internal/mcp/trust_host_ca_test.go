@@ -32,7 +32,7 @@ func recordLerd(t *testing.T, failOn string) *[]string {
 	var ran []string
 	prev := runLerdLongFn
 	t.Cleanup(func() { runLerdLongFn = prev })
-	runLerdLongFn = func(args ...string) (string, error) {
+	runLerdLongFn = func(_ bool, args ...string) (string, error) {
 		ran = append(ran, strings.Join(args, " "))
 		if args[0] == failOn {
 			return "php:trust-host-ca needs the container runtime", errors.New("exit 1")
