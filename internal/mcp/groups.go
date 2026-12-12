@@ -173,6 +173,9 @@ var groupDispatch = map[string]map[string]handlerFn{
 		"ini_read":       execPHPIniRead,
 		"ini_write":      execPHPIniWrite,
 		"ini_reset":      execPHPIniReset,
+		"lang_list":      execLangList,
+		"lang_install":   execLangInstall,
+		"lang_use":       execLangUse,
 	},
 	"worker": {
 		"start":  execWorkerStart,
@@ -462,12 +465,12 @@ func envTool() mcpTool {
 func runtimeTool() mcpTool {
 	return mcpTool{
 		Name:        "runtime",
-		Description: "PHP/Node runtimes. action: versions, node_install, node_uninstall, node_manager, php_list, ext_list, ext_add, ext_remove, ports_list, ports_add, ports_remove, ini_read, ini_write, ini_reset. php_list flags base_update when a newer base image is published. ext_add/remove apply to EVERY PHP version and rebuild one version's image now (slow; a missing base image is disclosed for confirm: true); others rebuild on next use. ports_* publish host ports on a version's shell container; a busy port shifts to the next free one. ini_* edit php.ini: per-version (version=8.4) or shared (shared=true), where a per-version key wins; prefer shared.",
+		Description: "PHP/Node runtimes. action: versions, node_install, node_uninstall, node_manager, php_list, ext_list, ext_add, ext_remove, ports_list, ports_add, ports_remove, ini_read, ini_write, ini_reset, lang_list, lang_install, lang_use. lang_*: other runtimes frameworks need (go, rust), via mise. php_list flags base_update when a newer base image is published. ext_add/remove apply to EVERY PHP version and rebuild one version's image now (slow; a missing base image is disclosed for confirm: true); others rebuild on next use. ports_* publish host ports on a version's shell container; a busy port shifts to the next free one. ini_* edit php.ini: per-version (version=8.4) or shared (shared=true), where a per-version key wins; prefer shared.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"action":    {Type: "string", Enum: []string{"versions", "node_install", "node_uninstall", "node_manager", "php_list", "ext_list", "ext_add", "ext_remove", "ports_list", "ports_add", "ports_remove", "ini_read", "ini_write", "ini_reset"}},
-				"version":   {Type: "string", Description: "node_*: version/alias (20, lts). ports_*: PHP version. ext_*: which version to rebuild/report on now (the set applies to all). ini_*: PHP version (or shared=true)."},
+				"action":    {Type: "string", Enum: []string{"versions", "node_install", "node_uninstall", "node_manager", "php_list", "ext_list", "ext_add", "ext_remove", "ports_list", "ports_add", "ports_remove", "ini_read", "ini_write", "ini_reset", "lang_list", "lang_install", "lang_use"}},
+				"version":   {Type: "string", Description: "node_*: version/alias (20, lts). lang_*: version, or default. ports_*: PHP version. ext_*: which version to rebuild/report on now (the set applies to all). ini_*: PHP version (or shared=true)."},
 				"extension": {Type: "string", Description: "ext_add/ext_remove: extension name (imagick, redis, swoole)."},
 				"apk_deps":  {Type: "string", Description: "ext_add: extra Alpine build packages, space-separated."},
 				"host":      {Type: "integer", Description: "ports_add/remove: host port."},
@@ -475,7 +478,9 @@ func runtimeTool() mcpTool {
 				"shared":    {Type: "boolean", Description: "ini_*: target the shared file (all versions)."},
 				"manager":   {Type: "string", Enum: lerdNode.Selectable(), Description: "node_manager: target; omit to report the current one."},
 				"content":   {Type: "string", Description: "ini_write: full php.ini contents."},
-				"confirm":   {Type: "boolean", Description: "ext_add: proceed with the disclosed base image download."},
+				"confirm":   {Type: "boolean", Description: "ext_add/lang_install/lang_use: proceed with what the reply disclosed."},
+				"name":      {Type: "string", Description: "lang_*: runtime, e.g. go."},
+				"site":      {Type: "string", Description: "lang_use: pin for this site."},
 			},
 			Required: []string{"action"},
 		},

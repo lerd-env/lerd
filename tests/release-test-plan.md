@@ -1947,6 +1947,9 @@ compiler skips Rails. The lane needs at least one guest with all four.
       lerd publishes, shows up in `lerd db:snapshot:auto status` once opted in
 - [ ] The MCP `logs` tool lists `build` for a compiled site and its fetch
       returns the compiler's error from a failed build
+- [ ] The MCP `runtime` tool's `lang_list` shows a declared runtime as not
+      installed, `lang_install` installs it through mise, and `lang_list` then
+      shows it installed
 
 ## Sign-off
 
