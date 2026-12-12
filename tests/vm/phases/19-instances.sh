@@ -207,4 +207,61 @@ lerd instance remove eu </dev/null >/dev/null 2>&1
 mysql_q "DROP DATABASE IF EXISTS \`${name//./_}_eu\`; DROP DATABASE IF EXISTS \`${name//./_}_us\`"
 cp /tmp/lerd-vm-lerd.yaml .lerd.yaml && rm -f /tmp/lerd-vm-lerd.yaml /tmp/lerd-vm-same.yaml /tmp/lerd-vm-VmMark.php public/vm-instance.php public/vm-prefix.php
 lerd link </dev/null >/dev/null 2>&1
-expect_200 19.25 "$scheme://$host/"
+# The native PHP runtime keeps an instance's values in lerd's run directory and
+# loads them for requests, the console and workers, and still refuses env_provider.
+# A job leaves a file named for the instance and values its worker ran with.
+native_worker_runs_as_eu() {
+	rm -f storage/logs/vm-ran-*
+	lerd artisan -i eu tinker --execute 'App\Jobs\VmMark::dispatch(1);' >/dev/null 2>&1 || return 1
+	for _ in $(seq 30); do
+		[ -e storage/logs/vm-ran-eu-1 ] && break
+		sleep 1
+	done
+	[ -e storage/logs/vm-ran-eu-1 ] && [ "$(cat storage/logs/vm-ran-eu-1)" = eu ]
+}
+if [ "$(uname)" = Darwin ] && lerd php:runtime 2>/dev/null | grep -q 'runtime: native'; then
+	printf '<?php echo getenv("LERD_INSTANCE"), "|", getenv("VM_REGION"), "|", getenv("DB_DATABASE"), "|", getenv("LERD_BRANCH");\n' >public/vm-instance.php
+	mkdir -p app/Jobs
+	cat >app/Jobs/VmMark.php <<'PHP'
+<?php
+
+namespace App\Jobs;
+
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+
+class VmMark implements ShouldQueue
+{
+    use Queueable;
+
+    public function __construct(public int $n) {}
+
+    public function handle(): void
+    {
+        file_put_contents(storage_path('logs/vm-ran-'.getenv('LERD_INSTANCE').'-'.$this->n), getenv('VM_REGION'));
+    }
+}
+PHP
+	lerd instance add eu --env VM_REGION=eu --env QUEUE_CONNECTION=database </dev/null >/dev/null 2>&1
+	check "19.25 on native PHP an instance's values are a file only you can read" bash -c "[ \"\$(stat -f %Lp ~/.local/share/lerd/run/env/'$name@eu.env')\" = 600 ]"
+	check_out "19.25 [partial] and a request on its domain runs as it" "^eu\|eu\|${name//./_}_eu\|" seen "eu.$host"
+	check_out "19.26 on native PHP the console refuses without -i and names the instance" "runs as several instances, name one with -i: eu" bash -c 'lerd artisan migrate --force </dev/null 2>&1'
+	check_out "19.26 [partial] and runs as the instance with -i" "^eu$" bash -c "lerd artisan -i eu tinker --execute 'echo getenv(\"VM_REGION\");' </dev/null 2>/dev/null | tail -1"
+	lerd worker start queue </dev/null >/dev/null 2>&1
+	check "19.27 on native PHP a job dispatched as an instance runs on its worker, as it" native_worker_runs_as_eu
+	lerd worker stop queue </dev/null >/dev/null 2>&1
+	rm -f app/Jobs/VmMark.php storage/logs/vm-ran-* public/vm-instance.php
+	rmdir app/Jobs 2>/dev/null
+	cp .lerd.yaml /tmp/lerd-vm-native.yaml
+	printf 'env_provider: echo VM_SECRET=1\n' >>.lerd.yaml
+	check_out "19.28 on native PHP an env_provider is still refused" "env_provider is not supported on the native PHP runtime" bash -c 'lerd env --yes </dev/null 2>&1'
+	cp /tmp/lerd-vm-native.yaml .lerd.yaml && rm -f /tmp/lerd-vm-native.yaml
+	lerd instance remove eu </dev/null >/dev/null 2>&1
+	mysql_q "DROP DATABASE IF EXISTS \`${name//./_}_eu\`"
+	lerd link </dev/null >/dev/null 2>&1
+else
+	for c in "19.25 native instance values" "19.26 native console refuses without -i" "19.27 native instance worker" "19.28 native env_provider refused"; do
+		skip "$c" "the native PHP runtime is macOS only"
+	done
+fi
+expect_200 19.29 "$scheme://$host/"

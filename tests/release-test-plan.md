@@ -1972,6 +1972,12 @@ Runs on demo as phase 5 leaves it, on MySQL. It adds the instances `eu` and
       their units
 - [ ] `lerd instance remove` stops serving the instance, and without a
       terminal keeps its database
+- [ ] On macOS's native PHP runtime, an instance's values are a file only you
+      can read under lerd's run directory, and a request on its domain runs as it
+- [ ] On the native runtime, `lerd artisan migrate` without `-i` refuses, and
+      `lerd artisan -i eu` runs as eu
+- [ ] On the native runtime, an instance's queue worker runs as that instance
+- [ ] On the native runtime, an `env_provider` is still refused
 - [ ] The site answers **200** after all of it
 
 ## Sign-off
