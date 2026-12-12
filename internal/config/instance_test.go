@@ -805,14 +805,18 @@ func TestSiteInstances_leavesOutAnotherSitesOlderWorktree(t *testing.T) {
 	}
 }
 
-// Site x's instance y-z-w and site x-y's worktree z-w both run lerd-<worker>-x-y-z-w.
-// The later owner must not hide the instance, or site x-y-z could add worktree w.
+// Two sites' claims on one unit merge. Site x's instance y-z-w and site x-y's worktree
+// z-w both run x-y-z-w, which stays an instance's; site p-q-r and site p's worktree
+// q-r both run p-q-r, which stays a checkout's, so p-q's instance r is refused.
 func TestSiteWorktreeUnitsFree_twoSitesOwningOneUnitKeepTheInstance(t *testing.T) {
 	setConfigDir(t)
 	sites := []Site{
 		{Name: "x", Domains: []string{"x.test"}, Path: t.TempDir()},
 		{Name: "x-y", Domains: []string{"x-y.test"}, Path: t.TempDir()},
 		{Name: "x-y-z", Domains: []string{"x-y-z.test"}, Path: t.TempDir()},
+		{Name: "p-q-r", Domains: []string{"p-q-r.test"}, Path: t.TempDir()},
+		{Name: "p", Domains: []string{"p.test"}, Path: t.TempDir()},
+		{Name: "p-q", Domains: []string{"p-q.test"}, Path: t.TempDir()},
 	}
 	for _, s := range sites {
 		if err := AddSite(s); err != nil {
@@ -822,16 +826,23 @@ func TestSiteWorktreeUnitsFree_twoSitesOwningOneUnitKeepTheInstance(t *testing.T
 	prev := WorktreeCheckouts
 	t.Cleanup(func() { WorktreeCheckouts = prev })
 	WorktreeCheckouts = func(s *Site) []string {
-		if s.Name == "x-y" {
+		switch s.Name {
+		case "x-y":
 			return []string{"/wt/z-w"}
+		case "p":
+			return []string{"/wt/q-r"}
 		}
 		return nil
 	}
 	writeProjectFile(t, sites[0].Path, ".lerd.yaml", "instances:\n  y-z-w: {}\n")
 	writeProjectFile(t, sites[2].Path, ".lerd.yaml", "instances:\n  q: {}\n")
+	writeProjectFile(t, sites[5].Path, ".lerd.yaml", "instances:\n  r: {}\n")
 
 	if err := sites[2].WorktreeUnitsFree("/p/w"); err == nil || !strings.Contains(err.Error(), "x-y-z-w would be site x's") {
 		t.Errorf("x-y-z adding worktree w: %v, want a refusal naming site x", err)
+	}
+	if _, err := sites[5].Instances(); err == nil || !strings.Contains(err.Error(), "site p-q-r") {
+		t.Errorf("p-q's instance r: %v, want a refusal naming site p-q-r", err)
 	}
 }
 

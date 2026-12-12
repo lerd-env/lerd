@@ -191,6 +191,9 @@ func DeclaredInstanceNames(dir string) []string {
 // lists less any that a conflicting worker supersedes. ok is false when the
 // worker runs once for the site: it is not per instance, or there are none.
 func (s *Site) WorkerInstances(name string, w FrameworkWorker) (insts []Instance, ok bool) {
+	if !w.IsPerInstance() {
+		return nil, false
+	}
 	all, _ := s.Instances()
 	return s.WorkerInstancesAmong(all, name, w)
 }
