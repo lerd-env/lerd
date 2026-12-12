@@ -8,3 +8,5 @@ bun.lock
 # paraglide writes a cache beside the inlang settings on every build.
 project.inlang/*
 !project.inlang/settings.json
+# vitest writes its run results here.
+.vitest/
