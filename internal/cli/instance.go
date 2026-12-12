@@ -104,6 +104,12 @@ func runInstanceAdd(name string, inst config.InstanceConfig) error {
 	if err != nil {
 		return err
 	}
+	return AddInstance(site, name, inst)
+}
+
+// AddInstance declares the instance in the site's .lerd.yaml, sets it up,
+// serves it and starts its workers: lerd instance add, for the dashboard too.
+func AddInstance(site *config.Site, name string, inst config.InstanceConfig) error {
 	tld := config.EffectiveTLD()
 	for _, d := range inst.Domains {
 		if linker.IsReservedDomain(config.ProjectDomainKey(d, tld) + "." + tld) {
@@ -141,6 +147,12 @@ func runInstanceRemove(name string) error {
 	if err != nil {
 		return err
 	}
+	return RemoveInstance(site, name)
+}
+
+// RemoveInstance takes the instance out of .lerd.yaml and stops serving it:
+// lerd instance remove. Without a terminal its databases are kept.
+func RemoveInstance(site *config.Site, name string) error {
 	db, service := instanceServerDatabase(site, name)
 	dbs := removedInstanceDBs(site.Name, db)
 	if err := removeInstance(site, name); err != nil {
@@ -155,6 +167,44 @@ func runInstanceRemove(name string) error {
 		return nil
 	}
 	return promptDropInstanceDB(site.Name, name, service, dbs)
+}
+
+// StartInstanceWorker starts one instance's copy of a worker on the checkout
+// at sitePath, the site's or a worktree's: lerd worker start <name> -i <instance>.
+// tuned carries the tune_command values the user overrode, nil when none were.
+func StartInstanceWorker(site *config.Site, sitePath, instance, name string, tuned map[string]string) error {
+	_, fw, phpVersion, err := resolveSiteAndFramework(sitePath)
+	if err != nil {
+		return err
+	}
+	w, err := frameworkWorkerFrom(fw, name)
+	if err != nil {
+		return err
+	}
+	if err := checkWorkerInstance(site, sitePath, name, w, instance); err != nil {
+		return err
+	}
+	if err := persistWorkerOptions(sitePath, name, w, tuned); err != nil {
+		return err
+	}
+	// Not recorded: the instance's list already runs it, and recording would
+	// make it the site's, run by every instance without a list.
+	return startWorkerAs(site.Name, sitePath, instance, phpVersion, name, w, false)
+}
+
+// StopInstanceWorker stops one instance's copy of a worker on the checkout at
+// sitePath: lerd worker stop <name> -i <instance>. Not recorded, as lerd start
+// reruns it.
+func StopInstanceWorker(site *config.Site, sitePath, instance, name string) error {
+	_, fw, _, err := resolveSiteAndFramework(sitePath)
+	if err != nil {
+		return err
+	}
+	if err := checkWorkerInstance(site, sitePath, name, fw.Workers[name], instance); err != nil {
+		return err
+	}
+	unit, _ := instanceWorkerNames(site.Name, sitePath, instance, name)
+	return stopWorkerUnit(unit, instanceWorkerLabel(name, instance), site.Name)
 }
 
 // instanceAdded creates a newly declared instance's database on a database

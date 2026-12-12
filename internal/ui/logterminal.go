@@ -35,17 +35,24 @@ func unitForLogPath(path string) (string, bool) {
 			return config.WorkerUnit(kind, parts[0], ""), true
 		}
 	}
-	// /api/worker/{site}/{worker}[/{instance}]/logs — unit: lerd-{worker}-{site}[-{instance}]
+	// /api/worker/{site}/{worker}[/{instance}[/{worktree}]]/logs — unit:
+	// lerd-{worker}-{site}[-{instance}[-{worktree}]], a worktree's instance copy.
 	if rest, ok := strings.CutPrefix(path, "/api/worker/"); ok {
 		parts := strings.Split(rest, "/")
-		if len(parts) < 3 || len(parts) > 4 || parts[len(parts)-1] != "logs" ||
+		if len(parts) < 3 || len(parts) > 5 || parts[len(parts)-1] != "logs" ||
 			!allowedQueueUnit.MatchString(parts[0]) || !allowedQueueUnit.MatchString(parts[1]) {
 			return "", false
 		}
-		if len(parts) == 4 {
-			if config.ValidateInstanceName(parts[2]) != nil {
+		if len(parts) >= 4 && config.ValidateInstanceName(parts[2]) != nil {
+			return "", false
+		}
+		switch len(parts) {
+		case 5:
+			if !allowedQueueUnit.MatchString(parts[3]) {
 				return "", false
 			}
+			return config.WorktreeInstanceWorkerUnit(parts[1], parts[0], parts[2], parts[3]), true
+		case 4:
 			return config.InstanceWorkerUnit(parts[1], parts[0], parts[2]), true
 		}
 		return config.WorkerUnit(parts[1], parts[0], ""), true

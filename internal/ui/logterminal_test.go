@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 func TestUnitForLogPath(t *testing.T) {
@@ -30,6 +32,9 @@ func TestUnitForLogPath(t *testing.T) {
 		{"/api/worker/alpha/AllQueue/logs", "lerd-AllQueue-alpha"},
 		// An instance's unit carries the instance after the site.
 		{"/api/worker/alpha/queue/eu/logs", "lerd-queue-alpha-eu"},
+		{"/api/worker/alpha/queue/eu/feature/logs", "lerd-queue-alpha-eu-feature"},
+		// A dotted folder (acme.com-feat) arrives as the slug its unit is named with.
+		{"/api/worker/alpha/queue/eu/" + config.WorktreeUnitSlug("acme.com-feat") + "/logs", config.WorktreeInstanceWorkerUnit("queue", "alpha", "eu", "acme.com-feat")},
 	}
 	for _, c := range cases {
 		got, ok := unitForLogPath(c.path)
@@ -49,7 +54,9 @@ func TestUnitForLogPath_Rejects(t *testing.T) {
 		"/api/queue//logs",
 		"/api/worker/alpha/logs",
 		"/api/worker/alpha/queue/EU/logs", // not an instance name
-		"/api/worker/alpha/queue/eu/x/logs",
+		"/api/worker/alpha/queue/eu/x/y/logs",
+		"/api/worker/alpha/queue/EU/feature/logs",
+		"/api/worker/alpha/queue/eu/acme.com-feat/logs", // the folder, not its slug
 		"/api/app-logs/alpha",
 		"http://evil/api/logs/lerd-nginx",
 	} {

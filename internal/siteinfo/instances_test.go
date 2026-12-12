@@ -108,3 +108,39 @@ func TestEnrichInstances_readsEachInstancesValues(t *testing.T) {
 		t.Errorf("instances = %+v\nwant %+v", e.Instances, want)
 	}
 }
+
+// A worktree of an app with instances runs each instance's copy of a worker as
+// its own unit, so each instance lists the worktree copies it runs.
+func TestEnrichWorktreeInstanceWorkers_listsEachInstancesWorktreeCopies(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue, schedule]\ninstances:\n  eu: {}\n  us:\n    workers: [schedule]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	origUnit := unitStatusFn
+	unitStatusFn = func(name string) (string, error) {
+		if name == "lerd-queue-acme-eu-feat" {
+			return "active", nil
+		}
+		return "inactive", nil
+	}
+	t.Cleanup(func() { unitStatusFn = origUnit })
+	once := false
+	fw := &config.Framework{Workers: map[string]config.FrameworkWorker{
+		"queue":    {Label: "Queue", Command: "php artisan queue:work"},
+		"schedule": {Label: "Schedule", Command: "php artisan schedule:work"},
+		"vite":     {Label: "Vite", Command: "npm run dev", PerInstance: &once},
+	}}
+	site := config.Site{Name: "acme", Path: dir, Domains: []string{"acme.test"}}
+	workers := []WorkerInfo{{Name: "queue", Label: "Queue"}, {Name: "schedule", Label: "Schedule"}, {Name: "vite", Label: "Vite"}}
+
+	got := enrichWorktreeInstanceWorkers(site, filepath.Join(t.TempDir(), "feat"), fw, workers)
+	want := map[string][]WorkerInfo{
+		"eu": {{Name: "queue", Label: "Queue", Running: true}, {Name: "schedule", Label: "Schedule"}},
+		"us": {{Name: "schedule", Label: "Schedule"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("worktree instance workers = %+v\nwant %+v", got, want)
+	}
+}

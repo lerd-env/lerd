@@ -90,6 +90,12 @@ type WorktreeInfo struct {
 	// Per-worktree worker state (lerd-<wname>-<site>-<wtBase>).
 	// queue/schedule/reverb/horizon are excluded; those bind to the parent.
 	FrameworkWorkers []WorkerInfo
+	// InstanceWorkers maps each instance to the state of its worktree copy of
+	// every worker the worktree runs per instance (lerd-<w>-<site>-<inst>-<wtBase>).
+	InstanceWorkers map[string][]WorkerInfo
+	// InstancesLeftOut says the worktree serves none of the site's instances,
+	// since a unit it would run for them is another's.
+	InstancesLeftOut bool
 	// IdleSuspended names the worktree's workers the idle engine stopped, so a
 	// row can read "suspended" instead of "stopped".
 	IdleSuspended []string
@@ -887,9 +893,40 @@ func enrichWorktreeWorkers(siteName, wtPath string, fw *config.Framework) []Work
 	return out
 }
 
+// enrichWorktreeInstanceWorkers lists, per instance, the state of its copy in
+// the worktree at wtPath of each of workers the worktree runs per instance.
+func enrichWorktreeInstanceWorkers(s config.Site, wtPath string, fw *config.Framework, workers []WorkerInfo) map[string][]WorkerInfo {
+	out := map[string][]WorkerInfo{}
+	for _, wi := range workers {
+		w := fw.Workers[wi.Name]
+		insts, ok := s.WorktreeWorkerInstances(wi.Name, w)
+		if !ok {
+			continue
+		}
+		for _, inst := range insts {
+			unit := config.WorktreeInstanceWorkerUnit(wi.Name, s.Name, inst.Name, filepath.Base(wtPath))
+			service, _ := unitStatusFn(unit)
+			timer := ""
+			if w.Schedule != "" {
+				timer, _ = unitStatusFn(unit + ".timer")
+			}
+			running, failing := workerLiveness(w.Schedule, service, timer)
+			out[inst.Name] = append(out[inst.Name], WorkerInfo{Name: wi.Name, Label: wi.Label, Running: running, Failing: failing})
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func (e *EnrichedSite) enrichGit() {
 	e.Branch = gitpkg.MainBranch(e.Path)
 	if wts, err := gitpkg.ServableWorktrees(e.Path, e.PrimaryDomain()); err == nil {
+		var site *config.Site
+		if len(wts) > 0 {
+			site, _ = config.FindSite(e.Name)
+		}
 		for _, wt := range wts {
 			info := WorktreeInfo{
 				Branch:      wt.Branch,
@@ -916,10 +953,16 @@ func (e *EnrichedSite) enrichGit() {
 			if entry, ok, err := config.FindWorktreeLAN(e.Name, wt.Branch); err == nil && ok {
 				info.LANPort = entry.Port
 			}
+			if site != nil {
+				info.InstancesLeftOut = site.WorktreeInstanceClash(wt.Path).Taken()
+			}
 			if fw, ok := config.GetFrameworkForDir(e.FrameworkName, wt.Path); ok {
 				info.FrameworkVersion = frameworkVersionOf(fw)
 				info.FrameworkLabel = frameworkLabel(e.FrameworkName, wt.Path, fw, true)
 				info.FrameworkWorkers = enrichWorktreeWorkers(e.Name, wt.Path, fw)
+				if site != nil && !info.InstancesLeftOut {
+					info.InstanceWorkers = enrichWorktreeInstanceWorkers(*site, wt.Path, fw, info.FrameworkWorkers)
+				}
 			} else {
 				info.FrameworkLabel = e.FrameworkLabel
 			}

@@ -271,22 +271,15 @@ func runWorkerStart(name, instance string, tuned map[string]string) error {
 	if err != nil {
 		return err
 	}
+	if instance != "" {
+		return StartInstanceWorker(site, cwd, instance, name, tuned)
+	}
 	w, err := frameworkWorkerFrom(fw, name)
 	if err != nil {
 		return err
 	}
-	if instance != "" {
-		if err := checkWorkerInstance(site, cwd, name, w, instance); err != nil {
-			return err
-		}
-	}
 	if err := persistWorkerOptions(cwd, name, w, tuned); err != nil {
 		return err
-	}
-	if instance != "" {
-		// Not recorded: the instance's list already runs it, and recording would
-		// make it the site's, run by every instance without a list.
-		return startWorkerAs(site.Name, cwd, instance, phpVersion, name, w, false)
 	}
 	return WorkerStartForSite(site.Name, cwd, phpVersion, name, w, true)
 }
@@ -304,11 +297,7 @@ func runWorkerStop(name, instance string) error {
 		return err
 	}
 	if instance != "" {
-		if err := checkWorkerInstance(site, cwd, name, fw.Workers[name], instance); err != nil {
-			return err
-		}
-		unit, _ := instanceWorkerNames(site.Name, cwd, instance, name)
-		return stopWorkerUnit(unit, instanceWorkerLabel(name, instance), site.Name)
+		return StopInstanceWorker(site, cwd, instance, name)
 	}
 	if _, ok := fw.Workers[name]; !ok {
 		if !isServiceActiveOrRestarting(WorkerUnitName(site.Name, cwd, name)) {

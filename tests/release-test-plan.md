@@ -1962,6 +1962,10 @@ Runs on demo as phase 5 leaves it, on MySQL. It adds the instances `eu` and
 - [ ] With two instances on Redis, every job dispatched from one runs on that
       instance's own worker
 - [ ] The dashboard API and MCP's site list report the instances
+- [ ] The dashboard's queue toggle with eu picked starts eu's queue and leaves
+      us's stopped
+- [ ] Manage Domains adds an instance and removes it again, as `lerd instance`
+      does
 - [ ] On a guest with lerd DNS, `lerd dns:disable` with the TLD rewrite
       declined, then `lerd dns:enable`, rewrite each instance's `APP_URL`
 - [ ] A worktree answers **200** at `<branch>.eu.<site>`, as the instance,
