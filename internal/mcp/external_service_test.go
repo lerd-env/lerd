@@ -133,3 +133,10 @@ func TestServiceUse_needsAProject(t *testing.T) {
 		t.Fatalf("isErr=%v text=%q", isErr, text)
 	}
 }
+
+// use acts on a project, so the schema has to let a caller name it.
+func TestServiceTool_advertisesPathForUse(t *testing.T) {
+	if _, ok := serviceTool().InputSchema.Properties["path"]; !ok {
+		t.Fatal("service tool does not advertise path, so use can only act on the server's own directory")
+	}
+}

@@ -57,7 +57,7 @@ Actions: `start`, `stop`, `restart`, `pin`, `unpin`, `update`, `rollback`, `migr
 - `port` moves the service's primary published host port (`published_port`, or `reset: true` for the default); it stays bound to 127.0.0.1, the container-internal port is unchanged, and a host-proxy site that points at the old port is realigned automatically
 - `entities` lists what a service holds that is not a database: the kinds its preset declares (RustFS buckets today, more later), each kind's rows and the actions it supports. Databases have their own tool, so they are not repeated here. `entity_action` runs one of those declared actions (`kind`, `entity`, `entity_action`); export and import stream a file and stay on the CLI and the dashboard
 - `config_*` read/write/restore/reset a service's runtime tuning override
-- `external` adds a server lerd does not run, such as DBngin or a remote redis, meilisearch or mail server (`name`, `engine`, `host`, `port`, `user`, `password`, `tools`); it connects first and saves nothing on failure. Ask the user for the password. `use` then points the project at it in place of the service filling that role and rewrites the env
+- `external` adds a server lerd does not run, such as DBngin or a remote redis, meilisearch or mail server (`name`, `engine`, `host`, `port`, `user`, `password`, `tools`); it connects first and saves nothing on failure. Ask the user for the password. `use` then points the project (`path`) at it in place of the service filling that role and rewrites the env
 
 #### `db` — databases
 Actions: `list`, `set`, `move`, `create`, `export`, `import`, `snapshot`, `snapshots`, `restore`, `snapshot_delete`, `snapshot_keep`, `auto`, `auto_set`, `extension_list`, `extension_add`.

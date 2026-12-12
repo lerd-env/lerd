@@ -395,6 +395,7 @@ func serviceTool() mcpTool {
 				"user":           {Type: "string", Description: "external: login."},
 				"password":       {Type: "string", Description: "external: ask the user."},
 				"tools":          {Type: "string", Description: "external: DB clients dir."},
+				"path":           {Type: "string", Description: "use: project root. Defaults to cwd."},
 				"remove":         {Type: "boolean", Description: "expose: remove the mapping."},
 				"published_port": {Type: "integer", Description: "port: new host port (0=default)."},
 				"container_port": {Type: "integer", Description: "port: a mapping's container port."},
