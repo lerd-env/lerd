@@ -124,7 +124,9 @@ func redeemVhostClaim(w http.ResponseWriter, r *http.Request, nonce string) {
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, safeClaimNext(r.URL.Query().Get("next")), http.StatusFound)
+	// Anchored to the vhost origin so the target can never leave it, whatever
+	// a browser makes of the path.
+	http.Redirect(w, r, dashboard.VhostURL+safeClaimNext(r.URL.Query().Get("next")), http.StatusFound)
 }
 
 // handleVhostClaim issues a claim on :7073. Only a direct loopback request
