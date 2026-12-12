@@ -10,9 +10,9 @@ import (
 func stubLerd(t *testing.T, out string, err error) *[]string {
 	t.Helper()
 	var got []string
-	prev := runIn
-	t.Cleanup(func() { runIn = prev })
-	runIn = func(_, _ string, args ...string) (string, error) {
+	prev := runLerdLongFn
+	t.Cleanup(func() { runLerdLongFn = prev })
+	runLerdLongFn = func(args ...string) (string, error) {
 		got = args
 		return out, err
 	}
@@ -39,14 +39,14 @@ func TestLangList_runsRuntimeList(t *testing.T) {
 
 func TestLangInstall_installsTheNamedRuntime(t *testing.T) {
 	got := stubLerd(t, "installed go", nil)
-	if text, isErr := callRuntime(t, map[string]any{"action": "lang_install", "name": "go"}); isErr {
+	if text, isErr := callRuntime(t, map[string]any{"action": "lang_install", "name": "go", "confirm": true}); isErr {
 		t.Fatalf("error: %s", text)
 	}
 	if strings.Join(*got, " ") != "runtime:install go" {
 		t.Fatalf("ran %v", *got)
 	}
 	got = stubLerd(t, "", nil)
-	callRuntime(t, map[string]any{"action": "lang_install", "name": "go", "version": "1.22"})
+	callRuntime(t, map[string]any{"action": "lang_install", "name": "go", "version": "1.22", "confirm": true})
 	if strings.Join(*got, " ") != "runtime:install go 1.22" {
 		t.Fatalf("ran %v", *got)
 	}
@@ -62,7 +62,7 @@ func TestLangInstall_needsAName(t *testing.T) {
 
 func TestLangInstall_reportsAFailedInstall(t *testing.T) {
 	stubLerd(t, "zig is not a runtime any installed framework declares", errors.New("exit status 1"))
-	text, isErr := callRuntime(t, map[string]any{"action": "lang_install", "name": "zig"})
+	text, isErr := callRuntime(t, map[string]any{"action": "lang_install", "name": "zig", "confirm": true})
 	if !isErr || !strings.Contains(text, "zig is not a runtime") {
 		t.Fatalf("isErr=%v text=%q", isErr, text)
 	}
@@ -70,7 +70,7 @@ func TestLangInstall_reportsAFailedInstall(t *testing.T) {
 
 func TestLangUse_setsTheDefaultOrASitePin(t *testing.T) {
 	got := stubLerd(t, "", nil)
-	callRuntime(t, map[string]any{"action": "lang_use", "name": "go", "version": "1.22.0"})
+	callRuntime(t, map[string]any{"action": "lang_use", "name": "go", "version": "1.22.0", "confirm": true})
 	if strings.Join(*got, " ") != "runtime:use go 1.22.0" {
 		t.Fatalf("ran %v", *got)
 	}
@@ -78,5 +78,29 @@ func TestLangUse_setsTheDefaultOrASitePin(t *testing.T) {
 	callRuntime(t, map[string]any{"action": "lang_use", "name": "go", "version": "default", "site": "api"})
 	if strings.Join(*got, " ") != "runtime:use go default --site api" {
 		t.Fatalf("ran %v", *got)
+	}
+}
+
+// Installing a toolchain or moving the machine's default changes every
+// project, so it waits for confirm: true; a site's own pin does not.
+func TestLang_hostWideChangesWaitForConfirm(t *testing.T) {
+	for _, args := range []map[string]any{
+		{"action": "lang_install", "name": "go"},
+		{"action": "lang_use", "name": "go", "version": "1.22.0"},
+	} {
+		got := stubLerd(t, "", nil)
+		text, isErr := callRuntime(t, args)
+		if !isErr || !strings.Contains(text, "confirm: true") || *got != nil {
+			t.Errorf("%v: isErr=%v ran %v text=%q", args, isErr, *got, text)
+		}
+		args["confirm"] = true
+		got = stubLerd(t, "", nil)
+		if text, isErr := callRuntime(t, args); isErr || *got == nil {
+			t.Errorf("%v with confirm: isErr=%v ran %v text=%q", args, isErr, *got, text)
+		}
+	}
+	got := stubLerd(t, "", nil)
+	if text, isErr := callRuntime(t, map[string]any{"action": "lang_use", "name": "go", "version": "1.22.0", "site": "api"}); isErr || *got == nil {
+		t.Errorf("a site pin asked for confirm: %q", text)
 	}
 }

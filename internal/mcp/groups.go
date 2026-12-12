@@ -484,7 +484,7 @@ func runtimeTool() mcpTool {
 				"shared":    {Type: "boolean", Description: "ini_*: target the shared file (all versions)."},
 				"manager":   {Type: "string", Enum: lerdNode.Selectable(), Description: "node_manager: target; omit to report the current one."},
 				"content":   {Type: "string", Description: "ini_write: full php.ini contents."},
-				"confirm":   {Type: "boolean", Description: "ext_add: proceed with the disclosed base image download."},
+				"confirm":   {Type: "boolean", Description: "ext_add/lang_install/lang_use: proceed with what the reply disclosed."},
 				"name":      {Type: "string", Description: "lang_*: runtime, e.g. go."},
 				"site":      {Type: "string", Description: "lang_use: pin for this site."},
 			},
