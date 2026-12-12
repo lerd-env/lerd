@@ -113,6 +113,16 @@ func ReinstallService(name string, opts ReinstallOptions, emit func(PhaseEvent))
 		return err
 	}
 
+	// Wake a VM auto-stop left down before the image checks; holding it keeps
+	// it from parking in the gap between remove and install.
+	if podman.MachineWake != nil {
+		release, err := podman.MachineWake("lerd-" + name)
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
+
 	if err := reinstallValidateFn(name, spec); err != nil {
 		return fmt.Errorf("reinstall: pre-flight: %w", err)
 	}
