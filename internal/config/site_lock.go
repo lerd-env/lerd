@@ -41,6 +41,24 @@ func LockDevServerPorts() (unlock func(), err error) {
 	}, nil
 }
 
+var pluginProcessMu sync.Mutex
+
+// LockPluginProcesses serialises writing, starting and removing plugin process
+// units across the CLI and lerd-ui, so a start never lands between a stop and
+// the unit's removal.
+func LockPluginProcesses() (unlock func(), err error) {
+	pluginProcessMu.Lock()
+	release, err := flockFile("plugin-processes.lock")
+	if err != nil {
+		pluginProcessMu.Unlock()
+		return nil, fmt.Errorf("locking the plugin processes: %w", err)
+	}
+	return func() {
+		release()
+		pluginProcessMu.Unlock()
+	}, nil
+}
+
 // flockFile takes an exclusive lock on name in the data dir.
 func flockFile(name string) (release func(), err error) {
 	path := filepath.Join(DataDir(), name)

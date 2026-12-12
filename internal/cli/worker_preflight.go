@@ -10,10 +10,19 @@ import (
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
-	"github.com/geodro/lerd/internal/envfile"
 	nodeDet "github.com/geodro/lerd/internal/node"
+	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 )
+
+// refusePluginProcessUnit refuses a worker unit spelled like a plugin process's
+// lerd-plugin-<plugin>-<process>, whatever worker and site names produced it.
+func refusePluginProcessUnit(unitName string) error {
+	if plugins.IsProcessUnit(unitName) {
+		return fmt.Errorf("worker unit %s would take a plugin process's name: rename the worker so its unit does not start with lerd-plugin-", unitName)
+	}
+	return nil
+}
 
 // validateWorkerUnitFields refuses any value that would break out of its line
 // in a generated unit. Every one of these is interpolated into a single-line
@@ -141,11 +150,8 @@ func requiredServiceFor(sitePath string, w config.FrameworkWorker) string {
 	if w.RequiresService == nil || w.RequiresService.Name == "" {
 		return ""
 	}
-	if cond := w.RequiresService.WhenEnv; cond != "" {
-		key, want, ok := strings.Cut(cond, "=")
-		if !ok || envfile.ReadKey(filepath.Join(sitePath, ".env"), key) != want {
-			return ""
-		}
+	if cond := w.RequiresService.WhenEnv; cond != "" && !config.EnvHolds(sitePath, cond) {
+		return ""
 	}
 	if config.ExternalServiceFilling(sitePath, w.RequiresService.Name) != nil {
 		return ""

@@ -64,12 +64,14 @@ type Feature struct {
 	Kind   string `json:"kind"`
 	Name   string `json:"name"`
 	Detail string `json:"detail,omitempty"`
+	// State is whether a process runs, filled in by whoever can ask its unit.
+	State string `json:"state,omitempty"`
 }
 
 // Features lists what the plugin adds, named the way the user meets each one.
 func (p *Plugin) Features() []Feature {
 	var out []Feature
-	add := func(kind, name, detail string) { out = append(out, Feature{kind, name, detail}) }
+	add := func(kind, name, detail string) { out = append(out, Feature{Kind: kind, Name: name, Detail: detail}) }
 	for _, c := range p.Commands {
 		add("command", "lerd "+p.Name+":"+c.Name, c.Usage)
 	}
@@ -121,6 +123,9 @@ func (p *Plugin) Features() []Feature {
 	}
 	if p.Notifications {
 		add("notifications", "", "")
+	}
+	for _, proc := range p.Processes {
+		add("process", proc.Name, proc.Run)
 	}
 	return out
 }

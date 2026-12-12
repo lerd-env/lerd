@@ -201,6 +201,9 @@ export interface ManagedPlugin {
   schedules?: PluginSchedule[];
   // What an answer about its schedules covers, sent back with the answer.
   schedule_scope?: string;
+  // Whether it may run its processes in the background, and what an answer covers.
+  process?: 'none' | 'pending' | 'allowed' | 'denied';
+  process_scope?: string;
 }
 
 export interface PluginSchedule {
@@ -216,6 +219,8 @@ export interface PluginFeature {
   kind: string;
   name: string;
   detail?: string;
+  // A process's state: active, inactive or failed.
+  state?: string;
 }
 
 // The plugin's docs as an HTML fragment lerd rendered from its markdown.
@@ -321,6 +326,16 @@ export async function setPluginNotifications(name: string, allowed: boolean): Pr
 // was shown, scope naming them; lerd refuses it if they have changed since.
 export async function setPluginSchedule(name: string, allowed: boolean, scope: string): Promise<string> {
   return mutate('/api/plugin-manager/' + encodeURIComponent(name) + '/schedule', {
+    method: 'POST',
+    body: JSON.stringify({ allowed, scope }),
+    headers: { 'Content-Type': 'application/json' }
+  });
+}
+
+// setPluginProcess records whether a plugin may run the processes the user was
+// shown in the background; turning it off stops them.
+export async function setPluginProcess(name: string, allowed: boolean, scope: string): Promise<string> {
+  return mutate('/api/plugin-manager/' + encodeURIComponent(name) + '/process', {
     method: 'POST',
     body: JSON.stringify({ allowed, scope }),
     headers: { 'Content-Type': 'application/json' }

@@ -48,20 +48,30 @@ export const diskLoaded = writable<boolean>(false);
 // reloads it at once through runCleanup.
 const POLL_INTERVAL_MS = 300_000;
 
-let inflight = false;
+let inflight: Promise<boolean> | null = null;
 
-export async function loadDisk(): Promise<void> {
-  if (inflight) return;
-  inflight = true;
-  try {
-    const res = await apiJson<DiskSnapshot>('/api/disk');
-    disk.set({ ...empty, ...res });
-    diskLoaded.set(true);
-  } catch {
-    /* keep previous */
-  } finally {
-    inflight = false;
-  }
+// loadDisk joins a read already under way rather than starting another, and
+// reports whether one landed; a failed read keeps the previous snapshot.
+export function loadDisk(): Promise<boolean> {
+  inflight ??= (async () => {
+    try {
+      const res = await apiJson<DiskSnapshot>('/api/disk');
+      disk.set({ ...empty, ...res });
+      diskLoaded.set(true);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      inflight = null;
+    }
+  })();
+  return inflight;
+}
+
+// refreshDisk waits out a read that may predate a change, then reads afresh.
+export async function refreshDisk(): Promise<boolean> {
+  if (inflight) await inflight;
+  return loadDisk();
 }
 
 // startDiskPolling mirrors the stats loop: an immediate fetch, then a slow poll
@@ -74,12 +84,14 @@ export interface CleanupResult {
   ok: boolean;
   removed: number;
   reclaimedBytes: number;
+  /** Whether the snapshot was read again after the reclaim. */
+  refreshed: boolean;
   error?: string;
 }
 
 // runCleanup reclaims the reclaimable disk. The daemon re-inspects and applies
 // its own fresh plan, so the client never sends a target list. A successful run
-// refreshes the snapshot so the widget reflects the freed space at once.
+// reads the snapshot again and reports whether that landed.
 export async function runCleanup(): Promise<CleanupResult> {
   try {
     const res = await apiFetch('/api/disk', { method: 'POST' });
@@ -89,11 +101,12 @@ export async function runCleanup(): Promise<CleanupResult> {
       reclaimed_bytes?: number;
       error?: string;
     };
-    if (data.ok) await loadDisk();
+    const refreshed = data.ok ? await refreshDisk() : false;
     return {
       ok: Boolean(data.ok),
       removed: data.removed ?? 0,
       reclaimedBytes: data.reclaimed_bytes ?? 0,
+      refreshed,
       error: data.error
     };
   } catch (e) {
@@ -101,6 +114,7 @@ export async function runCleanup(): Promise<CleanupResult> {
       ok: false,
       removed: 0,
       reclaimedBytes: 0,
+      refreshed: false,
       error: e instanceof Error ? e.message : m.common_requestFailed()
     };
   }

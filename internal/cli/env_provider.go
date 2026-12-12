@@ -6,7 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
@@ -14,11 +16,9 @@ import (
 	"github.com/geodro/lerd/internal/tools"
 )
 
-// refreshProvidedEnv runs the project's env_provider on the host and keeps its
-// dotenv output in the site's tmpfs file, which the PHP prepend loads for web
-// requests, workers and CLI alike. A project without a provider has any stale
-// file removed so secrets do not outlive the setting. approve records consent
-// up front, for `lerd env --yes` where there is no terminal to prompt on.
+// refreshProvidedEnv keeps the env_provider's output in the site's tmpfs file,
+// which the PHP prepend loads; a failed or refused run, or no provider, drops it,
+// so secrets never outlive it. approve is consent up front, for `lerd env --yes`.
 func refreshProvidedEnv(site config.Site, approve bool) error {
 	proj, err := config.LoadProjectConfig(site.Path)
 	if err != nil {
@@ -34,12 +34,18 @@ func refreshProvidedEnv(site config.Site, approve bool) error {
 	if !validProvidedEnvSite(site.Name) {
 		return fmt.Errorf("env_provider: site name %q cannot name a provided env file", site.Name)
 	}
+	unlock, err := lockProvidedEnv(site.Name)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if approve {
 		if err := config.ApproveSiteCommand(site.Name, proj.EnvProvider); err != nil {
 			return err
 		}
 	}
 	if err := approveHostCommand(site.Name, proj.EnvProvider, "env_provider"); err != nil {
+		dropProvidedEnv(site.Name)
 		return err
 	}
 
@@ -53,9 +59,54 @@ func refreshProvidedEnv(site config.Site, approve bool) error {
 	cmd.Stdout = &stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
+		// Stale secrets would serve silently; a missing one fails loudly.
+		dropProvidedEnv(site.Name)
 		return fmt.Errorf("env_provider failed: %w", err)
 	}
-	return storeProvidedEnv(site.Name, append(providedEnvHeader(site), stdout.Bytes()...))
+	if err := storeProvidedEnv(site.Name, append(providedEnvHeader(site), stdout.Bytes()...)); err != nil {
+		return err
+	}
+	// Unlink and an edit never wait on a run, so one they overtook drops what it
+	// wrote here; each saves its change before its own drop, so either order is safe.
+	if !siteStillServed(site.Name) || !providerStillCurrent(site.Path, proj.EnvProvider) {
+		dropProvidedEnv(site.Name)
+	}
+	return nil
+}
+
+// providerStillCurrent reports whether .lerd.yaml still names the command that
+// ran. One that cannot be read proves nothing, so the file stays.
+func providerStillCurrent(dir, ran string) bool {
+	proj, err := config.LoadProjectConfig(dir)
+	return err != nil || (proj != nil && proj.EnvProvider == ran)
+}
+
+// siteStillServed reports whether the registry still serves the site. One that
+// cannot be read proves nothing, so the file stays.
+func siteStillServed(name string) bool {
+	reg, err := config.LoadSites()
+	return err != nil || slices.ContainsFunc(reg.Sites, func(s config.Site) bool { return s.Name == name && !s.Ignored })
+}
+
+// lockProvidedEnv makes the site's provider runs take turns across the CLI, the
+// dashboard and the watcher, from the run to its write or drop, so a slow run
+// that fails cannot drop the file a newer one wrote meanwhile.
+func lockProvidedEnv(siteName string) (unlock func(), err error) {
+	if !validProvidedEnvSite(siteName) {
+		return nil, fmt.Errorf("site name %q cannot name a lock file", siteName)
+	}
+	if err := os.MkdirAll(config.RunDir(), 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(config.RunDir(), "provided-env-"+siteName+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return func() { _ = f.Close() }, nil
 }
 
 // validProvidedEnvSite mirrors the prepend's check on LERD_SITE, so a name lerd

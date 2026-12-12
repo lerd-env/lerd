@@ -73,3 +73,33 @@ func TestRemoveWorktreeVhosts_keepsARegisteredSubdomainSite(t *testing.T) {
 		t.Error("the worktree vhost survived")
 	}
 }
+
+// A site linked at admin.acme.test has worktrees whose vhosts also end in
+// .acme.test.conf. Pruning acme.test must leave them, or their hosts fall
+// through to the other site's wildcard vhost and serve its main checkout.
+func TestRemoveWorktreeVhosts_keepsTheWorktreesOfASiteAtASubdomain(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	if err := config.SaveSites(&config.SiteRegistry{Sites: []config.Site{
+		{Name: "website", Domains: []string{"acme.test"}, Path: t.TempDir()},
+		{Name: "shop", Domains: []string{"admin.acme.test"}, Path: t.TempDir()},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	shopBranch := writeConf(t, "feat-cart.admin.acme.test.conf")
+	staleWebsiteBranch := writeConf(t, "feat-old.acme.test.conf")
+	liveWebsiteBranch := writeConf(t, "feat-new.acme.test.conf")
+
+	removed := RemoveWorktreeVhosts("acme.test", "feat-new.acme.test")
+
+	if _, err := os.Stat(shopBranch); err != nil {
+		t.Errorf("the shop's worktree lost its vhost: %v (removed %v)", err, removed)
+	}
+	if _, err := os.Stat(staleWebsiteBranch); !os.IsNotExist(err) {
+		t.Error("the website's stale worktree vhost survived")
+	}
+	if _, err := os.Stat(liveWebsiteBranch); err != nil {
+		t.Errorf("the website's live worktree lost its vhost: %v", err)
+	}
+}

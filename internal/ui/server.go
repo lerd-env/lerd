@@ -211,6 +211,7 @@ func Start(currentVersion string) error {
 		publishStatus()
 	})
 	go watchUpdates()
+	go watchPluginProcesses(10*time.Second, func() { eventbus.Default.Publish(eventbus.KindServices) })
 
 	// Drop the cache to idle cadence whenever the desktop session is idle
 	// or locked, so a focused tab on an unattended laptop still saves
@@ -265,6 +266,8 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/notifications/target", withCORS(handleNotifyTarget))
 	mux.HandleFunc("/api/notifications/kinds", withCORS(handleNotifyKinds))
 	mux.HandleFunc("/api/notifications/plugin", handlePluginMessage)
+	mux.HandleFunc("/api/plugin-processes", handlePluginProcesses)
+	mux.HandleFunc("/api/plugin-processes/", handlePluginProcesses)
 	mux.HandleFunc("/api/lan-qr/", withCORS(handleLANQR))
 	mux.HandleFunc("/api/public-qr/", withCORS(handlePublicQR))
 	mux.HandleFunc("/api/share-tools", withCORS(handleShareTools))
@@ -340,6 +343,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/nginx/", withCORS(handleNginxRoutes))
 	mux.HandleFunc("/api/php-versions", withCORS(handlePHPVersions))
 	mux.HandleFunc("/api/php-installable", withCORS(handlePHPInstallable))
+	mux.HandleFunc("/api/php-versions/check-updates", withCORS(publishAfter(handlePHPCheckUpdates, eventbus.KindStatus)))
 	mux.HandleFunc("/api/php-versions/install", withCORS(publishAfter(handlePHPInstall, eventbus.KindStatus, eventbus.KindSites)))
 	mux.HandleFunc("/api/php-versions/", withCORS(publishAfter(handlePHPVersionAction, eventbus.KindStatus, eventbus.KindSites)))
 	mux.HandleFunc("/api/node-versions", withCORS(handleNodeVersions))
@@ -1470,6 +1474,8 @@ type ServiceResponse struct {
 	WorkerSite         string   `json:"worker_site,omitempty"`
 	WorkerName         string   `json:"worker_name,omitempty"`
 	WorkerLabel        string   `json:"worker_label,omitempty"`
+	// PluginProcess is <plugin>/<process> for a plugin's long-lived process.
+	PluginProcess string `json:"plugin_process,omitempty"`
 	// Set when this worker entry is for a per-worktree unit
 	// (lerd-<wname>-<site>-<wt>); empty for parent-site workers.
 	WorkerWorktree       string `json:"worker_worktree,omitempty"`
@@ -1899,6 +1905,7 @@ func buildServicesList() []ServiceResponse {
 			services = append(services, frameworkWorkerServicesForSite(s, fw2, frameworkUnitStatus, gitpkg.DetectWorktrees)...)
 		}
 	}
+	services = append(services, pluginProcessServices()...)
 	hidden, domains := streamingHiddenNow()
 	return hideStreamingServices(services, hidden, domains)
 }
@@ -3074,9 +3081,13 @@ func buildVersionResponse(currentVersion string, info *lerdUpdate.UpdateInfo) Ve
 }
 
 func handlePHPVersions(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, installedPHPVersions(nativeRuntimeActive(),
+	writeJSON(w, installedPHPVersionsFor(nativeRuntimeActive()))
+}
+
+func installedPHPVersionsFor(native bool) []string {
+	return installedPHPVersions(native,
 		func() []string { v, _ := phpPkg.ListInstalled(); return v },
-		nativephp.ListInstalled))
+		nativephp.ListInstalled)
 }
 
 func handleNodeVersions(w http.ResponseWriter, _ *http.Request) {

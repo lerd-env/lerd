@@ -557,6 +557,10 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] A provider that is a CLI in `~/.local/bin` runs from `lerd env` under
       systemd's bare `PATH` (`env -i PATH=/usr/bin:/bin`), as the watcher's
       start on boot runs it
+- [ ] A changed provider command run by `lerd env` with no terminal waits for
+      approval and removes the site's provided-env file
+- [ ] A provider that fails after giving values removes the site's
+      provided-env file, and the next request sees none of the values it gave
 - [ ] `lerd env` runs the provider after it writes `.env`: with `APP_URL`
       removed, a provider that reads it from `.env` sees the value restored
 
@@ -852,6 +856,8 @@ The store's package layer sits under the definitions:
 - [ ] Over MCP, `schedule_start` starts the same unit `lerd worker start
       schedule` writes, a timer or a service as the definition gives it, and
       `schedule_stop` stops it
+- [ ] With redis stopped and `QUEUE_CONNECTION=redis # a comment` in `.env`,
+      `lerd worker start queue` refuses and says to start redis
 
 ---
 
@@ -936,6 +942,9 @@ lerd worktree add -b feat-x
       resolved for its own domain; `lerd unsecure` then moves a `{{scheme}}`
       value in the main checkout to `http`, and a connection key lerd writes for the
       database, set by the map, is skipped in the main checkout with a line naming it
+- [ ] With a site at `<name>.test` and another at `admin.<name>.test`, removing a
+      worktree of the first and then unlinking it leaves the second site's worktree
+      vhost in place, still serving its own branch
 
 ---
 
@@ -1109,7 +1118,7 @@ Dashboard (drive it in a browser, not with curl):
       launchers and settings stay on screen
 - [ ] The System tab's LAN and remote-access toggles match the CLI state
 - [ ] System > PHP carries Xdebug, its mode and the version's action menu on
-      the selected row only, not above the tabs; both dropdowns open in full
+      every version's row, not above the tabs; both dropdowns open in full
       over the list, and at phone width the buttons wrap under the version
 - [ ] A command pinned to a site's control row runs from there, survives a
       reload, and unpins again
@@ -1341,6 +1350,13 @@ Other surfaces:
       stopped left as a gap; hovering shows each kind's total, clicking pins
       that moment so the list shows what ran then, × goes back to now, and the
       history is fetched only as the dialog opens or the range changes
+- [ ] `node` run from a dependency's folder under `node_modules` gets the
+      site's Node, not one from the dependency's own `engines.node`
+- [ ] System > PHP's header **Check for updates** reads every version past the
+      cache on both runtimes; a native version shows **Update build** only once
+      a newer build is published
+- [ ] With DNS, nginx and the watcher running and a newer lerd release out,
+      the dashboard's System health pill stays Healthy, not Attention
 
 ---
 
@@ -1424,6 +1440,10 @@ Other surfaces:
       `lerd start` has run, though tmpfs came back empty
 - [ ] `lerd status` lists podman by name and version only, and its card under
       System > Tools shows the version with no pill, hint or update button
+- [ ] The resources card's disk figure and its Clean up button open one Disk
+      dialog, lerd's images first and what a cleanup reclaims below with the
+      Reclaim button, Clean up landing on the reclaim section, and after a
+      reclaim the dialog stays open on what is left
 
 ---
 
@@ -1681,6 +1701,9 @@ skipped rather than quietly passing it.
       of kind `vm` for each of those minutes, its memory close to the machine's
       row on the Resources card, and after `podman machine stop` and `start`
       the row carries on under the new process within a minute or two
+- [ ] With a second PHP version installed that no site uses and that is not
+      the default, `lerd start` leaves its pool stopped and `lerd status`
+      shows it as idle, not as a pool that is not running
 
 ## Phase 15 — plugins
 
@@ -1761,6 +1784,15 @@ prove what it draws through the API it reads.
       as `lerd.context.open`
 - [ ] On Linux, with lerd-ui started before the desktop session, clicking a native
       notification opens the desktop app, or the browser without it
+- [ ] A plugin's declared process is asked about at install like a
+      schedule, refuses to start until `lerd plugin process on <plugin>`, runs
+      nothing until `lerd plugin process start <plugin> <process>`, then runs in the plugin's
+      folder with `LERD_PROCESS` set as the unit `lerd-plugin-<plugin>-<process>`,
+      shows as active in `lerd plugin process status`, `lerd status` and
+      under Plugins on the dashboard's Workers card, is
+      started again by lerd when it dies, starts and lists through the API with
+      the plugin's token, and is stopped and its unit removed by `stop`, by
+      `lerd plugin process off`, and by removing the plugin
 
 ## Phase 16 — two users on one machine (Linux)
 

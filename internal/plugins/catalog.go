@@ -113,6 +113,10 @@ func LoadCatalog() (*Catalog, error) {
 	return readCatalogCache()
 }
 
+// AfterCatalogRefresh runs after every catalog fetched, which may carry a new
+// revocation: lerd wires it to stop the processes of revoked plugins.
+var AfterCatalogRefresh func()
+
 func refreshCatalog() error {
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Get(catalogURL())
@@ -154,7 +158,13 @@ func refreshCatalog() error {
 	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	if AfterCatalogRefresh != nil {
+		AfterCatalogRefresh()
+	}
+	return nil
 }
 
 // CachedListing is the catalog's listing for name from the copy lerd already

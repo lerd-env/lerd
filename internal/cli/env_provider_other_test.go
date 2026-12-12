@@ -3,11 +3,13 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/hostbin"
@@ -57,17 +59,25 @@ func TestRefreshProvidedEnv_WritesOwnerOnlyFile(t *testing.T) {
 	}
 }
 
+// The file left by an earlier approved command goes too, so a changed provider
+// that waits for approval serves no secrets from the old one.
 func TestRefreshProvidedEnv_UnapprovedIsRefused(t *testing.T) {
 	site := providerSite(t, "printf 'SECRET=x\\n'")
+	file := config.ProvidedEnvFile(site.Name)
+	if err := writeProvidedEnv(file, []byte("OLD=1\n")); err != nil {
+		t.Fatal(err)
+	}
 	if err := refreshProvidedEnv(site, false); err == nil {
 		t.Fatal("an unapproved provider must not run")
 	}
-	if _, err := os.Stat(config.ProvidedEnvFile(site.Name)); !os.IsNotExist(err) {
-		t.Errorf("no file may be written for an unapproved provider: %v", err)
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("an unapproved provider must leave no file: %v", err)
 	}
 }
 
-func TestRefreshProvidedEnv_FailingProviderKeepsPreviousFile(t *testing.T) {
+// A failed provider drops the file it wrote before, so the app runs without the
+// secret, loudly, rather than on a value the manager may have rotated.
+func TestRefreshProvidedEnv_FailingProviderDropsPreviousFile(t *testing.T) {
 	site := providerSite(t, "exit 3")
 	if err := config.ApproveSiteCommand(site.Name, "exit 3"); err != nil {
 		t.Fatal(err)
@@ -79,8 +89,126 @@ func TestRefreshProvidedEnv_FailingProviderKeepsPreviousFile(t *testing.T) {
 	if err := refreshProvidedEnv(site, false); err == nil {
 		t.Fatal("expected the provider's failure to surface")
 	}
-	if body, _ := os.ReadFile(file); string(body) != "OLD=1\n" {
-		t.Errorf("a failed refresh must leave the last good file, got %q", body)
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("a failed refresh must drop the last file: %v", err)
+	}
+}
+
+// A slow run that fails holds the lock until its drop, so a refresh started
+// meanwhile waits and writes after it, and the late failure cannot remove it.
+func TestRefreshProvidedEnv_RunsTakeTurns(t *testing.T) {
+	d := t.TempDir()
+	provider := fmt.Sprintf(`if mkdir %[1]q/first 2>/dev/null; then touch %[1]q/started; while [ ! -e %[1]q/release ]; do sleep 0.01; done; exit 3; fi; printf 'SECRET=new\\n'`, d)
+	site := providerSite(t, provider)
+	if err := config.ApproveSiteCommand(site.Name, provider); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.WriteFile(filepath.Join(d, "release"), nil, 0o600) })
+	first := make(chan error, 1)
+	go func() { first <- refreshProvidedEnv(site, false) }()
+	for _, err := os.Stat(filepath.Join(d, "started")); err != nil; _, err = os.Stat(filepath.Join(d, "started")) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	second := make(chan error, 1)
+	go func() { second <- refreshProvidedEnv(site, false) }()
+	select {
+	case <-second:
+		t.Fatal("the second refresh ran while the first held the lock")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := os.WriteFile(filepath.Join(d, "release"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-first; err == nil {
+		t.Error("the first refresh's failure was not reported")
+	}
+	if err := <-second; err != nil {
+		t.Fatalf("second refresh: %v", err)
+	}
+	if body, _ := os.ReadFile(config.ProvidedEnvFile(site.Name)); !strings.Contains(string(body), "SECRET=new") {
+		t.Errorf("provided env = %q, want the newer run's output", body)
+	}
+}
+
+// hangingProvider is a provider that signals when it runs and then waits for
+// release, so a test can act while a refresh is in progress.
+func hangingProvider(t *testing.T) (site config.Site, release func(), done <-chan error) {
+	t.Helper()
+	d := t.TempDir()
+	provider := fmt.Sprintf(`touch %[1]q/started; while [ ! -e %[1]q/release ]; do sleep 0.01; done; printf 'SECRET=x\\n'`, d)
+	site = providerSite(t, provider)
+	if err := config.ApproveSiteCommand(site.Name, provider); err != nil {
+		t.Fatal(err)
+	}
+	release = func() { _ = os.WriteFile(filepath.Join(d, "release"), nil, 0o600) }
+	t.Cleanup(release)
+	run := make(chan error, 1)
+	go func() { run <- refreshProvidedEnv(site, false) }()
+	for _, err := os.Stat(filepath.Join(d, "started")); err != nil; _, err = os.Stat(filepath.Join(d, "started")) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	return site, release, run
+}
+
+// Unlink never waits on the provider lock, so a provider that hangs cannot
+// hold an unlink, or the watcher behind it, after the site left the registry.
+func TestTeardownSite_ReturnsWhileAProviderHangs(t *testing.T) {
+	site, release, run := hangingProvider(t)
+	stop := siteops.StopSiteWorkers
+	siteops.StopSiteWorkers = nil
+	t.Cleanup(func() { siteops.StopSiteWorkers = stop })
+	site.Domains = []string{"app.test"}
+	torn := make(chan struct{})
+	go func() { siteops.TeardownSite(&site, nil); close(torn) }()
+	select {
+	case <-torn:
+	case <-time.After(5 * time.Second):
+		t.Error("unlink waited on a provider run that had not finished")
+	}
+	release()
+	<-run
+	<-torn
+}
+
+// A run the unlink overtook drops what it wrote, so its secrets cannot
+// outlive a site that left the registry while the provider ran.
+func TestRefreshProvidedEnv_SiteUnregisteredMidRunLeavesNoFile(t *testing.T) {
+	site, release, run := hangingProvider(t)
+	if err := config.RemoveSite(site.Name); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if err := <-run; err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if _, err := os.Stat(config.ProvidedEnvFile(site.Name)); !os.IsNotExist(err) {
+		t.Errorf("the run's file outlived the site: %v", err)
+	}
+}
+
+// A run whose command .lerd.yaml no longer names drops what it wrote, so a
+// removed or changed provider cannot have its old output served.
+func TestRefreshProvidedEnv_ProviderChangedMidRunLeavesNoFile(t *testing.T) {
+	site, release, run := hangingProvider(t)
+	if err := config.SaveProjectConfig(site.Path, &config.ProjectConfig{EnvProvider: "printf 'NEWER=1\\n'"}); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if err := <-run; err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if _, err := os.Stat(config.ProvidedEnvFile(site.Name)); !os.IsNotExist(err) {
+		t.Errorf("the old command's file outlived it: %v", err)
+	}
+}
+
+// A site with no provider needs no file, so a name that cannot name one is
+// no error there, as an unslugged directory name such as "my app" is not.
+func TestRefreshProvidedEnv_NoProviderTakesAnyName(t *testing.T) {
+	site := providerSite(t, "")
+	site.Name = "my app"
+	if err := refreshProvidedEnv(site, false); err != nil {
+		t.Errorf("refreshProvidedEnv: %v, want nil for a site with no provider", err)
 	}
 }
 

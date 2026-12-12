@@ -8,12 +8,13 @@
   import SettingsList from '$components/SettingsList.svelte';
   import SettingRow from '$components/SettingRow.svelte';
   import PhpUpdateModal from '$components/PhpUpdateModal.svelte';
-  import { phpVersions, phpVersionsLoaded, setDefaultPhp } from '$stores/phpVersions';
+  import { phpVersions, phpVersionsLoaded, setDefaultPhp, checkAllPhpUpdates } from '$stores/phpVersions';
   import { status, loadStatus } from '$stores/status';
   import { accessMode } from '$stores/accessMode';
   import { sites, sitesByPhp } from '$stores/sites';
   import { routeRest, goToTab } from '$stores/route';
   import { openPhpAddModal } from '$stores/modals';
+  import { notifyLocalInfo } from '$lib/notify';
   import { m } from '../../paraglide/messages.js';
 
   interface Props {
@@ -100,16 +101,34 @@
   const outdated = $derived($status.php_fpms.filter((f) => f.update_available).map((f) => f.version));
   // What was outdated when the dialog opened, null while it is closed.
   let updateBatch = $state<string[] | null>(null);
-</script>
 
-{#snippet versionControls()}
-  <PhpVersionActions version={active} />
-{/snippet}
+  // The answer is a toast; the rows and Update all follow from the new status.
+  let checking = $state(false);
+  async function checkUpdates() {
+    checking = true;
+    try {
+      if (!(await checkAllPhpUpdates())) {
+        notifyLocalInfo('update_check', 'PHP', m.system_php_checkUpdatesFailed());
+        return;
+      }
+      await loadStatus();
+      const found = $status.php_fpms.some((f) => f.update_available);
+      notifyLocalInfo('update_check', 'PHP', found ? m.system_php_checkUpdatesFound() : m.system_php_checkUpdatesUpToDate());
+    } finally {
+      checking = false;
+    }
+  }
+</script>
 
 <DetailPanel>
   <DetailHeader title="PHP">
     {#snippet trailing()}
       <div class="flex items-center gap-2">
+        {#if $accessMode.localControl}
+          <DetailButton onclick={checkUpdates} disabled={checking}>
+            {checking ? m.services_checkUpdatesChecking() : m.system_php_checkUpdates()}
+          </DetailButton>
+        {/if}
         {#if outdated.length > 0 && $accessMode.localControl}
           <DetailButton tone="success" onclick={() => (updateBatch = [...outdated])}>{m.services_updateAll()}</DetailButton>
         {/if}
@@ -122,6 +141,9 @@
   <div class="shrink-0 max-h-[40vh] overflow-y-auto p-3 sm:px-5 sm:pt-5 sm:pb-2">
     <SettingsList>
       {#each ordered as v (v)}
+        {#snippet rowControls()}
+          <PhpVersionActions version={v} />
+        {/snippet}
         <PhpVersionRow
           version={v}
           patch={fpmFor(v)?.patch}
@@ -134,7 +156,7 @@
           onselect={() => pickVersion(v)}
           defaultBusy={defaultBusy !== null}
           onpickdefault={$accessMode.localControl ? () => pickDefault(v) : undefined}
-          controls={v === active ? versionControls : undefined}
+          controls={rowControls}
         />
       {/each}
       <SettingRow title={m.system_node_installNewTitle()} description={m.system_php_addHint()}>

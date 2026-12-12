@@ -20,6 +20,16 @@ func runnerUnitPath(name string) string {
 	return filepath.Join(config.RunnerUnitDir(), name+".service")
 }
 
+// ErrNoSupervisor is a stop answered by no lerd-supervisor, so nothing of
+// its runs: after lerd quit, a unit's process is already stopped.
+var ErrNoSupervisor = runner.ErrNoRunner
+
+// RunnerProcessRunning reports whether a runner unit's recorded process still
+// runs, as one a restarting supervisor left for the next to adopt does.
+func RunnerProcessRunning(name string) bool {
+	return runner.Running(config.RunnerStateDir(), name)
+}
+
 // RunnerCommand resolves a runner unit to what the watcher runs: its command,
 // the log the unit's plist used to write, and its Restart= policy.
 func RunnerCommand(name string) (runner.Command, error) {
