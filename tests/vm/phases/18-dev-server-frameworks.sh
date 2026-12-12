@@ -574,14 +574,16 @@ else
 	check "18.27 and never the project's" test ! -e "$rtapp/.config"
 	# Versions as Node's work: a second line beside the default, a site's own pin
 	# in its .tool-versions, and the default picked from the page.
-	check_out "18.27 a second line installs beside the default" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/install?name=shellcheck@latest&version=0.9' | tail -3"
+	check_out "18.29 a second line installs beside the default" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/install?name=shellcheck@latest&version=0.9' | tail -3"
 	rt_other=$(curl -s "$api/runtimes" | grep -o '"tool":"shellcheck@latest"[^}]*' | grep -o '"other_versions":\["[^"]*' | sed 's/.*\["//')
-	check_out "18.27 and gets a row of its own" '^0\.9\.' echo "$rt_other"
-	check_out "18.27 a site pins it in its .tool-versions" 'shellcheck 0\.9\.' bash -c "curl -s -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/site-version?name=shellcheck@latest&domain=$(site_host "$rtapp")&version=$rt_other' >/dev/null; cat $rtapp/.tool-versions"
-	check_out "18.27 and the page files the site under it" '"sites_by_version":\{[^}]*"'"$rt_other"'":\["'"$(site_host "$rtapp")"'"' curl -s "$api/runtimes"
-	check "18.27 back to the default drops the pin" bash -c "curl -s -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/site-version?name=shellcheck@latest&domain=$(site_host "$rtapp")&version=' >/dev/null; test ! -e $rtapp/.tool-versions"
-	check_out "18.27 the page makes it the default" '"ok":true' curl -s -X POST -H 'X-Lerd-CSRF: 1' "$api/runtimes/default?name=shellcheck@latest&version=$rt_other"
-	check_out "18.27 and mise's global config says so" '"tool":"shellcheck@latest"[^}]*"version":"0\.9\.' curl -s "$api/runtimes"
+	check_out "18.29 and gets a row of its own" '^0\.9\.' echo "$rt_other"
+	check_out "18.29 a site pins it in its .tool-versions" 'shellcheck 0\.9\.' bash -c "curl -s -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/site-version?name=shellcheck@latest&domain=$(site_host "$rtapp")&version=$rt_other' >/dev/null; cat $rtapp/.tool-versions"
+	check_out "18.29 and the page files the site under it" '"sites_by_version":\{[^}]*"'"$rt_other"'":\["'"$(site_host "$rtapp")"'"' curl -s "$api/runtimes"
+	check "18.29 back to the default drops the pin" bash -c "curl -s -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/site-version?name=shellcheck@latest&domain=$(site_host "$rtapp")&version=' >/dev/null; test ! -e $rtapp/.tool-versions"
+	check_out "18.29 lerd runtime:use --site pins it by the site's name" "shellcheck $rt_other" bash -c "lerd runtime:use shellcheck@latest $rt_other --site vmrtapp >/dev/null && cat $rtapp/.tool-versions"
+	lerd runtime:use shellcheck@latest default --site vmrtapp </dev/null >/dev/null 2>&1
+	check_out "18.29 the page makes it the default" '"ok":true' curl -s -X POST -H 'X-Lerd-CSRF: 1' "$api/runtimes/default?name=shellcheck@latest&version=$rt_other"
+	check_out "18.29 and mise's global config says so" '"tool":"shellcheck@latest"[^}]*"version":"0\.9\.' curl -s "$api/runtimes"
 	# No framework at all: only its .lerd.yaml command calls the runtime's program.
 	rtcmdapp=$PROJECTS/vmrtcmd
 	rm -rf "$rtcmdapp" && mkdir -p "$rtcmdapp"

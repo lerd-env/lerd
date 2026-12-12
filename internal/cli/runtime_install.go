@@ -379,7 +379,11 @@ func setSiteRuntimeVersion(domain, name, version string) error {
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(all[d.spec.Tool()], func(s config.Site) bool { return s.HasDomain(domain) })
+	ref, err := config.FindSiteByRef(domain)
+	if err != nil {
+		return fmt.Errorf("no site named %s is linked", domain)
+	}
+	i := slices.IndexFunc(all[d.spec.Tool()], func(s config.Site) bool { return s.Name == ref.Name })
 	if i < 0 {
 		return fmt.Errorf("%s does not run on %s", domain, d.spec.DisplayName())
 	}
@@ -527,7 +531,7 @@ func NewRuntimeUseCmd() *cobra.Command {
 			return setRuntimeDefault(args[0], args[1])
 		},
 	}
-	cmd.Flags().StringVar(&site, "site", "", "pin the version in this site's .tool-versions instead (default drops the pin)")
+	cmd.Flags().StringVar(&site, "site", "", "pin the version in this site's .tool-versions instead, by name or domain (default drops the pin)")
 	return cmd
 }
 
