@@ -563,6 +563,8 @@ left there is where resolved fails over after one dropped upstream query:
       provided-env file, and the next request sees none of the values it gave
 - [ ] `lerd env` runs the provider after it writes `.env`: with `APP_URL`
       removed, a provider that reads it from `.env` sees the value restored
+- [ ] The MCP `runtime` tool's `trust_host_ca` reports the setting, and its
+      `mode: off` saves it and rebuilds the PHP images
 
 ---
 
