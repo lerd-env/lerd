@@ -140,7 +140,7 @@ Actions: `status`, `doctor`, `doctor_fix`, `site_doctor`, `which`, `check`, `dns
 
 #### `logs` — read logs from any source, filtered
 Actions: `sources`, `fetch`.
-- `sources` lists every queryable source for the site plus shared infra: `app:<file>` (framework log files), `fpm`, `worker:<name>` (queue/horizon/schedule/custom), and the globals `nginx`, `dns`, `watcher`, `ui`, services, `php<ver>`. Call it first to learn the names
+- `sources` lists every queryable source for the site plus shared infra: `app:<file>` (framework log files), `fpm`, `build`, `worker:<name>` (queue/horizon/schedule/custom), and the globals `nginx`, `dns`, `watcher`, `ui`, services, `php<ver>`. Call it first to learn the names
 - `fetch source=<name>` reads one source. Filter with `grep` (regex, falls back to literal substring), `since`/`until` (relative like `15m`/`1h`/`2h30m`, or a timestamp), `level` (app logs only: error/warning/info/debug), and `lines` (default 50)
 - streaming is polling: every `fetch` returns an opaque `cursor`; call again with `since=<cursor>` (or `cursor=<cursor>`) to get only the new lines. The cursor format differs per backend, so treat it as opaque and echo it back
 - a worktree's logs: pass its checkout `path`

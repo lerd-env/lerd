@@ -300,6 +300,7 @@ RS
 	systemctl --user start "$(unit "$rs")"
 	check "18.11 a failed build says so" wait_for 120 page '<h1>Build failed</h1>'
 	check "18.11 the dashboard shows the compiler's error" tail_has 'cannot find value'
+	check_out "18.32 the MCP logs tool reads the compiler's error" 'cannot find value' mcp_call logs "{\"action\":\"fetch\",\"source\":\"build\",\"path\":\"$rs\"}"
 	check_not "18.11 the page keeps the compiler's output to itself" 'cannot find value' curl -s "http://$(site_host "$rs")/"
 	check_not "18.11 the failed build is not rebuilt on every restart" 'building with.*building with' \
 		bash -c "sleep 12; journalctl --user -u $(unit "$rs") --since '-15s' --no-pager | tr '\n' ' '"

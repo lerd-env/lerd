@@ -15,7 +15,7 @@ func logsTool() mcpTool {
 			Type: "object",
 			Properties: map[string]mcpProp{
 				"action": {Type: "string", Enum: []string{"sources", "fetch"}},
-				"source": {Type: "string", Description: "fetch: a source name from `sources` (e.g. app:laravel.log, fpm, worker:queue, nginx, dns)."},
+				"source": {Type: "string", Description: "fetch: a source name from `sources` (e.g. app:laravel.log, fpm, build, worker:queue, nginx, dns)."},
 				"path":   {Type: "string", Description: "Project root. Defaults to the open site."},
 				"site":   {Type: "string", Description: "Site name override when not running inside the project."},
 				"grep":   {Type: "string", Description: "fetch: keep only lines matching this regex (falls back to literal substring)."},
