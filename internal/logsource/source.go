@@ -114,12 +114,35 @@ func resolveSiteDirect(site *config.Site, name string) (Source, bool) {
 		}
 		return Source{}, false
 	}
+	if name == "build" {
+		return buildSource(site)
+	}
 	if worker, ok := strings.CutPrefix(name, "worker:"); ok {
 		if proj, err := config.LoadProjectConfig(site.Path); err == nil && projectHasWorker(proj, worker) {
 			return workerSource(site, worker), true
 		}
 	}
 	return Source{}, false
+}
+
+// buildSource is the last build's output of a dev server whose definition
+// declares dev_server.build, the same file the dashboard's Build tab reads.
+func buildSource(site *config.Site) (Source, bool) {
+	fw, ok := config.GetFrameworkForDirLocal(site.Framework, site.Path)
+	if !ok || fw == nil {
+		return Source{}, false
+	}
+	if spec, _ := fw.DevServer.BuildSpec(); spec == nil {
+		return Source{}, false
+	}
+	return Source{
+		Name:    "build",
+		Kind:    KindFile,
+		Locator: config.BuildLogPath(site.Path),
+		Scope:   ScopeSite,
+		Format:  "raw",
+		Label:   "build output (" + site.Name + ")",
+	}, true
 }
 
 func projectHasWorker(proj *config.ProjectConfig, worker string) bool {
@@ -194,6 +217,10 @@ func siteSources(site *config.Site) []Source {
 	//    run no container.
 	if c := FPMContainer(site); c != "" {
 		out = append(out, fpmSource(site, c))
+	}
+
+	if s, ok := buildSource(site); ok {
+		out = append(out, s)
 	}
 
 	// 3. Worker units declared by the project.

@@ -97,6 +97,9 @@ func readFile(src Source, opts Opts) (Result, error) {
 		readCount = fileScanCap
 	}
 	entries, err := applog.ParseFile(src.Locator, src.Format, readCount) // newest first
+	if os.IsNotExist(err) && src.Name == "build" {
+		return Result{}, fmt.Errorf("no build has run for this checkout yet")
+	}
 	if err != nil {
 		return Result{}, err
 	}
