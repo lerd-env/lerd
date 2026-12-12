@@ -168,6 +168,12 @@ rm -f "$jar"
 
 check "lerd lan:expose" lerd lan:expose
 check_out "lan:status reports exposed" 'expos' lerd lan:status
+claim_roundtrip() {
+	local back
+	back=$(curl -s -o /dev/null -w '%{redirect_url}' "http://127.0.0.1:7073/_lerd/claim?next=/_svc/x/")
+	curl -s -o /dev/null -w '%{redirect_url}' "$back"
+}
+check_out "8.39 a claim redeemed on lerd.localhost lands back on the vhost" '^http://lerd\.localhost/_svc/x/$' claim_roundtrip
 check "lan:services on" lerd lan:services on
 check "lan:services off" lerd lan:services off
 check "lerd lan:unexpose" lerd lan:unexpose
