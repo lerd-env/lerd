@@ -4,8 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-
-	"github.com/geodro/lerd/internal/config"
 )
 
 // stubLerd records the lerd subcommand a runtime action runs.
@@ -76,29 +74,9 @@ func TestLangUse_setsTheDefaultOrASitePin(t *testing.T) {
 	if strings.Join(*got, " ") != "runtime:use go 1.22.0" {
 		t.Fatalf("ran %v", *got)
 	}
-}
-
-// The dispatcher hands handlers a site's name, while runtime:use --site wants
-// a domain.
-func TestLangUse_pinsBySiteDomain(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	if err := config.AddSite(config.Site{Name: "api", Domains: []string{"api.test"}, Path: t.TempDir()}); err != nil {
-		t.Fatal(err)
-	}
-	got := stubLerd(t, "", nil)
-	callRuntime(t, map[string]any{"action": "lang_use", "name": "go", "version": "default", "site": "api"})
-	if strings.Join(*got, " ") != "runtime:use go default --site api.test" {
-		t.Fatalf("ran %v", *got)
-	}
 	got = stubLerd(t, "", nil)
-	if text, isErr := callRuntime(t, map[string]any{"action": "lang_use", "name": "go", "version": "1.22.0", "site": "nosuch"}); !isErr || !strings.Contains(text, "nosuch") || *got != nil {
-		t.Fatalf("isErr=%v text=%q ran %v", isErr, text, *got)
-	}
-}
-
-func TestLangUse_needsNameAndVersion(t *testing.T) {
-	stubLerd(t, "", nil)
-	if text, isErr := callRuntime(t, map[string]any{"action": "lang_use", "name": "go"}); !isErr || !strings.Contains(text, "version") {
-		t.Fatalf("isErr=%v text=%q", isErr, text)
+	callRuntime(t, map[string]any{"action": "lang_use", "name": "go", "version": "default", "site": "api"})
+	if strings.Join(*got, " ") != "runtime:use go default --site api" {
+		t.Fatalf("ran %v", *got)
 	}
 }

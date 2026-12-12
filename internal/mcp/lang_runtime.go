@@ -1,10 +1,6 @@
 package mcp
 
-import (
-	"strings"
-
-	"github.com/geodro/lerd/internal/config"
-)
+import "strings"
 
 // The lang_* actions run lerd's runtime:* commands, which install through the
 // mise lerd ships and refuse a runtime no installed framework declares.
@@ -31,13 +27,8 @@ func execLangUse(args map[string]any) (any, *rpcError) {
 		return toolErr("name and version are required: an installed version, or default"), nil
 	}
 	cmd := []string{"runtime:use", name, version}
-	// The dispatcher resolves site to a name; runtime:use --site takes a domain.
-	if name := strArg(args, "site"); name != "" {
-		site, err := config.FindSite(name)
-		if err != nil {
-			return toolErr("site " + name + " is not linked"), nil
-		}
-		cmd = append(cmd, "--site", site.PrimaryDomain())
+	if site := strArg(args, "site"); site != "" {
+		cmd = append(cmd, "--site", site)
 	}
 	return runLerdRuntime(cmd...)
 }
