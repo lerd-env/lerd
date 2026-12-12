@@ -38,12 +38,19 @@ func phpRebuildGate(args map[string]any, versions []string, what string) (map[st
 		pending = append(pending, phpDownloadFn(v))
 	}
 	if reg, err := config.LoadSites(); err == nil {
+		want := map[string]bool{}
+		for _, v := range versions {
+			want[config.NormalizeFrankenPHPVersion(v)] = true
+		}
+		// The same sites php:rebuild rebuilds a FrankenPHP image for.
 		var franken []string
 		for _, s := range reg.Sites {
-			if s.IsFrankenPHP() && slices.Contains(versions, s.PHPVersion) && !slices.Contains(franken, s.PHPVersion) {
-				franken = append(franken, s.PHPVersion)
-				pending = append(pending, frankenDownloadFn(s.PHPVersion))
+			v := config.NormalizeFrankenPHPVersion(s.PHPVersion)
+			if s.Ignored || s.Paused || !s.IsFrankenPHP() || !want[v] || slices.Contains(franken, v) {
+				continue
 			}
+			franken = append(franken, v)
+			pending = append(pending, frankenDownloadFn(v))
 		}
 	}
 	var missing []string

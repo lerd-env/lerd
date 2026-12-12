@@ -99,7 +99,7 @@ func updateGate(args map[string]any, target, version string) (map[string]any, er
 		if boolArg(args, "confirm") {
 			return nil, nil
 		}
-		if behind, _ := nginxCheckFn(); !behind {
+		if behind, err := nginxCheckFn(); !behind && err == nil {
 			return nil, nil
 		}
 		return downloadGate(args, nginxDownloadFn(), "Updating nginx"), nil

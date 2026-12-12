@@ -169,3 +169,17 @@ func TestUpdate_reportsAFailure(t *testing.T) {
 		t.Fatalf("isErr=%v text=%q", isErr, text)
 	}
 }
+
+// A check that could not answer is not "nothing to download".
+func TestUpdate_nginxAsksWhenTheCheckFails(t *testing.T) {
+	stubImages(t, nil, false)
+	nginxCheckFn = func() (bool, error) { return false, errors.New("registry unreachable") }
+	ran := false
+	prev := runIn
+	t.Cleanup(func() { runIn = prev })
+	runIn = func(string, string, ...string) (string, error) { ran = true; return "ok", nil }
+	text, isErr := runtimeCall(t, map[string]any{"action": "update", "target": "nginx"})
+	if !isErr || !strings.Contains(text, "nginx:alpine") || ran {
+		t.Fatalf("isErr=%v ran=%v text=%q", isErr, ran, text)
+	}
+}
