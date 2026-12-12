@@ -23,6 +23,9 @@ var (
 	ActiveUnitFn  func(name string) bool
 )
 
+// runningFn is Running, a var so tests need no pool listening.
+var runningFn = Running
+
 // UnitLabel is the unit supervising a version's native FPM.
 func UnitLabel(version string) string {
 	return "lerd-native-php" + strings.ReplaceAll(version, ".", "")
@@ -65,7 +68,8 @@ func ensure(version string) (bool, error) {
 	if err := EnsureInstalled(version, binary); err != nil {
 		return false, err
 	}
-	if err := WriteOverrides(version); err != nil {
+	overridesChanged, err := WriteOverrides(version)
+	if err != nil {
 		return false, err
 	}
 	conf := ConfPath(version)
@@ -84,7 +88,7 @@ func ensure(version string) (bool, error) {
 	if err := os.MkdirAll(logDir(), 0755); err != nil {
 		return false, err
 	}
-	return supervise(UnitLabel(version), fpmArgv(binary, conf, IniScanDir(version)), confChanged, func() bool { return Running(version) })
+	return supervise(UnitLabel(version), fpmArgv(binary, conf, IniScanDir(version)), confChanged || overridesChanged, func() bool { return runningFn(version) })
 }
 
 // supervise writes the pool's unit and starts it when it is down or serving

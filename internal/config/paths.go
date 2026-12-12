@@ -292,6 +292,13 @@ func DumpsIniFile() string {
 // ProvidedEnvContainerDir is where ProvidedEnvDir is mounted in FPM containers.
 const ProvidedEnvContainerDir = "/run/lerd/env"
 
+// NativeProvidedEnvDir holds the instances' values files under the native PHP
+// runtime, readable by the user alone. It is on disk, so it never holds
+// env_provider output, which stays refused there.
+func NativeProvidedEnvDir() string {
+	return filepath.Join(RunDir(), "env")
+}
+
 // ProvidedEnvFile is the provided-env file for a site, named after the site
 // because that is the LERD_SITE value nginx and the exec paths hand PHP, or for
 // an instance under its ProvidedEnvKey.

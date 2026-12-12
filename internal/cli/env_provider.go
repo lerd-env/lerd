@@ -31,7 +31,11 @@ func refreshProvidedEnv(site config.Site, approve bool) error {
 		dropSiteEnv(site.Name)
 		return nil
 	}
-	if err := providedEnvSupported(); err != nil {
+	supported := providedEnvStoreReady
+	if proj.EnvProvider != "" {
+		supported = providedEnvSupported
+	}
+	if err := supported(); err != nil {
 		return err
 	}
 	if !validProvidedEnvSite(site.Name) {

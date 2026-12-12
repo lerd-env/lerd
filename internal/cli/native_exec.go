@@ -66,7 +66,7 @@ func runNativePHP(cwd, phpVersion string, args []string, extraEnv []string) (int
 	}
 	// An ini still loading xdebug by path would load it twice beside the overrides.
 	_ = ensureXdebugIni(phpVersion)
-	if err := nativephp.WriteOverrides(phpVersion); err != nil {
+	if _, err := nativephp.WriteOverrides(phpVersion); err != nil {
 		return 0, fmt.Errorf("writing native php overrides: %w", err)
 	}
 	cmd := nativeExecCommand(binary, cwd, args, phpVersion, extraEnv...)

@@ -124,6 +124,8 @@ func overrideIniWith(devtoolsSO string) string {
 	return "; lerd: native runtime overrides. Auto-generated, do not edit.\n" +
 		"auto_prepend_file=" + config.DumpsBridgeFile() + "\n" +
 		"lerd.assets_dir=" + assets + "\n" +
+		// An instance's values, which the prepend loads by LERD_SITE and LERD_INSTANCE.
+		"lerd.provided_env_dir=" + config.NativeProvidedEnvDir() + "\n" +
 		"lerd.dump_host=tcp://127.0.0.1:9913\n" +
 		"lerd.devtools_host=tcp://127.0.0.1:9913\n" +
 		"lerd.devtools_flag=" + filepath.Join(assets, "enabled.flag") + "\n" +
@@ -223,17 +225,18 @@ func writeCABundle() error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// WriteOverrides materialises the override fragment for a version.
-func WriteOverrides(version string) error {
+// WriteOverrides materialises the override fragment for a version, reporting
+// whether it changed, which a running pool only reads on its next start.
+func WriteOverrides(version string) (bool, error) {
 	dir := OverrideDir(version)
 	config.GuardRealWrite(dir)
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
+		return false, err
 	}
 	if err := writeCABundle(); err != nil {
-		return fmt.Errorf("writing the native CA bundle: %w", err)
+		return false, fmt.Errorf("writing the native CA bundle: %w", err)
 	}
-	return os.WriteFile(filepath.Join(dir, "zz-native.ini"), []byte(overrideIni(version)), 0644)
+	return writeIfChanged(filepath.Join(dir, "zz-native.ini"), overrideIni(version))
 }
 
 // IniScanDir joins IniScanDirs into the PHP_INI_SCAN_DIR value PHP expects.

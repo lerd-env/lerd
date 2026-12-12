@@ -19,14 +19,32 @@ import (
 // the values go from the provider's stdout into VM memory and never touch the
 // Mac's disk or an argv. lerd's containers run rootful in the VM, hence sudo.
 
+// Under the native runtime PHP runs on the Mac, so an instance's values, which
+// are not secret, are local files in config.ProvidedEnvDir, and env_provider,
+// whose output is, stays refused.
+
 func providedEnvSupported() error {
 	if err := config.NativePHPUnsupported("env_provider"); err != nil {
 		return err
 	}
-	if selectedMachineName() == "" {
+	if providedEnvNowhere() {
 		return errors.New("env_provider needs the Podman Machine to be set up")
 	}
 	return nil
+}
+
+// providedEnvStoreReady reports whether lerd can write an instance's values.
+func providedEnvStoreReady() error {
+	if providedEnvNowhere() {
+		return errors.New("instances need the Podman Machine to be set up for their values")
+	}
+	return nil
+}
+
+// providedEnvNowhere reports that neither the native runtime's dir nor the
+// Podman Machine is there to hold the files.
+func providedEnvNowhere() bool {
+	return config.ProvidedEnvDir() == "" && selectedMachineName() == ""
 }
 
 // ensureProvidedEnvDir creates the VM dir the FPM containers mount. The launchd
@@ -45,7 +63,7 @@ func ensureProvidedEnvDir() {
 // the watcher may come up before, so lerd start stays the point that refills them.
 func RestoreProvidedEnv() {}
 
-func storeProvidedEnv(key string, data []byte) error {
+func storeProvidedEnvInVM(key string, data []byte) error {
 	if err := providedEnvSSH(providedEnvWriteScript(key), data, nil); err != nil {
 		return err
 	}
@@ -53,9 +71,9 @@ func storeProvidedEnv(key string, data []byte) error {
 	return nil
 }
 
-// dropInstanceEnv removes the site's instance files other than keep, skipping
+// dropInstanceEnvInVM removes the site's instance files other than keep, skipping
 // the ssh when the current pass listed the dir and found none to remove.
-func dropInstanceEnv(siteName string, keep []string) {
+func dropInstanceEnvInVM(siteName string, keep []string) {
 	if !validProvidedEnvSite(siteName) || providedEnvSupported() != nil {
 		return
 	}
@@ -65,7 +83,7 @@ func dropInstanceEnv(siteName string, keep []string) {
 	_ = providedEnvSSH(providedEnvDropInstancesScript(siteName, keep), nil, nil)
 }
 
-func dropProvidedEnv(siteName string) {
+func dropProvidedEnvInVM(siteName string) {
 	if !validProvidedEnvSite(siteName) || providedEnvSupported() != nil {
 		return
 	}

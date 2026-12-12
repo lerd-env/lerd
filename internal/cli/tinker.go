@@ -594,7 +594,7 @@ func tinkerCmd(ctx context.Context, sitePath, version string, argv, envArgs []st
 		return podman.CmdContext(ctx, argv...)
 	}
 	_ = ensureXdebugIni(nv)
-	_ = nativephp.WriteOverrides(nv)
+	_, _ = nativephp.WriteOverrides(nv)
 
 	phpArgs := phpArgsFromExecArgv(argv)
 	cmd := exec.CommandContext(ctx, binary, phpArgs...)

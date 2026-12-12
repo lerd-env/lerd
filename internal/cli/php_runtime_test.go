@@ -127,3 +127,24 @@ func TestIdleFPMVersionsKeepsFrankenPHPWorktrees(t *testing.T) {
 		t.Errorf("idle = %v, want [8.2 8.4]", got)
 	}
 }
+
+// The native runtime keeps instances' values on disk, credentials among them,
+// so leaving it removes them, and a switch to native keeps what it will serve.
+func TestDropNativeProvidedEnvOnlyLeavingNative(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	file := filepath.Join(config.NativeProvidedEnvDir(), "acme@eu.env")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("DB_PASSWORD=x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dropNativeProvidedEnv(config.PHPRuntimeNative)
+	if _, err := os.Stat(file); err != nil {
+		t.Fatalf("switching to native removed its values: %v", err)
+	}
+	dropNativeProvidedEnv(config.PHPRuntimeContainer)
+	if _, err := os.Stat(config.NativeProvidedEnvDir()); !os.IsNotExist(err) {
+		t.Errorf("switching to containers left the native values dir: %v", err)
+	}
+}
