@@ -213,6 +213,21 @@ func TestEnsureWorktreeInstanceDBs_fillsAMissingCopyOnce(t *testing.T) {
 	}
 }
 
+// A worktree's copies live on its entry's service, where remove drops them, so
+// one isolated on MySQL gets no copy once the checkout moved to PostgreSQL.
+func TestEnsureWorktreeInstanceDBs_makesNoCopyOnAnotherService(t *testing.T) {
+	site := isolateInstanceSite(t)
+	if err := config.AddWorktreeDB(config.WorktreeDBEntry{Site: "acme", Branch: "feat", Service: "postgres", DBName: "acme_feat"}); err != nil {
+		t.Fatal(err)
+	}
+	var made []string
+	stubInstanceDBFill(t, func(string) bool { return true }, func(svc, name string) (bool, error) { made = append(made, svc+"/"+name); return true, nil })
+	ensureWorktreeInstanceDBs(&site)
+	if e, _, _ := config.FindWorktreeDB("acme", "feat"); len(made) > 0 || len(e.InstanceDBs) > 0 {
+		t.Errorf("made %v, recorded %v, want no copy on mysql for a worktree on postgres", made, e.InstanceDBs)
+	}
+}
+
 // stubInstanceDBFill stands in for the fill's view of the service and its create.
 func stubInstanceDBFill(t *testing.T, up func(string) bool, create func(string, string) (bool, error)) {
 	t.Helper()

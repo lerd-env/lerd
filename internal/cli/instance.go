@@ -295,8 +295,16 @@ func ensureWorktreeInstanceDBs(site *config.Site) {
 		}
 		for _, d := range dbs {
 			copyDB := config.WorktreeDBName(d.db, e.Branch)
+			if slices.Contains(e.InstanceDBs, copyDB) {
+				continue
+			}
+			// The entry's service holds its copies, and remove drops them there.
+			if d.service != e.Service {
+				feedback.Warn("worktree %s keeps its databases on %s, so it gets no copy of %q, which is on %s", e.Branch, e.Service, d.db, d.service)
+				continue
+			}
 			// A copy whose service is down, or whose create fails, waits for a later pass.
-			if slices.Contains(e.InstanceDBs, copyDB) || !fillServiceUp(d.service) {
+			if !fillServiceUp(d.service) {
 				continue
 			}
 			if err := createInstanceDatabase(d.service, copyDB); err != nil {
