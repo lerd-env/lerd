@@ -557,6 +557,10 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] A provider that is a CLI in `~/.local/bin` runs from `lerd env` under
       systemd's bare `PATH` (`env -i PATH=/usr/bin:/bin`), as the watcher's
       start on boot runs it
+- [ ] A changed provider command run by `lerd env` with no terminal waits for
+      approval and removes the site's provided-env file
+- [ ] A provider that fails after giving values removes the site's
+      provided-env file, and the next request sees none of the values it gave
 
 ---
 

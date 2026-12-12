@@ -206,6 +206,14 @@ sed -i 's/^env_provider: .*/env_provider: lerd-vm-secrets/' "$site/.lerd.yaml"
 check_out "4.42 a provider in ~/.local/bin runs under a daemon's bare PATH" '^from-local-bin\|' curl -sk "$url/env.php"
 rm -f "$HOME/.local/bin/lerd-vm-secrets"
 sed -i 's/^env_provider: .*/env_provider: sh lerd-vm-provider.sh/' "$site/.lerd.yaml"
+sed -i 's|^env_provider: sh lerd-vm-provider.sh$|env_provider: sh ./lerd-vm-provider.sh|' "$site/.lerd.yaml"
+lerd env </dev/null >/dev/null 2>&1
+check_out "4.43 a changed provider waiting for approval drops the values it gave before" '^\|\|0$' curl -sk "$url/env.php"
+sed -i 's|^env_provider: sh ./lerd-vm-provider.sh$|env_provider: sh lerd-vm-provider.sh|' "$site/.lerd.yaml"
+lerd env --yes </dev/null >/dev/null 2>&1
+echo 'exit 3' >"$site/lerd-vm-provider.sh"
+lerd env --yes </dev/null >/dev/null 2>&1
+check_out "4.44 a failed provider drops the values it gave before" '^\|\|0$' curl -sk "$url/env.php"
 
 # A command of its own for the worker to run, since a queued closure cannot be
 # serialised from tinker's eval'd code. The worker loads the provided env when
