@@ -35,6 +35,10 @@ func TestLinuxPath(t *testing.T) {
 		{`\\wsl$\Ubuntu-24.04\home\george`, "/home/george", true},
 		{`\\WSL.LOCALHOST\ubuntu-24.04\home`, "/home", true},
 		{`\\wsl.localhost\Ubuntu-24.04`, "/", true},
+		// PhpStorm passes its project paths with forward slashes.
+		{`//wsl.localhost/Ubuntu-24.04/home/dev/app/vendor/bin/phpunit`, "/home/dev/app/vendor/bin/phpunit", true},
+		{`//wsl$/Ubuntu-24.04/home/dev`, "/home/dev", true},
+		{`//wsl.localhost/Debian/home`, "", false},
 		{`\\wsl.localhost\Debian\home`, "", false},
 		{`C:\Users\george`, "", false},
 	}
@@ -65,16 +69,18 @@ func TestWSLArgs(t *testing.T) {
 func TestArgToLinux(t *testing.T) {
 	cfg := Config{Distro: "Ubuntu-24.04", Mount: "/mnt"}
 	for in, want := range map[string]string{
-		`C:\Users\me\app\artisan`:                        "/mnt/c/Users/me/app/artisan",
-		`D:/work/x.php`:                                  "/mnt/d/work/x.php",
-		`\\wsl.localhost\Ubuntu-24.04\home\me\app\a.php`: "/home/me/app/a.php",
-		`\\wsl$\Ubuntu-24.04\home\me`:                    "/home/me",
-		`--configuration=C:\app\phpunit.xml`:             "--configuration=/mnt/c/app/phpunit.xml",
-		`--filter=App\\Tests\\FooTest`:                   `--filter=App\\Tests\\FooTest`,
-		`App\Models\User`:                                `App\Models\User`,
-		`-v`:                                             `-v`,
-		`C:`:                                             `C:`,
-		`\\wsl.localhost\Debian\home`:                    `\\wsl.localhost\Debian\home`,
+		`C:\Users\me\app\artisan`:                                              "/mnt/c/Users/me/app/artisan",
+		`D:/work/x.php`:                                                        "/mnt/d/work/x.php",
+		`\\wsl.localhost\Ubuntu-24.04\home\me\app\a.php`:                       "/home/me/app/a.php",
+		`\\wsl$\Ubuntu-24.04\home\me`:                                          "/home/me",
+		`--configuration=C:\app\phpunit.xml`:                                   "--configuration=/mnt/c/app/phpunit.xml",
+		`//wsl.localhost/Ubuntu-24.04/home/me/app/a.php`:                       "/home/me/app/a.php",
+		`--configuration=//wsl.localhost/Ubuntu-24.04/home/me/app/phpunit.xml`: "--configuration=/home/me/app/phpunit.xml",
+		`--filter=App\\Tests\\FooTest`:                                         `--filter=App\\Tests\\FooTest`,
+		`App\Models\User`:                                                      `App\Models\User`,
+		`-v`:                                                                   `-v`,
+		`C:`:                                                                   `C:`,
+		`\\wsl.localhost\Debian\home`:                                          `\\wsl.localhost\Debian\home`,
 	} {
 		if got := ArgToLinux(cfg, in); got != want {
 			t.Errorf("ArgToLinux(%q) = %q, want %q", in, got, want)
