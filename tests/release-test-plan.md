@@ -1029,6 +1029,9 @@ lerd worktree add -b feat-x
 - [ ] `lerd init --fresh` on a custom container with its own `containerfile` and
       `build_context`, every answer left at its default, keeps both in
       `.lerd.yaml` and the site still serves
+- [ ] With `lerd lan:expose` on, a dashboard claim issued on `127.0.0.1:7073`
+      and redeemed on `lerd.localhost` redirects to the requested page on
+      `http://lerd.localhost`
 
 ---
 
