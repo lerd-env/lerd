@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
@@ -39,18 +38,8 @@ func HostCommand(dir string, argv []string, extraEnv ...string) (*exec.Cmd, erro
 	// child's, so the lookup above uses the child's and this undoes exec's.
 	c.Path = name
 	c.Dir = dir
-	c.Env = append(append(InheritedEnv(), "PATH="+path), extraEnv...)
+	c.Env = append(append(os.Environ(), "PATH="+path), extraEnv...)
 	return c, nil
-}
-
-// InheritedEnv is os.Environ() without the pairs that pick an instance, so a
-// shell already running as one cannot make a run lerd gave no instance, such as
-// the test command, load its values; the caller appends the pairs lerd computed.
-func InheritedEnv() []string {
-	return slices.DeleteFunc(os.Environ(), func(e string) bool {
-		k, _, _ := strings.Cut(e, "=")
-		return k == "LERD_SITE" || k == "LERD_INSTANCE" || k == "LERD_BRANCH"
-	})
 }
 
 func lookPathIn(name, pathList string) (string, error) {

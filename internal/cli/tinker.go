@@ -599,7 +599,7 @@ func tinkerCmd(ctx context.Context, sitePath, version string, argv, envArgs []st
 	phpArgs := phpArgsFromExecArgv(argv)
 	cmd := exec.CommandContext(ctx, binary, phpArgs...)
 	cmd.Dir = sitePath
-	cmd.Env = append(nativephp.InheritedEnv(), "PHP_INI_SCAN_DIR="+nativephp.IniScanDir(nv))
+	cmd.Env = append(os.Environ(), "PHP_INI_SCAN_DIR="+nativephp.IniScanDir(nv))
 	cmd.Env = append(cmd.Env, envFromExecArgs(envArgs)...)
 	return cmd
 }

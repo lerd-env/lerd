@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"bytes"
+	"os"
 	"os/exec"
 
 	"github.com/geodro/lerd/internal/agentenv"
@@ -23,7 +24,7 @@ func nativeRuntime() bool {
 // runOnHost runs argv in dir the way the podman exec would have, with output
 // captured into out.
 func runOnHost(dir string, argv []string, out *bytes.Buffer, extraEnv ...string) error {
-	env := append(agentenv.MCPInject(nativephp.InheritedEnv()), extraEnv...)
+	env := append(agentenv.MCPInject(os.Environ()), extraEnv...)
 	c, err := nativephp.HostCommand(dir, argv, env...)
 	if err != nil {
 		return err
