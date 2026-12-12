@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/unitlog"
 )
 
@@ -65,5 +67,23 @@ func TestFrankenPHPUnitError_logHintSuitsThePlatform(t *testing.T) {
 	}
 	if runtime.GOOS == "darwin" && strings.Contains(msg, "journalctl") {
 		t.Errorf("error %q names journalctl, which does not exist on macOS", msg)
+	}
+}
+
+// The VM wakes before the image is built or checked, which a stopped VM cannot do.
+func TestFinishFrankenPHPLink_WakesTheVMFirst(t *testing.T) {
+	prev := podman.MachineWake
+	t.Cleanup(func() { podman.MachineWake = prev })
+	var woke string
+	podman.MachineWake = func(unit string) (func(), error) {
+		woke = unit
+		return nil, errors.New("machine would not start")
+	}
+	err := FinishFrankenPHPLink(config.Site{Name: "shop", PHPVersion: "8.4"})
+	if err == nil || !strings.Contains(err.Error(), "machine would not start") {
+		t.Fatalf("err = %v, want the wake's", err)
+	}
+	if woke != podman.FrankenPHPContainerName("shop") {
+		t.Errorf("woke for %q", woke)
 	}
 }

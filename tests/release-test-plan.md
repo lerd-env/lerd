@@ -1449,6 +1449,8 @@ Other surfaces:
       dialog, lerd's images first and what a cleanup reclaims below with the
       Reclaim button, Clean up landing on the reclaim section, and after a
       reclaim the dialog stays open on what is left
+- [ ] `lerd machine auto-stop on` is refused on Linux, saying there is no VM
+      to stop, and leaves the setting off
 
 ---
 
@@ -1709,6 +1711,16 @@ skipped rather than quietly passing it.
 - [ ] With a second PHP version installed that no site uses and that is not
       the default, `lerd start` leaves its pool stopped and `lerd status`
       shows it as idle, not as a pool that is not running
+- [ ] With every service paused and no FrankenPHP or custom container site,
+      `lerd machine auto-stop on` stops the VM, `lerd start` leaves it stopped,
+      `lerd status` and `lerd doctor` call it stopped by choice with no red
+      row, and `lerd service start mysql` boots it with a notice; the toggle
+      under System, Runtime does the same and is absent on container PHP
+- [ ] With the VM stopped by choice, Add a service, Discover and the palette
+      offer no presets but still the external server, site suggestions lose
+      their add button, the PHP runtime switch is hidden, and
+      `lerd service preset redis` and `lerd php:runtime container` are
+      refused with a pointer to `lerd machine auto-stop off`
 
 ## Phase 15 — plugins
 

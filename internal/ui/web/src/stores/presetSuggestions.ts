@@ -1,6 +1,7 @@
 import { writable, derived, get } from 'svelte/store';
 import { presets, type Preset } from './presets';
 import { services, type Service } from './services';
+import { machineStoppedByChoice } from './status';
 
 const STORAGE_KEY = 'lerd-dismissed-preset-suggestions';
 
@@ -120,7 +121,7 @@ export function suggestedPresetFor(svc: Service): Preset | null {
 // Reactive helper so UIs can bind to it
 export const suggestionFor = (svc: Service | null | undefined) =>
   derived(
-    [presets, dismissedSuggestions, services],
-    ([$presets, $dismissed, $services]): Preset | null =>
-      pickSuggestion($presets, $dismissed, adminKeyFor(svc), $services)
+    [presets, dismissedSuggestions, services, machineStoppedByChoice],
+    ([$presets, $dismissed, $services, $stopped]): Preset | null =>
+      $stopped ? null : pickSuggestion($presets, $dismissed, adminKeyFor(svc), $services)
   );
