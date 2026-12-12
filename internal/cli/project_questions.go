@@ -203,6 +203,11 @@ func fillServiceQuestions(q *ProjectQuestions, cwd string, defaults *config.Proj
 	q.ServiceOptions = nonDatabaseServiceNames(dbNameSet)
 	q.Database, q.Services = wizardServiceDefaults(cwd, defaults, dbNameSet)
 	q.ServiceOptions, q.Services, q.ServiceSuggestions = addSuggestedServices(q.ServiceOptions, q.Services, fw, dbNameSet, len(defaults.Services) > 0, presetAvailable, serviceInstalled)
+	// Auto-stop hides the services checklist, so a guessed service nobody can untick stays out.
+	if machineParkedFn() {
+		declared := defaults.ServiceNames()
+		q.Services = slices.DeleteFunc(q.Services, func(name string) bool { return !slices.Contains(declared, name) })
+	}
 }
 
 // addSuggestedServices offers the presets the framework and its packages
