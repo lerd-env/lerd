@@ -58,7 +58,7 @@ check_out "Xdebug is loaded on 8.3" '^xdebug$' podman exec lerd-php83-fpm php -m
 expect_200 4.7 "$url"
 check "lerd xdebug off 8.3" lerd xdebug off 8.3
 expect_200 4.8 "$url"
-check_out "10.108 the PHP page's Check for updates reads every version" '"ok":true' curl -s -X POST -H 'X-Lerd-CSRF: 1' http://127.0.0.1:7073/api/php-versions/check-updates
+check_out "10.106 the PHP page's Check for updates reads every version" '"ok":true' curl -s -X POST -H 'X-Lerd-CSRF: 1' http://127.0.0.1:7073/api/php-versions/check-updates
 check "lerd php:ext add ds" lerd php:ext add ds
 check_out "4.9 ds is loaded, and adding redis is refused" '(^| )ds .*already ships' bash -c 'podman exec lerd-php83-fpm php -m | grep -x ds; lerd php:ext add redis 2>&1'
 check_not "4.10 lerd php:ext remove ds rebuilds cleanly" '^ds$' bash -c 'lerd php:ext remove ds >/dev/null && podman exec lerd-php83-fpm php -m'
@@ -86,14 +86,14 @@ if [ "${RUN_TIER3:-}" = 1 ]; then
 	check_out "4.13 8.6 serves a released build" '^8\.6\.[0-9]+$' curl -sk "$url"
 	check_out "4.14 8.6 ships redis, imagick and mongodb, no igbinary, pcov or xdebug" '^ok$' bash -c 'm=$(podman exec lerd-php86-fpm php -m); for e in redis imagick mongodb; do grep -qx $e <<<"$m" || exit 1; done; for e in igbinary pcov xdebug; do grep -qx $e <<<"$m" && exit 1; done; echo ok'
 	# 8.6 ships no pecl, so a user extension has to come from its release tarball.
-	check_out "4.39 on 8.6 lerd php:ext add lzf builds it without pecl and loads" '^lzf$' bash -c 'lerd php:ext add lzf >/dev/null && podman exec lerd-php86-fpm php -m'
+	check_out "4.40 on 8.6 lerd php:ext add lzf builds it without pecl and loads" '^lzf$' bash -c 'lerd php:ext add lzf >/dev/null && podman exec lerd-php86-fpm php -m'
 	lerd php:ext remove lzf </dev/null >/dev/null 2>&1
 	lerd use 8.5 </dev/null >/dev/null 2>&1
 else
 	skip "4.12 legacy 7.4" "tier 3, set RUN_TIER3=1"
 	skip "4.13 PHP 8.6" "tier 3, set RUN_TIER3=1"
 	skip "4.14 the 8.6 extension set" "tier 3, set RUN_TIER3=1"
-	skip "4.39 a user extension on 8.6" "tier 3, set RUN_TIER3=1"
+	skip "4.40 a user extension on 8.6" "tier 3, set RUN_TIER3=1"
 fi
 
 shell_out=$(cd / && pty_run 8 'php -v\nexit\n' lerd shell 8.5)
@@ -228,7 +228,7 @@ rm -f "$DEMO_DIR/storage/lerd-vm-env" "$DEMO_DIR/app/Console/Commands/LerdVmEnv.
 sed -i '/^APP_URL=/d' "$DEMO_DIR/.env"
 sed -i "s|^env_provider: .*|env_provider: sed -n 's/^APP_URL=/LERD_VM_SEEN_URL=/p' .env|" "$DEMO_DIR/.lerd.yaml"
 (cd "$DEMO_DIR" && lerd env --yes) </dev/null >/dev/null 2>&1
-check_out "4.45 lerd env runs the provider on the .env it just wrote" '^LERD_VM_SEEN_URL=' cat "$(provided "$(site_name "$DEMO_DIR")")"
+check_out "4.41 lerd env runs the provider on the .env it just wrote" '^LERD_VM_SEEN_URL=' cat "$(provided "$(site_name "$DEMO_DIR")")"
 cp /tmp/lerd-vm-demo-lerd.yaml "$DEMO_DIR/.lerd.yaml"
 (cd "$DEMO_DIR" && lerd env; lerd queue:stop; [ "$queue_was" = active ] && lerd queue:start) </dev/null >/dev/null 2>&1
 
@@ -475,6 +475,6 @@ rm -rf "$pin"
 # A constraint naming the major alone, "^8", is ^8.0 to composer and must not refuse every version.
 bare=$PROJECTS/vmphpbare
 mkdir -p "$bare" && echo '{"require":{"php":"^8"}}' >"$bare/composer.json"
-check_out "4.40 isolate accepts 8.4 for a project that requires php ^8" '^8\.4$' bash -c "cd '$bare' && lerd isolate 8.4 >/dev/null 2>&1; cat .php-version"
+check_out "4.39 isolate accepts 8.4 for a project that requires php ^8" '^8\.4$' bash -c "cd '$bare' && lerd isolate 8.4 >/dev/null 2>&1; cat .php-version"
 rm -rf "$bare"
 reclaim
