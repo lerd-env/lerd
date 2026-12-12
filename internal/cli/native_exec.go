@@ -25,7 +25,7 @@ var runsInOwnContainerFn = phpDet.RunsInOwnContainer
 func nativeExecCommand(binary, cwd string, args []string, phpVersion string, extraEnv ...string) *exec.Cmd {
 	cmd := exec.Command(binary, args...)
 	cmd.Dir = cwd
-	env := append(os.Environ(), "PHP_INI_SCAN_DIR="+nativephp.IniScanDir(phpVersion))
+	env := append(nativephp.InheritedEnv(), "PHP_INI_SCAN_DIR="+nativephp.IniScanDir(phpVersion))
 	cmd.Env = append(env, extraEnv...)
 	return cmd
 }
