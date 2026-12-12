@@ -121,3 +121,27 @@ func TestLangRuntime_onlyTheInstallStopsWithTheSession(t *testing.T) {
 		t.Fatalf("cancellable per command = %v", stops)
 	}
 }
+
+// With a version, runtime:install puts it beside the default and leaves mise's
+// global config alone, so the warning must not claim every project changes.
+func TestLangInstall_aVersionedInstallLeavesTheDefaultAlone(t *testing.T) {
+	stubLerd(t, "", nil)
+	text, _ := callRuntime(t, map[string]any{"action": "lang_install", "name": "go", "version": "1.22"})
+	if strings.Contains(text, "every project") || !strings.Contains(text, "beside") || !strings.Contains(text, "confirm: true") {
+		t.Fatalf("text = %q", text)
+	}
+	text, _ = callRuntime(t, map[string]any{"action": "lang_install", "name": "go"})
+	if !strings.Contains(text, "every project") {
+		t.Fatalf("unversioned install: text = %q", text)
+	}
+}
+
+// default only means "drop this site's pin"; asking to confirm it machine-wide
+// leads to a call that fails.
+func TestLangUse_defaultNeedsASite(t *testing.T) {
+	got := stubLerd(t, "", nil)
+	text, isErr := callRuntime(t, map[string]any{"action": "lang_use", "name": "go", "version": "default", "confirm": true})
+	if !isErr || !strings.Contains(text, "site") || strings.Contains(text, "confirm") || len(*got) != 0 {
+		t.Fatalf("isErr=%v ran=%v text=%q", isErr, *got, text)
+	}
+}

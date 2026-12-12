@@ -14,11 +14,16 @@ func execLangInstall(args map[string]any) (any, *rpcError) {
 	if name == "" {
 		return toolErr("name is required: a runtime from lang_list, e.g. go or go@1.22"), nil
 	}
+	v := strArg(args, "version")
 	if !boolArg(args, "confirm") {
-		return toolErr("Installing " + name + " downloads its toolchain through mise and adds it to mise's global config, for every project on this machine. Nothing has been changed. Tell the user, then re-run this call with confirm: true."), nil
+		effect := "adds it to mise's global config, for every project on this machine"
+		if v != "" {
+			effect = "puts it beside the default, which stays as it is"
+		}
+		return toolErr("Installing " + name + " downloads its toolchain through mise and " + effect + ". Nothing has been changed. Tell the user, then re-run this call with confirm: true."), nil
 	}
 	cmd := []string{"runtime:install", name}
-	if v := strArg(args, "version"); v != "" {
+	if v != "" {
 		cmd = append(cmd, v)
 	}
 	return runLerdRuntime(runLerdCancellable, cmd...)
@@ -30,7 +35,11 @@ func execLangUse(args map[string]any) (any, *rpcError) {
 		return toolErr("name and version are required: an installed version, or default"), nil
 	}
 	cmd := []string{"runtime:use", name, version}
-	if site := strArg(args, "site"); site != "" {
+	site := strArg(args, "site")
+	if version == "default" && site == "" {
+		return toolErr("default drops one site's pin, so it needs site; to change the machine-wide default, pass an installed version"), nil
+	}
+	if site != "" {
 		cmd = append(cmd, "--site", site)
 	} else if !boolArg(args, "confirm") {
 		return toolErr("Without site this makes " + name + " " + version + " the default for every project on this machine. Nothing has been changed. Tell the user, or pass site to pin it for one project, then re-run this call with confirm: true."), nil
