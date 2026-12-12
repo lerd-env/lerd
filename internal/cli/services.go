@@ -1578,6 +1578,25 @@ func fpmTopHasCommand(out string) bool {
 // the default version; the watcher runs it once after login.
 func StopUnusedFPMs() { autoStopUnusedFPMs() }
 
+// phpVersionsKept is every PHP version lerd keeps running: the active sites',
+// the default for the php and composer shims, and under the native runtime any
+// a worktree pins.
+func phpVersionsKept() map[string]bool {
+	kept := activePHPVersions()
+	if kept == nil {
+		kept = map[string]bool{}
+	}
+	if cfg, err := config.LoadGlobal(); err == nil && cfg != nil {
+		kept[cfg.PHP.DefaultVersion] = true
+	}
+	if !lifecycle.FPMContainersWanted() {
+		for _, v := range nativeVersionsWanted() {
+			kept[v] = true
+		}
+	}
+	return kept
+}
+
 // autoStopUnusedFPMs stops any PHP-FPM container or native pool whose PHP version is no longer
 // referenced by any active (non-ignored, non-paused) site.
 func autoStopUnusedFPMs() {
@@ -1585,17 +1604,8 @@ func autoStopUnusedFPMs() {
 	if err != nil {
 		return
 	}
-	active := activePHPVersions()
-	// Never stop the globally configured default PHP version — it must always be
-	// available for `php`, `composer`, and `laravel new` shims even when no site
-	// explicitly references it (same logic as coreUnits).
-	if cfg, cfgErr := config.LoadGlobal(); cfgErr == nil && cfg != nil {
-		active[cfg.PHP.DefaultVersion] = true
-	}
+	active := phpVersionsKept()
 	if !lifecycle.FPMContainersWanted() {
-		for _, v := range nativeVersionsWanted() {
-			active[v] = true
-		}
 		stopUnusedNativePools(nativephp.ListInstalled(), active, nativephp.Running, nativephp.Stop)
 	}
 	for _, v := range versions {

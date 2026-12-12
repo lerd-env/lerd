@@ -1,17 +1,16 @@
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, untrack } from 'svelte';
   import DashboardCard from './DashboardCard.svelte';
   import DetailButton from '$components/DetailButton.svelte';
   import Icon from '$components/Icon.svelte';
-  import CleanupModal from './CleanupModal.svelte';
-  import UsageModal from './UsageModal.svelte';
+  import DiskModal from './DiskModal.svelte';
   import ResourceKinds, { KIND_LABELS } from './ResourceKinds.svelte';
   import ResourceRow, { shortName } from './ResourceRow.svelte';
   import ResourcesListModal from './ResourcesListModal.svelte';
   import { stats, statsLoaded, startStatsPolling, formatBytes } from '$stores/stats';
   import { tooltip } from '$lib/tooltip';
   import { goToTab } from '$stores/route';
-  import { disk, startDiskPolling, runCleanup } from '$stores/disk';
+  import { disk, startDiskPolling, runCleanup, refreshDisk } from '$stores/disk';
   import { serviceAction } from '$stores/services';
   import { accessMode } from '$stores/accessMode';
   import { KIND_COLORS, kindTotals, memorySegments, type KindGroup } from '$lib/resourceKinds';
@@ -28,26 +27,38 @@
     if (stopDisk) stopDisk();
   });
 
-  let modalOpen = $state(false);
-  let usageOpen = $state(false);
+  let diskOpen = $state(false);
+  let diskSection = $state<'used' | 'reclaim'>('used');
   let cleaning = $state(false);
   let cleanupError = $state<string | undefined>(undefined);
 
-  function openModal() {
+  function openDisk(section: 'used' | 'reclaim') {
     cleanupError = undefined;
-    modalOpen = true;
+    diskSection = section;
+    diskOpen = true;
   }
+
+  // A reclaim reloads the snapshot, so the dialog stays to show what is left,
+  // or says the lists are old until a read lands.
+  let stale = $state(false);
+  $effect(() => {
+    void $disk;
+    untrack(() => (stale = false));
+  });
 
   async function doCleanup() {
     cleaning = true;
     cleanupError = undefined;
     const res = await runCleanup();
     cleaning = false;
-    if (res.ok) {
-      modalOpen = false;
-    } else {
-      cleanupError = res.error ?? 'Cleanup failed';
-    }
+    if (!res.ok) cleanupError = res.error ?? 'Cleanup failed';
+    else if (!res.refreshed) stale = true;
+  }
+
+  async function retryRefresh() {
+    cleaning = true;
+    await refreshDisk();
+    cleaning = false;
   }
 
   // Orphans get their own list: they are not lerd's to count as running.
@@ -126,7 +137,7 @@
                 <button
                   type="button"
                   class="text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-lerd-red/40"
-                  onclick={() => (usageOpen = true)}
+                  onclick={() => openDisk('used')}
                 >
                   <div class="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_disk_usedByLerd()}</div>
                   <div class="text-sm font-semibold text-gray-900 dark:text-white tabular-nums underline decoration-dotted underline-offset-2">
@@ -141,7 +152,7 @@
                 {/if}
               </div>
               {#if $disk.reclaimable_bytes > 0}
-                <DetailButton tone="warn" onclick={openModal}>{m.dashboard_disk_cleanup()}</DetailButton>
+                <DetailButton tone="warn" onclick={() => openDisk('reclaim')}>{m.dashboard_disk_cleanup()}</DetailButton>
               {/if}
             </div>
             {#if $disk.lerd_bytes > 0 && $disk.other_bytes > 0}
@@ -258,21 +269,19 @@
   onclose={() => (allOpen = false)}
 />
 
-<UsageModal
-  open={usageOpen}
-  images={$disk.used_images}
+<DiskModal
+  open={diskOpen}
+  usedImages={$disk.used_images}
   usedBytes={$disk.used_by_lerd_bytes}
-  onclose={() => (usageOpen = false)}
-/>
-
-<CleanupModal
-  open={modalOpen}
   images={$disk.images}
   reclaimableBytes={$disk.reclaimable_bytes}
+  section={diskSection}
   loading={cleaning}
   error={cleanupError}
+  {stale}
   onconfirm={doCleanup}
+  onretry={retryRefresh}
   onclose={() => {
-    if (!cleaning) modalOpen = false;
+    if (!cleaning) diskOpen = false;
   }}
 />

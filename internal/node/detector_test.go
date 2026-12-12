@@ -246,3 +246,17 @@ func TestPinnedVersion_LocalOverride(t *testing.T) {
 		t.Errorf("pinnedVersion = %q, want 22 from .lerd.local.yaml", got)
 	}
 }
+
+// A dependency's install script runs `node` from inside node_modules, where the
+// package's own loose engines range (">= 10") must not beat the project's pin.
+func TestDetectVersion_insideNodeModules_usesProject(t *testing.T) {
+	root := t.TempDir()
+	os.WriteFile(filepath.Join(root, ".nvmrc"), []byte("22\n"), 0644)
+	pkg := filepath.Join(root, "node_modules", "@tailwindcss", "oxide")
+	os.MkdirAll(pkg, 0755)
+	os.WriteFile(filepath.Join(pkg, "package.json"), []byte(`{"engines":{"node":">= 10"}}`), 0644)
+	got, _ := DetectVersion(pkg)
+	if got != "22" {
+		t.Errorf("got %q, want %q", got, "22")
+	}
+}

@@ -94,7 +94,7 @@ Actions: `versions`, `node_install`, `node_uninstall`, `node_manager`, `php_list
 #### `worker` — background workers
 Actions: `list` (CALL FIRST), `start`, `stop`, `add`, `remove`, `health`, `heal`, `mode_get`, `mode_set`, and the framework workers `queue_start`, `queue_stop`, `horizon_start`, `horizon_stop`, `reverb_start`, `reverb_stop`, `schedule_start`, `schedule_stop`, `stripe_start`, `stripe_stop`, `stripe_config`.
 - call `list` to discover a site's workers before `start`; pass `branch` to target a per-worktree unit
-- use `horizon_*` instead of `queue_*` when laravel/horizon is installed and `QUEUE_CONNECTION=redis` (mutually exclusive); otherwise the queue worker runs instead
+- `queue_*`, `horizon_*`, `reverb_*` and `schedule_*` are `start`/`stop` of that worker, as its framework definition allows; Horizon needs a Redis queue
 - `list` reports each worker's tunable `options` (name, definition default, project value); `start`/`queue_start` take them back as `options: ["name=value"]`, persisted to `.lerd.yaml`, so pass one only to change it; an undeclared name is refused
 - `add` saves a custom worker to `.lerd.yaml` (or the user overlay with `global: true`); does not auto-start
 - `health` reports unhealthy units (read-only); `heal` resets and restarts them (`unit` for one, omit for all); `mode_get` reports the macOS worker runtime, `mode_set` switches it (`mode`: exec|container)

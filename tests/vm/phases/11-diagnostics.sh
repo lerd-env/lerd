@@ -162,6 +162,12 @@ for l in lists(d):
 print(d if not sizes else sizes)
 sys.exit(0 if sizes == sorted(sizes, reverse=True) and sizes else 1)'"
 
+# The Disk dialog reads both of its sections from the one /api/disk response.
+check "11.35 [partial] the disk response carries lerd's images and what a cleanup reclaims" bash -c "curl -s $api/disk | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+sys.exit(0 if isinstance(d.get(\"used_images\"), list) and isinstance(d.get(\"images\"), list) and d[\"used_images\"] else 1)'"
+
 check_out "lerd cleanup auto status" 'on|off|enabled|disabled' lerd cleanup auto status
 check "lerd cleanup auto off" lerd cleanup auto off
 check "lerd cleanup auto on" lerd cleanup auto on
@@ -192,8 +198,8 @@ expect_code "$(site_url "$SHOP_DIR")" 200 404
 
 check_out "11.23 [partial] lerd tools:update brings the tools to their pins" 'composer|mkcert|up to date' lerd tools:update
 check_out "11.34 [partial] lerd status lists podman by its version alone" '^ *. podman [0-9][^ ]*$' lerd status
-check "11.35 lerd machine auto-stop on is refused on Linux, naming why" bash -c '! out=$(lerd machine auto-stop on 2>&1) && grep -q "no VM to stop" <<<"$out"'
-check_out "11.35 the setting stays off" 'auto-stop is off' lerd machine auto-stop
+check "11.36 lerd machine auto-stop on is refused on Linux, naming why" bash -c '! out=$(lerd machine auto-stop on 2>&1) && grep -q "no VM to stop" <<<"$out"'
+check_out "11.36 the setting stays off" 'auto-stop is off' lerd machine auto-stop
 
 check "lerd env:check" lerd env:check
 ignore_before=$(cat .gitignore 2>/dev/null)

@@ -108,14 +108,14 @@ Lerd automatically manages which PHP-FPM containers are running based on which v
 
 **A rebuild that fails** says so: `lerd php:rebuild` (and `lerd php:update` on the container runtime) prints each failed version, still restarts the ones that built, and exits non-zero naming what was not rebuilt. The failed build is not recorded as current, and the version keeps the image it had; rerun `lerd php:rebuild <version>` once the cause is fixed. A version whose unit kept failing while its image was missing is cleared before the restart, so it comes up as soon as the build lands.
 
-**Manual control**: unused PHP versions (no active sites) can be started and stopped manually from the dashboard. In System > PHP, picking a version's row puts its controls on that row: the Xdebug toggle and its mode, the terminal, Start / Stop and the rest of its actions under the arrow. From the CLI:
+**Manual control**: unused PHP versions (no active sites) can be started and stopped manually from the dashboard. In System > PHP, every version's row carries its controls: the Xdebug toggle and its mode, the terminal, Start / Stop and the rest of its actions under the arrow. From the CLI:
 
 ```bash
 systemctl --user start  lerd-php84-fpm
 systemctl --user stop   lerd-php84-fpm
 ```
 
-**`lerd status`**: stopped FPM containers for unused versions are reported as a warning, not an error.
+**`lerd status`**: a version no site uses reads as idle rather than as an error, whether it is a stopped FPM container or, on the native runtime, a pool `lerd start` stops for want of a site. On the native runtime, a version a site or worktree runs on, or the default, is still reported as not running when it is down.
 
 ## Pre-built images
 
@@ -150,7 +150,7 @@ Linking a project that needs the version installs it on demand, so this only com
 
 The base image tag is a hash of the recipe, so an upstream `php:X.Y-fpm-alpine` refresh, including a security patch Alpine has already shipped, republishes the same tag with new content. Nothing about your machine changes when that happens, so lerd records the digest of the base each image was built from and compares it against what the registry serves now, a manifest lookup with no pull. When they differ, the version is flagged as having an update available.
 
-You see it in four places. The dashboard's System health card carries a **PHP · N updates** pill that opens **Update all**, and marks the version with an up arrow. **System → PHP** marks the version's row with an up arrow and offers "Rebuild on the new base" as its first action, which streams the rebuild the same way an install does. While any version has an update the page header also has **Update all**: it lists each outdated version with a switch, all on to begin with, rebuilds the ones still switched on together, the way `lerd php:rebuild` does, with each one's latest build line on its row, restarts them in turn, and reports the failures by version without stopping the rest. The same menu has **Check for updates**, which bypasses the cached digest and asks the registry right now. And `lerd doctor` reports the version as a warning with `lerd php:rebuild <version>` as the fix, so `lerd doctor --fix` picks it up too. If push notifications are on, a version that becomes stale while the dashboard is open announces itself like a service update does.
+You see it in four places. The dashboard's System health card carries a **PHP · N updates** pill that opens **Update all**, and marks the version with an up arrow. **System → PHP** marks the version's row with an up arrow and offers "Rebuild on the new base" as its first action, which streams the rebuild the same way an install does. While any version has an update the page header also has **Update all**: it lists each outdated version with a switch, all on to begin with, rebuilds the ones still switched on together, the way `lerd php:rebuild` does, with each one's latest build line on its row, restarts them in turn, and reports the failures by version without stopping the rest. **Check for updates** in the page header bypasses the cached digests and asks the registry right now, for every version at once. And `lerd doctor` reports the version as a warning with `lerd php:rebuild <version>` as the fix, so `lerd doctor --fix` picks it up too. If push notifications are on, a version that becomes stale while the dashboard is open announces itself like a service update does.
 
 A rebuild ends by listing the Alpine packages it changed, `brotli-libs 1.2.0-r1 → 1.2.1-r0` for instance, so you can see the fixes it brought in. The base image workflow writes the same changelog to its run summary whenever it republishes a tag.
 

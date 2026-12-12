@@ -217,6 +217,8 @@ The server also sends short instructions when a client connects, telling the ass
 | `workspace` | `list`, `create`, `rename`, `delete`, `assign`, `move` |
 | `plugin` | `guide` (how to build a plugin, read first), `new`, `list`, `install` (from a local folder) |
 
+`queue_start`, `horizon_start`, `reverb_start` and `schedule_start`, and their `_stop` pairs, are `start` and `stop` for that worker. They take the same path as `lerd worker start`, so the framework definition decides whether the worker applies, such as Horizon only on a Redis queue, and how it runs, such as the scheduler on its timer.
+
 The injected context files document each action's arguments and the key conventions in full.
 
 Installed [plugins](plugins.md) add tools of their own, named `<plugin>_<tool>`, and `lerd mcp:inject` writes each plugin's skill beside lerd's as `.claude/skills/lerd-<plugin>/SKILL.md`. Run it again after installing a plugin. To have an assistant build one, see [building a plugin with an AI assistant](plugins.md#building-one-with-an-ai-assistant).

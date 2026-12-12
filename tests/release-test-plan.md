@@ -554,6 +554,9 @@ left there is where resolved fails over after one dropped upstream query:
       release tarball and it is loaded
 - [ ] With a provider set, `lerd site:doctor` shows no Env Drift for a key
       `.env.example` lists and only the provider supplies
+- [ ] A provider that is a CLI in `~/.local/bin` runs from `lerd env` under
+      systemd's bare `PATH` (`env -i PATH=/usr/bin:/bin`), as the watcher's
+      start on boot runs it
 
 ---
 
@@ -844,6 +847,11 @@ The store's package layer sits under the definitions:
 - [ ] macOS: a custom worker whose command is `sh -c "FOO=bar php artisan
       queue:work"`: kill its host-side `podman exec` and one `queue:work` comes
       back in the container, not two; `lerd worker stop` leaves none
+- [ ] Over MCP, `schedule_start` starts the same unit `lerd worker start
+      schedule` writes, a timer or a service as the definition gives it, and
+      `schedule_stop` stops it
+- [ ] With redis stopped and `QUEUE_CONNECTION=redis # a comment` in `.env`,
+      `lerd worker start queue` refuses and says to start redis
 
 ---
 
@@ -928,6 +936,9 @@ lerd worktree add -b feat-x
       resolved for its own domain; `lerd unsecure` then moves a `{{scheme}}`
       value in the main checkout to `http`, and a connection key lerd writes for the
       database, set by the map, is skipped in the main checkout with a line naming it
+- [ ] With a site at `<name>.test` and another at `admin.<name>.test`, removing a
+      worktree of the first and then unlinking it leaves the second site's worktree
+      vhost in place, still serving its own branch
 
 ---
 
@@ -1101,7 +1112,7 @@ Dashboard (drive it in a browser, not with curl):
       launchers and settings stay on screen
 - [ ] The System tab's LAN and remote-access toggles match the CLI state
 - [ ] System > PHP carries Xdebug, its mode and the version's action menu on
-      the selected row only, not above the tabs; both dropdowns open in full
+      every version's row, not above the tabs; both dropdowns open in full
       over the list, and at phone width the buttons wrap under the version
 - [ ] A command pinned to a site's control row runs from there, survives a
       reload, and unpins again
@@ -1333,6 +1344,11 @@ Other surfaces:
       stopped left as a gap; hovering shows each kind's total, clicking pins
       that moment so the list shows what ran then, × goes back to now, and the
       history is fetched only as the dialog opens or the range changes
+- [ ] `node` run from a dependency's folder under `node_modules` gets the
+      site's Node, not one from the dependency's own `engines.node`
+- [ ] System > PHP's header **Check for updates** reads every version past the
+      cache on both runtimes; a native version shows **Update build** only once
+      a newer build is published
 
 ---
 
@@ -1416,6 +1432,10 @@ Other surfaces:
       `lerd start` has run, though tmpfs came back empty
 - [ ] `lerd status` lists podman by name and version only, and its card under
       System > Tools shows the version with no pill, hint or update button
+- [ ] The resources card's disk figure and its Clean up button open one Disk
+      dialog, lerd's images first and what a cleanup reclaims below with the
+      Reclaim button, Clean up landing on the reclaim section, and after a
+      reclaim the dialog stays open on what is left
 - [ ] `lerd machine auto-stop on` is refused on Linux, saying there is no VM
       to stop, and leaves the setting off
 
@@ -1675,6 +1695,9 @@ skipped rather than quietly passing it.
       of kind `vm` for each of those minutes, its memory close to the machine's
       row on the Resources card, and after `podman machine stop` and `start`
       the row carries on under the new process within a minute or two
+- [ ] With a second PHP version installed that no site uses and that is not
+      the default, `lerd start` leaves its pool stopped and `lerd status`
+      shows it as idle, not as a pool that is not running
 - [ ] With every service paused and no FrankenPHP or custom container site,
       `lerd machine auto-stop on` stops the VM, `lerd start` leaves it stopped,
       `lerd status` and `lerd doctor` call it stopped by choice with no red

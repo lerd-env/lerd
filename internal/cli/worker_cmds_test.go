@@ -170,6 +170,24 @@ func TestRequiredServiceFor_AnExternalServerFillsTheRole(t *testing.T) {
 	}
 }
 
+// The when_env check reads .env as dotenv does, so an inline comment after
+// the value still names Redis as the queue's connection.
+func TestRequiredServiceFor_ignoresAnInlineComment(t *testing.T) {
+	worker := config.FrameworkWorker{
+		Command:         "php artisan queue:work",
+		RequiresService: &config.WorkerService{Name: "redis", WhenEnv: "QUEUE_CONNECTION=redis"},
+	}
+	site := t.TempDir()
+	writeSiteEnv(t, site, "QUEUE_CONNECTION=redis # was database\n")
+	if got := requiredServiceFor(site, worker); got != "redis" {
+		t.Errorf("got %q, want redis", got)
+	}
+	writeSiteEnv(t, site, "QUEUE_CONNECTION=database # not redis\n")
+	if got := requiredServiceFor(site, worker); got != "" {
+		t.Errorf("on database: got %q, want none", got)
+	}
+}
+
 func writeSiteEnv(t *testing.T, sitePath, body string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(sitePath, ".env"), []byte(body), 0o600); err != nil {

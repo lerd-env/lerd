@@ -58,6 +58,7 @@ check_out "Xdebug is loaded on 8.3" '^xdebug$' podman exec lerd-php83-fpm php -m
 expect_200 4.7 "$url"
 check "lerd xdebug off 8.3" lerd xdebug off 8.3
 expect_200 4.8 "$url"
+check_out "10.108 the PHP page's Check for updates reads every version" '"ok":true' curl -s -X POST -H 'X-Lerd-CSRF: 1' http://127.0.0.1:7073/api/php-versions/check-updates
 check "lerd php:ext add ds" lerd php:ext add ds
 check_out "4.9 ds is loaded, and adding redis is refused" '(^| )ds .*already ships' bash -c 'podman exec lerd-php83-fpm php -m | grep -x ds; lerd php:ext add redis 2>&1'
 check_not "4.10 lerd php:ext remove ds rebuilds cleanly" '^ds$' bash -c 'lerd php:ext remove ds >/dev/null && podman exec lerd-php83-fpm php -m'
@@ -195,6 +196,16 @@ check_out "4.25 a rotated value reaches the next request" '^rotated\|' curl -sk 
 echo 'LERD_VM_SHARED=' >>"$site/.env.example"
 check_not "4.41 site:doctor reports no env drift for a provided key" 'Env Drift' bash -c "cd $site && lerd site:doctor"
 sed -i '/^LERD_VM_SHARED=$/d' "$site/.env.example"
+# The watcher runs providers under systemd's bare PATH; a CLI in ~/.local/bin
+# still has to be found, so lerd env runs here under that PATH alone.
+mkdir -p "$HOME/.local/bin"
+printf '#!/bin/sh\nprintf "LERD_VM_SHARED=from-local-bin\\n"\n' >"$HOME/.local/bin/lerd-vm-secrets"
+chmod +x "$HOME/.local/bin/lerd-vm-secrets"
+sed -i 's/^env_provider: .*/env_provider: lerd-vm-secrets/' "$site/.lerd.yaml"
+(cd "$site" && env -i HOME="$HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" PATH=/usr/bin:/bin "$(command -v lerd)" env --yes) </dev/null >/dev/null 2>&1
+check_out "4.42 a provider in ~/.local/bin runs under a daemon's bare PATH" '^from-local-bin\|' curl -sk "$url/env.php"
+rm -f "$HOME/.local/bin/lerd-vm-secrets"
+sed -i 's/^env_provider: .*/env_provider: sh lerd-vm-provider.sh/' "$site/.lerd.yaml"
 
 # A command of its own for the worker to run, since a queued closure cannot be
 # serialised from tinker's eval'd code. The worker loads the provided env when
@@ -448,6 +459,11 @@ check "lerd link" bash -c "cd $DEMO_DIR && lerd link </dev/null"
 # lerd node runs the site's Node: a bare node is the guest's, or none at all, and
 # the shim is absent when nvm or fnm manages Node.
 check_out "10.82 after lerd link, composer in the container runs the site's Node" '^same$' bash -c "cd $DEMO_DIR && h=\$(lerd node --version) && c=\$(lerd composer exec -- node --version 2>/dev/null) && if [ \"\${h%%.*}\" = \"\${c%%.*}\" ]; then echo same; else echo \"host \$h container \$c\"; fi"
+# A dependency's install script runs node from its own folder; its loose engines range must not beat the site's pin.
+dep=$DEMO_DIR/node_modules/vm-engines-dep
+mkdir -p "$dep" && echo '{"engines":{"node":">= 10"}}' >"$dep/package.json"
+check_out "10.107 node run from inside node_modules gets the site's Node, not the dependency's engines" '^same$' bash -c "h=\$(cd $DEMO_DIR && lerd node --version) && d=\$(cd $dep && lerd node --version) && if [ \"\$h\" = \"\$d\" ]; then echo same; else echo \"site \$h dependency \$d\"; fi"
+rm -rf "$dep"
 # A version whose unit outlived its image (a failed build, a podman rmi) builds it on start.
 img=$PROJECTS/vmphpimg
 mkdir -p "$img" && echo 8.3 >"$img/.php-version"
