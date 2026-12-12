@@ -177,3 +177,21 @@ func TestParkMachineWaitsForAStartBetweenWakeAndRun(t *testing.T) {
 		t.Errorf("stops = %d, want the idle VM parked once the start let go", *stops)
 	}
 }
+
+// Only a VM auto-stop holds down reads as asleep; a stop with the setting off is not ours.
+func TestMachineAsleepOnlyWhileAutoStopHoldsItDown(t *testing.T) {
+	useMachineAutoStop(t, true)
+	fakeMachine(t, false, "")
+	if !machineAsleep() {
+		t.Error("a stopped VM with auto-stop on should read as asleep")
+	}
+	machineStateFn = func() (string, bool) { return "podman-machine-default", true }
+	if machineAsleep() {
+		t.Error("a running VM read as asleep")
+	}
+	useMachineAutoStop(t, false)
+	machineStateFn = func() (string, bool) { return "podman-machine-default", false }
+	if machineAsleep() {
+		t.Error("a VM stopped with auto-stop off read as asleep")
+	}
+}

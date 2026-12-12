@@ -16,6 +16,10 @@ var MachineHeal func()
 // needs it, so a stall probe must not boot it. Wired by the darwin CLI.
 var MachineParked func() bool
 
+// MachineAsleep reports that auto-stop has the VM stopped right now, so its
+// image store cannot be read without booting it. Wired by the darwin CLI.
+var MachineAsleep func() bool
+
 // MachineWake boots a VM the user let stop, before a container start needs it,
 // and holds off parking until release, called once the container runs. Wired by
 // the darwin CLI; nil on Linux and in tests.

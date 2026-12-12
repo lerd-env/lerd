@@ -178,3 +178,21 @@ func recordWakes(t *testing.T) *[]string {
 	t.Cleanup(func() { podman.MachineWake = prev })
 	return &woke
 }
+
+// A sleeping VM cannot say whether an image is cached, so the estimate claims
+// no download rather than asking the user to approve one that may not happen.
+func TestActionDownloadReportsNothingWhileTheVMSleeps(t *testing.T) {
+	withServiceHome(t)
+	stubLifecycle(t)
+	writeDepQuadlet(t, "lerd-mailpit")
+	prev := podman.MachineAsleep
+	podman.MachineAsleep = func() bool { return true }
+	t.Cleanup(func() { podman.MachineAsleep = prev })
+
+	for _, action := range []string{"start", "reinstall"} {
+		d, err := ActionDownload("mailpit", action, "")
+		if err != nil || d.Image != "" {
+			t.Errorf("%s: estimate = %+v, %v, want nothing to download", action, d, err)
+		}
+	}
+}

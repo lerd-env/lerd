@@ -112,6 +112,15 @@ func parkMachine() {
 	}
 }
 
+// machineAsleep is true while auto-stop is on and the VM is not running.
+func machineAsleep() bool {
+	if cfg, _ := config.LoadGlobal(); cfg == nil || !cfg.MachineAutoStop {
+		return false
+	}
+	_, running := machineStateFn()
+	return !running
+}
+
 // wakeStoppedMachine boots a VM auto-stop left down, before unit's container
 // starts in it, and says so, holding off parking until release. Inert, without
 // even a query, when auto-stop is off.

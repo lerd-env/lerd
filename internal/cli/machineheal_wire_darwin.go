@@ -12,4 +12,5 @@ func init() {
 	// A VM stopped by choice is not healed, the next container start boots it.
 	podman.MachineParked = machineStoppedByChoice
 	podman.MachineWake = wakeStoppedMachine
+	podman.MachineAsleep = machineAsleep
 }

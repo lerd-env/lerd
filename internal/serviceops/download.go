@@ -65,6 +65,9 @@ func ActionDownload(name, action, tag string) (podman.PendingDownload, error) {
 		if err := refuseFirstStart(name); err != nil {
 			return podman.PendingDownload{}, err
 		}
+		if machineAsleep() {
+			return podman.PendingDownload{}, nil
+		}
 		return podman.DescribeDownload(StartImage(name)), nil
 	case "add":
 		// Adding a suggested service to a site may install a store preset
@@ -77,8 +80,17 @@ func ActionDownload(name, action, tag string) (podman.PendingDownload, error) {
 		}
 		return podman.PendingDownload{}, nil
 	case "reinstall":
+		if machineAsleep() {
+			return podman.PendingDownload{}, nil
+		}
 		current, _ := serviceImageRefs(name)
 		return podman.DescribeDownload(current), nil
 	}
 	return podman.PendingDownload{}, fmt.Errorf("unknown action %q", action)
+}
+
+// machineAsleep is true while auto-stop holds the VM down: its image store
+// cannot be read, so an estimate reports nothing rather than a false download.
+func machineAsleep() bool {
+	return podman.MachineAsleep != nil && podman.MachineAsleep()
 }
