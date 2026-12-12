@@ -197,6 +197,8 @@ expect_200 11.22 "$url"
 expect_code "$(site_url "$SHOP_DIR")" 200 404
 
 check_out "11.23 [partial] lerd tools:update brings the tools to their pins" 'composer|mkcert|up to date' lerd tools:update
+check_out "11.36 the MCP runtime tool's updates reports nginx, PHP and the tools" 'nginx.*update_available.*php.*version.*composer' mcp_call runtime '{"action":"updates"}'
+check "11.36 and its update with target tools brings them to their pins" mcp_ok runtime '{"action":"update","target":"tools"}'
 check_out "11.34 [partial] lerd status lists podman by its version alone" '^ *. podman [0-9][^ ]*$' lerd status
 check "11.36 lerd machine auto-stop on is refused on Linux, naming why" bash -c '! out=$(lerd machine auto-stop on 2>&1) && grep -q "no VM to stop" <<<"$out"'
 check_out "11.36 the setting stays off" 'auto-stop is off' lerd machine auto-stop

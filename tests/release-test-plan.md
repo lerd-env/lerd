@@ -1451,6 +1451,9 @@ Other surfaces:
       reclaim the dialog stays open on what is left
 - [ ] `lerd machine auto-stop on` is refused on Linux, saying there is no VM
       to stop, and leaves the setting off
+- [ ] The MCP `runtime` tool's `updates` reports nginx, each PHP version
+      and the host tools, and `update` with `target: tools` brings the tools
+      to their pins
 
 ---
 

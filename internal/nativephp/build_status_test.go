@@ -1,4 +1,4 @@
-package ui
+package nativephp
 
 import "testing"
 
@@ -6,7 +6,7 @@ import "testing"
 // and an update is a newer build being published. Reported from the image and
 // its base before this, which under that runtime describes something that is
 // not serving anything.
-func TestNativePHPStatus(t *testing.T) {
+func TestBuildStatus(t *testing.T) {
 	const (
 		older = "2026-09-21T06:00:00Z"
 		newer = "2026-09-28T12:00:00Z"
@@ -34,9 +34,9 @@ func TestNativePHPStatus(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			patch, update := nativePHPStatus(c.installed, c.pinned, c.publishedAt, c.installedPublished)
+			patch, update := BuildStatus(c.installed, c.pinned, c.publishedAt, c.installedPublished)
 			if patch != c.wantPatch || update != c.wantUpdate {
-				t.Errorf("nativePHPStatus(%q,%q,%q,%q) = (%q,%v), want (%q,%v)",
+				t.Errorf("BuildStatus(%q,%q,%q,%q) = (%q,%v), want (%q,%v)",
 					c.installed, c.pinned, c.publishedAt, c.installedPublished, patch, update, c.wantPatch, c.wantUpdate)
 			}
 		})

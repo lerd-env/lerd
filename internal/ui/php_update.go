@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/geodro/lerd/internal/nativephp"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/tools"
 )
@@ -27,7 +28,7 @@ var (
 // is the build on disk, and the image and its base otherwise.
 func readPHPState(version string, native bool) phpImageState {
 	if native {
-		patch, update := nativePHPStatusFor(nativePins(), version)
+		patch, update := nativephp.BuildStatusFor(nativePins(), version)
 		return phpImageState{Patch: patch, Update: update}
 	}
 	st := phpImageState{Patch: podman.FPMPHPVersion(version)}
