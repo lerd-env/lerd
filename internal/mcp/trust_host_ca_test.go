@@ -6,11 +6,29 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
 )
+
+// stubPHPDownloads installs PHP 8.4 and 8.5 with every base image local except
+// those in missing.
+func stubPHPDownloads(t *testing.T, missing map[string]bool) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	prevV, prevP, prevF := installedPHPFn, phpDownloadFn, frankenDownloadFn
+	t.Cleanup(func() { installedPHPFn, phpDownloadFn, frankenDownloadFn = prevV, prevP, prevF })
+	installedPHPFn = func() ([]string, error) { return []string{"8.4", "8.5"}, nil }
+	describe := func(img string) podman.PendingDownload {
+		return podman.PendingDownload{Image: img, Bytes: 300 << 20, Local: !missing[img]}
+	}
+	phpDownloadFn = func(v string) podman.PendingDownload { return describe("php-base:" + v) }
+	frankenDownloadFn = func(v string) podman.PendingDownload { return describe("franken-base:" + v) }
+}
 
 // recordLerd stubs runIn, failing the call whose first argument is failOn.
 func recordLerd(t *testing.T, failOn string) *[]string {
 	t.Helper()
+	stubPHPDownloads(t, nil)
 	var ran []string
 	prev := runIn
 	t.Cleanup(func() { runIn = prev })
@@ -75,5 +93,23 @@ func TestTrustHostCA_withoutAModeReportsTheSetting(t *testing.T) {
 	text, isErr := trustCall(t, map[string]any{})
 	if isErr || !strings.HasPrefix(text, "on:") || len(*ran) != 0 {
 		t.Fatalf("isErr=%v text=%q ran %v", isErr, text, *ran)
+	}
+}
+
+func TestTrustHostCA_disclosesMissingImagesBeforeSavingAnything(t *testing.T) {
+	ran := recordLerd(t, "")
+	stubPHPDownloads(t, map[string]bool{"php-base:8.5": true, "franken-base:8.4": true})
+	if err := config.AddSite(config.Site{Name: "oct", Domains: []string{"oct.test"}, Path: t.TempDir(), PHPVersion: "8.4", Runtime: "frankenphp"}); err != nil {
+		t.Fatal(err)
+	}
+	text, isErr := trustCall(t, map[string]any{"mode": "on"})
+	if !isErr || !strings.Contains(text, "php-base:8.5") || !strings.Contains(text, "franken-base:8.4") || strings.Contains(text, "php-base:8.4") {
+		t.Fatalf("isErr=%v text=%q", isErr, text)
+	}
+	if len(*ran) != 0 {
+		t.Fatalf("ran %v before the user agreed to the download", *ran)
+	}
+	if _, isErr := trustCall(t, map[string]any{"mode": "on", "confirm": true}); isErr || len(*ran) != 2 {
+		t.Fatalf("confirm: isErr=%v ran %v", isErr, *ran)
 	}
 }

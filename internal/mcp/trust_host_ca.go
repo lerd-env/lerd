@@ -19,6 +19,13 @@ func execTrustHostCA(args map[string]any) (any, *rpcError) {
 	if mode != "on" && mode != "off" {
 		return toolErr(`mode must be on or off, got "` + mode + `"`), nil
 	}
+	gate, err := phpRebuildGate(args, nil, "Rebuilding the PHP images")
+	if err != nil {
+		return toolErr("listing PHP versions: " + err.Error()), nil
+	}
+	if gate != nil {
+		return gate, nil
+	}
 	set, err := runIn("", lerdSelf(), "php:trust-host-ca", mode)
 	if err != nil {
 		return toolErr(stripANSI(set)), nil

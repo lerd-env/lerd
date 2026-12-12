@@ -474,7 +474,7 @@ func runtimeTool() mcpTool {
 				"shared":    {Type: "boolean", Description: "ini_*: target the shared file (all versions)."},
 				"manager":   {Type: "string", Enum: lerdNode.Selectable(), Description: "node_manager: target; omit to report the current one."},
 				"content":   {Type: "string", Description: "ini_write: full php.ini contents."},
-				"confirm":   {Type: "boolean", Description: "ext_add: proceed with the disclosed base image download."},
+				"confirm":   {Type: "boolean", Description: "ext_add/trust_host_ca: proceed with the disclosed download."},
 				"mode":      {Type: "string", Enum: []string{"on", "off"}, Description: "trust_host_ca: omit to report."},
 			},
 			Required: []string{"action"},
