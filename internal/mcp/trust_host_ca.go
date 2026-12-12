@@ -26,11 +26,11 @@ func execTrustHostCA(args map[string]any) (any, *rpcError) {
 	if gate != nil {
 		return gate, nil
 	}
-	set, err := runIn("", lerdSelf(), "php:trust-host-ca", mode)
+	set, err := runLerdLong("php:trust-host-ca", mode)
 	if err != nil {
 		return toolErr(stripANSI(set)), nil
 	}
-	rebuilt, err := runIn("", lerdSelf(), "php:rebuild")
+	rebuilt, err := runLerdLong("php:rebuild")
 	if err != nil {
 		return toolErr("saved, but the rebuild failed:\n" + stripANSI(rebuilt)), nil
 	}

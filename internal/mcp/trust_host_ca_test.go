@@ -25,14 +25,14 @@ func stubPHPDownloads(t *testing.T, missing map[string]bool) {
 	frankenDownloadFn = func(v string) podman.PendingDownload { return describe("franken-base:" + v) }
 }
 
-// recordLerd stubs runIn, failing the call whose first argument is failOn.
+// recordLerd stubs runLerdLongFn, failing the call whose first argument is failOn.
 func recordLerd(t *testing.T, failOn string) *[]string {
 	t.Helper()
 	stubPHPDownloads(t, nil)
 	var ran []string
-	prev := runIn
-	t.Cleanup(func() { runIn = prev })
-	runIn = func(_, _ string, args ...string) (string, error) {
+	prev := runLerdLongFn
+	t.Cleanup(func() { runLerdLongFn = prev })
+	runLerdLongFn = func(args ...string) (string, error) {
 		ran = append(ran, strings.Join(args, " "))
 		if args[0] == failOn {
 			return "php:trust-host-ca needs the container runtime", errors.New("exit 1")

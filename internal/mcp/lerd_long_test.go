@@ -1,0 +1,38 @@
+package mcp
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestTailLines_keepsTheEndAndCountsTheRest(t *testing.T) {
+	var in []string
+	for i := range 100 {
+		in = append(in, "step "+string(rune('a'+i%26)))
+	}
+	in[99] = "✓ rebuilt"
+	got := tailLines(strings.Join(in, "\n"), 40)
+	lines := strings.Split(got, "\n")
+	if len(lines) != 41 || lines[0] != "(60 earlier lines left out)" || lines[40] != "✓ rebuilt" {
+		t.Fatalf("got %d lines, first %q, last %q", len(lines), lines[0], lines[len(lines)-1])
+	}
+	if short := "one\ntwo"; tailLines(short, 40) != short {
+		t.Fatal("short output was changed")
+	}
+}
+
+// Cancelling the call stops a command that is already running.
+func TestRunLerdLong_stopsWhenTheCallIsCancelled(t *testing.T) {
+	prev := lerdLongBinary
+	t.Cleanup(func() { lerdLongBinary = prev })
+	lerdLongBinary = func() string { return "sleep" }
+	calls.begin("t1")
+	defer calls.end("t1")
+	go func() { time.Sleep(200 * time.Millisecond); calls.abort("t1") }()
+	start := time.Now()
+	_, err := runLerdLong("30")
+	if err != errCancelled || time.Since(start) > 10*time.Second {
+		t.Fatalf("err = %v after %s, want the call's cancellation within seconds", err, time.Since(start))
+	}
+}
