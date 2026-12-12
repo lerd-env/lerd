@@ -188,3 +188,73 @@ func TestInstanceDatabases_takeANameOnlyOnItsService(t *testing.T) {
 		t.Error("a second acme_feat on postgres was free, want it refused")
 	}
 }
+
+// A worktree that took its own databases before instance us got its copy gets
+// it on the next pass, once, while a plugin's worktree database is the plugin's.
+func TestEnsureWorktreeInstanceDBs_fillsAMissingCopyOnce(t *testing.T) {
+	site := isolateInstanceSite(t)
+	var made []string
+	stubInstanceDBFill(t, func(string) bool { return true }, func(svc, name string) (bool, error) { made = append(made, svc+"/"+name); return true, nil })
+	for _, e := range []config.WorktreeDBEntry{
+		{Site: "acme", Branch: "feat", Service: "mysql", DBName: "acme_feat", InstanceDBs: []string{"acme_eu_feat"}},
+		{Site: "acme", Branch: "fix", Service: "mysql", DBName: "acme_fix", Provider: "neon"},
+	} {
+		if err := config.AddWorktreeDB(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ensureWorktreeInstanceDBs(&site)
+	ensureWorktreeInstanceDBs(&site)
+	if want := []string{"mysql/shop_us_feat"}; !slices.Equal(made, want) {
+		t.Errorf("created %v, want feat's missing copy of us alone, once", made)
+	}
+	if e, _, _ := config.FindWorktreeDB("acme", "feat"); !slices.Contains(e.InstanceDBs, "shop_us_feat") {
+		t.Errorf("feat records %v, want shop_us_feat among them", e.InstanceDBs)
+	}
+}
+
+// stubInstanceDBFill stands in for the fill's view of the service and its create.
+func stubInstanceDBFill(t *testing.T, up func(string) bool, create func(string, string) (bool, error)) {
+	t.Helper()
+	prevUp, prevRun, prevCreate := fillServiceUp, ensureServiceRunning, createDatabase
+	t.Cleanup(func() { fillServiceUp, ensureServiceRunning, createDatabase = prevUp, prevRun, prevCreate })
+	fillServiceUp, createDatabase = up, create
+	ensureServiceRunning = func(string) error { return nil }
+}
+
+// A copy the fill could not make, because its service was stopped or the create
+// failed, is not recorded, so a later pass makes it; the fill starts no service.
+func TestEnsureWorktreeInstanceDBs_retriesACopyItCouldNotMake(t *testing.T) {
+	site := isolateInstanceSite(t)
+	if err := config.AddWorktreeDB(config.WorktreeDBEntry{Site: "acme", Branch: "feat", Service: "mysql", DBName: "acme_feat", InstanceDBs: []string{"acme_eu_feat"}}); err != nil {
+		t.Fatal(err)
+	}
+	up, fail := false, false
+	var made []string
+	stubInstanceDBFill(t, func(string) bool { return up }, func(svc, name string) (bool, error) {
+		if fail {
+			return false, errors.New("connection refused")
+		}
+		made = append(made, name)
+		return true, nil
+	})
+	recorded := func() bool {
+		e, _, _ := config.FindWorktreeDB("acme", "feat")
+		return slices.Contains(e.InstanceDBs, "shop_us_feat")
+	}
+
+	ensureWorktreeInstanceDBs(&site)
+	if len(made) > 0 || recorded() {
+		t.Fatalf("service stopped: made %v, recorded %v, want neither", made, recorded())
+	}
+	up, fail = true, true
+	ensureWorktreeInstanceDBs(&site)
+	if recorded() {
+		t.Fatal("a failed create was recorded, so no later pass would retry it")
+	}
+	fail = false
+	ensureWorktreeInstanceDBs(&site)
+	if !slices.Equal(made, []string{"shop_us_feat"}) || !recorded() {
+		t.Errorf("made %v, recorded %v; want shop_us_feat made and recorded on the retry", made, recorded())
+	}
+}

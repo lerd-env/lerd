@@ -159,8 +159,10 @@ func runInstanceRemove(name string) error {
 // server, and each worktree's copy of it, so the instance answers at once.
 func instanceAdded(site *config.Site, name string) {
 	if db, service := instanceServerDatabase(site, name); db != "" {
-		createInstanceDatabase(service, db)
-		copyInstanceDBToWorktrees(site, service, db)
+		if err := createInstanceDatabase(service, db); err != nil {
+			feedback.Warn("%v", err)
+		}
+		ensureWorktreeInstanceDBs(site)
 	}
 }
 
@@ -220,31 +222,59 @@ func instanceServerDatabase(site *config.Site, name string) (db, service string)
 }
 
 // createInstanceDatabase creates a new instance's database, as lerd env does,
-// so the instance answers at once; a failure leaves lerd env to retry it.
-func createInstanceDatabase(service, db string) {
+// so the instance answers at once; on a failure lerd env retries it.
+func createInstanceDatabase(service, db string) error {
 	if err := ensureServiceRunning(service); err != nil {
-		feedback.Warn("%s did not start, so database %q was not created: %v", service, db, err)
-		return
+		return fmt.Errorf("%s did not start, so database %q was not created: %w", service, db, err)
 	}
-	if created, err := createDatabase(service, db); err != nil {
-		feedback.Warn("database %q: %v", db, err)
-	} else if created {
+	created, err := createDatabase(service, db)
+	if err != nil {
+		return fmt.Errorf("database %q: %w", db, err)
+	}
+	if created {
 		feedback.Note("created database " + db)
 	}
+	return nil
 }
 
-// copyInstanceDBToWorktrees gives each worktree with databases of its own a
-// copy of a new instance's, as isolating it gave the instances it had then.
-func copyInstanceDBToWorktrees(site *config.Site, service, db string) {
+// fillServiceUp reports whether the fill may create a database on service now,
+// so it never starts one the user stopped; a server lerd does not run is up.
+var fillServiceUp = func(service string) bool {
+	if svc, err := config.LoadCustomService(service); err == nil && svc.External != nil {
+		return true
+	}
+	return serviceRunning(service)
+}
+
+// ensureWorktreeInstanceDBs gives each worktree with databases of its own the
+// copy of each instance's its registry entry does not record, as isolating it
+// gave the instances it had then. The registry is the signal; no server is asked.
+func ensureWorktreeInstanceDBs(site *config.Site) {
 	entries, _ := config.WorktreeDBsForSite(site.Name)
+	type instanceDB struct{ db, service string }
+	var dbs []instanceDB
+	for _, name := range config.DeclaredInstanceNames(site.Path) {
+		if db, service := instanceServerDatabase(site, name); db != "" {
+			dbs = append(dbs, instanceDB{db, service})
+		}
+	}
 	for _, e := range entries {
 		if e.Provider != "" || e.Leftover {
 			continue
 		}
-		copyDB := config.WorktreeDBName(db, e.Branch)
-		createInstanceDatabase(service, copyDB)
-		if err := config.AddWorktreeInstanceDB(site.Name, e.Branch, copyDB); err != nil {
-			feedback.Warn("recording database %q of worktree %s: %v", copyDB, e.Branch, err)
+		for _, d := range dbs {
+			copyDB := config.WorktreeDBName(d.db, e.Branch)
+			// A copy whose service is down, or whose create fails, waits for a later pass.
+			if slices.Contains(e.InstanceDBs, copyDB) || !fillServiceUp(d.service) {
+				continue
+			}
+			if err := createInstanceDatabase(d.service, copyDB); err != nil {
+				feedback.Warn("worktree %s: %v", e.Branch, err)
+				continue
+			}
+			if err := config.AddWorktreeInstanceDB(site.Name, e.Branch, copyDB); err != nil {
+				feedback.Warn("recording database %q of worktree %s: %v", copyDB, e.Branch, err)
+			}
 		}
 	}
 }
@@ -470,6 +500,8 @@ func (w *InstanceWatch) Adopt(siteName, name string) {
 // the refusal, so lerd keeps serving what it served.
 func (w *InstanceWatch) Apply(site *config.Site) (bool, error) {
 	was, now, changed := w.swap(site, true)
+	// A copy a worktree missed, such as one its service was down for, is made now.
+	ensureWorktreeInstanceDBs(site)
 	if !changed {
 		// The values carry the checkout's .env, such as its DATABASE_URL, and
 		// the watcher restarts the workers next.

@@ -404,10 +404,12 @@ func restartRunningWorktreeWorkers(site *config.Site, wtPath string) error {
 // explicit `lerd db:isolate` / `lerd worktree add` choice. Returns true only
 // when it created the database this call.
 func EnsureWorktreeIsolatedDB(site *config.Site, branch, worktreePath string) (bool, error) {
-	if !config.WorktreeDBIsolated(worktreePath) {
+	if _, found, _ := config.FindWorktreeDB(site.Name, branch); found {
+		// Its instances' copies too, which one added while it was away lacks.
+		ensureWorktreeInstanceDBs(site)
 		return false, nil
 	}
-	if _, found, _ := config.FindWorktreeDB(site.Name, branch); found {
+	if !config.WorktreeDBIsolated(worktreePath) {
 		return false, nil
 	}
 	if err := SetWorktreeDBIsolated(site, branch, true, "empty"); err != nil {
