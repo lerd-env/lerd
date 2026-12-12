@@ -19,6 +19,10 @@ var (
 	nodeStatusesFn = lerdNode.Statuses
 	toolStatusesFn = tools.StatusAll
 	nginxCheckFn   = podman.CheckNginxUpdate
+	phpBaseStaleFn = func(v string) bool {
+		st := podman.CheckBaseImageFreshness(v)
+		return st != nil && st.Stale
+	}
 	// The nginx tag is always local, so its new image is sized by name.
 	nginxDownloadFn = func() podman.PendingDownload {
 		image := podman.ServiceImage(podman.WebServerUnit)
@@ -97,7 +101,10 @@ func updateGate(args map[string]any, target, version string) (map[string]any, er
 		if version != "" {
 			versions = []string{version}
 		}
-		return phpRebuildGate(args, versions, "Updating PHP")
+		if gate, err := phpRebuildGate(args, versions, "Updating PHP"); err != nil || gate != nil {
+			return gate, err
+		}
+		return phpStaleBaseGate(args, versions)
 	case "nginx":
 		if boolArg(args, "confirm") {
 			return nil, nil
@@ -150,4 +157,29 @@ func phpStatuses() any {
 		out = append(out, phpStatusFn(v))
 	}
 	return out
+}
+
+// phpStaleBaseGate discloses the versions whose base tag is local but has a
+// newer digest published, which the update pulls just as it would a new image.
+func phpStaleBaseGate(args map[string]any, versions []string) (map[string]any, error) {
+	if boolArg(args, "confirm") || nativeRuntime() {
+		return nil, nil
+	}
+	if len(versions) == 0 {
+		var err error
+		if versions, err = installedPHPFn(); err != nil {
+			return nil, err
+		}
+	}
+	var stale []string
+	for _, v := range versions {
+		if phpBaseStaleFn(v) {
+			d := phpDownloadFn(v)
+			stale = append(stale, d.Image+imagepull.Note(d.Bytes))
+		}
+	}
+	if len(stale) == 0 {
+		return nil, nil
+	}
+	return toolErr(fmt.Sprintf("Updating PHP downloads a newer %s. Nothing has been downloaded. Tell the user what it costs, then re-run this call with confirm: true.", strings.Join(stale, ", "))), nil
 }

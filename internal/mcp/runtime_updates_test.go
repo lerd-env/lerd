@@ -83,6 +83,9 @@ func stubImages(t *testing.T, missing map[string]bool, nginxBehind bool) {
 	}
 	nginxCheckFn = func() (bool, error) { return nginxBehind, nil }
 	nginxDownloadFn = func() podman.PendingDownload { return podman.PendingDownload{Image: "nginx:alpine", Bytes: 40 << 20} }
+	prevS := phpBaseStaleFn
+	t.Cleanup(func() { phpBaseStaleFn = prevS })
+	phpBaseStaleFn = func(string) bool { return false }
 }
 
 func TestUpdate_disclosesImagesBeforeDownloading(t *testing.T) {
@@ -192,5 +195,23 @@ func TestUpdate_nginxAsksWhenTheCheckFails(t *testing.T) {
 	text, isErr := runtimeCall(t, map[string]any{"action": "update", "target": "nginx"})
 	if !isErr || !strings.Contains(text, "nginx:alpine") || ran {
 		t.Fatalf("isErr=%v ran=%v text=%q", isErr, ran, text)
+	}
+}
+
+// An update is the case where the base tag is already local and the pull
+// fetches a newer digest of it, which costs the same download.
+func TestUpdate_disclosesANewerBaseOfALocalImage(t *testing.T) {
+	stubImages(t, nil, false)
+	phpBaseStaleFn = func(v string) bool { return v == "8.5" }
+	prev := runLerdLongFn
+	t.Cleanup(func() { runLerdLongFn = prev })
+	ran := false
+	runLerdLongFn = func(bool, ...string) (string, error) { ran = true; return "ok", nil }
+	text, isErr := runtimeCall(t, map[string]any{"action": "update", "target": "php"})
+	if !isErr || !strings.Contains(text, "php-base:8.5") || strings.Contains(text, "php-base:8.4") || !strings.Contains(text, "confirm: true") || ran {
+		t.Fatalf("isErr=%v ran=%v text=%q", isErr, ran, text)
+	}
+	if text, isErr := runtimeCall(t, map[string]any{"action": "update", "target": "php", "version": "8.4"}); isErr || !ran {
+		t.Fatalf("8.4 has no newer base: isErr=%v ran=%v text=%q", isErr, ran, text)
 	}
 }
