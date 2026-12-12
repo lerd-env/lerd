@@ -34,6 +34,17 @@ func TestFPMReadyProbeUsesPHP(t *testing.T) {
 	}
 }
 
+// With Xdebug on and an IDE listening, a probe that loads Xdebug connects and
+// is paused at its first line, so the restart waits on the debugger forever.
+func TestFPMReadyProbeTurnsXdebugOff(t *testing.T) {
+	for i, a := range fpmReadyProbe {
+		if a == "xdebug.mode=off" && i > 0 && fpmReadyProbe[i-1] == "-d" {
+			return
+		}
+	}
+	t.Fatalf("probe must run with -d xdebug.mode=off, got %v", fpmReadyProbe)
+}
+
 func contains(s, sub string) bool {
 	return len(s) >= len(sub) && (len(sub) == 0 || indexOf(s, sub) >= 0)
 }
