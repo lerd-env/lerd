@@ -1923,8 +1923,9 @@ compiler skips Rails. The lane needs at least one guest with all four.
       command calls the runtime's program, remove is refused while that site
       is linked and takes the runtime off the machine once it is unlinked
 - [ ] A runtime page installs a second release line beside the default, a
-      site pins it from its dropdown into its .tool-versions and back, and
-      the radio makes it mise's global default
+      site pins it from its dropdown into its .tool-versions and back,
+      `lerd runtime:use --site` pins it by the site's name, and the radio
+      makes it mise's global default
 - [ ] A site's runtime dropdown sits in front of Node's and lists the
       default version once, plus the version a pin names when it equals the
       default
