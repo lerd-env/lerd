@@ -244,10 +244,10 @@ func TestInstanceEnv(t *testing.T) {
 		want                string
 		wantErr             bool
 	}{
-		{app, "eu", "us", migrate, "LERD_INSTANCE=eu", false},
+		{app, "eu", "us", migrate, "LERD_SITE=app LERD_INSTANCE=eu", false},
 		// A worktree's run names its branch, which picks that checkout's values.
-		{wt, "eu", "", migrate, "LERD_INSTANCE=eu LERD_BRANCH=feat", false},
-		{filepath.Join(app, "sub"), "", "us", migrate, "LERD_INSTANCE=us", false},
+		{wt, "eu", "", migrate, "LERD_SITE=app LERD_INSTANCE=eu LERD_BRANCH=feat", false},
+		{filepath.Join(app, "sub"), "", "us", migrate, "LERD_SITE=app LERD_INSTANCE=us", false},
 		{app, "", "", migrate, "", true},
 		{app, "ap", "", migrate, "", true},
 		{app, "", "us", test, "", false},

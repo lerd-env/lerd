@@ -15,6 +15,7 @@ import (
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/nativephp"
 	nodeDet "github.com/geodro/lerd/internal/node"
+	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
 )
@@ -78,7 +79,15 @@ func writeWorkerUnitFile(unitName, label, siteName, sitePath, instance, phpVersi
 	// A worktree worker arrives as "site/worktree"; the runtime is the parent site's.
 	parent, _, _ := strings.Cut(siteName, "/")
 	if site, err := config.FindSite(parent); err == nil && site != nil && site.IsNative() {
-		return writeWorkerHostUnit(unitName, sitePath, command, restart, phpVersion)
+		// The pairs a console run as the instance in this checkout gets, so a
+		// worktree's worker names the parent site and the worktree's branch.
+		var env []string
+		if instance != "" {
+			if env, err = phpDet.InstanceEnv(sitePath, instance, "", nil); err != nil {
+				return false, fmt.Errorf("worker %s: %w", unitName, err)
+			}
+		}
+		return writeWorkerHostUnit(unitName, sitePath, command, restart, phpVersion, env...)
 	}
 
 	cfg, _ := config.LoadGlobal()
@@ -103,9 +112,9 @@ func writeWorkerUnitFile(unitName, label, siteName, sitePath, instance, phpVersi
 var writeRunnerUnit = services.WriteRunnerUnit
 
 // writeWorkerHostUnit runs a worker on the host via a guard script in run/workers,
-// beside the exec-mode ones so stop cleans both. nativePHPVersion is set for a
-// native site, putting its php on PATH with lerd's ini files; empty otherwise.
-func writeWorkerHostUnit(unitName, sitePath, command, restart, nativePHPVersion string) (bool, error) {
+// beside the exec-mode ones so stop cleans both. nativePHPVersion puts a native
+// site's php on PATH with lerd's ini files, and env is exported to the command.
+func writeWorkerHostUnit(unitName, sitePath, command, restart, nativePHPVersion string, env ...string) (bool, error) {
 	workersDir := filepath.Join(config.RunDir(), "workers")
 	if err := os.MkdirAll(workersDir, 0755); err != nil {
 		return false, fmt.Errorf("creating worker run dir: %w", err)
@@ -150,7 +159,7 @@ func writeWorkerHostUnit(unitName, sitePath, command, restart, nativePHPVersion 
 	if pre := devServerFilesStep(sitePath); pre != "" {
 		command = pre + "; " + command
 	}
-	script := buildDarwinHostWorkerGuardScript(unitName, execPrefix, config.BinDir(), sitePath, command, workerBinDirs(phpBinDir, extraBinDirs), strings.Join(toolDirs, ":"), strings.Join(fallbackDirs, ":"), pidFile, phpIniScanDir)
+	script := buildDarwinHostWorkerGuardScript(unitName, execPrefix, config.BinDir(), sitePath, command, workerBinDirs(phpBinDir, extraBinDirs), strings.Join(toolDirs, ":"), strings.Join(fallbackDirs, ":"), pidFile, phpIniScanDir, env)
 	if err := os.WriteFile(scriptPath, []byte(script), 0755); err != nil {
 		return false, fmt.Errorf("writing host worker guard script: %w", err)
 	}

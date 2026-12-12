@@ -152,8 +152,8 @@ func TestExecSetup_perInstanceRunsAsEachInstance(t *testing.T) {
 	// execguard tags each exec with its own LERD_EXEC, which says nothing here.
 	got := regexp.MustCompile(`--env LERD_EXEC=\S+ `).ReplaceAllString(string(raw), "")
 	want := "exec -i -w " + dir + " " + container + " php artisan storage:link\n" +
-		"exec -i -w " + dir + " --env LERD_INSTANCE=eu " + container + " php artisan migrate\n" +
-		"exec -i -w " + dir + " --env LERD_INSTANCE=us " + container + " php artisan migrate\n"
+		"exec -i -w " + dir + " --env LERD_SITE=shop --env LERD_INSTANCE=eu " + container + " php artisan migrate\n" +
+		"exec -i -w " + dir + " --env LERD_SITE=shop --env LERD_INSTANCE=us " + container + " php artisan migrate\n"
 	if got != want {
 		t.Errorf("podman ran:\n%s\nwant:\n%s", got, want)
 	}

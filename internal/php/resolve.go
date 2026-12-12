@@ -75,9 +75,9 @@ func SiteEnvArgs(dir string) []string {
 	return nil
 }
 
-// InstanceEnv is the LERD_INSTANCE pair for a command booting the app in dir:
-// name, else fallback only where the site has instances. The test command
-// takes none, so the suite never reaches an instance's database.
+// InstanceEnv is the LERD_SITE, LERD_INSTANCE and worktree LERD_BRANCH pairs for
+// a command booting the app in dir: name, else fallback only where the site has
+// instances. The test command takes none, so it never reaches an instance's database.
 func InstanceEnv(dir, name, fallback string, argv []string) ([]string, error) {
 	if config.IsTestCommand(dir, argv) {
 		if name != "" {
@@ -96,7 +96,8 @@ func InstanceEnv(dir, name, fallback string, argv []string) ([]string, error) {
 	if !ok {
 		return nil, err
 	}
-	env := []string{"LERD_INSTANCE=" + inst.Name}
+	// The native runtime's host exec has no other source for LERD_SITE.
+	env := []string{"LERD_SITE=" + site.Name, "LERD_INSTANCE=" + inst.Name}
 	if branch := worktreeBranch(dir, site); branch != "" {
 		env = append(env, "LERD_BRANCH="+branch)
 	}

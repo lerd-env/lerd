@@ -113,7 +113,7 @@ func TestRunInstanceSetup_runsTheNewInstancesDefaultSteps(t *testing.T) {
 	if err := runInstanceSetup(&site, "eu"); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"php artisan migrate LERD_INSTANCE=eu"}; !slices.Equal(ran, want) {
+	if want := []string{"php artisan migrate LERD_SITE=acme LERD_INSTANCE=eu"}; !slices.Equal(ran, want) {
 		t.Errorf("ran %q, want %q", ran, want)
 	}
 }
@@ -145,7 +145,7 @@ func TestPlanSetupSteps_perInstanceRunsAsEachInstanceNotTheCheckout(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	want := []string{"php artisan storage:link", "php artisan migrate LERD_INSTANCE=eu", "php artisan migrate LERD_INSTANCE=us"}
+	want := []string{"php artisan storage:link", "php artisan migrate LERD_SITE=acme LERD_INSTANCE=eu", "php artisan migrate LERD_SITE=acme LERD_INSTANCE=us"}
 	if !slices.Equal(ran, want) {
 		t.Errorf("ran %q, want %q", ran, want)
 	}
