@@ -50,3 +50,14 @@ func TestRunLerdLong_finishesWhenTheCallIsCancelled(t *testing.T) {
 		t.Fatalf("err = %v after %s, want the command to run to its end", err, took)
 	}
 }
+
+func TestRunLerdLong_returnsTheCommandsOutput(t *testing.T) {
+	prev := lerdLongBinary
+	t.Cleanup(func() { lerdLongBinary = prev })
+	lerdLongBinary = func() string { return "echo" }
+	for name, run := range map[string]func(...string) (string, error){"long": runLerdLong, "cancellable": runLerdCancellable} {
+		if out, err := run("rebuilt"); err != nil || out != "rebuilt" {
+			t.Errorf("%s: out = %q, err = %v", name, out, err)
+		}
+	}
+}
