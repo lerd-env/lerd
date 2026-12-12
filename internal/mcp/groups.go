@@ -134,6 +134,8 @@ var groupDispatch = map[string]map[string]handlerFn{
 		"check_updates":       execServiceCheckUpdates,
 		"entities":            execServiceEntities,
 		"entity_action":       execServiceEntityAction,
+		"external":            execServiceExternal,
+		"use":                 execServiceUse,
 	},
 	"db": {
 		"list":            execDBList,
@@ -370,11 +372,11 @@ func siteTool() mcpTool {
 func serviceTool() mcpTool {
 	return mcpTool{
 		Name:        "service",
-		Description: "Manage services (built-in + custom). action: start, stop, restart, pin, unpin, update, rollback, migrate, remove, reinstall, add, expose, port, env, config_read, config_write, config_restore, config_reset, config_list_backups, preset_list, preset_search, preset_install, check_updates, entities, entity_action. entities lists what a service holds beyond databases (buckets, etc.) with the actions each kind supports; databases have their own tool. preset_search browses the store (name=filter). update=pull; migrate=dump+restore; reinstall reset_data wipes data; remove remove_data renames data aside. An action that would pull discloses the image size and fetches nothing until confirm: true. Both snapshot the DBs first, restorable with db restore all_databases.",
+		Description: "Manage services (built-in + custom). action: start, stop, restart, pin, unpin, update, rollback, migrate, remove, reinstall, add, expose, port, env, config_read, config_write, config_restore, config_reset, config_list_backups, preset_list, preset_search, preset_install, check_updates, entities, entity_action, external, use. external adds a server lerd does not run (DBngin, a remote redis); use points the project at it. entities lists what a service holds beyond databases (buckets, etc.) with the actions each kind supports; databases have their own tool. preset_search browses the store (name=filter). update=pull; migrate=dump+restore; reinstall reset_data wipes data; remove remove_data renames data aside. An action that would pull discloses the image size and fetches nothing until confirm: true. Both snapshot the DBs first, restorable with db restore all_databases.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"action":         {Type: "string", Enum: []string{"start", "stop", "restart", "pin", "unpin", "update", "rollback", "migrate", "remove", "reinstall", "add", "expose", "port", "env", "config_read", "config_write", "config_restore", "config_reset", "config_list_backups", "preset_list", "preset_search", "preset_install", "check_updates", "entities", "entity_action"}},
+				"action":         {Type: "string", Enum: []string{"start", "stop", "restart", "pin", "unpin", "update", "rollback", "migrate", "remove", "reinstall", "add", "expose", "port", "env", "config_read", "config_write", "config_restore", "config_reset", "config_list_backups", "preset_list", "preset_search", "preset_install", "check_updates", "entities", "entity_action", "external", "use"}},
 				"name":           {Type: "string", Description: "Service name/slug."},
 				"tag":            {Type: "string", Description: "update/migrate: image tag."},
 				"remove_data":    {Type: "boolean", Description: "remove: rename data dir aside."},
@@ -389,7 +391,13 @@ func serviceTool() mcpTool {
 				"dashboard":      {Type: "string", Description: "add: web dashboard URL."},
 				"depends_on":     {Type: "array", Items: stringItems, Description: `add: services to start first, e.g. ["mysql"].`},
 				"init":           {Type: "boolean", Description: "add: pass --init (mysql, mariadb)."},
-				"port":           {Type: "string", Description: `expose: "host:container".`},
+				"port":           {Type: "string", Description: `expose: "host:container"; external: port.`},
+				"engine":         {Type: "string", Description: "external: mysql, postgres, redis, meilisearch or mailpit."},
+				"host":           {Type: "string", Description: "external: default 127.0.0.1."},
+				"user":           {Type: "string", Description: "external: login."},
+				"password":       {Type: "string", Description: "external: ask the user."},
+				"tools":          {Type: "string", Description: "external: DB clients dir."},
+				"path":           {Type: "string", Description: "use: project root. Defaults to cwd."},
 				"remove":         {Type: "boolean", Description: "expose: remove the mapping."},
 				"published_port": {Type: "integer", Description: "port: new host port (0=default)."},
 				"container_port": {Type: "integer", Description: "port: a mapping's container port."},

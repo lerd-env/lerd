@@ -15,6 +15,7 @@ Call `logs` with `action: "sources"` to enumerate what you can query for the cur
 |---|---|---|
 | `app:<file>` | file | Framework application logs (e.g. `app:laravel.log` from `storage/logs/*.log`), parsed with real timestamps and levels |
 | `fpm` | container | The site's PHP-FPM container output: PHP errors and FPM notices. The pool access log is off; individual requests are listed in the site's request timing view |
+| `build` | file | The last build's output of a compiled dev server whose definition declares `dev_server.build` (Rust, Go, Java, .NET), the same output the dashboard's Build tab shows. Before the first build, a fetch says no build has run yet |
 | `worker:<name>` | journal | A declared worker unit: `worker:queue`, `worker:horizon`, `worker:schedule`, custom workers |
 | `nginx` | container | nginx access/error output |
 | `dns` | journal | lerd-dns, the built-in DNS server |

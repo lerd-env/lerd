@@ -69,7 +69,9 @@ func stubImages(t *testing.T, missing map[string]bool, nginxBehind bool) {
 	phpDownloadFn = func(v string) podman.PendingDownload {
 		return podman.PendingDownload{Image: "php-base:" + v, Bytes: 300 << 20, Local: !missing["php-base:"+v]}
 	}
-	frankenDownloadFn = func(v string) podman.PendingDownload { return podman.PendingDownload{Image: "franken-base:" + v, Local: true} }
+	frankenDownloadFn = func(v string) podman.PendingDownload {
+		return podman.PendingDownload{Image: "franken-base:" + v, Local: true}
+	}
 	nginxCheckFn = func() (bool, error) { return nginxBehind, nil }
 	nginxDownloadFn = func() podman.PendingDownload { return podman.PendingDownload{Image: "nginx:alpine", Bytes: 40 << 20} }
 }
