@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/geodro/lerd/internal/imagepull"
+	"github.com/geodro/lerd/internal/nativephp"
 	lerdNode "github.com/geodro/lerd/internal/node"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/tools"
@@ -25,8 +26,8 @@ var (
 	}
 )
 
-// execRuntimeUpdates reports the Node, host tool and nginx updates the
-// dashboard offers. PHP's are php_list's base_update.
+// execRuntimeUpdates reports the PHP, Node, host tool and nginx updates the
+// dashboard offers.
 func execRuntimeUpdates(map[string]any) (any, *rpcError) {
 	ctx := context.Background()
 	nginx := map[string]any{}
@@ -36,6 +37,7 @@ func execRuntimeUpdates(map[string]any) (any, *rpcError) {
 		nginx["error"] = "could not check: " + err.Error()
 	}
 	out := map[string]any{
+		"php":   phpStatuses(),
 		"node":  nodeStatusesFn(ctx),
 		"tools": toolStatusesFn(ctx),
 		"nginx": nginx,
@@ -75,7 +77,7 @@ func execRuntimeUpdate(args map[string]any) (any, *rpcError) {
 		}
 		return gate, nil
 	}
-	out, err := runIn("", lerdSelf(), cmd...)
+	out, err := runLerdLong(cmd...)
 	if err != nil {
 		return toolErr(stripANSI(out)), nil
 	}
@@ -105,4 +107,40 @@ func updateGate(args map[string]any, target, version string) (map[string]any, er
 		return downloadGate(args, nginxDownloadFn(), "Updating nginx"), nil
 	}
 	return nil, nil
+}
+
+// phpUpdateStatus is one installed PHP version's build and whether a newer
+// one is published.
+type phpUpdateStatus struct {
+	Version string `json:"version"`
+	Patch   string `json:"patch,omitempty"`
+	Update  bool   `json:"update_available"`
+}
+
+// phpStatusFn asks the host build under the native runtime and the base
+// image's registry digest otherwise, the same answers the dashboard shows.
+var phpStatusFn = func(version string) phpUpdateStatus {
+	st := phpUpdateStatus{Version: version}
+	if nativeRuntime() {
+		st.Patch, st.Update = nativephp.BuildStatusFor(tools.Load(context.Background()), version)
+		return st
+	}
+	st.Patch = podman.FPMPHPVersion(version)
+	if base := podman.CheckBaseImageFreshness(version); base != nil {
+		st.Update = base.Stale
+	}
+	return st
+}
+
+// phpStatuses reports every installed version, or why they could not be listed.
+func phpStatuses() any {
+	versions, err := installedPHPFn()
+	if err != nil {
+		return map[string]string{"error": "could not list PHP versions: " + err.Error()}
+	}
+	out := make([]phpUpdateStatus, 0, len(versions))
+	for _, v := range versions {
+		out = append(out, phpStatusFn(v))
+	}
+	return out
 }

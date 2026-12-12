@@ -470,7 +470,7 @@ func envTool() mcpTool {
 func runtimeTool() mcpTool {
 	return mcpTool{
 		Name:        "runtime",
-		Description: "PHP/Node runtimes. action: versions, node_install, node_uninstall, node_manager, php_list, ext_list, ext_add, ext_remove, ports_list, ports_add, ports_remove, ini_read, ini_write, ini_reset, updates, update. php_list flags base_update when a newer base image is published. updates reports Node, host tool and nginx updates; update applies one (target), slow for php. ext_add/remove apply to EVERY PHP version and rebuild one version's image now (slow; a missing base image is disclosed for confirm: true); others rebuild on next use. ports_* publish host ports on a version's shell container; a busy port shifts to the next free one. ini_* edit php.ini: per-version (version=8.4) or shared (shared=true), where a per-version key wins; prefer shared.",
+		Description: "PHP/Node runtimes. action: versions, node_install, node_uninstall, node_manager, php_list, ext_list, ext_add, ext_remove, ports_list, ports_add, ports_remove, ini_read, ini_write, ini_reset, updates, update. php_list flags base_update when a newer base image is published. updates reports PHP, Node, host tool and nginx updates; update applies one (target), slow for php. ext_add/remove apply to EVERY PHP version and rebuild one version's image now (slow; a missing base image is disclosed for confirm: true); others rebuild on next use. ports_* publish host ports on a version's shell container; a busy port shifts to the next free one. ini_* edit php.ini: per-version (version=8.4) or shared (shared=true), where a per-version key wins; prefer shared.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{

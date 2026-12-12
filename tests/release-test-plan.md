@@ -1449,8 +1449,9 @@ Other surfaces:
       dialog, lerd's images first and what a cleanup reclaims below with the
       Reclaim button, Clean up landing on the reclaim section, and after a
       reclaim the dialog stays open on what is left
-- [ ] The MCP `runtime` tool's `updates` reports the host tools and nginx,
-      and `update` with `target: tools` brings the tools to their pins
+- [ ] The MCP `runtime` tool's `updates` reports nginx, each PHP version
+      and the host tools, and `update` with `target: tools` brings the tools
+      to their pins
 
 ---
 

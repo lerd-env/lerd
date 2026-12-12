@@ -22,6 +22,10 @@ func stubUpdateChecks(t *testing.T, nginxBehind bool, nginxErr error) {
 		return []tools.ToolStatus{{Name: "composer", Installed: "2.8.0", Pinned: "2.8.4", Present: true, UpdateAvailable: true}}
 	}
 	nginxCheckFn = func() (bool, error) { return nginxBehind, nginxErr }
+	prevV, prevP := installedPHPFn, phpStatusFn
+	t.Cleanup(func() { installedPHPFn, phpStatusFn = prevV, prevP })
+	installedPHPFn = func() ([]string, error) { return []string{"8.4"}, nil }
+	phpStatusFn = func(v string) phpUpdateStatus { return phpUpdateStatus{Version: v, Patch: "8.4.1", Update: true} }
 }
 
 func runtimeCall(t *testing.T, args map[string]any) (string, bool) {
@@ -34,13 +38,13 @@ func runtimeCall(t *testing.T, args map[string]any) (string, bool) {
 	return toolText(res), resultIsError(res)
 }
 
-func TestUpdates_reportsNodeToolsAndNginx(t *testing.T) {
+func TestUpdates_reportsPHPNodeToolsAndNginx(t *testing.T) {
 	stubUpdateChecks(t, true, nil)
 	text, isErr := runtimeCall(t, map[string]any{"action": "updates"})
 	if isErr {
 		t.Fatalf("error: %s", text)
 	}
-	for _, want := range []string{`"latest": "22.4.0"`, `"pinned": "2.8.4"`, `"nginx": {`, `"update_available": true`} {
+	for _, want := range []string{`"latest": "22.4.0"`, `"pinned": "2.8.4"`, `"nginx": {`, `"patch": "8.4.1"`, `"update_available": true`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %s in:\n%s", want, text)
 		}
@@ -87,8 +91,8 @@ func TestUpdate_disclosesImagesBeforeDownloading(t *testing.T) {
 	} {
 		stubImages(t, map[string]bool{"php-base:8.5": true}, true)
 		ran := false
-		prev := runIn
-		runIn = func(string, string, ...string) (string, error) { ran = true; return "ok", nil }
+		prev := runLerdLongFn
+		runLerdLongFn = func(...string) (string, error) { ran = true; return "ok", nil }
 		tc.args["action"] = "update"
 		text, isErr := runtimeCall(t, tc.args)
 		if !isErr || !strings.Contains(text, tc.want) || !strings.Contains(text, "confirm: true") || ran {
@@ -98,15 +102,15 @@ func TestUpdate_disclosesImagesBeforeDownloading(t *testing.T) {
 		if _, isErr := runtimeCall(t, tc.args); isErr || !ran {
 			t.Errorf("%v with confirm: isErr=%v ran=%v", tc.args, isErr, ran)
 		}
-		runIn = prev
+		runLerdLongFn = prev
 	}
 }
 
 func TestUpdate_localImagesNeedNoConfirm(t *testing.T) {
 	stubImages(t, map[string]bool{"php-base:8.5": true}, false)
-	prev := runIn
-	t.Cleanup(func() { runIn = prev })
-	runIn = func(string, string, ...string) (string, error) { return "ok", nil }
+	prev := runLerdLongFn
+	t.Cleanup(func() { runLerdLongFn = prev })
+	runLerdLongFn = func(...string) (string, error) { return "ok", nil }
 	for _, args := range []map[string]any{
 		{"action": "update", "target": "php", "version": "8.4"},
 		{"action": "update", "target": "nginx"},
@@ -130,11 +134,11 @@ func TestUpdate_runsTheTargetsCommand(t *testing.T) {
 		{map[string]any{"target": "tools"}, "tools:update"},
 	} {
 		var got []string
-		prev := runIn
-		runIn = func(_, _ string, args ...string) (string, error) { got = args; return "ok", nil }
+		prev := runLerdLongFn
+		runLerdLongFn = func(args ...string) (string, error) { got = args; return "ok", nil }
 		tc.args["action"] = "update"
 		text, isErr := runtimeCall(t, tc.args)
-		runIn = prev
+		runLerdLongFn = prev
 		if isErr || strings.Join(got, " ") != tc.want {
 			t.Errorf("%v ran %v (isErr=%v %s), want %s", tc.args, got, isErr, text, tc.want)
 		}
@@ -143,9 +147,9 @@ func TestUpdate_runsTheTargetsCommand(t *testing.T) {
 
 func TestUpdate_refusesWhatItCannotUpdate(t *testing.T) {
 	ran := false
-	prev := runIn
-	t.Cleanup(func() { runIn = prev })
-	runIn = func(string, string, ...string) (string, error) { ran = true; return "", nil }
+	prev := runLerdLongFn
+	t.Cleanup(func() { runLerdLongFn = prev })
+	runLerdLongFn = func(...string) (string, error) { ran = true; return "", nil }
 	for _, args := range []map[string]any{
 		{"action": "update"},
 		{"action": "update", "target": "python"},
@@ -161,9 +165,9 @@ func TestUpdate_refusesWhatItCannotUpdate(t *testing.T) {
 }
 
 func TestUpdate_reportsAFailure(t *testing.T) {
-	prev := runIn
-	t.Cleanup(func() { runIn = prev })
-	runIn = func(string, string, ...string) (string, error) {
+	prev := runLerdLongFn
+	t.Cleanup(func() { runLerdLongFn = prev })
+	runLerdLongFn = func(...string) (string, error) {
 		return "Node 18 is not installed", errors.New("exit 1")
 	}
 	text, isErr := runtimeCall(t, map[string]any{"action": "update", "target": "node", "version": "18"})
@@ -177,9 +181,9 @@ func TestUpdate_nginxAsksWhenTheCheckFails(t *testing.T) {
 	stubImages(t, nil, false)
 	nginxCheckFn = func() (bool, error) { return false, errors.New("registry unreachable") }
 	ran := false
-	prev := runIn
-	t.Cleanup(func() { runIn = prev })
-	runIn = func(string, string, ...string) (string, error) { ran = true; return "ok", nil }
+	prev := runLerdLongFn
+	t.Cleanup(func() { runLerdLongFn = prev })
+	runLerdLongFn = func(...string) (string, error) { ran = true; return "ok", nil }
 	text, isErr := runtimeCall(t, map[string]any{"action": "update", "target": "nginx"})
 	if !isErr || !strings.Contains(text, "nginx:alpine") || ran {
 		t.Fatalf("isErr=%v ran=%v text=%q", isErr, ran, text)

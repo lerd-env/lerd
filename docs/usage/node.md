@@ -116,7 +116,7 @@ lerd node:update        # every major with a newer patch
 lerd node:update 24     # just this one
 ```
 
-An AI assistant connected to lerd's [MCP server](../features/mcp.md) reads the same answer with the `runtime` tool's `updates` action, which also covers the host tools and nginx, and applies it with `update`.
+An AI assistant connected to lerd's [MCP server](../features/mcp.md) reads the same answer with the `runtime` tool's `updates` action, which also covers PHP, the host tools and nginx, and applies it with `update`.
 
 Older patches stay installed, since a site can pin one exactly. Sites pick up the new patch on their next `node` or `npm` call. A dev server that is already running keeps the Node it started with until you restart it.
 
