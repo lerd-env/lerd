@@ -17,10 +17,12 @@ var runLerdLongFn = func(cancellable bool, args ...string) (string, error) {
 	var out bytes.Buffer
 	cmd := exec.Command(lerdLongBinary(), args...)
 	cmd.Stdout, cmd.Stderr = &out, &out
-	if !cancellable {
-		return out.String(), cmd.Run()
+	var err error
+	if cancellable {
+		err = runCall(cmd, "")
+	} else {
+		err = cmd.Run()
 	}
-	err := runCall(cmd, "")
 	return out.String(), err
 }
 
