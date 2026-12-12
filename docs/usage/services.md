@@ -203,7 +203,7 @@ That replaces whatever `.lerd.yaml` lists for the role, `redis` or `valkey` here
 
 The server shows on the Services page, marked offline when it stops answering, and `lerd service external <name> --update` changes its password or key, then rewrites the env of every site listing it.
 
-An AI assistant connected to lerd's [MCP server](../features/mcp.md) can do both steps for you, with the `service` tool's `external` and `use` actions. It asks you for the password, and the same connection check runs before anything is saved.
+An AI assistant connected to lerd's [MCP server](../features/mcp.md) can do the second step for you with the `service` tool's `use` action. Adding the server stays with you, since it takes the password, which should not pass through the assistant.
 
 ## Using a service you run on the host
 
