@@ -387,3 +387,33 @@ describe('SiteTinkerTab snippets menu', () => {
     expect(document.getElementById('snippet-name')).toBeNull();
   });
 });
+
+describe('SiteTinkerTab instances', () => {
+  const withInstances = {
+    domain: 'app.test',
+    is_laravel: true,
+    instances: [
+      { name: 'eu', domain: 'eu.app.test' },
+      { name: 'us', domain: 'us.app.test' }
+    ]
+  } as unknown as Site;
+
+  // The checkout tab picks the instance; Tinker follows it and offers no picker of its own.
+  it('runs against the instance the site tab picked', async () => {
+    localStorage.setItem('tinker:app.test:draft', 'User::count();');
+    vi.mocked(runTinker).mockClear();
+    const { getByLabelText, queryByRole, rerender } = render(SiteTinkerTab, { props: { site: withInstances, instance: 'us' } });
+    await tick();
+    expect(queryByRole('listbox')).toBeNull();
+    expect(document.body.textContent).not.toContain('Instance the code runs against');
+
+    await fireEvent.click(getByLabelText('Run'));
+    await tick();
+    expect(vi.mocked(runTinker)).toHaveBeenLastCalledWith('app.test', 'User::count();', '', 'us');
+
+    await rerender({ site: withInstances, instance: 'eu' });
+    await fireEvent.click(getByLabelText('Run'));
+    await tick();
+    expect(vi.mocked(runTinker)).toHaveBeenLastCalledWith('app.test', 'User::count();', '', 'eu');
+  });
+});

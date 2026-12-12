@@ -1510,8 +1510,11 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		}
 	}
 
-	// 5a. The provider runs on the env file as written, before anything below
-	//     boots the app, so both see the values this run wrote.
+	// 5a. The instances' databases and the provider follow the env file as
+	//     written, before anything below boots the app, so both see this run's values.
+	if config.ExternalDBServiceFor(cwd) == nil {
+		provisionErrs = append(provisionErrs, createInstanceDatabases(cwd)...)
+	}
 	refreshProvider()
 
 	// 5b. A framework caches the container definitions it builds from this
@@ -1832,6 +1835,27 @@ func envWithUpdates(env, updates map[string]string) map[string]string {
 	maps.Copy(out, env)
 	maps.Copy(out, updates)
 	return out
+}
+
+// createInstanceDatabases creates the databases the instances of the site
+// checked out at cwd use on its database server, beside the site's own. A
+// server that did not start was reported when the site's own was created.
+func createInstanceDatabases(cwd string) []error {
+	var errs []error
+	for _, t := range config.InstanceDBTargets(cwd) {
+		if ensureServiceRunning(t.Service) != nil {
+			continue
+		}
+		created, err := createDatabase(t.Service, t.Database)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("database %q: %w", t.Database, err))
+		} else if created {
+			envInfo("  Created database %q\n", t.Database)
+		} else {
+			envInfo("  Database %q already exists\n", t.Database)
+		}
+	}
+	return errs
 }
 
 // provisionWiredService starts a service the site's env now points at and

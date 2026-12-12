@@ -292,14 +292,32 @@ func DumpsIniFile() string {
 // ProvidedEnvContainerDir is where ProvidedEnvDir is mounted in FPM containers.
 const ProvidedEnvContainerDir = "/run/lerd/env"
 
+// NativeProvidedEnvDir holds the instances' values files under the native PHP
+// runtime, readable by the user alone. It is on disk, so it never holds
+// env_provider output, which stays refused there.
+func NativeProvidedEnvDir() string {
+	return filepath.Join(RunDir(), "env")
+}
+
 // ProvidedEnvFile is the provided-env file for a site, named after the site
-// because that is the LERD_SITE value nginx and the exec paths hand PHP.
-func ProvidedEnvFile(siteName string) string {
+// because that is the LERD_SITE value nginx and the exec paths hand PHP, or for
+// an instance under its ProvidedEnvKey.
+func ProvidedEnvFile(key string) string {
 	dir := ProvidedEnvDir()
 	if dir == "" {
 		return ""
 	}
-	return filepath.Join(dir, siteName+".env")
+	return filepath.Join(dir, key+".env")
+}
+
+// ProvidedEnvKey names an instance's provided env file, and with a worktree's
+// branch slug, the file of the instance in that worktree. lerd refuses an
+// instance whose key another site's name could reach, so no two keys collide.
+func ProvidedEnvKey(site, instance, branch string) string {
+	if branch != "" {
+		return site + "@" + instance + "@" + branch
+	}
+	return site + "@" + instance
 }
 
 // DevtoolsCollectorFile is the host path for the framework-neutral collector

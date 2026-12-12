@@ -78,6 +78,9 @@ Setup steps include common tasks (composer install, npm install, lerd env) plus 
 | `lerd unpark [dir]` | Remove a parked directory and unlink all its sites |
 | `lerd link [name]` | Register the current directory as a site at `name.test`, the directory name when `name` is left out. On a fresh project with no `.lerd.yaml`, an interactive terminal routes through the `lerd init` wizard first (PHP version, HTTPS, services) before linking; prompts to import data when `laravel/sail` is detected in `composer.json`. **Non-PHP projects** (Node.js, Python, Go, etc.) must have `Containerfile.lerd` and `.lerd.yaml` with `container: {port: N}` already written before calling this, see [Custom Containers](../usage/custom-containers.md) |
 | `lerd domain add <name>` | Serve the current site on another domain as well, see [Domains](../usage/domains.md) |
+| `lerd instance add <name>` | Run the current site as one more instance, written to its `.lerd.yaml`, see [Instances](../usage/instances.md) |
+| `lerd instance remove <name>` | Take an instance out of the current site's `.lerd.yaml`, stop serving it and its workers, and ask whether to drop its database |
+| `lerd instance list` | List the instances of the current site and their domains |
 | `lerd unlink [name]` | Stop serving the site; defaults to the site in the current directory, and naming one is the way to unlink a site whose directory has moved or been deleted |
 | `lerd unlink [name] --delete-files [--yes]` | Unlink the site and delete its project directory, after naming what goes with it and confirming |
 | `lerd sites` | Table view of all registered sites, with a Status column saying whether each one is running, stopped or paused |
@@ -287,6 +290,7 @@ Switch the PHP runtime for the current site between shared PHP-FPM and per-site 
 | `lerd db:snapshot:rm <name> [-A]` | Delete a stored database snapshot |
 | `lerd db:snapshot:keep <name> [--off]` | Keep an automatic snapshot for good, exempt from retention |
 | `lerd db:snapshot:auto status\|on\|off\|site\|database` | Configure scheduled database snapshots, globally, per site, or for a database no site points at |
+| `lerd db:… -i <instance>` | On an app with [instances](../usage/instances.md), `db:import`, `db:export`, `db:shell` and the snapshot commands act on the named instance's database, and refuse without one unless `-d` or `-A` names what to act on |
 | `lerd db:move [--from svc] [--to svc] [--all\|--site name]` | Move sites' databases between two installed services in the same family and repoint their `.env`; wizard when run without flags |
 | `lerd db:use <service>` | Point this project at a database service you added, such as an external server, and rewrite its env |
 
@@ -303,8 +307,8 @@ Importing a Laravel Sail project's database and MinIO files is the sail plugin's
 
 | Command | Description |
 |---|---|
-| `lerd worker start <name>` | Start any named framework worker for the current project |
-| `lerd worker stop <name>` | Stop a named framework worker |
+| `lerd worker start <name>` | Start any named framework worker for the current project, once per [instance](../usage/instances.md) on an app with instances, or for one with `-i <instance>` |
+| `lerd worker stop <name>` | Stop a named framework worker, every instance's, or one instance's with `-i <instance>` |
 | `lerd worker list` | List all workers defined for the current project's framework |
 
 Each worker also gets commands under its own name, generated from the current project's framework definition, in both the `name:verb` and `name verb` spellings:
@@ -321,7 +325,7 @@ Each worker also gets commands under its own name, generated from the current pr
 | `lerd schedule:start` | Start the task scheduler (`schedule:work`) for the current project as a persistent background service |
 | `lerd schedule:stop` | Stop the task scheduler |
 
-Which of these exist depends on what the project's framework declares, so a Symfony project gets `lerd messenger:start` and a Laravel one without `laravel/reverb` still gets `reverb:start` (it refuses with the missing package). A `:reload` command appears for workers whose definition has a reload variant, and start commands carry a flag per `tune_command` placeholder, so `lerd queue:start --help` is the authority on what your project accepts. See [framework workers](../usage/framework-workers.md).
+Which of these exist depends on what the project's framework declares, so a Symfony project gets `lerd messenger:start` and a Laravel one without `laravel/reverb` still gets `reverb:start` (it refuses with the missing package). A `:reload` command appears for workers whose definition has a reload variant, and start and stop commands take `-i` for one instance, start commands carry a flag per `tune_command` placeholder, so `lerd queue:start --help` is the authority on what your project accepts. See [framework workers](../usage/framework-workers.md).
 
 ## Idle-suspend
 
@@ -370,6 +374,7 @@ Activity-driven worker suspension: lerd gracefully stops each site's suspendable
 | `lerd console [args...]` | Run the framework's console command (e.g., `php artisan` for Laravel, `php bin/console` for Symfony) inside the project's PHP-FPM container |
 | `lerd artisan [args...]` | Alias for `lerd console`, equivalent to `php artisan` since the `php` shim also runs inside the FPM container |
 | `lerd a [args...]` | Short alias for `lerd console` / `lerd artisan` |
+| `lerd console -i <name> [args...]` | Run the console as one [instance](../usage/instances.md) of the app; a leading `-i`, `--instance` or `--instance=` is taken off before the console's own arguments |
 | `lerd test [args...]` | Run the project's tests with the runner its framework or test package declares (`php artisan test`, Pest, PHPUnit) |
 | `lerd <vendor-bin> [args...]` | Run any composer-installed binary from the project's `vendor/bin` directory (e.g. `lerd pest`, `lerd pint`, `lerd phpstan`). Real lerd commands always win over vendor binaries with the same name. |
 | `lerd cpx <package> [args...]` | Run a command from any Composer package without adding it to the project, [cpx](https://cpx.dev) being to Composer what npx is to npm. Uses the globally required binary (`lerd composer global require cpx/cpx`) and runs it on the PHP version the project is registered on |

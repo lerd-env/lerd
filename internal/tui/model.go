@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"github.com/geodro/lerd/internal/spxreport"
@@ -168,6 +169,9 @@ type Model struct {
 	// and timingScope are the cycle positions for the window and the branch.
 	timingRange int
 	timingScope int
+	// instancePick names the instance the site view follows: its URL, worker
+	// rows and log targets. A site without it follows its first instance.
+	instancePick string
 	// timingProfiles is the freshest SPX capture per slow route, when one exists.
 	timingProfiles map[string]spxreport.Profile
 	timingKey      string
@@ -898,6 +902,14 @@ func (m *Model) handleMainKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "u":
 		return m, m.actionServiceUpdate()
 
+	case "i":
+		// On a site with instances i walks them; the URL, the workers and the
+		// logs follow the one picked.
+		if m.activeTab == tabSites && m.detailMode == detailSite && len(m.siteInstances(m.currentSite())) > 1 {
+			m.cycleSiteInstance(1)
+		}
+		return m, nil
+
 	case "b":
 		// On a site b walks its checkout and worktrees, which also scopes the
 		// timing panel; on the Services tab it stays the service rollback.
@@ -1398,6 +1410,14 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 					return m, m.cycleSiteBranch(i - m.timingScope)
 				}
 			}
+			if site := m.currentSite(); site != nil {
+				for i, inst := range site.Instances {
+					if zone.Get(fmt.Sprintf("siteinstance:%d", i)).InBounds(msg) {
+						m.instancePick = inst.Name
+						return m, nil
+					}
+				}
+			}
 			tabs := availableSiteTabs(m.currentSite())
 			for i := range tabs {
 				if zone.Get(fmt.Sprintf("sitetab:%d", i)).InBounds(msg) {
@@ -1778,7 +1798,7 @@ func (m *Model) currentLogTargets() []LogTarget {
 		if s == nil {
 			return nil
 		}
-		return logTargetsForSite(s)
+		return logTargetsForSite(s, m.siteWorktree(s), m.siteInstance(s))
 	case tabServices:
 		svc := m.currentService()
 		if svc == nil {
@@ -1787,11 +1807,11 @@ func (m *Model) currentLogTargets() []LogTarget {
 		if svc.WorkerKind != "" {
 			// Worker-backed services run as systemd user units; tail the
 			// journal, matching lerd-ui's handleQueueLogs / handleHorizonLogs.
-			return []LogTarget{{
-				Kind:  kindJournal,
-				ID:    "lerd-" + svc.WorkerKind + "-" + svc.WorkerSite,
-				Label: svc.WorkerKind + " · " + svc.WorkerSite,
-			}}
+			unit := config.WorkerUnit(svc.WorkerKind, svc.WorkerSite, "")
+			if svc.WorkerInstance != "" {
+				unit = config.InstanceWorkerUnit(svc.WorkerKind, svc.WorkerSite, svc.WorkerInstance)
+			}
+			return []LogTarget{{Kind: kindJournal, ID: unit, Label: svc.WorkerKind + " · " + svc.WorkerSite}}
 		}
 		return []LogTarget{{Kind: kindPodman, ID: "lerd-" + svc.Name, Label: svc.Name}}
 	case tabCore:
@@ -1802,7 +1822,7 @@ func (m *Model) currentLogTargets() []LogTarget {
 	return nil
 }
 
-func logTargetsForSite(s *siteinfo.EnrichedSite) []LogTarget {
+func logTargetsForSite(s *siteinfo.EnrichedSite, wt *siteinfo.WorktreeInfo, inst *siteinfo.InstanceInfo) []LogTarget {
 	var out []LogTarget
 	if s.ContainerPort > 0 {
 		out = append(out, LogTarget{
@@ -1824,13 +1844,28 @@ func logTargetsForSite(s *siteinfo.EnrichedSite) []LogTarget {
 		})
 	}
 
+	// A worktree journals its own workers, each the picked instance's copy
+	// when it runs one; a worker the picked instance does not run has none.
+	if wt != nil {
+		for _, fw := range wt.FrameworkWorkers {
+			if !workerShown(s, wt, inst, fw.Name) {
+				continue
+			}
+			out = append(out, LogTarget{
+				Kind:  kindJournal,
+				ID:    worktreeWorkerUnit(s, wt, fw.Name, inst),
+				Label: wt.Branch + " · " + cmp.Or(fw.Label, fw.Name),
+			})
+		}
+	}
+
 	addUnit := func(present bool, unitSuffix, label string) {
-		if !present {
+		if !present || wt != nil || !workerShown(s, nil, inst, unitSuffix) {
 			return
 		}
 		out = append(out, LogTarget{
 			Kind:  kindJournal,
-			ID:    siteWorkerUnit(s, unitSuffix),
+			ID:    siteWorkerUnit(s, unitSuffix, inst),
 			Label: s.Name + " · " + label,
 		})
 	}
@@ -1839,15 +1874,7 @@ func logTargetsForSite(s *siteinfo.EnrichedSite) []LogTarget {
 	addUnit(s.HasReverb, "reverb", "reverb")
 	addUnit(s.HasHorizon, "horizon", "horizon")
 	for _, fw := range s.FrameworkWorkers {
-		label := fw.Label
-		if label == "" {
-			label = fw.Name
-		}
-		out = append(out, LogTarget{
-			Kind:  kindJournal,
-			ID:    siteWorkerUnit(s, fw.Name),
-			Label: s.Name + " · " + label,
-		})
+		addUnit(true, fw.Name, cmp.Or(fw.Label, fw.Name))
 	}
 	for _, path := range appLogPathsForSite(s) {
 		out = append(out, LogTarget{
@@ -1940,29 +1967,33 @@ func (m *Model) workerActionCmd(svc *ServiceRow, verb string) tea.Cmd {
 	if svc.WorkerKind == "" || svc.WorkerPath == "" {
 		return nil
 	}
-	m.setStatus(verb+"ing "+svc.WorkerKind+" worker for "+svc.WorkerSite+"…", 5*time.Second)
+	who := svc.WorkerSite
+	if svc.WorkerInstance != "" {
+		who += " (" + svc.WorkerInstance + ")"
+	}
+	m.setStatus(verb+"ing "+svc.WorkerKind+" worker for "+who+"…", 5*time.Second)
+	if verb == "restart" {
+		// Worker restart = stop + start, because `lerd queue restart` doesn't
+		// exist as a CLI verb on every worker.
+		return tea.Sequence(
+			runLerd(svc.WorkerPath, workerVerbArgs(svc, "stop")...),
+			runLerd(svc.WorkerPath, workerVerbArgs(svc, "start")...),
+		)
+	}
+	return runLerd(svc.WorkerPath, workerVerbArgs(svc, verb)...)
+}
+
+// workerVerbArgs is the lerd command line that starts or stops a worker row.
+// Only `lerd worker` takes -i, so an instance's copy always goes through it.
+func workerVerbArgs(svc *ServiceRow, verb string) []string {
+	if svc.WorkerInstance != "" {
+		return []string{"worker", verb, svc.WorkerKind, "-i", svc.WorkerInstance}
+	}
 	switch svc.WorkerKind {
 	case "queue", "schedule", "horizon", "reverb":
-		if verb == "restart" {
-			// Worker restart = stop + start via systemd; we use the unit
-			// directly because `lerd queue restart` doesn't exist as a
-			// CLI verb on every worker. Two sequenced lerd invocations
-			// keep us inside the public CLI.
-			return tea.Sequence(
-				runLerd(svc.WorkerPath, svc.WorkerKind, "stop"),
-				runLerd(svc.WorkerPath, svc.WorkerKind, "start"),
-			)
-		}
-		return runLerd(svc.WorkerPath, svc.WorkerKind, verb)
-	default:
-		if verb == "restart" {
-			return tea.Sequence(
-				runLerd(svc.WorkerPath, "worker", "stop", svc.WorkerKind),
-				runLerd(svc.WorkerPath, "worker", "start", svc.WorkerKind),
-			)
-		}
-		return runLerd(svc.WorkerPath, "worker", verb, svc.WorkerKind)
+		return []string{svc.WorkerKind, verb}
 	}
+	return []string{"worker", verb, svc.WorkerKind}
 }
 
 func (m *Model) actionStop() tea.Cmd {

@@ -1,0 +1,183 @@
+package ui
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/feedback"
+)
+
+func instanceActionSite(t *testing.T) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	if err := config.AddSite(config.Site{Name: "acme", Path: t.TempDir(), Domains: []string{"acme.test"}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func postSiteAction(t *testing.T, url string) SiteActionResponse {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, url, nil)
+	req.RemoteAddr = "127.0.0.1:54321"
+	rec := httptest.NewRecorder()
+	handleSiteAction(rec, req)
+	var res SiteActionResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatalf("%s: %v (%s)", url, err, rec.Body.String())
+	}
+	return res
+}
+
+// The dashboard's Manage Domains adds and removes an instance through the same
+// code as lerd instance add and remove, on the site the URL names. The add
+// streams its steps and ends with a done event, as a branch switch does.
+func TestInstanceActions_runLerdInstanceAddAndRemove(t *testing.T) {
+	instanceActionSite(t)
+	prevAdd, prevRemove := addInstanceFn, removeInstanceFn
+	t.Cleanup(func() { addInstanceFn, removeInstanceFn = prevAdd, prevRemove })
+
+	var added []string
+	var addedDB string
+	addInstanceFn = func(site *config.Site, name string, inst config.InstanceConfig) error {
+		feedback.Line("migrating " + name)
+		if name == "zz" {
+			return errors.New("migrate: failed")
+		}
+		added = append(added, site.Name+"/"+name)
+		addedDB = inst.DB.Database
+		return nil
+	}
+	removeInstanceFn = func(site *config.Site, name string) error {
+		if name == "us" {
+			return errors.New("instance us is not declared")
+		}
+		added = append(added, "-"+site.Name+"/"+name)
+		return nil
+	}
+
+	body := postRaw(t, "/api/sites/acme.test/instance:add?name=eu&database=acme_europe")
+	if !strings.Contains(body, "data: ") || !strings.Contains(body, "migrating eu") || !strings.Contains(body, "event: done\ndata: {\"ok\":true") {
+		t.Fatalf("the add should stream its steps, then a done event:\n%s", body)
+	}
+	if addedDB != "acme_europe" {
+		t.Errorf("database = %q, want acme_europe", addedDB)
+	}
+	if body := postRaw(t, "/api/sites/acme.test/instance:add?name=zz"); !strings.Contains(body, `"error":"migrate: failed"`) || !strings.Contains(body, `"ok":false`) {
+		t.Errorf("a failed add should end with its error:\n%s", body)
+	}
+	if res := postSiteAction(t, "/api/sites/acme.test/instance:remove?name=eu"); !res.OK {
+		t.Fatalf("remove: %+v", res)
+	}
+	if res := postSiteAction(t, "/api/sites/acme.test/instance:remove?name=us"); res.OK || res.Error != "instance us is not declared" {
+		t.Errorf("a failed remove should carry its error, got %+v", res)
+	}
+	if res := postSiteAction(t, "/api/sites/acme.test/instance:add"); res.OK {
+		t.Errorf("an add without a name should be refused, got %+v", res)
+	}
+	if want := []string{"acme/eu", "-acme/eu"}; len(added) != 2 || added[0] != want[0] || added[1] != want[1] {
+		t.Errorf("calls = %v, want %v", added, want)
+	}
+}
+
+func postRaw(t *testing.T, url string) string {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, url, nil)
+	req.RemoteAddr = "127.0.0.1:54321"
+	rec := httptest.NewRecorder()
+	handleSiteAction(rec, req)
+	return rec.Body.String()
+}
+
+// A worker toggle naming an instance starts or stops only that instance's copy
+// on the site's own checkout, starting it in the background like other starts.
+func TestWorkerAction_withAnInstanceTargetsItsCopy(t *testing.T) {
+	instanceActionSite(t)
+	site, _ := config.FindSite("acme")
+	prevStart, prevStop := startInstanceWorkerFn, stopInstanceWorkerFn
+	t.Cleanup(func() { startInstanceWorkerFn, stopInstanceWorkerFn = prevStart, prevStop })
+
+	started := make(chan string, 1)
+	startInstanceWorkerFn = func(_ *config.Site, path, instance, name string, _ map[string]string) error {
+		started <- name + " " + instance + " " + path
+		return nil
+	}
+	var stopped []string
+	stopInstanceWorkerFn = func(_ *config.Site, path, instance, name string) error {
+		stopped = append(stopped, name+" "+instance+" "+path)
+		return errors.New("vite runs once for acme, so it takes no -i")
+	}
+
+	if res := postSiteAction(t, "/api/sites/acme.test/worker:queue:start?instance=eu"); !res.OK {
+		t.Fatalf("start: %+v", res)
+	}
+	if got, want := <-started, "queue eu "+site.Path; got != want {
+		t.Errorf("start = %q, want %q", got, want)
+	}
+	if res := postSiteAction(t, "/api/sites/acme.test/worker:vite:stop?instance=us"); res.OK {
+		t.Errorf("a refused stop should carry its error, got %+v", res)
+	}
+	if want := "vite us " + site.Path; len(stopped) != 1 || stopped[0] != want {
+		t.Errorf("stops = %v, want [%s]", stopped, want)
+	}
+	if res := postSiteAction(t, "/api/sites/acme.test/worker:queue:stop?instance=eu&branch=nope"); res.OK || len(stopped) != 1 {
+		t.Errorf("an unknown worktree should be refused before any stop, got %+v, stops %v", res, stopped)
+	}
+}
+
+// feedback.Redirect is process-wide, so an instance add and a PHP runtime switch
+// share one guard: whichever runs first refuses the other in its stream, rather
+// than the later one restoring a finished request's writer.
+func TestFeedbackStreams_anAddAndARuntimeSwitchRefuseEachOther(t *testing.T) {
+	instanceActionSite(t)
+	prevAdd, prevApply := addInstanceFn, applyPHPRuntimeFn
+	t.Cleanup(func() { addInstanceFn, applyPHPRuntimeFn = prevAdd, prevApply })
+
+	switchRuntime := func() string {
+		req := httptest.NewRequest(http.MethodPost, "/api/settings/php-runtime", strings.NewReader(`{"mode":"container"}`))
+		rec := httptest.NewRecorder()
+		handleSettingsPHPRuntime(rec, req)
+		return rec.Body.String()
+	}
+	// Each seam signals entered once its handler holds the guard, then waits
+	// for release; run starts a handler and returns what waits for its body.
+	var entered, release chan struct{}
+	block := func() { close(entered); <-release }
+	run := func(fn func() string) func() string {
+		entered, release = make(chan struct{}), make(chan struct{})
+		body := make(chan string, 1)
+		go func() { body <- fn() }()
+		<-entered
+		return func() string { close(release); return <-body }
+	}
+	var applied, added []string
+	applyPHPRuntimeFn = func(mode string) error { block(); applied = append(applied, mode); return nil }
+	addInstanceFn = func(_ *config.Site, name string, _ config.InstanceConfig) error {
+		block()
+		added = append(added, name)
+		return nil
+	}
+
+	// An add holds the guard; the switch is refused and never runs.
+	finish := run(func() string { return postRaw(t, "/api/sites/acme.test/instance:add?name=eu") })
+	if body := switchRuntime(); !strings.Contains(body, `"ok":false`) || !strings.Contains(body, errFeedbackBusy) || len(applied) != 0 {
+		t.Errorf("a switch during an add should be refused in its stream, got %q, applied %v", body, applied)
+	}
+	if body := finish(); !strings.Contains(body, `"ok":true`) {
+		t.Fatalf("the add should still finish: %s", body)
+	}
+
+	// The reverse: a switch holds it; the add is refused and never runs.
+	finish = run(switchRuntime)
+	if body := postRaw(t, "/api/sites/acme.test/instance:add?name=us"); !strings.Contains(body, "event: done") || !strings.Contains(body, errFeedbackBusy) || len(added) != 1 {
+		t.Errorf("an add during a switch should be refused in its stream, got %q, added %v", body, added)
+	}
+	if body := finish(); !strings.Contains(body, `"ok":true`) || len(applied) != 1 {
+		t.Fatalf("the switch should still finish: %s, applied %v", body, applied)
+	}
+}

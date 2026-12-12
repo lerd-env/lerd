@@ -215,3 +215,17 @@ func TestServeControl_roundTrip(t *testing.T) {
 	}
 	t.Fatal("control datagram was not recorded as a site touch within 2s")
 }
+
+// "instances <site> <instance>" reaches the site file watcher's record whether
+// or not idle-suspend is on, since lerd instance add needs it either way.
+func TestDispatchControl_instancesReachesTheHook(t *testing.T) {
+	prev := OnInstancesApplied
+	t.Cleanup(func() { OnInstancesApplied = prev })
+	var got []string
+	OnInstancesApplied = func(site, instance string) { got = append(got, site+"|"+instance) }
+	dispatchControl("instances my app eu\n")
+	dispatchControl("instances acme\n")
+	if len(got) != 1 || got[0] != "my app|eu" {
+		t.Errorf("hook got %q, want [my app|eu]", got)
+	}
+}

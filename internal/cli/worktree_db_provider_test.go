@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -136,7 +137,7 @@ func TestApplyWorktreeDBChoice_ReuseRefusesADatabaseAnotherPluginMade(t *testing
 	if log := readFile(t, calls); log != "" {
 		t.Errorf("the plugin in charge must not be asked for a new database, got %q", log)
 	}
-	if got, ok, _ := config.FindWorktreeDB("acme", "feature"); !ok || got != kept {
+	if got, ok, _ := config.FindWorktreeDB("acme", "feature"); !ok || !reflect.DeepEqual(got, kept) {
 		t.Errorf("the kept entry must stay as it was, got %+v %v", got, ok)
 	}
 	if env := readFile(t, filepath.Join(checkout, ".env")); env != "DB_HOST=lerd-mysql\nDB_DATABASE=acme\n" {
@@ -158,7 +159,7 @@ func TestApplyWorktreeDBChoice_ReuseRefusesADatabaseOfAGonePlugin(t *testing.T) 
 	if err := ApplyWorktreeDBChoice(site, "feature", "reuse", nil); err == nil || !strings.Contains(err.Error(), "brancher") {
 		t.Fatalf("err = %v, want the gone plugin named", err)
 	}
-	if got, ok, _ := config.FindWorktreeDB("acme", "feature"); !ok || got != kept {
+	if got, ok, _ := config.FindWorktreeDB("acme", "feature"); !ok || !reflect.DeepEqual(got, kept) {
 		t.Errorf("the kept entry must stay as it was, got %+v %v", got, ok)
 	}
 }
@@ -177,7 +178,7 @@ func TestApplyWorktreeDBChoice_ReuseReconnectsToLerdsOwnDatabase(t *testing.T) {
 	if log := readFile(t, calls); log != "" {
 		t.Errorf("the plugin must not be asked for a new database, got %q", log)
 	}
-	if got, _, _ := config.FindWorktreeDB("acme", "feature"); got != kept {
+	if got, _, _ := config.FindWorktreeDB("acme", "feature"); !reflect.DeepEqual(got, kept) {
 		t.Errorf("entry = %+v, want lerd's kept one", got)
 	}
 	if env := readFile(t, filepath.Join(checkout, ".env")); !strings.Contains(env, "DB_DATABASE=acme_feature\n") {

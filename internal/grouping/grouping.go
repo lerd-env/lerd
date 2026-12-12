@@ -447,6 +447,8 @@ var regenerateSecondary = func(secondary *config.Site, oldPrimary string) error 
 	if err := siteops.SyncEnvIfPrimaryChanged(secondary, oldPrimary); err != nil {
 		fmt.Fprintf(os.Stderr, "lerd: syncing .env to new primary domain: %v\n", err)
 	}
+	// The instances' values carry the domain and scheme, as the .env does.
+	config.RefreshInstanceValues(secondary)
 	return nil
 }
 

@@ -8,9 +8,10 @@ package logsource
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/geodro/lerd/internal/applog"
@@ -118,7 +119,9 @@ func resolveSiteDirect(site *config.Site, name string) (Source, bool) {
 		return buildSource(site)
 	}
 	if worker, ok := strings.CutPrefix(name, "worker:"); ok {
-		if proj, err := config.LoadProjectConfig(site.Path); err == nil && projectHasWorker(proj, worker) {
+		// An app with instances may run the worker per instance, which only the
+		// framework definition tells, so it takes the full listing.
+		if proj, err := config.LoadProjectConfig(site.Path); err == nil && len(proj.Instances) == 0 && projectHasWorker(proj, worker) {
 			return workerSource(site, worker), true
 		}
 	}
@@ -194,7 +197,8 @@ func siteSources(site *config.Site) []Source {
 	var out []Source
 
 	// 1. Application log files discovered from the framework definition.
-	if fw, ok := config.GetFrameworkForDir(site.Framework, site.Path); ok && len(fw.Logs) > 0 {
+	fw, _ := config.GetFrameworkForDir(site.Framework, site.Path)
+	if fw != nil && len(fw.Logs) > 0 {
 		files, _ := applog.DiscoverLogFiles(site.Path, fw.Logs)
 		for _, f := range files {
 			path := applog.ResolveLogFilePath(site.Path, fw.Logs, f.Name)
@@ -223,21 +227,49 @@ func siteSources(site *config.Site) []Source {
 		out = append(out, s)
 	}
 
-	// 3. Worker units declared by the project.
-	if proj, err := config.LoadProjectConfig(site.Path); err == nil {
-		for _, w := range proj.WantedWorkers() {
-			out = append(out, workerSource(site, w))
+	// 3. Worker units declared by the project, and each instance's copies.
+	out = append(out, workerSources(site, fw)...)
+
+	return out
+}
+
+// workerSources lists the project's worker units. A worker its instances run
+// is listed once for each instance its values allow, as the site's never runs.
+// A worktree runs its workers without an instance. fw is nil without one.
+func workerSources(site *config.Site, fw *config.Framework) []Source {
+	proj, err := config.LoadProjectConfig(site.Path)
+	if err != nil {
+		return nil
+	}
+	reg, err := config.FindSite(site.Name)
+	main := err == nil && config.SamePath(reg.Path, site.Path)
+	copies := map[string][]config.Instance{}
+	if fw != nil && main {
+		for name, w := range fw.Workers {
+			if insts, ok := site.InstancesRunningWorker(name, w); ok {
+				copies[name] = insts
+			}
 		}
-		names := make([]string, 0, len(proj.CustomWorkers))
-		for w := range proj.CustomWorkers {
-			names = append(names, w)
-		}
-		sort.Strings(names)
-		for _, w := range names {
+	}
+	names := proj.WantedWorkers()
+	names = append(names, slices.Sorted(maps.Keys(proj.CustomWorkers))...)
+	var out []Source
+	for _, w := range names {
+		if _, ok := copies[w]; !ok {
 			out = append(out, workerSource(site, w))
 		}
 	}
-
+	for _, name := range slices.Sorted(maps.Keys(copies)) {
+		for _, inst := range copies[name] {
+			out = append(out, Source{
+				Name:    "worker:" + name + "@" + inst.Name,
+				Kind:    KindJournal,
+				Locator: config.InstanceWorkerUnit(name, site.Name, inst.Name),
+				Scope:   ScopeSite,
+				Label:   name + " worker (" + site.Name + ", " + inst.Name + ")",
+			})
+		}
+	}
 	return out
 }
 
@@ -279,12 +311,11 @@ func fpmSource(site *config.Site, container string) Source {
 // workerUnit names the unit a site's worker runs as. A worker started from a
 // worktree carries the checkout's slug, the same rule cli.workerNames applies.
 func workerUnit(site *config.Site, worker string) string {
-	unit := "lerd-" + worker + "-" + site.Name
 	reg, err := config.FindSite(site.Name)
 	if err != nil || config.SamePath(reg.Path, site.Path) {
-		return unit
+		return config.WorkerUnit(worker, site.Name, "")
 	}
-	return unit + "-" + config.WorktreeUnitSlug(filepath.Base(site.Path))
+	return config.WorkerUnit(worker, site.Name, filepath.Base(site.Path))
 }
 
 func workerSource(site *config.Site, worker string) Source {

@@ -287,3 +287,16 @@ func TestDropHiddenKeepsPrivateSitesOutOfKeptAwakeBy(t *testing.T) {
 		t.Fatalf("kept awake by = %v, want only open", got)
 	}
 }
+
+// A site's instances live in its view, not as rows of their own in the list.
+func TestRenderSidebarKeepsInstancesInTheSitesRow(t *testing.T) {
+	m := sidebarModel()
+	m.snap.Sites[0].Instances = []siteinfo.InstanceInfo{{Name: "eu", Domain: "eu.shop.test"}, {Name: "us", Domain: "us.shop.test"}}
+	joined := ""
+	for _, l := range m.renderSidebar(34, 30) {
+		joined += ansi.Strip(l) + "\n"
+	}
+	if strings.Contains(joined, "eu.shop.test") || strings.Contains(joined, "us.shop.test") {
+		t.Fatalf("instances should not get sidebar rows:\n%s", joined)
+	}
+}

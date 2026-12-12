@@ -1,6 +1,7 @@
 import { m } from '../paraglide/messages.js';
 import { apiFetch, apiJson } from '$lib/api';
 import { readSSE } from '$lib/sse';
+import { streamSteps, type BranchSwitchEvent } from '$lib/streamSteps';
 
 export interface LabeledOption {
   value: string;
@@ -163,24 +164,7 @@ export interface BranchSteps {
   base?: string;
 }
 
-export interface BranchSwitchEvent {
-  line?: string;
-  done?: boolean;
-  ok?: boolean;
-  error?: string;
-  // The snapshot taken before switching, offered back if a later step failed.
-  snapshot?: string;
-  // Local changes that clashed with the new code and stay in the stash.
-  stash?: StashKept;
-  // A pull's code moved, so it can be undone.
-  moved?: boolean;
-}
-
-export interface StashKept {
-  label: string;
-  sha: string;
-  files: string[] | null;
-}
+export type { BranchSwitchEvent, StashKept } from '$lib/streamSteps';
 
 // streamBranchSwitch checks branch out in the site's main checkout and runs
 // the chosen steps, streaming their output.
@@ -247,26 +231,4 @@ function stepsQuery(domain: string, branch: string, steps: Omit<BranchSteps, 're
   const qs = new URLSearchParams({ domain, branch });
   for (const k of ['composer', 'js', 'migrate', 'snapshot', 'isolate', 'stash'] as const) if (steps[k]) qs.set(k, '1');
   return qs;
-}
-
-async function streamSteps(url: string, onEvent: (e: BranchSwitchEvent) => void): Promise<void> {
-  const res = await apiFetch(url, { method: 'POST' });
-  // A request refused before anything ran (the site or worktree is gone) answers in plain JSON.
-  if (res.headers.get('Content-Type')?.includes('application/json')) {
-    const r = (await res.json()) as { error?: string };
-    onEvent({ done: true, ok: false, error: r.error });
-    return;
-  }
-  await readSSE(res, (event, data) => {
-    if (event !== 'done') {
-      onEvent({ line: data });
-      return;
-    }
-    try {
-      const r = JSON.parse(data) as { ok?: boolean; error?: string; snapshot?: string; stash?: StashKept; moved?: boolean };
-      onEvent({ done: true, ok: Boolean(r.ok), error: r.error, snapshot: r.snapshot || undefined, stash: r.stash, moved: r.moved });
-    } catch {
-      onEvent({ done: true, ok: false, error: 'bad done payload' });
-    }
-  });
 }

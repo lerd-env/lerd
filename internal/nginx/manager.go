@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
-	"github.com/geodro/lerd/internal/envfile"
 	"github.com/geodro/lerd/internal/nativephp"
 	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/plugins"
@@ -58,46 +57,45 @@ type VhostProxy struct {
 	OnHost bool
 }
 
-func detectSiteProxies(site config.Site) []VhostProxy {
+// detectSiteProxies lists the proxies of a vhost, the site's own or, with inst
+// set, an instance's, which proxies a per-instance worker to that instance's
+// port and leaves out one the instance does not run.
+func detectSiteProxies(site config.Site, inst *config.Instance) []VhostProxy {
 	fw, fwOK := config.GetFrameworkForDir(site.Framework, site.Path)
 	if !fwOK {
 		return nil
 	}
 	var out []VhostProxy
-	for _, np := range fw.DetectProxies(site.Path) {
+	for _, np := range fw.Proxies() {
 		paths := proxyPaths(np.Proxy)
 		if len(paths) == 0 {
 			continue
 		}
+		at, runs := proxyInstance(site, fw, np, inst)
+		if !runs {
+			continue
+		}
 		out = append(out, VhostProxy{
 			Paths:  paths,
-			Port:   proxyPort(site, np),
+			Port:   site.WorkerProxyPort(np, at),
 			OnHost: np.Proxy.OnHost(),
 		})
 	}
 	return out
 }
 
-// proxyPort is the port this worker's server listens on: the one lerd pinned
-// for it, the one the site's .env names, or the definition's default.
-func proxyPort(site config.Site, np config.NamedProxy) int {
-	if np.Proxy.PinnedPort() {
-		if p := site.WorkerPorts[np.Worker]; p > 0 {
-			return p
-		}
+// proxyInstance names the instance whose worker serves np on inst's vhost: inst
+// for a worker run per instance, none for one run once. runs is false when the
+// worker's rules fail where it runs, in .env or in inst's values.
+func proxyInstance(site config.Site, fw *config.Framework, np config.NamedProxy, inst *config.Instance) (at *config.Instance, runs bool) {
+	if inst == nil {
+		return nil, fw.HasWorker(np.Worker, site.Path)
 	}
-	port := np.Proxy.DefaultPort
-	if port == 0 {
-		port = 8080
+	insts, perInstance := site.InstancesRunningWorker(np.Worker, fw.Workers[np.Worker])
+	if !perInstance {
+		return nil, fw.HasWorker(np.Worker, site.Path)
 	}
-	if np.Proxy.PortEnvKey != "" {
-		if v := envfile.ReadKey(filepath.Join(site.Path, ".env"), np.Proxy.PortEnvKey); v != "" {
-			if p, err := strconv.Atoi(v); err == nil && p > 0 {
-				port = p
-			}
-		}
-	}
-	return port
+	return inst, slices.ContainsFunc(insts, func(i config.Instance) bool { return i.Name == inst.Name })
 }
 
 // proxyPaths normalises and escapes the declared paths.
@@ -196,6 +194,9 @@ type VhostData struct {
 	// with stable identifiers instead of guessing from DOCUMENT_ROOT.
 	LerdSite   string
 	LerdBranch string
+	// LerdInstance names the instance a vhost serves, so the prepend loads
+	// that instance's values and the app can tell its instances apart.
+	LerdInstance string
 	// Profiling arms the SPX profiler for the site: when true the .php
 	// location injects SPX_ENABLED=1 into HTTP_COOKIE so every request is
 	// profiled. SPX_KEY is injected regardless (gated by the $spx_key map)
@@ -362,6 +363,7 @@ func (d VhostData) validate() error {
 		"upstream host":    d.UpstreamHost,
 		"site":             d.LerdSite,
 		"branch":           d.LerdBranch,
+		"instance":         d.LerdInstance,
 	} {
 		if i := strings.IndexAny(v, nginxValueForbidden); i >= 0 {
 			return fmt.Errorf("nginx %s %q contains %q, which would end the directive it lands in", name, v, string(v[i]))
@@ -652,6 +654,12 @@ func writeSiteConf(name string, rendered []byte) error {
 // with ssl set, HTTPS. Both are the same document root, upstream and framework
 // snippet; only the template and the certificate differ.
 func renderFPMVhost(site config.Site, phpVersion string, ssl bool) ([]byte, error) {
+	return renderFPMVhostAs(site, phpVersion, ssl, nil)
+}
+
+// renderFPMVhostAs is renderFPMVhost for one instance of the site when inst is
+// set: the instance's domains and name, under the site's certificate.
+func renderFPMVhostAs(site config.Site, phpVersion string, ssl bool, inst *config.Instance) ([]byte, error) {
 	name := "vhost.conf.tmpl"
 	if ssl {
 		name = "vhost-ssl.conf.tmpl"
@@ -666,7 +674,7 @@ func renderFPMVhost(site config.Site, phpVersion string, ssl bool) ([]byte, erro
 	}
 
 	publicDir := resolvePublicDir(site)
-	proxies := detectSiteProxies(site)
+	proxies := detectSiteProxies(site, inst)
 	devBase, devPort := detectSiteDevServer(site)
 	fpmContainer, fpmPort := fpmUpstream(&site, phpVersion)
 	frameworkNginx, frameworkFastCGI := resolveFrameworkNginx(site, publicDir, fpmContainer)
@@ -690,6 +698,11 @@ func renderFPMVhost(site config.Site, phpVersion string, ssl bool) ([]byte, erro
 		FrameworkFastCGI: frameworkFastCGI,
 		FrontController:  resolveFrontController(site),
 	}
+	if inst != nil {
+		data.Domain = inst.PrimaryDomain()
+		data.ServerNames = serverNamesWithWildcards(inst.Domains)
+		data.LerdInstance = inst.Name
+	}
 	data.PageInjectConf = pageInjectConf(site.Name, "")
 	if ssl {
 		data.CertDomain = site.PrimaryDomain()
@@ -699,27 +712,27 @@ func renderFPMVhost(site config.Site, phpVersion string, ssl bool) ([]byte, erro
 
 // GenerateVhost renders the HTTP vhost template and writes it to conf.d.
 func GenerateVhost(site config.Site, phpVersion string) error {
-	rendered, err := renderFPMVhost(site, phpVersion, false)
+	rendered, err := renderServedFPMVhost(site, phpVersion, false)
 	if err != nil {
 		return err
 	}
 	if err := writeSiteConf(site.PrimaryDomain()+".conf", keepWaking(site, rendered)); err != nil {
 		return err
 	}
-	syncWorkerSubdomainVhosts(site, phpVersion, false)
+	syncSubVhosts(site, phpVersion, false)
 	return nil
 }
 
 // GenerateSSLVhost renders the SSL vhost template and writes it to conf.d.
 func GenerateSSLVhost(site config.Site, phpVersion string) error {
-	rendered, err := renderFPMVhost(site, phpVersion, true)
+	rendered, err := renderServedFPMVhost(site, phpVersion, true)
 	if err != nil {
 		return err
 	}
 	if err := writeSiteConf(site.PrimaryDomain()+"-ssl.conf", keepWaking(site, rendered)); err != nil {
 		return err
 	}
-	syncWorkerSubdomainVhosts(site, phpVersion, true)
+	syncSubVhosts(site, phpVersion, true)
 	return nil
 }
 
@@ -734,7 +747,7 @@ func keepWaking(site config.Site, rendered []byte) []byte {
 	if !siteWaitsOnSleepingService(site.Name) {
 		return rendered
 	}
-	return []byte(landingVhostConf(site, config.PausedDir(), "waking.html"))
+	return []byte(landingVhostConf(withInstanceDomains(site), config.PausedDir(), "waking.html"))
 }
 
 // InstallSSLVhost moves the -ssl.conf every Generate*SSLVhost writes onto the
@@ -792,7 +805,7 @@ func renderContainerVhost(site config.Site, container string, port int, backendS
 // writeNonFPMConf writes the vhost of a site not served by FPM, which drops any
 // worker subdomain vhost it had as an FPM site: only that shape serves them.
 func writeNonFPMConf(site config.Site, name string, rendered []byte) error {
-	removeWorkerSubdomainVhosts(site.PrimaryDomain())
+	removeSubVhosts(site.PrimaryDomain())
 	return writeSiteConf(name, rendered)
 }
 
@@ -899,7 +912,7 @@ func renderHostProxyVhost(site config.Site, tmplName string, ssl bool) ([]byte, 
 	compiledTimeouts(&data, site.Framework, site.Path)
 	// Its workers run on the host too, so a worker's server and Vite are
 	// routed on the site's domain the way a PHP site's are.
-	data.Proxies = detectSiteProxies(site)
+	data.Proxies = detectSiteProxies(site, nil)
 	data.DevServerBase, data.DevServerPort = detectSiteDevServer(site)
 	if ssl {
 		data.CertDomain = site.PrimaryDomain()
@@ -1050,11 +1063,20 @@ func writeWorktreeVhost(tmplName, domain, path, phpVersion, certDomain, siteName
 	}
 	data.PageInjectConf = pageInjectConf(siteName, branch)
 
+	if parent, _ := config.FindSite(siteName); parent != nil {
+		if insts := servedInstances(*parent); len(insts) > 0 {
+			// A worktree whose units would be another's serves no instance.
+			if parent.WorktreeInstanceClash(path).Taken() {
+				insts = nil
+			}
+			return writeWorktreeInstanceVhosts(tmpl, data, *parent, insts)
+		}
+	}
 	rendered, err := renderVhost(tmpl, data)
 	if err != nil {
 		return err
 	}
-
+	removeInstanceVhosts(domain)
 	return writeConfD(domain, rendered)
 }
 
@@ -1110,7 +1132,12 @@ func GenerateWorktreeHostProxyVhostFor(domain, path, parentDomain string, upstre
 // landing pages. Secured sites get an 80->443 redirect plus a TLS server block;
 // plain sites a single 80 server.
 func landingVhostConf(site config.Site, pausedDir, htmlFile string) string {
-	serverNames := serverNamesWithWildcards(site.Domains)
+	return landingVhostConfFor(serverNamesWithWildcards(site.Domains), site.PrimaryDomain(), site.Secured, pausedDir, htmlFile)
+}
+
+// landingVhostConfFor is landingVhostConf for server names under a certificate
+// of another domain's, as a worktree serves under its parent's.
+func landingVhostConfFor(serverNames, certDomain string, secured bool, pausedDir, htmlFile string) string {
 	location := fmt.Sprintf(`    location / {
         try_files /%s =503;
         default_type text/html;
@@ -1118,7 +1145,7 @@ func landingVhostConf(site config.Site, pausedDir, htmlFile string) string {
 	if htmlFile == "waking.html" {
 		location = wakeHoldLocations()
 	}
-	if site.Secured {
+	if secured {
 		return fmt.Sprintf(`server {
     listen 80;
     listen [::]:80;
@@ -1135,7 +1162,7 @@ server {
     root %s;
 %s
 }
-`, serverNames, serverNames, site.PrimaryDomain(), site.PrimaryDomain(), nginxQuote(pausedDir), location)
+`, serverNames, serverNames, certDomain, certDomain, nginxQuote(pausedDir), location)
 	}
 	return fmt.Sprintf(`server {
     listen 80;
@@ -1196,7 +1223,7 @@ func writeLandingVhost(site config.Site, htmlFile string) error {
 	if err := os.MkdirAll(config.NginxConfD(), 0755); err != nil {
 		return err
 	}
-	conf := landingVhostConf(site, config.PausedDir(), htmlFile)
+	conf := landingVhostConf(withInstanceDomains(site), config.PausedDir(), htmlFile)
 	confPath := filepath.Join(config.NginxConfD(), site.PrimaryDomain()+".conf")
 	config.GuardRealWrite(confPath)
 	if err := writeConf(confPath, []byte(conf)); err != nil {
@@ -1205,7 +1232,7 @@ func writeLandingVhost(site config.Site, htmlFile string) error {
 	if site.Secured {
 		_ = os.Remove(filepath.Join(config.NginxConfD(), site.PrimaryDomain()+"-ssl.conf"))
 	}
-	removeWorkerSubdomainVhosts(site.PrimaryDomain())
+	removeSubVhosts(site.PrimaryDomain())
 	return nil
 }
 
@@ -1233,6 +1260,7 @@ func GeneratePausedWorktreeVhost(domain, certDomain, pausedDir string, secured b
 	if err := os.MkdirAll(config.NginxConfD(), 0755); err != nil {
 		return err
 	}
+	names := strings.Join(append([]string{domain}, pausedWorktreeInstanceHosts(domain, certDomain)...), " ")
 
 	var conf string
 	if secured {
@@ -1255,7 +1283,7 @@ server {
         default_type text/html;
     }
 }
-`, domain, domain, certDomain, certDomain, nginxQuote(pausedDir))
+`, names, names, certDomain, certDomain, nginxQuote(pausedDir))
 	} else {
 		conf = fmt.Sprintf(`server {
     listen 80;
@@ -1267,7 +1295,7 @@ server {
         default_type text/html;
     }
 }
-`, domain, nginxQuote(pausedDir))
+`, names, nginxQuote(pausedDir))
 	}
 
 	confPath := filepath.Join(config.NginxConfD(), domain+".conf")
@@ -1284,7 +1312,7 @@ func RemoveVhost(domain string) error {
 			return err
 		}
 	}
-	removeWorkerSubdomainVhosts(domain)
+	removeSubVhosts(domain)
 	return nil
 }
 

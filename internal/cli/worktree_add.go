@@ -68,6 +68,11 @@ func newWorktreeAddCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if path := gitpkg.WorktreeAddPath(args); path != "" {
+				if err := site.WorktreeUnitsFree(path); err != nil {
+					return fmt.Errorf("not adding worktree %s: %w", filepath.Base(path), err)
+				}
+			}
 			gitArgs := append([]string{"worktree", "add"}, args...)
 			feedback.Begin()
 			feedback.Line("git " + strings.Join(gitArgs, " "))

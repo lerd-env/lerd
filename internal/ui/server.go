@@ -916,6 +916,14 @@ type WorktreeResponse struct {
 	TunnelTool       string         `json:"tunnel_tool,omitempty"`
 	TunnelExternal   bool           `json:"tunnel_external,omitempty"`
 	FrameworkWorkers []WorkerStatus `json:"framework_workers,omitempty"`
+	// InstanceWorkers is each instance's copy of the workers the worktree runs
+	// per instance, keyed by instance.
+	InstanceWorkers map[string][]WorkerStatus `json:"instance_workers,omitempty"`
+	// UnitSlug is the checkout folder as worker unit names spell it, for the
+	// log routes that name a worktree's unit.
+	UnitSlug string `json:"unit_slug,omitempty"`
+	// InstancesLeftOut says the worktree serves none of the site's instances.
+	InstancesLeftOut bool `json:"instances_left_out,omitempty"`
 	// Idle-suspend state for the worktree, which idles on its own timer.
 	LastActive           int64    `json:"last_active,omitempty"`
 	Idle                 bool     `json:"idle,omitempty"`
@@ -931,6 +939,24 @@ type WorkerStatus struct {
 	// Unreachable: the unit is active but its server isn't accepting connections.
 	// Distinct from Failing (systemd failed) so the row shows its own state.
 	Unreachable bool `json:"unreachable,omitempty"`
+}
+
+// workerStatuses maps siteinfo's worker states to their JSON form.
+func workerStatuses(workers []siteinfo.WorkerInfo) []WorkerStatus {
+	var out []WorkerStatus
+	for _, w := range workers {
+		out = append(out, WorkerStatus{Name: w.Name, Label: w.Label, Running: w.Running, Failing: w.Failing, Unreachable: w.Unreachable})
+	}
+	return out
+}
+
+// InstanceResponse is one instance of a site: where it answers, its database,
+// and its own copies of the site's workers.
+type InstanceResponse struct {
+	Name     string         `json:"name"`
+	Domain   string         `json:"domain"`
+	Database string         `json:"database,omitempty"`
+	Workers  []WorkerStatus `json:"workers,omitempty"`
 }
 
 // ConflictingDomain describes a domain declared in .lerd.yaml that wasn't
@@ -1025,6 +1051,7 @@ type SiteResponse struct {
 	IdleSuspendedWorkers []string           `json:"idle_suspended_workers,omitempty"`
 	Branch               string             `json:"branch"`
 	Worktrees            []WorktreeResponse `json:"worktrees"`
+	Instances            []InstanceResponse `json:"instances,omitempty"`
 	// Services lists the service names this site uses, sourced from the
 	// project's .lerd.yaml. Used by the dashboard to render service badges
 	// on the site detail panel.
@@ -1184,15 +1211,10 @@ func buildSites() ([]SiteResponse, error) {
 		if streamingHidden[e.Name] {
 			continue
 		}
-		var fwWorkers []WorkerStatus
-		for _, fw := range e.FrameworkWorkers {
-			fwWorkers = append(fwWorkers, WorkerStatus{
-				Name:        fw.Name,
-				Label:       fw.Label,
-				Running:     fw.Running,
-				Failing:     fw.Failing,
-				Unreachable: fw.Unreachable,
-			})
+		fwWorkers := workerStatuses(e.FrameworkWorkers)
+		var instances []InstanceResponse
+		for _, inst := range e.Instances {
+			instances = append(instances, InstanceResponse{Name: inst.Name, Domain: inst.Domain, Database: inst.Database, Workers: workerStatuses(inst.Workers)})
 		}
 
 		var conflicting []ConflictingDomain
@@ -1217,15 +1239,13 @@ func buildSites() ([]SiteResponse, error) {
 				lanPort = entry.Port
 				lanURL = cli.LANShareURL(entry.Port)
 			}
-			var wtWorkers []WorkerStatus
-			for _, fw := range wt.FrameworkWorkers {
-				wtWorkers = append(wtWorkers, WorkerStatus{
-					Name:        fw.Name,
-					Label:       fw.Label,
-					Running:     fw.Running,
-					Failing:     fw.Failing,
-					Unreachable: fw.Unreachable,
-				})
+			wtWorkers := workerStatuses(wt.FrameworkWorkers)
+			var wtInstanceWorkers map[string][]WorkerStatus
+			for inst, ws := range wt.InstanceWorkers {
+				if wtInstanceWorkers == nil {
+					wtInstanceWorkers = map[string][]WorkerStatus{}
+				}
+				wtInstanceWorkers[inst] = workerStatuses(ws)
 			}
 			// Idle state keys a worktree by its checkout dir (what the worker units
 			// are named after), request traffic by its branch (what the store and the
@@ -1257,6 +1277,9 @@ func buildSites() ([]SiteResponse, error) {
 				TunnelTool:           wtTunnel.Tool,
 				TunnelExternal:       wtTunnel.External,
 				FrameworkWorkers:     wtWorkers,
+				InstanceWorkers:      wtInstanceWorkers,
+				UnitSlug:             config.WorktreeUnitSlug(filepath.Base(wt.Path)),
+				InstancesLeftOut:     wt.InstancesLeftOut,
 				LastActive:           idleActivity[wtKeyStr],
 				Idle:                 idleSiteIsIdle(idleActivity, wtKeyStr, e.Paused, idleExempt, idleOn, idleTimeout, idleNow),
 				IdleSuspendedWorkers: wtSuspendedWorkers[wtKeyStr],
@@ -1326,6 +1349,7 @@ func buildSites() ([]SiteResponse, error) {
 			HiddenWhileStreaming: hiddenWhileStreaming[e.Name],
 			Branch:               e.Branch,
 			Worktrees:            worktreeResponses,
+			Instances:            instances,
 			Services:             e.Services,
 			ExternalDB:           e.ExternalDB,
 			OverviewCards:        e.OverviewCards,
@@ -1965,7 +1989,7 @@ func frameworkWorkerServicesForSite(
 			if t.wtBase != "" && !perWT {
 				continue
 			}
-			unitName := "lerd-" + wname + "-" + s.Name
+			unitName := config.WorkerUnit(wname, s.Name, "")
 			respName := wname + "-" + s.Name
 			if t.wtBase != "" {
 				unitName += "-" + t.wtBase
@@ -4054,6 +4078,18 @@ func applyDomainChange(w http.ResponseWriter, site *config.Site, oldPrimary stri
 	writeJSON(w, SiteActionResponse{OK: true})
 }
 
+// unpauseSite is the seam the unpause action resumes a site through.
+var unpauseSite = cli.UnpauseSite
+
+// siteForAction resolves the site an action names. Unpause comes from the
+// paused page, which any of the site's hosts may show, an instance's included.
+func siteForAction(action, domain string) (*config.Site, error) {
+	if action == "unpause" {
+		return config.FindSiteByHost(domain)
+	}
+	return config.FindSiteByDomain(domain)
+}
+
 func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 	// path: /api/sites/{domain}/secure or /api/sites/{domain}/unsecure
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/sites/"), "/")
@@ -4192,7 +4228,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	site, err := config.FindSiteByDomain(domain)
+	site, err := siteForAction(action, domain)
 	if err != nil {
 		writeJSON(w, SiteActionResponse{Error: "site not found: " + domain})
 		return
@@ -4306,7 +4342,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "unpause":
-		if err := cli.UnpauseSite(site.Name); err != nil {
+		if err := unpauseSite(site.Name); err != nil {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
 		}
@@ -4675,6 +4711,33 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
+	case "instance:add", "instance:remove":
+		name := r.URL.Query().Get("name")
+		if name == "" {
+			writeJSON(w, SiteActionResponse{Error: "name parameter required"})
+			return
+		}
+		if action == "instance:add" {
+			// Streamed like a branch switch: the add runs the instance's setup and
+			// migrations, which can take minutes, and reports through the feedback
+			// package, so it refuses in the stream while another handler holds it.
+			inst := config.InstanceConfig{DB: config.ProjectDB{Database: r.URL.Query().Get("database")}}
+			streamSteps(w, func(out io.Writer) (string, error) {
+				if !feedbackStreaming.CompareAndSwap(false, true) {
+					return "", errors.New(errFeedbackBusy)
+				}
+				defer feedbackStreaming.Store(false)
+				defer feedback.Redirect(out)()
+				return "", addInstanceFn(site, name, inst)
+			})
+			return
+		}
+		if err := removeInstanceFn(site, name); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
+			return
+		}
+		writeJSON(w, SiteActionResponse{OK: true})
+		return
 	case "domain:add":
 		domainName := r.URL.Query().Get("name")
 		if domainName == "" {
@@ -4883,7 +4946,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		ensureWorktreeEnvIfBranch(site, branch)
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
-		res, err := cli.RunTinker(ctx, tinkerPath, site.Name, branch, body.Code)
+		res, err := cli.RunTinker(ctx, tinkerPath, site.Name, branch, r.URL.Query().Get("instance"), body.Code)
 		resp := map[string]any{
 			"ok":          err == nil && res.ExitCode == 0,
 			"stdout":      res.Stdout,
@@ -4938,6 +5001,23 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			if len(parts) == 3 && (parts[2] == "start" || parts[2] == "stop") {
 				workerName := parts[1]
 				branch := r.URL.Query().Get("branch")
+				// ?instance=<name> targets that instance's copy, as lerd worker -i
+				// does, in the worktree ?branch= names when set.
+				if instance := r.URL.Query().Get("instance"); instance != "" {
+					targetPath := resolveSitePath(site, branch)
+					if targetPath == "" {
+						writeJSON(w, SiteActionResponse{Error: "unknown worktree branch"})
+						return
+					}
+					if parts[2] == "start" {
+						go startInstanceWorkerFn(site, targetPath, instance, workerName, nil) //nolint:errcheck
+					} else if err := stopInstanceWorkerFn(site, targetPath, instance, workerName); err != nil {
+						writeJSON(w, SiteActionResponse{Error: err.Error()})
+						return
+					}
+					writeJSON(w, SiteActionResponse{OK: true})
+					return
+				}
 				// A host-proxy site's dev server (the "app" worker) IS the site:
 				// nothing runs behind the proxy vhost but the dev command itself.
 				// Stopping just its unit leaves the vhost proxying to a now-dead
@@ -5545,10 +5625,16 @@ func runNodeMgmtCmd(w http.ResponseWriter, r *http.Request, sub string, extra ..
 
 var validVersion = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 
-// phpRuntimeSwitching keeps two switches from overlapping: the feedback
-// redirect the stream depends on is package-wide, and the switch itself rewrites
-// every site.
-var phpRuntimeSwitching atomic.Bool
+// feedbackStreaming is held by the one lerd-ui handler whose stream carries the
+// feedback package's output: feedback.Redirect is process-wide, so a second
+// would restore the first's writer and leave later output going nowhere.
+var feedbackStreaming atomic.Bool
+
+// errFeedbackBusy is how every such handler refuses while another holds it.
+const errFeedbackBusy = "another operation is streaming its output; try again once it finishes"
+
+// applyPHPRuntimeFn is cli.ApplyPHPRuntime; a seam so tests switch nothing.
+var applyPHPRuntimeFn = cli.ApplyPHPRuntime
 
 func handleNodeVersionStatuses(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, lerdNode.Statuses(r.Context()))
@@ -7351,6 +7437,15 @@ func streamSteps(w http.ResponseWriter, run func(io.Writer) (string, error), rep
 // Seam for the dashboard's worker starts, which hand off to goroutines.
 var startFrameworkWorkerFn = cli.StartFrameworkWorker
 
+// Seams for the dashboard's instance actions, the same code as lerd instance
+// add and remove and lerd worker start and stop with -i.
+var (
+	addInstanceFn         = cli.AddInstance
+	removeInstanceFn      = cli.RemoveInstance
+	startInstanceWorkerFn = cli.StartInstanceWorker
+	stopInstanceWorkerFn  = cli.StopInstanceWorker
+)
+
 // handleSettingsPHPRuntime switches the install between the container and
 // native PHP runtimes. Install-wide rather than per site: the FPM container is
 // shared by every site on a PHP version, so sites cannot be moved one at a time.
@@ -7385,16 +7480,16 @@ func handleSettingsPHPRuntime(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "streaming not supported", http.StatusInternalServerError)
 		return
 	}
-	if !phpRuntimeSwitching.CompareAndSwap(false, true) {
-		done(map[string]any{"ok": false, "error": "a runtime switch is already running"})
+	if !feedbackStreaming.CompareAndSwap(false, true) {
+		done(map[string]any{"ok": false, "error": errFeedbackBusy})
 		return
 	}
-	defer phpRuntimeSwitching.Store(false)
+	defer feedbackStreaming.Store(false)
 
 	// The switch reports through the feedback package, so that is what the
-	// stream carries. Package-wide, which the guard above keeps to one at once.
+	// stream carries. Process-wide, which the guard above keeps to one at once.
 	restore := feedback.Redirect(sw)
-	err := cli.ApplyPHPRuntime(body.Mode)
+	err := applyPHPRuntimeFn(body.Mode)
 	// After the switch, never instead of it: the runtime has already moved, so
 	// a reclaim that cannot finish is reported without failing the switch.
 	out := map[string]any{"ok": err == nil}

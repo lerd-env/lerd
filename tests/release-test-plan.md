@@ -1948,6 +1948,62 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] The MCP `logs` tool lists `build` for a compiled site and its fetch
       returns the compiler's error from a failed build
 
+## Phase 19 — instances
+
+Runs on demo as phase 5 leaves it, on MySQL. It adds the instances `eu` and
+`us`, checks each one, and removes them again, so demo ends as it began.
+
+- [ ] `lerd instance add` writes `instances:` into `.lerd.yaml`, and
+      `lerd instance list` names both
+- [ ] Each instance domain answers **200**
+- [ ] A request on an instance domain sees its own `LERD_INSTANCE`, its own
+      `env_overrides` and its own database
+- [ ] Each instance's requests carry a Redis and cache prefix of its own,
+      named for the instance
+- [ ] The bare domain lists the instances
+- [ ] Each instance's database is created on the site's database service
+- [ ] On https, the site's certificate covers a domain under an instance
+- [ ] `lerd artisan migrate` without `-i` refuses and names the instances
+- [ ] `lerd artisan -i eu migrate` migrates the eu database
+- [ ] The framework's test command is refused with `-i`
+- [ ] `lerd worker start queue` starts one queue per instance
+- [ ] `lerd worker stop queue -i eu` leaves the us queue running
+- [ ] `lerd worker stop queue` stops every instance's queue
+- [ ] `lerd instance add` migrates the new instance's database before its
+      workers start
+- [ ] With two instances on Redis, every job dispatched from one runs on that
+      instance's own worker
+- [ ] The dashboard API and MCP's site list report the instances
+- [ ] The dashboard's queue toggle with eu picked starts eu's queue and leaves
+      us's stopped
+- [ ] Manage Domains adds an instance and removes it again, as `lerd instance`
+      does
+- [ ] On a guest with lerd DNS, `lerd dns:disable` with the TLD rewrite
+      declined, then `lerd dns:enable`, rewrite each instance's `APP_URL`
+- [ ] A worktree answers **200** at `<branch>.eu.<site>`, as the instance,
+      on the worktree
+- [ ] With that worktree on its own database, `lerd instance add eu-<branch>`
+      is refused, since its database is the worktree's copy of eu's
+- [ ] `lerd worker start queue` in a worktree runs one queue per instance
+      there and none as no instance, and a job dispatched by a request to
+      `<branch>.eu.<site>` runs on it, as eu on that branch
+- [ ] A worktree on its own database gets back a copy of an instance's
+      database that was dropped and left out of the registry, on the
+      watcher's next pass
+- [ ] After a `lerd instance add` that failed, with the watcher stopped, one
+      `lerd setup` serves the instance at `<branch>.<instance>.<site>`
+- [ ] `lerd worktree remove` stops the worktree's instance queues and removes
+      their units
+- [ ] `lerd instance remove` stops serving the instance, and without a
+      terminal keeps its database
+- [ ] On macOS's native PHP runtime, an instance's values are a file only you
+      can read under lerd's run directory, and a request on its domain runs as it
+- [ ] On the native runtime, `lerd artisan migrate` without `-i` refuses, and
+      `lerd artisan -i eu` runs as eu
+- [ ] On the native runtime, an instance's queue worker runs as that instance
+- [ ] On the native runtime, an `env_provider` is still refused
+- [ ] The site answers **200** after all of it
+
 ## Sign-off
 
 One row per lane per guest. A lane passes only when its final 200 check passed

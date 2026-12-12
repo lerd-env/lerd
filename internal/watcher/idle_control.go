@@ -18,8 +18,8 @@ func startControlSocket() {
 }
 
 // dispatchControl routes one control line: "enable"/"disable" start or tear down
-// the idle session (the latter resuming every suspended worker first), and
-// "activity <site>" keeps a site awake, ignored entirely while disabled.
+// the idle session, "activity <site>" keeps a site awake while it is on, and
+// "instances <site> <instance>" records an instance lerd applies itself.
 func dispatchControl(msg string) {
 	kind, arg := parseControlMsg(msg)
 	switch kind {
@@ -39,8 +39,17 @@ func dispatchControl(msg string) {
 		if arg != "" {
 			forgetSiteState(arg)
 		}
+	case "instances":
+		// A site name may hold spaces; an instance name never does.
+		if i := strings.LastIndexByte(arg, ' '); i > 0 && OnInstancesApplied != nil {
+			OnInstancesApplied(arg[:i], arg[i+1:])
+		}
 	}
 }
+
+// OnInstancesApplied, when set, records a site's instance as lerd applies it,
+// so the site file watcher does not apply that instance again.
+var OnInstancesApplied func(site, instance string)
 
 // forgetSiteState drops an unlinked site's in-memory request-timing and idle
 // state and re-persists both files, so the running watcher stops re-emitting the

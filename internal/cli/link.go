@@ -265,6 +265,10 @@ func printLinkSummary(site config.Site, start time.Time, wroteDataSource bool) {
 		scheme = "https"
 	}
 	sum := feedback.NewSummary().Row("Site", feedback.Val(scheme+"://"+site.PrimaryDomain()))
+	instances, instErr := site.Instances()
+	for _, inst := range instances {
+		sum.Row("Instance", inst.Name+" · "+feedback.Val(scheme+"://"+inst.PrimaryDomain()))
+	}
 	switch {
 	case site.HostPort > 0:
 		sum.Row("Serving", servingLabel("host proxy", site.HostPort, site.HostSSL))
@@ -290,6 +294,9 @@ func printLinkSummary(site config.Site, start time.Time, wroteDataSource bool) {
 		sum.Row("IDE", "database connection written to .idea")
 	}
 	sum.Print()
+	if instErr != nil {
+		feedback.Warn("%v, so its instances are not served", instErr)
+	}
 }
 
 // summaryEnvReader reads the site's live env file, resolved through the
@@ -591,7 +598,7 @@ func startWorkersForSite(site *config.Site, workers []string, phpVersion string)
 		// user opted into but whose deps aren't installed would otherwise drop
 		// silently, reading as "the worker just isn't running"; surface the
 		// reason and remedy instead.
-		if wDef.Check != nil && !config.MatchesRule(site.Path, *wDef.Check) {
+		if !workerRulesHoldOnSite(site, w, wDef) {
 			delete(requested, w)
 			if msg := hostWorkerNotReadyMsg(w, site.Path, wDef); msg != "" {
 				feedback.Warn("%s", msg)
@@ -599,7 +606,9 @@ func startWorkersForSite(site *config.Site, workers []string, phpVersion string)
 			continue
 		}
 		for _, conflict := range wDef.ConflictsWith {
-			delete(requested, conflict)
+			if !runsOnInstances(site, conflict, fw.Workers[conflict]) {
+				delete(requested, conflict)
+			}
 		}
 	}
 
@@ -611,18 +620,32 @@ func startWorkersForSite(site *config.Site, workers []string, phpVersion string)
 		if !ok {
 			continue
 		}
-		// Skip workers whose check doesn't pass.
-		if worker.Check != nil && !config.MatchesRule(site.Path, *worker.Check) {
-			continue
-		}
-		// Stop conflicting workers before starting.
+		// Stop conflicting workers before starting, except one an instance runs,
+		// whose own rules settle the conflict for its copy.
 		for _, conflict := range worker.ConflictsWith {
-			WorkerStopForSite(site.Name, site.Path, conflict) //nolint:errcheck
+			if !runsOnInstances(site, conflict, fw.Workers[conflict]) {
+				WorkerStopForSite(site.Name, site.Path, conflict) //nolint:errcheck
+			}
 		}
 		if err := WorkerStartForSite(site.Name, site.Path, phpVersion, w, worker, true); err != nil {
 			feedback.Warn("starting worker %s: %v", w, err)
 		}
 	}
+}
+
+// workerRulesHoldOnSite reports whether a worker's check holds on the site: in
+// .env, or on an app with instances, in the values of any instance that runs it.
+func workerRulesHoldOnSite(site *config.Site, name string, w config.FrameworkWorker) bool {
+	if insts, ok := site.InstancesRunningWorker(name, w); ok {
+		return len(insts) > 0
+	}
+	return w.Check == nil || config.MatchesRule(site.Path, *w.Check)
+}
+
+// runsOnInstances reports whether some instance of the site runs the worker.
+func runsOnInstances(site *config.Site, name string, w config.FrameworkWorker) bool {
+	insts, _ := site.InstancesRunningWorker(name, w)
+	return len(insts) > 0
 }
 
 // isInteractive returns true if stdin is a terminal.

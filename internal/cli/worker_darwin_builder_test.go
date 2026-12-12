@@ -133,7 +133,7 @@ func TestBuildDarwinHostWorkerGuardScript_WrapsFnmExec(t *testing.T) {
 	command := "npm run dev"
 
 	execPrefix := "'" + fnm + "' exec --using=22 --"
-	script := buildDarwinHostWorkerGuardScript("lerd-vite-site", execPrefix, binDir, sitePath, command, "", "", "", "", "")
+	script := buildDarwinHostWorkerGuardScript("lerd-vite-site", execPrefix, binDir, sitePath, command, "", "", "", "", "", nil)
 
 	if !strings.HasPrefix(script, "#!/bin/sh") {
 		t.Errorf("guard script should start with shebang, got:\n%s", script)
@@ -159,7 +159,7 @@ func TestBuildDarwinHostWorkerGuardScript_EscapesSingleQuotes(t *testing.T) {
 	// as separate shell tokens.
 	script := buildDarwinHostWorkerGuardScript("lerd-vite-site",
 		"'/bin/fnm' exec --using=22 --", "/Users/u/.local/share/lerd/bin", "/site",
-		`node -e 'console.log("x")'`, "", "", "", "", "",
+		`node -e 'console.log("x")'`, "", "", "", "", "", nil,
 	)
 	if !strings.Contains(script, `'"'"'console.log("x")'"'"'`) {
 		t.Errorf("expected escaped single quotes in guard script, got:\n%s", script)
@@ -171,7 +171,7 @@ func TestBuildDarwinHostWorkerGuardScript_EscapesSingleQuotes(t *testing.T) {
 // it must lead PATH for the subprocess to find them — issue #375.
 func TestBuildDarwinHostWorkerGuardScript_PrependsLerdBinDirToPath(t *testing.T) {
 	binDir := "/Users/u/.local/share/lerd/bin"
-	script := buildDarwinHostWorkerGuardScript("lerd-vite-site", "'/bin/fnm' exec --using=22 --", binDir, "/site", "npm run dev", "", "", "", "", "")
+	script := buildDarwinHostWorkerGuardScript("lerd-vite-site", "'/bin/fnm' exec --using=22 --", binDir, "/site", "npm run dev", "", "", "", "", "", nil)
 	want := `export PATH="/Users/u/.local/share/lerd/bin:/opt/homebrew/bin:`
 	if !strings.Contains(script, want) {
 		t.Errorf("guard script must prepend lerd BinDir to PATH; got:\n%s", script)
@@ -184,7 +184,7 @@ func TestBuildDarwinHostWorkerGuardScript_PrependsLerdBinDirToPath(t *testing.T)
 func TestBuildDarwinHostWorkerGuardScript_BakesResolvedNodeDirs(t *testing.T) {
 	script := buildDarwinHostWorkerGuardScript("lerd-vite-site",
 		"", "/Users/u/.local/share/lerd/bin", "/site", "npm run dev",
-		"/Users/u/.nvm/versions/node/v22.9.1/bin", "", "", "", "",
+		"/Users/u/.nvm/versions/node/v22.9.1/bin", "", "", "", "", nil,
 	)
 	if !strings.Contains(script, `export PATH="/Users/u/.nvm/versions/node/v22.9.1/bin:/Users/u/.local/share/lerd/bin:`) {
 		t.Errorf("guard script must lead PATH with the resolved node dir; got:\n%s", script)
@@ -197,12 +197,14 @@ func TestBuildDarwinHostWorkerGuardScript_BakesResolvedNodeDirs(t *testing.T) {
 // The native php binary has no lerd ini paths compiled in, so the guard must
 // hand it the same scan dirs `lerd php` uses or the worker loads no ini at all.
 func TestBuildDarwinHostWorkerGuardScript_ExportsPhpIniScanDir(t *testing.T) {
-	script := buildDarwinHostWorkerGuardScript("lerd-vite-site", "", "/lerd/bin", "/site", "php artisan queue:work", "/lerd/run/native/8.5/bin", "", "", "", "/lerd/php/shared:/lerd/run/native/8.5/conf.d")
-	if !strings.Contains(script, "export PHP_INI_SCAN_DIR='/lerd/php/shared:/lerd/run/native/8.5/conf.d'\n") {
-		t.Errorf("guard script must export PHP_INI_SCAN_DIR; got:\n%s", script)
+	script := buildDarwinHostWorkerGuardScript("lerd-vite-site", "", "/lerd/bin", "/site", "php artisan queue:work", "/lerd/run/native/8.5/bin", "", "", "", "/lerd/php/shared:/lerd/run/native/8.5/conf.d", []string{"LERD_SITE=acme", "LERD_INSTANCE=eu"})
+	for _, want := range []string{"export PHP_INI_SCAN_DIR='/lerd/php/shared:/lerd/run/native/8.5/conf.d'\n", "export LERD_SITE='acme'\n", "export LERD_INSTANCE='eu'\n"} {
+		if !strings.Contains(script, want) {
+			t.Errorf("guard script must export %q; got:\n%s", want, script)
+		}
 	}
 
-	plain := buildDarwinHostWorkerGuardScript("lerd-vite-site", "", "/lerd/bin", "/site", "npm run dev", "", "", "", "", "")
+	plain := buildDarwinHostWorkerGuardScript("lerd-vite-site", "", "/lerd/bin", "/site", "npm run dev", "", "", "", "", "", nil)
 	if strings.Contains(plain, "PHP_INI_SCAN_DIR") {
 		t.Errorf("non-native guard must leave PHP_INI_SCAN_DIR alone; got:\n%s", plain)
 	}
@@ -236,7 +238,7 @@ func TestWorkerBuilders_ForceColour(t *testing.T) {
 		t.Errorf("custom container worker unit should force colour:\n%s", custom)
 	}
 
-	guard := buildDarwinHostWorkerGuardScript("lerd-vite-site", "'/bin/fnm' exec --using=22 --", "/lerd/bin", "/site", "npm run dev", "", "", "", "", "")
+	guard := buildDarwinHostWorkerGuardScript("lerd-vite-site", "'/bin/fnm' exec --using=22 --", "/lerd/bin", "/site", "npm run dev", "", "", "", "", "", nil)
 	if !strings.Contains(guard, "export FORCE_COLOR=1") {
 		t.Errorf("host worker guard should export the colour vars:\n%s", guard)
 	}
@@ -269,7 +271,7 @@ func TestBuildWorkerExecCommand_EnvArgsPrecedeContainer(t *testing.T) {
 
 func TestWorkerBuilders_RespectNoColor(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
-	guard := buildDarwinHostWorkerGuardScript("lerd-vite-site", "'/bin/fnm' exec --using=22 --", "/lerd/bin", "/site", "npm run dev", "", "", "", "", "")
+	guard := buildDarwinHostWorkerGuardScript("lerd-vite-site", "'/bin/fnm' exec --using=22 --", "/lerd/bin", "/site", "npm run dev", "", "", "", "", "", nil)
 	if strings.Contains(guard, "FORCE_COLOR") {
 		t.Errorf("NO_COLOR should suppress the colour exports:\n%s", guard)
 	}
@@ -285,7 +287,7 @@ func TestWorkerBuilders_RespectNoColor(t *testing.T) {
 
 func TestDarwinHostWorkerGuard_WorkingDirIsReadableBack(t *testing.T) {
 	site := "/Users/u/Projects/app-feat-login"
-	guard := buildDarwinHostWorkerGuardScript("lerd-vite-site", "'/bin/fnm' exec --using=22 --", "/lerd/bin", site, "npm run dev", "", "", "", "", "")
+	guard := buildDarwinHostWorkerGuardScript("lerd-vite-site", "'/bin/fnm' exec --using=22 --", "/lerd/bin", site, "npm run dev", "", "", "", "", "", nil)
 	if got := services.WorkerGuardWorkingDir(guard); got != site {
 		t.Errorf("WorkerGuardWorkingDir = %q, want %q\n%s", got, site, guard)
 	}
@@ -293,7 +295,7 @@ func TestDarwinHostWorkerGuard_WorkingDirIsReadableBack(t *testing.T) {
 
 func TestDarwinHostWorkerGuard_WorkingDirWithQuoteIsReadableBack(t *testing.T) {
 	site := "/Users/u/it's/app"
-	guard := buildDarwinHostWorkerGuardScript("lerd-vite-site", "", "/lerd/bin", site, "npm run dev", "", "", "", "", "")
+	guard := buildDarwinHostWorkerGuardScript("lerd-vite-site", "", "/lerd/bin", site, "npm run dev", "", "", "", "", "", nil)
 	if got := services.WorkerGuardWorkingDir(guard); got != site {
 		t.Errorf("WorkerGuardWorkingDir = %q, want %q\n%s", got, site, guard)
 	}
@@ -351,7 +353,7 @@ func TestBuildWorkerExecCommand_QuotesASiteNameWithASpace(t *testing.T) {
 // Language toolchain dirs follow lerd's shims so a mise or asdf php never wins,
 // and fallback dirs follow the system ones, as go.dev says to add them.
 func TestBuildDarwinHostWorkerGuardScript_toolAndFallbackDirs(t *testing.T) {
-	script := buildDarwinHostWorkerGuardScript("lerd-vite-site", "", "/lerd/bin", "/site", "go run .", "", "/u/.local/share/mise/shims", "/usr/local/go/bin:/u/go/bin", "", "")
+	script := buildDarwinHostWorkerGuardScript("lerd-vite-site", "", "/lerd/bin", "/site", "go run .", "", "/u/.local/share/mise/shims", "/usr/local/go/bin:/u/go/bin", "", "", nil)
 	want := `export PATH="/lerd/bin:/u/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/go/bin:/u/go/bin:$PATH"`
 	if !strings.Contains(script, want) {
 		t.Errorf("guard script PATH: want %s, got:\n%s", want, script)

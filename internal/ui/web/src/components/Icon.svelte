@@ -49,6 +49,7 @@
     | 'bookmark'
     | 'clock'
     | 'cube'
+    | 'layers'
     | 'puzzle'
     | 'grid'
     | 'sidebar'
@@ -133,6 +134,7 @@
     puzzle: PUZZLE_PATH,
     grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
     cube: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-14L4 7m8 4v10M4 7v10l8 4',
+    layers: 'M12 3L2 8l10 5 10-5-10-5zM2 12l10 5 10-5M2 16l10 5 10-5',
     sidebar: 'M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM9 4v16'
   };
 </script>

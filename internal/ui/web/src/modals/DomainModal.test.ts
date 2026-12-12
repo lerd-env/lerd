@@ -1,0 +1,71 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import DomainModal from './DomainModal.svelte';
+import type { Site } from '$stores/sites';
+
+const { addInstance, removeInstance } = vi.hoisted(() => ({
+  addInstance: vi.fn(async () => ({ ok: true })),
+  removeInstance: vi.fn(async () => ({ ok: true }))
+}));
+vi.mock('$stores/domains', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('$stores/domains')>()),
+  addInstance,
+  removeInstance
+}));
+vi.mock('$stores/sites', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('$stores/sites')>()),
+  loadSites: vi.fn()
+}));
+
+const plain = { name: 'acme', domain: 'acme.test', domains: ['acme.test'] } as unknown as Site;
+const withInstances = {
+  ...plain,
+  instances: [
+    { name: 'eu', domain: 'eu.acme.test', database: 'acme_eu' },
+    { name: 'us', domain: 'us.acme.test', database: 'acme_us' }
+  ]
+} as unknown as Site;
+
+const toggle = () => screen.getByRole('switch', { name: 'Run as separate instances' });
+
+describe('DomainModal instances', () => {
+  beforeEach(() => {
+    addInstance.mockClear();
+    removeInstance.mockClear();
+  });
+
+  // An advanced feature: a site without instances keeps the section folded.
+  it('keeps the instance form behind the toggle on a site without instances', async () => {
+    render(DomainModal, { props: { site: plain } });
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByLabelText('name')).toBeNull();
+
+    await fireEvent.click(toggle());
+    await fireEvent.input(screen.getByLabelText('name'), { target: { value: ' EU ' } });
+    await fireEvent.input(screen.getByLabelText('database (optional)'), { target: { value: 'acme_europe' } });
+    await fireEvent.click(screen.getByText('Add instance'));
+    expect(addInstance).toHaveBeenCalledWith(plain, 'eu', 'acme_europe', expect.any(Function));
+  });
+
+  it('lists each instance with its domain and database, and removes one', async () => {
+    render(DomainModal, { props: { site: withInstances } });
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText('us.acme.test')).toBeTruthy();
+    expect(screen.getByText('acme_eu')).toBeTruthy();
+
+    await fireEvent.click(screen.getByLabelText('Remove us'));
+    expect(removeInstance).toHaveBeenCalledWith(withInstances, 'us');
+  });
+
+  it('stays on while the site has instances, saying why', async () => {
+    render(DomainModal, { props: { site: withInstances } });
+    await fireEvent.click(toggle());
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    await waitFor(() => expect(screen.getByText('Remove its instances to turn this off.')).toBeTruthy());
+  });
+
+  it('opens on the instance form when the + beside the instances asks for it', () => {
+    render(DomainModal, { props: { site: plain, focusInstances: true } });
+    expect(document.activeElement).toBe(screen.getByLabelText('name'));
+  });
+});

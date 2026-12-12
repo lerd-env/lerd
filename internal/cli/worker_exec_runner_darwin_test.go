@@ -17,7 +17,7 @@ func TestWriteWorkerExecUnit_handsUnitToRunner(t *testing.T) {
 	runner := swapRunnerWrite(t, nil)
 	swapDaemonReload(t)
 
-	if _, err := writeWorkerExecUnit("lerd-queue-acme", "acme", filepath.Join(tmp, "acme"), "8.4", "php artisan queue:work", "always", ""); err != nil {
+	if _, err := writeWorkerExecUnit("lerd-queue-acme", "acme", filepath.Join(tmp, "acme"), "", "8.4", "php artisan queue:work", "always", ""); err != nil {
 		t.Fatalf("writeWorkerExecUnit: %v", err)
 	}
 	if mgr.called {

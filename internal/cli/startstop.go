@@ -1122,21 +1122,53 @@ func restoreFrankenPHPQuadlet(s config.Site) {
 	}
 }
 
+// stopSavedWorker stops a saved worker's units, the site's and each instance's,
+// when any runs, and returns them so lerd start leaves them down.
+func stopSavedWorker(siteName, sitePath, workerName string) []string {
+	units := append([]string{config.WorkerUnit(workerName, siteName, "")}, instanceWorkerUnits(siteName, sitePath, workerName)...)
+	if slices.ContainsFunc(units, services.Mgr.IsEnabled) {
+		_ = WorkerStopForSite(siteName, sitePath, workerName)
+	}
+	return units
+}
+
 // restoreSavedWorker brings a worker saved in .lerd.yaml back on its site, or
-// stops it when its rules no longer hold there, reporting that it was ruled out.
-// .lerd.yaml keeps it either way, so it returns once the rules hold again.
-func restoreSavedWorker(siteName, sitePath, phpVersion, workerName string, w config.FrameworkWorker, enabled bool) bool {
-	if err := workerRulesBlock(sitePath, workerName, w); err != nil {
-		if enabled {
-			_ = WorkerStopForSite(siteName, sitePath, workerName)
+// stops it when its rules no longer hold there and returns its units, the site's
+// and each instance's. .lerd.yaml keeps it, so it returns once the rules hold.
+func restoreSavedWorker(siteName, sitePath, phpVersion, workerName string, w config.FrameworkWorker) (ruledOut []string) {
+	insts := workerInstances(siteName, sitePath, workerName, w)
+	if len(insts) == 0 {
+		// Every instance's workers: list leaves it out, so what still runs is
+		// stopped as lerd worker stop would.
+		return stopSavedWorker(siteName, sitePath, workerName)
+	}
+	blocked := map[string]error{}
+	for _, inst := range insts {
+		if err := workerRulesBlock(sitePath, instanceEnv(siteName, sitePath, inst), workerName, w); err != nil {
+			blocked[inst] = err
 		}
-		feedback.Warn("%s: %v", siteName, err)
-		return true
 	}
-	if !enabled {
-		restoreWorker(siteName, sitePath, phpVersion, workerName, w)
+	if len(blocked) == len(insts) {
+		units := stopSavedWorker(siteName, sitePath, workerName)
+		feedback.Warn("%s: %v", siteName, blocked[insts[0]])
+		return units
 	}
-	return false
+	// Each unit on its own, so one instance's unit, the site's from before it
+	// had instances, or one whose instance dropped the worker, stands for no other.
+	retireStrayWorkerUnits(siteName, sitePath, workerName, insts)
+	for _, inst := range insts {
+		unit, _ := instanceWorkerNames(siteName, sitePath, inst, workerName)
+		if err := blocked[inst]; err != nil {
+			if services.Mgr.IsEnabled(unit) {
+				_ = stopWorkerUnit(unit, workerName+" ("+inst+")", siteName)
+			}
+			feedback.Warn("%s, instance %s: %v", siteName, inst, err)
+			ruledOut = append(ruledOut, unit)
+		} else if !services.Mgr.IsEnabled(unit) {
+			restoreWorkerAs(siteName, sitePath, inst, phpVersion, workerName, w)
+		}
+	}
+	return ruledOut
 }
 
 // restoreSiteInfrastructure returns the saved worker units whose rules no
@@ -1278,7 +1310,7 @@ func restoreSiteInfrastructure() (ruledOut []string) {
 		// Restore worker units from saved worker names. The platform helper
 		// decides whether to start immediately (Linux) or just write the unit
 		// file and let phase 2 of runStart launch it (macOS).
-		for _, w := range proj.WantedWorkers() {
+		for _, w := range proj.RunWorkers() {
 			// Leave a worker the idle engine suspended fully down: don't recreate,
 			// enable, or start it. Restoring it here re-enables it (so a later boot
 			// resurrects it) and feeds it to the start passes, which is how an idle
@@ -1287,8 +1319,6 @@ func restoreSiteInfrastructure() (ruledOut []string) {
 			if containsString(s.IdleSuspendedWorkers, w) {
 				continue
 			}
-			unitName := "lerd-" + w + "-" + s.Name
-			parentEnabled := services.Mgr.IsEnabled(unitName)
 			phpVersion := s.PHPVersion
 			if phpVersion == "" {
 				cfg, _ := config.LoadGlobal()
@@ -1313,9 +1343,7 @@ func restoreSiteInfrastructure() (ruledOut []string) {
 			if ok, _ := workerSupportedOnPlatform(wDef); !ok {
 				continue
 			}
-			if restoreSavedWorker(s.Name, s.Path, phpVersion, w, wDef, parentEnabled) {
-				ruledOut = append(ruledOut, unitName)
-			}
+			ruledOut = append(ruledOut, restoreSavedWorker(s.Name, s.Path, phpVersion, w, wDef)...)
 			// Per-worktree host workers: rewrite each worktree's unit so
 			// stop/start cycles don't leave them stale. The parent unit
 			// alone is not enough because PR #319 shipped per-worktree
@@ -1340,7 +1368,7 @@ func restoreSiteInfrastructure() (ruledOut []string) {
 				}
 				// Each checkout answers its own rules: a worktree can have the
 				// dependency its parent lacks.
-				if workerRulesBlock(wt.Path, w, wDef) != nil {
+				if workerRulesBlock(wt.Path, nil, w, wDef) != nil {
 					continue
 				}
 				wtPHP := config.WorktreePHPVersion(wt.Path, phpVersion)
@@ -1396,11 +1424,11 @@ func suspendedWorkerUnitSet() map[string]bool {
 	out := map[string]bool{}
 	for _, s := range reg.Sites {
 		for _, w := range s.IdleSuspendedWorkers {
-			out["lerd-"+w+"-"+s.Name] = true
+			out[config.WorkerUnit(w, s.Name, "")] = true
 		}
 		for wtBase, workers := range s.WorktreeIdleSuspended {
 			for _, w := range workers {
-				out["lerd-"+w+"-"+s.Name+"-"+wtBase] = true
+				out[config.WorkerUnit(w, s.Name, wtBase)] = true
 			}
 		}
 	}

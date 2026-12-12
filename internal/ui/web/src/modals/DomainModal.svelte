@@ -3,6 +3,7 @@
   import Modal from '$components/Modal.svelte';
   import DetailButton from '$components/DetailButton.svelte';
   import Icon from '$components/Icon.svelte';
+  import DomainInstances from './DomainInstances.svelte';
   import { closeModal } from '$stores/modals';
   import { sites, type Site } from '$stores/sites';
   import { status } from '$stores/status';
@@ -11,8 +12,10 @@
 
   interface Props {
     site: Site;
+    // Opened from the + beside the instances, on their section.
+    focusInstances?: boolean;
   }
-  let { site }: Props = $props();
+  let { site, focusInstances = false }: Props = $props();
 
   const tld = $derived($status.dns.tld || 'test');
   const suffix = $derived('.' + tld);
@@ -173,6 +176,8 @@
       <DetailButton tone="primary" onclick={add} disabled={action.loading || !newDomain.trim()}>{m.common_add()}</DetailButton>
     </div>
   </div>
+
+  <DomainInstances site={current} {action} focus={focusInstances} />
 
   {#if action.flash}
     <div class="px-5 py-2 border-t border-gray-100 dark:border-lerd-border">

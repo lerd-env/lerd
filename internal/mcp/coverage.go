@@ -24,7 +24,11 @@ func dbEnvForArgs(args map[string]any) (*mcpDBEnv, any) {
 	if err != nil {
 		return nil, toolErr(err.Error())
 	}
-	if db := strArg(args, "database"); db != "" {
+	db, err := dbDatabaseArg(projectPath, args)
+	if err != nil {
+		return nil, toolErr(err.Error())
+	}
+	if db != "" {
 		env.database = db
 	}
 	return env, nil

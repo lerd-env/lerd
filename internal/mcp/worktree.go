@@ -177,6 +177,11 @@ func execWorktreeAdd(args map[string]any) (any, *rpcError) {
 	if err != nil {
 		return toolErr(err.Error()), nil
 	}
+	if path := gitpkg.WorktreeAddPath(addArgs); path != "" {
+		if err := site.WorktreeUnitsFree(path); err != nil {
+			return toolErr(fmt.Sprintf("not adding worktree %s: %v", filepath.Base(path), err)), nil
+		}
+	}
 	gitArgs := append([]string{"worktree", "add"}, addArgs...)
 	before := worktreePaths(site)
 	out, err := runIn(site.Path, "git", gitArgs...)

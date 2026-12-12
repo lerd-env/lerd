@@ -215,7 +215,7 @@ func failingWorkers(snap Snapshot) []failingWorker {
 	var out []failingWorker
 	for i, s := range snap.Sites {
 		add := func(kind, site string, failing bool) {
-			if failing {
+			if failing && (site != s.Name || !s.RunsPerInstance(kind)) {
 				out = append(out, failingWorker{kind + "-" + site, i})
 			}
 		}
@@ -229,6 +229,11 @@ func failingWorkers(snap Snapshot) []failingWorker {
 		for _, wt := range s.Worktrees {
 			for _, fw := range wt.FrameworkWorkers {
 				add(fw.Name, s.Name+"/"+wt.Branch, fw.Failing)
+			}
+		}
+		for _, inst := range s.Instances {
+			for _, w := range inst.Workers {
+				add(w.Name, s.Name+"-"+inst.Name, w.Failing)
 			}
 		}
 	}
@@ -251,6 +256,13 @@ func siteHasFailingWorker(s siteinfo.EnrichedSite) bool {
 	for _, wt := range s.Worktrees {
 		for _, fw := range wt.FrameworkWorkers {
 			if fw.Failing {
+				return true
+			}
+		}
+	}
+	for _, inst := range s.Instances {
+		for _, w := range inst.Workers {
+			if w.Failing {
 				return true
 			}
 		}
@@ -300,12 +312,21 @@ func (m *Model) footChips() []footChip {
 	if m.detailMode == detailSettings {
 		return []footChip{back, nav("↑↓", "nav"), act("space", "toggle"), nav("esc", "back"), nav("?", "help")}
 	}
-	if len(timingScopes(m.currentSite())) > 1 {
-		return []footChip{back, nav("1-5", "tabs"), nav("b", "worktree"), nav("↑↓", "nav"), act("space", "toggle"), act("s", "start"), act("x", "stop"), act("r", "restart"), nav("l", "logs"),
-			act("t", "shell"), nav("?", "help")}
+	site := m.currentSite()
+	pickInstance, pickCheckout := len(m.siteInstances(site)) > 1, len(timingScopes(site)) > 1
+	chips := []footChip{back, nav("1-5", "tabs")}
+	if pickInstance {
+		chips = append(chips, nav("i", "instance"))
 	}
-	return []footChip{back, nav("1-5", "tabs"), nav("↑↓", "nav"), act("space", "toggle"), act("s", "start"), act("x", "stop"), act("r", "restart"), nav("l", "logs"),
-		act("t", "shell"), nav("S", "settings"), nav("Y", "system"), nav("D", "debug"), nav("?", "help")}
+	if pickCheckout {
+		chips = append(chips, nav("b", "worktree"))
+	}
+	chips = append(chips, nav("↑↓", "nav"), act("space", "toggle"), act("s", "start"), act("x", "stop"), act("r", "restart"), nav("l", "logs"), act("t", "shell"))
+	// The window keys make room for the checkout keys a site with them needs.
+	if !pickInstance && !pickCheckout {
+		chips = append(chips, nav("S", "settings"), nav("Y", "system"), nav("D", "debug"))
+	}
+	return append(chips, nav("?", "help"))
 }
 
 // renderHints is the single bottom line of the main area: site health counts

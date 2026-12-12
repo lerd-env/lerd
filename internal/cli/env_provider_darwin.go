@@ -19,14 +19,32 @@ import (
 // the values go from the provider's stdout into VM memory and never touch the
 // Mac's disk or an argv. lerd's containers run rootful in the VM, hence sudo.
 
+// Under the native runtime PHP runs on the Mac, so an instance's values, which
+// are not secret, are local files in config.ProvidedEnvDir, and env_provider,
+// whose output is, stays refused.
+
 func providedEnvSupported() error {
-	if cfg, err := config.LoadGlobal(); err == nil && cfg.PHPRuntimeMode() == config.PHPRuntimeNative {
-		return errors.New("env_provider is not supported on the native PHP runtime yet")
+	if err := config.NativePHPUnsupported("env_provider"); err != nil {
+		return err
 	}
-	if selectedMachineName() == "" {
+	if providedEnvNowhere() {
 		return errors.New("env_provider needs the Podman Machine to be set up")
 	}
 	return nil
+}
+
+// providedEnvStoreReady reports whether lerd can write an instance's values.
+func providedEnvStoreReady() error {
+	if providedEnvNowhere() {
+		return errors.New("instances need the Podman Machine to be set up for their values")
+	}
+	return nil
+}
+
+// providedEnvNowhere reports that neither the native runtime's dir nor the
+// Podman Machine is there to hold the files.
+func providedEnvNowhere() bool {
+	return config.ProvidedEnvDir() == "" && selectedMachineName() == ""
 }
 
 // ensureProvidedEnvDir creates the VM dir the FPM containers mount. The launchd
@@ -45,15 +63,27 @@ func ensureProvidedEnvDir() {
 // the watcher may come up before, so lerd start stays the point that refills them.
 func RestoreProvidedEnv() {}
 
-func storeProvidedEnv(siteName string, data []byte) error {
-	if err := providedEnvSSH(providedEnvWriteScript(siteName), data, nil); err != nil {
+func storeProvidedEnvInVM(key string, data []byte) error {
+	if err := providedEnvSSH(providedEnvWriteScript(key), data, nil); err != nil {
 		return err
 	}
-	providedEnvListing.add(siteName + ".env")
+	providedEnvListing.add(key + ".env")
 	return nil
 }
 
-func dropProvidedEnv(siteName string) {
+// dropInstanceEnvInVM removes the site's instance files other than keep, skipping
+// the ssh when the current pass listed the dir and found none to remove.
+func dropInstanceEnvInVM(siteName string, keep []string) {
+	if !validProvidedEnvSite(siteName) || providedEnvSupported() != nil {
+		return
+	}
+	if files, listed := providedEnvListing.snapshot(); listed && !hasStaleInstanceEnv(files, siteName, keep) {
+		return
+	}
+	_ = providedEnvSSH(providedEnvDropInstancesScript(siteName, keep), nil, nil)
+}
+
+func dropProvidedEnvInVM(siteName string) {
 	if !validProvidedEnvSite(siteName) || providedEnvSupported() != nil {
 		return
 	}
@@ -109,6 +139,15 @@ func (l *vmListing) has(file string) (listed, has bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.files != nil, l.files[file]
+}
+
+func (l *vmListing) snapshot() (files []string, listed bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for f := range l.files {
+		files = append(files, f)
+	}
+	return files, l.files != nil
 }
 
 func (l *vmListing) add(file string) {

@@ -22,18 +22,18 @@ func TestRequiredServiceUnit_followsTheEnvCondition(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(site, ".env"), []byte("QUEUE_CONNECTION=database\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := requiredServiceUnit(site, w); got != "" {
+	if got := requiredServiceUnit(site, nil, w); got != "" {
 		t.Errorf("database queue: got %q, want no ordering", got)
 	}
 
 	if err := os.WriteFile(filepath.Join(site, ".env"), []byte("QUEUE_CONNECTION=redis\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := requiredServiceUnit(site, w); got != "lerd-redis" {
+	if got := requiredServiceUnit(site, nil, w); got != "lerd-redis" {
 		t.Errorf("redis queue: got %q, want %q", got, "lerd-redis")
 	}
 
-	if got := requiredServiceUnit(site, config.FrameworkWorker{}); got != "" {
+	if got := requiredServiceUnit(site, nil, config.FrameworkWorker{}); got != "" {
 		t.Errorf("worker declaring nothing: got %q, want no ordering", got)
 	}
 }
@@ -43,7 +43,7 @@ func TestWriteWorkerUnitFile_ordersAfterTheRequiredService(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 
-	if _, err := writeWorkerUnitFile("lerd-queue-demo", "Queue Worker", "demo", t.TempDir(), "8.5",
+	if _, err := writeWorkerUnitFile("lerd-queue-demo", "Queue Worker", "demo", t.TempDir(), "", "8.5",
 		"php artisan queue:work", "always", "", "lerd-php85-fpm", "lerd-redis", false); err != nil {
 		t.Fatal(err)
 	}

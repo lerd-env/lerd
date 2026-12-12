@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
 )
 
@@ -19,6 +20,7 @@ type captureWriteMgr struct {
 	stopTrackingMgr
 	writes      []writeCall
 	enabled     []string
+	on          []string
 	writeChange bool
 }
 
@@ -31,6 +33,7 @@ func (c *captureWriteMgr) WriteServiceUnitIfChanged(name, content string) (bool,
 	c.writes = append(c.writes, writeCall{name: name, content: content})
 	return c.writeChange, nil
 }
+func (c *captureWriteMgr) IsEnabled(name string) bool { return slices.Contains(c.on, name) }
 func (c *captureWriteMgr) Enable(name string) error {
 	c.enabled = append(c.enabled, name)
 	return nil
@@ -185,10 +188,10 @@ func TestRestoreSavedWorker_followsTheRules(t *testing.T) {
 	}
 
 	writeEnv("database")
-	mgr := &captureWriteMgr{writeChange: true}
+	mgr := &captureWriteMgr{writeChange: true, on: []string{"lerd-horizon-hq"}}
 	swapServiceMgr(t, mgr)
-	if !restoreSavedWorker("hq", dir, "8.4", "horizon", horizon, true) {
-		t.Error("horizon on database should be ruled out")
+	if got := restoreSavedWorker("hq", dir, "8.4", "horizon", horizon); !slices.Equal(got, []string{"lerd-horizon-hq"}) {
+		t.Errorf("horizon on database should be ruled out, got %v", got)
 	}
 	if !slices.Contains(mgr.disableCalls, "lerd-horizon-hq") {
 		t.Errorf("a running horizon should be disabled, got %v", mgr.disableCalls)
@@ -200,10 +203,193 @@ func TestRestoreSavedWorker_followsTheRules(t *testing.T) {
 	writeEnv("redis")
 	mgr = &captureWriteMgr{writeChange: true}
 	swapServiceMgr(t, mgr)
-	if restoreSavedWorker("hq", dir, "8.4", "horizon", horizon, false) {
-		t.Error("horizon on redis should not be ruled out")
+	if got := restoreSavedWorker("hq", dir, "8.4", "horizon", horizon); got != nil {
+		t.Errorf("horizon on redis should not be ruled out, got %v", got)
 	}
 	if len(mgr.writes) == 0 || mgr.writes[0].name != "lerd-horizon-hq" {
 		t.Errorf("horizon on redis should be written back, got %v", mgr.writes)
+	}
+}
+
+// On an app with instances only the instances' units run, so a ruled-out
+// worker is stopped and left down on each of them, the site's unit retired.
+func TestRestoreSavedWorker_rulesOutEveryInstanceUnit(t *testing.T) {
+	dir := instanceSite(t)
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("QUEUE_CONNECTION=database\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	horizon := config.FrameworkWorker{Command: "php artisan horizon", Check: &config.FrameworkRule{WhenEnv: "QUEUE_CONNECTION=redis"}}
+	mgr := &captureWriteMgr{on: []string{"lerd-horizon-acme-us"}}
+	mgr.listResults = map[string][]string{
+		"lerd-horizon-acme-eu": {"lerd-horizon-acme-eu"},
+		"lerd-horizon-acme-us": {"lerd-horizon-acme-us"},
+	}
+	swapServiceMgr(t, mgr)
+	prev := podman.DaemonReloadFn
+	podman.DaemonReloadFn = func() error { return nil }
+	t.Cleanup(func() { podman.DaemonReloadFn = prev })
+
+	want := []string{"lerd-horizon-acme", "lerd-horizon-acme-eu", "lerd-horizon-acme-us"}
+	if got := restoreSavedWorker("acme", dir, "8.4", "horizon", horizon); !slices.Equal(got, want) {
+		t.Errorf("ruled out %v, want %v", got, want)
+	}
+	for _, unit := range want[1:] {
+		if !slices.Contains(mgr.removeServiceCalls, unit) {
+			t.Errorf("removed %v, want %s among them", mgr.removeServiceCalls, unit)
+		}
+	}
+	if len(mgr.writes) != 0 {
+		t.Errorf("no unit should be written for a ruled out worker, got %v", mgr.writes)
+	}
+}
+
+// lerd start writes each instance's unit that is not enabled, whether another
+// instance's is, or the site's own from before the app had instances.
+func TestRestoreSavedWorker_restoresEachMissingInstanceUnit(t *testing.T) {
+	dir := instanceSite(t)
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu: {}\n  us: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prev := podman.DaemonReloadFn
+	podman.DaemonReloadFn = func() error { return nil }
+	t.Cleanup(func() { podman.DaemonReloadFn = prev })
+	queue := config.FrameworkWorker{Command: "php artisan queue:work"}
+	for _, c := range []struct {
+		on, want []string
+	}{
+		{[]string{"lerd-queue-acme-eu"}, []string{"lerd-queue-acme-us"}},
+		{[]string{"lerd-queue-acme"}, []string{"lerd-queue-acme-eu", "lerd-queue-acme-us"}},
+	} {
+		mgr := &captureWriteMgr{writeChange: true, on: c.on}
+		swapServiceMgr(t, mgr)
+		if got := restoreSavedWorker("acme", dir, "8.4", "queue", queue); got != nil {
+			t.Errorf("on %v: ruled out %v, want none", c.on, got)
+		}
+		var written []string
+		for _, w := range mgr.writes {
+			written = append(written, w.name)
+		}
+		if !slices.Equal(written, c.want) {
+			t.Errorf("on %v: wrote %v, want %v", c.on, written, c.want)
+		}
+	}
+}
+
+// An instance's own values decide its worker's rules before the checkout's .env,
+// so lerd start brings horizon back on the instance that queues on Redis alone.
+func TestRestoreSavedWorker_readsEachInstancesValues(t *testing.T) {
+	dir := instanceSite(t)
+	for name, body := range map[string]string{
+		"composer.json": `{"require": {"laravel/horizon": "^5.0"}}`,
+		".env":          "QUEUE_CONNECTION=database\n",
+		".lerd.yaml":    "instances:\n  eu:\n    workers: [horizon]\n    env_overrides: {QUEUE_CONNECTION: redis}\n  us:\n    workers: [horizon]\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prev := podman.DaemonReloadFn
+	podman.DaemonReloadFn = func() error { return nil }
+	t.Cleanup(func() { podman.DaemonReloadFn = prev })
+	mgr := &captureWriteMgr{writeChange: true}
+	swapServiceMgr(t, mgr)
+
+	horizon := config.FrameworkWorker{Command: "php artisan horizon", Check: &config.FrameworkRule{Composer: "laravel/horizon", WhenEnv: "QUEUE_CONNECTION=redis"}}
+	if got := restoreSavedWorker("acme", dir, "8.4", "horizon", horizon); !slices.Equal(got, []string{"lerd-horizon-acme-us"}) {
+		t.Errorf("ruled out %v, want us's horizon alone", got)
+	}
+	if len(mgr.writes) != 1 || mgr.writes[0].name != "lerd-horizon-acme-eu" {
+		t.Errorf("wrote %v, want eu's horizon", mgr.writes)
+	}
+}
+
+// A saved worker every instance's workers: list turns off is stopped on each
+// instance that still runs it, and none is written back.
+func TestRestoreSavedWorker_everyInstanceTurnedItOff(t *testing.T) {
+	dir := instanceSite(t)
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu:\n    workers: []\n  us:\n    workers: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prev := podman.DaemonReloadFn
+	podman.DaemonReloadFn = func() error { return nil }
+	t.Cleanup(func() { podman.DaemonReloadFn = prev })
+	mgr := &captureWriteMgr{writeChange: true, on: []string{"lerd-queue-acme-eu"}}
+	mgr.listResults = map[string][]string{"lerd-queue-acme-eu": {"lerd-queue-acme-eu"}}
+	swapServiceMgr(t, mgr)
+
+	queue := config.FrameworkWorker{Command: "php artisan queue:work"}
+	if got, want := restoreSavedWorker("acme", dir, "8.4", "queue", queue), []string{"lerd-queue-acme", "lerd-queue-acme-eu", "lerd-queue-acme-us"}; !slices.Equal(got, want) {
+		t.Errorf("ruled out %v, want %v", got, want)
+	}
+	if !slices.Contains(mgr.removeServiceCalls, "lerd-queue-acme-eu") {
+		t.Errorf("removed %v, want eu's queue", mgr.removeServiceCalls)
+	}
+	if len(mgr.writes) != 0 {
+		t.Errorf("wrote %v, want nothing", mgr.writes)
+	}
+}
+
+// An instance whose workers: list drops a saved worker has its unit stopped on
+// lerd start, while the instance that still runs it keeps its own.
+func TestRestoreSavedWorker_stopsAnInstanceThatDroppedIt(t *testing.T) {
+	dir := instanceSite(t)
+	prev := podman.DaemonReloadFn
+	podman.DaemonReloadFn = func() error { return nil }
+	t.Cleanup(func() { podman.DaemonReloadFn = prev })
+	mgr := &captureWriteMgr{writeChange: true, on: []string{"lerd-queue-acme-eu", "lerd-queue-acme-us"}}
+	mgr.listResults = map[string][]string{
+		"lerd-queue-acme-eu": {"lerd-queue-acme-eu"},
+		"lerd-queue-acme-us": {"lerd-queue-acme-us"},
+	}
+	swapServiceMgr(t, mgr)
+
+	if got := restoreSavedWorker("acme", dir, "8.4", "queue", config.FrameworkWorker{Command: "php artisan queue:work"}); got != nil {
+		t.Errorf("ruled out %v, want none", got)
+	}
+	if !slices.Contains(mgr.removeServiceCalls, "lerd-queue-acme-us") || slices.Contains(mgr.removeServiceCalls, "lerd-queue-acme-eu") {
+		t.Errorf("removed %v, want us's queue, which its workers: list dropped, and not eu's", mgr.removeServiceCalls)
+	}
+}
+
+// Starting new stopped old on both instances, so lerd start must not restore
+// old where new, which declares the conflict, also runs.
+func TestRestoreSavedWorker_leavesDownAWorkerAConflictReplaced(t *testing.T) {
+	dir := instanceSite(t)
+	if err := config.SaveStoreFramework(&config.Framework{
+		Name:   "acme",
+		Detect: []config.FrameworkRule{{File: "acme.lock"}},
+		Workers: map[string]config.FrameworkWorker{
+			"new": {Command: "php artisan new", ConflictsWith: []string{"old"}},
+			"old": {Command: "php artisan old"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"acme.lock": "", ".lerd.yaml": "workers: [new, old]\ninstances:\n  eu: {}\n  us: {}\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := config.AddSite(config.Site{Name: "acme", Path: dir, Domains: []string{"acme.test"}, PHPVersion: "8.4", Framework: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	prev := podman.DaemonReloadFn
+	podman.DaemonReloadFn = func() error { return nil }
+	t.Cleanup(func() { podman.DaemonReloadFn = prev })
+	mgr := &captureWriteMgr{writeChange: true, on: []string{"lerd-old-acme-eu", "lerd-old-acme-us"}}
+	mgr.listResults = map[string][]string{
+		"lerd-old-acme-eu": {"lerd-old-acme-eu"},
+		"lerd-old-acme-us": {"lerd-old-acme-us"},
+	}
+	swapServiceMgr(t, mgr)
+
+	restoreSavedWorker("acme", dir, "8.4", "old", config.FrameworkWorker{Command: "php artisan old"})
+	if len(mgr.writes) != 0 {
+		t.Errorf("wrote %v, want old left down on both instances", mgr.writes)
+	}
+	for _, unit := range []string{"lerd-old-acme-eu", "lerd-old-acme-us"} {
+		if !slices.Contains(mgr.removeServiceCalls, unit) {
+			t.Errorf("removed %v, want %s among them", mgr.removeServiceCalls, unit)
+		}
 	}
 }

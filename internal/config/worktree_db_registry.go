@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"gopkg.in/yaml.v3"
@@ -22,6 +23,15 @@ type WorktreeDBEntry struct {
 	// Leftover marks a database the worktree never connected to and the plugin
 	// could not drop, kept only so db:share can clear it.
 	Leftover bool `yaml:"leftover,omitempty"`
+	// InstanceDBs are the copies made of the parent's instance databases, which
+	// go with the worktree's own when it is dropped.
+	InstanceDBs []string `yaml:"instance_dbs,omitempty"`
+}
+
+// WorktreeDBName mirrors the projectDBName convention so a parent named
+// "acme_app" with branch "feat-x" becomes "acme_app_feat_x".
+func WorktreeDBName(parentDB, branch string) string {
+	return parentDB + "_" + SiteSlug(branch)
 }
 
 type worktreeDBRegistry struct {
@@ -154,4 +164,54 @@ func WorktreeDBsForSite(site string) ([]WorktreeDBEntry, error) {
 		}
 	}
 	return out, nil
+}
+
+// AddWorktreeInstanceDB records db as the copy the site's worktree on branch
+// made of one of the site's instance databases.
+func AddWorktreeInstanceDB(site, branch, db string) error {
+	return updateWorktreeDBEntries(site, func(e *WorktreeDBEntry) {
+		if e.Branch == branch && !slices.Contains(e.InstanceDBs, db) {
+			e.InstanceDBs = append(e.InstanceDBs, db)
+		}
+	})
+}
+
+// ForgetWorktreeInstanceDB takes a dropped copy out of the entry that made it.
+func ForgetWorktreeInstanceDB(site, db string) error {
+	return updateWorktreeDBEntries(site, func(e *WorktreeDBEntry) {
+		e.InstanceDBs = slices.DeleteFunc(e.InstanceDBs, func(d string) bool { return d == db })
+	})
+}
+
+// WorktreeInstanceCopies lists the copies the site's worktrees made of the
+// instance database db.
+func WorktreeInstanceCopies(site, db string) ([]string, error) {
+	entries, err := WorktreeDBsForSite(site)
+	if err != nil {
+		return nil, err
+	}
+	var copies []string
+	for _, e := range entries {
+		if c := WorktreeDBName(db, e.Branch); slices.Contains(e.InstanceDBs, c) {
+			copies = append(copies, c)
+		}
+	}
+	return copies, nil
+}
+
+// updateWorktreeDBEntries applies fn to each of the site's entries under the
+// registry lock and saves the result once.
+func updateWorktreeDBEntries(site string, fn func(*WorktreeDBEntry)) error {
+	worktreeDBRegistryMu.Lock()
+	defer worktreeDBRegistryMu.Unlock()
+	entries, err := loadWorktreeDBRegistryLocked()
+	if err != nil {
+		return err
+	}
+	for i := range entries {
+		if entries[i].Site == site {
+			fn(&entries[i])
+		}
+	}
+	return saveWorktreeDBRegistryLocked(entries)
 }

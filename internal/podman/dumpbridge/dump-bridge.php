@@ -10,11 +10,10 @@
 // Transport (socket send, request context, ids, source frame) and the rendering
 // of a variable to text are shared with the lerd_devtools collector so there is
 // one implementation, not two: this file only owns the dump()/dd() override.
-//
-// This file must never throw, never block, and never emit output. It is an
-// auto_prepend_file for every PHP lerd builds, down to the 7.2 legacy tier, so
-// it (and the collector it requires) must parse and run on all of them: no
-// `mixed`/`never` hints, no `match`, no arrow functions, no nullsafe.
+
+// Never block or emit output; throw only for an instance with no values.
+// This prepend and its collector must support PHP 7.2: no `mixed`/`never`,
+// `match`, arrow functions, or nullsafe calls.
 
 namespace {
     // Already ran as the prepend, as on the profiler's own requests.
@@ -32,10 +31,20 @@ namespace {
         if (!\is_string($lerdEnvDir) || $lerdEnvDir === '') {
             $lerdEnvDir = '/run/lerd/env';
         }
+        // An instance has a file of its own per checkout, site@instance[@branch];
+        // a name that is no instance or branch slug loads nothing at all.
+        $lerdInstance = isset($_SERVER['LERD_INSTANCE']) ? $_SERVER['LERD_INSTANCE'] : \getenv('LERD_INSTANCE');
+        $lerdBranch = isset($_SERVER['LERD_BRANCH']) ? $_SERVER['LERD_BRANCH'] : \getenv('LERD_BRANCH');
+        $lerdEnvFile = $lerdEnvDir.'/'.$lerdSite.'.env';
+        if (\is_string($lerdInstance) && $lerdInstance !== '') {
+            $lerdBranch = \is_string($lerdBranch) && $lerdBranch !== '' ? $lerdBranch : null;
+            $lerdEnvFile = \preg_match('/\A[a-z0-9-]+\z/', $lerdInstance) && ($lerdBranch === null || \preg_match('/\A[a-z0-9-]+\z/', $lerdBranch))
+                ? $lerdEnvDir.'/'.$lerdSite.'@'.$lerdInstance.($lerdBranch === null ? '' : '@'.$lerdBranch).'.env' : '';
+        }
         // Most sites have no provided env. Checking first keeps even a suppressed
         // warning out of error_get_last(), which Slim and ExpressionEngine report.
-        $lerdEnvFile = $lerdEnvDir.'/'.$lerdSite.'.env';
-        $lerdEnv = \is_file($lerdEnvFile) ? @\file_get_contents($lerdEnvFile) : false;
+        $lerdEnv = $lerdEnvFile !== '' && \is_file($lerdEnvFile) ? @\file_get_contents($lerdEnvFile) : false;
+        $lerdAllowed = false;
         if (\is_string($lerdEnv)) {
             // The file names the directories it belongs to; a script outside
             // them gets nothing, so a wrong LERD_SITE cannot leak another site's.
@@ -45,7 +54,6 @@ namespace {
             $lerdCwd = \PHP_SAPI === 'cli' ? @\realpath(\getcwd()) : false;
             $lerdInRoot = false;
             $lerdIsTool = false;
-            $lerdAllowed = false;
             // The header lerd writes comes first; such lines further down are
             // provider output and widen nothing.
             \preg_match('/\A(?:#lerd-(?:root|tools)=[^\r\n]*\r?\n)*/', $lerdEnv, $lerdHead);
@@ -92,7 +100,12 @@ namespace {
                 }
             }
         }
-        unset($lerdEnvDir, $lerdEnv, $lerdScript, $lerdCwd, $lerdInRoot, $lerdIsTool, $lerdAllowed, $lerdHead, $lerdPairs, $lerdMatches, $lerdMatch, $lerdLine, $root, $k, $v, $q);
+        // Run as no instance, it would reach the checkout's own database, so it
+        // stops, as Site.ResolveInstance refuses a console named no instance.
+        if (\is_string($lerdInstance) && $lerdInstance !== '' && !$lerdAllowed) {
+            throw new \RuntimeException('lerd: instance "'.$lerdInstance.'" has no values for '.(\is_string($lerdBranch) ? 'worktree "'.$lerdBranch.'"' : 'this checkout').' of site "'.$lerdSite.'"; run `lerd env` in it');
+        }
+        unset($lerdEnvDir, $lerdInstance, $lerdBranch, $lerdEnvFile, $lerdEnv, $lerdScript, $lerdCwd, $lerdInRoot, $lerdIsTool, $lerdAllowed, $lerdHead, $lerdPairs, $lerdMatches, $lerdMatch, $lerdLine, $root, $k, $v, $q);
     }
     unset($lerdSite);
 

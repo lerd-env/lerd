@@ -72,12 +72,18 @@ func sweepPausedWorktrees(site *config.Site) int {
 		wtBase := config.WorktreeUnitSlug(filepath.Base(wt.Path))
 		var done []string
 		for _, w := range collectRunningWorktreeWorkers(site, wt.Path) {
-			unit := "lerd-" + w + "-" + site.Name + "-" + wtBase
-			if err := stopWorkerUnit(unit, w, site.Name+"/"+wtBase); err != nil {
-				feedback.Warn("stopping %s: %v", unit, err)
-				continue
+			// Recorded when any of its units stopped, so unpause brings that one back.
+			stopped := false
+			for _, ref := range checkoutWorkerUnits(site.Name, wt.Path, w) {
+				if err := stopWorkerUnit(ref.unit, ref.label, site.Name+"/"+wtBase); err != nil {
+					feedback.Warn("stopping %s: %v", ref.unit, err)
+					continue
+				}
+				stopped = true
 			}
-			done = append(done, w)
+			if stopped {
+				done = append(done, w)
+			}
 		}
 		if err := config.AddPausedWorkers(site.Name, wtBase, done); err != nil {
 			feedback.Warn("recording stopped workers for %s/%s: %v", site.Name, wtBase, err)

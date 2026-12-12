@@ -47,12 +47,15 @@ type Source struct {
 // (set by the bridge from LERD_BRANCH, injected by nginx for worktree vhosts
 // and by lerd's CLI helpers when shelling into a worktree path).
 type Context struct {
-	Type    string `json:"type"`
-	Site    string `json:"site,omitempty"`
-	Branch  string `json:"branch,omitempty"`
-	Domain  string `json:"domain,omitempty"`
-	Request string `json:"request,omitempty"`
-	PID     int    `json:"pid,omitempty"`
+	Type   string `json:"type"`
+	Site   string `json:"site,omitempty"`
+	Branch string `json:"branch,omitempty"`
+	// Instance names the instance of a site the event came from, from
+	// LERD_INSTANCE, which nginx and lerd's commands set for one.
+	Instance string `json:"instance,omitempty"`
+	Domain   string `json:"domain,omitempty"`
+	Request  string `json:"request,omitempty"`
+	PID      int    `json:"pid,omitempty"`
 	// RID is a unique per-request (FPM) / per-invocation (CLI) id stamped by
 	// the lerd_devtools extension so consumers can group events by the exact
 	// request, not just method+path+pid (which collapses repeat hits to the

@@ -415,7 +415,7 @@ func workerDetailContentLines(svc *ServiceRow, innerW int) []string {
 	add(dimStyle.Render("  kind:    ") + svc.WorkerKind)
 	add(dimStyle.Render("  site:    ") + svc.WorkerSite)
 	add(dimStyle.Render("  state:   ") + serviceStateText(svc.State))
-	add(dimStyle.Render("  unit:    ") + "lerd-" + svc.WorkerKind + "-" + svc.WorkerSite)
+	add(dimStyle.Render("  unit:    ") + config.WorkerUnit(svc.WorkerKind, svc.WorkerSite, ""))
 	if svc.WorkerPath != "" {
 		add(dimStyle.Render("  path:    ") + svc.WorkerPath)
 	}

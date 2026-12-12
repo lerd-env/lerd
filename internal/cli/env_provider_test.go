@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ func TestConsoleCmdArgs_CarriesLerdSite(t *testing.T) {
 		t.Fatalf("SaveSites: %v", err)
 	}
 	for name, args := range map[string][]string{
-		"lerd console":        consoleCmdArgs(site.Path, "lerd-php85-fpm", "artisan", false, []string{"about"}),
+		"lerd console":        consoleCmdArgs(site.Path, "lerd-php85-fpm", "artisan", false, []string{"about"}, nil),
 		"lerd env's own runs": consoleExecArgs(site.Path, "8.5", "artisan", "key:generate"),
 	} {
 		if !hasEnvArg(args, "LERD_SITE=app") {
@@ -105,7 +106,7 @@ func TestProvidedEnvHeader_namesTheHomeSpellingWhenHomeIsASymlink(t *testing.T) 
 	}
 	t.Setenv("HOME", home)
 
-	got := string(providedEnvHeader(config.Site{Name: "app", Path: config.CanonicalPath(site), Domains: []string{"app.test"}}))
+	got := string(providedEnvHeader(siteEnvRoots(config.Site{Name: "app", Path: config.CanonicalPath(site), Domains: []string{"app.test"}})...))
 	for _, want := range []string{
 		"#lerd-root=" + config.CanonicalPath(site) + "\n",
 		"#lerd-root=" + filepath.Join(home, "Projects", "app") + "\n",
@@ -137,7 +138,7 @@ func TestProvidedEnvHeader_namesEveryHomeSpellingTheContainersMount(t *testing.T
 	homeSpellingsFn = func(home string) []string { return config.HomeSpellingsUnder(home, homeRoot) }
 	t.Cleanup(func() { homeSpellingsFn = prev })
 
-	got := string(providedEnvHeader(config.Site{Name: "app", Path: config.CanonicalPath(site), Domains: []string{"app.test"}}))
+	got := string(providedEnvHeader(siteEnvRoots(config.Site{Name: "app", Path: config.CanonicalPath(site), Domains: []string{"app.test"}})...))
 	want := "#lerd-root=" + filepath.Join(homeRoot, "me", "Projects", "app") + "\n"
 	if !strings.Contains(got, want) {
 		t.Errorf("header %q is missing %q", got, want)
@@ -154,9 +155,37 @@ func TestProvidedEnvHeader_namesLerdsToolDirAfterTheRoots(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", data)
 	site := config.CanonicalPath(t.TempDir())
 
-	got := string(providedEnvHeader(config.Site{Name: "app", Path: site, Domains: []string{"app.test"}}))
+	got := string(providedEnvHeader(siteEnvRoots(config.Site{Name: "app", Path: site, Domains: []string{"app.test"}})...))
 	want := "#lerd-tools=" + filepath.Join(data, "lerd", "phars") + "\n"
 	if !strings.HasPrefix(got, "#lerd-root="+site+"\n") || !strings.HasSuffix(got, want) {
 		t.Errorf("header = %q, want the root first and %q last", got, want)
+	}
+}
+
+// The VM sweep removes only the site's instance files that keep does not name,
+// run here through a real shell against a stand-in directory.
+func TestProvidedEnvDropInstancesScript(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"app.env", "app@eu.env", "app@gone.env", "other@eu.env"} {
+		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := providedEnvDropInstancesScript("app", []string{"app@eu"})
+	inner := strings.TrimSuffix(strings.TrimPrefix(script, "sudo sh -c '"), "'")
+	inner = strings.Replace(inner, "/run/lerd/env", dir, 1)
+	if out, err := exec.Command("/bin/sh", "-c", inner).CombinedOutput(); err != nil {
+		t.Fatalf("script: %v: %s", err, out)
+	}
+	entries, _ := os.ReadDir(dir)
+	var left []string
+	for _, e := range entries {
+		left = append(left, e.Name())
+	}
+	if want := "app.env app@eu.env other@eu.env"; strings.Join(left, " ") != want {
+		t.Errorf("left %v, want %s", left, want)
+	}
+	if !hasStaleInstanceEnv([]string{"app.env", "app@gone.env"}, "app", []string{"app@eu"}) || hasStaleInstanceEnv([]string{"app.env", "app@eu.env", "apple@x.env"}, "app", []string{"app@eu"}) {
+		t.Error("hasStaleInstanceEnv misjudged the listing")
 	}
 }

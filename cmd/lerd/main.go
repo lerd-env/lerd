@@ -264,6 +264,7 @@ func main() {
 	root.AddCommand(cli.NewShareTokenCmd())
 	root.AddCommand(cli.NewShareNgrokArgsCmd())
 	root.AddCommand(cli.NewDomainCmd())
+	root.AddCommand(cli.NewInstanceCmd())
 	root.AddCommand(cli.NewGroupCmd())
 	root.AddCommand(cli.NewWorkspaceCmd())
 	root.AddCommand(cli.NewFrameworkCmd())
@@ -716,6 +717,8 @@ func newWatchCmd() *cobra.Command {
 			// regenerated so they don't point at the old, now-dead address.
 			watcher.OnGatewayIPChange = cli.RegenerateHostProxyVhostsOnGatewayChange
 			watcher.RepointStaleHostProxy = cli.RepointStaleHostProxySites
+			var instances cli.InstanceWatch
+			watcher.OnInstancesApplied = instances.Adopt
 			go watcher.WatchHostGateway(30*time.Second, nil)
 
 			// Restart a running dev server after its packages are installed again,
@@ -812,6 +815,7 @@ func newWatchCmd() *cobra.Command {
 						for _, s := range reg.Sites {
 							if !s.Ignored {
 								paths = append(paths, s.Path)
+								instances.Seed(s)
 							}
 						}
 						return paths
@@ -866,6 +870,12 @@ func newWatchCmd() *cobra.Command {
 						// A pull can add a service to .lerd.yaml; start it and point the env at it.
 						if applied := cli.WirePulledServices(site); len(applied) > 0 {
 							fmt.Printf("Wired new services for %s: %s\n", site.Name, strings.Join(applied, ", "))
+							eventbus.Default.Publish(eventbus.KindSites)
+						}
+						// A pull can add, remove or rename an instance; apply it as lerd instance add and remove do.
+						if changed, err := instances.Apply(site); err != nil {
+							fmt.Printf("[WARN] applying the instances of %s: %v\n", site.Name, err)
+						} else if changed {
 							eventbus.Default.Publish(eventbus.KindSites)
 						}
 						if err := cli.QueueRestartForSite(site.Name, sitePath, site.PHPVersion); err != nil {
@@ -1325,6 +1335,9 @@ func syncWorktree(sitePath, worktreeName, action string, pruneStale bool) bool {
 			_ = siteops.InheritCustomNginxConfig(site.PrimaryDomain(), wt.Domain)
 		}
 		fmt.Printf("Worktree %s: %s -> %s\n", action, wt.Branch, wt.Domain)
+		if shouldProvisionWorktreeDBOnSync(action) {
+			cli.RefreshInstanceValues(site)
+		}
 
 		if shouldAutoStartWorkersOnSync(action) {
 			cli.AutoStartOptedInWorktreeWorkers(site, wt.Path, effectivePHP)
@@ -1397,13 +1410,17 @@ func cleanupWorktreeVhosts(site *config.Site) bool {
 }
 
 // removeStaleWorktreeVhosts removes the site's worktree vhosts that match none
-// of worktrees and returns their domains.
+// of worktrees, and the instances' values for them, and returns their domains.
 func removeStaleWorktreeVhosts(site *config.Site, worktrees []gitpkg.Worktree) []string {
 	keep := make([]string, len(worktrees))
 	for i, wt := range worktrees {
 		keep[i] = wt.Domain
 	}
-	return siteops.RemoveWorktreeVhosts(site.PrimaryDomain(), keep...)
+	removed := siteops.RemoveWorktreeVhosts(site.PrimaryDomain(), keep...)
+	if len(removed) > 0 {
+		cli.RefreshInstanceValues(site)
+	}
+	return removed
 }
 
 // removeStale removes registered sites whose paths no longer exist on disk.

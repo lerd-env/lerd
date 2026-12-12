@@ -1,6 +1,7 @@
 package config
 
 import (
+	"reflect"
 	"testing"
 )
 
@@ -26,7 +27,7 @@ func TestWorktreeDBRegistry_addAndFind(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("FindWorktreeDB found=%v err=%v", found, err)
 	}
-	if got != e {
+	if !reflect.DeepEqual(got, e) {
 		t.Errorf("FindWorktreeDB = %+v, want %+v", got, e)
 	}
 }
@@ -60,7 +61,7 @@ func TestWorktreeDBRegistry_removeReturnsEntry(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("RemoveWorktreeDB found=%v err=%v", found, err)
 	}
-	if got != e {
+	if !reflect.DeepEqual(got, e) {
 		t.Errorf("RemoveWorktreeDB returned %+v, want %+v", got, e)
 	}
 	_, stillFound, _ := FindWorktreeDB("acme", "feat-a")

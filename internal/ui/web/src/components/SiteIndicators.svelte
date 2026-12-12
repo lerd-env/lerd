@@ -42,6 +42,11 @@
   </span>
 {/if}
 
+{#if site.instances?.length}
+  <span title={m.sites_instances()} role="img" aria-label={m.sites_instances()} class="inline-flex shrink-0 text-sky-500 dark:text-sky-400">
+    <Icon name="layers" class="w-3 h-3" />
+  </span>
+{/if}
 {#if site.worktrees && site.worktrees.length > 0}
   <span title={m.sites_gitWorktrees()} role="img" aria-label={m.sites_gitWorktrees()} class="inline-flex shrink-0">
     <svg class="w-3 h-3 text-violet-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">

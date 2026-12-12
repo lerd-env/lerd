@@ -31,7 +31,7 @@ func removeWorkerExecArtifacts(_ string) {}
 // expression — the right shape for one-shot commands like Laravel 10's
 // `php artisan schedule:run`, which exit immediately and would otherwise
 // restart-loop every 5s under Restart=always.
-func writeWorkerUnitFile(unitName, label, siteName, sitePath, phpVersion, command, restart, schedule, fpmUnit, requiresUnit string, host bool) (bool, error) {
+func writeWorkerUnitFile(unitName, label, siteName, sitePath, instance, phpVersion, command, restart, schedule, fpmUnit, requiresUnit string, host bool) (bool, error) {
 	// Generation-boundary guard so every caller is covered (incl. the boot
 	// restore path): every value below is a line of the unit, and a cloned
 	// repo's .lerd.yaml can set the worker ones.
@@ -45,6 +45,7 @@ func writeWorkerUnitFile(unitName, label, siteName, sitePath, phpVersion, comman
 		"schedule":    schedule,
 		"site name":   siteName,
 		"site path":   sitePath,
+		"instance":    instance,
 		"PHP version": phpVersion,
 		"FPM unit":    fpmUnit,
 	}); err != nil {
@@ -73,8 +74,8 @@ BindsTo=%s.service
 %s
 [Service]
 Type=oneshot
-ExecStart=%s exec -w %s --env=LERD_SITE=%s --env=%s=%s %s%s %s
-`, label, siteName, fpmUnit, fpmUnit, requires, podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, workerTagEnv, unitName, workerColorArgs(), container, command)
+ExecStart=%s exec -w %s --env=LERD_SITE=%s --env=%s=%s%s %s%s %s
+`, label, siteName, fpmUnit, fpmUnit, requires, podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, workerTagEnv, unitName, instanceEnvFlag(sitePath, instance), workerColorArgs(), container, command)
 
 		timerUnit := fmt.Sprintf(`[Unit]
 Description=Lerd %s timer (%s)
@@ -109,11 +110,11 @@ Type=simple
 Restart=%s
 RestartSec=5
 SuccessExitStatus=1 130 143
-ExecStart=%s exec -w %s --env=LERD_SITE=%s --env=%s=%s%s %s%s %s
+ExecStart=%s exec -w %s --env=LERD_SITE=%s --env=%s=%s%s%s %s%s %s
 
 [Install]
 WantedBy=default.target
-`, label, siteName, fpmUnit, fpmUnit, requires, restart, podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, workerTagEnv, unitName, workerExecEnvFlags(sitePath), workerColorArgs(), container, command)
+`, label, siteName, fpmUnit, fpmUnit, requires, restart, podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, workerTagEnv, unitName, instanceEnvFlag(sitePath, instance), workerExecEnvFlags(sitePath), workerColorArgs(), container, command)
 
 	// A previous run may have written a sibling .timer for this unit
 	// (e.g. before the framework yaml dropped its `schedule:` field).
@@ -233,12 +234,10 @@ func workerLogHint(unitName string, host bool) string {
 	return "journalctl --user -u " + unitName + " -f"
 }
 
-// restoreWorker is called from restoreSiteInfrastructure during `lerd start`,
-// before phase 1 brings up containers. We only write the unit file and enable
-// it; the actual Start happens in phase 2 of runStart once lerd-redis and the
-// other infra containers are up. Starting here would race against container
-// readiness and cause errors like "lerd-redis: name does not resolve".
-func restoreWorker(siteName, sitePath, phpVersion, workerName string, w config.FrameworkWorker) {
+// restoreWorkerAs writes and enables one unit of a worker for `lerd start`, and
+// leaves the start to phase 2 of runStart, since starting before the containers
+// are up fails with errors such as "lerd-redis: name does not resolve".
+func restoreWorkerAs(siteName, sitePath, instance, phpVersion, workerName string, w config.FrameworkWorker) {
 	// Resolve the same way WorkerStartForSite does so a project opted into
 	// auto-reload keeps its reload command across lerd start and reboots,
 	// instead of silently coming back in standard mode.
@@ -255,14 +254,22 @@ func restoreWorker(siteName, sitePath, phpVersion, workerName string, w config.F
 	if noContainerForWorkerMsg(siteName, workerName, w) != "" {
 		return
 	}
-	command = withWorkerProxyPort(siteName, sitePath, workerName, w, command)
+	if instance == "" {
+		command = withWorkerProxyPort(siteName, sitePath, workerName, w, command)
+	} else {
+		var err error
+		if command, err = withInstanceProxyPort(siteName, instance, workerName, w, command); err != nil {
+			feedback.Warn("%v", err)
+			return
+		}
+	}
 	// The unit is rewritten here on every `lerd start`, so the dev server flags
 	// have to be rebuilt with it or the worker comes back on its own port and
 	// the site's page is refused the assets it asks for.
 	command = devServerCommand(siteName, sitePath, workerName, command, w)
 
 	fpmUnit := resolveWorkerFPMUnit(siteName, phpVersion)
-	unitName, displaySite := workerNames(siteName, sitePath, workerName)
+	unitName, displaySite := instanceWorkerNames(siteName, sitePath, instance, workerName)
 
 	restart := w.Restart
 	if restart == "" {
@@ -273,7 +280,7 @@ func restoreWorker(siteName, sitePath, phpVersion, workerName string, w config.F
 		label = workerName
 	}
 
-	changed, err := writeWorkerUnitFile(unitName, label, displaySite, sitePath, phpVersion, command, restart, w.Schedule, fpmUnit, requiredServiceUnit(sitePath, w), w.Host)
+	changed, err := writeWorkerUnitFile(unitName, label, displaySite, sitePath, instance, phpVersion, command, restart, w.Schedule, fpmUnit, requiredServiceUnit(sitePath, instanceEnv(siteName, sitePath, instance), w), w.Host)
 	if err != nil {
 		feedback.Warn("writing worker unit %s: %v", unitName, err)
 		return

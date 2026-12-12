@@ -15,6 +15,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/serviceops"
 	"github.com/spf13/cobra"
@@ -67,6 +68,7 @@ func newDbImportCmd(use string) *cobra.Command {
 	cmd.Flags().BoolVar(&fresh, "fresh", false, "Empty the database before loading, so the dump replaces it")
 	cmd.Flags().StringVarP(&database, "database", "d", "", "Database name (default: from .env or .lerd.yaml)")
 	cmd.Flags().StringVarP(&service, "service", "s", "", "Lerd DB service to target (e.g. mysql, postgres)")
+	addDBInstanceFlag(cmd, &database)
 	return cmd
 }
 
@@ -82,7 +84,47 @@ func newDbExportCmd(use string) *cobra.Command {
 	cmd.Flags().StringVarP(&output, "output", "o", "", "Output file (default: <database>.sql)")
 	cmd.Flags().StringVarP(&database, "database", "d", "", "Database name (default: from .env or .lerd.yaml)")
 	cmd.Flags().StringVarP(&service, "service", "s", "", "Lerd DB service to target (e.g. mysql, postgres)")
+	addDBInstanceFlag(cmd, &database)
 	return cmd
+}
+
+func init() {
+	config.WorktreeOf = FindParentSiteForWorktree
+	config.WorktreeCheckouts = worktreeCheckoutPaths
+}
+
+// worktreeCheckoutPaths lists the paths of the site's worktree checkouts.
+func worktreeCheckoutPaths(site *config.Site) []string {
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	paths := make([]string, len(wts))
+	for i, wt := range wts {
+		paths[i] = wt.Path
+	}
+	return paths
+}
+
+// addDBInstanceFlag gives a db command -i, which points it at an instance's
+// database. On an app with instances one is required, as for the console, unless
+// --database or an all-databases flag already says what to act on.
+func addDBInstanceFlag(cmd *cobra.Command, database *string) {
+	instance := cmd.Flags().StringP("instance", "i", "", "The instance whose database to use, on an app with instances")
+	cmd.PreRunE = func(c *cobra.Command, _ []string) error {
+		if *database != "" || c.Flags().Changed("all-databases") || c.Flags().Changed("all") {
+			if *instance != "" {
+				return fmt.Errorf("-i names the database, so it takes no --database or all-databases flag")
+			}
+			return nil
+		}
+		cwd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		db, err := config.InstanceDatabaseFor(cwd, *instance, os.Getenv("LERD_INSTANCE"))
+		if db != "" {
+			*database = db
+		}
+		return err
+	}
 }
 
 type dbEnv struct {
@@ -548,6 +590,7 @@ func newDbShellCmd(use string) *cobra.Command {
 	}
 	cmd.Flags().StringVarP(&service, "service", "s", "", "Lerd DB service to target (e.g. mysql, postgres)")
 	cmd.Flags().StringVarP(&database, "database", "d", "", "Database to connect to")
+	addDBInstanceFlag(cmd, &database)
 	return cmd
 }
 

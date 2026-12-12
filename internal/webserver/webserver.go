@@ -111,6 +111,9 @@ func (nginxBackend) ApplyService(domain, upstreamHost string, upstreamPort int, 
 	return nginx.GenerateServiceProxyVhost(domain, upstreamHost, upstreamPort, ssl, cors)
 }
 
+// MissingInstanceVhost names an instance of the site lerd would serve that has no vhost.
+func MissingInstanceVhost(site config.Site) string { return nginx.MissingInstanceVhost(site) }
+
 // OnHost reports whether nginx runs on the host rather than in its container.
 func OnHost() bool { return nginx.OnHost() }
 

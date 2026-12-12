@@ -524,6 +524,11 @@ workers:
     per_worktree: false           # run independently per git worktree under
                                   # lerd-<wname>-<site>-<wt> (optional, default:
                                   # false). Required for worktree auto-start.
+    per_instance: true            # run once per instance of an app with instances
+                                  # under lerd-<wname>-<site>-<instance> (optional,
+                                  # default: true). Set false on a worker the
+                                  # instances share, such as an asset dev server.
+                                  # A host worker always runs once.
     replaces_build: false         # while running, provides the asset manifest;
                                   # `lerd worktree add` skips the build prompt for
                                   # opted-in workers (optional, default: false).
@@ -533,6 +538,7 @@ setup:
   - label: "Run migrations"
     command: "php bin/console doctrine:migrations:migrate --no-interaction"
     default: true
+    per_instance: true                               # once per instance, as that instance (optional, default: false)
     check:
       composer: doctrine/doctrine-migrations-bundle  # skipped if package not installed
   - label: "Install the app"                         # placeholders work here too
@@ -619,6 +625,11 @@ nginx:
 # Hand every .php URL to index.php instead of the file it names (optional)
 front_controller: true
 
+# Set on every instance of an app, with {{instance}} for its name (optional)
+instance_env:
+  APP_CONFIG_CACHE: bootstrap/cache/config-{{instance}}.php
+  REDIS_PREFIX: "{{instance_key}}-database-"
+
 # What a new worktree needs once its env file is seeded (optional)
 worktree:
   db_isolation: required              # required | (unset, which prompts as usual)
@@ -635,6 +646,22 @@ worktree:
 An app that keeps deployment state in its database cannot share the parent's. Magento hashes its file config and stores the hash in the database, so seeding a worktree's own base URL into `env.php` makes the store refuse to serve until `app:config:import` re-syncs it, and running that import against a shared database would rewrite the hash out from under the parent site. `db_isolation: required` therefore skips the prompt and isolates, `db_source: main` clones the parent's data (an empty schema is useless to a store that cannot bootstrap itself), and `commands` run afterwards, in the worktree, through the framework's own `console` binary.
 
 `worker_env` gives a worktree its own queue storage. A worker in the worktree shares the parent's queue unless something in its env file tells them apart, and the two then take each other's jobs, so a job dispatched on main can run on the branch's code. Before a worker named in `workers` starts in a worktree, from the CLI, the dashboard, the MCP tools or an idle wake-up, lerd writes each `env` key into the worktree's env file, expanding the same <code v-pre>{{parent}}</code>, <code v-pre>{{branch}}</code>, <code v-pre>{{site}}</code>, <code v-pre>{{domain}}</code> and <code v-pre>{{scheme}}</code> placeholders as a project's [env overrides](../features/git-worktrees.md#env-overrides). A worktree that never starts one of those workers is left alone and keeps feeding the parent's queue, which then runs its jobs as before. A key the project's own `env_overrides` sets is left to it, a placeholder lerd does not know refuses the start with a message naming it, and only a dotenv env file can take the keys. Stopping the worker keeps them, so jobs dispatched while it is stopped, or while the worktree is asleep, wait for it rather than going to the parent.
+
+`instance_env` gives each [instance](instances.md) of an app its own copy of state the app would otherwise share. Laravel's `config:cache` writes one `bootstrap/cache/config.php` for the checkout, so the first instance to cache it would serve its values to the others; with `APP_CONFIG_CACHE` set per instance, each caches to its own file. Queues, caches and Horizon share Redis the same way, so a job dispatched from one instance could run on another's worker against the other's database; a prefix per instance keeps them apart.
+
+A value takes these placeholders, resolved for the instance in the checkout it runs in:
+
+| Placeholder | Resolves to |
+|---|---|
+| <code v-pre>{{instance}}</code> | The instance's name, such as `eu` |
+| <code v-pre>{{instance_key}}</code> | The instance in this checkout: `acme@eu` in the main checkout, `acme@eu@feat` in worktree `feat`. lerd refuses instances on a site whose name holds `@`, so no two instances share a key, and it is the one to use for a prefix |
+| <code v-pre>{{domain}}</code> | The instance's domain in this checkout, such as `eu.acme.test` or `feat.eu.acme.test` |
+| <code v-pre>{{scheme}}</code> | `http` or `https` |
+| <code v-pre>{{site}}</code> | <code v-pre>{{domain}}</code>, lowercased, with each character outside letters, digits and `_` turned into `_` |
+| <code v-pre>{{branch}}</code> | The first label of <code v-pre>{{domain}}</code>: the branch in a worktree, but the instance's own first label in the main checkout |
+| <code v-pre>{{parent}}</code> | The app's site name as a slug, such as `acme` |
+
+The keys reach the instance's processes through its provided env, after the project's own `env_overrides` and before the instance's, so the project's map cannot undo them by accident and the instance's own `env_overrides` is where to change one. This is the reverse of a worktree's `worker_env`, which leaves a key the project's `env_overrides` sets to it. The env file never wins either way, since the values are in place before the framework reads it. A key naming a placeholder lerd does not know is left out with a warning that names it, rather than reaching the app as raw text. An older lerd ignores the key.
 
 `migrations` names the folder holding the schema migrations. When a worktree is added with no database choice, from the MCP tool or a `lerd worktree add` with no terminal, lerd compares the files in that folder between the new worktree and the parent checkout, the branch the site's own folder has checked out. The same set shares the parent's database. Migrations only the branch has get a copy of the parent's database, and migrations only the parent has mean the branch's code is older than the parent's schema, so it gets an empty database. Either way the definition's `doctor.migrate_command` then runs on the new database. A required isolation or an explicit choice always wins over the comparison.
 
@@ -692,6 +719,8 @@ built-in set for a button in the dashboard and is a different thing entirely.
 The <code v-pre>{{site}}</code>, <code v-pre>{{site_testing}}</code>, <code v-pre>{{bucket}}</code>, <code v-pre>{{domain}}</code>, <code v-pre>{{scheme}}</code>, and <code v-pre>{{&lt;service&gt;_version}}</code> placeholders listed above are expanded in three places: the `env.services` vars, every `setup:` command, and every `commands:` entry. They resolve against the registered site the command runs for. A git worktree is not a registered site, so a command run against one resolves <code v-pre>{{site}}</code> but leaves <code v-pre>{{domain}}</code> and <code v-pre>{{scheme}}</code> alone.
 
 This is what lets a framework whose bootstrap needs to know where the site lives declare that step as data. Magento 2.4 removed its web installer, so a fresh store is installed with `bin/magento setup:install --base-url=… --db-name=…`; the definition can now express exactly that. A step that creates schema should carry `default: false` so it is opt-in rather than running on every `lerd setup`, and it should gate itself on `check: missing_file:` naming the file the install writes, so it is offered on a project that has never been bootstrapped and nowhere else. `default: false` alone is not enough for that: `lerd setup --all` runs every step it is offered regardless of the default, and rerunning an installer over a working app is how its data goes away.
+
+`per_instance: true` marks a setup step that acts on an [instance's](instances.md) own state, such as its database. On an app with instances, `lerd setup` and the MCP setup tool run it once per instance, as that instance, and not on the checkout, whose database no instance uses. `lerd instance add` runs the new instance's `per_instance` steps that are `default: true`, after it creates the database and before it starts the instance's workers, so a queue worker never starts on empty tables. An app without instances runs the step once, as before, and so does an older lerd, which ignores the key.
 
 A framework whose fresh project is unusable until its own installer runs declares that installer as `install:` rather than as a setup step. Setup offers it ticked while its `missing_file` is absent and not at all once the file exists, so a scaffolded Drupal lands installed and a working one is never reinstalled. It is a block of its own because a setup step runs as plain arguments with no shell, and because a binary that predates the block ignores it, where the same step in `setup:` would be offered on every project by a binary that predates `missing_file`.
 

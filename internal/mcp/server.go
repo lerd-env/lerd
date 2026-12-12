@@ -430,7 +430,12 @@ func execArtisan(args map[string]any) (any, *rpcError) {
 	if err != nil {
 		return toolErr(err.Error()), nil
 	}
-	out, errBody, err := runProjectPHP(projectPath, append([]string{consoleCmd}, artisanArgs...))
+	argv := append([]string{consoleCmd}, artisanArgs...)
+	env, err := phpDet.InstanceEnv(projectPath, strArg(args, "instance"), "", argv)
+	if err != nil {
+		return toolErr(err.Error()), nil
+	}
+	out, errBody, err := runProjectPHPEnv(projectPath, argv, env)
 	if errBody != nil {
 		return errBody, nil
 	}
@@ -450,6 +455,12 @@ func execSites() (any, *rpcError) {
 		Name    string `json:"name"`
 		Running bool   `json:"running"`
 	}
+	type instanceResp struct {
+		Name     string         `json:"name"`
+		Domain   string         `json:"domain"`
+		Database string         `json:"database,omitempty"`
+		Workers  []workerStatus `json:"workers,omitempty"`
+	}
 	type siteInfoResp struct {
 		Name            string         `json:"name"`
 		Domain          string         `json:"domain"`
@@ -464,6 +475,7 @@ func execSites() (any, *rpcError) {
 		ContainerSSL    bool           `json:"container_ssl,omitempty"`
 		BuildFailed     bool           `json:"container_build_failed,omitempty"`
 		Workers         []workerStatus `json:"workers,omitempty"`
+		Instances       []instanceResp `json:"instances,omitempty"`
 	}
 
 	var out []siteInfoResp
@@ -503,6 +515,14 @@ func execSites() (any, *rpcError) {
 		for _, fw := range e.FrameworkWorkers {
 			workers = append(workers, workerStatus{Name: fw.Name, Running: fw.Running})
 		}
+		var instances []instanceResp
+		for _, inst := range e.Instances {
+			ir := instanceResp{Name: inst.Name, Domain: inst.Domain, Database: inst.Database}
+			for _, w := range inst.Workers {
+				ir.Workers = append(ir.Workers, workerStatus{Name: w.Name, Running: w.Running})
+			}
+			instances = append(instances, ir)
+		}
 
 		out = append(out, siteInfoResp{
 			Name:            e.Name,
@@ -518,6 +538,7 @@ func execSites() (any, *rpcError) {
 			ContainerSSL:    e.ContainerSSL,
 			BuildFailed:     e.ContainerBuildFailed,
 			Workers:         workers,
+			Instances:       instances,
 		})
 	}
 	if out == nil {
@@ -911,13 +932,18 @@ func execVendorRun(args map[string]any) (any, *rpcError) {
 // runProjectPHP runs php with argv where the project's PHP runs, returning its
 // output. errBody is the tool error to answer with when it could not start.
 func runProjectPHP(projectPath string, argv []string) (text string, errBody any, runErr error) {
+	return runProjectPHPEnv(projectPath, argv, nil)
+}
+
+// runProjectPHPEnv is runProjectPHP with env's KEY=VALUE pairs added.
+func runProjectPHPEnv(projectPath string, argv, env []string) (text string, errBody any, runErr error) {
 	phpVersion, err := phpDet.VersionForDir(projectPath)
 	if err != nil {
 		return "", toolErr(err.Error()), nil
 	}
 	var out bytes.Buffer
 	if nativeRuntime() {
-		err := runOnHost(projectPath, append([]string{"php"}, argv...), &out)
+		err := runOnHost(projectPath, append([]string{"php"}, argv...), &out, env...)
 		return stripANSI(strings.TrimSpace(out.String())), nil, err
 	}
 
@@ -931,21 +957,25 @@ func runProjectPHP(projectPath string, argv []string) (text string, errBody any,
 	}
 
 	writeImageNodeWarning(&out, projectPath)
-	cmd := podman.Cmd(projectPHPArgs(container, projectPath, argv)...)
+	cmd := podman.Cmd(projectPHPArgs(container, projectPath, argv, env)...)
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	err = runCall(cmd, container)
 	return stripANSI(strings.TrimSpace(out.String())), nil, err
 }
 
-// projectPHPArgs is the podman exec that runs php with argv in container.
-func projectPHPArgs(container, projectPath string, argv []string) []string {
+// projectPHPArgs is the podman exec that runs php with argv in container, with
+// env's KEY=VALUE pairs added.
+func projectPHPArgs(container, projectPath string, argv, env []string) []string {
 	args := []string{"exec", "-w", projectPath}
 	for _, e := range agentenv.MCPInject(os.Environ()) {
 		args = append(args, "--env", e)
 	}
 	args = append(args, envpass.Args(projectPath, os.Environ())...)
 	args = append(args, phpDet.SiteEnvArgs(projectPath)...)
+	for _, e := range env {
+		args = append(args, "--env", e)
+	}
 	args = append(args, containerNodeEnvArgs(projectPath)...)
 	args = append(args, container, "php")
 	args = append(args, config.CLIIniArgsForDir(projectPath)...)
@@ -2522,7 +2552,11 @@ func execDBExport(args map[string]any) (any, *rpcError) {
 		return toolErr(err.Error()), nil
 	}
 
-	if db := strArg(args, "database"); db != "" {
+	db, err := dbDatabaseArg(projectPath, args)
+	if err != nil {
+		return toolErr(err.Error()), nil
+	}
+	if db != "" {
 		env.database = db
 	}
 
@@ -3160,6 +3194,9 @@ func execWorkerStart(args map[string]any) (any, *rpcError) {
 		// rather than a second implementation of it.
 		argv = append([]string{workerName + ":start"}, flags...)
 	}
+	if inst := strArg(args, "instance"); inst != "" {
+		argv = append(argv, "-i", inst)
+	}
 	out, err := runIn(cwd, lerdSelf(), argv...)
 	if err != nil {
 		msg := strings.TrimSpace(out)
@@ -3188,7 +3225,11 @@ func execWorkerStop(args map[string]any) (any, *rpcError) {
 	if errResp != nil {
 		return errResp, nil
 	}
-	out, err := runIn(cwd, lerdSelf(), "worker", "stop", workerName)
+	argv := []string{"worker", "stop", workerName}
+	if inst := strArg(args, "instance"); inst != "" {
+		argv = append(argv, "-i", inst)
+	}
+	out, err := runIn(cwd, lerdSelf(), argv...)
 	if err != nil {
 		msg := strings.TrimSpace(out)
 		if msg == "" {
@@ -3197,6 +3238,13 @@ func execWorkerStop(args map[string]any) (any, *rpcError) {
 		return toolErr(fmt.Sprintf("stopping worker %q: %s", workerName, msg)), nil
 	}
 	return toolOK(out), nil
+}
+
+// instanceWorker is one instance's copy of a worker in worker list.
+type instanceWorker struct {
+	Name    string `json:"name"`
+	Unit    string `json:"unit"`
+	Running bool   `json:"running"`
 }
 
 func execWorkerList(args map[string]any) (any, *rpcError) {
@@ -3217,7 +3265,7 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 	}
 
 	branchArg := strArg(args, "branch")
-	var unitSuffix string
+	var worktree string
 	optionsDir := site.Path
 	if branchArg != "" {
 		sanitized := gitpkg.SanitizeBranch(branchArg)
@@ -3225,7 +3273,7 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 		if optionsDir == "" {
 			return toolErr(fmt.Sprintf("worktree branch %q not found on site %q", branchArg, siteName)), nil
 		}
-		unitSuffix = "-" + sanitized
+		worktree = sanitized
 	}
 
 	type workerInfo struct {
@@ -3240,6 +3288,9 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 		PerWorktree   bool   `json:"per_worktree,omitempty"`
 		ReplacesBuild bool   `json:"replaces_build,omitempty"`
 		Orphaned      bool   `json:"orphaned,omitempty"`
+		// Instances are the worker's copies on an app with instances, which
+		// run in place of the site's own unit.
+		Instances []instanceWorker `json:"instances,omitempty"`
 		// Options are the values the worker's tune_command declares, each with
 		// the default the definition runs and what the project committed, so an
 		// assistant sees what it may pass to start without any of them being
@@ -3251,7 +3302,7 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 	var result []workerInfo
 	for wname, w := range workers {
 		known[wname] = true
-		unitName := "lerd-" + wname + "-" + siteName + unitSuffix
+		unitName := config.WorkerUnit(wname, siteName, worktree)
 		status, _ := podman.UnitStatus(unitName)
 		label := w.Label
 		if label == "" {
@@ -3261,12 +3312,24 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 		if restart == "" {
 			restart = "always"
 		}
+		running := status == "active"
+		var copies []instanceWorker
+		if insts, ok := site.InstancesRunningWorker(wname, w); ok && branchArg == "" {
+			running = false
+			for _, inst := range insts {
+				unit := config.InstanceWorkerUnit(wname, siteName, inst.Name)
+				st, _ := podman.UnitStatus(unit)
+				copies = append(copies, instanceWorker{Name: inst.Name, Unit: unit, Running: st == "active"})
+				running = running || st == "active"
+			}
+		}
 		result = append(result, workerInfo{
 			Name:          wname,
 			Label:         label,
 			Command:       w.Command,
 			Restart:       restart,
-			Running:       status == "active",
+			Running:       running,
+			Instances:     copies,
 			Unit:          unitName,
 			Branch:        branchArg,
 			Host:          w.Host,
@@ -3281,7 +3344,7 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 	if branchArg == "" {
 		orphans := lerdSystemd.FindOrphanedWorkers(siteName, known)
 		for _, wname := range orphans {
-			unitName := "lerd-" + wname + "-" + siteName
+			unitName := config.WorkerUnit(wname, siteName, "")
 			result = append(result, workerInfo{
 				Name:     wname,
 				Label:    wname + " (orphaned)",
@@ -3492,7 +3555,7 @@ func execWorkerRemove(args map[string]any) (any, *rpcError) {
 	}
 
 	// Stop the worker if running.
-	unitName := "lerd-" + name + "-" + siteName
+	unitName := config.WorkerUnit(name, siteName, "")
 	if status, _ := podman.UnitStatus(unitName); status == "active" {
 		_ = lerdSystemd.DisableService(unitName)
 		podman.StopUnit(unitName) //nolint:errcheck
@@ -3855,34 +3918,16 @@ func execSetup(args map[string]any) (any, *rpcError) {
 	}
 
 	var out bytes.Buffer
-	ran, skipped, failed := 0, 0, 0
-	for _, step := range fw.Setup {
+	steps := fw.SetupSteps(projectPath, config.SetupDefaults)
+	ran, skipped, failed := 0, len(fw.Setup)-len(steps), 0
+	for _, step := range steps {
 		if calls.context().Err() != nil {
 			return toolErr("setup cancelled:\n" + stripANSI(strings.TrimSpace(out.String()))), nil
 		}
-		if !step.Default {
-			skipped++
+		if strings.TrimSpace(step.Command) == "" {
 			continue
 		}
-		if step.Check != nil && !config.MatchesRule(projectPath, *step.Check) {
-			skipped++
-			continue
-		}
-		parts := strings.Fields(step.Command)
-		if len(parts) == 0 {
-			continue
-		}
-		fmt.Fprintf(&out, "\n--- %s ---\n", step.Label)
-		var runErr error
-		if native {
-			runErr = runOnHost(projectPath, parts, &out)
-		} else {
-			cmd := podman.Cmd(append([]string{"exec", "-i", "-w", projectPath, container}, parts...)...)
-			cmd.Stdout = &out
-			cmd.Stderr = &out
-			runErr = runCall(cmd, container)
-		}
-		if err := runErr; err != nil {
+		if err := runSetupStepMCP(site, projectPath, container, native, step, &out); err != nil {
 			fmt.Fprintf(&out, "[WARN] %s failed: %v\n", step.Label, err)
 			failed++
 			continue
@@ -3895,6 +3940,35 @@ func execSetup(args map[string]any) (any, *rpcError) {
 	}
 	summary := fmt.Sprintf("%s setup: %d ran, %d skipped, %d failed.", fw.Label, ran, skipped, failed)
 	return toolOK(summary + "\n" + stripANSI(strings.TrimSpace(out.String()))), nil
+}
+
+// runSetupStepMCP runs one setup step in the checkout, or for a per_instance
+// step of an app with instances once per instance, as that instance, as lerd
+// setup does.
+func runSetupStepMCP(site *config.Site, projectPath, container string, native bool, step config.FrameworkSetupCmd, out *bytes.Buffer) error {
+	parts := strings.Fields(step.Command)
+	return site.RunSetupStep(step, func(inst string) error {
+		var env []string
+		if inst != "" {
+			var err error
+			if env, err = phpDet.InstanceEnv(projectPath, inst, "", parts); err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "\n--- %s as %s ---\n", step.Label, inst)
+		} else {
+			fmt.Fprintf(out, "\n--- %s ---\n", step.Label)
+		}
+		if native {
+			return runOnHost(projectPath, parts, out, env...)
+		}
+		args := []string{"exec", "-i", "-w", projectPath}
+		for _, e := range env {
+			args = append(args, "--env", e)
+		}
+		cmd := podman.Cmd(append(append(args, container), parts...)...)
+		cmd.Stdout, cmd.Stderr = out, out
+		return runCall(cmd, container)
+	})
 }
 
 func execSitePHP(args map[string]any) (any, *rpcError) {
@@ -4206,7 +4280,11 @@ func execDBImport(args map[string]any) (any, *rpcError) {
 	if err != nil {
 		return toolErr(err.Error()), nil
 	}
-	if db := strArg(args, "database"); db != "" {
+	db, err := dbDatabaseArg(projectPath, args)
+	if err != nil {
+		return toolErr(err.Error()), nil
+	}
+	if db != "" {
 		env.database = db
 	}
 
@@ -4230,12 +4308,37 @@ func execDBImport(args map[string]any) (any, *rpcError) {
 	return toolOK(msg), nil
 }
 
+// dbDatabaseArg is the database a db action works on: the one named, else the
+// named instance's, resolved as the CLI's -i is, so an app with instances
+// refuses without one. "" keeps the database the checkout names.
+func dbDatabaseArg(projectPath string, args map[string]any) (string, error) {
+	db, inst := strArg(args, "database"), strArg(args, "instance")
+	if db != "" {
+		if inst != "" {
+			return "", fmt.Errorf("instance names the database, so it takes no database")
+		}
+		return db, nil
+	}
+	return config.InstanceDatabaseFor(projectPath, inst, "")
+}
+
 // mcpSnapshotTarget resolves a snapshot target from MCP args. It honours an
 // explicit service override, then the project's .lerd.yaml db block (what
 // db_set persists), then falls back to .env — the same priority the CLI uses.
 func mcpSnapshotTarget(args map[string]any) (serviceops.SnapshotTarget, error) {
 	all := boolArg(args, "all_databases")
 	dbOverride := strArg(args, "database")
+	if all && strArg(args, "instance") != "" {
+		return serviceops.SnapshotTarget{}, fmt.Errorf("instance names one database, so it takes no all_databases")
+	}
+	// The instance names a database whatever service holds it, as the CLI's -i does.
+	if !all {
+		db, err := dbDatabaseArg(resolvedPath(args), args)
+		if err != nil {
+			return serviceops.SnapshotTarget{}, err
+		}
+		dbOverride = db
+	}
 	build := func(service, database string) serviceops.SnapshotTarget {
 		family := config.FamilyOfName(service)
 		if family == "" {

@@ -38,6 +38,10 @@ func ApplyDomainChange(site *config.Site, oldPrimary string) (warnings []error, 
 	warn("updating container hosts file", writeHostsFn())
 	warn("reloading nginx", reloadNginxFn())
 	warn("syncing .env to new primary domain", syncEnvFn(site, oldPrimary))
+	// The instances' values carry URLs under the primary, as the .env does.
+	if site.PrimaryDomain() != oldPrimary {
+		config.RefreshInstanceValues(site)
+	}
 	if site.IsGroupMain() {
 		warn("cascading group domain change", CascadeMainDomainChange(site))
 	}

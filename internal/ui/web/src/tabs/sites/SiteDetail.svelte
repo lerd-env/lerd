@@ -10,7 +10,7 @@
   import SiteEnvTab from './SiteEnvTab.svelte';
   import SiteNginxModal from '../../modals/SiteNginxModal.svelte';
   import SiteDebugTab from '$tabs/sites/SiteDebugTab.svelte';
-  import { resumeSite, loadSites, activeWorktreeDomain, siteHasLogSources, type Site } from '$stores/sites';
+  import { resumeSite, loadSites, activeWorktreeDomain, checkoutInstances, siteHasLogSources, type Site } from '$stores/sites';
   import { routeRest, goToTab } from '$stores/route';
   import { debugLens, isDebugLens, type DebugLens } from '$stores/debugLens';
   import { status as dumpsStatus, refreshStatus } from '$stores/dumps';
@@ -50,6 +50,13 @@
 
   let active = $state<TabId>(readStoredTab());
   let activeWorktreeBranch = $state<string>('');
+  // The instance the checkout's tab has picked, its first until one is picked;
+  // the URL, the workers, the logs and Tinker follow it.
+  let pickedInstance = $state('');
+  const activeInstance = $derived.by(() => {
+    const all = checkoutInstances(site, activeWorktreeBranch);
+    return (all.find((i) => i.name === pickedInstance) ?? all[0])?.name ?? '';
+  });
   let nginxOpen = $state(false);
   const canTinker = $derived(Boolean(site.uses_php));
   // A site without PHP has only browser events to show, so its Debug tab
@@ -201,6 +208,8 @@
     tabs={site.paused || !hasExtraTabs ? undefined : tabs}
     {activeWorktreeBranch}
     onWorktreeChange={pickWorktree}
+    instance={activeInstance}
+    onInstanceChange={(name) => (pickedInstance = name)}
     onOpenNginx={() => (nginxOpen = true)}
   />
   {#if site.paused}
@@ -225,9 +234,9 @@
       </div>
     </div>
   {:else if shown === 'overview'}
-    <SiteOverview {site} {activeWorktreeBranch} {build} />
+    <SiteOverview {site} {activeWorktreeBranch} instance={activeInstance} {build} />
   {:else if shown === 'logs'}
-    <SiteLogs {site} {activeWorktreeBranch} />
+    <SiteLogs {site} {activeWorktreeBranch} instance={activeInstance} />
   {:else if shown === 'build' && build}
     <SiteBuildTab {build} />
   {:else if shown === 'env'}
@@ -236,10 +245,10 @@
     {/key}
   {:else if shown === 'tinker'}
     {#key site.domain + '@' + activeWorktreeBranch}
-      <SiteTinkerTab {site} branch={activeWorktreeBranch} />
+      <SiteTinkerTab {site} branch={activeWorktreeBranch} instance={activeInstance} />
     {/key}
   {:else if shown === 'dumps'}
-    <SiteDebugTab siteName={site.name} framework={site.framework} domain={site.domain} branch={activeWorktreeBranch} phpLenses={Boolean(site.uses_php)} origin={site.can_profile ? `${site.tls ? 'https' : 'http'}://${activeWorktreeDomain(site, activeWorktreeBranch)}` : ''} />
+    <SiteDebugTab siteName={site.name} framework={site.framework} domain={site.domain} branch={activeWorktreeBranch} phpLenses={Boolean(site.uses_php)} origin={site.can_profile ? `${site.tls ? 'https' : 'http'}://${activeWorktreeDomain(site, activeWorktreeBranch, activeInstance)}` : ''} />
   {:else if activePlugin?.site_tab}
     <div class="flex-1 min-h-0 flex flex-col">
       <PluginFrame

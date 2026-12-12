@@ -21,11 +21,12 @@ const cpuHistoryLen = 60
 
 // dashAlert is one Needs-attention card. site is empty for a core service.
 type dashAlert struct {
-	site   string
-	title  string
-	detail []seg
-	worker string // crashed worker kind, restarted by r
-	advice string // a fix left to the user, shown in place of r
+	site     string
+	title    string
+	detail   []seg
+	worker   string // crashed worker kind, restarted by r
+	instance string // the instance whose copy of worker crashed
+	advice   string // a fix left to the user, shown in place of r
 }
 
 func (m *Model) dashAlerts() []dashAlert {
@@ -54,22 +55,27 @@ func (m *Model) dashAlerts() []dashAlert {
 		if name == "" {
 			name = s.Name
 		}
-		crashed := func(kind, where string, failing bool) {
-			if failing {
+		crashed := func(kind, where, instance string, failing bool) {
+			if failing && (where != "" || !s.RunsPerInstance(kind)) {
 				d := []seg{sp("worker ", colDim), sp(kind, nil), sp(" crashed"+where, colDim)}
-				out = append(out, dashAlert{site: s.Name, title: name, detail: d, worker: kind})
+				out = append(out, dashAlert{site: s.Name, title: name, detail: d, worker: kind, instance: instance})
 			}
 		}
-		crashed("queue", "", s.QueueFailing)
-		crashed("schedule", "", s.ScheduleFailing)
-		crashed("horizon", "", s.HorizonFailing)
-		crashed("reverb", "", s.ReverbFailing)
+		crashed("queue", "", "", s.QueueFailing)
+		crashed("schedule", "", "", s.ScheduleFailing)
+		crashed("horizon", "", "", s.HorizonFailing)
+		crashed("reverb", "", "", s.ReverbFailing)
 		for _, fw := range s.FrameworkWorkers {
-			crashed(fw.Name, "", fw.Failing)
+			crashed(fw.Name, "", "", fw.Failing)
 		}
 		for _, wt := range s.Worktrees {
 			for _, fw := range wt.FrameworkWorkers {
-				crashed(fw.Name, " on "+wt.Branch, fw.Failing)
+				crashed(fw.Name, " on "+wt.Branch, "", fw.Failing)
+			}
+		}
+		for _, inst := range s.Instances {
+			for _, w := range inst.Workers {
+				crashed(w.Name, " on "+inst.Name, inst.Name, w.Failing)
 			}
 		}
 	}
@@ -99,7 +105,7 @@ func (m *Model) dashFix(a dashAlert) tea.Cmd {
 	}
 	for i := range m.snap.Services {
 		svc := &m.snap.Services[i]
-		if svc.WorkerSite == a.site && svc.WorkerKind == a.worker {
+		if svc.WorkerSite == a.site && svc.WorkerKind == a.worker && svc.WorkerInstance == a.instance {
 			return tea.Sequence(m.workerActionCmd(svc, "restart"), loadCmd())
 		}
 	}
