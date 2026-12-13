@@ -14,5 +14,7 @@ import ro from './ro.js'
 import it from './it.js'
 import pl from './pl.js'
 import vi from './vi.js'
+import hi from './hi.js'
+import bn from './bn.js'
 
-export const MESSAGES = { en, es, pt, fr, de, id, nl, tr, zh, 'zh-TW': zhTW, ja, ro, it, pl, vi }
+export const MESSAGES = { en, es, pt, fr, de, id, nl, tr, zh, 'zh-TW': zhTW, ja, ro, it, pl, vi, hi, bn }

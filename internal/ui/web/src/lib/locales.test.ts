@@ -14,9 +14,11 @@ import ro from '../../messages/ro.json';
 import itLocale from '../../messages/it.json';
 import pl from '../../messages/pl.json';
 import viLocale from '../../messages/vi.json';
+import hi from '../../messages/hi.json';
+import bn from '../../messages/bn.json';
 import { LOCALES, LOCALE_LABELS, LOCALE_CODES } from '../stores/locale';
 
-const locales: Record<string, Record<string, unknown>> = { en, es, pt, fr, de, id, nl, tr, zh, 'zh-TW': zhTW, ja, ro, it: itLocale, pl, vi: viLocale };
+const locales: Record<string, Record<string, unknown>> = { en, es, pt, fr, de, id, nl, tr, zh, 'zh-TW': zhTW, ja, ro, it: itLocale, pl, vi: viLocale, hi, bn };
 const baseKeys = Object.keys(en).sort();
 // The parsed catalogues above keep the last of a repeated key, so a duplicate
 // is invisible to every check that reads them; only the raw text shows it.
@@ -74,5 +76,7 @@ describe('UI locale message files', () => {
     expect(LOCALES).toContain('it');
     expect(LOCALES).toContain('pl');
     expect(LOCALES).toContain('vi');
+    expect(LOCALES).toContain('hi');
+    expect(LOCALES).toContain('bn');
   });
 });

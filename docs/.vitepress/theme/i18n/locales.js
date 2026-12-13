@@ -16,6 +16,8 @@ export const LOCALES = {
   it: { label: 'Italiano', path: '/it/', og: 'it_IT' },
   pl: { label: 'Polski', path: '/pl/', og: 'pl_PL' },
   vi: { label: 'Tiếng Việt', path: '/vi/', og: 'vi_VN' },
+  hi: { label: 'हिन्दी', path: '/hi/', og: 'hi_IN' },
+  bn: { label: 'বাংলা', path: '/bn/', og: 'bn_BD' },
 }
 
 export const STORAGE_KEY = 'lerd-lang'
