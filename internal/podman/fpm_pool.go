@@ -34,9 +34,10 @@ pm.process_idle_timeout = %ds
 // writeFPMPool writes the pool file from the saved config, reporting whether
 // ondemand is on. Off leaves any old file alone: nothing mounts it then.
 func writeFPMPool() (bool, error) {
+	// An unreadable config reads as off, as it does for the renderer's other mounts.
 	cfg, err := config.LoadGlobal()
 	if err != nil || !cfg.PHP.FPMOnDemand {
-		return false, err
+		return false, nil
 	}
 	path := config.FPMPoolFile()
 	if info, err := os.Stat(path); err == nil && info.IsDir() {
@@ -51,12 +52,15 @@ func writeFPMPool() (bool, error) {
 // fpmPoolMountLine returns the pool's Volume= line, newline included, or ""
 // while off so the quadlet stays as it was. It writes the file because every
 // render passes through, and a missing mount source stops the container.
-func fpmPoolMountLine() string {
+func fpmPoolMountLine() (string, error) {
 	on, err := writeFPMPool()
-	if err != nil || !on {
-		return ""
+	if err != nil {
+		return "", fmt.Errorf("writing the ondemand pool file: %w", err)
 	}
-	return "Volume=" + config.FPMPoolFile() + ":" + fpmPoolTarget + ":ro\n"
+	if !on {
+		return "", nil
+	}
+	return "Volume=" + config.FPMPoolFile() + ":" + fpmPoolTarget + ":ro\n", nil
 }
 
 var fpmContainerName = regexp.MustCompile(`^lerd-(php\d+-fpm|cfpm-.+)$`)

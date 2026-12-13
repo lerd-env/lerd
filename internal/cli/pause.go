@@ -159,6 +159,9 @@ func setSiteContainerAutostart(site *config.Site, on bool) bool {
 	return podman.SetQuadletAutostart(unit, on)
 }
 
+// unpauseWriteCustomFPM rewrites a custom-FPM site's quadlet, a seam for tests.
+var unpauseWriteCustomFPM = podman.WriteCustomFPMQuadlet
+
 // pauseNginxReload is the nginx reload pause and unpause use, a seam for tests.
 var pauseNginxReload = webserver.ReloadOrWarn
 
@@ -253,6 +256,14 @@ func UnpauseSite(name string) error {
 
 	if err := ensureSiteNode(*site, cliReporter{}); err != nil {
 		return fmt.Errorf("%s stays paused: %w", site.Name, err)
+	}
+
+	// Pool and ini switches rewrite only running custom-FPM sites, so a paused
+	// one is brought up to date here, before the autostart below is re-armed.
+	if site.IsCustomFPM() {
+		if err := unpauseWriteCustomFPM(site.Name, site.PHPVersion); err != nil {
+			feedback.Warn("updating the quadlet for %s: %v", site.Name, err)
+		}
 	}
 
 	// Re-arm the container's quadlet [Install] that PauseSite stripped, before

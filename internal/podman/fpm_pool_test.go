@@ -2,6 +2,7 @@ package podman
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -133,4 +134,26 @@ func stubFPMReload(t *testing.T, running []string, signalled *[]string) {
 	runningContainerNames = func() ([]string, error) { return running, nil }
 	signalFPMReload = func(name string) error { *signalled = append(*signalled, name); return nil }
 	t.Cleanup(func() { runningContainerNames, signalFPMReload = oldList, oldSignal })
+}
+
+// A pool file that cannot be written must fail the render, not quietly drop the
+// mount and leave FPM on pm = dynamic while the setting says ondemand.
+func TestFPMQuadletFailsWhenThePoolFileCannotBeWritten(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	if err := config.UpdateGlobal(func(c *config.GlobalConfig) { c.PHP.FPMOnDemand = true }); err != nil {
+		t.Fatalf("UpdateGlobal: %v", err)
+	}
+	blocker := filepath.Dir(config.FPMPoolFile())
+	if err := os.MkdirAll(filepath.Dir(blocker), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(blocker, []byte("not a directory"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := renderFPMQuadletContent("8.4"); err == nil {
+		t.Fatal("render succeeded although the pool file could not be written")
+	}
 }
