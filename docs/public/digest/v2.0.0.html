@@ -671,7 +671,11 @@
 <div class="card"><div class="card-pills"><span class="pill fix">FIX</span><span class="pill ui">UI</span></div><h4>Healthy with an update out <a class="pr" href="https://github.com/lerd-env/lerd/pull/3019">#3019</a></h4><p>An available update turned System health yellow. <b>The card now only says whether lerd works</b>; the update tag stays beside lerd.</p></div>
 </div>
 <div class="cards three">
+<div class="card"><div class="card-pills"><span class="pill fix">FIX</span></div><h4>SQLite lets a site sleep <a class="pr" href="https://github.com/lerd-env/lerd/pull/3049">#3049</a></h4><p>A scheduler writing its SQLite file every minute counted as coding, so <b>the site and its services never went idle</b>. SQLite files and their siblings no longer count; migrations still do.</p></div>
+<div class="card"><div class="card-pills"><span class="pill fix">FIX</span></div><h4>Install keeps a sleeper asleep <a class="pr" href="https://github.com/lerd-env/lerd/pull/3051">#3051</a></h4><p><code>lerd install</code> replaced a suspended host-proxy site's waking page and restarted its dev server. <b>It now leaves both as the idle engine set them</b>.</p></div>
 <div class="card"><div class="card-pills"><span class="pill fix">FIX</span></div><h4>Less FastCGI churn <a class="pr" href="https://github.com/lerd-env/lerd/pull/2959">#2959</a></h4><p>Host nginx runs 4 workers keeping 24 connections each to a native pool, so <b>bursts stop filling TIME_WAIT</b>, contributed by @mvanhorn.</p></div>
+</div>
+<div class="cards three">
 <div class="card"><div class="card-pills"><span class="pill fix">FIX</span></div><h4>Smaller fixes <a class="pr" href="https://github.com/lerd-env/lerd/pull/2957">#2957</a> <a class="pr" href="https://github.com/lerd-env/lerd/pull/2963">#2963</a> <a class="pr" href="https://github.com/lerd-env/lerd/pull/2993">#2993</a> <a class="pr" href="https://github.com/lerd-env/lerd/pull/3013">#3013</a> <a class="pr" href="https://github.com/lerd-env/lerd/pull/3036">#3036</a></h4><p>The memory banner stays dismissed, <code>lerd link</code> names a pin it moved, a host-proxy worktree keeps its proxy when vite starts, an unused native pool reads idle, and <code>runtime:use --site</code> takes a site's name.</p></div>
 </div>
 </div></section>

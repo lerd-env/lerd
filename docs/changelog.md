@@ -19,6 +19,8 @@ A patch for the 2.0 line: a Go toolchain update for five standard library adviso
 
 ### Fixed
 
+- **SQLite writes no longer keep a site awake under idle-suspend** (#3049). The source watcher counted any write under `database/` as someone coding, so an app's scheduler writing its SQLite database every minute kept the site awake, and every service it uses with it. Writes to SQLite files and their `-wal`, `-shm` and `-journal` siblings no longer count, while migrations and the rest of the source tree still do.
+- **`lerd install` leaves an idle-suspended host-proxy site asleep** (#3051). Install rewrote its waking page to the real vhost and restarted its dev server while the idle engine still held it suspended. It now keeps the waking page and leaves the suspended dev server down.
 - **The notification bell holds as many entries as lerd keeps** (#3042). It capped its list at 50 while lerd-ui stores the last 200, so older notifications were unreachable from the dashboard and the unread count stopped at 50.
 - **Dismissing the Podman Machine memory banner lasts across reloads** (#2957). It used to come back on every page load while its kill count only resets when the VM reboots, so on a Mac with no memory left to give it returned on every visit for weeks.
 - **`lerd link` names a `.php-version` pin it moved, and `lerd isolate` checks the range before a site is linked** (#2963). In a directory that is not linked yet, `isolate` now checks the framework range and the project's composer requirement and refuses with nothing written, and with `--force` it writes the pin and warns which version link will run.
