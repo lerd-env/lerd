@@ -214,6 +214,10 @@ func WatchSourceFiles(getTargets func() []SourceTarget, debounce time.Duration, 
 					}
 				}
 			}
+			// After the directory check, so a new directory named like a SQLite file is still watched.
+			if config.SkipSourceFile(filepath.Base(event.Name)) {
+				continue
+			}
 			mu.Lock()
 			key := dirKey[filepath.Dir(event.Name)]
 			if key != "" {

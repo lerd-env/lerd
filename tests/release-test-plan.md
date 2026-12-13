@@ -866,6 +866,8 @@ The store's package layer sits under the definitions:
       `schedule_stop` stops it
 - [ ] With redis stopped and `QUEUE_CONNECTION=redis # a comment` in `.env`,
       `lerd worker start queue` refuses and says to start redis
+- [ ] With idle-suspend on, a file in `database/` ending in `-wal` written every
+      15s does not keep the site awake, and saving a migration wakes it
 
 ---
 
