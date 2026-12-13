@@ -151,6 +151,9 @@ if [ "$scheme" = https ]; then
 fi
 lerd worktree remove --force "$(wt "vmo$tag")" </dev/null >/dev/null 2>&1
 git branch -q -D "vmo$tag" 2>/dev/null
+key=$(grep '^APP_KEY=' .env)
+printf '  APP_KEY: ""\n' >>.lerd.yaml
+check "7.31 [partial] an empty APP_KEY in env_overrides leaves the main checkout's key in place" bash -c "[ -n '${key#APP_KEY=}' ] && lerd env >/dev/null 2>&1 && grep -Fqx '$key' .env"
 printf '  DB_CONNECTION: vmskipped\n' >>.lerd.yaml
 check_out "7.31 [partial] lerd env skips a connection key env_overrides sets in the main checkout" 'DB_CONNECTION, skipped in the main checkout' bash -c "lerd env 2>&1; ! grep -q '^DB_CONNECTION=vmskipped' .env"
 cp /tmp/lerd-vm-lerd.yaml .lerd.yaml && cp /tmp/lerd-vm-env .env
