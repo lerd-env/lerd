@@ -75,3 +75,39 @@ func TestRegenerateHostWorkersForSite_skipsIdleSuspended(t *testing.T) {
 		t.Error("non-suspended host worker echo should still be regenerated")
 	}
 }
+
+// The same holds for a host-proxy site's dev server: install's host worker
+// re-sync restarted it on a sleeping site, which put the proxy vhost back
+// on a stopped port until the engine suspended it again.
+func TestRegenerateHostWorkersForSite_skipsIdleSuspendedHostProxy(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+
+	rec := &recordingMgr{enabledProbed: map[string]bool{}}
+	prev := services.Mgr
+	services.Mgr = rec
+	t.Cleanup(func() { services.Mgr = prev })
+
+	for _, name := range []string{"asleep", "awake"} {
+		dir := filepath.Join(tmp, name)
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("proxy:\n  command: npm run start:dev\n  port: 3000\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		site := config.Site{Name: name, Path: dir, HostPort: 3000, HostCommand: "npm run start:dev"}
+		if name == "asleep" {
+			site.IdleSuspendedWorkers = []string{hostProxyWorkerName}
+		}
+		RegenerateHostWorkersForSite(site)
+	}
+
+	if rec.enabledProbed[hostProxyWorkerUnit("asleep")] {
+		t.Error("the suspended dev server was regenerated; it must be skipped to stay asleep")
+	}
+	if !rec.enabledProbed[hostProxyWorkerUnit("awake")] {
+		t.Error("an awake site's dev server should still be regenerated")
+	}
+}

@@ -1959,6 +1959,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
       lerd publishes, shows up in `lerd db:snapshot:auto status` once opted in
 - [ ] The MCP `logs` tool lists `build` for a compiled site and its fetch
       returns the compiler's error from a failed build
+- [ ] `lerd install` while a dev server sleeps keeps its waking vhost
+      (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port
 
 ## Sign-off
 
