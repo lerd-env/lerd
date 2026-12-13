@@ -171,6 +171,8 @@ git -C "$nest/inner" worktree add -q "$nest/inner-vmnb$tag" -b "vmnb$tag"
 echo "<?php echo 'inner-branch';" >"$nest/inner-vmnb$tag/public/index.php"
 git -C "$nest/outer" worktree add -q "$nest/outer-vmnc$tag" -b "vmnc$tag"
 check "the nested and outer worktree vhosts appear" wait_for 120 test -f "$confd/$inner_wt.conf" -a -f "$confd/$outer_wt.conf"
+# The vhost file lands before nginx reloads it, so wait until it serves the branch.
+check "and the nested worktree serves its branch" wait_for 30 bash -c "[ \"\$(curl -k -s --max-time 10 http://$inner_wt)\" = inner-branch ]"
 git -C "$nest/outer" worktree remove --force "$nest/outer-vmnc$tag"
 wait_for 120 test ! -f "$confd/$outer_wt.conf"
 check_out "7.32 [partial] removing the outer site's worktree leaves the nested site's worktree serving its branch" '^inner-branch$' curl -k -s --max-time 30 "http://$inner_wt"
