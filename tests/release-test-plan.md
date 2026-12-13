@@ -1878,6 +1878,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] A site's runtime dropdown sits in front of Node's and lists the
       default version once, plus the version a pin names when it equals the
       default
+- [ ] `lerd install` while a dev server sleeps keeps its waking vhost
+      (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port
 
 ## Sign-off
 

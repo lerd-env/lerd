@@ -279,13 +279,16 @@ func RestoreSitesAfterServiceWake(names []string) {
 	}
 }
 
-// rewakeSleepingSites puts the waking vhost back on every site whose services
-// idle-suspend holds asleep. A vhost refresh writes the real vhost, which would
-// send the next request to a stopped service instead of waking it.
+// rewakeSleepingSites puts the waking vhost back on every site whose services or
+// host-proxy dev server sleep. A vhost refresh writes the real vhost, which would
+// send the next request to a stopped backend instead of waking it.
 func rewakeSleepingSites(sites []config.Site) {
 	swapped := false
 	for i := range sites {
-		if sites[i].Paused || sites[i].Ignored || !siteWaitsOnSleepingService(sites[i].Name) {
+		if sites[i].Paused || sites[i].Ignored {
+			continue
+		}
+		if !siteWaitsOnSleepingService(sites[i].Name) && !hostProxyVhostSwapApplies(sites[i].IsHostProxy(), sites[i].IdleSuspendedWorkers) {
 			continue
 		}
 		if err := idleSwapToWaking(&sites[i]); err != nil {
