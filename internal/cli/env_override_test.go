@@ -240,15 +240,19 @@ func TestRunEnv_KeepsAnAppKeyEnvOverridesDeclare(t *testing.T) {
 // An empty application key in env_overrides must not blank a working one, or
 // the key generation that follows replaces it and encrypted values are lost.
 func TestRunEnv_KeepsTheExistingAppKeyOverAnEmptyEnvOverride(t *testing.T) {
-	dir, _ := foreignDBSite(t, "APP_KEY=base64:existing\n")
-	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("env_overrides:\n  APP_KEY: \"\"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := runEnv(nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	if got := envOf(t, dir); !strings.Contains(got, "APP_KEY=base64:existing\n") {
-		t.Errorf("the existing key was replaced:\n%s", got)
+	for name, value := range map[string]string{"plain": `""`, "double-quoted": `'""'`, "single-quoted": `"''"`} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := foreignDBSite(t, "APP_KEY=base64:existing\n")
+			if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("env_overrides:\n  APP_KEY: "+value+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := runEnv(nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			if got := envOf(t, dir); !strings.Contains(got, "APP_KEY=base64:existing\n") {
+				t.Errorf("the existing key was replaced:\n%s", got)
+			}
+		})
 	}
 }
 
