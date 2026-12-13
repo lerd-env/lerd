@@ -1286,6 +1286,8 @@
   "system_idle_minutes": "分",
   "system_idle_services": "未使用のサービスをスリープ",
   "system_idle_servicesHint": "サービスを使うすべてのサイトがアイドルになったら、そのサービスも停止します。次のリクエストかダッシュボードを開くと起動します。",
+  "system_idle_fpm": "アイドル中の PHP-FPM メモリを解放",
+  "system_idle_fpmHint": "PHP-FPM の子プロセスは上のタイムアウトの間アイドルだと終了するため、使われていない PHP バージョンはアプリのメモリを保持しません。切り替えると PHP-FPM コンテナとそのワーカーが再起動します。",
   "system_idle_timeoutLabel": "アイドルタイムアウト",
   "system_idle_title": "アイドル時サスペンド",
   "system_idle_toggleOff": "アイドル時サスペンドを無効化",

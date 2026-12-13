@@ -32,6 +32,9 @@
     toggleMCP
   } from '$stores/autostart';
   import { idleEnabled, idleTimeoutMinutes, idleServices, loadIdle, saveIdle } from '$stores/idle';
+  import { fpmOnDemand, loadFpmOnDemand, saveFpmOnDemand } from '$stores/phpOnDemand';
+  import { phpRuntime, loadPHPRuntime } from '$stores/phpRuntime';
+  import { notifyLocalFailure } from '$lib/notify';
   import { setStreamingEnabled } from '$stores/workspaces';
   import Toggle from '$components/Toggle.svelte';
   import DetailButton from '$components/DetailButton.svelte';
@@ -75,6 +78,8 @@
     loadRemoteControl();
     loadAutostart();
     loadIdle();
+    loadFpmOnDemand();
+    loadPHPRuntime();
   });
 
   const userPalettes = $derived($palettes.filter((p) => p.source === 'user'));
@@ -104,6 +109,18 @@
       await saveIdle({ services: !$idleServices });
     } finally {
       idleBusy = false;
+    }
+  }
+
+  // Restarts every PHP-FPM container, so it takes a few seconds and can fail.
+  let fpmBusy = $state(false);
+  async function onToggleFpmOnDemand() {
+    fpmBusy = true;
+    try {
+      const err = await saveFpmOnDemand(!$fpmOnDemand);
+      if (err) notifyLocalFailure('php_ondemand', m.system_idle_fpm(), err);
+    } finally {
+      fpmBusy = false;
     }
   }
 
@@ -534,6 +551,22 @@
         {/if}
       {/snippet}
     </SettingRow>
+    <!-- Native pools are always ondemand, so there is nothing to switch there. -->
+    {#if $phpRuntime !== 'native'}
+      <SettingRow title={m.system_idle_fpm()} description={m.system_idle_fpmHint()}>
+        {#snippet control()}
+          {#if $accessMode.localControl}
+            <Toggle on={$fpmOnDemand} loading={fpmBusy} onclick={onToggleFpmOnDemand} title={m.system_idle_fpm()} />
+          {:else}
+            <StatusPill
+              size="sm"
+              tone={$fpmOnDemand ? 'ok' : 'muted'}
+              label={$fpmOnDemand ? m.common_enabled() : m.common_disabled()}
+            />
+          {/if}
+        {/snippet}
+      </SettingRow>
+    {/if}
     </SettingsList>
 
     {#if $status.dns?.enabled !== false}

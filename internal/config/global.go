@@ -148,6 +148,10 @@ type GlobalConfig struct {
 		// PHP version, so half a machine cannot be moved. Read it through
 		// PHPRuntimeMode().
 		Runtime string `yaml:"runtime,omitempty" mapstructure:"runtime"`
+		// FPMOnDemand runs every FPM container's pool as pm = ondemand, so its
+		// children exit after the idle-suspend timeout instead of holding the
+		// memory a served app left them. Toggled via `lerd php:ondemand`.
+		FPMOnDemand bool `yaml:"fpm_ondemand,omitempty" mapstructure:"fpm_ondemand"`
 	} `yaml:"php" mapstructure:"php"`
 	Node struct {
 		DefaultVersion string `yaml:"default_version" mapstructure:"default_version"`

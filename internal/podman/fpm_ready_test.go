@@ -68,7 +68,8 @@ func indexOf(s, sub string) int {
 // so the command printed a tick over a site that was down. Only the per-version
 // FPM containers wait; nothing else sits behind nginx the same way.
 func TestIsFPMUnit(t *testing.T) {
-	for _, u := range []string{"lerd-php85-fpm", "lerd-php74-fpm"} {
+	// A site's custom FPM image sits behind nginx exactly like the shared pool.
+	for _, u := range []string{"lerd-php85-fpm", "lerd-php74-fpm", "lerd-cfpm-shop"} {
 		if !isFPMUnit(u) {
 			t.Errorf("isFPMUnit(%q) = false, want true", u)
 		}

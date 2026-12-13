@@ -1286,6 +1286,8 @@
   "system_idle_minutes": "minute",
   "system_idle_services": "Adoarme serviciile nefolosite",
   "system_idle_servicesHint": "Oprește și un serviciu după ce toate site-urile care îl folosesc sunt inactive. Următoarea cerere sau deschiderea panoului îl trezește.",
+  "system_idle_fpm": "Eliberează memoria PHP-FPM neutilizată",
+  "system_idle_fpmHint": "Procesele copil PHP-FPM se opresc după ce au stat inactive cât timpul de mai sus, astfel o versiune PHP nefolosită nu ține memorie pentru aplicație. Comutarea repornește containerele PHP-FPM și workerii lor.",
   "system_idle_timeoutLabel": "Timp de inactivitate",
   "system_idle_title": "Suspendare la inactivitate",
   "system_idle_toggleOff": "Dezactivează suspendarea la inactivitate",

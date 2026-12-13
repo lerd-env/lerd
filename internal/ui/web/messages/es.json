@@ -1286,6 +1286,8 @@
   "system_idle_minutes": "minutos",
   "system_idle_services": "Dormir servicios sin uso",
   "system_idle_servicesHint": "También detiene un servicio cuando todos los sitios que lo usan están inactivos. La siguiente petición o visita al panel lo despierta.",
+  "system_idle_fpm": "Liberar memoria de PHP-FPM inactivo",
+  "system_idle_fpmHint": "Los procesos hijo de PHP-FPM terminan tras estar inactivos durante el tiempo de arriba, así una versión de PHP que nadie usa no retiene memoria de la app. Cambiarlo reinicia los contenedores PHP-FPM y sus workers.",
   "system_idle_timeoutLabel": "Tiempo de inactividad",
   "system_idle_title": "Suspensión por inactividad",
   "system_idle_toggleOff": "Desactivar suspensión por inactividad",
