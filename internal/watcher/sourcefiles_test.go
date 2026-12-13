@@ -268,3 +268,42 @@ func watchInBackground(t *testing.T, targets func() []SourceTarget, debounce tim
 		<-done
 	})
 }
+
+// A scheduler writing an app's SQLite database every minute is not someone
+// coding, and counting it kept the site, and every service it uses, awake.
+func TestWatchSourceFiles_sqliteWritesAreNotActivity(t *testing.T) {
+	root := t.TempDir()
+	dbDir := filepath.Join(root, "database")
+	migrations := filepath.Join(dbDir, "migrations")
+	if err := os.MkdirAll(migrations, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	activity := make(chan string, 8)
+	watchInBackground(t,
+		func() []SourceTarget { return []SourceTarget{{Key: "mysite", Dirs: []string{dbDir}}} },
+		40*time.Millisecond,
+		func(key string) { activity <- key },
+	)
+	time.Sleep(300 * time.Millisecond)
+
+	for _, name := range []string{"database.sqlite", "database.sqlite-wal", "database.sqlite-shm", "database.sqlite-journal", "app.db", "app.sqlite3"} {
+		if err := os.WriteFile(filepath.Join(dbDir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case key := <-activity:
+		t.Fatalf("a SQLite write reported activity (%q)", key)
+	case <-time.After(600 * time.Millisecond):
+	}
+
+	if err := os.WriteFile(filepath.Join(migrations, "2026_01_01_create_users.php"), []byte("<?php"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-activity:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no activity for a new migration")
+	}
+}

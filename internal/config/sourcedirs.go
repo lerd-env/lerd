@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // DefaultSourceDirs are the project subdirectories watched for "active coding"
@@ -55,4 +56,22 @@ func SkipSourceDir(name string) bool {
 		return true
 	}
 	return len(name) > 1 && name[0] == '.'
+}
+
+// sqliteSuffixes end the files an app's SQLite database is made of. Its workers
+// write them on their own (a scheduler every minute), which is not coding.
+var sqliteSuffixes = []string{
+	".sqlite", ".sqlite3", ".db",
+	"-wal", "-shm", "-journal",
+}
+
+// SkipSourceFile reports whether a write to the named file should not count as
+// source activity.
+func SkipSourceFile(name string) bool {
+	for _, suf := range sqliteSuffixes {
+		if strings.HasSuffix(name, suf) {
+			return true
+		}
+	}
+	return false
 }
