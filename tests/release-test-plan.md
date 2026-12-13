@@ -1928,6 +1928,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] The declared port comes back on a restart once it is free
 - [ ] A dev server stopped a second after it starts stops within seconds, not
       systemd's default 90
+- [ ] `lerd install` while the dev server sleeps keeps its waking vhost
+      (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port
 - [ ] A sleeping site whose port was taken meanwhile wakes on another
 - [ ] `lerd start` moves a site whose port is taken
 - [ ] A port edited in `.lerd.yaml` reaches nginx and the server on `lerd link`

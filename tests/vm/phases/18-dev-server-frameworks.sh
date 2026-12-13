@@ -480,6 +480,8 @@ check "and it serves again" wait_for 60 answers "$nest" 'Hello SAVED'
 lerd idle on </dev/null >/dev/null 2>&1
 lerd idle timeout 1m </dev/null
 check "the site falls asleep" wait_for 240 bash -c "! systemctl --user is-active -q $(unit "$nest")"
+lerd install </dev/null >/dev/null 2>&1
+check_out "18.20 lerd install keeps a sleeping site on its waking vhost" '_lerd/wake' cat "$CONFD/$(site_host "$nest").conf"
 hold_port "$port"
 check "18.20 a sleeping site wakes on another port" answers "$nest" 'Hello SAVED'
 check "18.20 with nginx following" wait_for 30 moved "$nest"
