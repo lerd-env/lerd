@@ -5024,6 +5024,11 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 					if parts[2] == "start" {
+						// What can refuse runs here, so the toggle shows it; the start runs on.
+						if err := checkInstanceWorkerStartFn(site, targetPath, instance, workerName); err != nil {
+							writeJSON(w, SiteActionResponse{Error: err.Error()})
+							return
+						}
 						go startInstanceWorkerFn(site, targetPath, instance, workerName, nil) //nolint:errcheck
 					} else if err := stopInstanceWorkerFn(site, targetPath, instance, workerName); err != nil {
 						writeJSON(w, SiteActionResponse{Error: err.Error()})
@@ -7450,10 +7455,11 @@ var startFrameworkWorkerFn = cli.StartFrameworkWorker
 // Seams for the dashboard's instance actions, the same code as lerd instance
 // add and remove and lerd worker start and stop with -i.
 var (
-	addInstanceFn         = cli.AddInstance
-	removeInstanceFn      = cli.RemoveInstance
-	startInstanceWorkerFn = cli.StartInstanceWorker
-	stopInstanceWorkerFn  = cli.StopInstanceWorker
+	addInstanceFn              = cli.AddInstance
+	removeInstanceFn           = cli.RemoveInstance
+	startInstanceWorkerFn      = cli.StartInstanceWorker
+	checkInstanceWorkerStartFn = cli.CheckInstanceWorkerStart
+	stopInstanceWorkerFn       = cli.StopInstanceWorker
 )
 
 // handleSettingsPHPRuntime switches the install between the container and

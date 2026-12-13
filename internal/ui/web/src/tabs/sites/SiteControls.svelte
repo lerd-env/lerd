@@ -70,7 +70,11 @@
     if (copy) {
       key = `${key}@${inst}`;
       ({ running, failing } = copy);
-      toggle = () => toggleWorker(site, copy, activeWorktreeBranch, inst);
+      toggle = async () => {
+        const r = await toggleWorker(site, copy, activeWorktreeBranch, inst);
+        if (!r.ok) openErrorModal(r.error || m.common_requestFailed());
+        return r;
+      };
     }
     const on = Boolean(running);
     const pending = isPending(key);

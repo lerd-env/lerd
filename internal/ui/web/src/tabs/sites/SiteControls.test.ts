@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, fireEvent } from '@testing-library/svelte';
+import { render, fireEvent, waitFor } from '@testing-library/svelte';
+import { get } from 'svelte/store';
+import { modal } from '$stores/modals';
 import { runtimes, setSiteRuntimeVersion } from '$stores/runtimes';
 
 vi.mock('$stores/runtimes', async (importOriginal) => {
@@ -122,6 +124,18 @@ describe('SiteControls on an app with instances', () => {
     const urls = fetchMock.mock.calls.map((c) => String(c[0]));
     expect(urls).toContainEqual(expect.stringMatching(/\/api\/sites\/app\.test\/worker:queue:start\?instance=us$/));
     expect(urls).toContainEqual(expect.stringMatching(/\/api\/sites\/app\.test\/worker:vite:start$/));
+    vi.unstubAllGlobals();
+  });
+
+  // The server refuses a start it cannot make, such as an instance that does not run the worker.
+  it("shows why the server refused the picked instance's start", async () => {
+    vi.stubGlobal('fetch', vi.fn(async () =>
+      new Response(JSON.stringify({ ok: false, error: 'instance us does not run queue' }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    ));
+    const page = render(SiteControls, { props: { site: app, instance: 'us' } });
+    await fireEvent.click(page.getByRole('button', { name: 'Queue' }));
+    await waitFor(() => expect(get(modal).error?.message).toBe('instance us does not run queue'));
+    modal.set({ kind: null });
     vi.unstubAllGlobals();
   });
 

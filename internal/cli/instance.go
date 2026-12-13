@@ -177,15 +177,8 @@ func RemoveInstance(site *config.Site, name string) error {
 // at sitePath, the site's or a worktree's: lerd worker start <name> -i <instance>.
 // tuned carries the tune_command values the user overrode, nil when none were.
 func StartInstanceWorker(site *config.Site, sitePath, instance, name string, tuned map[string]string) error {
-	_, fw, phpVersion, err := resolveSiteAndFramework(sitePath)
+	w, phpVersion, err := instanceWorkerToStart(site, sitePath, instance, name)
 	if err != nil {
-		return err
-	}
-	w, err := frameworkWorkerFrom(fw, name)
-	if err != nil {
-		return err
-	}
-	if err := checkWorkerInstance(site, sitePath, name, w, instance); err != nil {
 		return err
 	}
 	if err := persistWorkerOptions(sitePath, name, w, tuned); err != nil {
@@ -194,6 +187,30 @@ func StartInstanceWorker(site *config.Site, sitePath, instance, name string, tun
 	// Not recorded: the instance's list already runs it, and recording would
 	// make it the site's, run by every instance without a list.
 	return startWorkerAs(site.Name, sitePath, instance, phpVersion, name, w, false)
+}
+
+// CheckInstanceWorkerStart refuses what StartInstanceWorker would refuse, for
+// the dashboard, which answers before it starts the worker in the background.
+func CheckInstanceWorkerStart(site *config.Site, sitePath, instance, name string) error {
+	_, _, err := instanceWorkerToStart(site, sitePath, instance, name)
+	return err
+}
+
+// instanceWorkerToStart resolves the worker one instance's start runs, and the
+// checkout's PHP version, or refuses the start.
+func instanceWorkerToStart(site *config.Site, sitePath, instance, name string) (config.FrameworkWorker, string, error) {
+	_, fw, phpVersion, err := resolveSiteAndFramework(sitePath)
+	if err != nil {
+		return config.FrameworkWorker{}, "", err
+	}
+	w, err := frameworkWorkerFrom(fw, name)
+	if err != nil {
+		return config.FrameworkWorker{}, "", err
+	}
+	if err := checkWorkerInstance(site, sitePath, name, w, instance); err != nil {
+		return config.FrameworkWorker{}, "", err
+	}
+	return w, phpVersion, nil
 }
 
 // StopInstanceWorker stops one instance's copy of a worker on the checkout at

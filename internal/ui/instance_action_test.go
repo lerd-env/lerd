@@ -105,13 +105,22 @@ func postRaw(t *testing.T, url string) string {
 }
 
 // A worker toggle naming an instance starts or stops only that instance's copy
-// on the site's own checkout, starting it in the background like other starts.
+// on the site's own checkout, starting it in the background like other starts
+// once the checks that can refuse it have passed, so a refusal reaches the toggle.
 func TestWorkerAction_withAnInstanceTargetsItsCopy(t *testing.T) {
 	instanceActionSite(t)
 	site, _ := config.FindSite("acme")
-	prevStart, prevStop := startInstanceWorkerFn, stopInstanceWorkerFn
-	t.Cleanup(func() { startInstanceWorkerFn, stopInstanceWorkerFn = prevStart, prevStop })
+	prevStart, prevCheck, prevStop := startInstanceWorkerFn, checkInstanceWorkerStartFn, stopInstanceWorkerFn
+	t.Cleanup(func() {
+		startInstanceWorkerFn, checkInstanceWorkerStartFn, stopInstanceWorkerFn = prevStart, prevCheck, prevStop
+	})
 
+	checkInstanceWorkerStartFn = func(_ *config.Site, _, instance, name string) error {
+		if instance == "us" {
+			return errors.New("instance us does not run queue")
+		}
+		return nil
+	}
 	started := make(chan string, 1)
 	startInstanceWorkerFn = func(_ *config.Site, path, instance, name string, _ map[string]string) error {
 		started <- name + " " + instance + " " + path
@@ -128,6 +137,14 @@ func TestWorkerAction_withAnInstanceTargetsItsCopy(t *testing.T) {
 	}
 	if got, want := <-started, "queue eu "+site.Path; got != want {
 		t.Errorf("start = %q, want %q", got, want)
+	}
+	if res := postSiteAction(t, "/api/sites/acme.test/worker:queue:start?instance=us"); res.OK || res.Error != "instance us does not run queue" {
+		t.Errorf("a refused start should carry its error, got %+v", res)
+	}
+	select {
+	case got := <-started:
+		t.Errorf("a refused start still ran: %s", got)
+	default:
 	}
 	if res := postSiteAction(t, "/api/sites/acme.test/worker:vite:stop?instance=us"); res.OK {
 		t.Errorf("a refused stop should carry its error, got %+v", res)
