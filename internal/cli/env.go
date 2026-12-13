@@ -997,6 +997,10 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		if skipped := config.DropDBConnectionKeys(fw, config.DBEnvBindingFor(cwd), projectOverrides); len(skipped) > 0 {
 			feedback.Warn("env_overrides sets %s, skipped in the main checkout: its database is chosen by services, lerd db:use or %s", strings.Join(skipped, ", "), envOverrideFile)
 		}
+		// An empty key would be generated over, losing whatever the working one encrypted.
+		if kg := fw.Env.KeyGeneration; kg != nil && projectOverrides[kg.EnvKey] == "" && envMap[kg.EnvKey] != "" {
+			delete(projectOverrides, kg.EnvKey)
+		}
 	}
 	tplCtx := siteTemplateCtx{
 		site:   dbName,
