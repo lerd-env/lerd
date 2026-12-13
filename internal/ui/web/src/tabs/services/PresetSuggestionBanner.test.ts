@@ -4,6 +4,7 @@ import PresetSuggestionBanner from './PresetSuggestionBanner.svelte';
 import { presets, type Preset } from '$stores/presets';
 import { dismissedSuggestions } from '$stores/presetSuggestions';
 import type { Service } from '$stores/services';
+import { status } from '$stores/status';
 
 vi.mock('$stores/presets', async (importOriginal) => {
   const actual = await importOriginal<typeof import('$stores/presets')>();
@@ -69,5 +70,17 @@ describe('PresetSuggestionBanner', () => {
       props: { svc: svc({ name: 'mariadb-11-8', preset: 'mariadb' }) }
     });
     expect(getByText(/phpmyadmin/)).toBeTruthy();
+  });
+
+  it('suggests nothing while the VM is stopped by choice', () => {
+    status.update((s) => ({ ...s, machine_stopped_by_choice: true }));
+    try {
+      const { container } = render(PresetSuggestionBanner, {
+        props: { svc: svc({ name: 'opensearch' }) }
+      });
+      expect(container.textContent?.trim()).toBe('');
+    } finally {
+      status.update((s) => ({ ...s, machine_stopped_by_choice: false }));
+    }
   });
 });

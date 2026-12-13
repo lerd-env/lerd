@@ -164,6 +164,7 @@ phases once the next release makes it ordinary.
 | Node driven through mise by default | 1, 10, 12 |
 | The ODBC stack in every PHP image, `lerd php:odbc` | 4 |
 | `php:ports` actually publishing, tinker on the served PHP | 4 |
+| `php:ondemand` switching the FPM pool | 4 |
 | A service moving off a port taken while it was down | 5 |
 | lerd's vhost following service installs, RustFS console logins | 5 |
 | SpamAssassin scoring caught mail, admin tools fronting several engines | 5 |
@@ -563,6 +564,11 @@ left there is where resolved fails over after one dropped upstream query:
       provided-env file, and the next request sees none of the values it gave
 - [ ] `lerd env` runs the provider after it writes `.env`: with `APP_URL`
       removed, a provider that reads it from `.env` sees the value restored
+- [ ] With an IDE listening on port 9003 that never answers, `lerd xdebug on 8.3
+      --mode debug` and `lerd xdebug off 8.3` both finish
+- [ ] `lerd php:ondemand on` restarts the FPM containers with `pm = ondemand`
+      (`php-fpm -tt` in the container says so), the site still serves
+      **https → 200**, and `php:ondemand off` puts `pm = dynamic` back
 
 ---
 
@@ -688,8 +694,8 @@ Removing a service and what it leaves behind:
       adds the server once it answers `PING`, and `lerd service use <name>`
       writes its host, port and password into the site's env without starting
       lerd's redis
-- [ ] The MCP `service` tool's `external` adds a redis server once it
-      answers, and its `use` points a site at that server
+- [ ] The MCP `service` tool has no `external` action, and its `use`
+      points a site at a server added with `lerd service external`
 
 ---
 
@@ -860,6 +866,8 @@ The store's package layer sits under the definitions:
       `schedule_stop` stops it
 - [ ] With redis stopped and `QUEUE_CONNECTION=redis # a comment` in `.env`,
       `lerd worker start queue` refuses and says to start redis
+- [ ] With idle-suspend on, a file in `database/` ending in `-wal` written every
+      15s does not keep the site awake, and saving a migration wakes it
 
 ---
 
@@ -1362,6 +1370,8 @@ Other surfaces:
       a newer build is published
 - [ ] With DNS, nginx and the watcher running and a newer lerd release out,
       the dashboard's System health pill stays Healthy, not Attention
+- [ ] With more than 50 notifications recorded, the bell lists them all, up to
+      200, and its unread count goes past 50
 
 ---
 
@@ -1449,6 +1459,8 @@ Other surfaces:
       dialog, lerd's images first and what a cleanup reclaims below with the
       Reclaim button, Clean up landing on the reclaim section, and after a
       reclaim the dialog stays open on what is left
+- [ ] `lerd machine auto-stop on` is refused on Linux, saying there is no VM
+      to stop, and leaves the setting off
 
 ---
 
@@ -1709,6 +1721,16 @@ skipped rather than quietly passing it.
 - [ ] With a second PHP version installed that no site uses and that is not
       the default, `lerd start` leaves its pool stopped and `lerd status`
       shows it as idle, not as a pool that is not running
+- [ ] With every service paused and no FrankenPHP or custom container site,
+      `lerd machine auto-stop on` stops the VM, `lerd start` leaves it stopped,
+      `lerd status` and `lerd doctor` call it stopped by choice with no red
+      row, and `lerd service start mysql` boots it with a notice; the toggle
+      under System, Runtime does the same and is absent on container PHP
+- [ ] With the VM stopped by choice, Add a service, Discover and the palette
+      offer no presets but still the external server, site suggestions lose
+      their add button, the PHP runtime switch is hidden, and
+      `lerd service preset redis` and `lerd php:runtime container` are
+      refused with a pointer to `lerd machine auto-stop off`
 
 ## Phase 15 — plugins
 
@@ -1798,6 +1820,8 @@ prove what it draws through the API it reads.
       started again by lerd when it dies, starts and lists through the API with
       the plugin's token, and is stopped and its unit removed by `stop`, by
       `lerd plugin process off`, and by removing the plugin
+- [ ] The MCP `plugin` tool's `failures` returns a plugin's latest failures,
+      newest first, and refuses a name that is not a plugin's
 
 ## Phase 16 — two users on one machine (Linux)
 
@@ -1935,6 +1959,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
       lerd publishes, shows up in `lerd db:snapshot:auto status` once opted in
 - [ ] The MCP `logs` tool lists `build` for a compiled site and its fetch
       returns the compiler's error from a failed build
+- [ ] `lerd install` while a dev server sleeps keeps its waking vhost
+      (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port
 
 ## Phase 19 — instances
 

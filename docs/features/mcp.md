@@ -202,7 +202,7 @@ The server also sends short instructions when a client connects, telling the ass
 | Tool | Actions |
 |---|---|
 | `site` | `list` (discover sites, call first), `link`, `unlink`, `domain_add`, `domain_remove`, `group_assign`, `group_unassign`, `group_label`, `group_db`, `group_list`, `tls_enable`, `tls_disable`, `tls_renew`, `php`, `node`, `pause`, `unpause`, `restart`, `rebuild`, `runtime`, `nginx_read`, `nginx_write`, `nginx_reset`, `park`, `unpark` |
-| `service` | `start`, `stop`, `restart`, `pin`, `unpin`, `update`, `rollback`, `migrate`, `remove`, `reinstall`, `add`, `expose`, `port`, `env`, `config_read`, `config_write`, `config_restore`, `config_reset`, `config_list_backups`, `preset_list`, `preset_search`, `preset_install`, `check_updates`, `entities`, `entity_action`, `external` (add a server lerd does not run, such as DBngin), `use` (point the project at it) |
+| `service` | `start`, `stop`, `restart`, `pin`, `unpin`, `update`, `rollback`, `migrate`, `remove`, `reinstall`, `add`, `expose`, `port`, `env`, `config_read`, `config_write`, `config_restore`, `config_reset`, `config_list_backups`, `preset_list`, `preset_search`, `preset_install`, `check_updates`, `entities`, `entity_action`, `use` (point the project at a server added with `lerd service external`) |
 | `db` | `list`, `set`, `move`, `create`, `export`, `import`, `snapshot`, `snapshots`, `restore`, `snapshot_delete`, `snapshot_keep`, `auto`, `auto_set`, `extension_list`, `extension_add` |
 | `env` | `setup`, `check`, `override` |
 | `runtime` | `versions`, `node_install`, `node_uninstall`, `node_manager`, `php_list`, `ext_list`, `ext_add`, `ext_remove`, `ports_list`, `ports_add`, `ports_remove`, `ini_read`, `ini_write`, `ini_reset` |
@@ -215,7 +215,7 @@ The server also sends short instructions when a client connects, telling the ass
 | `request` | `list` (a site's recent requests and their ids), `lenses` (events per lens for one request, plus the issues they hold: N+1 and slow queries first, then exceptions, error logs, failed HTTP, failed jobs and browser errors), `lens` (one lens's events, paged) |
 | `worktree` | `list`, `add`, `remove`, `wait`, `db_isolate`, `db_share` |
 | `workspace` | `list`, `create`, `rename`, `delete`, `assign`, `move` |
-| `plugin` | `guide` (how to build a plugin, read first), `new`, `list`, `install` (from a local folder) |
+| `plugin` | `guide` (how to build a plugin, read first), `new`, `list`, `install` (from a local folder), `failures` (why a plugin's command, hook or process failed) |
 
 `queue_start`, `horizon_start`, `reverb_start` and `schedule_start`, and their `_stop` pairs, are `start` and `stop` for that worker. They take the same path as `lerd worker start`, so the framework definition decides whether the worker applies, such as Horizon only on a Redis queue, and how it runs, such as the scheduler on its timer.
 

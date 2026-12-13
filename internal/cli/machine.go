@@ -17,6 +17,7 @@ func NewMachineCmd() *cobra.Command {
 	cmd.AddCommand(newMachineResetCmd())
 	cmd.AddCommand(newMachineReclaimCmd())
 	cmd.AddCommand(newMachineMemoryCmd())
+	cmd.AddCommand(newMachineAutoStopCmd())
 	return cmd
 }
 

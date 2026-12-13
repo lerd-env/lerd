@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
 )
 
 // stubReinstallSeams swaps the install/reprovision seams so the test exercises
@@ -195,5 +196,31 @@ func TestReinstallService_ClearsTheRemovedMark(t *testing.T) {
 	}
 	if config.ServiceIsRemoved("mariadb") {
 		t.Error("a reinstalled service is still marked removed")
+	}
+}
+
+// A stopped VM answers no image, so a reinstall wakes it before the pre-flight
+// checks and holds it up until the service is back.
+func TestReinstallService_WakesTheMachineFirst(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	stubPodmanRemove(t)
+	stubReinstallSeams(t)
+	saveCustomServiceForReinstall(t, "mariadb", "11.4")
+	var order []string
+	prevWake := podman.MachineWake
+	podman.MachineWake = func(unit string) (func(), error) {
+		order = append(order, "wake:"+unit)
+		return func() { order = append(order, "release") }, nil
+	}
+	t.Cleanup(func() { podman.MachineWake = prevWake })
+	reinstallValidateFn = func(string, reinstallSpec) error { order = append(order, "validate"); return nil }
+
+	if err := ReinstallService("mariadb", ReinstallOptions{}, func(PhaseEvent) {}); err != nil {
+		t.Fatalf("ReinstallService: %v", err)
+	}
+	if len(order) != 3 || order[0] != "wake:lerd-mariadb" || order[1] != "validate" || order[2] != "release" {
+		t.Errorf("order = %v, want the VM woken before the checks and released at the end", order)
 	}
 }

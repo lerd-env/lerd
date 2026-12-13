@@ -167,6 +167,9 @@ php:
                         # mounts it into every PHP container, so one registration
                         # covers every version and every site. The driver file
                         # itself stays where the vendor's installer put it.
+  fpm_ondemand: false   # run every FPM container's pool as pm = ondemand, so a
+                        # child exits after idle_suspend.timeout without a request
+                        # (`lerd php:ondemand`).
   trust_host_ca: false  # trust the root CAs this machine added (a company CA)
                         # in every PHP image (`lerd php:trust-host-ca`).
   ext_apk_deps:         # extra Alpine packages required at build time by

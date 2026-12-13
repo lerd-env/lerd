@@ -250,6 +250,7 @@ func main() {
 	root.AddCommand(cli.NewPhpBunCmd())
 	root.AddCommand(cli.NewPhpPkgCmd())
 	root.AddCommand(cli.NewPhpOdbcCmd())
+	root.AddCommand(cli.NewPhpOnDemandCmd())
 	root.AddCommand(cli.NewPhpTrustHostCACmd())
 	root.AddCommand(cli.NewPhpPortsCmd())
 	root.AddCommand(cli.NewPestBrowserCmd())

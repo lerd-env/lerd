@@ -423,6 +423,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/settings/mcp", withCORS(handleSettingsMCP))
 	mux.HandleFunc("/api/settings/worker-mode", withCORS(handleSettingsWorkerMode))
 	mux.HandleFunc("/api/settings/php-runtime", withCORS(handleSettingsPHPRuntime))
+	mux.HandleFunc("/api/settings/php-ondemand", withCORS(handleSettingsPHPOnDemand))
 	mux.HandleFunc("/api/settings/idle-suspend", withCORS(publishAfter(handleSettingsIdleSuspend, eventbus.KindSites)))
 	mux.HandleFunc("/api/settings/dns-upstream", withCORS(handleSettingsDNSUpstream))
 	mux.HandleFunc("/api/settings/theme", withCORS(handleSettingsTheme))
@@ -431,6 +432,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/settings/streaming-enabled", withCORS(publishAfter(handleSettingsStreamingEnabled, eventbus.KindStatus, eventbus.KindSites, eventbus.KindServices)))
 	mux.HandleFunc("/api/settings/beta-updates", withCORS(handleSettingsBetaUpdates))
 	mux.HandleFunc("/api/settings/worktree-sibling", withCORS(handleSettingsWorktreeSibling))
+	mux.HandleFunc("/api/settings/machine-auto-stop", withCORS(publishAfter(handleSettingsMachineAutoStop, eventbus.KindStatus)))
 	mux.HandleFunc("/api/themes", withCORS(handleThemes))
 	mux.HandleFunc("/api/theme.css", withCORS(handleUserCSS))
 	mux.HandleFunc("/api/themes/", withCORS(handleThemeItem))
@@ -758,6 +760,9 @@ type StatusResponse struct {
 	// their pinned versions; fnm is omitted unless it drives Node, where its
 	// absence is deliberate.
 	Tools []tools.ToolStatus `json:"tools"`
+	// MachineStoppedByChoice is true while auto-stop keeps the Podman Machine
+	// down, so the dashboard offers nothing that would need it.
+	MachineStoppedByChoice bool `json:"machine_stopped_by_choice"`
 }
 
 // serverInstance identifies this lerd-ui process for the lifetime of the run.
@@ -876,6 +881,8 @@ func buildStatus() StatusResponse {
 		PrivateWorkspaces:     privateWorkspaceNames(cfg),
 		Instance:              serverInstance,
 		Tools:                 toolStatuses,
+		// Config and unit files only, no VM query, so it costs a status tick nothing.
+		MachineStoppedByChoice: machineStoppedByChoiceFn(),
 	}
 }
 
@@ -5815,6 +5822,7 @@ type SettingsResponse struct {
 	IdleSuspendEnabled        bool     `json:"idle_suspend_enabled"`
 	IdleSuspendTimeoutMinutes int      `json:"idle_suspend_timeout_minutes"`
 	IdleSuspendServices       bool     `json:"idle_suspend_services"`
+	PHPFPMOnDemand            bool     `json:"php_fpm_ondemand"`
 	DNSEnabled                bool     `json:"dns_enabled"`
 	DNSUpstream               []string `json:"dns_upstream"`          // pinned upstreams, empty = auto-detect
 	DNSUpstreamDetected       []string `json:"dns_upstream_detected"` // what auto-detection currently sees
@@ -5824,6 +5832,8 @@ type SettingsResponse struct {
 	Theme                     string   `json:"theme"`            // dashboard colour theme id, empty = the default
 	Setup                     string   `json:"setup"`            // first-run checklist: "", "active" or "done"
 	MCPGlobal                 bool     `json:"mcp_global"`       // lerd's MCP server is registered with the AI assistants
+	MachineAutoStop           bool     `json:"machine_auto_stop"`
+	MachineAutoStopApplies    bool     `json:"machine_auto_stop_applies"` // macOS on native PHP only
 }
 
 func handleSettings(w http.ResponseWriter, _ *http.Request) {
@@ -5832,6 +5842,7 @@ func handleSettings(w http.ResponseWriter, _ *http.Request) {
 	idleEnabled := false
 	idleMinutes := int(config.DefaultIdleSuspendTimeout / time.Minute)
 	idleServices := false
+	fpmOnDemand := false
 	dnsEnabled := true
 	startOnOpen := false
 	trayEnabled := true
@@ -5845,6 +5856,7 @@ func handleSettings(w http.ResponseWriter, _ *http.Request) {
 		idleEnabled = cfg.IdleSuspend.Enabled
 		idleMinutes = int(cfg.IdleSuspendTimeout() / time.Minute)
 		idleServices = cfg.IdleSuspend.Services
+		fpmOnDemand = cfg.PHP.FPMOnDemand
 		dnsEnabled = cfg.DNSManaged()
 		dnsUpstream = cfg.DNS.Upstream
 		startOnOpen = cfg.Autostart.OnDashboardOpen
@@ -5865,6 +5877,7 @@ func handleSettings(w http.ResponseWriter, _ *http.Request) {
 		IdleSuspendEnabled:        idleEnabled,
 		IdleSuspendTimeoutMinutes: idleMinutes,
 		IdleSuspendServices:       idleServices,
+		PHPFPMOnDemand:            fpmOnDemand,
 		DNSEnabled:                dnsEnabled,
 		DNSUpstream:               dnsUpstream,
 		DNSUpstreamDetected:       dns.ReadUpstreamDNS(),
@@ -5874,6 +5887,8 @@ func handleSettings(w http.ResponseWriter, _ *http.Request) {
 		BetaUpdates:               betaUpdates,
 		WorktreeSibling:           worktreeSibling,
 		MCPGlobal:                 mcpConfigured(),
+		MachineAutoStop:           cfg != nil && cfg.MachineAutoStop,
+		MachineAutoStopApplies:    nativeRuntimeApplies(runtime.GOOS, runtime.GOARCH) && cfg.PHPRuntimeMode() == config.PHPRuntimeNative,
 	})
 }
 
@@ -5926,8 +5941,17 @@ func handleSettingsIdleSuspend(w http.ResponseWriter, r *http.Request) {
 			activityping.Disable()
 		}
 	}
+	// Ondemand PHP-FPM children follow the same timeout.
+	if body.TimeoutMinutes != nil {
+		if err := reloadFPMPools(); err != nil {
+			writeJSON(w, map[string]any{"ok": false, "error": "timeout saved, but reloading PHP-FPM failed: " + err.Error()})
+			return
+		}
+	}
 	writeJSON(w, map[string]any{"ok": true})
 }
+
+var reloadFPMPools = podman.ReloadFPMPools
 
 // handleSettingsDNSUpstream pins (or clears) the upstream DNS servers dnsmasq
 // forwards non-.test queries to. An empty list restores auto-detection. On
@@ -7461,6 +7485,31 @@ var (
 	checkInstanceWorkerStartFn = cli.CheckInstanceWorkerStart
 	stopInstanceWorkerFn       = cli.StopInstanceWorker
 )
+
+// handleSettingsPHPOnDemand switches every PHP-FPM container's pool between
+// dynamic and ondemand, restarting them onto it.
+func handleSettingsPHPOnDemand(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !hasHostActionAuthority(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	if err := cli.SetFPMOnDemand(body.Enabled); err != nil {
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
 
 // handleSettingsPHPRuntime switches the install between the container and
 // native PHP runtimes. Install-wide rather than per site: the FPM container is

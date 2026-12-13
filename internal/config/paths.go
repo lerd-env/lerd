@@ -455,6 +455,12 @@ func MailIniFile() string {
 	return filepath.Join(DataDir(), "php", "mail", "94-lerd-mail.ini")
 }
 
+// FPMPoolFile is the host path for the pool override that switches the FPM
+// containers to pm = ondemand (lerd php:ondemand). Written only while it is on.
+func FPMPoolFile() string {
+	return filepath.Join(DataDir(), "php", "pool", "zzz-lerd-ondemand.conf")
+}
+
 // DevtoolsWorkersFlagFile is the sentinel that opts worker (queue/scheduler)
 // queries into capture. Absent (default) = workers skipped. Lives beside the
 // devtools enable flag under the /usr/local/etc/lerd mount; toggling it never

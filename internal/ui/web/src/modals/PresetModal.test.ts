@@ -5,6 +5,7 @@ import { presets, presetsLoaded } from '$stores/presets';
 import { serviceIcons } from '$stores/serviceIcons';
 import { modal } from '$stores/modals';
 import { get } from 'svelte/store';
+import { status } from '$stores/status';
 
 // onMount runs loadPresets() which hits /api/services/presets; make it fail so
 // the seeded store is preserved and the tests drive a known preset list.
@@ -112,5 +113,20 @@ describe('PresetModal icons', () => {
     const { container } = render(PresetModal);
     expect(container.querySelector('.mark-glyph')).toBeNull();
     expect(container.querySelector('.text-violet-600')).not.toBeNull();
+  });
+
+  // With auto-stop holding the VM down, a preset would only boot it again, so
+  // the store closes and the external server, which needs no VM, stays.
+  it('offers only the external server while the VM is stopped by choice', () => {
+    status.update((s) => ({ ...s, machine_stopped_by_choice: true }));
+    try {
+      const { container } = render(PresetModal);
+      expect(screen.queryByText('redis')).toBeNull();
+      expect(screen.queryByPlaceholderText('Search presets…')).toBeNull();
+      expect(screen.getByText('External database server')).toBeTruthy();
+      expect(container.textContent).toContain('Container services need the Podman VM');
+    } finally {
+      status.update((s) => ({ ...s, machine_stopped_by_choice: false }));
+    }
   });
 });

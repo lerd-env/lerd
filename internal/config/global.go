@@ -95,7 +95,10 @@ type GlobalConfig struct {
 	// MachineMemoryMiB is the Podman Machine size picked with `lerd machine
 	// memory`; lerd start raises a smaller VM to it instead of its recommendation.
 	MachineMemoryMiB int64 `yaml:"machine_memory_mib,omitempty" mapstructure:"machine_memory_mib"`
-	PHP              struct {
+	// MachineAutoStop lets the Podman Machine stay stopped while nothing lerd
+	// runs needs it, set with `lerd machine auto-stop`. macOS native PHP only.
+	MachineAutoStop bool `yaml:"machine_auto_stop,omitempty" mapstructure:"machine_auto_stop"`
+	PHP             struct {
 		DefaultVersion string            `yaml:"default_version" mapstructure:"default_version"`
 		XdebugEnabled  map[string]bool   `yaml:"xdebug_enabled"  mapstructure:"xdebug_enabled"`
 		XdebugMode     map[string]string `yaml:"xdebug_mode,omitempty" mapstructure:"xdebug_mode"`
@@ -145,6 +148,10 @@ type GlobalConfig struct {
 		// PHP version, so half a machine cannot be moved. Read it through
 		// PHPRuntimeMode().
 		Runtime string `yaml:"runtime,omitempty" mapstructure:"runtime"`
+		// FPMOnDemand runs every FPM container's pool as pm = ondemand, so its
+		// children exit after the idle-suspend timeout instead of holding the
+		// memory a served app left them. Toggled via `lerd php:ondemand`.
+		FPMOnDemand bool `yaml:"fpm_ondemand,omitempty" mapstructure:"fpm_ondemand"`
 	} `yaml:"php" mapstructure:"php"`
 	Node struct {
 		DefaultVersion string `yaml:"default_version" mapstructure:"default_version"`
