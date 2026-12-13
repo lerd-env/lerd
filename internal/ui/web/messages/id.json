@@ -1286,6 +1286,8 @@
   "system_idle_minutes": "menit",
   "system_idle_services": "Tidurkan layanan yang tidak dipakai",
   "system_idle_servicesHint": "Juga hentikan layanan setelah semua situs yang memakainya idle. Permintaan berikutnya atau membuka dasbornya akan membangunkannya.",
+  "system_idle_fpm": "Bebaskan memori PHP-FPM yang menganggur",
+  "system_idle_fpmHint": "Proses anak PHP-FPM berhenti setelah menganggur selama batas waktu di atas, sehingga versi PHP yang tidak dipakai tidak menahan memori aplikasi. Mengubahnya akan memulai ulang kontainer PHP-FPM beserta worker-nya.",
   "system_idle_timeoutLabel": "Batas waktu menganggur",
   "system_idle_title": "Suspensi saat menganggur",
   "system_idle_toggleOff": "Nonaktifkan suspensi menganggur",

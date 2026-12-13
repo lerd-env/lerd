@@ -1203,6 +1203,7 @@ func renderFPMQuadletContent(version string) (string, error) {
 	content = strings.ReplaceAll(content, "{{.SpxDataDir}}", config.SpxDataDir())
 	content = strings.ReplaceAll(content, "{{.HostNameLine}}", hostNameLine())
 	content = strings.ReplaceAll(content, "{{.ComposerMountLine}}", composerMountLine())
+	content = strings.ReplaceAll(content, "{{.FPMPoolMountLine}}", fpmPoolMountLine())
 	content = strings.ReplaceAll(content, "{{.ContainerPath}}", ContainerPath)
 	content = applyShellMounts(content, short)
 	content = InjectExtraVolumes(content, ExtraVolumePaths())

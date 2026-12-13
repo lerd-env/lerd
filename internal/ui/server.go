@@ -423,6 +423,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/settings/mcp", withCORS(handleSettingsMCP))
 	mux.HandleFunc("/api/settings/worker-mode", withCORS(handleSettingsWorkerMode))
 	mux.HandleFunc("/api/settings/php-runtime", withCORS(handleSettingsPHPRuntime))
+	mux.HandleFunc("/api/settings/php-ondemand", withCORS(handleSettingsPHPOnDemand))
 	mux.HandleFunc("/api/settings/idle-suspend", withCORS(publishAfter(handleSettingsIdleSuspend, eventbus.KindSites)))
 	mux.HandleFunc("/api/settings/dns-upstream", withCORS(handleSettingsDNSUpstream))
 	mux.HandleFunc("/api/settings/theme", withCORS(handleSettingsTheme))
@@ -5710,6 +5711,7 @@ type SettingsResponse struct {
 	IdleSuspendEnabled        bool     `json:"idle_suspend_enabled"`
 	IdleSuspendTimeoutMinutes int      `json:"idle_suspend_timeout_minutes"`
 	IdleSuspendServices       bool     `json:"idle_suspend_services"`
+	PHPFPMOnDemand            bool     `json:"php_fpm_ondemand"`
 	DNSEnabled                bool     `json:"dns_enabled"`
 	DNSUpstream               []string `json:"dns_upstream"`          // pinned upstreams, empty = auto-detect
 	DNSUpstreamDetected       []string `json:"dns_upstream_detected"` // what auto-detection currently sees
@@ -5729,6 +5731,7 @@ func handleSettings(w http.ResponseWriter, _ *http.Request) {
 	idleEnabled := false
 	idleMinutes := int(config.DefaultIdleSuspendTimeout / time.Minute)
 	idleServices := false
+	fpmOnDemand := false
 	dnsEnabled := true
 	startOnOpen := false
 	trayEnabled := true
@@ -5742,6 +5745,7 @@ func handleSettings(w http.ResponseWriter, _ *http.Request) {
 		idleEnabled = cfg.IdleSuspend.Enabled
 		idleMinutes = int(cfg.IdleSuspendTimeout() / time.Minute)
 		idleServices = cfg.IdleSuspend.Services
+		fpmOnDemand = cfg.PHP.FPMOnDemand
 		dnsEnabled = cfg.DNSManaged()
 		dnsUpstream = cfg.DNS.Upstream
 		startOnOpen = cfg.Autostart.OnDashboardOpen
@@ -5762,6 +5766,7 @@ func handleSettings(w http.ResponseWriter, _ *http.Request) {
 		IdleSuspendEnabled:        idleEnabled,
 		IdleSuspendTimeoutMinutes: idleMinutes,
 		IdleSuspendServices:       idleServices,
+		PHPFPMOnDemand:            fpmOnDemand,
 		DNSEnabled:                dnsEnabled,
 		DNSUpstream:               dnsUpstream,
 		DNSUpstreamDetected:       dns.ReadUpstreamDNS(),
@@ -5825,8 +5830,17 @@ func handleSettingsIdleSuspend(w http.ResponseWriter, r *http.Request) {
 			activityping.Disable()
 		}
 	}
+	// Ondemand PHP-FPM children follow the same timeout.
+	if body.TimeoutMinutes != nil {
+		if err := reloadFPMPools(); err != nil {
+			writeJSON(w, map[string]any{"ok": false, "error": "timeout saved, but reloading PHP-FPM failed: " + err.Error()})
+			return
+		}
+	}
 	writeJSON(w, map[string]any{"ok": true})
 }
+
+var reloadFPMPools = podman.ReloadFPMPools
 
 // handleSettingsDNSUpstream pins (or clears) the upstream DNS servers dnsmasq
 // forwards non-.test queries to. An empty list restores auto-detection. On
@@ -7350,6 +7364,27 @@ func streamSteps(w http.ResponseWriter, run func(io.Writer) (string, error), rep
 
 // Seam for the dashboard's worker starts, which hand off to goroutines.
 var startFrameworkWorkerFn = cli.StartFrameworkWorker
+
+// handleSettingsPHPOnDemand switches every PHP-FPM container's pool between
+// dynamic and ondemand, restarting them onto it.
+func handleSettingsPHPOnDemand(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	if err := cli.SetFPMOnDemand(body.Enabled); err != nil {
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
 
 // handleSettingsPHPRuntime switches the install between the container and
 // native PHP runtimes. Install-wide rather than per site: the FPM container is

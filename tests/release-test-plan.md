@@ -164,6 +164,7 @@ phases once the next release makes it ordinary.
 | Node driven through mise by default | 1, 10, 12 |
 | The ODBC stack in every PHP image, `lerd php:odbc` | 4 |
 | `php:ports` actually publishing, tinker on the served PHP | 4 |
+| `php:ondemand` switching the FPM pool | 4 |
 | A service moving off a port taken while it was down | 5 |
 | lerd's vhost following service installs, RustFS console logins | 5 |
 | SpamAssassin scoring caught mail, admin tools fronting several engines | 5 |
@@ -498,6 +499,9 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] `lerd php:ports` and `lerd php:pkg` report the version's ports and packages
 - [ ] `lerd php:ports add 5199` really publishes the port (`podman port` on the
       FPM container shows it), and `php:ports remove` takes it back off
+- [ ] `lerd php:ondemand on` restarts the FPM containers with `pm = ondemand`
+      (`php-fpm -tt` in the container says so), the site still serves
+      **https → 200**, and `php:ondemand off` puts `pm = dynamic` back
 - [ ] `lerd php -m` lists odbc and PDO_ODBC on every version, and
       `lerd php:odbc add <name> <driver.so>` registers a vendor driver that
       `php:odbc list` shows loading, **https → 200** after `remove`
