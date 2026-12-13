@@ -139,6 +139,8 @@ check_out "19.21 an instance whose database is the worktree's copy of eu's is re
 # The worktree runs the queue once per instance and never as none. Jobs
 # dispatched by a request to <branch>.eu run there, as eu on that branch.
 wt_queue_per_instance() {
+	# 19.21's db:isolate left the worktree's copies empty, so a dispatch would fail.
+	for i in eu us; do (cd "$wt" && lerd artisan -i "$i" migrate --force </dev/null >/dev/null 2>&1) || return 1; done
 	(cd "$wt" && lerd worker start queue </dev/null >/dev/null 2>&1) || return 1
 	systemctl --user is-active -q "lerd-queue-$site-eu-$slug" && systemctl --user is-active -q "lerd-queue-$site-us-$slug" || return 1
 	! systemctl --user is-active -q "lerd-queue-$site-$slug" || return 1
@@ -149,10 +151,11 @@ require __DIR__.'/../vendor/autoload.php';
 $app = require __DIR__.'/../bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 App\Jobs\VmMark::dispatch((int) $_GET['n']);
-echo 'queued';
+echo 'queued ', (int) $_GET['n'];
 PHP
 	rm -f "$wt"/storage/logs/vm-ran-*
-	for n in 1 2 3; do curl -k -s --max-time 30 "$scheme://$b.eu.$host/vm-dispatch.php?n=$n" | grep -q queued || return 1; done
+	# A whole line, so an error page that quotes the source line never passes.
+	for n in 1 2 3; do curl -k -s --max-time 30 "$scheme://$b.eu.$host/vm-dispatch.php?n=$n" | grep -qx "queued $n" || return 1; done
 	for _ in $(seq 30); do
 		[ "$(ls "$wt/storage/logs" | grep -c "^vm-ran-eu-$b-")" -ge 3 ] && return 0
 		sleep 1
