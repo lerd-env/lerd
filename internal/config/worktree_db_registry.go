@@ -176,24 +176,27 @@ func AddWorktreeInstanceDB(site, branch, db string) error {
 	})
 }
 
-// ForgetWorktreeInstanceDB takes a dropped copy out of the entry that made it.
-func ForgetWorktreeInstanceDB(site, db string) error {
+// ForgetWorktreeInstanceDB takes a dropped copy out of the entry of the
+// worktree on branch, which made it.
+func ForgetWorktreeInstanceDB(site, branch, db string) error {
 	return updateWorktreeDBEntries(site, func(e *WorktreeDBEntry) {
-		e.InstanceDBs = slices.DeleteFunc(e.InstanceDBs, func(d string) bool { return d == db })
+		if e.Branch == branch {
+			e.InstanceDBs = slices.DeleteFunc(e.InstanceDBs, func(d string) bool { return d == db })
+		}
 	})
 }
 
 // WorktreeInstanceCopies lists the copies the site's worktrees made of the
-// instance database db.
-func WorktreeInstanceCopies(site, db string) ([]string, error) {
+// database db of instance, each on the service its worktree's entry records.
+func WorktreeInstanceCopies(site, instance, db string) ([]DatabaseOwner, error) {
 	entries, err := WorktreeDBsForSite(site)
 	if err != nil {
 		return nil, err
 	}
-	var copies []string
+	var copies []DatabaseOwner
 	for _, e := range entries {
 		if c := WorktreeDBName(db, e.Branch); slices.Contains(e.InstanceDBs, c) {
-			copies = append(copies, c)
+			copies = append(copies, DatabaseOwner{Service: e.Service, Database: c, Branch: e.Branch, Instance: instance})
 		}
 	}
 	return copies, nil

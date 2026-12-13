@@ -92,7 +92,7 @@ lerd db:export -i eu -o eu.sql
 lerd db:snapshot -i us before-import
 ```
 
-`lerd instance remove` asks whether to drop the instance's database and the copies worktrees made of it, keeping them by default, as `lerd worktree remove` does for a worktree's. Without a terminal it keeps them and prints the `DROP DATABASE` commands.
+`lerd instance remove` asks whether to drop the instance's database and the copies worktrees made of it, keeping them by default, as `lerd worktree remove` does for a worktree's. A worktree's copy lives on the service that worktree recorded, so lerd names that service and drops the copy there. Without a terminal it keeps them and prints the `DROP DATABASE` commands.
 
 ## Worktrees of an app with instances
 

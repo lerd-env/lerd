@@ -12,13 +12,13 @@ import (
 )
 
 // Removing an instance drops each copy a worktree made of its database along
-// with its own, and takes the copies out of the worktrees' records, leaving
-// the other instances' copies and other sites alone.
+// with its own, each on the service its worktree's entry records, and takes the
+// copies out of the worktrees' records, leaving other copies and sites alone.
 func TestRemovedInstanceDBs_dropsEveryWorktreeCopy(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	for _, e := range []config.WorktreeDBEntry{
 		{Site: "acme", Branch: "feat", Service: "mysql", DBName: "acme_feat", InstanceDBs: []string{"acme_eu_feat", "acme_us_feat"}},
-		{Site: "acme", Branch: "fix", Service: "mysql", DBName: "acme_fix", InstanceDBs: []string{"acme_eu_fix"}},
+		{Site: "acme", Branch: "fix", Service: "postgres", DBName: "acme_fix", InstanceDBs: []string{"acme_eu_fix"}},
 		{Site: "other", Branch: "feat", Service: "mysql", DBName: "other_feat", InstanceDBs: []string{"acme_eu_feat"}},
 	} {
 		if err := config.AddWorktreeDB(e); err != nil {
@@ -27,18 +27,22 @@ func TestRemovedInstanceDBs_dropsEveryWorktreeCopy(t *testing.T) {
 	}
 	var dropped []string
 	prev := dropDatabaseFn
-	dropDatabaseFn = func(_, name string) (bool, error) { dropped = append(dropped, name); return true, nil }
+	dropDatabaseFn = func(service, name string) (bool, error) {
+		dropped = append(dropped, service+"/"+name)
+		return true, nil
+	}
 	t.Cleanup(func() { dropDatabaseFn = prev })
 
-	dbs := removedInstanceDBs("acme", "acme_eu")
-	if want := []string{"acme_eu", "acme_eu_feat", "acme_eu_fix"}; !slices.Equal(dbs, want) {
-		t.Fatalf("databases = %v, want %v", dbs, want)
+	dbs := removedInstanceDBs("acme", "eu", "mysql", "acme_eu")
+	msg, _ := instanceDBPromptPlan(false, "eu", dbs)
+	if want := `databases "acme_eu", "acme_eu_feat" in "mysql" and "acme_eu_fix" in "postgres"`; !strings.Contains(msg, want) {
+		t.Errorf("message %q, want it to name each copy's service: %s", msg, want)
 	}
-	if err := dropInstanceDBs("acme", "mysql", dbs); err != nil {
+	if err := dropInstanceDBs("acme", dbs); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(dropped, dbs) {
-		t.Errorf("dropped %v, want %v", dropped, dbs)
+	if want := []string{"mysql/acme_eu", "mysql/acme_eu_feat", "postgres/acme_eu_fix"}; !slices.Equal(dropped, want) {
+		t.Errorf("dropped %v, want %v", dropped, want)
 	}
 	for branch, want := range map[string][]string{"feat": {"acme_us_feat"}, "fix": nil} {
 		e, _, _ := config.FindWorktreeDB("acme", branch)
@@ -48,6 +52,42 @@ func TestRemovedInstanceDBs_dropsEveryWorktreeCopy(t *testing.T) {
 	}
 	if e, _, _ := config.FindWorktreeDB("other", "feat"); !slices.Equal(e.InstanceDBs, []string{"acme_eu_feat"}) {
 		t.Errorf("another site's record changed: %v", e.InstanceDBs)
+	}
+}
+
+// A copy on a service that declares no way to drop a database is reported and
+// stays recorded, as dropWorktreeDB refuses it, while the others still drop.
+func TestDropInstanceDBs_refusesAServiceWithNoDropAction(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := filepath.Join(cfg, "lerd", "services")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "myengine.yaml"), []byte("name: myengine\nimage: example/engine:1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddWorktreeDB(config.WorktreeDBEntry{Site: "acme", Branch: "fix", Service: "myengine", DBName: "acme_fix", InstanceDBs: []string{"acme_eu_fix"}}); err != nil {
+		t.Fatal(err)
+	}
+	var dropped []string
+	prev := dropDatabaseFn
+	dropDatabaseFn = func(service, name string) (bool, error) {
+		dropped = append(dropped, service+"/"+name)
+		return true, nil
+	}
+	t.Cleanup(func() { dropDatabaseFn = prev })
+
+	err := dropInstanceDBs("acme", removedInstanceDBs("acme", "eu", "mysql", "acme_eu"))
+	if err == nil || !strings.Contains(err.Error(), `myengine declares no way to drop a database, so "acme_eu_fix" is still there`) {
+		t.Errorf("err = %v, want the copy on myengine refused", err)
+	}
+	if want := []string{"mysql/acme_eu"}; !slices.Equal(dropped, want) {
+		t.Errorf("dropped %v, want %v", dropped, want)
+	}
+	if e, _, _ := config.FindWorktreeDB("acme", "fix"); !slices.Equal(e.InstanceDBs, []string{"acme_eu_fix"}) {
+		t.Errorf("a copy still there was forgotten: %v", e.InstanceDBs)
 	}
 }
 

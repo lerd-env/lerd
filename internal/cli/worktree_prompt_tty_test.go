@@ -3,6 +3,8 @@ package cli
 import (
 	"strings"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 // Without a terminal these prompts used to hand the reader a raw bubbletea
@@ -33,11 +35,11 @@ func TestWorktreePromptFallbackWithoutATTY(t *testing.T) {
 // A removed instance's databases follow the worktree's: kept without a
 // terminal, with the commands that drop them, its worktrees' copies too.
 func TestInstancePromptFallbackWithoutATTY(t *testing.T) {
-	msg, prompt := instanceDBPromptPlan(false, "eu", "mysql", []string{"acme_eu", "acme_eu_feat"})
+	msg, prompt := instanceDBPromptPlan(false, "eu", []config.DatabaseOwner{{Service: "mysql", Database: "acme_eu"}, {Service: "mysql", Database: "acme_eu_feat"}})
 	if prompt || !strings.Contains(msg, `keeping instance eu's databases "acme_eu", "acme_eu_feat"`) || !strings.Contains(msg, "DROP DATABASE acme_eu; DROP DATABASE acme_eu_feat in 'lerd db:shell'") {
 		t.Errorf("no terminal: %q, %v; want the databases kept and the drop commands named", msg, prompt)
 	}
-	if _, prompt := instanceDBPromptPlan(true, "eu", "mysql", []string{"acme_eu"}); !prompt {
+	if _, prompt := instanceDBPromptPlan(true, "eu", []config.DatabaseOwner{{Service: "mysql", Database: "acme_eu"}}); !prompt {
 		t.Error("a terminal must still get the prompt")
 	}
 }

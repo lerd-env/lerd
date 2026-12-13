@@ -20,6 +20,7 @@ import (
 	"github.com/geodro/lerd/internal/grouping"
 	"github.com/geodro/lerd/internal/linker"
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/serviceops"
 	"github.com/geodro/lerd/internal/services"
 	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/sitetpl"
@@ -158,7 +159,7 @@ func runInstanceRemove(name string) error {
 // lerd instance remove. Without a terminal its databases are kept.
 func RemoveInstance(site *config.Site, name string) error {
 	db, service := instanceServerDatabase(site, name)
-	dbs := removedInstanceDBs(site.Name, db)
+	dbs := removedInstanceDBs(site.Name, name, service, db)
 	if err := removeInstance(site, name); err != nil {
 		return err
 	}
@@ -170,7 +171,7 @@ func RemoveInstance(site *config.Site, name string) error {
 	if db == "" {
 		return nil
 	}
-	return promptDropInstanceDB(site.Name, name, service, dbs)
+	return promptDropInstanceDB(site.Name, name, dbs)
 }
 
 // StartInstanceWorker starts one instance's copy of a worker on the checkout
@@ -389,51 +390,77 @@ func ensureWorktreeInstanceDBs(site *config.Site) {
 // instanceDBPromptPlan is worktreeDBPromptPlan for a removed instance's
 // databases, its own then its worktrees' copies: without a terminal they are
 // kept, and the reader is told how to drop them.
-func instanceDBPromptPlan(interactive bool, instance, service string, dbs []string) (string, bool) {
+func instanceDBPromptPlan(interactive bool, instance string, dbs []config.DatabaseOwner) (string, bool) {
 	if interactive {
 		return "", true
 	}
 	drops := make([]string, len(dbs))
 	for i, db := range dbs {
-		drops[i] = "DROP DATABASE " + db
+		drops[i] = "DROP DATABASE " + db.Database
 	}
-	return fmt.Sprintf("no terminal to ask on, keeping instance %s's databases %s in %q. Drop them with %s in 'lerd db:shell' when you no longer need them", instance, quotedList(dbs), service, strings.Join(drops, "; ")), false
+	return fmt.Sprintf("no terminal to ask on, keeping instance %s's databases %s. Drop them with %s in 'lerd db:shell' when you no longer need them", instance, inServices(dbs), strings.Join(drops, "; ")), false
+}
+
+// inServices quotes each database, naming after each run of them the service
+// they live in, since a worktree's copies live on its own entry's service.
+func inServices(dbs []config.DatabaseOwner) string {
+	var parts, run []string
+	for i, db := range dbs {
+		run = append(run, strconv.Quote(db.Database))
+		if i == len(dbs)-1 || dbs[i+1].Service != db.Service {
+			parts = append(parts, fmt.Sprintf("%s in %q", strings.Join(run, ", "), db.Service))
+			run = nil
+		}
+	}
+	return strings.Join(parts, " and ")
 }
 
 // promptDropInstanceDB asks whether to drop a removed instance's databases, as
 // lerd worktree remove asks for a worktree's, keeping them by default.
-func promptDropInstanceDB(siteName, instance, service string, dbs []string) error {
-	if msg, ask := instanceDBPromptPlan(promptableTTY(), instance, service, dbs); !ask {
+func promptDropInstanceDB(siteName, instance string, dbs []config.DatabaseOwner) error {
+	if msg, ask := instanceDBPromptPlan(promptableTTY(), instance, dbs); !ask {
 		feedback.Note(msg)
 		return nil
 	}
-	drop, err := askDropDatabase(fmt.Sprintf("Delete instance %s's databases %s in service %q?", instance, quotedList(dbs), service),
-		"Skipping keeps them, so adding the instance again reuses the same data.", strings.Join(dbs, ", "))
+	names := make([]string, len(dbs))
+	for i, db := range dbs {
+		names[i] = db.Database
+	}
+	drop, err := askDropDatabase(fmt.Sprintf("Delete instance %s's databases %s?", instance, inServices(dbs)),
+		"Skipping keeps them, so adding the instance again reuses the same data.", strings.Join(names, ", "))
 	if err != nil || !drop {
 		return err
 	}
-	return dropInstanceDBs(siteName, service, dbs)
+	return dropInstanceDBs(siteName, dbs)
 }
 
-// removedInstanceDBs are the databases a removed instance leaves: its own,
-// then each copy a worktree made of it.
-func removedInstanceDBs(siteName, db string) []string {
-	copies, _ := config.WorktreeInstanceCopies(siteName, db)
-	return append([]string{db}, copies...)
+// removedInstanceDBs are the databases a removed instance leaves: its own on
+// service, then each copy a worktree made of it, on its worktree's service.
+func removedInstanceDBs(siteName, instance, service, db string) []config.DatabaseOwner {
+	copies, _ := config.WorktreeInstanceCopies(siteName, instance, db)
+	return append([]config.DatabaseOwner{{Service: service, Database: db, Instance: instance}}, copies...)
 }
 
-// dropInstanceDBs drops a removed instance's databases, its own first, and
-// takes each worktree's copy out of the record of the worktree that made it.
-func dropInstanceDBs(siteName, service string, dbs []string) error {
+// dropInstanceDBs drops a removed instance's databases, each on its service as
+// dropWorktreeDB does, and takes each copy out of its worktree's record.
+func dropInstanceDBs(siteName string, dbs []config.DatabaseOwner) error {
 	var errs []error
-	for i, db := range dbs {
-		if _, err := dropDatabaseFn(service, db); err != nil {
-			errs = append(errs, fmt.Errorf("dropping %q: %w", db, err))
+	for _, db := range dbs {
+		if err := serviceops.EnsureFamilyPreset(db.Service); err != nil {
+			errs = append(errs, err)
 			continue
 		}
-		feedback.Note("dropped database " + db)
-		if i > 0 {
-			errs = append(errs, config.ForgetWorktreeInstanceDB(siteName, db))
+		if !serviceops.DatabaseActionDeclared(db.Service, "drop") {
+			errs = append(errs, fmt.Errorf("%s declares no way to drop a database, so %q is still there; drop it with DROP DATABASE in 'lerd db:shell'", db.Service, db.Database))
+			continue
+		}
+		if _, err := dropDatabaseFn(db.Service, db.Database); err != nil {
+			errs = append(errs, fmt.Errorf("dropping %q: %w", db.Database, err))
+			continue
+		}
+		feedback.Note("dropped database " + db.Database)
+		if db.Branch != "" {
+			errs = append(errs, config.ForgetWorktreeInstanceDB(siteName, db.Branch, db.Database))
 		}
 	}
 	return errors.Join(errs...)
@@ -441,15 +468,6 @@ func dropInstanceDBs(siteName, service string, dbs []string) error {
 
 // dropDatabaseFn drops a database in a lerd service; a seam for tests.
 var dropDatabaseFn = DropDatabase
-
-// quotedList quotes each name and joins them with commas.
-func quotedList(names []string) string {
-	quoted := make([]string, len(names))
-	for i, n := range names {
-		quoted[i] = strconv.Quote(n)
-	}
-	return strings.Join(quoted, ", ")
-}
 
 // removeInstance takes the instance out of .lerd.yaml and tears down what lerd
 // keeps for it beside the vhosts, which applyInstanceChange rewrites.
