@@ -200,6 +200,22 @@ func (s *Site) WorkerInstances(name string, w FrameworkWorker) (insts []Instance
 	return s.WorkerInstancesAmong(all, name, w)
 }
 
+// DeclaredWorkerInstances is WorkerInstances as the site declares the worker,
+// before this developer's worker_overrides stopped it, for one instance's start,
+// which is not recorded and so leaves it stopped for the rest.
+func (s *Site) DeclaredWorkerInstances(name string, w FrameworkWorker) (insts []Instance, ok bool) {
+	all, _ := s.Instances()
+	proj, _ := LoadProjectConfig(s.Path)
+	if wanted, set := proj.WorkerOverrides[name]; set && !wanted && slices.Contains(proj.Workers, name) {
+		for i, inst := range all {
+			if proj.Instances[inst.Name].Workers == nil {
+				all[i].Workers = append(slices.Clone(inst.Workers), name)
+			}
+		}
+	}
+	return s.WorkerInstancesAmong(all, name, w)
+}
+
 // WorkerInstancesAmong is WorkerInstances over the site's instances already
 // resolved, all, for a caller that asks about every worker of the site.
 func (s *Site) WorkerInstancesAmong(all []Instance, name string, w FrameworkWorker) (insts []Instance, ok bool) {

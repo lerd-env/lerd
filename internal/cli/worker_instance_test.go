@@ -56,6 +56,26 @@ func TestCheckWorkerInstance(t *testing.T) {
 	}
 }
 
+// lerd worker stop queue turns it off for the site, yet -i still starts one
+// instance's copy that the site declares, and still refuses one that leaves it out.
+func TestCheckWorkerInstance_afterTheSiteStoppedIt(t *testing.T) {
+	dir := instanceSite(t)
+	if err := os.WriteFile(config.LocalOverridePath(dir), []byte("worker_overrides:\n  queue: false\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	site, err := config.FindSite("acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue := config.FrameworkWorker{Command: "php artisan queue:work"}
+	if err := checkWorkerInstance(site, dir, "queue", queue, "eu"); err != nil {
+		t.Errorf("eu inherits the site's queue, stopped or not: %v", err)
+	}
+	if err := checkWorkerInstance(site, dir, "queue", queue, "us"); err == nil || !strings.Contains(err.Error(), "workers: list") {
+		t.Errorf("us leaves queue out: err = %v", err)
+	}
+}
+
 // instanceWorktree is app acme, a git checkout on a framework with a queue,
 // whose instance us runs horizon alone, with a worktree on branch feat.
 func instanceWorktree(t *testing.T) (*config.Site, string) {

@@ -77,7 +77,13 @@ func checkWorkerInstance(site *config.Site, cwd, name string, w config.Framework
 	if _, ok, err := site.ResolveInstance(instance); !ok {
 		return err
 	}
-	if !slices.Contains(workerInstances(site.Name, cwd, name, w), instance) {
+	insts := workerInstances(site.Name, cwd, name, w)
+	// One instance's start is not recorded, so the site's stop does not refuse it.
+	if cwd == "" || config.SamePath(site.Path, cwd) {
+		declared, _ := site.DeclaredWorkerInstances(name, w)
+		insts = config.InstanceNames(declared)
+	}
+	if !slices.Contains(insts, instance) {
 		return fmt.Errorf("instance %s does not run %s, its workers: list, or the site's when it has none, leaves it out", instance, name)
 	}
 	return nil
