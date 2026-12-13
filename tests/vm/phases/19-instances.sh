@@ -4,6 +4,8 @@
 source "$(dirname "$0")/../lib.sh"
 need_demo_mysql
 cd "$DEMO_DIR" || exit 1
+# Instances need the FPM runtime, and phase 10 can leave the demo on FrankenPHP.
+lerd runtime fpm </dev/null >/dev/null 2>&1
 site=$(site_name "$DEMO_DIR")
 host=$(site_host "$DEMO_DIR")
 scheme=https

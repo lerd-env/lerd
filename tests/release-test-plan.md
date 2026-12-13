@@ -1938,8 +1938,9 @@ compiler skips Rails. The lane needs at least one guest with all four.
 
 ## Phase 19 — instances
 
-Runs on demo as phase 5 leaves it, on MySQL. It adds the instances `eu` and
-`us`, checks each one, and removes them again, so demo ends as it began.
+Runs on demo as phase 5 leaves it, on FPM and MySQL. It adds the instances
+`eu` and `us`, checks each one, and removes them again, so demo ends as it
+began.
 
 - [ ] `lerd instance add` writes `instances:` into `.lerd.yaml`, and
       `lerd instance list` names both
