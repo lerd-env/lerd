@@ -7,6 +7,39 @@ Lerd uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.0.1] - 2026-12-14
+
+A patch for the 2.0 line: a Go toolchain update for five standard library advisories, two dashboard hardening fixes, and the fixes found since 2.0.0 shipped.
+
+### Security
+
+- **Built with Go 1.26.12** (#2991). Go 1.26.11 carried five standard library advisories in net/http, net/http/httputil and mime/multipart, which lerd reaches through the LAN share proxy, the dashboard's entity import, the pprof endpoint and the S3 client. golang.org/x/net moves to 0.64.0 for the two advisories also listed against it, contributed by @JonPurvis.
+- **`lerd dashboard` refuses to open another user's dashboard** (#2988). It now checks who holds the dashboard's ports first, and when that is another user's lerd it names them, says they need to run `lerd quit`, and opens nothing. The application launcher and the tray's Open Dashboard send the same message as a desktop notification.
+- **The dashboard's post-claim redirect always lands on lerd.localhost** (#3024). The redirect carries the vhost origin in front of the checked path, so its Location can never point anywhere else, whatever a browser makes of the path.
+
+### Fixed
+
+- **The notification bell holds as many entries as lerd keeps** (#3042). It capped its list at 50 while lerd-ui stores the last 200, so older notifications were unreachable from the dashboard and the unread count stopped at 50.
+- **Dismissing the Podman Machine memory banner lasts across reloads** (#2957). It used to come back on every page load while its kill count only resets when the VM reboots, so on a Mac with no memory left to give it returned on every visit for weeks.
+- **`lerd link` names a `.php-version` pin it moved, and `lerd isolate` checks the range before a site is linked** (#2963). In a directory that is not linked yet, `isolate` now checks the framework range and the project's composer requirement and refuses with nothing written, and with `--force` it writes the pin and warns which version link will run.
+- **`env_overrides` applies to the main checkout too** (#2924). The map in `.lerd.yaml` used to reach only worktrees. `lerd env` and `lerd setup` now write it into the site's `.env`, with `{{domain}}` as the site's primary domain, while the database connection is still chosen by the site's services, `lerd db:use` or `.env.lerd_override`, contributed by @raven-pierce.
+- **`lerd php:ext add` builds extensions on PHP 8.6** (#2970). PHP 8.6 ships no pecl, so every user extension failed to build there while the rebuild still reported success, contributed by @JonPurvis.
+- **Less FastCGI connection churn with nginx on the host** (#2959). Host nginx now runs 4 workers that each keep 24 idle connections to a native PHP pool, so bursts no longer leave loopback ports piling up in TIME_WAIT, and 32 of the pool's 128 children stay free for direct connections such as profiler.localhost, contributed by @mvanhorn.
+- **A host-proxy site's worktree keeps its proxy vhost when a vite worker starts** (#2993). Starting the worker rewrote the worktree's vhost with the PHP-FPM template, so it answered 502 until lerd-watcher restarted.
+- **A bare major in a PHP constraint reads as major.0** (#2994). A package requiring `^8` made every PHP version look outside what the site can run, which refused the switch after a pull.
+- **MCP's worker actions run through `lerd worker`** (#3004). The `queue_*`, `horizon_*`, `reverb_*` and `schedule_*` start and stop actions now follow the framework definition from the store, as the CLI does, in place of the MCP server's own hand-written units, contributed by @raven-pierce.
+- **Removing a worktree no longer drops a nested site's worktree vhosts** (#3010). With sites at `myapp.test` and `admin.myapp.test`, removing a worktree of the first, or unlinking it, also removed every worktree vhost of the second, whose branches then served the other site's main checkout, contributed by @EdwinHoksberg.
+- **A dependency's install script runs on the site's Node** (#3008). The node shim read the dependency's own `engines` range, so `npm ci` on a project pinned to Node 22 ran `@tailwindcss/oxide`'s install script on Node 10 and failed.
+- **A worker's required-service condition ignores an inline comment in `.env`** (#3006). With `QUEUE_CONNECTION=redis # local`, lerd now waits for Redis before starting the queue worker instead of letting it crash-loop on the missing host, contributed by @raven-pierce.
+- **`lerd status` shows a native PHP pool nothing uses as idle** (#3013). It marked the version as failing with a `lerd start` hint that could never clear it, since `lerd start` deliberately stops a pool no site, worktree or default needs, contributed by @JonPurvis.
+- **Every PHP version row carries its own controls, and the PHP page checks every version for updates** (#3017). Xdebug and the action menu sit on each row instead of only the selected one, the header's **Check for updates** reads every installed version past the day-long cache, and **Update build** only appears once a newer build is published.
+- **An available lerd update no longer turns System health yellow** (#3019). The card's colour now only reflects whether lerd is working, while the System tab keeps its own update tag beside lerd.
+- **`lerd env` runs the env provider after it writes `.env`** (#3005). A provider that reads `.env` now sees the values that run wrote, and a site `lerd env` writes no env file for, such as plain PHP, still gets its provider run, contributed by @raven-pierce.
+- **`lerd runtime:use --site` takes the site's name** (#3036). It only matched a domain, so a site named the way every other command names it failed with "does not run on". It now takes the name or any of the site's domains, and a site lerd does not know is named as not linked.
+- **PhpStorm on Windows runs tools and toggles Xdebug against a WSL site** (#3039). lerd.exe now translates the forward-slash `//wsl.localhost/<distro>/...` paths PhpStorm passes, so PHPUnit, PHP_CodeSniffer and PHPStan stop failing with "Could not open input file". The php-fpm readiness check after a restart runs with Xdebug off, so turning Xdebug on while an IDE listens no longer hangs until the request times out.
+
+---
+
 ## [2.0.0] - 2026-12-07
 
 PHP first, and not only PHP. A framework definition can now describe a project that is not PHP. A NestJS, Django, Rails, Go or Rust app keeps its framework when linked, runs its own dev server on the host with its env wiring, workers, commands and doctor checks, moves to a free port when its own is taken, and sleeps and wakes with idle-suspend.
