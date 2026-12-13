@@ -78,7 +78,7 @@ var (
 	ondemandWriteCustom    = podman.WriteCustomFPMQuadlet
 	ondemandRestart        = podman.RestartUnit
 	ondemandWorkers        = runningInContainerWorkers
-	ondemandRestoreWorkers = restartInContainerWorkers
+	ondemandRestoreWorkers = restoreInContainerWorkers
 )
 
 // applyFPMPoolMode rewrites every FPM quadlet, shared and custom, and restarts
