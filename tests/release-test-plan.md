@@ -1818,6 +1818,8 @@ prove what it draws through the API it reads.
       started again by lerd when it dies, starts and lists through the API with
       the plugin's token, and is stopped and its unit removed by `stop`, by
       `lerd plugin process off`, and by removing the plugin
+- [ ] The MCP `plugin` tool's `failures` returns a plugin's latest failures,
+      newest first, and refuses a name that is not a plugin's
 
 ## Phase 16 — two users on one machine (Linux)
 

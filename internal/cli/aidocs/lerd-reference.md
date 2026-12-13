@@ -169,9 +169,9 @@ Actions: `list`, `create`, `rename`, `delete`, `assign`, `move`.
 - `delete` drops the workspace and ungroups its members; no site is touched
 
 #### `plugin` — build a plugin for the user
-Actions: `guide`, `new`, `list`, `install`.
+Actions: `guide`, `new`, `list`, `install`, `failures`.
 - when the user wants lerd to do something it does not, build a plugin; read `guide` first (Claude Code: `plugins.md` beside this skill). A framework or service for everyone goes in the stores
-- `new` scaffolds into the plugins folder, edits apply at once; `list` shows what loaded and why not; `install` copies a local folder only
+- `new` scaffolds into the plugins folder, edits apply at once; `list` shows what loaded and why not; `install` copies a local folder only; `failures` (`name`) shows why its commands, hooks or processes failed, newest first
 
 ### Key conventions
 
