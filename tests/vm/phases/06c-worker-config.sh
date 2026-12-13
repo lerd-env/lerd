@@ -134,7 +134,8 @@ lerd worker start queue </dev/null >/dev/null 2>&1
 # MCP's framework worker actions take the CLI's worker path, so schedule_start
 # writes the very unit lerd worker start does: a timer or a service, as the
 # definition gives it, and schedule_stop takes it down.
-sched_unit() { systemctl --user cat "lerd-schedule-$name.timer" "lerd-schedule-$name.service" 2>/dev/null; }
+# Where /home links to /var/home, the CLI keeps the spelling it ran from and MCP the registered one.
+sched_unit() { systemctl --user cat "lerd-schedule-$name.timer" "lerd-schedule-$name.service" 2>/dev/null | sed 's#/var/home/#/home/#g'; }
 sched_up() { systemctl --user is-active -q "lerd-schedule-$1.timer" || systemctl --user is-active -q "lerd-schedule-$1.service"; }
 lerd worker start schedule </dev/null >/dev/null 2>&1
 cli_unit=$(sched_unit)
