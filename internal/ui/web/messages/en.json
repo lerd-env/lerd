@@ -1286,6 +1286,8 @@
   "system_idle_minutes": "minutes",
   "system_idle_services": "Sleep unused services",
   "system_idle_servicesHint": "Also stop a service once every site using it is idle. The next request or dashboard visit wakes it.",
+  "system_idle_fpm": "Free idle PHP-FPM memory",
+  "system_idle_fpmHint": "PHP-FPM children exit once they have been idle for the timeout above, so a PHP version nobody is using holds no app memory. Switching restarts the PHP-FPM containers and their workers.",
   "system_idle_timeoutLabel": "Idle timeout",
   "system_idle_title": "Idle-Suspend",
   "system_idle_toggleOff": "Disable idle-suspend",

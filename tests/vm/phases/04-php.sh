@@ -115,6 +115,9 @@ check "lerd php:ports add 5199" lerd php:ports add 5199
 export fpm; fpm=$(lerd which 2>/dev/null | awk '$1 == "PHP" {v=$2; gsub(/\./, "", v); print "lerd-php" v "-fpm"; exit}')
 check_out "4.17 the port is published and php:ports remove takes it off" 'added=.*5199.*removed= *$' bash -c 'echo added=$(podman port $fpm | grep 5199); lerd php:ports remove 5199 >/dev/null 2>&1; echo removed=$(podman port $fpm | grep 5199)'
 
+check "lerd php:ondemand on" lerd php:ondemand on
+check_out "4.47 php:ondemand runs the pool as ondemand, serves, and off restores dynamic" 'on=ondemand served=200 off=dynamic' bash -c 'on=$(podman exec $fpm php-fpm -tt 2>&1 | grep -oE "pm = (ondemand|dynamic)" | head -1 | cut -d" " -f3); served=$(curl -sk -o /dev/null -w "%{http_code}" "'"$url"'"); lerd php:ondemand off >/dev/null 2>&1; off=$(podman exec $fpm php-fpm -tt 2>&1 | grep -oE "pm = (ondemand|dynamic)" | head -1 | cut -d" " -f3); echo on=$on served=$served off=$off'
+
 ok=1
 for c in $(podman ps --format '{{.Names}}' | grep -E '^lerd-php[0-9]+-fpm$'); do
 	podman exec "$c" php -m | grep -qx PDO_ODBC || { ok=0; echo "$c has no PDO_ODBC"; }

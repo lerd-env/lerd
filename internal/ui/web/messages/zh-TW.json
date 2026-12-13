@@ -1286,6 +1286,8 @@
   "system_idle_minutes": "分鐘",
   "system_idle_services": "休眠未使用的服務",
   "system_idle_servicesHint": "當使用某服務的所有網站都閒置時，也停止該服務。下一次請求或開啟儀表板會喚醒它。",
+  "system_idle_fpm": "釋放閒置 PHP-FPM 記憶體",
+  "system_idle_fpmHint": "PHP-FPM 子程序閒置達上方的逾時時間後即結束，因此沒人使用的 PHP 版本不會佔用應用程式記憶體。切換會重新啟動 PHP-FPM 容器及其中的 worker。",
   "system_idle_timeoutLabel": "閒置逾時",
   "system_idle_title": "閒置暫停",
   "system_idle_toggleOff": "停用閒置暫停",

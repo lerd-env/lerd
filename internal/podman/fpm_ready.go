@@ -41,10 +41,11 @@ func EnsureFPMReady(version string, timeout time.Duration) error {
 	return nil
 }
 
-// isFPMUnit reports whether a unit name is one of the per-version PHP-FPM
-// containers, as opposed to nginx, a service or a worker.
+// isFPMUnit reports whether a unit name is a PHP-FPM container, per version or
+// a site's custom image, as opposed to nginx, a service or a worker.
 func isFPMUnit(unit string) bool {
-	return strings.HasPrefix(unit, "lerd-php") && strings.HasSuffix(unit, "-fpm")
+	return strings.HasPrefix(unit, "lerd-php") && strings.HasSuffix(unit, "-fpm") ||
+		strings.HasPrefix(unit, "lerd-cfpm-")
 }
 
 // errFPMNotAccepting is the sentinel behind a pool that never came back, so a

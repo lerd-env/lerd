@@ -164,6 +164,7 @@ phases once the next release makes it ordinary.
 | Node driven through mise by default | 1, 10, 12 |
 | The ODBC stack in every PHP image, `lerd php:odbc` | 4 |
 | `php:ports` actually publishing, tinker on the served PHP | 4 |
+| `php:ondemand` switching the FPM pool | 4 |
 | A service moving off a port taken while it was down | 5 |
 | lerd's vhost following service installs, RustFS console logins | 5 |
 | SpamAssassin scoring caught mail, admin tools fronting several engines | 5 |
@@ -565,6 +566,9 @@ left there is where resolved fails over after one dropped upstream query:
       removed, a provider that reads it from `.env` sees the value restored
 - [ ] With an IDE listening on port 9003 that never answers, `lerd xdebug on 8.3
       --mode debug` and `lerd xdebug off 8.3` both finish
+- [ ] `lerd php:ondemand on` restarts the FPM containers with `pm = ondemand`
+      (`php-fpm -tt` in the container says so), the site still serves
+      **https → 200**, and `php:ondemand off` puts `pm = dynamic` back
 
 ---
 
@@ -1816,6 +1820,8 @@ prove what it draws through the API it reads.
       started again by lerd when it dies, starts and lists through the API with
       the plugin's token, and is stopped and its unit removed by `stop`, by
       `lerd plugin process off`, and by removing the plugin
+- [ ] The MCP `plugin` tool's `failures` returns a plugin's latest failures,
+      newest first, and refuses a name that is not a plugin's
 
 ## Phase 16 — two users on one machine (Linux)
 

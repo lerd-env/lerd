@@ -1286,6 +1286,8 @@
   "system_idle_minutes": "分钟",
   "system_idle_services": "休眠未使用的服务",
   "system_idle_servicesHint": "当使用某服务的所有站点都空闲时，也停止该服务。下一次请求或打开其面板会唤醒它。",
+  "system_idle_fpm": "释放空闲 PHP-FPM 内存",
+  "system_idle_fpmHint": "PHP-FPM 子进程空闲达到上方的超时时间后即退出，因此没人使用的 PHP 版本不会占用应用内存。切换会重启 PHP-FPM 容器及其中的 worker。",
   "system_idle_timeoutLabel": "空闲超时",
   "system_idle_title": "空闲挂起",
   "system_idle_toggleOff": "禁用空闲挂起",

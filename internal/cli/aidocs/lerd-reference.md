@@ -83,7 +83,7 @@ Actions: `versions`, `node_install`, `node_uninstall`, `node_manager`, `php_list
 - `ext_list` reports the declared set plus, per version: has it, predates the set (rebuild fixes), or cannot load it (rebuild won't). Never assume a declared ext is present: `mongodb` needs 8.1+, 7.4/8.0 are Alpine 3.16
 - `node_manager` with no argument reports the version manager lerd drives, whether nvm is present and whether lerd manages Node at all; with `manager` it switches, which also rewrites the PATH shims and regenerates host workers
 - `php_list` sets `base_update` when the published base image a version was built from has been republished (an upstream PHP or Alpine fix); `lerd php:rebuild <version>` picks it up. 8.6 is FPM only, without igbinary, pcov or xdebug yet
-- `ports_add`/`ports_remove`/`ports_list` publish extra host ports on a PHP version's FPM container so a process started in `lerd shell` is reachable at `localhost:PORT`. `ports_add` takes `host` and optional `container` (defaults to `host`); a busy port shifts to the next free one. Per version, loopback-bound (follows `lan:expose`), restarts that FPM. Prefer host-proxy or a worker+proxy for a single site. CLI: `lerd php:ports add/remove/list [--php version]`. ODBC drivers: CLI `lerd php:odbc add <name> <so>`
+- `ports_add`/`ports_remove`/`ports_list` publish extra host ports on a PHP version's FPM container so a process started in `lerd shell` is reachable at `localhost:PORT`. `ports_add` takes `host` and optional `container` (defaults to `host`); a busy port shifts to the next free one. Per version, loopback-bound (follows `lan:expose`), restarts that FPM. Prefer host-proxy or a worker+proxy for a single site. CLI: `lerd php:ports add/remove/list [--php version]`. Idle FPM children exit after the idle timeout: CLI `lerd php:ondemand on`. ODBC drivers: CLI `lerd php:odbc add <name> <so>`
 - `ini_read`/`ini_write`/`ini_reset` edit php.ini: pass `version` for a per-version file, or `shared: true` for the shared file applied to every version. The shared file loads below the per-version one, so a per-version key still wins and an unknown key on some version is ignored (not fatal). Prefer shared for a setting you want everywhere, so a version change never drops it. `ini_write` takes full `content`, backs up, and restarts the affected FPM containers. CLI: `lerd php:ini [version|shared]`
 - `ext_add` rebuilds the version's image, so a missing base image is disclosed the same way and waits for `confirm: true`
 - **extra Alpine packages**: `lerd php:pkg add/remove/list <packages>` (CLI) bakes runtime apk packages (CLI tools, libs) into every FPM image, saved in config under `php.packages` and re-applied on every rebuild, so they survive `php:rebuild` and base image updates. One declared set applies to every PHP version. Layered onto the shared image, not the published base.
@@ -169,9 +169,9 @@ Actions: `list`, `create`, `rename`, `delete`, `assign`, `move`.
 - `delete` drops the workspace and ungroups its members; no site is touched
 
 #### `plugin` — build a plugin for the user
-Actions: `guide`, `new`, `list`, `install`.
+Actions: `guide`, `new`, `list`, `install`, `failures`.
 - when the user wants lerd to do something it does not, build a plugin; read `guide` first (Claude Code: `plugins.md` beside this skill). A framework or service for everyone goes in the stores
-- `new` scaffolds into the plugins folder, edits apply at once; `list` shows what loaded and why not; `install` copies a local folder only
+- `new` scaffolds into the plugins folder, edits apply at once; `list` shows what loaded and why not; `install` copies a local folder only; `failures` (`name`) shows why its commands, hooks or processes failed, newest first
 
 ### Key conventions
 

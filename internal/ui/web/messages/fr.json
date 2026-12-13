@@ -1286,6 +1286,8 @@
   "system_idle_minutes": "minutes",
   "system_idle_services": "Mettre en veille les services inutilisés",
   "system_idle_servicesHint": "Arrête aussi un service dès que tous les sites qui l'utilisent sont inactifs. La prochaine requête ou visite du tableau de bord le réveille.",
+  "system_idle_fpm": "Libérer la mémoire PHP-FPM inactive",
+  "system_idle_fpmHint": "Les processus enfants PHP-FPM s'arrêtent après être restés inactifs pendant le délai ci-dessus, ainsi une version de PHP inutilisée ne garde aucune mémoire d'application. Le changement redémarre les conteneurs PHP-FPM et leurs workers.",
   "system_idle_timeoutLabel": "Délai d'inactivité",
   "system_idle_title": "Suspension en veille",
   "system_idle_toggleOff": "Désactiver la suspension en veille",
