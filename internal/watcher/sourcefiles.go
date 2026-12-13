@@ -201,9 +201,6 @@ func WatchSourceFiles(getTargets func() []SourceTarget, debounce time.Duration, 
 			if event.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) == 0 {
 				continue
 			}
-			if config.SkipSourceFile(filepath.Base(event.Name)) {
-				continue
-			}
 			// A new directory created under a watched tree must be watched too, so
 			// edits inside it count from now on.
 			if event.Op&fsnotify.Create != 0 {
@@ -216,6 +213,10 @@ func WatchSourceFiles(getTargets func() []SourceTarget, debounce time.Duration, 
 						addTree(event.Name, parentKey)
 					}
 				}
+			}
+			// After the directory check, so a new directory named like a SQLite file is still watched.
+			if config.SkipSourceFile(filepath.Base(event.Name)) {
+				continue
 			}
 			mu.Lock()
 			key := dirKey[filepath.Dir(event.Name)]

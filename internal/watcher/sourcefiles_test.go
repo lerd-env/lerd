@@ -307,3 +307,41 @@ func TestWatchSourceFiles_sqliteWritesAreNotActivity(t *testing.T) {
 		t.Fatal("no activity for a new migration")
 	}
 }
+
+// The SQLite filter is for files: a new directory whose name happens to end
+// like one must still be watched, or edits inside it go unseen.
+func TestWatchSourceFiles_newDirNamedLikeSQLiteIsWatched(t *testing.T) {
+	oldInterval, oldEvery := sourceRescanInterval, sourceResyncEvery
+	sourceRescanInterval, sourceResyncEvery = 50*time.Millisecond, 1_000_000
+	t.Cleanup(func() { sourceRescanInterval, sourceResyncEvery = oldInterval, oldEvery })
+
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "resources"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	activity := make(chan string, 8)
+	watchInBackground(t,
+		func() []SourceTarget { return []SourceTarget{{Key: "mysite", Dirs: []string{root}}} },
+		30*time.Millisecond,
+		func(key string) { activity <- key },
+	)
+	time.Sleep(300 * time.Millisecond)
+
+	dir := filepath.Join(root, "resources", "activity-journal")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(400 * time.Millisecond)
+	for len(activity) > 0 {
+		<-activity
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "index.blade.php"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-activity:
+	case <-time.After(3 * time.Second):
+		t.Fatal("a new directory named like a SQLite file never got watched")
+	}
+}
