@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 func postIdleSuspend(t *testing.T, body string) map[string]any {
@@ -62,5 +64,23 @@ func TestPHPOnDemandIsReportedBySettings(t *testing.T) {
 	handleSettings(rec, httptest.NewRequest(http.MethodGet, "/api/settings", nil))
 	if !strings.Contains(rec.Body.String(), `"php_fpm_ondemand":false`) {
 		t.Errorf("php_fpm_ondemand missing from GET /api/settings: %s", rec.Body.String())
+	}
+}
+
+// Switching restarts every PHP-FPM container and its workers, so a remote
+// session without full access is refused, as the page's local-control gate is.
+func TestPHPOnDemandRefusesARemoteSessionWithoutHostAuthority(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+
+	req := httptest.NewRequest(http.MethodPost, "/api/settings/php-ondemand", strings.NewReader(`{"enabled":true}`))
+	req.RemoteAddr = "192.168.1.50:51000"
+	rec := httptest.NewRecorder()
+	handleSettingsPHPOnDemand(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status %d, want 403 (%s)", rec.Code, rec.Body.String())
+	}
+	if cfg, _ := config.LoadGlobal(); cfg.PHP.FPMOnDemand {
+		t.Error("setting saved for a remote session without host authority")
 	}
 }

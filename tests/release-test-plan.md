@@ -499,9 +499,6 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] `lerd php:ports` and `lerd php:pkg` report the version's ports and packages
 - [ ] `lerd php:ports add 5199` really publishes the port (`podman port` on the
       FPM container shows it), and `php:ports remove` takes it back off
-- [ ] `lerd php:ondemand on` restarts the FPM containers with `pm = ondemand`
-      (`php-fpm -tt` in the container says so), the site still serves
-      **https → 200**, and `php:ondemand off` puts `pm = dynamic` back
 - [ ] `lerd php -m` lists odbc and PDO_ODBC on every version, and
       `lerd php:odbc add <name> <driver.so>` registers a vendor driver that
       `php:odbc list` shows loading, **https → 200** after `remove`
@@ -569,6 +566,9 @@ left there is where resolved fails over after one dropped upstream query:
       removed, a provider that reads it from `.env` sees the value restored
 - [ ] With an IDE listening on port 9003 that never answers, `lerd xdebug on 8.3
       --mode debug` and `lerd xdebug off 8.3` both finish
+- [ ] `lerd php:ondemand on` restarts the FPM containers with `pm = ondemand`
+      (`php-fpm -tt` in the container says so), the site still serves
+      **https → 200**, and `php:ondemand off` puts `pm = dynamic` back
 
 ---
 

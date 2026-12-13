@@ -7372,6 +7372,10 @@ func handleSettingsPHPOnDemand(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if !hasHostActionAuthority(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
 	var body struct {
 		Enabled bool `json:"enabled"`
 	}

@@ -6,7 +6,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
-	"github.com/geodro/lerd/internal/phpini"
+	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/spf13/cobra"
 )
@@ -19,8 +19,8 @@ func NewPhpOnDemandCmd() *cobra.Command {
 		Short: "Let idle PHP-FPM pools drop their children (pm = ondemand)",
 		Long: "With ondemand on, a PHP-FPM container forks a child per request and lets it\n" +
 			"exit once the idle-suspend timeout passes without one, so a version you are\n" +
-			"not using gives its memory back. Switching restarts every PHP-FPM container,\n" +
-			"and the workers running in them. Without an argument it prints the setting.",
+			"not using gives its memory back. Switching restarts the running PHP-FPM\n" +
+			"containers and brings their workers back. Without an argument it prints the setting.",
 		Args:      cobra.MaximumNArgs(1),
 		ValidArgs: []string{"on", "off"},
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -53,9 +53,9 @@ func NewPhpOnDemandCmd() *cobra.Command {
 	return cmd
 }
 
-// SetFPMOnDemand saves the pool setting and restarts every FPM container onto
-// it. A value that is already set restarts nothing. Shared by the CLI and the
-// dashboard so both apply it the same way.
+// SetFPMOnDemand saves the pool setting and restarts the running FPM
+// containers onto it. The current value re-applies, so a retry finishes a
+// failed switch. Shared by the CLI and the dashboard.
 func SetFPMOnDemand(on bool) error {
 	cfg, err := config.LoadGlobal()
 	if err != nil {
@@ -64,26 +64,59 @@ func SetFPMOnDemand(on bool) error {
 	if on && cfg.PHPRuntimeMode() == config.PHPRuntimeNative {
 		return errors.New("the native runtime's PHP-FPM pools are already ondemand")
 	}
-	if cfg.PHP.FPMOnDemand == on {
-		return nil
-	}
 	if err := config.UpdateGlobal(func(c *config.GlobalConfig) { c.PHP.FPMOnDemand = on }); err != nil {
 		return fmt.Errorf("saving config: %w", err)
 	}
-	// A custom-FPM site carries the mount in its own quadlet, which the shared
-	// restart below does not rewrite.
+	return applyFPMPoolMode()
+}
+
+// Seams so a test drives the switch without podman or systemd.
+var (
+	ondemandVersions       = func() []string { v, _ := phpDet.ListInstalled(); return v }
+	ondemandRunning        = podman.ContainerRunningQuiet
+	ondemandWriteQuadlet   = podman.WriteFPMQuadlet
+	ondemandWriteCustom    = podman.WriteCustomFPMQuadlet
+	ondemandRestart        = podman.RestartUnit
+	ondemandWorkers        = runningInContainerWorkers
+	ondemandRestoreWorkers = restartInContainerWorkers
+)
+
+// applyFPMPoolMode rewrites every FPM quadlet, shared and custom, and restarts
+// the ones running; a stopped version takes the pool when it next starts.
+// FrankenPHP sites mount no FPM pool, so they are left running.
+func applyFPMPoolMode() error {
+	phpRestartMu.Lock()
+	defer phpRestartMu.Unlock()
+	// BindsTo stops the in-container workers with their FPM container and
+	// nothing starts them again, so the ones up now come back even on failure.
+	running := ondemandWorkers()
+	defer ondemandRestoreWorkers(running)
+
+	var units []string
+	for _, v := range ondemandVersions() {
+		if err := ondemandWriteQuadlet(v); err != nil {
+			return fmt.Errorf("updating the PHP %s quadlet: %w", v, err)
+		}
+		units = append(units, podman.SharedFPMContainerName(v))
+	}
 	if reg, err := config.LoadSites(); err == nil {
 		for _, s := range reg.Sites {
 			if s.Paused || s.Ignored || !s.IsCustomFPM() {
 				continue
 			}
-			if err := podman.WriteCustomFPMQuadlet(s.Name, s.PHPVersion); err != nil {
+			if err := ondemandWriteCustom(s.Name, s.PHPVersion); err != nil {
 				return fmt.Errorf("updating the quadlet for %s: %w", s.Name, err)
 			}
+			units = append(units, podman.CustomFPMContainerName(s.Name))
 		}
 	}
-	if err := phpini.Restart(phpini.SharedScope); err != nil {
-		return fmt.Errorf("restarting PHP-FPM containers: %w", err)
+	for _, u := range units {
+		if !ondemandRunning(u) {
+			continue
+		}
+		if err := ondemandRestart(u); err != nil {
+			return fmt.Errorf("restarting %s: %w", u, err)
+		}
 	}
 	return nil
 }
