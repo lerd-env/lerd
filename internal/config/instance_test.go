@@ -133,6 +133,9 @@ func TestSiteInstances_ownDatabase(t *testing.T) {
 		{"a file each", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/eu.sqlite}\n  us:\n    env_overrides: {DB_DATABASE: database/us.sqlite}\n", ""},
 		{"server, a database key", "DB_CONNECTION=mysql\nDB_DATABASE=acme\n", "instances:\n  eu:\n    env_overrides: {APP_REGION: eu, DB_DATABASE: shop}\n", "instance eu sets DB_DATABASE under env_overrides; name its database with db.database"},
 		{"server, another key", "DB_CONNECTION=mysql\nDB_DATABASE=acme\n", "instances:\n  eu:\n    env_overrides: {APP_REGION: eu}\n", ""},
+		{"server, one database for two", "DB_CONNECTION=mysql\nDB_DATABASE=acme\n", "instances:\n  eu:\n    db: {database: shop}\n  us:\n    db: {database: shop}\n", "instances eu and us name the same database shop"},
+		{"server, the app's database", "DB_CONNECTION=mysql\nDB_DATABASE=acme\n", "instances:\n  eu:\n    db: {database: acme}\n", "instance eu names the app's database acme"},
+		{"server, a database each", "DB_CONNECTION=mysql\nDB_DATABASE=acme\n", "instances:\n  eu:\n    db: {database: shop_eu}\n  us: {}\n", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -146,6 +149,26 @@ func TestSiteInstances_ownDatabase(t *testing.T) {
 				t.Errorf("err = %v, want %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// lerd instance add refuses an instance on a server whose database another
+// instance or the app already names, before it writes .lerd.yaml.
+func TestSiteAddInstance_refusesADatabaseAnotherOwnerNames(t *testing.T) {
+	setConfigDir(t)
+	installStoreFramework(t, acmeWithSQLite())
+	dir := t.TempDir()
+	writeProjectFile(t, dir, "acme.lock", "")
+	writeProjectFile(t, dir, ".env", "DB_CONNECTION=mysql\nDB_DATABASE=acme\n")
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu:\n    db: {database: shop}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	for name, want := range map[string]string{"shop": "instances eu and us name the same database shop", "acme": "instance us names the app's database acme"} {
+		if err := site.AddInstance("us", InstanceConfig{DB: ProjectDB{Database: name}}); err == nil || err.Error() != want {
+			t.Errorf("db %s: err = %v, want %q", name, err, want)
+		}
+	}
+	if body, _ := os.ReadFile(filepath.Join(dir, ".lerd.yaml")); strings.Contains(string(body), "us:") {
+		t.Errorf("a refused add wrote .lerd.yaml:\n%s", body)
 	}
 }
 

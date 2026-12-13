@@ -407,6 +407,9 @@ func (s *Site) instancesAgainst(others unitOwners) ([]Instance, error) {
 	if err := serverInstancesKeepDB(s.Path, out); err != nil {
 		return nil, err
 	}
+	if err := s.serverInstancesSeparate(out); err != nil {
+		return nil, err
+	}
 	if err := s.instanceDatabasesFree(out); err != nil {
 		return nil, err
 	}
@@ -696,6 +699,9 @@ func (s *Site) AddInstance(name string, inst InstanceConfig) error {
 		return err
 	}
 	if err := serverInstancesKeepDB(s.Path, all); err != nil {
+		return err
+	}
+	if err := s.serverInstancesSeparate(all); err != nil {
 		return err
 	}
 	if err := s.instanceDatabasesFree(all); err != nil {
@@ -996,6 +1002,28 @@ func serverInstancesKeepDB(dir string, all []Instance) error {
 				return fmt.Errorf("instance %s sets %s under env_overrides; name its database with db.database instead", inst.Name, k)
 			}
 		}
+	}
+	return nil
+}
+
+// serverInstancesSeparate refuses instances on a database server that name the
+// same database, or the app's own, as sqliteInstancesSeparate does for files,
+// since removing one would drop the other's database.
+func (s *Site) serverInstancesSeparate(all []Instance) error {
+	t, onServer := DBTargetFor(s.Path)
+	if !onServer {
+		return nil
+	}
+	owner := map[string]string{}
+	for _, inst := range all {
+		db := s.InstanceDatabase(inst)
+		if db == t.Database {
+			return fmt.Errorf("instance %s names the app's database %s", inst.Name, db)
+		}
+		if other, ok := owner[db]; ok {
+			return fmt.Errorf("instances %s and %s name the same database %s", other, inst.Name, db)
+		}
+		owner[db] = inst.Name
 	}
 	return nil
 }

@@ -29,6 +29,7 @@ check_out "19.4 each instance has its own Redis and cache prefix" "^$site@eu[-_]
 check_out "19.4 [partial] the other instance's prefix is its own" "^$site@us[-_]database[-_]\|$site@us[-_]cache" curl -k -s --max-time 30 "$scheme://us.$host/vm-prefix.php"
 check_out "19.5 the bare domain lists the instances" "eu\.$host" curl -k -s "$scheme://$host/"
 check "19.6 each instance's database exists" bash -c "mysql_q() { podman exec '$dbc' mysql -h127.0.0.1 -uroot -plerd -N -e \"\$1\" 2>/dev/null; }; mysql_q 'SHOW DATABASES' | grep -qx '${site//./_}_eu' && mysql_q 'SHOW DATABASES' | grep -qx '${site//./_}_us'"
+check_out "19.6 [partial] an instance naming another's database is refused" "instances eu and zz name the same database ${site//./_}_eu.*yaml-unchanged" bash -c "lerd instance add zz --database '${site//./_}_eu' </dev/null 2>&1; grep -q '^  zz:' .lerd.yaml || echo yaml-unchanged"
 if [ "$scheme" = https ]; then
 	check_out "19.7 the site's certificate covers a domain under an instance" "DNS:\*\.eu\.$host" bash -c "echo | openssl s_client -connect 127.0.0.1:443 -servername 'x.eu.$host' 2>/dev/null | openssl x509 -noout -ext subjectAltName"
 else

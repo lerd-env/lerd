@@ -1976,7 +1976,8 @@ began.
 - [ ] Each instance's requests carry a Redis and cache prefix of its own,
       named for the instance
 - [ ] The bare domain lists the instances
-- [ ] Each instance's database is created on the site's database service
+- [ ] Each instance's database is created on the site's database service,
+      and an instance whose `db.database` names another's is refused
 - [ ] On https, the site's certificate covers a domain under an instance
 - [ ] `lerd artisan migrate` without `-i` refuses and names the instances
 - [ ] `lerd artisan -i eu migrate` migrates the eu database
