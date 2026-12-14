@@ -1992,6 +1992,9 @@ began.
 - [ ] The dashboard API and MCP's site list report the instances
 - [ ] The dashboard's queue toggle with eu picked starts eu's queue and leaves
       us's stopped
+- [ ] After that start, `.lerd.local.yaml` holds `queue: true` under
+      `instances.eu.worker_overrides`, and `lerd start` runs eu's queue and
+      leaves us's stopped
 - [ ] Manage Domains adds an instance and removes it again, as `lerd instance`
       does
 - [ ] On a guest with lerd DNS, `lerd dns:disable` with the TLD rewrite

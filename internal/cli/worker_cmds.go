@@ -286,7 +286,7 @@ func runWorkerStart(name, instance string, tuned map[string]string) error {
 
 // runWorkerStop is the stop path behind `lerd worker stop` and every `<name>:stop`.
 // A running worker the definition dropped still stops, so a store change never
-// strands a process; one instance's stop is not recorded, as lerd start reruns it.
+// strands a process.
 func runWorkerStop(name, instance string) error {
 	cwd, err := os.Getwd()
 	if err != nil {

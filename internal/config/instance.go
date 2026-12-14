@@ -18,11 +18,13 @@ import (
 
 // InstanceConfig is one entry under instances: in .lerd.yaml. A key left out
 // takes the project's own value, so Workers is a pointer: an explicit [] runs none.
+// WorkerOverrides is the instance's own worker_overrides, kept in .lerd.local.yaml.
 type InstanceConfig struct {
-	Domains      []string          `yaml:"domains,omitempty"`
-	DB           ProjectDB         `yaml:"db,omitempty"`
-	Workers      *[]string         `yaml:"workers,omitempty"`
-	EnvOverrides map[string]string `yaml:"env_overrides,omitempty"`
+	Domains         []string          `yaml:"domains,omitempty"`
+	DB              ProjectDB         `yaml:"db,omitempty"`
+	Workers         *[]string         `yaml:"workers,omitempty"`
+	EnvOverrides    map[string]string `yaml:"env_overrides,omitempty"`
+	WorkerOverrides map[string]bool   `yaml:"worker_overrides,omitempty"`
 }
 
 // Instances maps an instance's name to its configuration.
@@ -42,6 +44,7 @@ func (m *Instances) UnmarshalYAML(n *yaml.Node) error {
 		inst := (*m)[name]
 		inst.Workers = cloneWorkers(inst.Workers)
 		inst.EnvOverrides = maps.Clone(inst.EnvOverrides)
+		inst.WorkerOverrides = maps.Clone(inst.WorkerOverrides)
 		if err := n.Content[i+1].Decode(&inst); err != nil {
 			return fmt.Errorf("instances.%s: %w", name, err)
 		}
@@ -59,6 +62,7 @@ func (m Instances) clone() Instances {
 		inst.Domains = slices.Clone(inst.Domains)
 		inst.Workers = cloneWorkers(inst.Workers)
 		inst.EnvOverrides = maps.Clone(inst.EnvOverrides)
+		inst.WorkerOverrides = maps.Clone(inst.WorkerOverrides)
 		out[name] = inst
 	}
 	return out
@@ -200,20 +204,25 @@ func (s *Site) WorkerInstances(name string, w FrameworkWorker) (insts []Instance
 	return s.WorkerInstancesAmong(all, name, w)
 }
 
-// DeclaredWorkerInstances is WorkerInstances as the site declares the worker,
-// before this developer's worker_overrides stopped it, for one instance's start,
-// which is not recorded and so leaves it stopped for the rest.
-func (s *Site) DeclaredWorkerInstances(name string, w FrameworkWorker) (insts []Instance, ok bool) {
+// InstancesChoosingWorker lists the instances whose worker_overrides lerd worker
+// -i may set for the worker: those that run it, and those whose list, their own
+// or the project's, or whose worker_overrides name it, less any it is superseded on.
+func (s *Site) InstancesChoosingWorker(name string) []Instance {
 	all, _ := s.Instances()
 	proj, _ := LoadProjectConfig(s.Path)
-	if wanted, set := proj.WorkerOverrides[name]; set && !wanted && slices.Contains(proj.Workers, name) {
-		for i, inst := range all {
-			if proj.Instances[inst.Name].Workers == nil {
-				all[i].Workers = append(slices.Clone(inst.Workers), name)
-			}
+	var out []Instance
+	for _, inst := range all {
+		cfg := proj.Instances[inst.Name]
+		listed := proj.Workers
+		if cfg.Workers != nil {
+			listed = *cfg.Workers
+		}
+		_, chosen := cfg.WorkerOverrides[name]
+		if (inst.RunsWorker(name) || slices.Contains(listed, name) || chosen) && !s.supersededOn(inst, name) {
+			out = append(out, inst)
 		}
 	}
-	return s.WorkerInstancesAmong(all, name, w)
+	return out
 }
 
 // WorkerInstancesAmong is WorkerInstances over the site's instances already
@@ -261,13 +270,9 @@ func (s *Site) supersededOn(inst Instance, name string) bool {
 	if !ok {
 		return false
 	}
-	proj, _ := LoadProjectConfig(s.Path)
 	for _, other := range inst.Workers {
 		def, ok := fw.Workers[other]
 		if other == name || !ok || !slices.Contains(def.ConflictsWith, name) {
-			continue
-		}
-		if wanted, set := proj.WorkerOverrides[other]; set && !wanted {
 			continue
 		}
 		if def.RulesHold(s.Path, s.InstanceValues(inst)) {
@@ -632,10 +637,7 @@ func (s *Site) resolveInstances(proj *ProjectConfig) []Instance {
 	out := make([]Instance, 0, len(declared))
 	for _, name := range slices.Sorted(maps.Keys(declared)) {
 		cfg := declared[name]
-		inst := Instance{Name: name, DB: cfg.DB, Workers: proj.WantedWorkers(), EnvOverrides: cfg.EnvOverrides}
-		if cfg.Workers != nil {
-			inst.Workers = *cfg.Workers
-		}
+		inst := Instance{Name: name, DB: cfg.DB, Workers: proj.instanceWorkers(cfg), EnvOverrides: cfg.EnvOverrides}
 		for _, d := range cfg.Domains {
 			inst.Domains = append(inst.Domains, ProjectDomainKey(d, tld)+"."+tld)
 		}
@@ -773,7 +775,7 @@ func committedInstancesValid(dir string) error {
 }
 
 // RemoveInstance takes an instance out of the site's committed .lerd.yaml. One
-// that .lerd.local.yaml also declares is refused, since it would stay.
+// that .lerd.local.yaml declares is refused; its worker_overrides go with it.
 func (s *Site) RemoveInstance(name string) error {
 	if err := committedInstancesValid(s.Path); err != nil {
 		return err
@@ -789,8 +791,15 @@ func (s *Site) RemoveInstance(name string) error {
 	if err != nil {
 		return err
 	}
-	if mappingValue(mappingValue(local, "instances"), name) != nil {
+	entry := mappingValue(mappingValue(local, "instances"), name)
+	if entry != nil && !onlyWorkerOverrides(entry) {
 		return fmt.Errorf("instance %q is declared in %s too; remove it there", name, LocalOverrideFile)
+	}
+	// Its worker_overrides go first, so a failed write leaves the instance whole.
+	if entry != nil {
+		if err := setLocalOverrideNested(s.Path, nil, "instances", name); err != nil {
+			return err
+		}
 	}
 	cfg.Instances = cfg.Instances.clone()
 	delete(cfg.Instances, name)
@@ -798,6 +807,46 @@ func (s *Site) RemoveInstance(name string) error {
 		cfg.Instances = nil
 	}
 	return SaveProjectConfig(s.Path, cfg)
+}
+
+// ForgetInstanceWorkerOverrides drops the local worker_overrides of an instance
+// .lerd.yaml no longer declares, so adding it again starts from the lists.
+func ForgetInstanceWorkerOverrides(dir, name string) error {
+	if !slices.Contains(overrideOnlyInstances(filepath.Join(dir, ".lerd.yaml"), LocalOverridePath(dir)), name) {
+		return nil
+	}
+	err := setLocalOverrideNested(dir, nil, "instances", name)
+	invalidateProjectConfigCache(dir)
+	return err
+}
+
+// onlyWorkerOverrides reports whether a local instances entry holds nothing
+// but worker_overrides, which choose workers for an instance and declare none.
+func onlyWorkerOverrides(entry *yaml.Node) bool {
+	return entry.Kind == yaml.MappingNode && len(entry.Content) == 2 && entry.Content[0].Value == "worker_overrides"
+}
+
+// overrideOnlyInstances lists the instances the local file at localPath names
+// only for their worker_overrides and the file at path does not declare, which
+// LoadProjectConfig drops, so a stale choice never brings an instance back.
+func overrideOnlyInstances(path, localPath string) []string {
+	local, err := loadMapping(localPath)
+	if err != nil {
+		return nil
+	}
+	insts := mappingValue(local, "instances")
+	if insts == nil || insts.Kind != yaml.MappingNode {
+		return nil
+	}
+	base, _ := loadMapping(path)
+	declared := mappingValue(base, "instances")
+	var out []string
+	for i := 0; i+1 < len(insts.Content); i += 2 {
+		if name := insts.Content[i].Value; mappingValue(declared, name) == nil && onlyWorkerOverrides(insts.Content[i+1]) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // OnInstanceURLChange, when set, rewrites the site's instance values after its

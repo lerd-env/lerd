@@ -72,7 +72,19 @@ Each instance runs its own copy of the app's workers, as its own unit named `ler
 
 A change to the checkout's `.env` or `composer.lock` restarts each instance's queue, as it restarts an app's own.
 
-`lerd worker start queue` and `lerd worker stop queue` act on every instance, as `lerd start`, `lerd pause` and the idle engine do. A start that one instance refuses, such as Horizon on an instance off Redis, still starts the others and names the instance it refused. A start that replaces another worker, as Horizon replaces the queue, keeps that worker on for the instances that still run it. On an instance that runs both, the one whose definition declares `conflicts_with` wins: `lerd start`, `lerd link` and a runtime switch leave the other down there, as starting the winner stops it. A start without `-i` adds the worker to the top-level list, so every instance without a list of its own runs it. `-i` narrows them to one, and changes no list. After `lerd worker stop queue` turned the queue off for the site, `lerd worker start queue -i eu` still starts `eu`'s copy alone, and the other instances stay stopped:
+`lerd worker start queue` and `lerd worker stop queue` act on every instance, as `lerd start`, `lerd pause` and the idle engine do. A start that one instance refuses, such as Horizon on an instance off Redis, still starts the others and names the instance it refused. A start that replaces another worker, as Horizon replaces the queue, keeps that worker on for the instances that still run it. On an instance that runs both, the one whose definition declares `conflicts_with` wins: `lerd start`, `lerd link` and a runtime switch leave the other down there, as starting the winner stops it. A start without `-i` adds the worker to the top-level list, so every instance without a list of its own runs it, and clears any choice one instance made for it. `-i` narrows them to one and changes no list: it records the choice under that instance's `worker_overrides` in `.lerd.local.yaml`, so `lerd start` keeps it. After `lerd worker stop queue` turned the queue off for the site, `lerd worker start queue -i eu` starts `eu`'s copy alone, and the other instances stay stopped, then and after `lerd start`:
+
+```yaml
+# .lerd.local.yaml
+worker_overrides:
+  queue: false
+instances:
+  eu:
+    worker_overrides:
+      queue: true
+```
+
+An instance's `worker_overrides` win over its own `workers:` list, or the top-level one it inherits, and over the top-level `worker_overrides`. A top-level `worker_overrides` entry set to `false` also takes the worker off an instance's own `workers:` list. lerd drops an entry that matches what the instance would run without it. An entry that holds only `worker_overrides` declares no instance, and `lerd instance remove`, or a pull that removes the instance, drops it with the instance. An instance declared only in `.lerd.local.yaml` takes no `-i` choice: set its `workers:` list there instead. A worktree records no such choice, as it runs its lists as they are:
 
 ```bash
 lerd worker stop queue -i eu     # us keeps running

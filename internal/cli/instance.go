@@ -185,8 +185,9 @@ func StartInstanceWorker(site *config.Site, sitePath, instance, name string, tun
 	if err := persistWorkerOptions(sitePath, name, w, tuned); err != nil {
 		return err
 	}
-	// Not recorded: the instance's list already runs it, and recording would
-	// make it the site's, run by every instance without a list.
+	if err := recordInstanceWorker(site, sitePath, instance, name, true); err != nil {
+		return err
+	}
 	return startWorkerAs(site.Name, sitePath, instance, phpVersion, name, w, false)
 }
 
@@ -215,8 +216,7 @@ func instanceWorkerToStart(site *config.Site, sitePath, instance, name string) (
 }
 
 // StopInstanceWorker stops one instance's copy of a worker on the checkout at
-// sitePath: lerd worker stop <name> -i <instance>. Not recorded, as lerd start
-// reruns it.
+// sitePath: lerd worker stop <name> -i <instance>.
 func StopInstanceWorker(site *config.Site, sitePath, instance, name string) error {
 	_, fw, _, err := resolveSiteAndFramework(sitePath)
 	if err != nil {
@@ -225,8 +225,23 @@ func StopInstanceWorker(site *config.Site, sitePath, instance, name string) erro
 	if err := checkWorkerInstance(site, sitePath, name, fw.Workers[name], instance); err != nil {
 		return err
 	}
+	if err := recordInstanceWorker(site, sitePath, instance, name, false); err != nil {
+		return err
+	}
 	unit, _ := instanceWorkerNames(site.Name, sitePath, instance, name)
 	return stopWorkerUnit(unit, instanceWorkerLabel(name, instance), site.Name)
+}
+
+// recordInstanceWorker keeps one instance's start or stop in its local
+// worker_overrides, so lerd start honours it. A worktree runs its list as is.
+func recordInstanceWorker(site *config.Site, sitePath, instance, name string, wanted bool) error {
+	if !config.SamePath(site.Path, sitePath) {
+		return nil
+	}
+	if err := ensureLocalOverrideExcluded(sitePath); err != nil {
+		return err
+	}
+	return config.SetInstanceWorkerWanted(sitePath, instance, name, wanted)
 }
 
 // instanceAdded creates a newly declared instance's database on a database
@@ -619,6 +634,9 @@ func (w *InstanceWatch) Apply(site *config.Site) (bool, error) {
 	for _, inst := range was {
 		if !slices.ContainsFunc(now, func(i config.Instance) bool { return i.Name == inst.Name }) {
 			instanceRemoved(site, inst.Name, inst.Workers)
+			if err := config.ForgetInstanceWorkerOverrides(site.Path, inst.Name); err != nil {
+				feedback.Warn("%v", err)
+			}
 		}
 	}
 	if err := refreshProvidedEnv(*site, false); err != nil {

@@ -330,7 +330,7 @@ func acmeFramework(t *testing.T, dir string) {
 
 // An edit to .lerd.yaml's instances lerd did not make, such as a pull, is
 // applied as lerd instance add and remove apply it: a removed instance's units
-// stop, and the vhosts follow every change.
+// stop, its worker_overrides go, and the vhosts follow every change.
 func TestInstanceWatch_appliesAnEditLerdDidNotMake(t *testing.T) {
 	dir := instanceSite(t)
 	site, err := config.FindSite("acme")
@@ -350,11 +350,17 @@ func TestInstanceWatch_appliesAnEditLerdDidNotMake(t *testing.T) {
 	if changed, _ := w.Apply(site); changed || applied != 0 {
 		t.Fatalf("nothing changed, yet changed=%v applied=%d", changed, applied)
 	}
+	if err := os.WriteFile(config.LocalOverridePath(dir), []byte("instances:\n  eu:\n    worker_overrides: {queue: false}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  apac: {}\n  us:\n    workers: [horizon]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if changed, err := w.Apply(site); !changed || err != nil || applied != 1 {
 		t.Errorf("rename of eu to apac: changed=%v err=%v applied=%d, want it applied once", changed, err, applied)
+	}
+	if local, _ := os.ReadFile(config.LocalOverridePath(dir)); strings.Contains(string(local), "eu:") {
+		t.Errorf(".lerd.local.yaml = %q, want eu's worker_overrides gone with it", local)
 	}
 	if !slices.Equal(mgr.removeServiceCalls, []string{"lerd-queue-acme-eu"}) {
 		t.Errorf("removed %v, want eu's queue", mgr.removeServiceCalls)

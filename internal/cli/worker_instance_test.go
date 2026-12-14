@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/services"
 )
 
 func instanceSite(t *testing.T) string {
@@ -271,5 +272,28 @@ func TestWorktreeAddCmd_refusesADirectoryNamedLikeAnInstance(t *testing.T) {
 	}
 	if out, _ := exec.Command("git", "-C", site.Path, "branch", "--list", "other").Output(); len(out) > 0 {
 		t.Error("git created the worktree's branch before the refusal")
+	}
+}
+
+// One instance's stop on the main checkout is kept in its worker_overrides, so
+// lerd start leaves it down; a worktree's is not, as it runs its list as is.
+func TestStopInstanceWorker_recordsTheChoice(t *testing.T) {
+	s, wt := instanceWorktree(t)
+	prev := services.Mgr
+	services.Mgr = &stopTrackingMgr{}
+	t.Cleanup(func() { services.Mgr = prev })
+	if err := StopInstanceWorker(s, wt, "eu", "queue"); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{s.Path, wt} {
+		if _, err := os.Stat(config.LocalOverridePath(dir)); !os.IsNotExist(err) {
+			t.Errorf("a worktree's stop wrote %s: %v", config.LocalOverridePath(dir), err)
+		}
+	}
+	if err := StopInstanceWorker(s, s.Path, "eu", "queue"); err != nil {
+		t.Fatal(err)
+	}
+	if insts, _ := s.WorkerInstances("queue", config.FrameworkWorker{}); len(insts) != 0 {
+		t.Errorf("queue still runs on %v after eu's stop", config.InstanceNames(insts))
 	}
 }

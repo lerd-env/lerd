@@ -466,6 +466,9 @@ func LoadProjectConfig(dir string) (*ProjectConfig, error) {
 		}
 	}
 
+	for _, name := range overrideOnlyInstances(path, localPath) {
+		delete(cfg.Instances, name)
+	}
 	validateInstances(path, &cfg)
 
 	if err := cfg.Validate(); err != nil {

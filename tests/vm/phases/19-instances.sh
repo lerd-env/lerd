@@ -106,6 +106,7 @@ check_out "19.16 the dashboard lists the instances" '"instances":\[\{"name":"eu"
 check_out "19.16 [partial] MCP site list reports them" 'instances' mcp_call site '{"action":"list"}'
 ui="curl -s -X POST -H X-Lerd-CSRF:1 http://127.0.0.1:7073/api/sites/$host"
 check "19.17 the dashboard starts one instance's queue and leaves the other's stopped" bash -c "$ui/'worker:queue:start?instance=eu' | grep -q '\"ok\":true' && sleep 3 && systemctl --user is-active -q 'lerd-queue-$site-eu' && ! systemctl --user is-active -q 'lerd-queue-$site-us'"
+check "19.17 [partial] eu's start is kept in its worker_overrides, so lerd start runs eu's queue and not us's" bash -c "grep -q 'queue: true' .lerd.local.yaml && lerd start </dev/null >/dev/null 2>&1 && sleep 3 && systemctl --user is-active -q 'lerd-queue-$site-eu' && ! systemctl --user is-active -q 'lerd-queue-$site-us'"
 $ui/'worker:queue:stop?instance=eu' >/dev/null
 check "19.18 Manage Domains adds and removes an instance as lerd instance does" bash -c "$ui/'instance:add?name=dash' | grep -q '\"ok\":true' && lerd instance list | grep -q '^  dash ' && $ui/'instance:remove?name=dash' | grep -q '\"ok\":true' && ! lerd instance list | grep -q '^  dash '"
 mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_dash\`"
