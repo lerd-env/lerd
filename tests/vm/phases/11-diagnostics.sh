@@ -218,6 +218,14 @@ lerd env </dev/null >/dev/null 2>&1
 check "11.24 lerd env:restore round trips" bash -c 'test -f .env.before_lerd && lerd env:restore </dev/null && ! grep -vE "^[[:space:]]*(#|$)" .env.example | grep -vxFf .env'
 cp /tmp/lerd-vm-env .env
 rm -f /tmp/lerd-vm-env
+# A URL the override file pins is the user's, so a TLS flip must not write over it.
+if [ "$(tld)" != localhost ]; then
+	cp .env /tmp/lerd-vm-env && cp .env.lerd_override /tmp/lerd-vm-override
+	check "11.24 [partial] a URL the override file pins survives lerd unsecure and secure" bash -c 'lerd env:override APP_URL=http://localhost:8000 >/dev/null && lerd env </dev/null >/dev/null 2>&1 && lerd unsecure </dev/null >/dev/null 2>&1 && grep -qx "APP_URL=http://localhost:8000" .env && lerd secure </dev/null >/dev/null 2>&1 && grep -qx "APP_URL=http://localhost:8000" .env'
+	lerd secure </dev/null >/dev/null 2>&1
+	cp /tmp/lerd-vm-override .env.lerd_override && cp /tmp/lerd-vm-env .env
+	rm -f /tmp/lerd-vm-env /tmp/lerd-vm-override
+fi
 
 key=$HOME/.ssh/lerd_vm_probe
 [ -f "$key" ] || ssh-keygen -q -t ed25519 -N '' -f "$key"

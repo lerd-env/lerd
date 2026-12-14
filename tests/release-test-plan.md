@@ -1431,7 +1431,8 @@ Other surfaces:
       puts one back with every site serving **200** afterwards
 - [ ] `lerd tools:update` brings Composer, the Node manager and mkcert to the current pins
 - [ ] `lerd env:check`, `lerd env:override`, `lerd env:restore` round trip,
-      and the override file stays out of git without an edit to `.gitignore`
+      and the override file stays out of git without an edit to `.gitignore`;
+      an `APP_URL` it pins keeps its value through `lerd unsecure` and `lerd secure`
 - [ ] `lerd auth ssh` loads a key and `lerd composer` reaches a private repo
 - [ ] With no `~/.config/composer` and a global `auth.json` in `~/.composer`,
       `lerd composer` reads it, the way composer itself would
