@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/envfile"
 )
 
 // The project's domain replaces the app's own primary, as grouping a site
@@ -268,6 +269,92 @@ func TestRunInit_refusesAProjectRoot(t *testing.T) {
 	}
 	if _, err := config.FindSiteByPath(dir); err == nil {
 		t.Error("the root was registered")
+	}
+}
+
+// The write reports a change only when a value moved, since a change restarts
+// the app's dev server, and a key .env.lerd_override sets stays the user's.
+func TestSyncProjectValues_writesOnlyWhatChanged(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := t.TempDir()
+	for _, d := range []string{"edge", "web"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := map[string]string{
+		".lerd.yaml":                   "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n    env_overrides:\n      WEB: \"{{web.url}}\"\n      MINE: \"{{web.domain}}\"\n  web:\n    path: web\n",
+		"edge/.env":                    "APP=edge\nWEB=http://old.test\nMINE=kept\n",
+		"edge/" + envfile.OverrideFile: "MINE=kept\n",
+	}
+	for p, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, p), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edge := config.Site{Name: "acme-edge", Domains: []string{"acme.test"}, Path: filepath.Join(dir, "edge"), Project: "acme"}
+	web := config.Site{Name: "acme-web", Domains: []string{"web.acme.test"}, Path: filepath.Join(dir, "web"), Project: "acme", Secured: true}
+	for _, s := range []config.Site{edge, web} {
+		if err := config.AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	changed, err := syncProjectValues(edge)
+	if err != nil || !changed {
+		t.Fatalf("first sync = %v, %v, want a change", changed, err)
+	}
+	env := envfile.ReadValues(filepath.Join(dir, "edge/.env"))
+	if got := envfile.Unquoted(env); got["WEB"] != "https://web.acme.test" || got["MINE"] != "kept" || got["APP"] != "edge" {
+		t.Errorf(".env = %v, want WEB rewritten and the rest kept", got)
+	}
+	if changed, err := syncProjectValues(edge); err != nil || changed {
+		t.Errorf("second sync = %v, %v, want no change", changed, err)
+	}
+}
+
+// A running dev server restarts only when its values changed; a stopped one
+// stays down, and a value naming an unlinked app is neither written nor a change.
+func TestRefreshProjectValues_restartsARunningDevServerOnAChange(t *testing.T) {
+	dir, _ := projectFixture(t)
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n    env_overrides:\n      WEB: \"{{web.url}}\"\n  web:\n    path: web\n")
+	writeFile(t, dir, "edge/.env", "WEB=http://old.test\n")
+	edge := config.Site{Name: "acme-edge", Domains: []string{"acme.test"}, Path: filepath.Join(dir, "edge"), Project: "acme", HostPort: 5173, HostCommand: "npm run dev"}
+	web := config.Site{Name: "acme-web", Domains: []string{"web.acme.test"}, Path: filepath.Join(dir, "web"), Project: "acme"}
+	for _, s := range []config.Site{edge, web} {
+		if err := config.AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	running := true
+	var restarted []string
+	prevRunning, prevRestart := devServerRunningFn, restartSiteFn
+	devServerRunningFn = func(string) bool { return running }
+	restartSiteFn = func(name string) error { restarted = append(restarted, name); return nil }
+	t.Cleanup(func() { devServerRunningFn, restartSiteFn = prevRunning, prevRestart })
+	readWeb := func() string { return envfile.Unquoted(envfile.ReadValues(filepath.Join(dir, "edge/.env")))["WEB"] }
+
+	RefreshProjectValues(&web)
+	RefreshProjectValues(&web)
+	if got := strings.Join(restarted, ","); got != "acme-edge" || readWeb() != "http://web.acme.test" {
+		t.Fatalf("restarted %q, WEB = %q, want one restart onto http://web.acme.test", got, readWeb())
+	}
+
+	running = false
+	web.Secured = true
+	RefreshProjectValues(&web)
+	if len(restarted) != 1 || readWeb() != "https://web.acme.test" {
+		t.Errorf("stopped server: restarted %v, WEB = %q, want it rewritten and left down", restarted, readWeb())
+	}
+
+	running = true
+	if err := config.RemoveSite("acme-web"); err != nil {
+		t.Fatal(err)
+	}
+	RefreshProjectValues(&edge)
+	if len(restarted) != 1 || readWeb() != "https://web.acme.test" {
+		t.Errorf("unlinked web: restarted %v, WEB = %q, want the old value kept and no restart", restarted, readWeb())
 	}
 }
 

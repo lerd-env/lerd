@@ -13,6 +13,9 @@ apps:
   edge:
     path: apps/edge
     entry: true
+    env_overrides:
+      WEB_ORIGIN: "{{web.url}}"
+      EU_HOST: "{{server.eu.domain}}"
   web:
     path: apps/web
   server:
@@ -21,9 +24,10 @@ YAML
 port=8788
 for app in edge web; do
 	cat >"$root/apps/$app/server.js" <<JS
-require('http').createServer((q, r) => r.end('$app ' + q.headers.host)).listen(process.env.PORT, process.env.HOST);
+require('http').createServer((q, r) => r.end(q.url === '/values' ? process.env.WEB_ORIGIN + ' ' + process.env.EU_HOST : '$app ' + q.headers.host)).listen(process.env.PORT, process.env.HOST);
 JS
-	printf '{"name":"%s","scripts":{"dev":"node server.js"}}\n' "$app" >"$root/apps/$app/package.json"
+	printf '{"name":"%s","scripts":{"dev":"node --env-file=.env server.js"}}\n' "$app" >"$root/apps/$app/package.json"
+	printf 'APP=%s\n' "$app" >"$root/apps/$app/.env"
 	printf 'proxy:\n  command: npm run dev\n  port: %s\n' "$port" >"$root/apps/$app/.lerd.yaml"
 	port=$((port + 1))
 done
@@ -37,18 +41,36 @@ check_out "20.1 [partial] each app is named for the project" "vmproj-edge.*vmpro
 check_out "20.1 [partial] the entry answers on the project's domain" "^edge vmproj\.$t$" body "vmproj.$t"
 check_out "20.2 another app answers under the project's domain" "^web web\.vmproj\.$t$" body "web.vmproj.$t"
 check_out "20.2 [partial] an app's instance answers under the app's name, as that instance" "^eu$" body "eu.server.vmproj.$t"
+check_out "20.10 the root's values reach the entry's .env" "^WEB_ORIGIN=\"?http://web\.vmproj\.$t\"?$" grep '^WEB_ORIGIN=' apps/edge/.env
+check_out "20.10 [partial] and its running dev server, an instance's domain among them" "^http://web\.vmproj\.$t eu\.server\.vmproj\.$t$" curl -s --max-time 30 "http://vmproj.$t/values"
+# Securing web moves its URL, which the entry's value names.
+secured_value_restarts() {
+	local before
+	before=$(systemctl --user show lerd-app-vmproj-edge -p ActiveEnterTimestamp --value)
+	lerd secure vmproj-web </dev/null >/dev/null 2>&1 || return 1
+	grep -Eq "^WEB_ORIGIN=\"?https://web\.vmproj\.$t\"?$" apps/edge/.env || return 1
+	sleep 3
+	[ "$(systemctl --user show lerd-app-vmproj-edge -p ActiveEnterTimestamp --value)" != "$before" ] &&
+		curl -s --max-time 30 "http://vmproj.$t/values" | grep -q "^https://web\.vmproj\.$t "
+}
+if [ "$t" = localhost ]; then
+	skip "20.11 securing an app rewrites the entry's value and restarts its dev server" "the guest serves .localhost over http"
+else
+	check "20.11 securing an app rewrites the entry's value and restarts its dev server" secured_value_restarts
+	lerd unsecure vmproj-web </dev/null >/dev/null 2>&1
+fi
 check "20.3 each app's .lerd.yaml carries its domain in the project" bash -c "grep -q '^  - vmproj$' apps/edge/.lerd.yaml && grep -q '^  - server.vmproj$' apps/server/.lerd.yaml"
 check_out "20.4 lerd link inside an app keeps its name and domain" "vmproj-server +server\.vmproj\.$t" bash -c "cd apps/server && lerd link --yes </dev/null >/dev/null 2>&1; lerd sites | grep vmproj-server"
 check_out "20.5 lerd group remove in an app refuses and names the project" 'app of project "vmproj"' bash -c 'cd apps/server && lerd group remove </dev/null 2>&1'
 check "20.6 lerd pause at the root pauses every app" bash -c "lerd pause </dev/null >/dev/null 2>&1 && [ \"\$(lerd sites | grep vmproj- | grep -c paused)\" = 3 ]"
 check "20.6 [partial] lerd unpause at the root brings them back" bash -c "lerd unpause </dev/null >/dev/null 2>&1 && [ \"\$(lerd sites | grep vmproj- | grep -c paused)\" = 0 ]"
 cp .lerd.yaml /tmp/lerd-vm-project.yaml
-sed -i '/^  web:$/,/^    path: apps\/web$/d' .lerd.yaml
+sed -i -e '/^  web:$/,/^    path: apps\/web$/d' -e '/WEB_ORIGIN/d' .lerd.yaml
 check_out "20.7 an app taken out of apps: goes back to a domain of its own" "^vmproj-web +web\.$t" bash -c "lerd link --yes </dev/null >/dev/null 2>&1; lerd sites | grep vmproj-web"
 cp /tmp/lerd-vm-project.yaml .lerd.yaml
 lerd link --yes </dev/null >/dev/null 2>&1
 sleep 35 # the watcher learns a newly linked root on its 30-second sweep
-sed -i '/^  web:$/,/^    path: apps\/web$/d' .lerd.yaml
+sed -i -e '/^  web:$/,/^    path: apps\/web$/d' -e '/WEB_ORIGIN/d' .lerd.yaml
 check "20.9 the watcher applies an edit to apps: without a lerd link" wait_for 60 bash -c "lerd sites | grep -Eq '^vmproj-web +web\.$t'"
 cp /tmp/lerd-vm-project.yaml .lerd.yaml && rm -f /tmp/lerd-vm-project.yaml
 check "20.9 [partial] and puts a listed app back under the project" wait_for 60 bash -c "lerd sites | grep -Eq 'grp vmproj-web +web\.vmproj\.$t'"

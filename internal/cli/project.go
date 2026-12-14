@@ -3,13 +3,14 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sync"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/envfile"
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/grouping"
 	"github.com/geodro/lerd/internal/linker"
@@ -150,7 +151,15 @@ func applyProject(dir string, root *config.ProjectRoot, link func(root *config.P
 		}
 		linked = append(linked, app)
 	}
-	return groupProjectApps(root, linked)
+	if err := groupProjectApps(root, linked); err != nil {
+		return err
+	}
+	main, err := config.FindSite(root.SiteName(root.Entry()))
+	if err != nil {
+		return err
+	}
+	RefreshProjectValues(main)
+	return nil
 }
 
 // projectAppDomains is the domain each app takes within the project.
@@ -377,7 +386,8 @@ func (w *ProjectWatch) Apply(dir string) (bool, error) {
 func (w *ProjectWatch) swap(dir string, root *config.ProjectRoot, replace bool) (was map[string]config.ProjectApp, changed bool) {
 	now := map[string]config.ProjectApp{}
 	for name, app := range root.Apps {
-		now[name] = config.ProjectApp{Path: filepath.Clean(app.Path), Entry: app.Entry}
+		app.Path = filepath.Clean(app.Path)
+		now[name] = app
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -389,5 +399,76 @@ func (w *ProjectWatch) swap(dir string, root *config.ProjectRoot, replace bool) 
 		w.seen = map[string]map[string]config.ProjectApp{}
 	}
 	w.seen[dir] = now
-	return was, seen && !maps.Equal(was, now)
+	return was, seen && !reflect.DeepEqual(was, now)
+}
+
+// projectEnvFile is where an app's project values go: the file lerd env writes
+// for it, or .env when no framework describes the app.
+func projectEnvFile(site config.Site) (path, format string) {
+	if fw, err := envFramework(&site, site.Path); err == nil {
+		rel, format := fw.Env.ResolveWrite(site.Path)
+		return filepath.Join(site.Path, rel), format
+	}
+	return filepath.Join(site.Path, ".env"), envfile.FormatDotenv
+}
+
+// syncProjectValues writes the values the project declares for site into its
+// env file, leaving the keys .env.lerd_override sets to the user, and reports
+// whether any of them changed. An app without its env file gets none.
+func syncProjectValues(site config.Site, known ...config.Site) (bool, error) {
+	values, err := config.ProjectAppValues(site, known...)
+	if len(values) == 0 {
+		return false, err
+	}
+	path, format := projectEnvFile(site)
+	if _, statErr := os.Stat(path); statErr != nil {
+		return false, fmt.Errorf("%s has no %s for its project values", site.Name, filepath.Base(path))
+	}
+	personal, _ := envfile.ReadOverride(site.Path)
+	read := envfile.Reader(path, format)
+	updates := map[string]string{}
+	for k, v := range values {
+		current := envfile.Unquoted(map[string]string{k: read(k)})[k]
+		if _, mine := personal[k]; mine || current == envfile.Unquoted(map[string]string{k: v})[k] {
+			continue
+		}
+		updates[k] = v
+	}
+	if len(updates) == 0 {
+		return false, err
+	}
+	if werr := envfile.ApplyUpdatesIn(path, format, updates); werr != nil {
+		return false, werr
+	}
+	return true, err
+}
+
+// Seams for the restart RefreshProjectValues decides on.
+var devServerRunningFn, restartSiteFn = unitIsActiveOrActivating, RestartSite
+
+// RefreshProjectValues rewrites the values of every app of site's project, as
+// one app's URL can appear in another's, and restarts a running dev server
+// whose values changed, as lerd does a Vite one whose addresses moved.
+func RefreshProjectValues(site *config.Site) {
+	if site == nil || site.Project == "" {
+		return
+	}
+	for _, app := range projectSites(site.Project) {
+		if app.Name == site.Name {
+			app = *site
+		}
+		changed, err := syncProjectValues(app, *site)
+		if err != nil {
+			feedback.Warn("project values of %s: %v", app.Name, err)
+		}
+		if !changed || !app.IsHostProxy() || app.HostCommand == "" || app.Paused {
+			continue
+		}
+		if !devServerRunningFn(hostProxyWorkerUnit(app.Name)) {
+			continue
+		}
+		if err := restartSiteFn(app.Name); err != nil {
+			feedback.Warn("restarting %s for its new project values: %v", app.Name, err)
+		}
+	}
 }

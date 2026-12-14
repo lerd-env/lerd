@@ -2065,6 +2065,10 @@ from its root and removes it again.
 - [ ] The watcher applies an edit to the root's `apps:` with no `lerd link`:
       an app taken out goes back to a domain of its own, and put back it
       returns under the project
+- [ ] A value the root declares for `edge`, naming `web` and an instance of
+      `server`, reaches `edge`'s `.env` and its running dev server
+- [ ] On https, securing `web` rewrites `edge`'s value and restarts its dev
+      server
 
 ## Sign-off
 

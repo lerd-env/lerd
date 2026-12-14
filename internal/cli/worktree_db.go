@@ -211,7 +211,14 @@ func isolateInstanceDBs(site *config.Site, branch, source, service string) ([]st
 	return made, nil
 }
 
-func init() { config.OnInstanceURLChange = RefreshInstanceValues }
+// A site's URL moving rewrites what bakes it in: its instances' values, and
+// the values of its project's apps, which may name it.
+func init() {
+	config.OnInstanceURLChange = func(site *config.Site) {
+		RefreshInstanceValues(site)
+		RefreshProjectValues(site)
+	}
+}
 
 // RefreshInstanceValues rewrites the instances' values once a worktree came,
 // went or changed databases, or the site's scheme or domain moved; a site

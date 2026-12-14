@@ -18,7 +18,7 @@ acme/
 
 ## Declaring a project
 
-The root `.lerd.yaml` names the project and lists its apps. It holds nothing else: each app keeps its own `.lerd.yaml` for how it runs, such as its `proxy:`, framework, workers and [instances](instances.md), so an app still links on its own exactly as it did before.
+The root `.lerd.yaml` names the project, lists its apps and the [values they take from each other](#values-that-name-other-apps). It holds nothing else: each app keeps its own `.lerd.yaml` for how it runs, such as its `proxy:`, framework, workers and [instances](instances.md), so an app still links on its own exactly as it did before.
 
 ```yaml
 # .lerd.yaml at the root of the repository
@@ -41,6 +41,7 @@ apps:
 | `apps` | The apps, keyed by a name that is also their label under the project's domain |
 | `apps.<app>.path` | The app's directory, relative to the root |
 | `apps.<app>.entry` | `true` on exactly one app, which answers the project's domain |
+| `apps.<app>.env_overrides` | Values written into the app's env file, which may name another app or instance, see [below](#values-that-name-other-apps) |
 
 lerd refuses a project with no entry or with two, an app whose path leaves the repository or names no directory, and two apps on one directory, and names the key at fault.
 
@@ -74,6 +75,34 @@ The root itself is never a site. `lerd park` and the watcher skip it even when i
 Before it links anything, `lerd link` at the root refuses a root that is registered as a site an app whose name or domain another site already holds, and an app directory already registered under a name of its own, naming that site so you can unlink it by name first. An app that fails to link stops the run, and the apps linked before it stay in the project, so `lerd unlink` at the root still reaches them.
 
 The project's `.lerd.yaml` decides which app sits where, so `lerd group add`, `lerd group remove`, `lerd group label` and the dashboard's group controls refuse an app of a project and point to it. Sharing the entry's database with `lerd group db share` still works as it does in any group.
+
+## Values that name other apps
+
+An app often needs another app's address: a router forwarding to the frontend, or to one region of the API. The app's entry in the root `.lerd.yaml` lists them under `env_overrides`, and a value may name another app of the project, or one of its instances, so nobody writes a URL by hand. The app keeps its own variable names, so its code names nothing from lerd.
+
+```yaml
+apps:
+  edge:
+    path: apps/edge
+    entry: true
+    env_overrides:
+      WEB_ORIGIN: "{{web.url}}"          # https://web.acme.test
+      US_ORIGIN: "{{server.us.url}}"     # https://us.server.acme.test
+      EU_HOST: "{{server.eu.domain}}"    # eu.server.acme.test
+```
+
+| Placeholder | Resolves to |
+| --- | --- |
+| <code v-pre>{{&lt;app&gt;.url}}</code> | The app's scheme and primary domain |
+| <code v-pre>{{&lt;app&gt;.domain}}</code> | The app's primary domain |
+| <code v-pre>{{&lt;app&gt;.&lt;instance&gt;.url}}</code> | The instance's scheme and domain |
+| <code v-pre>{{&lt;app&gt;.&lt;instance&gt;.domain}}</code> | The instance's domain |
+
+A value may also take the app's own <code v-pre>{{domain}}</code>, <code v-pre>{{scheme}}</code> and <code v-pre>{{parent}}</code>, as an app's own `env_overrides` do. `lerd link` at the root refuses a value that names an app or an instance the project does not have, or any other placeholder, and names the key.
+
+Every URL names the app's domain, which the host and lerd's containers both reach through nginx, so one value serves an app on the host and one in a container alike.
+
+lerd writes the values into the env file the app's framework writes, or `.env` when no framework describes the app, on `lerd link` at the root and on `lerd env` in the app. A key the app's `.env.lerd_override` sets stays the user's. An app with no env file gets none, and the link warns. A value that names an app or instance that is not linked, such as one unlinked on its own, is left as it was in the env file and lerd warns, so the file never holds a placeholder. An edit to an app's values in the root's `apps:` is applied by the watcher too. When an app's URL moves, because it is secured or unsecured, its domain changes or the TLD moves, lerd rewrites the values of every app in the project. A host-proxy app whose values changed has its running dev server restarted, so a server that reads its env file once at start sees them, as lerd restarts a Vite dev server whose addresses moved; a server that is down stays down. A dev server reads the file only if it loads it, such as `node --env-file=.env` or a framework that reads `.env` itself.
 
 ## Limits
 

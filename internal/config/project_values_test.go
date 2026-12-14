@@ -1,0 +1,104 @@
+package config
+
+import (
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+const valuesRoot = "project: acme\napps:\n" +
+	"  edge:\n    path: apps/edge\n    entry: true\n    env_overrides:\n" +
+	"      WEB: \"{{web.url}}\"\n      EU: \"{{server.eu.url}}\"\n      EU_HOST: \"{{server.eu.domain}}\"\n      SELF: \"{{scheme}}://{{domain}}/x\"\n" +
+	"  web:\n    path: apps/web\n" +
+	"  server:\n    path: apps/server\n"
+
+// Each value names the app it points at by that app's own scheme and domain,
+// so a secured app reads https beside a plain one's http.
+func TestProjectAppValues_namesEachAppByItsOwnURL(t *testing.T) {
+	setConfigDir(t)
+	dir := writeProjectRoot(t, valuesRoot, "apps/edge", "apps/web", "apps/server")
+	writeProjectFile(t, filepath.Join(dir, "apps/server"), ".lerd.yaml", "instances:\n  eu: {}\n")
+	edge := Site{Name: "acme-edge", Domains: []string{"acme.test"}, Path: filepath.Join(dir, "apps/edge"), Project: "acme"}
+	for _, s := range []Site{
+		edge,
+		{Name: "acme-web", Domains: []string{"web.acme.test"}, Path: filepath.Join(dir, "apps/web"), Project: "acme"},
+		{Name: "acme-server", Domains: []string{"server.acme.test"}, Path: filepath.Join(dir, "apps/server"), Project: "acme", Secured: true},
+	} {
+		if err := AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := ProjectAppValues(edge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"WEB":     "http://web.acme.test",
+		"EU":      "https://eu.server.acme.test",
+		"EU_HOST": "eu.server.acme.test",
+		"SELF":    "http://acme.test/x",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("values = %v, want %v", got, want)
+	}
+
+	// A change the registry does not hold yet, such as an unsecure in flight,
+	// is read from the site handed in.
+	server, _ := FindSite("acme-server")
+	server.Secured = false
+	got, _ = ProjectAppValues(edge, *server)
+	if got["EU"] != "http://eu.server.acme.test" {
+		t.Errorf("EU with server unsecured = %q, want http", got["EU"])
+	}
+}
+
+func TestProjectAppValues_noneOutsideAProject(t *testing.T) {
+	setConfigDir(t)
+	got, err := ProjectAppValues(Site{Name: "blog", Path: t.TempDir()})
+	if got != nil || err != nil {
+		t.Errorf("ProjectAppValues = %v, %v, want none", got, err)
+	}
+}
+
+func TestProjectRoot_validateRefusesAValueItCannotResolve(t *testing.T) {
+	cases := map[string]struct{ value, want string }{
+		"unknown app":      {"{{api.url}}", "{{api.url}} names no app of project"},
+		"unknown instance": {"{{server.ap.url}}", "{{server.ap.url}} names no instance of app server"},
+		"a worktree's":     {"{{branch}}", "{{branch}} is not a placeholder"},
+		"a typo":           {"{{web.uri}}", "{{web.uri}} is not a placeholder"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			yaml := strings.Replace(valuesRoot, "\"{{web.url}}\"", "\""+c.value+"\"", 1)
+			dir := writeProjectRoot(t, yaml, "apps/edge", "apps/web", "apps/server")
+			writeProjectFile(t, filepath.Join(dir, "apps/server"), ".lerd.yaml", "instances:\n  eu: {}\n")
+			root, err := LoadProjectRoot(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := root.Validate(dir); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("Validate = %v, want an error containing %q", err, c.want)
+			}
+		})
+	}
+}
+
+// A value naming an app that is not linked is left out rather than written as
+// its placeholder, the others still resolve, and the first key's error is kept.
+func TestProjectAppValues_leavesOutAValueItCannotResolve(t *testing.T) {
+	setConfigDir(t)
+	dir := writeProjectRoot(t, valuesRoot, "apps/edge", "apps/web", "apps/server")
+	edge := Site{Name: "acme-edge", Domains: []string{"acme.test"}, Path: filepath.Join(dir, "apps/edge"), Project: "acme"}
+	if err := AddSite(edge); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ProjectAppValues(edge)
+	if want := map[string]string{"SELF": "http://acme.test/x"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("values = %v, want %v", got, want)
+	}
+	if err == nil || !strings.HasPrefix(err.Error(), "EU: {{server.eu.url}}: app server is not linked") {
+		t.Errorf("err = %v, want the first key's", err)
+	}
+}

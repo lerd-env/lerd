@@ -25,6 +25,9 @@ type ProjectRoot struct {
 type ProjectApp struct {
 	Path  string `yaml:"path"`
 	Entry bool   `yaml:"entry,omitempty"`
+	// EnvOverrides are values written into the app's env file, which may name
+	// another app or instance of the project, such as {{web.url}}.
+	EnvOverrides map[string]string `yaml:"env_overrides,omitempty"`
 }
 
 // LoadProjectRoot reads the project declared in dir's .lerd.yaml, with
@@ -85,7 +88,7 @@ func (r *ProjectRoot) Validate(dir string) error {
 	if len(entries) != 1 {
 		return fmt.Errorf("project %q needs exactly one app with entry: true, found %d", r.Project, len(entries))
 	}
-	return nil
+	return r.validateValues(dir)
 }
 
 // Entry names the app that answers the project's domain.
