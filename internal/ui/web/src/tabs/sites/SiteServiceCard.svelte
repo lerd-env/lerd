@@ -13,6 +13,7 @@
   import { databaseAdminFor, openDatabaseAdmin } from '$stores/dashboard';
   import { goToTab } from '$stores/route';
   import { accessMode } from '$stores/accessMode';
+  import { machineStoppedByChoice } from '$stores/status';
   import { openServiceInstallModal, openSiteServiceRemoveModal } from '$stores/modals';
   import { m } from '../../paraglide/messages.js';
 
@@ -51,7 +52,7 @@
   // that isn't there.
   function open() {
     if (installed) goToTab('services', name);
-    else openServiceInstallModal(name);
+    else if (!$machineStoppedByChoice) openServiceInstallModal(name);
   }
 
   let declaring = $state(false);
@@ -133,7 +134,7 @@
     </button>
   {:else if installed}
     <ServiceDashboardButton {name} />
-  {:else}
+  {:else if !$machineStoppedByChoice}
     <button
       type="button"
       onclick={() => openServiceInstallModal(name)}

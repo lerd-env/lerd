@@ -139,6 +139,8 @@ lerd plugin remove vmbroken </dev/null >/dev/null 2>&1
 check_out "15.15 [partial] a failing endpoint answers 500" '^500$' \
 	curl -s -o /dev/null -w '%{http_code}' "$UI/api/plugins/vmplug/greet"
 check "15.15 it is recorded as the plugin's last failure" manager "p.get('failure', {}).get('what') == 'greet'"
+check_out "15.28 the plugin MCP tool's failures shows it" 'what.*greet' mcp_call plugin '{"action":"failures","name":"vmplug"}'
+check_out "15.28 and refuses a path for a name" 'not a plugin name' mcp_call plugin '{"action":"failures","name":"../config"}'
 
 # A service the plugin ships, on a redis image the guest already has when it can.
 img=$(podman images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -m1 '^docker.io/library/redis:')

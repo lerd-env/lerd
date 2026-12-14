@@ -480,6 +480,8 @@ check "and it serves again" wait_for 60 answers "$nest" 'Hello SAVED'
 lerd idle on </dev/null >/dev/null 2>&1
 lerd idle timeout 1m </dev/null
 check "the site falls asleep" wait_for 240 bash -c "! systemctl --user is-active -q $(unit "$nest")"
+check "18.33 lerd install succeeds while the site sleeps" lerd install
+check_out "18.33 and keeps the sleeping site on its waking vhost" '_lerd/wake' cat "$CONFD/$(site_host "$nest").conf"
 hold_port "$port"
 check "18.20 a sleeping site wakes on another port" answers "$nest" 'Hello SAVED'
 check "18.20 with nginx following" wait_for 30 moved "$nest"
@@ -599,9 +601,9 @@ else
 	(cd "$rtapp" && lerd unlink) </dev/null >/dev/null 2>&1
 	check_out "18.28 the dashboard removes it once no site runs on it" '"exit":0' bash -c "curl -s -N -X POST -H 'X-Lerd-CSRF: 1' '$api/runtimes/remove?name=shellcheck@latest' | tail -3"
 	check_out "18.28 and System > Runtimes lists it as missing again" '"tool":"shellcheck@latest"[^}]*"installed":false' curl -s "$api/runtimes"
-	check_out "18.33 the MCP runtime tool lists it as not installed" 'shellcheck@latest +not installed' mcp_call runtime '{"action":"lang_list"}'
-	check "18.33 its lang_install installs it through mise" mcp_ok runtime '{"action":"lang_install","name":"shellcheck@latest","confirm":true}'
-	check_out "18.33 and lang_list then shows it installed" 'shellcheck@latest +installed' mcp_call runtime '{"action":"lang_list"}'
+	check_out "18.34 the MCP runtime tool lists it as not installed" 'shellcheck@latest +not installed' mcp_call runtime '{"action":"lang_list"}'
+	check "18.34 its lang_install installs it through mise" mcp_ok runtime '{"action":"lang_install","name":"shellcheck@latest","confirm":true}'
+	check_out "18.34 and lang_list then shows it installed" 'shellcheck@latest +installed' mcp_call runtime '{"action":"lang_list"}'
 	rt_reset
 	rm -rf "${PROJECTS:?}/vmrtapp" "$HOME/.config/lerd-vmlane" "$DEFS/vmrt.yaml"
 fi

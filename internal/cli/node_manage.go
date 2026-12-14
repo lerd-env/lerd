@@ -325,6 +325,10 @@ func RegenerateHostWorkersForSite(s config.Site) {
 	// host worker too but have no framework, so handle them directly — they
 	// are exactly the npm-on-host commands that should switch to bun.
 	if s.IsHostProxy() {
+		// A suspended dev server stays down, as the framework workers below do.
+		if containsString(s.IdleSuspendedWorkers, hostProxyWorkerName) {
+			return
+		}
 		if proxy := config.ProjectProxy(s.Path, proj); proxy != nil {
 			if w, ok := hostProxyWorker(liveProxy(s, proxy)); ok {
 				regenerateWorkerUnit(s.Name, s.Path, "", hostProxyWorkerName, w, hostProxyWorkerUnit(s.Name))

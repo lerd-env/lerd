@@ -277,6 +277,11 @@ func newServiceStartCmd() *cobra.Command {
 					return fmt.Errorf("unknown service %q", name)
 				}
 			}
+			release, err := serviceops.WakeForStart(name)
+			if err != nil {
+				return err
+			}
+			defer release()
 			image := serviceops.StartImage(name)
 
 			if image != "" && !podman.ImageExists(image) {

@@ -31,9 +31,11 @@ func resetHealState(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	prevCtx := execCommandContext
 	prevHeal := MachineHeal
+	prevParked := MachineParked
 	t.Cleanup(func() {
 		execCommandContext = prevCtx
 		MachineHeal = prevHeal
+		MachineParked = prevParked
 		healMu.Lock()
 		lastHealAt = time.Time{}
 		healMu.Unlock()
@@ -185,5 +187,22 @@ func TestEnsureMachineResponsiveSkipsHealWhenStartBeginsMidProbe(t *testing.T) {
 	}
 	if healed != 0 {
 		t.Errorf("start took the machine mid-probe: healed %d times, want 0", healed)
+	}
+}
+
+// A VM the user let stay stopped answers no probe; restarting it on every
+// resume or FPM probe would undo the choice the moment the Mac wakes.
+func TestEnsureMachineResponsiveLeavesAParkedMachineStopped(t *testing.T) {
+	resetHealState(t)
+	execCommandContext = fakeExecContextExit(func() int { return 1 })
+	healed := 0
+	MachineHeal = func() { healed++ }
+	MachineParked = func() bool { return true }
+
+	if err := EnsureMachineResponsive(); err != nil {
+		t.Fatalf("parked machine: got error %v", err)
+	}
+	if healed != 0 {
+		t.Errorf("parked machine healed %d times, want 0", healed)
 	}
 }

@@ -164,6 +164,9 @@ func fpmUnitsFor(versions []string) []string {
 // touches every site's .env, vhost, framework cache and workers, and two
 // implementations of that would drift.
 func ApplyPHPRuntime(mode string) error {
+	if err := refuseContainerRuntimeWhileParked(mode); err != nil {
+		return err
+	}
 	prev, err := currentPHPRuntimeFn()
 	if err != nil {
 		return err

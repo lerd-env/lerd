@@ -2,6 +2,7 @@ import { render, fireEvent } from '@testing-library/svelte';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import SiteSuggestedServiceCard from './SiteSuggestedServiceCard.svelte';
 import { presets, presetsLoaded } from '$stores/presets';
+import { status } from '$stores/status';
 
 const apiFetch = vi.fn();
 vi.mock('$lib/api', async (orig) => ({
@@ -123,5 +124,17 @@ describe('SiteSuggestedServiceCard', () => {
     definitionLabels.presets = { clickhouse: 'ClickHouse' };
     expect(await findByText('ClickHouse')).toBeTruthy();
     definitionLabels.presets = {};
+  });
+
+  // Adding installs a container; a dismiss still works, as it needs no VM.
+  it('offers only the dismiss while the VM is stopped by choice', () => {
+    status.update((st) => ({ ...st, machine_stopped_by_choice: true }));
+    try {
+      const { queryByLabelText, getByLabelText } = render(SiteSuggestedServiceCard, { suggestion: { name: 'solr', reason: 'Search backend' }, domain: 'shop.test' });
+      expect(queryByLabelText('Add Solr to this site')).toBeNull();
+      expect(getByLabelText("Don't suggest Solr for this site")).toBeTruthy();
+    } finally {
+      status.update((st) => ({ ...st, machine_stopped_by_choice: false }));
+    }
   });
 });

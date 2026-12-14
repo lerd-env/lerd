@@ -25,7 +25,9 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   ro: 'Română',
   it: 'Italiano',
   pl: 'Polski',
-  vi: 'Tiếng Việt'
+  vi: 'Tiếng Việt',
+  hi: 'हिन्दी',
+  bn: 'বাংলা'
 };
 
 export const LOCALE_CODES: Record<Locale, string> = {
@@ -43,7 +45,9 @@ export const LOCALE_CODES: Record<Locale, string> = {
   ro: 'RO',
   it: 'IT',
   pl: 'PL',
-  vi: 'VI'
+  vi: 'VI',
+  hi: 'HI',
+  bn: 'BN'
 };
 
 // Reactive store mirroring Paraglide's active locale. Paraglide stores the

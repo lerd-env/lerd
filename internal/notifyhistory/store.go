@@ -15,7 +15,7 @@ import (
 )
 
 // Limit is how many entries are kept; older ones fall off on insert. The bell
-// shows 50, but kinds the user's prefs hide still take rows here.
+// caps at the same number, so kinds the user's prefs hide can leave it shorter.
 const Limit = 200
 
 // dedupeWindow collapses an immediate resend of the same kind and tag, matching
