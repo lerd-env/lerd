@@ -41,6 +41,8 @@ Drag a site row between sections to move it. Dragging a [site group](site-groups
 
 Each site's detail header also has a workspace picker, which can create a new workspace and move the site into it in one step.
 
+The Sites card on the dashboard follows the sidebar exactly: the same workspace headers in the same order, a group's secondaries under their main, the ungrouped sites last, and the same collapse state, so collapsing a section in one place collapses it in the other. Empty workspaces and paused sites are left off the card.
+
 The Sites Overview groups its tiles by workspace too. Empty workspaces are hidden there, since the sidebar is where you manage them, and each tile still shows its framework as a badge. Until you create your first workspace the overview keeps grouping by framework, the way it always has.
 
 ## In the TUI

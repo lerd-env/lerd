@@ -15,7 +15,7 @@
   import { routeRest, goToTab } from '$stores/route';
   import { sites, sitesLoaded, siteOfDomain, type Site } from '$stores/sites';
   import { sitesSort, type SitesSort } from '$stores/sitesSort';
-  import { sortSites } from '$lib/sitesOrder';
+  import { sortSites, groupSites, secondariesOf, sectionOf as siteSection } from '$lib/sitesOrder';
   import { status } from '$stores/status';
   import {
     UNGROUPED,
@@ -41,12 +41,6 @@
   const active = $derived($sites.filter((s) => !s.paused));
   const paused = $derived($sites.filter((s) => s.paused));
 
-  // The active secondaries pinned under a main, drawn from the given list. Single
-  // source of truth for the grouping rule, used both for rendering and persisting.
-  function secondariesOf(list: Site[], main: Site): Site[] {
-    if (!main.group) return [];
-    return list.filter((x) => !x.paused && x.group === main.group && x.group_subdomain);
-  }
   function secondariesFor(s: Site): Site[] {
     return secondariesOf(active, s);
   }
@@ -71,7 +65,7 @@
   const sectionKeys = $derived([...wsOrder, UNGROUPED]);
 
   function sectionOf(s: Site): string {
-    return s.workspace && wsOrder.includes(s.workspace) ? s.workspace : UNGROUPED;
+    return siteSection(s, wsOrder);
   }
 
   // A section's zone holds only its mains, so counting zone items would hide the
@@ -82,11 +76,7 @@
 
   // Active secondaries whose main isn't active (e.g. the main is paused) render
   // on their own below the sections so they never disappear.
-  const orphanSecondaries = $derived.by(() => {
-    const covered = new Set<string>();
-    for (const main of sortedMains) for (const sec of secondariesFor(main)) covered.add(sec.domain);
-    return active.filter((s) => s.group_subdomain && !covered.has(s.domain));
-  });
+  const orphanSecondaries = $derived(groupSites(active, wsOrder, $sitesSort).orphans);
 
   // Drag-and-drop via svelte-dnd-action, in two layers. Rows move within and
   // between section zones; workspace headers reorder the sections themselves.
