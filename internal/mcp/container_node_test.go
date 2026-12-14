@@ -31,7 +31,7 @@ func TestExecArgs_CarryTheSitesNode(t *testing.T) {
 	want := "PATH=" + bin + ":" + podman.ContainerPath
 	for name, args := range map[string][]string{
 		"composer": composerExecArgs("c1", site, nil, []string{"install"}),
-		"php":      projectPHPArgs("c1", site, []string{"artisan"}),
+		"php":      projectPHPArgs("c1", site, []string{"artisan"}, nil),
 	} {
 		if i := slices.Index(args, want); i < 1 || args[i-1] != "--env" || i > slices.Index(args, "c1") {
 			t.Errorf("%s exec must lead PATH with the site's Node: %q", name, args)

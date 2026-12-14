@@ -13,15 +13,15 @@ func TestWorkerStartPreflight_RejectsInjectionCommand(t *testing.T) {
 	// A worker command from .lerd.yaml custom_workers reaches the unit's
 	// ExecStart line; a newline would inject an extra systemd directive.
 	bad := config.FrameworkWorker{Command: "php artisan queue:work\nExecStartPost=/bin/sh -c pwned"}
-	if err := workerStartPreflight("/srv/x", "queue", bad); err == nil {
+	if err := workerStartPreflight("/srv/x", nil, "queue", bad); err == nil {
 		t.Fatal("expected rejection of a newline-bearing worker command")
 	}
 	badReload := config.FrameworkWorker{Command: "ok", ReloadCommand: "reload\nExecStart=evil"}
-	if err := workerStartPreflight("/srv/x", "queue", badReload); err == nil {
+	if err := workerStartPreflight("/srv/x", nil, "queue", badReload); err == nil {
 		t.Fatal("expected rejection of a newline-bearing reload command")
 	}
 	// A clean command passes the injection check (no Check rules => nil).
-	if err := workerStartPreflight("/srv/x", "queue", config.FrameworkWorker{Command: "php artisan queue:work"}); err != nil {
+	if err := workerStartPreflight("/srv/x", nil, "queue", config.FrameworkWorker{Command: "php artisan queue:work"}); err != nil {
 		t.Fatalf("clean command should pass: %v", err)
 	}
 }
@@ -43,7 +43,7 @@ func TestWorkerStartPreflight_noUsableNodeIsActionable(t *testing.T) {
 	os.WriteFile(filepath.Join(sitePath, "package.json"), []byte("{}"), 0644)
 
 	w := config.FrameworkWorker{Command: "npm run dev", Host: true}
-	err := workerStartPreflight(sitePath, "vite", w)
+	err := workerStartPreflight(sitePath, nil, "vite", w)
 	if err == nil {
 		t.Fatal("expected a hold-back error when no Node is resolvable")
 	}
@@ -61,7 +61,7 @@ func TestWorkerStartPreflight_noUsableNodeIsActionable(t *testing.T) {
 		t.Fatal(err)
 	}
 	direct := config.FrameworkWorker{Command: "./server --port 8000", Host: true}
-	if err := workerStartPreflight(sitePath, "app", direct); err != nil {
+	if err := workerStartPreflight(sitePath, nil, "app", direct); err != nil {
 		t.Errorf("non-Node command should pass: %v", err)
 	}
 }
@@ -104,19 +104,19 @@ func TestWorkerStartPreflight_horizonFollowsTheQueueConnection(t *testing.T) {
 	}
 
 	writeEnv("database")
-	err := workerStartPreflight(dir, "horizon", horizon)
+	err := workerStartPreflight(dir, nil, "horizon", horizon)
 	if err == nil || !strings.Contains(err.Error(), "with QUEUE_CONNECTION=redis") {
 		t.Errorf("horizon on database should be refused naming the connection, got %v", err)
 	}
-	if err := workerStartPreflight(dir, "queue", queue); err != nil {
+	if err := workerStartPreflight(dir, nil, "queue", queue); err != nil {
 		t.Errorf("queue on database should start, got %v", err)
 	}
 
 	writeEnv("redis")
-	if err := workerStartPreflight(dir, "horizon", horizon); err != nil {
+	if err := workerStartPreflight(dir, nil, "horizon", horizon); err != nil {
 		t.Errorf("horizon on redis should start, got %v", err)
 	}
-	if err := workerStartPreflight(dir, "queue", queue); err == nil {
+	if err := workerStartPreflight(dir, nil, "queue", queue); err == nil {
 		t.Error("queue on redis should stay superseded by horizon")
 	}
 }

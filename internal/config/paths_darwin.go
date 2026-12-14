@@ -15,9 +15,14 @@ func LaunchAgentsDir() string {
 	return filepath.Join(home, "Library", "LaunchAgents")
 }
 
-// ProvidedEnvDir is empty on macOS: there is no tmpfs runtime dir to keep
-// env_provider secrets off disk, so the feature is off.
-func ProvidedEnvDir() string { return "" }
+// ProvidedEnvDir is NativeProvidedEnvDir under the native runtime. Otherwise it
+// is empty: the files live in the Podman Machine's tmpfs, written over ssh.
+func ProvidedEnvDir() string {
+	if cfg, err := LoadGlobal(); err == nil && cfg.PHPRuntimeMode() == PHPRuntimeNative {
+		return NativeProvidedEnvDir()
+	}
+	return ""
+}
 
 // defaultCARootDir is mkcert's macOS CAROOT.
 func defaultCARootDir() (string, error) {

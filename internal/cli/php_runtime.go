@@ -261,6 +261,7 @@ func switchPHPRuntime(mode string, stopped map[string][]string) (saved bool, err
 	if err := podman.RefreshXdebugInis(xdebugRefreshVersions(mode, versions)); err != nil {
 		feedback.Warn("refreshing the xdebug ini: %v (xdebug may not load)", err)
 	}
+	dropNativeProvidedEnv(mode)
 
 	if mode == config.PHPRuntimeNative {
 		// The native runtime auto-prepends the bridge from its host copy, which
@@ -350,6 +351,18 @@ func mergeWorkers(due, running []string) []string {
 		}
 	}
 	return due
+}
+
+// dropNativeProvidedEnv removes the instances' values the native runtime kept
+// on disk once PHP leaves it, as they hold credentials; the env rerun below
+// writes them again for whichever runtime serves now.
+func dropNativeProvidedEnv(mode string) {
+	if mode == config.PHPRuntimeNative {
+		return
+	}
+	if err := os.RemoveAll(config.NativeProvidedEnvDir()); err != nil {
+		feedback.Warn("removing the native runtime's instance values: %v", err)
+	}
 }
 
 // xdebugRefreshVersions is which versions a switch rewrites the xdebug ini for:

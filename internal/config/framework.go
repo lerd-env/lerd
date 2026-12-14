@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -83,6 +84,9 @@ type Framework struct {
 	PackageServices []ServiceSuggestion `yaml:"-"`
 	// Worktree declares what a worktree needs beyond the seeded env file.
 	Worktree *FrameworkWorktree `yaml:"worktree,omitempty"`
+	// InstanceEnv is set on every instance of an app, with {{instance}} for its
+	// name, so state the app writes to disk, such as a config cache, is its own.
+	InstanceEnv map[string]string `yaml:"instance_env,omitempty"`
 	// Commands are on-demand actions surfaced in the dashboard "Run command"
 	// dropdown. See FrameworkCommand for the schema. Projects extend or
 	// override this list in .lerd.yaml; use ResolveCommands to merge.
@@ -319,6 +323,9 @@ type FrameworkWorker struct {
 	// (lerd-<wname>-<site>-<wt>). Defaults to false; set true on workers that
 	// need a separate process per checkout (e.g. dev servers like vite).
 	PerWorktree *bool `yaml:"per_worktree,omitempty"`
+	// PerInstance set to false runs the worker once for an app with instances,
+	// as an asset dev server must, since its instances share one checkout.
+	PerInstance *bool `yaml:"per_instance,omitempty"`
 	// ReplacesBuild declares that, while this worker is running, the framework
 	// can render pages without a static asset build. Used by lerd worktree add
 	// and lerd setup to skip the npm run build step when the user opted into
@@ -334,6 +341,21 @@ type FrameworkWorker struct {
 // worktree. Defaults to false; framework yamls opt in with per_worktree: true.
 func (w FrameworkWorker) IsPerWorktree() bool {
 	return w.PerWorktree != nil && *w.PerWorktree
+}
+
+// IsPerInstance reports whether an app with instances runs the worker once per
+// instance. A host worker runs once, since an instance's values reach only PHP.
+func (w FrameworkWorker) IsPerInstance() bool {
+	return !w.Host && (w.PerInstance == nil || *w.PerInstance)
+}
+
+// RulesHold reports whether the worker's check rule holds at dir and its
+// exclude_check does not, in an instance's values before .env.
+func (w FrameworkWorker) RulesHold(dir string, values map[string]string) bool {
+	if w.Check != nil && !MatchesInstanceRule(dir, values, *w.Check) {
+		return false
+	}
+	return w.ExcludeCheck == nil || !MatchesInstanceRule(dir, values, *w.ExcludeCheck)
 }
 
 // RunsInWorktree reports whether the worker can run as a worktree's own unit.
@@ -390,23 +412,33 @@ func ValidateSubdomainLabel(label string) error {
 }
 
 // WorkerSubdomainHosts returns the hosts the site's workers are served on
-// through a valid proxy subdomain, e.g. docs.app.test.
+// through a valid proxy subdomain, e.g. docs.app.test, under each instance's
+// domain instead for a worker that runs per instance.
 func WorkerSubdomainHosts(s Site) []string {
 	fw, ok := GetFrameworkForDir(s.Framework, s.Path)
 	if !ok || !s.ServesWorkerSubdomains() {
 		return nil
 	}
 	var hosts []string
-	for _, np := range fw.DetectProxies(s.Path) {
-		if l := np.Proxy.Subdomain; l != "" && ValidateSubdomainLabel(l) == nil {
+	for _, np := range fw.Proxies() {
+		l := np.Proxy.Subdomain
+		if l == "" || ValidateSubdomainLabel(l) != nil {
+			continue
+		}
+		onSite, insts := s.ProxyTargets(fw, np)
+		if onSite {
 			hosts = append(hosts, l+"."+s.PrimaryDomain())
+		}
+		for _, inst := range insts {
+			hosts = append(hosts, l+"."+inst.PrimaryDomain())
 		}
 	}
 	return hosts
 }
 
 // FindSiteByHost is FindSiteByDomain that also resolves a worker's subdomain
-// host to its site, loading only definitions of sites the host sits under.
+// host or an instance's domain to its site, loading only definitions of sites
+// the host sits under.
 func FindSiteByHost(host string) (*Site, error) {
 	if s, err := FindSiteByDomain(host); err == nil {
 		return s, nil
@@ -416,7 +448,12 @@ func FindSiteByHost(host string) (*Site, error) {
 		return nil, err
 	}
 	for _, s := range reg.Sites {
-		if strings.HasSuffix(host, "."+s.PrimaryDomain()) && slices.Contains(WorkerSubdomainHosts(s), host) {
+		parents := append([]string{s.PrimaryDomain()}, s.InstanceDomains()...)
+		if slices.Contains(parents[1:], host) {
+			return &s, nil
+		}
+		under := slices.ContainsFunc(parents, func(d string) bool { return strings.HasSuffix(host, "."+d) })
+		if under && slices.Contains(WorkerSubdomainHosts(s), host) {
 			return &s, nil
 		}
 	}
@@ -489,6 +526,37 @@ type FrameworkSetupCmd struct {
 	Command string         `yaml:"command"`
 	Default bool           `yaml:"default,omitempty"`
 	Check   *FrameworkRule `yaml:"check,omitempty"` // only show when check passes (file exists or composer package installed)
+	// PerInstance runs the step once per instance of an app with instances, as
+	// that instance, instead of once on the checkout: a migration, for one.
+	PerInstance bool `yaml:"per_instance,omitempty"`
+}
+
+// SetupSelection names which of a definition's setup steps a caller runs.
+type SetupSelection int
+
+const (
+	// SetupOffered is every step whose check holds, as lerd setup offers them.
+	SetupOffered SetupSelection = iota
+	// SetupDefaults is the offered steps on by default, as an unattended setup runs them.
+	SetupDefaults
+	// SetupNewInstance is the default steps that act on an instance, as a new one runs them.
+	SetupNewInstance
+)
+
+// SetupSteps returns, in order, the definition's setup steps for the checkout
+// at dir that sel takes.
+func (f *Framework) SetupSteps(dir string, sel SetupSelection) []FrameworkSetupCmd {
+	var out []FrameworkSetupCmd
+	for _, sc := range f.Setup {
+		if sc.Check != nil && !MatchesRule(dir, *sc.Check) {
+			continue
+		}
+		if (sel != SetupOffered && !sc.Default) || (sel == SetupNewInstance && !sc.PerInstance) {
+			continue
+		}
+		out = append(out, sc)
+	}
+	return out
 }
 
 // ServiceSuggestion is a service preset a definition suggests, with the reason
@@ -2842,22 +2910,17 @@ type NamedProxy struct {
 // project can run an asset server next to a websocket server, and each needs its
 // own location.
 func (fw *Framework) DetectProxies(dir string) []NamedProxy {
-	names := make([]string, 0, len(fw.Workers))
-	for name := range fw.Workers {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	return slices.DeleteFunc(fw.Proxies(), func(np NamedProxy) bool { return !fw.HasWorker(np.Worker, dir) })
+}
 
+// Proxies returns every worker proxy, whether or not its rules hold, in
+// worker-name order, for a caller that checks each instance's values itself.
+func (fw *Framework) Proxies() []NamedProxy {
 	var out []NamedProxy
-	for _, name := range names {
-		w := fw.Workers[name]
-		if w.Proxy == nil {
-			continue
+	for _, name := range slices.Sorted(maps.Keys(fw.Workers)) {
+		if p := fw.Workers[name].Proxy; p != nil {
+			out = append(out, NamedProxy{Worker: name, Proxy: p})
 		}
-		if w.Check != nil && !MatchesRule(dir, *w.Check) {
-			continue
-		}
-		out = append(out, NamedProxy{Worker: name, Proxy: w.Proxy})
 	}
 	return out
 }
@@ -2877,7 +2940,13 @@ func (fw *Framework) DetectProxy(dir string) (*WorkerProxy, string) {
 // whether what it runs is there, so a composer rule counts a package composer
 // installed as well as one the project declares.
 func MatchesRule(dir string, rule FrameworkRule) bool {
-	return matchesRule(dir, rule, ComposerHasInstalled)
+	return MatchesInstanceRule(dir, nil, rule)
+}
+
+// MatchesInstanceRule is MatchesRule for one instance of the site at dir, whose
+// values a when_env condition reads before the checkout's .env.
+func MatchesInstanceRule(dir string, values map[string]string, rule FrameworkRule) bool {
+	return matchesRule(dir, values, rule, ComposerHasInstalled)
 }
 
 // MatchesDetectRule asks what the project is, not what is installed under it: a
@@ -2887,11 +2956,11 @@ func MatchesDetectRule(dir string, rule FrameworkRule) bool {
 	if rule.Package != nil && composerSections(dir) != nil {
 		rule.Package = nil
 	}
-	return matchesRule(dir, rule, ComposerHasPackage)
+	return matchesRule(dir, nil, rule, ComposerHasPackage)
 }
 
-func matchesRule(dir string, rule FrameworkRule, hasPackage func(string, string, ...string) bool) bool {
-	if rule.WhenEnv != "" && !EnvHolds(dir, rule.WhenEnv) {
+func matchesRule(dir string, values map[string]string, rule FrameworkRule, hasPackage func(string, string, ...string) bool) bool {
+	if rule.WhenEnv != "" && !EnvHolds(dir, values, rule.WhenEnv) {
 		return false
 	}
 	if rule.File != "" {
@@ -2915,12 +2984,16 @@ func matchesRule(dir string, rule FrameworkRule, hasPackage func(string, string,
 	return rule.Package != nil && rule.Package.matches(dir)
 }
 
-// EnvHolds reports whether the site's .env sets key to value for a "KEY=value"
-// condition, dropping an inline " # comment" the way dotenv does.
-func EnvHolds(dir, cond string) bool {
+// EnvHolds reports whether a "KEY=value" condition holds: in values when they
+// set the key, else in the site's .env, dropping an inline " # comment" the way
+// dotenv does.
+func EnvHolds(dir string, values map[string]string, cond string) bool {
 	key, want, ok := strings.Cut(cond, "=")
 	if !ok {
 		return false
+	}
+	if got, set := values[key]; set {
+		return got == want
 	}
 	got := envfile.ReadKey(filepath.Join(dir, ".env"), key)
 	for i := 1; i < len(got); i++ {

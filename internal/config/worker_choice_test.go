@@ -334,3 +334,159 @@ func TestSetProjectWorkerWanted_startWithoutProjectFileKeepsLocalRules(t *testin
 		})
 	}
 }
+
+const instancesYAML = "workers: [queue]\ninstances:\n  eu: {}\n  us:\n    workers: [horizon]\n"
+
+func queueInstances(t *testing.T, site *Site) []string {
+	t.Helper()
+	insts, _ := site.InstancesRunningWorker("queue", FrameworkWorker{})
+	return InstanceNames(insts)
+}
+
+// After the site stopped the queue, eu's own start is kept for lerd start and
+// every surface, and its stop drops the entry, as eu would not run it anyway.
+func TestSetInstanceWorkerWanted_recordsOnlyWhatDiffers(t *testing.T) {
+	setConfigDir(t)
+	dir := writeTeamConfig(t, instancesYAML)
+	site := &Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	if err := SetProjectWorkerWanted(dir, "queue", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetInstanceWorkerWanted(dir, "eu", "queue", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := queueInstances(t, site); !slices.Equal(got, []string{"eu"}) {
+		t.Errorf("queue runs on %v, want eu alone", got)
+	}
+	if local := readFile(t, LocalOverridePath(dir)); !strings.Contains(local, "instances:\n    eu:\n        worker_overrides:\n            queue: true") {
+		t.Errorf(".lerd.local.yaml = %q, want eu's start under its worker_overrides", local)
+	}
+	if got := readFile(t, filepath.Join(dir, ".lerd.yaml")); got != instancesYAML {
+		t.Errorf(".lerd.yaml changed:\n%s", got)
+	}
+	if err := SetInstanceWorkerWanted(dir, "eu", "queue", false); err != nil {
+		t.Fatal(err)
+	}
+	if local := readFile(t, LocalOverridePath(dir)); strings.Contains(local, "instances") {
+		t.Errorf(".lerd.local.yaml = %q, want eu's entry dropped", local)
+	}
+	if err := SetInstanceWorkerWanted(dir, "ap", "queue", true); err == nil || !strings.Contains(err.Error(), `no instance "ap"`) {
+		t.Errorf("err = %v, want a refusal naming ap", err)
+	}
+}
+
+// An instance's own list loses what the site turned off, and its own
+// worker_overrides win over both.
+func TestInstanceWorkers_resolveInOrder(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeLocalFixture(t, dir, instancesYAML, "worker_overrides:\n  horizon: false\n")
+	site := &Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	if insts, _ := site.WorkerInstances("horizon", FrameworkWorker{}); len(insts) != 0 {
+		t.Errorf("horizon runs on %v, want none after the site turned it off", InstanceNames(insts))
+	}
+	writeLocalFixture(t, dir, "", "worker_overrides:\n  horizon: false\ninstances:\n  us:\n    worker_overrides: {horizon: true, queue: true}\n")
+	invalidateProjectConfigCache(dir)
+	if insts, _ := site.WorkerInstances("horizon", FrameworkWorker{}); !slices.Equal(InstanceNames(insts), []string{"us"}) {
+		t.Errorf("horizon runs on %v, want us by its own override", InstanceNames(insts))
+	}
+	if got := queueInstances(t, site); !slices.Equal(got, []string{"eu", "us"}) {
+		t.Errorf("queue runs on %v, want eu by the list and us by its override", got)
+	}
+}
+
+// Recording a site's worker, as a restore does, keeps each instance's own
+// choice; clearing it, for a start the user asks of the site, drops only that worker.
+func TestClearInstanceWorkerOverrides(t *testing.T) {
+	setConfigDir(t)
+	dir := writeTeamConfig(t, instancesYAML)
+	writeLocalFixture(t, dir, "", "instances:\n  eu:\n    worker_overrides: {queue: false, horizon: true}\n")
+	site := &Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	if err := SetProjectWorkerWanted(dir, "queue", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := queueInstances(t, site); len(got) != 0 {
+		t.Errorf("queue runs on %v after a recorded start, want eu's stop kept", got)
+	}
+	if err := ClearInstanceWorkerOverrides(dir, "queue"); err != nil {
+		t.Fatal(err)
+	}
+	local := readFile(t, LocalOverridePath(dir))
+	if strings.Contains(local, "queue") || !strings.Contains(local, "horizon: true") {
+		t.Errorf(".lerd.local.yaml = %q, want eu's queue entry gone and its horizon kept", local)
+	}
+	if got := queueInstances(t, site); !slices.Equal(got, []string{"eu"}) {
+		t.Errorf("queue runs on %v, want eu", got)
+	}
+}
+
+// A local entry holding only worker_overrides declares no instance, and the
+// save never writes the local choice into the committed file.
+func TestInstanceWorkerOverrides_declareNothing(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeLocalFixture(t, dir, instancesYAML, "instances:\n  ap:\n    worker_overrides: {queue: true}\n  eu:\n    worker_overrides: {queue: false}\n")
+	site := &Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	if got := instanceNamesOf(t, site); !slices.Equal(got, []string{"eu", "us"}) {
+		t.Errorf("instances = %v, want the committed eu and us", got)
+	}
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveProjectConfig(dir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, filepath.Join(dir, ".lerd.yaml")); strings.Contains(got, "worker_overrides") || strings.Contains(got, "ap") {
+		t.Errorf(".lerd.yaml = %q, want no local choice in it", got)
+	}
+	if err := site.RemoveInstance("eu"); err != nil {
+		t.Fatalf("an entry of worker_overrides alone refused the removal: %v", err)
+	}
+	if got := readFile(t, filepath.Join(dir, ".lerd.yaml")); strings.Contains(got, "eu:") {
+		t.Errorf(".lerd.yaml = %q, want eu removed and not put back from the local entry", got)
+	}
+	if local := readFile(t, LocalOverridePath(dir)); strings.Contains(local, "eu:") {
+		t.Errorf(".lerd.local.yaml = %q, want eu's worker_overrides gone with it", local)
+	}
+}
+
+// An instance .lerd.local.yaml alone declares would vanish once its entry held
+// only worker_overrides, so -i refuses it and leaves the file as it was.
+func TestSetInstanceWorkerWanted_refusesALocalOnlyInstance(t *testing.T) {
+	for _, local := range []string{"instances:\n  dev: {}\n", "instances:\n  dev:\n"} {
+		setConfigDir(t)
+		dir := t.TempDir()
+		writeLocalFixture(t, dir, instancesYAML, local)
+		site := &Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+		if !slices.Contains(instanceNamesOf(t, site), "dev") {
+			t.Fatalf("%q: dev is not declared", local)
+		}
+		if err := SetInstanceWorkerWanted(dir, "dev", "queue", false); err == nil || !strings.Contains(err.Error(), "workers: list") {
+			t.Errorf("%q: err = %v, want a refusal naming the workers: list", local, err)
+		}
+		if got := readFile(t, LocalOverridePath(dir)); got != local {
+			t.Errorf("%q: .lerd.local.yaml changed to %q", local, got)
+		}
+		if !slices.Contains(instanceNamesOf(t, site), "dev") {
+			t.Errorf("%q: dev was dropped", local)
+		}
+	}
+}
+
+// A pull that drops eu from .lerd.yaml takes its worker_overrides with it, and
+// leaves the choices of an instance it still declares.
+func TestForgetInstanceWorkerOverrides(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	local := "instances:\n  eu:\n    worker_overrides: {queue: false}\n  us:\n    worker_overrides: {queue: true}\n"
+	writeLocalFixture(t, dir, "instances:\n  us: {}\n", local)
+	for _, name := range []string{"us", "eu"} {
+		if err := ForgetInstanceWorkerOverrides(dir, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := readFile(t, LocalOverridePath(dir)); strings.Contains(got, "eu:") || !strings.Contains(got, "us:") {
+		t.Errorf(".lerd.local.yaml = %q, want eu's entry gone and us's kept", got)
+	}
+}

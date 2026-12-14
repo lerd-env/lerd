@@ -225,7 +225,7 @@ func TestOverrideIniPointsTheBridgeAtHostPaths(t *testing.T) {
 	if strings.Contains(got, "/usr/local/etc/lerd") {
 		t.Errorf("override must not carry container paths:\n%s", got)
 	}
-	for _, want := range []string{"auto_prepend_file=", "dump-bridge.php", "lerd.assets_dir=", "lerd.dump_host=tcp://127.0.0.1:9913"} {
+	for _, want := range []string{"auto_prepend_file=", "dump-bridge.php", "lerd.assets_dir=", "lerd.dump_host=tcp://127.0.0.1:9913", "lerd.provided_env_dir=" + config.NativeProvidedEnvDir() + "\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("override missing %q:\n%s", want, got)
 		}
@@ -379,7 +379,7 @@ func TestWriteOverridesTrustsLerdCAAlongsideSystemRoots(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := WriteOverrides("8.4"); err != nil {
+	if _, err := WriteOverrides("8.4"); err != nil {
 		t.Fatalf("WriteOverrides: %v", err)
 	}
 	bundle, err := os.ReadFile(CABundlePath())
@@ -404,7 +404,7 @@ func TestWriteOverridesLeavesCADefaultsWithoutLerdCA(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", tmp)
 	t.Setenv("CAROOT", filepath.Join(tmp, "missing"))
 
-	if err := WriteOverrides("8.4"); err != nil {
+	if _, err := WriteOverrides("8.4"); err != nil {
 		t.Fatalf("WriteOverrides: %v", err)
 	}
 	ini, _ := os.ReadFile(filepath.Join(OverrideDir("8.4"), "zz-native.ini"))
@@ -429,7 +429,7 @@ func TestWriteOverridesKeepsBundleWhenCAGoesMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := WriteOverrides("8.4"); err != nil {
+	if _, err := WriteOverrides("8.4"); err != nil {
 		t.Fatalf("WriteOverrides: %v", err)
 	}
 	if got, _ := os.ReadFile(CABundlePath()); string(got) != "EARLIER BUNDLE\n" {

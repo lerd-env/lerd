@@ -245,7 +245,7 @@ func TestPrepareWorkerStart_dropsAReplacedWorkerFromTheSleepRecord(t *testing.T)
 		t.Fatal(err)
 	}
 	horizon := config.FrameworkWorker{Command: "php artisan horizon", ConflictsWith: []string{"queue"}}
-	if _, err := prepareWorkerStart(site.Name, site.Path, site.PHPVersion, "horizon", horizon); err != nil {
+	if _, err := prepareWorkerStart(site.Name, site.Path, "", site.PHPVersion, "horizon", horizon); err != nil {
 		t.Fatal(err)
 	}
 	got, err := config.FindSite(site.Name)

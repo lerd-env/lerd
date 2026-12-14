@@ -1,5 +1,5 @@
 import { render, fireEvent, waitFor } from '@testing-library/svelte';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import Harness from './SiteHeader.test.svelte';
 import type { Site } from '$stores/sites';
 import { frameworkMarks } from '$stores/frameworkMarks';
@@ -481,5 +481,93 @@ describe('SiteHeader git status poll', () => {
     await rerender({ site: { ...worktreeSite, php_version: '8.4' } as unknown as Site });
     await rerender({ site: { ...worktreeSite, php_version: '8.5' } as unknown as Site });
     expect(gitReads()).toBe(before);
+  });
+});
+
+describe('SiteHeader instances', () => {
+  beforeEach(() => accessMode.set({ localControl: true, local: true, lanExposed: false, checked: true }));
+
+  const instanceSite = {
+    ...worktreeSite,
+    tls: true,
+    instances: [
+      { name: 'eu', domain: 'eu.app.test' },
+      { name: 'us', domain: 'us.app.test' }
+    ]
+  } as unknown as Site;
+
+  // The active checkout's tab holds its instances; the URL follows the picked one.
+  it("shows the instances in the main tab and the picked one's URL", async () => {
+    const onInstanceChange = vi.fn();
+    const { getByRole, getAllByRole, getByLabelText } = render(Harness, {
+      props: { site: instanceSite, instance: 'eu', onInstanceChange }
+    });
+    const chips = getAllByRole('button', { pressed: true }).concat(getAllByRole('button', { pressed: false }));
+    expect(chips.map((c) => c.textContent?.trim()).sort()).toEqual(['eu', 'us']);
+    expect(getByRole('button', { pressed: true }).textContent?.trim()).toBe('eu');
+    expect(getByLabelText('Manage domains').textContent?.replace(/\s/g, '')).toBe('https://eu.app.test');
+
+    await fireEvent.click(getByRole('button', { name: 'us' }));
+    expect(onInstanceChange).toHaveBeenCalledWith('us');
+  });
+
+  it("serves the picked instance under the worktree's label, and only the main tab adds one", () => {
+    const { container, getByText, queryByLabelText } = render(Harness, {
+      props: { site: instanceSite, instance: 'us', activeWorktreeBranch: 'feat' }
+    });
+    expect(container.textContent).toContain('feat.us.app.test');
+    expect(getByText('us').closest('button')?.getAttribute('aria-pressed')).toBe('true');
+    expect(queryByLabelText('Add an instance')).toBeNull();
+  });
+
+  it('opens Manage Domains on its instances from the + in the main tab', async () => {
+    const { modal } = await import('$stores/modals');
+    const { get } = await import('svelte/store');
+    const { getByLabelText } = render(Harness, { props: { site: instanceSite, instance: 'eu' } });
+    await fireEvent.click(getByLabelText('Add an instance'));
+    expect(get(modal)).toMatchObject({ kind: 'domain', domainInstances: true });
+    modal.set({ kind: null });
+  });
+
+  // A worktree left out of the instances serves none, so it reads as a site without them.
+  it('shows no instance strip in a worktree left out of the instances, and its own URL', () => {
+    const leftOut = {
+      ...instanceSite,
+      worktrees: [{ branch: 'feat', domain: 'feat.app.test', path: '/home/u/Code/app-feat', instances_left_out: true }]
+    } as unknown as Site;
+    const { queryByRole, container } = render(Harness, { props: { site: leftOut, activeWorktreeBranch: 'feat' } });
+    expect(queryByRole('group', { name: 'Instances' })).toBeNull();
+    expect(container.textContent).toContain('feat.app.test');
+    expect(container.textContent).not.toContain('feat.eu.app.test');
+    // The main tab still holds them.
+    expect(render(Harness, { props: { site: leftOut, instance: 'eu' } }).getAllByRole('group', { name: 'Instances' })).toHaveLength(1);
+  });
+
+  // A project without git has no checkout tabs, yet its instances still need a picker.
+  it('shows the instance picker on a site without a git branch', async () => {
+    const onInstanceChange = vi.fn();
+    const noGit = { ...instanceSite, branch: '', worktrees: [] } as unknown as Site;
+    const { getByRole, getByLabelText } = render(Harness, { props: { site: noGit, instance: 'eu', onInstanceChange } });
+    expect(getByRole('group', { name: 'Instances' })).toBeTruthy();
+    expect(getByLabelText('Add an instance')).toBeTruthy();
+    await fireEvent.click(getByRole('button', { name: 'us' }));
+    expect(onInstanceChange).toHaveBeenCalledWith('us');
+  });
+
+  // Adding an instance is refused off the lerd host without full access, so the + is not offered there.
+  it('offers no + to add an instance without full control', () => {
+    accessMode.set({ localControl: false, local: false, lanExposed: true, checked: true });
+    const noGit = { ...instanceSite, branch: '', worktrees: [] } as unknown as Site;
+    for (const site of [instanceSite, noGit]) {
+      const { getAllByRole, queryByLabelText, unmount } = render(Harness, { props: { site, instance: 'eu' } });
+      expect(getAllByRole('group', { name: 'Instances' })).toHaveLength(1);
+      expect(queryByLabelText('Add an instance')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('shows no instance strip on a site without instances', () => {
+    const { queryByRole } = render(Harness, { props: { site: worktreeSite } });
+    expect(queryByRole('group', { name: 'Instances' })).toBeNull();
   });
 });

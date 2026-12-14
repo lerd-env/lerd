@@ -227,3 +227,30 @@ func TestSaveProjectConfig_warnsWhenLocalSwallowsTheChange(t *testing.T) {
 		t.Errorf("unexpected warning on an ordinary save: %q", out.String())
 	}
 }
+
+// A save keeps an instance LoadProjectConfig ignored, so starting a worker or
+// adding a domain never deletes an entry the user has yet to fix.
+func TestSaveProjectConfig_keepsAnIgnoredInstance(t *testing.T) {
+	dir := t.TempDir()
+	body := "instances:\n  us: {}\n  Bad_Name:\n    db: {database: acme_bad}\n"
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Workers = []string{"queue"}
+	if err := SaveProjectConfig(dir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, ".lerd.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Bad_Name:", "acme_bad", "us: {}", "- queue"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("expected %q in the saved .lerd.yaml:\n%s", want, data)
+		}
+	}
+}

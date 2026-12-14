@@ -23,6 +23,7 @@
     openFolder,
     loadSites,
     activeWorktreeDomain,
+    checkoutInstances,
     toggleTLS,
     toggleLANShare,
     startTunnel,
@@ -52,6 +53,7 @@
   import ShareLink from './ShareLink.svelte';
   import ShareMenu from './ShareMenu.svelte';
   import WorkspaceMenuItems from './WorkspaceMenuItems.svelte';
+  import InstanceTabs from './InstanceTabs.svelte';
   import GitStatusBadge from '$components/GitStatusBadge.svelte';
   import GitSync from '$components/GitSync.svelte';
   import BrowserLogsSiteToggle from '$components/BrowserLogsSiteToggle.svelte';
@@ -71,6 +73,9 @@
     tabs?: Snippet;
     activeWorktreeBranch?: string;
     onWorktreeChange?: (branch: string) => void;
+    // The picked instance, which the URL and the open button follow.
+    instance?: string;
+    onInstanceChange?: (name: string) => void;
     onOpenNginx?: () => void;
   }
   let {
@@ -78,6 +83,8 @@
     tabs,
     activeWorktreeBranch = '',
     onWorktreeChange = () => {},
+    instance = '',
+    onInstanceChange = () => {},
     onOpenNginx = () => {}
   }: Props = $props();
 
@@ -123,7 +130,7 @@
     }
   }
 
-  const activeDomain = $derived(activeWorktreeDomain(site, activeWorktreeBranch));
+  const activeDomain = $derived(activeWorktreeDomain(site, activeWorktreeBranch, instance));
   const activeWorktree = $derived.by(() => {
     if (!activeWorktreeBranch) return undefined;
     return (site.worktrees || []).find((w) => w.branch === activeWorktreeBranch);
@@ -151,6 +158,8 @@
     return [main, ...wts];
   });
   const showWorktreeTabs = $derived(Boolean(site.branch) && !site.paused);
+  // The main checkout's instances, picked from its tab, or a strip of their own without git.
+  const mainInstances = $derived(checkoutInstances(site, ''));
   const activeEntry = $derived(
     tabEntries.find((e) => (e.isMain ? activeWorktreeBranch === '' : e.branch === activeWorktreeBranch))
   );
@@ -266,7 +275,8 @@
   const showLanToggle = $derived(!site.paused && ($accessMode.localControl || lanOn));
 
   function openTarget() {
-    openSiteInBrowser(site, activeWorktreeBranch, remoteView && lanOn && lanURL ? lanURL : undefined);
+    const instanceURL = instance ? scheme + activeDomain : undefined;
+    openSiteInBrowser(site, activeWorktreeBranch, remoteView && lanOn && lanURL ? lanURL : instanceURL);
   }
 
   async function togglePause() {
@@ -352,8 +362,10 @@
       {#each tabEntries as e (e.isMain ? '__main__' : e.branch)}
         {@const isActive = e.isMain ? activeWorktreeBranch === '' : e.branch === activeWorktreeBranch}
         {@const git = checkoutFor(gitCheckouts, e)}
+        {@const withInstances = isActive && checkoutInstances(site, e.isMain ? '' : e.branch).length > 0}
+        <!-- The active tab grows to hold its instances, so its branch keeps the cap. -->
         <div
-          class="group flex items-center rounded-lg transition-colors max-w-56 shrink-0 {isActive
+          class="group flex items-center rounded-lg transition-colors shrink-0 {withInstances ? '' : 'max-w-56'} {isActive
             ? 'bg-white dark:bg-white/10 shadow-sm dark:shadow-none'
             : 'hover:bg-gray-200/60 dark:hover:bg-white/5'}"
         >
@@ -361,7 +373,7 @@
             type="button"
             onclick={() => pickWorktree(e)}
             use:tooltip={`${e.gitBranch} · ${e.domain}`}
-            class="flex items-center gap-1.5 pl-3 pr-3 py-2 text-xs min-w-0 {isActive
+            class="flex items-center gap-1.5 pl-3 pr-3 py-2 text-xs min-w-0 {withInstances ? 'max-w-48' : ''} {isActive
               ? 'text-gray-800 dark:text-gray-100 font-medium'
               : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}"
           >
@@ -425,6 +437,15 @@
               </svg>
             </button>
           {/if}
+          {#if withInstances}
+            <InstanceTabs
+              {site}
+              active={instance}
+              branch={e.isMain ? '' : e.branch}
+              onpick={onInstanceChange}
+              onadd={e.isMain && $accessMode.localControl ? () => openDomainModal(site, { instances: true }) : undefined}
+            />
+          {/if}
         </div>
       {/each}
       {#if !site.paused && site.branch}
@@ -463,21 +484,33 @@
         {/if}
       {/if}
     </div>
-  {:else if noRepo && !site.paused}
+  {:else if !site.paused && (noRepo || mainInstances.length > 0)}
+    <!-- Without git there are no checkout tabs, but the instances still need a picker. -->
     <div class="flex items-center page-header">
-      <div class="px-3">
-      <button
-        type="button"
-        onclick={runInitGit}
-        disabled={initingGit}
-        use:tooltip={m.sites_initGitHint()}
-        class="flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg bg-white dark:bg-white/10 shadow-sm dark:shadow-none text-gray-800 dark:text-gray-100 font-medium opacity-60 hover:opacity-100 transition-opacity disabled:opacity-40"
-      >
-        <svg class="w-3.5 h-3.5 shrink-0 text-lerd-red" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
-          <path d="M6 3v12M15 6a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0M18 9a9 9 0 0 1-9 9" />
-        </svg>
-        <span>{m.sites_initGit()}</span>
-      </button>
+      <div class="flex items-center gap-1 px-3 py-1 -my-1 overflow-x-auto flex-1 min-w-0">
+        {#if noRepo}
+          <button
+            type="button"
+            onclick={runInitGit}
+            disabled={initingGit}
+            use:tooltip={m.sites_initGitHint()}
+            class="flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg bg-white dark:bg-white/10 shadow-sm dark:shadow-none text-gray-800 dark:text-gray-100 font-medium opacity-60 hover:opacity-100 transition-opacity disabled:opacity-40"
+          >
+            <svg class="w-3.5 h-3.5 shrink-0 text-lerd-red" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+              <path d="M6 3v12M15 6a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0M18 9a9 9 0 0 1-9 9" />
+            </svg>
+            <span>{m.sites_initGit()}</span>
+          </button>
+        {/if}
+        {#if mainInstances.length > 0}
+          <InstanceTabs
+            {site}
+            active={instance}
+            divider={noRepo}
+            onpick={onInstanceChange}
+            onadd={$accessMode.localControl ? () => openDomainModal(site, { instances: true }) : undefined}
+          />
+        {/if}
       </div>
     </div>
   {:else if $sidePanelHidden && $isDesktop}

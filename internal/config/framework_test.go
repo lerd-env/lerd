@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -817,5 +818,35 @@ func TestListFrameworkFiles_IncludesUserVersioned(t *testing.T) {
 	}
 	if _, err := os.Stat(versioned); !os.IsNotExist(err) {
 		t.Error("expected user-dir versioned file to be removed")
+	}
+}
+
+// Each caller takes its own slice of the setup steps: lerd setup offers every
+// step whose check holds, an unattended run takes the defaults, and a new
+// instance only the defaults that act on an instance, so never the seed.
+func TestFrameworkSetupSteps_eachSelection(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "acme.lock"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fw := &Framework{Setup: []FrameworkSetupCmd{
+		{Label: "link", Default: true},
+		{Label: "migrate", Default: true, PerInstance: true},
+		{Label: "seed", PerInstance: true},
+		{Label: "fixtures", Default: true, PerInstance: true, Check: &FrameworkRule{File: "fixtures.lock"}},
+		{Label: "cache", Default: true, Check: &FrameworkRule{File: "acme.lock"}},
+	}}
+	for sel, want := range map[SetupSelection][]string{
+		SetupOffered:     {"link", "migrate", "seed", "cache"},
+		SetupDefaults:    {"link", "migrate", "cache"},
+		SetupNewInstance: {"migrate"},
+	} {
+		var got []string
+		for _, sc := range fw.SetupSteps(dir, sel) {
+			got = append(got, sc.Label)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("selection %d took %v, want %v", sel, got, want)
+		}
 	}
 }

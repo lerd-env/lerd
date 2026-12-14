@@ -1,6 +1,8 @@
 package nativephp
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -78,5 +80,40 @@ func TestSuperviseWithoutASupervisorFailsLoudly(t *testing.T) {
 	t.Cleanup(func() { WriteUnitFn = prev })
 	if _, err := supervise("lerd-native-php84", []string{"/bin/x"}, false, func() bool { return false }); err == nil {
 		t.Fatal("with nothing to run the pool under, supervise must say so")
+	}
+}
+
+// An upgrade can change only the override ini, such as adding the instances'
+// values dir. A running pool read the old one when it started, so ensure has
+// to restart it, as it does for a changed php-fpm.conf.
+func TestEnsureRestartsAPoolWhoseOverridesChanged(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	t.Setenv("CAROOT", filepath.Join(tmp, "missing"))
+	if err := os.MkdirAll(filepath.Dir(FPMBinaryPath("8.4")), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(FPMBinaryPath("8.4"), []byte("#!/bin/sh\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeSupervisor{}
+	useFakeSupervisor(t, f)
+	prev := runningFn
+	runningFn = func(string) bool { return true }
+	t.Cleanup(func() { runningFn = prev })
+
+	if _, err := ensure("8.4"); err != nil {
+		t.Fatal(err)
+	}
+	if started, err := ensure("8.4"); err != nil || started {
+		t.Fatalf("nothing changed, so the pool should be left alone: started %v, %v", started, err)
+	}
+	ini := filepath.Join(OverrideDir("8.4"), "zz-native.ini")
+	if err := os.WriteFile(ini, []byte("; an older lerd's overrides\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if started, err := ensure("8.4"); err != nil || !started {
+		t.Errorf("the overrides changed, so the pool must restart: started %v, %v (calls %v)", started, err, f.calls)
 	}
 }

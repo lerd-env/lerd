@@ -126,7 +126,7 @@ func TestWorktreeDBName_underscoreSlug(t *testing.T) {
 		{"acme", "RELEASE-1"}:    "acme_release_1",
 	}
 	for in, want := range cases {
-		if got := WorktreeDBName(in[0], in[1]); got != want {
+		if got := config.WorktreeDBName(in[0], in[1]); got != want {
 			t.Errorf("WorktreeDBName(%q, %q) = %q, want %q", in[0], in[1], got, want)
 		}
 	}

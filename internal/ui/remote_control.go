@@ -75,6 +75,10 @@ var loopbackOnlySiteSubactions = []string{
 	"/env",       // raw .env content + backups + restore (APP_KEY, DB creds, tokens)
 	"/git:fetch", // both talk to the remote with the host user's git credentials
 	"/git:push",
+	// An instance add runs setup and migrations, as a branch switch does, and a
+	// remove takes the instance's site and units down.
+	"/instance:add",
+	"/instance:remove",
 }
 
 // isLoopbackOnlyPath reports whether the given URL path is in either the

@@ -167,7 +167,7 @@ func TestWorkerPartsSplitsAUnitAtItsSite(t *testing.T) {
 		{"lerd-vite-acme", "acme", "vite", ""},
 	}
 	for _, c := range cases {
-		if w, wt := workerParts(c.name, c.site, rc); w != c.worker || wt != c.worktree {
+		if w, wt, _ := workerParts(c.name, c.site, rc); w != c.worker || wt != c.worktree {
 			t.Errorf("workerParts(%q) = %q, %q, want %q, %q", c.name, w, wt, c.worker, c.worktree)
 		}
 	}
@@ -179,7 +179,21 @@ func TestAddSiteRecordsEachUnitsWorker(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".lerd.yaml"), "custom_workers:\n  send-mail:\n    command: php artisan mail:send\n")
 	var rc rowContext
 	rc.addSite(config.Site{Name: "mail", Path: dir}, nil)
-	if w, wt := workerParts("lerd-send-mail-mail", "mail", rc); w != "send-mail" || wt != "" {
+	if w, wt, _ := workerParts("lerd-send-mail-mail", "mail", rc); w != "send-mail" || wt != "" {
 		t.Errorf("workerParts = %q, %q, want send-mail on the main checkout", w, wt)
+	}
+}
+
+// An instance's unit is the site's worker row, for that instance.
+func TestAddSiteRecordsEachInstancesUnits(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, ".lerd.yaml"), "workers:\n  - queue\ninstances:\n  eu: {}\n  us: {}\n")
+	var rc rowContext
+	rc.addSite(config.Site{Name: "acme", Path: dir}, nil)
+	if kind, site := classify("lerd-queue-acme-us", rc); kind != KindWorker || site != "acme" {
+		t.Fatalf("classify = %q, %q, want acme's worker", kind, site)
+	}
+	if w, wt, inst := workerParts("lerd-queue-acme-us", "acme", rc); w != "queue" || wt != "" || inst != "us" {
+		t.Errorf("workerParts = %q, %q, %q, want queue for instance us", w, wt, inst)
 	}
 }

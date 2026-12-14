@@ -149,11 +149,11 @@ func MissingDatabases(path string) []config.DBTarget {
 	return missing
 }
 
-// missingDatabases pairs the set with whether any engine could be asked at all:
-// an unreachable one leaves the site unjudged rather than reported as missing a
-// schema that may well exist.
+// missingDatabases pairs the set, the instances' databases included, with
+// whether any engine could be asked at all: an unreachable one leaves the site
+// unjudged rather than reported as missing a schema that may well exist.
 func missingDatabases(path string) (missing []config.DBTarget, checked bool) {
-	for _, t := range config.DBTargetsFor(path) {
+	for _, t := range append(config.DBTargetsFor(path), config.InstanceDBTargets(path)...) {
 		names, err := cachedDatabases(t.Service)
 		if err != nil {
 			continue

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/geodro/lerd/internal/config"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/podman"
 )
 
@@ -72,6 +73,61 @@ func SiteEnvArgs(dir string) []string {
 		return []string{"--env", "LERD_SITE=" + site.Name}
 	}
 	return nil
+}
+
+// InstanceEnv is the LERD_SITE, LERD_INSTANCE and worktree LERD_BRANCH pairs for
+// a command booting the app in dir: name, else fallback only where the site has
+// instances. The test command takes none, so it never reaches an instance's database.
+func InstanceEnv(dir, name, fallback string, argv []string) ([]string, error) {
+	if config.IsTestCommand(dir, argv) {
+		if name != "" {
+			return nil, fmt.Errorf("tests run without an instance, so they take no -i")
+		}
+		return nil, nil
+	}
+	site := owningSite(dir)
+	if site == nil {
+		if name != "" {
+			return nil, fmt.Errorf("an instance was named, and %s is no lerd site", dir)
+		}
+		return nil, nil
+	}
+	inst, ok, err := site.ResolveInstanceOr(name, fallback)
+	if !ok {
+		return nil, err
+	}
+	// The native runtime's host exec has no other source for LERD_SITE.
+	env := []string{"LERD_SITE=" + site.Name, "LERD_INSTANCE=" + inst.Name}
+	if branch := worktreeBranch(dir, site); branch != "" {
+		env = append(env, "LERD_BRANCH="+branch)
+	}
+	return env, nil
+}
+
+// worktreeBranch is the branch slug of the site's worktree holding dir, which
+// picks the instance's values for that checkout, or "" in the main checkout.
+func worktreeBranch(dir string, site *config.Site) string {
+	root, _, ok := WorktreeRootFor(dir)
+	if !ok {
+		return ""
+	}
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	for _, wt := range wts {
+		if config.SamePath(wt.Path, root) {
+			return wt.Branch
+		}
+	}
+	return ""
+}
+
+// owningSite is the registered site whose checkout holds dir, the parent site
+// for a worktree, or nil.
+func owningSite(dir string) *config.Site {
+	if _, parent, ok := WorktreeRootFor(dir); ok && parent != nil {
+		return parent
+	}
+	site, _ := config.FindSiteByPath(SiteRootFor(dir))
+	return site
 }
 
 // SiteRootFor returns the registered site path that contains dir, or dir itself

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
+	"strings"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/execguard"
@@ -25,9 +27,23 @@ var runsInOwnContainerFn = phpDet.RunsInOwnContainer
 func nativeExecCommand(binary, cwd string, args []string, phpVersion string, extraEnv ...string) *exec.Cmd {
 	cmd := exec.Command(binary, args...)
 	cmd.Dir = cwd
-	env := append(os.Environ(), "PHP_INI_SCAN_DIR="+nativephp.IniScanDir(phpVersion))
+	env := os.Environ()
+	if i := phpScriptArgIndex(args); i >= 0 && config.IsTestCommand(cwd, args[i:]) {
+		env = withoutInstance(env)
+	}
+	env = append(env, "PHP_INI_SCAN_DIR="+nativephp.IniScanDir(phpVersion))
 	cmd.Env = append(env, extraEnv...)
 	return cmd
+}
+
+// withoutInstance drops the pairs that pick an instance. The test command runs
+// as none, so one inherited from the shell must not point its suite at an
+// instance's database; any other run keeps them, as the php shim hands them on.
+func withoutInstance(env []string) []string {
+	return slices.DeleteFunc(env, func(e string) bool {
+		k, _, _ := strings.Cut(e, "=")
+		return k == "LERD_SITE" || k == "LERD_INSTANCE" || k == "LERD_BRANCH"
+	})
 }
 
 // nativeRuntimeVersion returns the PHP version to run for a directory and
@@ -66,7 +82,7 @@ func runNativePHP(cwd, phpVersion string, args []string, extraEnv []string) (int
 	}
 	// An ini still loading xdebug by path would load it twice beside the overrides.
 	_ = ensureXdebugIni(phpVersion)
-	if err := nativephp.WriteOverrides(phpVersion); err != nil {
+	if _, err := nativephp.WriteOverrides(phpVersion); err != nil {
 		return 0, fmt.Errorf("writing native php overrides: %w", err)
 	}
 	cmd := nativeExecCommand(binary, cwd, args, phpVersion, extraEnv...)

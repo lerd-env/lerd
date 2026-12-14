@@ -67,6 +67,14 @@ func migrateSiteTLD(oldTLD, newTLD string, forceUnsecure bool) []string {
 	}
 	oldSuffix := "." + oldTLD
 	newSuffix := "." + newTLD
+	// An instance's declared domains take the configured TLD, so it moves first
+	// for the certificates and vhosts below; the caller saves it again.
+	if cfg, err := config.LoadGlobal(); err == nil {
+		cfg.DNS.TLD = newTLD
+		if err := config.SaveGlobal(cfg); err != nil {
+			fmt.Printf("    WARN: saving TLD .%s: %v\n", newTLD, err)
+		}
+	}
 
 	reg, err := config.LoadSites()
 	if err != nil || reg == nil {
@@ -153,6 +161,7 @@ func migrateSiteTLD(oldTLD, newTLD string, forceUnsecure bool) []string {
 			fmt.Printf("    WARN: %s: update .env: %v\n", s.Name, err)
 		}
 		_ = config.SyncProjectDomains(s.Path, s.Domains, newTLD)
+		RefreshInstanceValues(&s)
 
 		feedback.Note(fmt.Sprintf("%s: %s → %s://%s", s.Name, oldPrimary, scheme, newPrimary))
 		changed = append(changed, s.Name)
@@ -212,6 +221,7 @@ func adjustSitesSecuredForDNS(tld string, enabling bool) {
 				fmt.Printf("    WARN: %s: reissue cert: %v\n", s.Name, err)
 			}
 			_ = config.SyncSiteURL(s.Path, s.PrimaryDomain(), true)
+			config.RefreshInstanceValues(&s)
 			regenWorktrees(s)
 			feedback.Note(fmt.Sprintf("%s: restored https://%s", s.Name, s.PrimaryDomain()))
 		} else {
@@ -226,6 +236,7 @@ func adjustSitesSecuredForDNS(tld string, enabling bool) {
 			}
 			removeStaleCerts(s.PrimaryDomain())
 			_ = config.SyncSiteURL(s.Path, s.PrimaryDomain(), false)
+			config.RefreshInstanceValues(&s)
 			regenWorktrees(s)
 			feedback.Note(fmt.Sprintf("%s: dropped to http://%s (HTTPS unavailable with DNS off)", s.Name, s.PrimaryDomain()))
 		}

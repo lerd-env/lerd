@@ -16,23 +16,21 @@ import (
 // event is stored so every lens is a query rather than a pass over events in
 // a browser tab.
 
-// groupKey buckets an event into one request: its id when the extension gave
-// it one, else method+path+pid for a web request, else a 5s pid bucket for a
-// CLI run. Site and branch lead both fallbacks so a worktree's request never
-// merges into its parent's. dump() can run without the extension, whose id then
-// changes per call, so dumps always group by request.
+// groupKey buckets an event into one request: the extension's id, else, led
+// by site, branch and instance so no two checkouts or instances merge, its
+// method+path+pid or a 5s pid bucket. dump() lacks a stable id, so it never uses one.
 func groupKey(e Event) string {
 	if e.Ctx.RID != "" && e.Kind != KindDump {
 		return "rid:" + e.Ctx.RID
 	}
 	if e.Ctx.Type == "fpm" {
-		return fmt.Sprintf("fpm:%s:%s:%s:%d", e.Ctx.Site, e.Ctx.Branch, e.Ctx.Request, e.Ctx.PID)
+		return fmt.Sprintf("fpm:%s:%s:%s:%s:%d", e.Ctx.Site, e.Ctx.Branch, e.Ctx.Instance, e.Ctx.Request, e.Ctx.PID)
 	}
 	var bucket int64
 	if t, err := time.Parse(time.RFC3339Nano, e.TS); err == nil {
 		bucket = t.UnixMilli() / 5000
 	}
-	return fmt.Sprintf("cli:%s:%s:%d:%d", e.Ctx.Site, e.Ctx.Branch, e.Ctx.PID, bucket)
+	return fmt.Sprintf("cli:%s:%s:%s:%d:%d", e.Ctx.Site, e.Ctx.Branch, e.Ctx.Instance, e.Ctx.PID, bucket)
 }
 
 var requestLine = regexp.MustCompile(`^([A-Z]+) (/\S*)$`)
@@ -72,7 +70,7 @@ func haystack(e Event) string {
 		}
 		parts = []string{string(data), e.Ctx.Request, e.Ctx.Worker}
 	}
-	parts = append(parts, e.Ctx.Branch, e.Ctx.RID, routeOf(e))
+	parts = append(parts, e.Ctx.Branch, e.Ctx.Instance, e.Ctx.RID, routeOf(e))
 	return strings.ToLower(strings.Join(parts, " "))
 }
 

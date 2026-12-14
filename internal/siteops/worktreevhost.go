@@ -2,11 +2,11 @@ package siteops
 
 import (
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/webserver"
 )
 
 // RemoveWorktreeVhosts removes a primary domain's worktree vhosts, except those
@@ -32,7 +32,7 @@ func RemoveWorktreeVhosts(primaryDomain string, keep ...string) []string {
 		if _, err := config.FindSiteByDomain(domain); err == nil {
 			continue
 		}
-		_ = os.Remove(filepath.Join(confD, e.Name()))
+		_ = webserver.RemoveSite(domain)
 		removed = append(removed, domain)
 	}
 	return removed

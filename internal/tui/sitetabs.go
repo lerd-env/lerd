@@ -233,11 +233,11 @@ func (m *Model) openInBrowserCmd() tea.Cmd {
 		if site == nil {
 			return nil
 		}
-		domain := site.PrimaryDomain()
-		if domain == "" {
+		if site.PrimaryDomain() == "" {
 			m.setStatus("no domain to open for "+site.Name, 3*time.Second)
 			return nil
 		}
+		domain := m.siteURLDomain(site)
 		scheme := "http"
 		if site.Secured {
 			scheme = "https"

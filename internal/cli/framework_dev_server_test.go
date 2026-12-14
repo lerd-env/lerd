@@ -86,7 +86,7 @@ func TestNoContainerForWorker(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := prepareWorkerStart("api", t.TempDir(), "", "queue", config.FrameworkWorker{Command: "true"}); err == nil || !strings.Contains(err.Error(), "host: true") {
+	if _, err := prepareWorkerStart("api", t.TempDir(), "", "", "queue", config.FrameworkWorker{Command: "true"}); err == nil || !strings.Contains(err.Error(), "host: true") {
 		t.Errorf("err = %v, want a refusal naming host: true", err)
 	}
 	if msg := noContainerForWorkerMsg("api", "queue", config.FrameworkWorker{Host: true}); msg != "" {

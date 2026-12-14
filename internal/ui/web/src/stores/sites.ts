@@ -120,7 +120,21 @@ export interface Site {
     tunnel_tool?: string;
     tunnel_external?: boolean;
     framework_workers?: FrameworkWorker[];
+    // Each instance's worktree copy of the workers the worktree runs per instance.
+    instance_workers?: Record<string, FrameworkWorker[]>;
+    // The checkout folder as worker unit names spell it.
+    unit_slug?: string;
+    // The worktree serves none of the site's instances.
+    instances_left_out?: boolean;
     idle_suspended_workers?: string[];
+  }>;
+  // The instances the site runs as, each on its own domain with its own
+  // database and its own copies of the site's workers.
+  instances?: Array<{
+    name: string;
+    domain: string;
+    database?: string;
+    workers?: FrameworkWorker[];
   }>;
   has_queue_worker?: boolean;
   has_schedule_worker?: boolean;
@@ -389,10 +403,37 @@ export function siteOfDomain(all: Site[], domain: string): Site | undefined {
   );
 }
 
-export function activeWorktreeDomain(s: Site, branch: string): string {
+// The instances the checkout on branch serves: none in a worktree left out of
+// them, which then reads as a site without instances.
+export function checkoutInstances(s: Site, branch: string): NonNullable<Site['instances']> {
+  if (branch && (s.worktrees || []).find((w) => w.branch === branch)?.instances_left_out) return [];
+  return s.instances ?? [];
+}
+
+// The domain the checkout on branch answers on, as the picked instance when one
+// is named: a worktree serves each instance under its own label.
+export function activeWorktreeDomain(s: Site, branch: string, instance: string = ''): string {
+  const inst = instance ? s.instances?.find((i) => i.name === instance) : undefined;
+  if (inst) return branch ? `${branch}.${inst.domain}` : inst.domain;
   if (!branch) return s.domain;
   const wt = (s.worktrees || []).find((w) => w.branch === branch);
   return wt?.domain || s.domain;
+}
+
+// The copy of worker a checkout's tab shows for the picked instance. perInstance
+// says the checkout runs the worker once per instance, so a missing copy means
+// the picked instance does not run it and the worker is hidden.
+export function instanceWorker(
+  s: Site,
+  branch: string,
+  instance: string,
+  worker: string
+): { perInstance: boolean; copy?: FrameworkWorker } {
+  const byInstance: Record<string, FrameworkWorker[]> = branch
+    ? ((s.worktrees || []).find((w) => w.branch === branch)?.instance_workers ?? {})
+    : Object.fromEntries((s.instances || []).map((i) => [i.name, i.workers || []]));
+  const perInstance = Object.values(byInstance).some((ws) => ws.some((w) => w.name === worker));
+  return { perInstance, copy: byInstance[instance]?.find((w) => w.name === worker) };
 }
 
 function site(path: string, action: string): string {
@@ -906,11 +947,17 @@ export async function saveWorkerOptions(
   return postAction(site(s.domain, `worker:${worker}:options`), { values });
 }
 
-export const toggleWorker = (s: Site, w: FrameworkWorker, branch: string = '') =>
+// An instance names that instance's copy of the worker, as lerd worker -i does.
+export const toggleWorker = (s: Site, w: FrameworkWorker, branch: string = '', instance: string = '') =>
   postAction(
     site(s.domain, 'worker:' + w.name + (w.running ? ':stop' : ':start')) +
-      (branch ? `?branch=${encodeURIComponent(branch)}` : '')
+      query({ branch, instance })
   );
+
+function query(params: Record<string, string>): string {
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+  return q ? '?' + q : '';
+}
 
 export type TinkerResponse = {
   ok: boolean;
@@ -930,10 +977,14 @@ function tinkerURL(domain: string, action: string, branch: string): string {
 export async function runTinker(
   domain: string,
   code: string,
-  branch: string = ''
+  branch: string = '',
+  instance: string = ''
 ): Promise<TinkerResponse> {
+  // On an app with instances the server needs to know which one to run against.
+  const url = tinkerURL(domain, 'tinker', branch);
+  const query = instance ? `${url.includes('?') ? '&' : '?'}instance=${encodeURIComponent(instance)}` : '';
   try {
-    const res = await apiFetch(tinkerURL(domain, 'tinker', branch), {
+    const res = await apiFetch(url + query, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code })

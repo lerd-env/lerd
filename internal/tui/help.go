@@ -74,6 +74,7 @@ var helpReference = []helpSection{
 			{"3", "Env tab (read-only .env display)"},
 			{"4", "Debug tab (this site's lenses: dumps, queries, jobs, mail, …)"},
 			{"5", "Doctor tab (framework-agnostic health checks; press again to re-run)"},
+			{"i", "pick the next instance of a site with instances; its URL, workers and logs follow it"},
 		},
 	},
 	{

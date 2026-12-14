@@ -44,7 +44,7 @@
 </script>
 
 {#if $modal.kind === 'domain' && $modal.site}
-  <DomainModal site={$modal.site} />
+  <DomainModal site={$modal.site} focusInstances={$modal.domainInstances} />
 {:else if $modal.kind === 'browserLogs' && $modal.browserLogsSite}
   <BrowserLogsModal site={$modal.browserLogsSite} />
 {:else if $modal.kind === 'group' && $modal.site}

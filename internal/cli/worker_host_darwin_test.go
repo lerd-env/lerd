@@ -4,6 +4,7 @@ package cli
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -366,7 +367,7 @@ func TestWriteWorkerUnitFile_nativeWorktreeWorkerRunsOnHost(t *testing.T) {
 	}
 
 	unit, display := workerNames("shipnitro", wtPath, "horizon")
-	if _, err := writeWorkerUnitFile(unit, "Horizon", display, wtPath, "8.4", "php artisan horizon", "always", "", "lerd-php84-fpm", "", false); err != nil {
+	if _, err := writeWorkerUnitFile(unit, "Horizon", display, wtPath, "", "8.4", "php artisan horizon", "always", "", "lerd-php84-fpm", "", false); err != nil {
 		t.Fatalf("writeWorkerUnitFile: %v", err)
 	}
 
@@ -379,5 +380,94 @@ func TestWriteWorkerUnitFile_nativeWorktreeWorkerRunsOnHost(t *testing.T) {
 	}
 	if strings.Contains(runner.unitBody+string(guard), "lerd-php84-fpm") {
 		t.Errorf("worktree worker still execs into the FPM container:\n%s\n%s", runner.unitBody, guard)
+	}
+}
+
+// A native instance's worker names its site and instance to PHP, which picks
+// that instance's values by them, as the exec-mode worker's --env flags do.
+func TestWriteWorkerUnitFile_nativeInstanceWorkerNamesItsInstance(t *testing.T) {
+	tmp := withTempXDGAndBin(t)
+	swapMgr(t, &trackingHostMgr{})
+	swapDaemonReload(t)
+	swapRunnerWrite(t, nil)
+
+	cfg, _ := config.LoadGlobal()
+	cfg.PHP.Runtime = config.PHPRuntimeNative
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	sitePath := filepath.Join(tmp, "acme")
+	if err := os.MkdirAll(sitePath, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sitePath, ".lerd.yaml"), []byte("instances:\n  eu: {}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: sitePath, PHPVersion: "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	unit := config.InstanceWorkerUnit("queue", "acme", "eu")
+	if _, err := writeWorkerUnitFile(unit, "Queue", "acme", sitePath, "eu", "8.4", `echo "$LERD_SITE $LERD_INSTANCE" > got`, "always", "", "lerd-php84-fpm", "", false); err != nil {
+		t.Fatalf("writeWorkerUnitFile: %v", err)
+	}
+	if out, err := exec.Command("/bin/sh", filepath.Join(config.RunDir(), "workers", unit+".sh")).CombinedOutput(); err != nil {
+		t.Fatalf("running the guard: %v\n%s", err, out)
+	}
+	got, err := os.ReadFile(filepath.Join(sitePath, "got"))
+	if err != nil || string(got) != "acme eu\n" {
+		t.Errorf("the worker saw %q, %v; want acme and eu", got, err)
+	}
+}
+
+// A native instance worker in a worktree names the parent site and the
+// worktree's branch, so it loads that worktree's values and not the main
+// checkout's, which point at the main checkout's database.
+func TestWriteWorkerUnitFile_nativeWorktreeInstanceWorkerNamesItsBranch(t *testing.T) {
+	tmp := withTempXDGAndBin(t)
+	swapMgr(t, &trackingHostMgr{})
+	swapDaemonReload(t)
+	swapRunnerWrite(t, nil)
+
+	cfg, _ := config.LoadGlobal()
+	cfg.PHP.Runtime = config.PHPRuntimeNative
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.EvalSymlinks(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, wt := filepath.Join(root, "acme"), filepath.Join(root, "acme-feat")
+	if err := os.MkdirAll(app, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(app, ".lerd.yaml"), []byte("instances:\n  eu: {}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"-c", "user.email=t@example.com", "-c", "user.name=t", "add", ".lerd.yaml"},
+		{"-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "init"},
+		{"worktree", "add", "-q", "-b", "feat", wt},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = app
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v (%s)", args, err, out)
+		}
+	}
+	if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: app, PHPVersion: "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	unit := config.InstanceWorkerUnit("queue", "acme", "eu")
+	if _, err := writeWorkerUnitFile(unit, "Queue", "acme/acme-feat", wt, "eu", "8.4", `echo "$LERD_SITE $LERD_INSTANCE $LERD_BRANCH" > got`, "always", "", "lerd-php84-fpm", "", false); err != nil {
+		t.Fatalf("writeWorkerUnitFile: %v", err)
+	}
+	if out, err := exec.Command("/bin/sh", filepath.Join(config.RunDir(), "workers", unit+".sh")).CombinedOutput(); err != nil {
+		t.Fatalf("running the guard: %v\n%s", err, out)
+	}
+	got, err := os.ReadFile(filepath.Join(wt, "got"))
+	if err != nil || string(got) != "acme eu feat\n" {
+		t.Errorf("the worker saw %q, %v; want acme eu feat", got, err)
 	}
 }

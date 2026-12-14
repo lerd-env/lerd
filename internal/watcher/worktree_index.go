@@ -83,9 +83,18 @@ func (x *worktreeIndex) refresh() {
 		for _, wt := range wts {
 			bySite[s.Name] = append(bySite[s.Name], refFor(s.Name, wt))
 		}
+		insts, _ := s.Instances()
 		for _, wt := range gitpkg.FilterReservedWorktrees(wts) {
 			if wt.Domain != "" {
 				byHost[strings.ToLower(wt.Domain)] = refFor(s.Name, wt)
+			}
+			// Each instance answers in the worktree under its label, as nginx
+			// serves it, unless a site owns that host.
+			for _, inst := range insts {
+				host := inst.WorktreeDomain(wt.Branch)
+				if _, err := config.FindSiteByHost(host); err != nil {
+					byHost[strings.ToLower(host)] = refFor(s.Name, wt)
+				}
 			}
 		}
 	}

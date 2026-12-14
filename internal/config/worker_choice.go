@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -81,6 +82,66 @@ func SetProjectWorkerWanted(dir, name string, wanted bool) error {
 	return err
 }
 
+// ClearInstanceWorkerOverrides drops name from every instance's worker_overrides
+// in dir's local override file, since a start or stop the user asks of the
+// whole site is the choice for every instance.
+func ClearInstanceWorkerOverrides(dir, name string) error {
+	root, err := loadMapping(LocalOverridePath(dir))
+	if err != nil {
+		return err
+	}
+	insts := mappingValue(root, "instances")
+	if insts == nil || insts.Kind != yaml.MappingNode {
+		return nil
+	}
+	var chose []string
+	for i := 0; i+1 < len(insts.Content); i += 2 {
+		if mappingValue(mappingValue(insts.Content[i+1], "worker_overrides"), name) != nil {
+			chose = append(chose, insts.Content[i].Value)
+		}
+	}
+	if len(chose) == 0 {
+		return nil
+	}
+	for _, inst := range chose {
+		setNested(root, nil, []string{"instances", inst, "worker_overrides", name})
+	}
+	err = writeLocalMapping(dir, root)
+	invalidateProjectConfigCache(dir)
+	return err
+}
+
+// SetInstanceWorkerWanted records one instance's worker start or stop under its
+// worker_overrides in .lerd.local.yaml, dropping the entry when the instance
+// would run the worker, or not, as wanted without it.
+func SetInstanceWorkerWanted(dir, instance, name string, wanted bool) error {
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		return err
+	}
+	inst, ok := cfg.Instances[instance]
+	if !ok {
+		return fmt.Errorf("%s declares no instance %q", dir, instance)
+	}
+	// An entry of worker_overrides alone declares nothing, so recording one would delete the instance.
+	base, err := loadMapping(filepath.Join(dir, ".lerd.yaml"))
+	if err != nil {
+		return err
+	}
+	if mappingValue(mappingValue(base, "instances"), instance) == nil {
+		return fmt.Errorf("instance %q is declared only in %s, so -i cannot record its choice; set its workers: list there instead", instance, LocalOverrideFile)
+	}
+	inst.WorkerOverrides = maps.Clone(inst.WorkerOverrides)
+	delete(inst.WorkerOverrides, name)
+	var value *yaml.Node
+	if slices.Contains(cfg.instanceWorkers(inst), name) != wanted {
+		value = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(wanted)}
+	}
+	err = setLocalOverrideNested(dir, value, "instances", instance, "worker_overrides", name)
+	invalidateProjectConfigCache(dir)
+	return err
+}
+
 // committedToGit reports whether dir's .lerd.yaml is tracked by git.
 func committedToGit(dir string) bool {
 	return exec.Command("git", "-C", dir, "ls-files", "--error-unmatch", ".lerd.yaml").Run() == nil
@@ -90,4 +151,46 @@ func committedToGit(dir string) bool {
 func localSetsWorkers(dir string) bool {
 	root, err := loadMapping(LocalOverridePath(dir))
 	return err == nil && root != nil && mappingValue(root, "workers") != nil
+}
+
+// RunWorkers is every worker lerd runs for the checkout: WantedWorkers and
+// each one an instance runs, by instanceWorkers.
+func (c *ProjectConfig) RunWorkers() []string {
+	out := slices.Clone(c.WantedWorkers())
+	for _, inst := range c.Instances {
+		for _, w := range c.instanceWorkers(inst) {
+			if !slices.Contains(out, w) {
+				out = append(out, w)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// instanceWorkers is the instance's list: its own workers: list less what the
+// project's worker_overrides turns off, else WantedWorkers, and then its own
+// worker_overrides, which win, as worker_overrides wins over workers.
+func (c *ProjectConfig) instanceWorkers(inst InstanceConfig) []string {
+	out := c.WantedWorkers()
+	if inst.Workers != nil {
+		out = slices.DeleteFunc(slices.Clone(*inst.Workers), func(w string) bool {
+			wanted, set := c.WorkerOverrides[w]
+			return set && !wanted
+		})
+	}
+	if len(inst.WorkerOverrides) == 0 {
+		return out
+	}
+	out = slices.DeleteFunc(slices.Clone(out), func(w string) bool {
+		wanted, set := inst.WorkerOverrides[w]
+		return set && !wanted
+	})
+	for w, wanted := range inst.WorkerOverrides {
+		if wanted && !slices.Contains(out, w) {
+			out = append(out, w)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

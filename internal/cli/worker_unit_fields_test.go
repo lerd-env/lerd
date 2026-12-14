@@ -34,7 +34,7 @@ func TestWriteWorkerUnitFileRefusesInjectionInAnyField(t *testing.T) {
 			t.Setenv("XDG_DATA_HOME", tmp)
 
 			_, err := writeWorkerUnitFile(
-				"lerd-probe-mysite", tc.label, tc.siteName, t.TempDir(), "8.4",
+				"lerd-probe-mysite", tc.label, tc.siteName, t.TempDir(), "", "8.4",
 				"sleep 3600", tc.restart, tc.schedule, "lerd-php84-fpm", "", false,
 			)
 			if err == nil {
@@ -60,7 +60,7 @@ func TestWriteWorkerUnitFileAcceptsNormalFields(t *testing.T) {
 	isolateLaunchAgents(t)
 
 	changed, err := writeWorkerUnitFile(
-		"lerd-queue-mysite", "Queue Worker", "mysite", t.TempDir(), "8.4",
+		"lerd-queue-mysite", "Queue Worker", "mysite", t.TempDir(), "", "8.4",
 		"php artisan queue:work", "always", "", "lerd-php84-fpm", "", false,
 	)
 	if err != nil || !changed {

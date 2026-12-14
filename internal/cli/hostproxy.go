@@ -214,7 +214,7 @@ func rebindHostProxyDevServer(proxy *config.ProxyConfig, siteName, sitePath stri
 	}
 	command := resolveWorkerCommand(sitePath, hostProxyWorkerName, w)
 	fpmUnit := resolveWorkerFPMUnit(siteName, "")
-	changed, err := writeWorkerUnitFile(unitName, label, unitSiteName, sitePath, "", command, restart, w.Schedule, fpmUnit, requiredServiceUnit(sitePath, w), w.Host)
+	changed, err := writeWorkerUnitFile(unitName, label, unitSiteName, sitePath, "", "", command, restart, w.Schedule, fpmUnit, requiredServiceUnit(sitePath, nil, w), w.Host)
 	if err != nil {
 		feedback.Warn("rebinding dev server for %s: %v", siteName, err)
 		return
@@ -716,7 +716,7 @@ func prepareHostProxyStart(site *config.Site, proxy *config.ProxyConfig) (*worke
 	if !ok {
 		return nil, nil
 	}
-	return prepareWorkerStart(site.Name, site.Path, "", hostProxyWorkerName, w)
+	return prepareWorkerStart(site.Name, site.Path, "", "", hostProxyWorkerName, w)
 }
 
 // gateHostProxyAutostart authorises auto-(re)starting a host-proxy dev command

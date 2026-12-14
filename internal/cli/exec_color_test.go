@@ -19,19 +19,19 @@ func truecolorHost(t *testing.T) {
 func TestConsoleCmdArgs(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir()) // no cached Node build from this machine
 	truecolorHost(t)
-	got := consoleCmdArgs("/proj", "lerd-php84-fpm", "artisan", true, []string{"migrate"})
+	got := consoleCmdArgs("/proj", "lerd-php84-fpm", "artisan", true, []string{"migrate"}, nil)
 	want := "exec -i -t --env=COLORTERM=truecolor --env=TERM=xterm-256color " +
 		"-w /proj lerd-php84-fpm php artisan migrate"
 	if strings.Join(got, " ") != want {
 		t.Errorf("consoleCmdArgs() = %v, want %v", got, strings.Split(want, " "))
 	}
 
-	if got := consoleCmdArgs("/proj", "lerd-php84-fpm", "spark", false, nil); strings.Contains(strings.Join(got, " "), " -t ") {
+	if got := consoleCmdArgs("/proj", "lerd-php84-fpm", "spark", false, nil, nil); strings.Contains(strings.Join(got, " "), " -t ") {
 		t.Errorf("consoleCmdArgs() = %v, want no pty without a terminal", got)
 	}
 
 	t.Setenv("NO_COLOR", "1")
-	got = consoleCmdArgs("/proj", "lerd-php84-fpm", "artisan", true, nil)
+	got = consoleCmdArgs("/proj", "lerd-php84-fpm", "artisan", true, nil, nil)
 	if line := strings.Join(got, " "); !strings.Contains(line, "--env=NO_COLOR=1") || strings.Contains(line, "COLORTERM") {
 		t.Errorf("consoleCmdArgs() = %q, want the opt-out forwarded on its own", line)
 	}

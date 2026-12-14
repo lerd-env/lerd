@@ -34,9 +34,10 @@ type ContainerStat struct {
 	Kind string `json:"kind,omitempty"`
 	Site string `json:"site,omitempty"`
 	// Worker and Worktree name a worker row's worker and the worktree it runs
-	// for, empty on the site's own checkout.
+	// for, empty on the site's own checkout, and Instance the instance it runs as.
 	Worker   string `json:"worker,omitempty"`
 	Worktree string `json:"worktree,omitempty"`
+	Instance string `json:"instance,omitempty"`
 	// InVM marks a container running in the Podman VM, measured against the VM,
 	// so the dashboard can split the VM's memory apart from the host's.
 	InVM bool `json:"in_vm,omitempty"`
@@ -143,7 +144,7 @@ func summarise(at time.Time, rows []ContainerStat, vm *vmReading) Snapshot {
 		}
 		c.Kind, c.Site = classify(c.Name, rc)
 		if c.Kind == KindWorker && c.Site != "" {
-			c.Worker, c.Worktree = workerParts(c.Name, c.Site, rc)
+			c.Worker, c.Worktree, c.Instance = workerParts(c.Name, c.Site, rc)
 		}
 		c.Orphaned = c.Kind == KindOrphaned
 	}

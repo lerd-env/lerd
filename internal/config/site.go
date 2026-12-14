@@ -259,11 +259,44 @@ func IsBuiltinWorker(name string) bool {
 	return name == StripeWorkerName || name == HostProxyWorkerName
 }
 
+// WorkerUnit names the unit a site's worker runs as, lerd-<worker>-<site>, with
+// the slug of a worktree's checkout directory after it for a worktree's worker.
+func WorkerUnit(worker, site, worktree string) string {
+	unit := "lerd-" + worker + "-" + site
+	if worktree == "" {
+		return unit
+	}
+	return unit + "-" + WorktreeUnitSlug(worktree)
+}
+
+// InstanceWorkerUnit names the unit an instance's worker runs as,
+// lerd-<worker>-<site>-<instance>.
+func InstanceWorkerUnit(worker, site, instance string) string {
+	return WorkerUnit(worker, site, "") + "-" + instance
+}
+
+// WorktreeInstanceWorkerUnit names the unit an instance's worker runs as in a
+// worktree, lerd-<worker>-<site>-<instance>-<slug>, the slug last as WorkerUnit puts it.
+func WorktreeInstanceWorkerUnit(worker, site, instance, worktree string) string {
+	return InstanceWorkerUnit(worker, site, instance) + "-" + WorktreeUnitSlug(worktree)
+}
+
+// SplitInstanceWorkerUnit reads a unit name without its "lerd-" back into the
+// worker and instance InstanceWorkerUnit built it from, for one of instances.
+func SplitInstanceWorkerUnit(body, site string, instances []string) (worker, instance string, ok bool) {
+	for _, inst := range instances {
+		if w, found := strings.CutSuffix(body, "-"+site+"-"+inst); found && w != "" {
+			return w, inst, true
+		}
+	}
+	return "", "", false
+}
+
 // HostProxyWorkerUnit returns the worker unit name for a host-proxy site's dev
 // server (lerd-app-<site>). Single source of truth for the cli (which starts
 // and stops it) and siteinfo (which reports its health).
 func HostProxyWorkerUnit(siteName string) string {
-	return "lerd-" + HostProxyWorkerName + "-" + siteName
+	return WorkerUnit(HostProxyWorkerName, siteName, "")
 }
 
 // PrimaryDomain returns the first (primary) domain for the site.

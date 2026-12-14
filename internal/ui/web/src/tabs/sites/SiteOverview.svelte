@@ -16,9 +16,10 @@
   interface Props {
     site: Site;
     activeWorktreeBranch?: string;
+    instance?: string;
     build?: SiteBuild | null;
   }
-  let { site, activeWorktreeBranch = '', build = null }: Props = $props();
+  let { site, activeWorktreeBranch = '', instance = '', build = null }: Props = $props();
 
   const svcNames = $derived(site.services || []);
   const suggested = $derived(site.suggested_services || []);
@@ -42,7 +43,7 @@
 <div class="flex-1 min-h-0 overflow-y-auto scrollbar-autohide p-4 space-y-4 @container" use:scrollbarInPadding={'y'}>
   <section>
     {@render sectionTitle(m.sites_overview_runtimeWorkers())}
-    <SiteControls {site} {activeWorktreeBranch} {build} />
+    <SiteControls {site} {activeWorktreeBranch} {instance} {build} />
   </section>
 
   {#if svcNames.length > 0 || suggested.length > 0 || unused}

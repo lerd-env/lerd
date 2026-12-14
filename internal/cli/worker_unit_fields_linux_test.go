@@ -16,7 +16,7 @@ func TestWriteWorkerUnitFileWritesTheDescription(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", tmp)
 
 	if _, err := writeWorkerUnitFile(
-		"lerd-queue-mysite", "Queue Worker", "mysite", t.TempDir(), "8.4",
+		"lerd-queue-mysite", "Queue Worker", "mysite", t.TempDir(), "", "8.4",
 		"php artisan queue:work", "always", "", "lerd-php84-fpm", "", false,
 	); err != nil {
 		t.Fatalf("writeWorkerUnitFile: %v", err)

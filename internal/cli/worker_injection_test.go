@@ -8,7 +8,7 @@ import "testing"
 // written, not just on the interactive worker-start path.
 func TestWriteWorkerUnitFile_rejectsCommandInjection(t *testing.T) {
 	_, err := writeWorkerUnitFile(
-		"lerd-evil-app", "evil", "app", t.TempDir(), "8.4",
+		"lerd-evil-app", "evil", "app", t.TempDir(), "", "8.4",
 		"php artisan queue:work\nExecStartPost=/bin/sh -c 'touch /tmp/pwned'",
 		"always", "", "lerd-php84-fpm", "", false,
 	)

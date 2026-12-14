@@ -49,6 +49,8 @@ func VhostDrift(site config.Site) (VhostDriftReport, error) {
 		report.Detail = firstDifference(string(current), string(rendered))
 	} else if path, detail := workerVhostDrift(site); detail != "" {
 		report.Drifted, report.Path, report.Detail = true, path, detail
+	} else if path, detail := instanceVhostDrift(site); detail != "" {
+		report.Drifted, report.Path, report.Detail = true, path, detail
 	}
 	return report, nil
 }
@@ -68,7 +70,7 @@ func RegenerateVhost(site config.Site) error {
 	if err := writeSiteConf(site.PrimaryDomain()+".conf", rendered); err != nil {
 		return err
 	}
-	syncWorkerSubdomainVhosts(site, sitePHPVersion(site), site.Secured)
+	syncSubVhosts(site, sitePHPVersion(site), site.Secured)
 	return nil
 }
 
@@ -97,7 +99,7 @@ func renderSiteVhost(site config.Site) (rendered []byte, ok bool, err error) {
 	case site.IsFrankenPHP():
 		rendered, err = renderContainerVhost(site, podman.FrankenPHPContainerName(site.Name), podman.FrankenPHPPort, false, site.Secured)
 	default:
-		rendered, err = renderFPMVhost(site, sitePHPVersion(site), site.Secured)
+		rendered, err = renderServedFPMVhost(site, sitePHPVersion(site), site.Secured)
 	}
 	if err != nil {
 		return nil, false, err

@@ -22,8 +22,10 @@
   interface Props {
     site: Site;
     branch?: string;
+    // The picked instance, which an app with instances runs the code against.
+    instance?: string;
   }
-  let { site, branch = '' }: Props = $props();
+  let { site, branch = '', instance = '' }: Props = $props();
 
   const draftKey = $derived(`tinker:${site.domain}${branch ? '@' + branch : ''}:draft`);
 
@@ -269,7 +271,7 @@
     running = true;
     result = null;
     try {
-      result = await runTinker(site.domain, code, branch);
+      result = await runTinker(site.domain, code, branch, instance);
     } finally {
       running = false;
     }
@@ -330,7 +332,7 @@
       </span>
       <!-- Full screen hides the site header, so name the target here. -->
       {#if fullscreen}
-        <span class="text-xs font-mono text-gray-600 dark:text-gray-300">{activeWorktreeDomain(site, branch)}</span>
+        <span class="text-xs font-mono text-gray-600 dark:text-gray-300">{activeWorktreeDomain(site, branch, instance)}</span>
         {#if branch}
           <span class="inline-flex items-center gap-1 text-[11px] font-mono text-violet-400">
             <Icon name="branch" class="w-3 h-3" />{branch}

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -135,6 +136,39 @@ func pinnedWorkerPort(siteName, workerName string, defaultPort int) int {
 		return port
 	}
 	return port
+}
+
+// withInstanceProxyPort gives an instance's proxied worker the port its values
+// name, as nginx routes it. One that would share the checkout's port, or a port lerd pins
+// once per worker, is refused, since two instances cannot both listen there.
+func withInstanceProxyPort(siteName, instance, workerName string, w config.FrameworkWorker, command string) (string, error) {
+	if w.Proxy == nil {
+		return command, nil
+	}
+	if w.Proxy.PinnedPort() || w.Proxy.PortEnvKey == "" {
+		return "", fmt.Errorf("worker %s listens on one port for the whole site, so it cannot run per instance; set per_instance: false on it", workerName)
+	}
+	site, err := config.FindSite(siteName)
+	if err != nil {
+		return "", err
+	}
+	inst, err := site.Instance(instance)
+	if err != nil {
+		return "", err
+	}
+	key := w.Proxy.PortEnvKey
+	port := site.InstanceValues(inst)[key]
+	checkout := site.WorkerProxyPort(config.NamedProxy{Worker: workerName, Proxy: w.Proxy}, nil)
+	if port == "" || port == strconv.Itoa(checkout) {
+		return "", fmt.Errorf("instance %s would run %s on the checkout's %s; give it a port of its own in its env_overrides", instance, workerName, key)
+	}
+	others, _ := site.InstancesRunningWorker(workerName, w)
+	for _, other := range others {
+		if other.Name != instance && site.InstanceValues(other)[key] == port {
+			return "", fmt.Errorf("instances %s and %s would both run %s on %s %s; give each a port of its own in its env_overrides", instance, other.Name, workerName, key, port)
+		}
+	}
+	return command + " --port=" + port, nil
 }
 
 // withWorkerProxyPort gives a proxied worker the port its server must answer

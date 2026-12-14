@@ -183,3 +183,27 @@ func TestEnsureCert_reissuesAgingCert(t *testing.T) {
 		t.Errorf("reissued cert SANs = %v, want myapp.test", names)
 	}
 }
+
+// Securing or unsecuring changes the scheme baked into each instance's values,
+// so both hand the site, as it now serves, to the values refresh.
+func TestSecureSite_refreshesInstanceValues(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	useTestCA(t)
+	var got []bool
+	prev := config.OnInstanceURLChange
+	config.OnInstanceURLChange = func(s *config.Site) { got = append(got, s.Secured) }
+	t.Cleanup(func() { config.OnInstanceURLChange = prev })
+
+	site := config.Site{Name: "myapp", Path: filepath.Join(tmp, "myapp"), Domains: []string{"myapp.test"}, PHPVersion: "8.4"}
+	if err := SecureSite(site); err != nil {
+		t.Fatalf("SecureSite: %v", err)
+	}
+	if err := UnsecureSite(site); err != nil {
+		t.Fatalf("UnsecureSite: %v", err)
+	}
+	if !slices.Equal(got, []bool{true, false}) {
+		t.Errorf("refreshes saw secured = %v, want [true false]", got)
+	}
+}

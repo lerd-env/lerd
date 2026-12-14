@@ -146,6 +146,30 @@ func TestStopAllWorkersForWorktree(t *testing.T) {
 	}
 }
 
+// An instance's unit in the worktree, lerd-queue-ws-eu-feat-x, ends with the
+// instance before the worktree, and goes with the worktree all the same.
+func TestStopAllWorkersForWorktree_removesInstanceUnits(t *testing.T) {
+	dir := t.TempDir()
+	registerSite(t, "ws", dir)
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("instances:\n  eu: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fake := &stopTrackingMgr{listResults: map[string][]string{
+		"lerd-*-ws-feat-x":    {"lerd-vite-ws-feat-x"},
+		"lerd-*-ws-eu-feat-x": {"lerd-queue-ws-eu-feat-x"},
+	}}
+	swapMgr(t, fake)
+
+	if err := StopAllWorkersForWorktree("ws", "feat-x"); err != nil {
+		t.Fatal(err)
+	}
+	got := append([]string(nil), fake.removeServiceCalls...)
+	sort.Strings(got)
+	if want := []string{"lerd-queue-ws-eu-feat-x", "lerd-vite-ws-feat-x"}; !equalStrings(got, want) {
+		t.Errorf("removeServiceCalls = %v, want %v", got, want)
+	}
+}
+
 // TestStopAllWorkersForWorktree_noUnits is a no-op when nothing matches.
 // Important so the worktree-remove path doesn't fail loudly when the user
 // never opted into any host workers.

@@ -39,6 +39,6 @@ func resyncSiteWorkers(s *config.Site) {
 		if containsString(s.IdleSuspendedWorkers, w) {
 			continue
 		}
-		regenerateWorkerUnit(s.Name, s.Path, s.PHPVersion, w, wDef, "lerd-"+w+"-"+s.Name)
+		regenerateWorkerUnit(s.Name, s.Path, s.PHPVersion, w, wDef, config.WorkerUnit(w, s.Name, ""))
 	}
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 
+	"github.com/geodro/lerd/internal/config"
 	"github.com/spf13/cobra"
 )
 
@@ -66,7 +67,7 @@ func runHealOne(workerName string) error {
 	if err != nil {
 		return err
 	}
-	unit := "lerd-" + workerName + "-" + site.Name
+	unit := config.WorkerUnit(workerName, site.Name, "")
 	fmt.Printf("  ➜  %s ", unit)
 	if err := HealUnit(unit); err != nil {
 		fmt.Printf("FAIL (%v)\n", err)

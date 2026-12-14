@@ -120,3 +120,47 @@ func hasName(rows []ServiceRow, name string) bool {
 	}
 	return false
 }
+
+// Each instance runs its own copy of a worker, so each copy gets a row that
+// starts, stops, and tails that instance's unit rather than the site's.
+func TestWorkerRows_OneRowPerInstanceWorker(t *testing.T) {
+	sites := []siteinfo.EnrichedSite{{
+		Name: "alpha", Path: "/sites/alpha",
+		HasQueueWorker: true, QueueRunning: true, QueueFailing: true,
+		Instances: []siteinfo.InstanceInfo{
+			{Name: "eu", Workers: []siteinfo.WorkerInfo{{Name: "queue", Running: true}}},
+			{Name: "us", Workers: []siteinfo.WorkerInfo{{Name: "queue", Failing: true}}},
+		},
+	}}
+	rows := workerRows(sites)
+	got := map[string]ServiceRow{}
+	for _, r := range rows {
+		got[r.Name] = r
+	}
+	eu, ok := got["queue-alpha-eu"]
+	if !ok || eu.WorkerInstance != "eu" || eu.WorkerKind != "queue" || eu.State != stateRunning {
+		t.Fatalf("eu row = %+v, rows %v", eu, rowsNames(rows))
+	}
+	if us := got["queue-alpha-us"]; us.WorkerInstance != "us" || us.State != stateStopped {
+		t.Fatalf("us row = %+v", us)
+	}
+	if _, ok := got["queue-alpha"]; ok {
+		t.Fatal("an instance's worker must not read as the site's own")
+	}
+}
+
+func TestWorkerVerbArgs_PassesTheInstance(t *testing.T) {
+	cases := []struct {
+		row  ServiceRow
+		want string
+	}{
+		{ServiceRow{WorkerKind: "queue"}, "queue stop"},
+		{ServiceRow{WorkerKind: "vite"}, "worker stop vite"},
+		{ServiceRow{WorkerKind: "queue", WorkerInstance: "eu"}, "worker stop queue -i eu"},
+	}
+	for _, c := range cases {
+		if got := strings.Join(workerVerbArgs(&c.row, "stop"), " "); got != c.want {
+			t.Errorf("workerVerbArgs(%+v) = %q, want %q", c.row, got, c.want)
+		}
+	}
+}

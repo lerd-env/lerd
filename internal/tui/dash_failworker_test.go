@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/siteinfo"
@@ -50,5 +51,30 @@ func TestSelectServiceByName_ClearsHidingFilter(t *testing.T) {
 	vis := m.visibleServices()
 	if m.svcCursor < 0 || m.svcCursor >= len(vis) || vis[m.svcCursor].Name != "redis" {
 		t.Fatalf("cursor %d does not point at redis in %d visible services", m.svcCursor, len(vis))
+	}
+}
+
+// A crashed instance worker is its own card, and r restarts that instance's
+// unit, not the site's worker of the same name.
+func TestDashAlerts_InstanceWorkerRestartsItsOwnRow(t *testing.T) {
+	m := NewModel("test")
+	m.snap = Snapshot{
+		Sites: []siteinfo.EnrichedSite{{Name: "alpha", Path: "/sites/alpha", HasQueueWorker: true, QueueFailing: true,
+			Instances: []siteinfo.InstanceInfo{{Name: "eu", Workers: []siteinfo.WorkerInfo{{Name: "queue", Failing: true}}}}}},
+		Status: StatusRow{DNSOk: true, NginxRunning: true, WatcherRunning: true},
+	}
+	m.snap.Services = workerRows(m.snap.Sites)
+	alerts := m.dashAlerts()
+	if len(alerts) != 1 || alerts[0].worker != "queue" || alerts[0].instance != "eu" {
+		t.Fatalf("expected one eu queue card, got %+v", alerts)
+	}
+	if cmd := m.dashFix(alerts[0]); cmd == nil || !strings.Contains(m.status, "queue worker for alpha (eu)") {
+		t.Fatalf("r should restart the eu queue, status %q", m.status)
+	}
+	if fw := failingWorkers(m.snap); len(fw) != 1 || fw[0].name != "queue-alpha-eu" {
+		t.Fatalf("failingWorkers = %+v", fw)
+	}
+	if !siteHasFailingWorker(m.snap.Sites[0]) {
+		t.Fatal("the site should read as failing while an instance worker is")
 	}
 }

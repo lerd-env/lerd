@@ -93,3 +93,24 @@ func TestApplyDomainChange_settlesTheReload(t *testing.T) {
 		t.Error("ApplyDomainChange must reload through webserver.ReloadAndSettle")
 	}
 }
+
+// A new primary domain moves the instances' URLs, so their values are
+// rewritten; a change that keeps the primary leaves them alone.
+func TestApplyDomainChange_refreshesInstanceValuesWhenThePrimaryMoves(t *testing.T) {
+	setup(t)
+	stubDomainChange(t, nil, nil)
+	var refreshed []string
+	prev := config.OnInstanceURLChange
+	config.OnInstanceURLChange = func(s *config.Site) { refreshed = append(refreshed, s.PrimaryDomain()) }
+	t.Cleanup(func() { config.OnInstanceURLChange = prev })
+
+	if _, err := ApplyDomainChange(&config.Site{Name: "shop", Domains: []string{"store.test"}}, "shop.test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyDomainChange(&config.Site{Name: "shop", Domains: []string{"store.test", "more.test"}}, "store.test"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(refreshed, ",") != "store.test" {
+		t.Errorf("refreshed = %v, want one refresh for the move to store.test", refreshed)
+	}
+}

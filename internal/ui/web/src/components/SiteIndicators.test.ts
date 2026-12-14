@@ -190,3 +190,24 @@ describe('SiteIndicators worker tooltips', () => {
     expect(dotTooltips(container)).toEqual(['Queue worker', 'Scheduler']);
   });
 });
+
+describe('SiteIndicators instances', () => {
+  it('marks a site that runs as instances, beside the worktree mark', () => {
+    const { getByLabelText, container } = render(SiteIndicators, {
+      props: {
+        site: site({
+          instances: [{ name: 'eu', domain: 'eu.app.test' }],
+          worktrees: [{ branch: 'feat', domain: 'feat.app.test' }]
+        })
+      }
+    });
+    const marks = Array.from(container.querySelectorAll('[role="img"]')).map((e) => e.getAttribute('aria-label'));
+    expect(marks.indexOf('Instances')).toBe(marks.indexOf('Git Worktrees') - 1);
+    expect(getByLabelText('Instances')).toBeInTheDocument();
+  });
+
+  it('leaves the mark off a site without instances', () => {
+    const { queryByLabelText } = render(SiteIndicators, { props: { site: site({}) } });
+    expect(queryByLabelText('Instances')).toBeNull();
+  });
+});

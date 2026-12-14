@@ -76,6 +76,56 @@ func setLocalOverrideFieldNode(dir, key, field string, value *yaml.Node) error {
 	return replaceLocalOverride(dir, data)
 }
 
+// setLocalOverrideNested sets the value at path in dir's local override file,
+// making the mappings on the way. A nil value removes it, and each mapping it
+// leaves empty, as setLocalOverrideFieldNode does one level down.
+func setLocalOverrideNested(dir string, value *yaml.Node, path ...string) error {
+	root, err := loadMapping(LocalOverridePath(dir))
+	if err != nil {
+		return err
+	}
+	if root == nil {
+		if value == nil {
+			return nil
+		}
+		root = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	}
+	setNested(root, value, path)
+	return writeLocalMapping(dir, root)
+}
+
+// writeLocalMapping writes root as dir's local override file.
+func writeLocalMapping(dir string, root *yaml.Node) error {
+	data, err := yaml.Marshal(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}})
+	if err != nil {
+		return err
+	}
+	return replaceLocalOverride(dir, data)
+}
+
+func setNested(m, value *yaml.Node, path []string) {
+	if len(path) == 1 {
+		if value == nil {
+			deleteMappingKey(m, path[0])
+		} else {
+			setMappingValue(m, path[0], value)
+		}
+		return
+	}
+	child := mappingValue(m, path[0])
+	if child == nil || child.Kind != yaml.MappingNode {
+		if value == nil {
+			return
+		}
+		child = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		setMappingValue(m, path[0], child)
+	}
+	setNested(child, value, path[1:])
+	if len(child.Content) == 0 {
+		deleteMappingKey(m, path[0])
+	}
+}
+
 // replaceLocalOverride replaces dir's local override file atomically, keeping
 // the mode of the file it replaces so a locked-down one stays private.
 func replaceLocalOverride(dir string, data []byte) error {
@@ -175,6 +225,36 @@ func deleteMappingKey(m *yaml.Node, key string) {
 	}
 }
 
+// keepIgnoredInstances writes back each instance .lerd.yaml declares that
+// LoadProjectConfig ignored as invalid, so a save made for any other change
+// never deletes an entry the user has yet to fix.
+func keepIgnoredInstances(dir string, out *yaml.Node) error {
+	base, err := loadMapping(filepath.Join(dir, ".lerd.yaml"))
+	if err != nil {
+		return err
+	}
+	declared := mappingValue(base, "instances")
+	if declared == nil || declared.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(declared.Content); i += 2 {
+		name, node := declared.Content[i].Value, declared.Content[i+1]
+		var inst InstanceConfig
+		if node.Decode(&inst) == nil && validateInstance(name, inst) == nil {
+			continue
+		}
+		saved := mappingValue(out, "instances")
+		if saved == nil {
+			saved = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			setMappingValue(out, "instances", saved)
+		}
+		if mappingValue(saved, name) == nil {
+			setMappingValue(saved, name, node)
+		}
+	}
+	return nil
+}
+
 // restoreLocalOverrides rewrites out, the mapping about to be written to
 // .lerd.yaml, so every key the local override file owns keeps the committed
 // file's own value (or stays absent). Without it the first save from any code
@@ -193,6 +273,22 @@ func restoreLocalOverrides(dir string, out *yaml.Node) error {
 	for i := 0; i+1 < len(local.Content); i += 2 {
 		key := local.Content[i].Value
 		saved := mappingValue(out, key)
+		// Instances merge field by field at every level on load, so the local
+		// file's own values are put back one by one, however deep.
+		if key == "instances" && local.Content[i+1].Kind == yaml.MappingNode {
+			if saved == nil || saved.Kind != yaml.MappingNode {
+				saved = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			}
+			for _, f := range restoreLocalTree(saved, mappingValue(base, key), local.Content[i+1]) {
+				overridden = append(overridden, key+"."+f)
+			}
+			if len(saved.Content) == 0 {
+				deleteMappingKey(out, key)
+			} else {
+				setMappingValue(out, key, saved)
+			}
+			continue
+		}
 		// A section merges field by field on load, so only the fields the
 		// local file sets are its own; the rest still belong in .lerd.yaml.
 		if saved != nil && saved.Kind == yaml.MappingNode && local.Content[i+1].Kind == yaml.MappingNode {
@@ -232,6 +328,38 @@ func restoreLocalFields(saved, base, local *yaml.Node) []string {
 		}
 		if kept := mappingValue(base, field); kept != nil {
 			setMappingValue(saved, field, kept)
+		} else {
+			deleteMappingKey(saved, field)
+		}
+	}
+	return overridden
+}
+
+// restoreLocalTree is restoreLocalFields at every depth: a mapping the local
+// file sets is restored field by field, and one the save dropped stays dropped.
+func restoreLocalTree(saved, base, local *yaml.Node) []string {
+	var overridden []string
+	for i := 0; i+1 < len(local.Content); i += 2 {
+		field, lv := local.Content[i].Value, local.Content[i+1]
+		sv, bv := mappingValue(saved, field), mappingValue(base, field)
+		if lv.Kind == yaml.MappingNode && (sv == nil || sv.Kind == yaml.MappingNode) {
+			if sv == nil {
+				// The save dropped it, so nothing of it is put back.
+				continue
+			}
+			for _, f := range restoreLocalTree(sv, bv, lv) {
+				overridden = append(overridden, field+"."+f)
+			}
+			if len(sv.Content) == 0 && bv == nil {
+				deleteMappingKey(saved, field)
+			}
+			continue
+		}
+		if sv != nil && !sameNode(sv, lv) {
+			overridden = append(overridden, field)
+		}
+		if bv != nil {
+			setMappingValue(saved, field, bv)
 		} else {
 			deleteMappingKey(saved, field)
 		}

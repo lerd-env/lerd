@@ -218,6 +218,7 @@ export interface ErrorTarget {
 export interface ModalState {
   kind: ModalKind;
   site?: Site;
+  domainInstances?: boolean;
   browserLogsSite?: string;
   lanAction?: LANAction;
   onSuccess?: () => void;
@@ -289,8 +290,9 @@ export function openServiceInstallModal(name: string) {
   modal.set({ kind: "serviceInstall", serviceInstall: { name } });
 }
 
-export function openDomainModal(site: Site) {
-  modal.set({ kind: "domain", site });
+// instances opens it on the instances section, as the + beside them does.
+export function openDomainModal(site: Site, opts: { instances?: boolean } = {}) {
+  modal.set({ kind: "domain", site, domainInstances: opts.instances });
 }
 
 export function openBrowserLogsModal(site: string) {
