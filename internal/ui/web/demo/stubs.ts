@@ -672,6 +672,13 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
   // Live (mutable) collections
   if (path === '/api/sites') return jsonResponse(sites);
   if (path === '/api/auto-snapshot') return jsonResponse(autoSnapshot);
+  if (path === '/api/auto-snapshot/database' && method === 'POST') {
+    const { service, database, on } = JSON.parse(String(init?.body || '{}'));
+    const policy = autoSnapshot as { databases?: Array<Record<string, unknown>> };
+    const rest = (policy.databases ?? []).filter((d) => d.service !== service || d.database !== database);
+    policy.databases = on ? [...rest, { service, database, covered: true, next: '2026-09-16T03:00:00Z' }] : rest;
+    return jsonResponse(autoSnapshot);
+  }
   if (path === '/api/services') return jsonResponse(services);
   if (path === '/api/services/presets') return jsonResponse(presets);
   // Marks and brand colours captured from the store the same way every other
