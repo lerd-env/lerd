@@ -50,12 +50,12 @@
 
   let active = $state<TabId>(readStoredTab());
   let activeWorktreeBranch = $state<string>('');
-  // The instance the checkout's tab has picked, its first until one is picked;
-  // the URL, the workers, the logs and Tinker follow it.
+  // The instance the checkout's tab has picked, none for the main until one is
+  // picked; the URL, the workers, the logs and Tinker follow it.
   let pickedInstance = $state('');
   const activeInstance = $derived.by(() => {
     const all = checkoutInstances(site, activeWorktreeBranch);
-    return (all.find((i) => i.name === pickedInstance) ?? all[0])?.name ?? '';
+    return all.find((i) => i.name === pickedInstance)?.name ?? '';
   });
   let nginxOpen = $state(false);
   const canTinker = $derived(Boolean(site.uses_php));

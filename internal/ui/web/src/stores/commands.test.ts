@@ -141,6 +141,18 @@ describe('launchCommand', () => {
     expect(s.branch).toBe('feat-x');
   });
 
+  // A command launched on a picked instance runs as it, through Run Anyway too.
+  it('runs as the picked instance, and carries it through the confirm', async () => {
+    launchCommand('acme.test', cmd({ confirm: true }), { instance: 'eu' });
+    const s = get(currentRun);
+    expect(s.kind === 'confirm' && s.instance).toBe('eu');
+
+    mockSSE(['event: done\ndata: {"exit":0,"durationMs":1}\n\n']);
+    launchCommand('acme.test', cmd(), { branch: 'feat', instance: 'eu' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0][0])).toBe('/api/sites/acme.test/commands/echo/run?branch=feat&instance=eu');
+  });
+
   it('skips confirm when skipConfirm: true', async () => {
     mockSSE(['event: done\ndata: {"exit":0,"durationMs":1}\n\n']);
     launchCommand('acme.test', cmd({ confirm: true }), { skipConfirm: true });

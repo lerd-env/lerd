@@ -383,6 +383,8 @@ describe('sites store', () => {
     expect(instanceWorker(s, '', 'eu', 'vite')).toEqual({ perInstance: false, copy: undefined });
     // In the worktree, only its own copies count: us runs the queue there, eu does not.
     expect(instanceWorker(s, 'feat', 'us', 'queue').copy).toEqual({ name: 'queue', running: true });
+    // The main, no instance, shows the checkout's own unit, never hidden.
+    expect(instanceWorker(s, '', '', 'queue')).toEqual({ perInstance: false });
     expect(instanceWorker(s, 'feat', 'eu', 'queue')).toEqual({ perInstance: true, copy: undefined });
     expect(instanceWorker(s, 'feat', 'eu', 'schedule').perInstance).toBe(false);
   });

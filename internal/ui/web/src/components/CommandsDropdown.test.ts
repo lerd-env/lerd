@@ -39,7 +39,8 @@ describe('CommandsDropdown pinned commands', () => {
     const btn = screen.getByRole('button', { name: /Run on device/ });
     btn.click();
     expect(launchCommand).toHaveBeenCalledWith('acme.test', expect.objectContaining({ name: 'native:run' }), {
-      branch: ''
+      branch: '',
+      instance: ''
     });
     expect(screen.queryByRole('button', { name: /Run migrations/ })).toBeNull();
   });

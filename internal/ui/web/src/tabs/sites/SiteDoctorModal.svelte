@@ -85,11 +85,13 @@
     open: boolean;
     site: Site;
     branch?: string;
+    // The picked instance, whose checks and fixes run as it; empty is the main.
+    instance?: string;
     onclose: () => void;
   }
-  let { open, site, branch = '', onclose }: Props = $props();
+  let { open, site, branch = '', instance = '', onclose }: Props = $props();
 
-  const activeDomain = $derived(activeWorktreeDomain(site, branch));
+  const activeDomain = $derived(activeWorktreeDomain(site, branch, instance));
 
   let report = $state<DoctorReport | null>(null);
   let commands = $state<Command[]>([]);
@@ -105,10 +107,11 @@
     error = '';
     const domain = site.domain;
     const b = branch;
+    const inst = instance;
     // A run superseded by a newer one (the modal reopened mid-run) must not write
     // into the newer one's report, even for the same site and branch.
     const id = ++runId;
-    const current = () => id === runId && site.domain === domain && branch === b;
+    const current = () => id === runId && site.domain === domain && branch === b && instance === inst;
     // Rows are drawn as each check lands; the final report then replaces them
     // with the backend's own order and counts.
     report = { checks: [], failures: 0, warnings: 0 };
@@ -121,7 +124,7 @@
       };
     };
     try {
-      const [r, cmds] = await Promise.all([loadDoctor(domain, b, onCheck), loadCommands(domain, b)]);
+      const [r, cmds] = await Promise.all([loadDoctor(domain, b, onCheck, inst), loadCommands(domain, b)]);
       if (!current()) return;
       report = r;
       commands = cmds;
@@ -186,19 +189,19 @@
       // Both paths drive the global CommandRunModal so the user sees streamed
       // output; once the run finishes we re-check.
       if (check.fix in DOCTOR_FIX) {
-        await executeDoctorFix(site.domain, check.fix, DOCTOR_FIX[check.fix], branch);
+        await executeDoctorFix(site.domain, check.fix, DOCTOR_FIX[check.fix], branch, instance);
       } else if (check.fix.startsWith(BUILD_TOOL_SNIPPET)) {
-        await executeDoctorFix(site.domain, check.fix, `Turn on ${check.label ?? check.name} for every project`, branch);
+        await executeDoctorFix(site.domain, check.fix, `Turn on ${check.label ?? check.name} for every project`, branch, instance);
       } else if (check.fix.startsWith(RUNTIME_INSTALL)) {
         await executeRuntimeInstall(check.fix.slice(RUNTIME_INSTALL.length), `Install ${check.label ?? check.name}`);
       } else if (check.fix.startsWith(BUILD_TOOL_INSTALL)) {
-        await executeDoctorFix(site.domain, check.fix, `Install ${check.label ?? check.name}`, branch);
+        await executeDoctorFix(site.domain, check.fix, `Install ${check.label ?? check.name}`, branch, instance);
       } else {
         const cmd = commands.find((c) => c.name === check.fix);
         if (!cmd) return;
         // Launched, not executed: a fix naming a confirm: true command must
         // still prompt, and runSettled waits out that prompt before re-checking.
-        launchCommand(site.domain, cmd, { branch });
+        launchCommand(site.domain, cmd, { branch, instance });
         await runSettled();
       }
       await reload();

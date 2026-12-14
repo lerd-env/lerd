@@ -31,6 +31,12 @@ describe('loadDoctor', () => {
     expect(got).toEqual(report);
   });
 
+  it('checks the picked instance', async () => {
+    const fetchMock = mockResponse(`event: done\ndata: ${JSON.stringify({ checks: [], failures: 0, warnings: 0 })}\n\n`, 'text/event-stream');
+    await loadDoctor('acme.test', '', undefined, 'eu');
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/sites/acme.test/doctor?stream=1&instance=eu');
+  });
+
   it('surfaces the error the route answers with as JSON instead of a stream', async () => {
     mockResponse(JSON.stringify({ error: 'unknown worktree branch' }), 'application/json');
     await expect(loadDoctor('acme.test', 'ghost')).rejects.toThrow('unknown worktree branch');

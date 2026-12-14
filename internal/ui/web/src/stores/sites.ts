@@ -426,9 +426,8 @@ export function activeWorktreeDomain(s: Site, branch: string, instance: string =
   return wt?.domain || s.domain;
 }
 
-// The copy of worker a checkout's tab shows for the picked instance. perInstance
-// says the checkout runs the worker once per instance, so a missing copy means
-// the picked instance does not run it and the worker is hidden.
+// The picked instance's copy of worker in a checkout's tab; perInstance says the
+// worker runs once per instance. The main, no instance, shows the checkout's own unit.
 export function instanceWorker(
   s: Site,
   branch: string,
@@ -438,6 +437,8 @@ export function instanceWorker(
   const byInstance: Record<string, FrameworkWorker[]> = branch
     ? ((s.worktrees || []).find((w) => w.branch === branch)?.instance_workers ?? {})
     : Object.fromEntries((s.instances || []).map((i) => [i.name, i.workers || []]));
+  // The main, no instance, runs the checkout's own unit of every worker.
+  if (!instance) return { perInstance: false };
   const perInstance = Object.values(byInstance).some((ws) => ws.some((w) => w.name === worker));
   return { perInstance, copy: byInstance[instance]?.find((w) => w.name === worker) };
 }
@@ -953,11 +954,18 @@ export async function saveWorkerOptions(
   return postAction(site(s.domain, `worker:${worker}:options`), { values });
 }
 
-// An instance names that instance's copy of the worker, as lerd worker -i does.
-export const toggleWorker = (s: Site, w: FrameworkWorker, branch: string = '', instance: string = '') =>
+// An instance names that instance's copy of the worker, as lerd worker -i does;
+// main names the main checkout's own unit alone, on an app with instances.
+export const toggleWorker = (
+  s: Site,
+  w: Pick<FrameworkWorker, 'name' | 'running'>,
+  branch: string = '',
+  instance: string = '',
+  main: boolean = false
+) =>
   postAction(
     site(s.domain, 'worker:' + w.name + (w.running ? ':stop' : ':start')) +
-      query({ branch, instance })
+      query({ branch, instance, main: main ? '1' : '' })
   );
 
 function query(params: Record<string, string>): string {

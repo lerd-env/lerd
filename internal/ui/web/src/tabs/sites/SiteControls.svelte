@@ -16,6 +16,7 @@
     stripeSettings,
     toggleWorker,
     instanceWorker,
+    checkoutInstances,
     saveWorkerOptions,
     setWorktreeDBIsolated,
     siteHasLogSources,
@@ -50,13 +51,11 @@
   }
   let { site, activeWorktreeBranch = '', instance = '', build = null }: Props = $props();
 
-  // ctl wires every worker toggle: a worker run per instance shows and toggles
-  // the picked instance's copy, and hides where that instance does not run it;
-  // one run once stays the checkout's own.
+  // ctl wires every worker toggle: a picked instance shows and toggles only the
+  // copies it runs itself; a worker run once is the main's, shared, so it shows there.
   type Ctl = { running: boolean; failing: boolean; loading: boolean; disabled: boolean; onToggle: () => void };
   function shown(name: string): boolean {
-    const { perInstance, copy } = instanceWorker(site, activeWorktreeBranch, instance, name);
-    return !perInstance || Boolean(copy);
+    return !instance || Boolean(instanceWorker(site, activeWorktreeBranch, instance, name).copy);
   }
   function ctl(
     key: string,
@@ -72,6 +71,14 @@
       ({ running, failing } = copy);
       toggle = async () => {
         const r = await toggleWorker(site, copy, activeWorktreeBranch, inst);
+        if (!r.ok) openErrorModal(r.error || m.common_requestFailed());
+        return r;
+      };
+    } else if (!inst && checkoutInstances(site, activeWorktreeBranch).some((i) => instanceWorker(site, activeWorktreeBranch, i.name, name).copy)) {
+      // The picked main toggles its own unit, leaving the instances' copies be.
+      const was = Boolean(running);
+      toggle = async () => {
+        const r = await toggleWorker(site, { name, running: was }, activeWorktreeBranch, '', true);
         if (!r.ok) openErrorModal(r.error || m.common_requestFailed());
         return r;
       };
@@ -619,7 +626,7 @@
       </button>
     {/if}
 
-    <CommandsDropdown domain={site.domain} branch={activeWorktreeBranch} />
+    <CommandsDropdown domain={site.domain} branch={activeWorktreeBranch} {instance} />
     </div>
   </div>
   </div>
@@ -630,6 +637,7 @@
     open={doctorOpen}
     {site}
     branch={activeWorktreeBranch}
+    {instance}
     onclose={() => (doctorOpen = false)}
   />
 {/if}

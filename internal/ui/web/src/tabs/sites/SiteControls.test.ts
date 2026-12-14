@@ -113,18 +113,28 @@ describe('SiteControls on an app with instances', () => {
     expect(queueOn('us')).toBe(false);
   });
 
-  it("starts only the picked instance's copy, and leaves a worker run once to the site", async () => {
+  it("starts only the picked instance's copy", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } })
     );
     vi.stubGlobal('fetch', fetchMock);
     const page = render(SiteControls, { props: { site: app, instance: 'us' } });
     await fireEvent.click(page.getByRole('button', { name: 'Queue' }));
-    await fireEvent.click(page.getByRole('button', { name: 'Vite' }));
     const urls = fetchMock.mock.calls.map((c) => String(c[0]));
     expect(urls).toContainEqual(expect.stringMatching(/\/api\/sites\/app\.test\/worker:queue:start\?instance=us$/));
-    expect(urls).toContainEqual(expect.stringMatching(/\/api\/sites\/app\.test\/worker:vite:start$/));
     vi.unstubAllGlobals();
+  });
+
+  // A worker run once is the main's, shared by every instance, so it shows on the main alone.
+  it('shows a worker run once on the main only', () => {
+    const vite = (instance: string) => {
+      const { container, unmount } = render(SiteControls, { props: { site: app, instance } });
+      const n = [...container.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Vite').length;
+      unmount();
+      return n;
+    };
+    expect(vite('')).toBe(1);
+    expect(vite('us')).toBe(0);
   });
 
   // The server refuses a start it cannot make, such as an instance that does not run the worker.
