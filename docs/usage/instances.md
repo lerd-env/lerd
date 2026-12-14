@@ -19,16 +19,16 @@ framework: laravel
 services:
   - postgres
   - redis
-workers:                    # the main's, and the default for every instance
+workers:                    # the main's
   - queue
   - schedule
 
 instances:
-  test:                     # sets nothing, so it takes every default
+  test:                     # sets nothing: no workers until you start one
   eu:
     db:
       database: acme_eu
-    workers:                # replaces the default list
+    workers:                # the workers this instance runs
       - horizon
       - schedule
     env_overrides:
@@ -43,10 +43,10 @@ An instance name is a DNS label: lowercase letters, digits and hyphens. An insta
 | --- | --- |
 | `domains` | The instance's domains, written like the top-level `domains`. The default is the name under the app's domain, such as `eu.acme.test` |
 | `db` | The instance's database, as `database`, on the app's own database service. `db.service` is refused |
-| `workers` | The workers the instance runs, in place of the top-level list |
+| `workers` | The workers the instance runs; without it, none until one is started on it |
 | `env_overrides` | Values set on the instance's requests, workers and commands |
 
-`lerd instance add <name>` declares a new instance in the committed `.lerd.yaml`, serves it and sets it up. An instance that sets nothing is written as its bare name, `test:`. It creates the instance's database, serves its domain, runs the framework's setup steps that act on an instance, such as Laravel's migration, as the new instance, and only then starts its workers, so a queue never starts on empty tables. When a setup step fails, lerd warns and keeps the instance, served and with its workers. Fix the failure and rerun `lerd setup`, which runs those steps on the main and once per instance. It takes `--domain`, `--database` and `--env KEY=VALUE`, each repeatable where it makes sense, and it checks the instance as lerd would resolve it, so it refuses what a link would then ignore. `lerd instance remove <name>` takes an instance out of `.lerd.yaml` and stops serving it: its server blocks go, and a secured app's certificate is reissued without its domains. An instance that `.lerd.local.yaml` also declares is refused, since it would stay; remove it there. `lerd instance list` shows the instances and their domains. An edit to `instances:` that lerd did not make, such as a pull that adds, removes or renames one, is applied by the watcher the same way: the vhosts, the values and the databases follow, a changed `db.database` creates the database it now names, and a removed instance's workers stop. The watcher runs no migration: migrate an instance it added with `lerd setup` or `lerd artisan -i <name> migrate`.
+`lerd instance add <name>` declares a new instance in the committed `.lerd.yaml`, serves it and sets it up. An instance that sets nothing is written as its bare name, `test:`. It creates the instance's database, serves its domain, runs the framework's setup steps that act on an instance, such as Laravel's migration, as the new instance, and only then starts the workers its own `workers:` list names, so a queue never starts on empty tables. An instance without a list starts none: its workers show stopped in the dashboard, the TUI and `lerd worker list`, and you start the ones it needs with `-i`. When a setup step fails, lerd warns and keeps the instance, served. Fix the failure and rerun `lerd setup`, which runs those steps on the main and once per instance. It takes `--domain`, `--database` and `--env KEY=VALUE`, each repeatable where it makes sense, and it checks the instance as lerd would resolve it, so it refuses what a link would then ignore. `lerd instance remove <name>` takes an instance out of `.lerd.yaml` and stops serving it: its server blocks go, and a secured app's certificate is reissued without its domains. An instance that `.lerd.local.yaml` also declares is refused, since it would stay; remove it there. `lerd instance list` shows the instances and their domains. An edit to `instances:` that lerd did not make, such as a pull that adds, removes or renames one, is applied by the watcher the same way: the vhosts, the values and the databases follow, a changed `db.database` creates the database it now names, and a removed instance's workers stop. The watcher runs no migration: migrate an instance it added with `lerd setup` or `lerd artisan -i <name> migrate`.
 
 ```bash
 lerd instance add ap --database acme_ap --env APP_REGION=ap
@@ -76,11 +76,11 @@ Dumps carry the instance in `ctx.instance`, and request grouping and search use 
 
 ## Workers of an instance
 
-The main keeps running the top-level workers under their usual units, `lerd-<worker>-<site>`, as no instance. Each instance runs its own copy beside them, as its own unit named `lerd-<worker>-<site>-<instance>`, with `LERD_INSTANCE` set, so its queue works its own database with its own values. An instance's `workers:` list, when it has one, replaces the top-level list for that instance; an instance without one runs exactly the top-level list, and `workers: []` runs none. `lerd start` restores the top-level workers on the main and every worker an instance's list names, each on the instances that run it, and stops the copy of an instance whose list has dropped the worker. A worker the instances share, such as Vite, runs once for the app: the framework definition marks it `per_instance: false`, and a worker that runs on the host always runs once. A worker's `when_env` conditions read the instance's values before the checkout's `.env`, so an instance whose `env_overrides` set `QUEUE_CONNECTION: redis` runs Horizon while another instance does not.
+The main keeps running the top-level workers under their usual units, `lerd-<worker>-<site>`, as no instance. Each instance runs its own copy beside them, as its own unit named `lerd-<worker>-<site>-<instance>`, with `LERD_INSTANCE` set, so its queue works its own database with its own values. An instance runs the workers its own `workers:` list names; an instance without one runs none until one is started on it with `-i`, which lerd records for it. `lerd start` restores the top-level workers on the main and every worker an instance's list names, each on the instances that run it, and stops the copy of an instance whose list has dropped the worker. A worker the instances share, such as Vite, runs once for the app: the framework definition marks it `per_instance: false`, and a worker that runs on the host always runs once. A worker's `when_env` conditions read the instance's values before the checkout's `.env`, so an instance whose `env_overrides` set `QUEUE_CONNECTION: redis` runs Horizon while another instance does not.
 
 A change to the checkout's `.env` or `composer.lock` restarts each instance's queue, as it restarts an app's own.
 
-`lerd worker start queue` and `lerd worker stop queue` act on the main and every instance, as `lerd start`, `lerd pause` and the idle engine do. A start that one instance refuses, such as Horizon on an instance off Redis, still starts the others and names the instance it refused. A start that replaces another worker, as Horizon replaces the queue, keeps that worker on for the instances that still run it. On an instance that runs both, the one whose definition declares `conflicts_with` wins: `lerd start`, `lerd link` and a runtime switch leave the other down there, as starting the winner stops it. A start without `-i` adds the worker to the top-level list, so every instance without a list of its own runs it, and clears any choice one instance made for it. A restore, such as `lerd start`, `lerd link` or a PHP runtime switch, keeps those choices. `-i` narrows them to one and changes no list: it records the choice under that instance's `worker_overrides` in `.lerd.local.yaml`, so `lerd start` keeps it. On the main checkout it also starts a worker the instance's list leaves out, so an instance can run its own copy of any worker the framework runs per instance. After `lerd worker stop queue` turned the queue off for the site, `lerd worker start queue -i eu` starts `eu`'s copy alone, and the other instances stay stopped, then and after `lerd start`:
+`lerd worker start queue` and `lerd worker stop queue` act on the main and every instance, as `lerd start`, `lerd pause` and the idle engine do. A start that one instance refuses, such as Horizon on an instance off Redis, still starts the others and names the instance it refused. A start that replaces another worker, as Horizon replaces the queue, keeps that worker on for the instances that still run it. On an instance that runs both, the one whose definition declares `conflicts_with` wins: `lerd start`, `lerd link` and a runtime switch leave the other down there, as starting the winner stops it. A start without `-i` adds the worker to the top-level list, which is the main's, and clears any choice one instance made for it. A restore, such as `lerd start`, `lerd link` or a PHP runtime switch, keeps those choices. `-i` narrows them to one and changes no list: it records the choice under that instance's `worker_overrides` in `.lerd.local.yaml`, so `lerd start` keeps it. On the main checkout it also starts a worker the instance's list leaves out, so an instance can run its own copy of any worker the framework runs per instance. After `lerd worker stop queue` turned the queue off for the site, `lerd worker start queue -i eu` starts `eu`'s copy alone, and the other instances stay stopped, then and after `lerd start`:
 
 ```yaml
 # .lerd.local.yaml
@@ -92,7 +92,7 @@ instances:
       queue: true
 ```
 
-An instance's `worker_overrides` win over its own `workers:` list, or the top-level one it inherits, and over the top-level `worker_overrides`. A top-level `worker_overrides` entry set to `false` also takes the worker off an instance's own `workers:` list. lerd drops an entry that matches what the instance would run without it. The dashboard, the TUI and `lerd worker list` still show a copy a saved choice stopped, with its toggle and its logs, as they show a site's stopped worker. An entry that holds only `worker_overrides` declares no instance, and `lerd instance remove`, or a pull that removes the instance, drops it with the instance. An instance declared only in `.lerd.local.yaml` takes no `-i` choice: set its `workers:` list there instead. A worktree records no such choice, as it runs its lists as they are:
+An instance's `worker_overrides` win over its own `workers:` list and over the top-level `worker_overrides`. A top-level `worker_overrides` entry set to `false` also takes the worker off an instance's own `workers:` list. lerd drops an entry that matches what the instance would run without it. The dashboard, the TUI and `lerd worker list` still show a copy a saved choice stopped, with its toggle and its logs, as they show a site's stopped worker. An entry that holds only `worker_overrides` declares no instance, and `lerd instance remove`, or a pull that removes the instance, drops it with the instance. An instance declared only in `.lerd.local.yaml` takes no `-i` choice: set its `workers:` list there instead. A worktree records no such choice, as it runs its lists as they are:
 
 ```bash
 lerd worker stop queue -i eu     # us keeps running
@@ -100,7 +100,7 @@ lerd queue:start -i eu
 lerd worker stop queue --main    # the main's own queue alone
 ```
 
-`--main` acts on the main's own copy alone and records the choice in `.lerd.local.yaml`. Instances without a list of their own inherit the top-level one, so lerd pins each of them to what it ran before, under its own `worker_overrides`, and they keep running as they were.
+`--main` acts on the main's own copy alone and records the choice in `.lerd.local.yaml`. A top-level `worker_overrides` entry also reaches an instance's own list, so lerd pins each instance to what it ran before, under its own `worker_overrides`, and they keep running as they were.
 
 A worker served on its own subdomain, such as Reverb's, is served under each instance's domain, `ws.eu.acme.test`, on the port its instance's values name, from its `env_overrides` or the framework's `instance_env`. lerd refuses to start an instance's copy that would share a port with another, and says which key to set. `lerd instance remove` stops the instance's workers and drops their vhosts.
 

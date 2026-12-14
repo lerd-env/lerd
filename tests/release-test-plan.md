@@ -2016,11 +2016,12 @@ began.
 - [ ] `LERD_INSTANCE=eu php` runs as eu
 - [ ] The doctor with eu picked checks eu, and refuses an instance the site
       lacks
-- [ ] `lerd worker start queue` starts the main's queue and one per instance
+- [ ] `lerd worker start queue` starts the main's queue and leaves the
+      instances' stopped; `-i eu` starts eu's own copy
 - [ ] `lerd worker stop queue -i eu` leaves the us queue and the main's running
 - [ ] `lerd worker stop queue` stops the main's queue and every instance's
-- [ ] `lerd instance add` migrates the new instance's database before its
-      workers start
+- [ ] `lerd instance add` migrates the new instance's database and starts no
+      worker
 - [ ] With two instances on Redis, every job dispatched from one runs on that
       instance's own worker
 - [ ] The dashboard API and MCP's site list report the instances

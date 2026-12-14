@@ -250,6 +250,7 @@ instances:
     workers: [queue]
   eu:
     domains: [europe]
+    workers: [ws]
     env_overrides: {WS_PORT: "6002"}
 `
 
@@ -413,8 +414,10 @@ func TestGenerateVhost_instanceValuesDecideAProxiedWorker(t *testing.T) {
     proxy: {path: /ws, subdomain: ws, port_env_key: WS_PORT, default_port: 6001}
 workers: [ws]
 instances:
-  us: {}
+  us:
+    workers: [ws]
   eu:
+    workers: [ws]
     env_overrides: {WS_ENABLED: "true", WS_PORT: "6002"}
 `)
 	for name, body := range map[string]string{".env": "WS_ENABLED=false\n", "ws.php": ""} {

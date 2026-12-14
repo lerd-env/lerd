@@ -169,9 +169,9 @@ func stubFPMEnsure(t *testing.T) {
 	podman.DaemonReloadFn = func() error { return nil }
 }
 
-// A worker the user starts becomes the site's own, so it starts on the main
-// checkout and every instance without a workers: list, as lerd start will restore it.
-func TestWorkerStartForSite_startsANewWorkerOnInstancesWithoutAList(t *testing.T) {
+// A worker the user starts on the site is the main's: an instance without a
+// workers: list runs none until one is started on it.
+func TestWorkerStartForSite_leavesInstancesWithoutAListStopped(t *testing.T) {
 	dir := instanceSite(t)
 	mgr := &captureWriteMgr{writeChange: true}
 	swapServiceMgr(t, mgr)
@@ -184,8 +184,8 @@ func TestWorkerStartForSite_startsANewWorkerOnInstancesWithoutAList(t *testing.T
 	for _, w := range mgr.writes {
 		got = append(got, w.name)
 	}
-	if !slices.Equal(got, []string{"lerd-reverb-acme", "lerd-reverb-acme-eu"}) {
-		t.Errorf("wrote %v, want the main checkout's reverb and eu's, since us's workers: list leaves it out", got)
+	if !slices.Equal(got, []string{"lerd-reverb-acme"}) {
+		t.Errorf("wrote %v, want the main checkout's reverb alone", got)
 	}
 }
 
@@ -303,7 +303,7 @@ func horizonQueueSite(t *testing.T, dir string) *config.Site {
 		"acme.lock":     "",
 		"composer.json": `{"require": {"laravel/horizon": "^5.0"}}`,
 		".env":          "QUEUE_CONNECTION=database\n",
-		".lerd.yaml":    "workers: [queue]\ninstances:\n  eu: {}\n  us:\n    workers: [horizon]\n    env_overrides: {QUEUE_CONNECTION: redis}\n",
+		".lerd.yaml":    "workers: [queue]\ninstances:\n  eu:\n    workers: [queue]\n  us:\n    workers: [horizon]\n    env_overrides: {QUEUE_CONNECTION: redis}\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
@@ -355,7 +355,7 @@ func TestInstanceWatch_appliesAnEditLerdDidNotMake(t *testing.T) {
 	if err := os.WriteFile(config.LocalOverridePath(dir), []byte("instances:\n  eu:\n    worker_overrides: {queue: false}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  apac: {}\n  us:\n    workers: [horizon]\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  apac:\n    workers: [queue]\n  us:\n    workers: [horizon]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if changed, err := w.Apply(site); !changed || err != nil || applied != 1 {
@@ -392,7 +392,7 @@ func TestInstanceWatch_retriesAFailedApply(t *testing.T) {
 
 	var w InstanceWatch
 	w.Seed(*site)
-	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu: {}\n  us: {}\n  apac: {}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu:\n    workers: [queue]\n  us:\n    workers: [queue]\n  apac:\n    workers: [queue]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if changed, err := w.Apply(site); !changed || err == nil {

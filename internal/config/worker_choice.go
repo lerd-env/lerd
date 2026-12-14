@@ -169,10 +169,10 @@ func (c *ProjectConfig) RunWorkers() []string {
 }
 
 // instanceWorkers is the instance's list: its own workers: list less what the
-// project's worker_overrides turns off, else WantedWorkers, and then its own
-// worker_overrides, which win, as worker_overrides wins over workers.
+// project's worker_overrides turns off, else none, so a new instance starts
+// nothing, and then its own worker_overrides, which win.
 func (c *ProjectConfig) instanceWorkers(inst InstanceConfig) []string {
-	out := c.WantedWorkers()
+	var out []string
 	if inst.Workers != nil {
 		out = slices.DeleteFunc(slices.Clone(*inst.Workers), func(w string) bool {
 			wanted, set := c.WorkerOverrides[w]

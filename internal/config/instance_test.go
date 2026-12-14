@@ -605,14 +605,14 @@ func TestInstanceWorkerUnit_splitsBackToWorkerAndInstance(t *testing.T) {
 	}
 }
 
-// An instance's workers: list replaces the site's; one without a list runs
-// exactly the site's, so a worker only another instance lists stays off it.
+// An instance runs its own workers: list alone; one without a list runs none
+// until a worker is started on it, so adding an instance starts nothing.
 func TestSiteWorkerInstances_listReplacesTheSites(t *testing.T) {
 	setConfigDir(t)
 	dir := t.TempDir()
 	writeProjectFile(t, dir, ".lerd.yaml", "workers: [queue]\ninstances:\n  eu:\n    workers: [horizon]\n  us: {}\n")
 	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
-	for worker, want := range map[string][]string{"queue": {"us"}, "horizon": {"eu"}, "reverb": nil} {
+	for worker, want := range map[string][]string{"queue": nil, "horizon": {"eu"}, "reverb": nil} {
 		insts, ok := site.WorkerInstances(worker, FrameworkWorker{})
 		if got := InstanceNames(insts); !ok || !slices.Equal(got, want) {
 			t.Errorf("%s runs on %v (%v), want %v", worker, got, ok, want)
@@ -900,7 +900,7 @@ func TestSiteWorktreeUnitsFree_twoSitesOwningOneUnitKeepTheInstance(t *testing.T
 func TestFindSiteByHost_resolvesAnInstanceWorkerSubdomain(t *testing.T) {
 	setConfigDir(t)
 	dir := t.TempDir()
-	proj := &ProjectConfig{Framework: "laravel", Workers: []string{"ws"}, Instances: Instances{"us": {}, "eu": {Domains: []string{"europe"}}},
+	proj := &ProjectConfig{Framework: "laravel", Workers: []string{"ws"}, Instances: Instances{"us": {Workers: &[]string{"ws"}}, "eu": {Domains: []string{"europe"}, Workers: &[]string{"ws"}}},
 		CustomWorkers: map[string]FrameworkWorker{"ws": {Command: "php artisan ws:serve", Proxy: &WorkerProxy{Subdomain: "ws"}}}}
 	if err := SaveProjectConfig(dir, proj); err != nil {
 		t.Fatal(err)
@@ -969,8 +969,8 @@ func TestSiteInstanceValues_nameTheInstancesDatabase(t *testing.T) {
 	}
 }
 
-// An instance's explicit workers: [] runs no worker, where a left-out list
-// takes the project's, and a save keeps the difference.
+// An instance's explicit workers: [] and a left-out list both run no worker,
+// and a save keeps each as written.
 func TestSiteInstances_emptyWorkersListRunsNone(t *testing.T) {
 	setConfigDir(t)
 	dir := t.TempDir()
@@ -978,7 +978,7 @@ func TestSiteInstances_emptyWorkersListRunsNone(t *testing.T) {
 	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
 	check := func(when string) {
 		t.Helper()
-		for name, want := range map[string][]string{"eu": {}, "us": {"queue"}} {
+		for name, want := range map[string][]string{"eu": {}, "us": {}} {
 			inst, err := site.Instance(name)
 			if err != nil {
 				t.Fatal(err)

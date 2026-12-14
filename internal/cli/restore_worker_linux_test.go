@@ -247,7 +247,7 @@ func TestRestoreSavedWorker_rulesOutEveryInstanceUnit(t *testing.T) {
 // instance's, whatever another's state.
 func TestRestoreSavedWorker_restoresEachMissingInstanceUnit(t *testing.T) {
 	dir := instanceSite(t)
-	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu: {}\n  us: {}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu:\n    workers: [queue]\n  us:\n    workers: [queue]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	prev := podman.DaemonReloadFn
@@ -365,7 +365,7 @@ func TestRestoreSavedWorker_leavesDownAWorkerAConflictReplaced(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"acme.lock": "", ".lerd.yaml": "workers: [new, old]\ninstances:\n  eu: {}\n  us: {}\n"} {
+	for name, body := range map[string]string{"acme.lock": "", ".lerd.yaml": "workers: [new, old]\ninstances:\n  eu:\n    workers: [new, old]\n  us:\n    workers: [new, old]\n"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}

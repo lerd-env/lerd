@@ -23,7 +23,7 @@ func instanceSite(t *testing.T) string {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu: {}\n  us:\n    workers: [horizon]\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu:\n    workers: [queue]\n  us:\n    workers: [horizon]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := config.AddSite(config.Site{Name: "acme", Path: dir, Domains: []string{"acme.test"}, PHPVersion: "8.4"}); err != nil {
@@ -154,7 +154,7 @@ func TestWithInstanceProxyPort_refusesAPortAnotherInstanceRunsOn(t *testing.T) {
 	dir := instanceSite(t)
 	write := func(usPort string) {
 		t.Helper()
-		body := "workers: [ws]\ninstances:\n  eu:\n    env_overrides: {WS_PORT: \"6002\"}\n  us:\n    env_overrides: {WS_PORT: \"" + usPort + "\"}\n"
+		body := "workers: [ws]\ninstances:\n  eu:\n    workers: [ws]\n    env_overrides: {WS_PORT: \"6002\"}\n  us:\n    workers: [ws]\n    env_overrides: {WS_PORT: \"" + usPort + "\"}\n"
 		if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -203,7 +203,7 @@ func TestWithInstanceProxyPort_readsTheInstancesValues(t *testing.T) {
 // lerd-queue-acme-eu is left to worker-healing, not read as idle-suspended.
 func TestAppendLostSuspended_seesTheInstancesUnits(t *testing.T) {
 	dir := instanceSite(t)
-	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ncustom_workers:\n  queue: {command: php artisan queue:work}\ninstances:\n  eu: {}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ncustom_workers:\n  queue: {command: php artisan queue:work}\ninstances:\n  eu:\n    workers: [queue]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	prev := unitStatesOKFn
@@ -302,7 +302,7 @@ func TestStopInstanceWorker_recordsTheChoice(t *testing.T) {
 }
 
 // A restore records the site's worker and keeps eu's own stop; a start or stop
-// the user asks of the whole site drops it, so the site's choice reaches eu.
+// the user asks of the whole site drops it, so eu falls back to its own list.
 func TestResetInstanceWorkerChoices_onlyForTheUsersChoice(t *testing.T) {
 	s, _ := instanceWorktree(t)
 	euStop := "instances:\n  eu:\n    worker_overrides: {queue: false}\n"
@@ -314,8 +314,8 @@ func TestResetInstanceWorkerChoices_onlyForTheUsersChoice(t *testing.T) {
 		t.Errorf("a restore brought back queue on %v, want eu's stop kept", config.InstanceNames(insts))
 	}
 	ResetInstanceWorkerChoices(s, "queue")
-	if insts, _ := s.WorkerInstances("queue", config.FrameworkWorker{}); !slices.Equal(config.InstanceNames(insts), []string{"eu"}) {
-		t.Errorf("queue runs on %v after the site's start, want eu", config.InstanceNames(insts))
+	if local, _ := os.ReadFile(config.LocalOverridePath(s.Path)); strings.Contains(string(local), "eu:") {
+		t.Errorf(".lerd.local.yaml = %q, want the site's start to drop eu's choice", local)
 	}
 	if err := os.WriteFile(config.LocalOverridePath(s.Path), []byte(euStop), 0o644); err != nil {
 		t.Fatal(err)
@@ -327,12 +327,15 @@ func TestResetInstanceWorkerChoices_onlyForTheUsersChoice(t *testing.T) {
 }
 
 // The main checkout's own stop and start, as instance "", reach its unit alone:
-// eu, which inherits the site's list, keeps running the queue across both.
+// eu, which started its own queue, keeps running it across both.
 func TestInstanceWorker_theMainActsAlone(t *testing.T) {
 	s, _ := instanceWorktree(t)
 	mgr := &stopTrackingMgr{}
 	swapMgr(t, mgr)
 	queue := config.FrameworkWorker{Command: "php artisan queue:work"}
+	if err := recordInstanceWorker(s, s.Path, "eu", "queue", true); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := StopInstanceWorker(s, s.Path, "", "queue"); err != nil {
 		t.Fatal(err)

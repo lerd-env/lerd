@@ -42,8 +42,8 @@ func TestApplyInstanceChange_keepsAPausedSitePaused(t *testing.T) {
 }
 
 // lerd instance add makes the instance's database, serves it, and runs its
-// default-on per_instance setup before it starts the workers. A failed setup
-// warns, points at lerd setup, and keeps the instance served with its workers.
+// default-on per_instance setup; it starts no worker, since a new instance's
+// workers wait to be started. A failed setup warns and keeps the instance served.
 func TestRunInstanceAdd_servesThenSetsUpBeforeWorkers(t *testing.T) {
 	for _, c := range []struct {
 		name     string
@@ -60,7 +60,7 @@ func TestRunInstanceAdd_servesThenSetsUpBeforeWorkers(t *testing.T) {
 			if err := os.WriteFile(def, append(body, "workers:\n  queue:\n    command: php artisan queue:work\n"...), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(site.Path, ".lerd.yaml"), []byte("framework: acme\nworkers: [queue]\ninstances:\n  eu: {}\n"), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(site.Path, ".lerd.yaml"), []byte("framework: acme\nworkers: [queue]\ninstances:\n  eu:\n    workers: [queue]\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			t.Chdir(site.Path)
@@ -87,7 +87,7 @@ func TestRunInstanceAdd_servesThenSetsUpBeforeWorkers(t *testing.T) {
 			if err != nil {
 				t.Fatalf("err = %v, want the add to keep the instance and warn instead", err)
 			}
-			if want := []string{"db mysql/acme_ap", "apply", "setup ap", "worker ap queue"}; !slices.Equal(steps, want) {
+			if want := []string{"db mysql/acme_ap", "apply", "setup ap"}; !slices.Equal(steps, want) {
 				t.Errorf("steps = %v, want %v", steps, want)
 			}
 			var want []string

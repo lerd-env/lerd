@@ -335,7 +335,7 @@ func TestSetProjectWorkerWanted_startWithoutProjectFileKeepsLocalRules(t *testin
 	}
 }
 
-const instancesYAML = "workers: [queue]\ninstances:\n  eu: {}\n  us:\n    workers: [horizon]\n"
+const instancesYAML = "workers: [queue]\ninstances:\n  eu:\n    workers: [queue]\n  us:\n    workers: [horizon]\n"
 
 func queueInstances(t *testing.T, site *Site) []string {
 	t.Helper()

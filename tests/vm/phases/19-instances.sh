@@ -44,19 +44,20 @@ check_out "19.34 the doctor checks the picked instance" '"checks":' curl -s "htt
 check_out "19.34 [partial] and refuses one the site lacks" '"error":.*zz' curl -s "http://127.0.0.1:7073/api/sites/$host/doctor?instance=zz"
 
 check "lerd worker start queue" bash -c 'lerd worker start queue </dev/null >/dev/null 2>&1'
-check "19.11 the queue runs on the main and once per instance" bash -c "systemctl --user is-active -q 'lerd-queue-$site' && systemctl --user is-active -q 'lerd-queue-$site-eu' && systemctl --user is-active -q 'lerd-queue-$site-us'"
+check "19.11 lerd worker start queue starts the main's queue and leaves the instances' stopped" bash -c "systemctl --user is-active -q 'lerd-queue-$site' && ! systemctl --user is-active -q 'lerd-queue-$site-eu' && ! systemctl --user is-active -q 'lerd-queue-$site-us'"
+check "19.11 [partial] -i starts each instance's own copy" bash -c "lerd worker start queue -i eu </dev/null >/dev/null 2>&1 && lerd worker start queue -i us </dev/null >/dev/null 2>&1 && systemctl --user is-active -q 'lerd-queue-$site-eu' && systemctl --user is-active -q 'lerd-queue-$site-us'"
 check "19.12 stopping one instance's queue leaves the other and the main's running" bash -c "lerd worker stop queue -i eu </dev/null >/dev/null 2>&1 && ! systemctl --user is-active -q 'lerd-queue-$site-eu' && systemctl --user is-active -q 'lerd-queue-$site-us' && systemctl --user is-active -q 'lerd-queue-$site'"
 check "19.13 lerd worker stop queue stops the main's queue and every instance's copy" bash -c "lerd worker stop queue </dev/null >/dev/null 2>&1 && ! systemctl --user is-active -q 'lerd-queue-$site-us' && ! systemctl --user is-active -q 'lerd-queue-$site'"
 
-# The add migrates before it starts a worker: the migration's last line comes
-# ahead of the first worker start in its output.
-add_migrates_first() {
+# The add migrates the new database and starts no worker: a new instance's
+# workers wait to be started, though the main runs its queue.
+add_migrates_starts_none() {
 	lerd instance add ap >/tmp/lerd-vm-add.log 2>&1 || return 1
 	mysql_q "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${site//./_}_ap' AND table_name='migrations'" | grep -qx 1 || return 1
-	awk '/DONE/ { m = NR } /starting Queue Worker/ && !s { s = NR } END { exit !(m && s && m < s) }' /tmp/lerd-vm-add.log
+	! systemctl --user is-active -q "lerd-queue-$site-ap"
 }
 lerd worker start queue </dev/null >/dev/null 2>&1
-check "19.14 lerd instance add migrates the new instance's database before its queue starts" add_migrates_first
+check "19.14 lerd instance add migrates the new instance's database and starts no worker" add_migrates_starts_none
 lerd instance remove ap </dev/null >/dev/null 2>&1
 mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_ap\`"
 
@@ -97,7 +98,7 @@ class VmMark implements ShouldQueue
 }
 PHP
 cp app/Jobs/VmMark.php /tmp/lerd-vm-VmMark.php
-for i in qa qb; do lerd instance add "$i" --env QUEUE_CONNECTION=redis --env REDIS_HOST=lerd-redis </dev/null >/dev/null 2>&1; done
+for i in qa qb; do lerd instance add "$i" --env QUEUE_CONNECTION=redis --env REDIS_HOST=lerd-redis </dev/null >/dev/null 2>&1; lerd worker start queue -i "$i" </dev/null >/dev/null 2>&1; done
 check "19.15 jobs dispatched from one instance on Redis all run on its own worker" jobs_stay_home
 lerd worker stop queue </dev/null >/dev/null 2>&1
 for i in qa qb; do lerd instance remove "$i" </dev/null >/dev/null 2>&1; done
@@ -265,7 +266,7 @@ PHP
 	check_out "19.27 [partial] and a request on its domain runs as it" "^eu\|eu\|${site//./_}_eu\|" seen "eu.$host"
 	check_out "19.28 on native PHP the console without -i runs as the main" "^main:$" bash -c "lerd artisan tinker --execute 'echo \"main:\".getenv(\"LERD_INSTANCE\");' </dev/null 2>/dev/null | tail -1"
 	check_out "19.28 [partial] and runs as the instance with -i" "^eu$" bash -c "lerd artisan -i eu tinker --execute 'echo getenv(\"VM_REGION\");' </dev/null 2>/dev/null | tail -1"
-	lerd worker start queue </dev/null >/dev/null 2>&1
+	lerd worker start queue -i eu </dev/null >/dev/null 2>&1
 	check "19.29 on native PHP a job dispatched as an instance runs on its worker, as it" native_worker_runs_as_eu
 	lerd worker stop queue </dev/null >/dev/null 2>&1
 	rm -f app/Jobs/VmMark.php storage/logs/vm-ran-* public/vm-instance.php

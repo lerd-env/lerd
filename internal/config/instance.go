@@ -639,8 +639,8 @@ func (s *Site) instanceKeysFree(all []Instance) error {
 	return nil
 }
 
-// resolveInstances gives each declared instance its domains under the TLD, and
-// the project's workers when it lists none, since its list replaces them.
+// resolveInstances gives each declared instance its domains under the TLD and
+// the workers instanceWorkers resolves for it.
 func (s *Site) resolveInstances(proj *ProjectConfig) []Instance {
 	tld := EffectiveTLD()
 	declared := proj.Instances
