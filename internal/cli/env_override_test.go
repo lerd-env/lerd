@@ -408,3 +408,36 @@ func TestRunEnv_SkipsTheConnectionKeysEnvOverridesSet(t *testing.T) {
 		t.Errorf("started %v, created %v, want mysql with shop", calls.started, calls.databases)
 	}
 }
+
+// Run inside a worktree, the URL step resolves the worktree's env_overrides
+// rather than writing the bare branch domain the watcher then puts right.
+func TestRunEnv_KeepsTheEnvOverridesURLInAWorktree(t *testing.T) {
+	dir, _ := foreignDBSite(t, "APP_KEY=base64:x\nAPP_URL=http://app.shop.test\n")
+	checkout := t.TempDir()
+	meta := filepath.Join(dir, ".git", "worktrees", "feat")
+	if err := os.MkdirAll(meta, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range map[string]string{
+		filepath.Join(meta, "HEAD"):           "ref: refs/heads/feat\n",
+		filepath.Join(meta, "gitdir"):         filepath.Join(checkout, ".git") + "\n",
+		filepath.Join(checkout, ".git"):       "gitdir: " + meta + "\n",
+		filepath.Join(checkout, "artisan"):    "",
+		filepath.Join(checkout, ".env"):       "APP_KEY=base64:x\nAPP_URL=http://app.feat.shop.test\n",
+		filepath.Join(dir, ".lerd.yaml"):      "env_overrides:\n  APP_URL: \"{{scheme}}://app.{{domain}}\"\n",
+		filepath.Join(checkout, ".lerd.yaml"): "env_overrides:\n  APP_URL: \"{{scheme}}://app.{{domain}}\"\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(checkout)
+
+	if err := runEnv(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := envOf(t, checkout); !strings.Contains(got, "APP_URL=http://app.feat.shop.test\n") {
+		t.Errorf("worktree APP_URL lost its env_overrides value:\n%s", got)
+	}
+}

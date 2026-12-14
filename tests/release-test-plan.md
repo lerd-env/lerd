@@ -951,8 +951,10 @@ lerd worktree add -b feat-x
 - [ ] With `env_overrides` in `.lerd.yaml`, `lerd env` writes a `{{domain}}`
       value into the main checkout's `.env` resolved for the parent and leaves
       a value naming `{{branch}}` out, while a new worktree still gets both
-      resolved for its own domain; `lerd unsecure` then moves a `{{scheme}}`
-      value in the main checkout to `http`, and a connection key lerd writes for the
+      resolved for its own domain and keeps an `APP_URL` from the map through `lerd env`
+      run inside it; `lerd unsecure` then moves a `{{scheme}}` value in the main
+      checkout and the worktree's map-given `APP_URL` to `http` at once, with no wait
+      for the watcher, and a connection key lerd writes for the
       database, set by the map, is skipped in the main checkout with a line naming it,
       and an empty `APP_KEY` the map declares leaves the main checkout's working key in place
 - [ ] With a site at `<name>.test` and another at `admin.<name>.test`, removing a

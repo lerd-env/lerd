@@ -1427,6 +1427,9 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	url := resolveAppURL(cwd, site)
 	if branch != "" {
 		url = scheme + "://" + domain
+		if v := config.EnvOverrides(site.Path, domain, scheme, true)[urlKey]; v != "" {
+			url = v
+		}
 	}
 	if url != "" && !strings.EqualFold(urlKey, "none") {
 		updates[urlKey] = url
