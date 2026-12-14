@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -13,17 +14,40 @@ import (
 func pluginAuthorTool() mcpTool {
 	return mcpTool{
 		Name:        "plugin",
-		Description: `Build a lerd plugin for the user; read guide first. new scaffolds one, list shows load errors, install copies a local folder.`,
+		Description: `Build a lerd plugin for the user; read guide first. new scaffolds one, list shows load errors, install copies a local folder, failures shows why its commands, hooks or processes failed.`,
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"action": {Type: "string", Enum: []string{"guide", "new", "list", "install"}},
-				"name":   {Type: "string", Description: "new: plugin name."},
+				"action": {Type: "string", Enum: []string{"guide", "new", "list", "install", "failures"}},
+				"name":   {Type: "string", Description: "new, failures: plugin name."},
 				"path":   {Type: "string", Description: "install: absolute folder path."},
 			},
 			Required: []string{"action"},
 		},
 	}
+}
+
+// pluginFailuresShown is how many failures a reply carries; each keeps up to
+// 8000 bytes of output, and the newest are the ones that explain a breakage.
+const pluginFailuresShown = 5
+
+// execPluginFailures returns a plugin's latest failures, newest first, the
+// ones the dashboard's Logs tab shows.
+func execPluginFailures(args map[string]any) (any, *rpcError) {
+	name := strArg(args, "name")
+	if !plugins.ValidName(name) {
+		return toolErr(fmt.Sprintf("name %q is not a plugin name; plugin list shows them", name)), nil
+	}
+	all := plugins.Failures(name)
+	if len(all) == 0 {
+		return toolOK("Plugin " + name + " has no failures recorded."), nil
+	}
+	out := struct {
+		Failures []plugins.Failure `json:"failures"`
+		Older    int               `json:"older,omitempty"`
+	}{Failures: all[:min(len(all), pluginFailuresShown)], Older: max(len(all)-pluginFailuresShown, 0)}
+	data, _ := json.MarshalIndent(out, "", "  ")
+	return toolOK(string(data)), nil
 }
 
 func execPluginGuide(map[string]any) (any, *rpcError) {

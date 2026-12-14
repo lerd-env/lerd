@@ -164,6 +164,7 @@ phases once the next release makes it ordinary.
 | Node driven through mise by default | 1, 10, 12 |
 | The ODBC stack in every PHP image, `lerd php:odbc` | 4 |
 | `php:ports` actually publishing, tinker on the served PHP | 4 |
+| `php:ondemand` switching the FPM pool | 4 |
 | A service moving off a port taken while it was down | 5 |
 | lerd's vhost following service installs, RustFS console logins | 5 |
 | SpamAssassin scoring caught mail, admin tools fronting several engines | 5 |
@@ -563,6 +564,11 @@ left there is where resolved fails over after one dropped upstream query:
       provided-env file, and the next request sees none of the values it gave
 - [ ] `lerd env` runs the provider after it writes `.env`: with `APP_URL`
       removed, a provider that reads it from `.env` sees the value restored
+- [ ] With an IDE listening on port 9003 that never answers, `lerd xdebug on 8.3
+      --mode debug` and `lerd xdebug off 8.3` both finish
+- [ ] `lerd php:ondemand on` restarts the FPM containers with `pm = ondemand`
+      (`php-fpm -tt` in the container says so), the site still serves
+      **https → 200**, and `php:ondemand off` puts `pm = dynamic` back
 
 ---
 
@@ -860,6 +866,8 @@ The store's package layer sits under the definitions:
       `schedule_stop` stops it
 - [ ] With redis stopped and `QUEUE_CONNECTION=redis # a comment` in `.env`,
       `lerd worker start queue` refuses and says to start redis
+- [ ] With idle-suspend on, a file in `database/` ending in `-wal` written every
+      15s does not keep the site awake, and saving a migration wakes it
 
 ---
 
@@ -943,7 +951,8 @@ lerd worktree add -b feat-x
       a value naming `{{branch}}` out, while a new worktree still gets both
       resolved for its own domain; `lerd unsecure` then moves a `{{scheme}}`
       value in the main checkout to `http`, and a connection key lerd writes for the
-      database, set by the map, is skipped in the main checkout with a line naming it
+      database, set by the map, is skipped in the main checkout with a line naming it,
+      and an empty `APP_KEY` the map declares leaves the main checkout's working key in place
 - [ ] With a site at `<name>.test` and another at `admin.<name>.test`, removing a
       worktree of the first and then unlinking it leaves the second site's worktree
       vhost in place, still serving its own branch
@@ -1362,6 +1371,8 @@ Other surfaces:
       a newer build is published
 - [ ] With DNS, nginx and the watcher running and a newer lerd release out,
       the dashboard's System health pill stays Healthy, not Attention
+- [ ] With more than 50 notifications recorded, the bell lists them all, up to
+      200, and its unread count goes past 50
 
 ---
 
@@ -1813,6 +1824,8 @@ prove what it draws through the API it reads.
       started again by lerd when it dies, starts and lists through the API with
       the plugin's token, and is stopped and its unit removed by `stop`, by
       `lerd plugin process off`, and by removing the plugin
+- [ ] The MCP `plugin` tool's `failures` returns a plugin's latest failures,
+      newest first, and refuses a name that is not a plugin's
 
 ## Phase 16 — two users on one machine (Linux)
 
@@ -1950,6 +1963,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
       lerd publishes, shows up in `lerd db:snapshot:auto status` once opted in
 - [ ] The MCP `logs` tool lists `build` for a compiled site and its fetch
       returns the compiler's error from a failed build
+- [ ] `lerd install` while a dev server sleeps keeps its waking vhost
+      (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port
 
 ## Sign-off
 

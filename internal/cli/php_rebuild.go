@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -154,32 +155,41 @@ func restartAfterPHPRebuild(version string) {
 	defer phpRestartMu.Unlock()
 	running := runningInContainerWorkers()
 	applyPHPImageChange(version)
-	restartInContainerWorkers(running)
+	restoreInContainerWorkers(running)
 }
 
-// runningInContainerWorkers snapshots which of the declared podman-exec worker
-// units are running. Callers take it before restarting an FPM container: BindsTo
-// stops those workers along with the container, so afterwards there is no way
-// left to tell which ones the user actually had up.
+// runningInContainerWorkers snapshots which worker units are running. Callers
+// take it before restarting an FPM container: BindsTo stops the in-container
+// ones with it, and afterwards nothing tells which the user had up.
 func runningInContainerWorkers() []string {
-	var out []string
-	for _, unit := range append(append(lifecycle.RegisteredReverbUnits(), lifecycle.RegisteredQueueUnits()...), lifecycle.RegisteredScheduleUnits()...) {
-		if lerdSystemd.IsServiceActive(unit) {
-			out = append(out, unit)
-		}
-	}
-	return out
+	units := workerUnitCandidates()
+	slices.Sort(units)
+	return slices.DeleteFunc(slices.Compact(units), func(u string) bool { return !workerUnitActive(u) })
 }
 
-// restartInContainerWorkers brings back the workers a snapshot found running.
-// BindsTo stops them when the FPM container stops but does not bring them back
-// when it returns, so a rebuild has to do it explicitly.
-func restartInContainerWorkers(units []string) {
+// Every worker unit lerd runs: the queue, schedule and reverb globs, the
+// workers each site declares (Horizon and the like) and its worktrees' ones.
+var workerUnitCandidates = func() []string {
+	units := append(lifecycle.RegisteredReverbUnits(), lifecycle.RegisteredQueueUnits()...)
+	units = append(units, lifecycle.RegisteredScheduleUnits()...)
+	units = append(units, lifecycle.RegisteredFrameworkWorkerUnits()...)
+	return append(units, lifecycle.RegisteredWorktreeWorkerUnits()...)
+}
+
+var workerUnitActive = lerdSystemd.IsServiceActive
+var workerUnitStart = lerdSystemd.StartService
+
+// restoreInContainerWorkers starts the snapshotted workers the FPM restart
+// stopped. One still running, a host dev server say, is left alone.
+func restoreInContainerWorkers(units []string) {
 	for _, unit := range units {
-		if err := lerdSystemd.RestartService(unit); err != nil {
-			feedback.Warn("restart %s: %v", unit, err)
+		if workerUnitActive(unit) {
+			continue
+		}
+		if err := workerUnitStart(unit); err != nil {
+			feedback.Warn("start %s: %v", unit, err)
 		} else {
-			feedback.Note("restarted " + unit)
+			feedback.Note("started " + unit)
 		}
 	}
 }
@@ -332,7 +342,7 @@ var restartRebuiltPHP = func(versions []string) {
 		}
 	}
 
-	restartInContainerWorkers(running)
+	restoreInContainerWorkers(running)
 }
 
 var restartFPMOnNewImage = podman.RestartUnit

@@ -269,10 +269,11 @@ var groupDispatch = map[string]map[string]handlerFn{
 		"move":   execWorkspaceMove,
 	},
 	"plugin": {
-		"guide":   execPluginGuide,
-		"new":     execPluginNew,
-		"list":    execPluginList,
-		"install": execPluginInstall,
+		"guide":    execPluginGuide,
+		"new":      execPluginNew,
+		"list":     execPluginList,
+		"install":  execPluginInstall,
+		"failures": execPluginFailures,
 	},
 }
 

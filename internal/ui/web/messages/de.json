@@ -1286,6 +1286,8 @@
   "system_idle_minutes": "Minuten",
   "system_idle_services": "Ungenutzte Dienste schlafen legen",
   "system_idle_servicesHint": "Stoppt auch einen Dienst, sobald jede Site, die ihn nutzt, inaktiv ist. Die nächste Anfrage oder ein Dashboard-Besuch weckt ihn.",
+  "system_idle_fpm": "Ungenutzten PHP-FPM-Speicher freigeben",
+  "system_idle_fpmHint": "PHP-FPM-Kindprozesse beenden sich, sobald sie so lange wie oben eingestellt untätig waren, sodass eine ungenutzte PHP-Version keinen App-Speicher belegt. Das Umschalten startet die PHP-FPM-Container und ihre Worker neu.",
   "system_idle_timeoutLabel": "Leerlauf-Timeout",
   "system_idle_title": "Ruhemodus",
   "system_idle_toggleOff": "Ruhemodus deaktivieren",

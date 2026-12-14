@@ -39,7 +39,7 @@ An installed plugin's card opens with its icon, name, version and author over fo
 
 ### Building one with an AI assistant
 
-Ask your assistant for the plugin you want. lerd's MCP server has a `plugin` tool whose `guide` teaches it how a plugin is written, the rules it follows and how to check each surface works; `new` scaffolds the boilerplate and `list` shows what loaded and why anything did not. Claude Code also gets the guide as `plugins.md` beside lerd's skill when you run `lerd mcp:inject`. The assistant can install a plugin from a folder; installing from a git URL or the catalog stays a command you run.
+Ask your assistant for the plugin you want. lerd's MCP server has a `plugin` tool whose `guide` teaches it how a plugin is written, the rules it follows and how to check each surface works; `new` scaffolds the boilerplate and `list` shows what loaded and why anything did not, and `failures` reads the same failures as the plugin's Logs tab. Claude Code also gets the guide as `plugins.md` beside lerd's skill when you run `lerd mcp:inject`. The assistant can install a plugin from a folder; installing from a git URL or the catalog stays a command you run.
 
 ### The catalog
 
