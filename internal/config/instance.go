@@ -1048,10 +1048,15 @@ func sqliteInstancesSeparate(dir string, all []Instance) error {
 		if db == "" {
 			return fmt.Errorf("instance %s of a SQLite project names no database file of its own; set %s under its env_overrides", inst.Name, key)
 		}
-		if other, ok := owner[db]; ok {
+		// Compared as the file it names, so ./database/eu.sqlite matches database/eu.sqlite.
+		file := db
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(dir, file)
+		}
+		if other, ok := owner[file]; ok {
 			return fmt.Errorf("instances %s and %s name the same database file %s", other, inst.Name, db)
 		}
-		owner[db] = inst.Name
+		owner[file] = inst.Name
 	}
 	return nil
 }

@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"errors"
 	"io"
 	"maps"
 	"os"
@@ -364,6 +365,44 @@ func TestInstanceWatch_appliesAnEditLerdDidNotMake(t *testing.T) {
 	}
 	if !slices.Equal(mgr.removeServiceCalls, []string{"lerd-queue-acme-eu"}) {
 		t.Errorf("removed %v, want eu's queue", mgr.removeServiceCalls)
+	}
+}
+
+// A change whose routes fail to apply is applied again on the next pass.
+func TestInstanceWatch_retriesAFailedApply(t *testing.T) {
+	dir := instanceSite(t)
+	site, err := config.FindSite("acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	swapMgr(t, &exactListMgr{})
+	stubFPMEnsure(t)
+	fail := true
+	applied := 0
+	prev := applyInstanceChangeFn
+	t.Cleanup(func() { applyInstanceChangeFn = prev })
+	applyInstanceChangeFn = func(*config.Site) error {
+		applied++
+		if fail {
+			return errors.New("nginx down")
+		}
+		return nil
+	}
+
+	var w InstanceWatch
+	w.Seed(*site)
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu: {}\n  us: {}\n  apac: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := w.Apply(site); !changed || err == nil {
+		t.Fatalf("first pass: changed=%v err=%v, want the failure reported", changed, err)
+	}
+	fail = false
+	if changed, err := w.Apply(site); !changed || err != nil || applied != 2 {
+		t.Errorf("second pass: changed=%v err=%v applied=%d, want the change applied again", changed, err, applied)
+	}
+	if changed, _ := w.Apply(site); changed || applied != 2 {
+		t.Errorf("third pass: changed=%v applied=%d, want nothing left to apply", changed, applied)
 	}
 }
 

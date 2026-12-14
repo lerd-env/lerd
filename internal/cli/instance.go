@@ -651,6 +651,10 @@ func (w *InstanceWatch) Apply(site *config.Site) (bool, error) {
 		}
 	}
 	if err := applyInstanceChangeFn(site); err != nil {
+		// The old set stays recorded, so the next pass applies the change again.
+		w.mu.Lock()
+		w.seen[site.Name] = was
+		w.mu.Unlock()
 		return true, err
 	}
 	return true, nil
