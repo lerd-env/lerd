@@ -49,7 +49,17 @@ describe('DomainModal instances', () => {
     expect(screen.getByText('.acme.test')).toBeTruthy();
     await fireEvent.input(screen.getByLabelText('Add instance'), { target: { value: ' EU ' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(addInstance).toHaveBeenCalledWith(plain, 'eu', '', expect.any(Function));
+    expect(addInstance).toHaveBeenCalledWith(plain, 'eu', 'empty', expect.any(Function));
+  });
+
+  it("adds an instance on a copy of the main's database when picked", async () => {
+    render(DomainModal, { props: { site: plain } });
+    expect(screen.queryByRole('button', { name: "Copy of the main's" })).toBeNull();
+    await fireEvent.click(instanceKind());
+    await fireEvent.click(screen.getByRole('button', { name: "Copy of the main's" }));
+    await fireEvent.input(screen.getByLabelText('Add instance'), { target: { value: 'test' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(addInstance).toHaveBeenCalledWith(plain, 'test', 'clone-main', expect.any(Function));
   });
 
   // A failed migration warns and the add still succeeds, so its lines stay to read why.

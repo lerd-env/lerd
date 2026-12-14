@@ -2022,6 +2022,8 @@ began.
 - [ ] `lerd worker stop queue` stops the main's queue and every instance's
 - [ ] `lerd instance add` migrates the new instance's database and starts no
       worker
+- [ ] `lerd instance add --db clone-main` gives the instance a copy of the
+      main's database
 - [ ] With two instances on Redis, every job dispatched from one runs on that
       instance's own worker
 - [ ] The dashboard API and MCP's site list report the instances

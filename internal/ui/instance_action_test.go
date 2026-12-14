@@ -45,8 +45,8 @@ func TestInstanceActions_runLerdInstanceAddAndRemove(t *testing.T) {
 	t.Cleanup(func() { addInstanceFn, removeInstanceFn = prevAdd, prevRemove })
 
 	var added []string
-	var addedDB string
-	addInstanceFn = func(site *config.Site, name string, inst config.InstanceConfig, log io.Writer) ([]string, error) {
+	var addedDB, addedChoice string
+	addInstanceFn = func(site *config.Site, name string, inst config.InstanceConfig, db string, log io.Writer) ([]string, error) {
 		feedback.Line("migrating " + name)
 		if name == "zz" {
 			return nil, errors.New("migrate: failed")
@@ -56,7 +56,7 @@ func TestInstanceActions_runLerdInstanceAddAndRemove(t *testing.T) {
 			return []string{"[WARN] setup failed: migrate failed"}, nil
 		}
 		added = append(added, site.Name+"/"+name)
-		addedDB = inst.DB.Database
+		addedDB, addedChoice = inst.DB.Database, db
 		return nil, nil
 	}
 	removeInstanceFn = func(site *config.Site, name string) error {
@@ -67,12 +67,12 @@ func TestInstanceActions_runLerdInstanceAddAndRemove(t *testing.T) {
 		return nil
 	}
 
-	body := postRaw(t, "/api/sites/acme.test/instance:add?name=eu&database=acme_europe")
+	body := postRaw(t, "/api/sites/acme.test/instance:add?name=eu&database=acme_europe&db=clone-main")
 	if !strings.Contains(body, "data: ") || !strings.Contains(body, "migrating eu") || !strings.Contains(body, "event: done\ndata: {\"ok\":true") {
 		t.Fatalf("the add should stream its steps, then a done event:\n%s", body)
 	}
-	if addedDB != "acme_europe" {
-		t.Errorf("database = %q, want acme_europe", addedDB)
+	if addedDB != "acme_europe" || addedChoice != "clone-main" {
+		t.Errorf("database = %q, choice = %q, want acme_europe and clone-main", addedDB, addedChoice)
 	}
 	// A failed setup step warns and the add succeeds, so the done event names the warning.
 	if body := postRaw(t, "/api/sites/acme.test/instance:add?name=yy"); !strings.Contains(body, `"ok":true`) || !strings.Contains(body, `"warnings":["[WARN] setup failed: migrate failed"]`) {
@@ -190,7 +190,7 @@ func TestFeedbackStreams_anAddAndARuntimeSwitchRefuseEachOther(t *testing.T) {
 	}
 	var applied, added []string
 	applyPHPRuntimeFn = func(mode string) error { block(); applied = append(applied, mode); return nil }
-	addInstanceFn = func(_ *config.Site, name string, _ config.InstanceConfig, _ io.Writer) ([]string, error) {
+	addInstanceFn = func(_ *config.Site, name string, _ config.InstanceConfig, _ string, _ io.Writer) ([]string, error) {
 		block()
 		added = append(added, name)
 		return nil, nil
@@ -224,7 +224,7 @@ func TestInstanceActions_refuseAMalformedNameWhereItEnters(t *testing.T) {
 		addInstanceFn, removeInstanceFn, startInstanceWorkerFn, stopInstanceWorkerFn = prevAdd, prevRemove, prevStart, prevStop
 	})
 	var calls []string
-	addInstanceFn = func(_ *config.Site, name string, _ config.InstanceConfig, _ io.Writer) ([]string, error) {
+	addInstanceFn = func(_ *config.Site, name string, _ config.InstanceConfig, _ string, _ io.Writer) ([]string, error) {
 		calls = append(calls, "add "+name)
 		return nil, nil
 	}

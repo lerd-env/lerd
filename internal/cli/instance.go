@@ -42,7 +42,7 @@ func NewInstanceCmd() *cobra.Command {
 
 func newInstanceAddCmd() *cobra.Command {
 	var domains, env []string
-	var database string
+	var database, db string
 	cmd := &cobra.Command{
 		Use:   "add <name>",
 		Short: "Add an instance to the current site's .lerd.yaml and serve it",
@@ -59,11 +59,12 @@ func newInstanceAddCmd() *cobra.Command {
 				}
 				inst.EnvOverrides[k] = v
 			}
-			return runInstanceAdd(args[0], inst)
+			return runInstanceAdd(args[0], inst, db)
 		},
 	}
 	cmd.Flags().StringArrayVar(&domains, "domain", nil, "a domain of the instance, without the TLD (repeatable; default <name>.<site domain>)")
 	cmd.Flags().StringVar(&database, "database", "", "the instance's database name")
+	cmd.Flags().StringVar(&db, "db", "empty", "empty, migrated by the setup, or clone-main, a copy of the main's database")
 	cmd.Flags().StringArrayVar(&env, "env", nil, "a value for the instance's env_overrides, as KEY=VALUE (repeatable)")
 	return cmd
 }
@@ -101,21 +102,29 @@ func newInstanceListCmd() *cobra.Command {
 	}
 }
 
-func runInstanceAdd(name string, inst config.InstanceConfig) error {
+func runInstanceAdd(name string, inst config.InstanceConfig, db string) error {
 	site, err := resolveSiteForCwd()
 	if err != nil {
 		return err
 	}
-	_, err = AddInstance(site, name, inst, os.Stdout)
+	_, err = AddInstance(site, name, inst, db, os.Stdout)
 	return err
 }
 
 // AddInstance declares the instance in the site's .lerd.yaml, serves it, sets it
 // up and starts its workers: lerd instance add, for the dashboard too. A failed
 // setup warns to log and keeps the instance; the "[WARN]" lines are returned.
-func AddInstance(site *config.Site, name string, inst config.InstanceConfig, log io.Writer) ([]string, error) {
+func AddInstance(site *config.Site, name string, inst config.InstanceConfig, db string, log io.Writer) ([]string, error) {
 	capturer := &warningCapturingWriter{w: log}
 	log = capturer
+	switch db {
+	case "", "empty", "clone-main":
+	default:
+		return capturer.warnings, fmt.Errorf("unknown database choice %q: use empty or clone-main", db)
+	}
+	if _, onServer := config.DBTargetFor(site.Path); db == "clone-main" && !onServer {
+		return capturer.warnings, errors.New("clone-main copies the main's database on a database server, and this site has none")
+	}
 	tld := config.EffectiveTLD()
 	for _, d := range inst.Domains {
 		if linker.IsReservedDomain(config.ProjectDomainKey(d, tld) + "." + tld) {
@@ -129,6 +138,11 @@ func AddInstance(site *config.Site, name string, inst config.InstanceConfig, log
 		feedback.Warn("%v", err)
 	}
 	instanceAdded(site, name)
+	if db == "clone-main" {
+		if err := cloneMainIntoInstance(site, name, log); err != nil {
+			return capturer.warnings, err
+		}
+	}
 	if err := applyInstanceChangeFn(site); err != nil {
 		return capturer.warnings, err
 	}
@@ -347,6 +361,20 @@ func instanceServerDatabase(site *config.Site, name string) (db, service string)
 		return "", ""
 	}
 	return site.InstanceDatabase(inst), target.Service
+}
+
+var cloneDatabaseFn = CloneDatabase
+
+// cloneMainIntoInstance copies the main's database into the instance's new one,
+// before its setup, so the setup migrates only what the copy lacks.
+func cloneMainIntoInstance(site *config.Site, name string, log io.Writer) error {
+	main, _ := config.DBTargetFor(site.Path)
+	db, service := instanceServerDatabase(site, name)
+	logf(log, "Copying the main's database %s into %s.", main.Database, db)
+	if err := cloneDatabaseFn(service, main.Database, db); err != nil {
+		return fmt.Errorf("copying database %q into %q: %w", main.Database, db, err)
+	}
+	return nil
 }
 
 // createInstanceDatabase creates a new instance's database, as lerd env does,

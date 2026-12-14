@@ -41,6 +41,7 @@
   // One add row serves both: a domain of the site, or an instance under it,
   // which only full control may add.
   let kind = $state<'domain' | 'instance'>('domain');
+  let instanceDB = $state<'empty' | 'clone-main'>('empty');
   const addSuffix = $derived(kind === 'instance' ? '.' + current.domain : suffix);
   // An instance add's setup and migration lines, kept after a warning, such as
   // a failed migration, which keeps the instance, to read why.
@@ -80,7 +81,7 @@
     logs = [];
     let warned = false;
     await runAction(async () => {
-      const r = await addInstance(current, name, '', (line) => (logs = [...logs, line]));
+      const r = await addInstance(current, name, instanceDB, (line) => (logs = [...logs, line]));
       warned = (r.warnings?.length ?? 0) > 0;
       return r;
     }, m.domains_instances_flash_added());
@@ -219,7 +220,21 @@
       {/if}
       <DetailButton tone="primary" onclick={add} disabled={action.loading || !newDomain.trim()}>{m.common_add()}</DetailButton>
     </div>
-    {#if kind === 'instance'}<p class="mt-2 text-xs text-gray-500 dark:text-gray-400">{m.domains_instances_hint()}</p>{/if}
+    {#if kind === 'instance'}
+      <div class="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+        <span>{m.domains_instances_db_label()}</span>
+        <SegmentedControl
+          label={m.domains_instances_db_label()}
+          value={instanceDB}
+          options={[
+            { value: 'empty', label: m.domains_instances_db_empty() },
+            { value: 'clone-main', label: m.domains_instances_db_clone() }
+          ]}
+          onchange={(v) => (instanceDB = v)}
+        />
+      </div>
+      <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">{m.domains_instances_hint()}</p>
+    {/if}
     {#if logs.length > 0}<div class="mt-3"><BuildLog {logs} /></div>{/if}
   </div>
 

@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,7 +84,7 @@ func TestRunInstanceAdd_servesThenSetsUpBeforeWorkers(t *testing.T) {
 				t.Fatal(err)
 			}
 			var log bytes.Buffer
-			warnings, err := AddInstance(resolved, "ap", config.InstanceConfig{}, &log)
+			warnings, err := AddInstance(resolved, "ap", config.InstanceConfig{}, "", &log)
 			if err != nil {
 				t.Fatalf("err = %v, want the add to keep the instance and warn instead", err)
 			}
@@ -101,6 +102,42 @@ func TestRunInstanceAdd_servesThenSetsUpBeforeWorkers(t *testing.T) {
 				t.Error("the instance is no longer in .lerd.yaml")
 			}
 		})
+	}
+}
+
+// clone-main fills the new instance's database with a copy of the main's before
+// its setup, so the setup migrates only what the copy lacks; an unknown choice
+// is refused before the instance is declared.
+func TestAddInstance_cloneMainCopiesTheMainsDatabase(t *testing.T) {
+	site := isolateInstanceSite(t)
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Chdir(site.Path)
+	var steps []string
+	prevRun, prevDB, prevClone, prevSetup, prevApply := ensureServiceRunning, createDatabase, cloneDatabaseFn, instanceSetupFn, applyInstanceChangeFn
+	t.Cleanup(func() {
+		ensureServiceRunning, createDatabase, cloneDatabaseFn, instanceSetupFn, applyInstanceChangeFn = prevRun, prevDB, prevClone, prevSetup, prevApply
+	})
+	ensureServiceRunning = func(string) error { return nil }
+	createDatabase = func(svc, name string) (bool, error) { steps = append(steps, "db "+svc+"/"+name); return true, nil }
+	cloneDatabaseFn = func(svc, src, dst string) error { steps = append(steps, "clone "+svc+" "+src+">"+dst); return nil }
+	instanceSetupFn = func(_ *config.Site, name string) error { steps = append(steps, "setup "+name); return nil }
+	applyInstanceChangeFn = func(*config.Site) error { steps = append(steps, "apply"); return nil }
+
+	resolved, err := resolveSiteForCwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddInstance(resolved, "zz", config.InstanceConfig{}, "copy-everything", io.Discard); err == nil || !strings.Contains(err.Error(), "copy-everything") {
+		t.Errorf("err = %v, want the unknown choice named", err)
+	}
+	if proj, _ := os.ReadFile(filepath.Join(site.Path, ".lerd.yaml")); strings.Contains(string(proj), "zz:") {
+		t.Error("a refused choice still declared the instance")
+	}
+	if _, err := AddInstance(resolved, "ap", config.InstanceConfig{}, "clone-main", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"db mysql/acme_ap", "clone mysql acme>acme_ap", "apply", "setup ap"}; !slices.Equal(steps, want) {
+		t.Errorf("steps = %v, want %v", steps, want)
 	}
 }
 

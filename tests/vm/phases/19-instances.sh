@@ -61,6 +61,18 @@ check "19.14 lerd instance add migrates the new instance's database and starts n
 lerd instance remove ap </dev/null >/dev/null 2>&1
 mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_ap\`"
 
+# clone-main copies the main's rows, so the copy's migrations table matches the main's.
+add_clones_main() {
+	lerd instance add cm --db clone-main >/tmp/lerd-vm-add.log 2>&1 || return 1
+	local main copy
+	main=$(mysql_q "SELECT COUNT(*) FROM \`${site//./_}\`.migrations")
+	copy=$(mysql_q "SELECT COUNT(*) FROM \`${site//./_}_cm\`.migrations")
+	[ -n "$main" ] && [ "$main" -gt 0 ] && [ "$main" = "$copy" ]
+}
+check "19.35 lerd instance add --db clone-main copies the main's database" add_clones_main
+lerd instance remove cm </dev/null >/dev/null 2>&1
+mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_cm\`"
+
 # George's bug: two instances on one Redis took each other's jobs. Each job
 # leaves a file named for the instance whose worker ran it.
 jobs_stay_home() {
