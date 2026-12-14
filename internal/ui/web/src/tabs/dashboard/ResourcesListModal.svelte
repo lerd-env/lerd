@@ -94,7 +94,7 @@
   <div class="px-5 py-4 space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <SegmentedControl options={rangeOptions} value={range} label={m.dashboard_resources_historyRange()} onchange={(r) => (range = r)} />
-      <SegmentedControl options={metricOptions} value={metric} label={m.dashboard_resources_historyMetric()} onchange={(v) => (metric = v)} />
+      <SegmentedControl options={metricOptions} value={metric} label={m.dashboard_resources_historyMetric()} onchange={(v) => (metric = by = v)} />
     </div>
 
     {#if history && history.points.length > 0}

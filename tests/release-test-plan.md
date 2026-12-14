@@ -1365,7 +1365,9 @@ Other surfaces:
       or CPU, stacked by the card's kinds and colours with the time lerd was
       stopped left as a gap; hovering shows each kind's total, clicking pins
       that moment so the list shows what ran then, × goes back to now, and the
-      history is fetched only as the dialog opens or the range changes
+      history is fetched only as the dialog opens or the range changes;
+      switching the chart to CPU or Memory sorts the list by it, and a
+      column header still sorts it by hand until the next switch
 - [ ] `node` run from a dependency's folder under `node_modules` gets the
       site's Node, not one from the dependency's own `engines.node`
 - [ ] System > PHP's header **Check for updates** reads every version past the

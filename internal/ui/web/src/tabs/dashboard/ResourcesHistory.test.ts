@@ -221,6 +221,20 @@ describe('Everything running history', () => {
     expect(tip).toContain('Sites 3.00%');
   });
 
+  it('sorts the list by the metric picked on the chart until a header is clicked', async () => {
+    const rows = [row('lerd-mysql', { kind: 'service', mem_bytes: 300, cpu_percent: 1 }), row('lerd-ui', { kind: 'lerd', mem_bytes: 50, cpu_percent: 9 })];
+    const view = open({ rows });
+    const metric = within(view.getByRole('group', { name: 'Chart shows' }));
+    expect(listed()).toEqual(['mysql', 'ui']);
+    await fireEvent.click(metric.getByRole('button', { name: 'CPU' }));
+    expect(listed()).toEqual(['ui', 'mysql']);
+    await fireEvent.click(document.querySelector('[data-resources-sort="memory"]')!);
+    expect(listed()).toEqual(['mysql', 'ui']);
+    await fireEvent.click(metric.getByRole('button', { name: 'Memory' }));
+    await fireEvent.click(metric.getByRole('button', { name: 'CPU' }));
+    expect(listed()).toEqual(['ui', 'mysql']);
+  });
+
   it('lists a minute that holds one name in two series', async () => {
     const h = history();
     h.series.push({ name: 'lerd-mysql', kind: 'service', site: 'acme' });
