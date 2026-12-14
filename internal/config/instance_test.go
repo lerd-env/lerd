@@ -422,6 +422,30 @@ func TestSiteInstanceValues_dropsAnUnknownPlaceholder(t *testing.T) {
 	}
 }
 
+// An empty app key in the project's env_overrides leaves the checkout's working
+// key in place on every instance, as it does in the main checkout.
+func TestSiteInstanceValues_dropsAnEmptyAppKey(t *testing.T) {
+	setConfigDir(t)
+	fw := acmeWithSQLite()
+	fw.Env.KeyGeneration = &EnvKeyGeneration{EnvKey: "APP_KEY"}
+	installStoreFramework(t, fw)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, "acme.lock", "")
+	writeProjectFile(t, dir, ".lerd.yaml", "env_overrides:\n  APP_KEY: '\"\"'\n  APP_REGION: eu\ninstances:\n  eu: {}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	inst, err := site.Instance("eu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := site.InstanceValues(inst)
+	if v, ok := got["APP_KEY"]; ok {
+		t.Errorf("APP_KEY = %q, want the empty key dropped", v)
+	}
+	if got["APP_REGION"] != "eu" {
+		t.Errorf("APP_REGION = %q, the other overrides should still apply", got["APP_REGION"])
+	}
+}
+
 // {{instance_key}} is the instance's values-file key, so the instance in a
 // worktree gets a prefix of its own, apart from the same instance in main.
 func TestSiteInstanceValues_instanceKeyPerCheckout(t *testing.T) {

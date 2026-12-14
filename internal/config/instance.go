@@ -934,6 +934,10 @@ func (s *Site) instanceValues(inst Instance, branch, wtPath string) map[string]s
 	// each instance keeps its own.
 	shared := EnvOverrides(s.Path, domain, scheme, wtPath != "")
 	DropDBConnectionKeys(frameworkFor(s.Path), DBEnvBindingFor(s.Path), shared)
+	// An empty app key leaves the checkout's working one in place, as in the main checkout.
+	if fw := frameworkFor(s.Path); fw != nil && fw.Env.KeyGeneration != nil && envfile.Unquoted(shared)[fw.Env.KeyGeneration.EnvKey] == "" {
+		delete(shared, fw.Env.KeyGeneration.EnvKey)
+	}
 	for k, v := range shared {
 		values[k] = strings.ReplaceAll(v, "{{instance}}", inst.Name)
 	}
