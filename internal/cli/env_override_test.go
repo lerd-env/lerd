@@ -412,32 +412,47 @@ func TestRunEnv_SkipsTheConnectionKeysEnvOverridesSet(t *testing.T) {
 // Run inside a worktree, the URL step resolves the worktree's env_overrides
 // rather than writing the bare branch domain the watcher then puts right.
 func TestRunEnv_KeepsTheEnvOverridesURLInAWorktree(t *testing.T) {
+	got := worktreeEnvAfterRun(t, `"{{scheme}}://app.{{domain}}"`)
+	if !strings.Contains(got, "APP_URL=http://app.feat.shop.test\n") {
+		t.Errorf("worktree APP_URL lost its env_overrides value:\n%s", got)
+	}
+}
+
+// A URL the map declares empty is a value too, as the watcher writes it.
+func TestRunEnv_KeepsAnEmptyEnvOverridesURLInAWorktree(t *testing.T) {
+	got := worktreeEnvAfterRun(t, `""`)
+	if !strings.Contains(got, "APP_URL=\n") && !strings.Contains(got, `APP_URL=""`+"\n") {
+		t.Errorf("worktree APP_URL should be the declared empty value:\n%s", got)
+	}
+}
+
+// worktreeEnvAfterRun runs lerd env inside a worktree of a site whose map sets
+// APP_URL to appURL, and returns the worktree's .env afterwards.
+func worktreeEnvAfterRun(t *testing.T, appURL string) string {
+	t.Helper()
 	dir, _ := foreignDBSite(t, "APP_KEY=base64:x\nAPP_URL=http://app.shop.test\n")
 	checkout := t.TempDir()
 	meta := filepath.Join(dir, ".git", "worktrees", "feat")
 	if err := os.MkdirAll(meta, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	yaml := "env_overrides:\n  APP_URL: " + appURL + "\n"
 	for path, body := range map[string]string{
 		filepath.Join(meta, "HEAD"):           "ref: refs/heads/feat\n",
 		filepath.Join(meta, "gitdir"):         filepath.Join(checkout, ".git") + "\n",
 		filepath.Join(checkout, ".git"):       "gitdir: " + meta + "\n",
 		filepath.Join(checkout, "artisan"):    "",
 		filepath.Join(checkout, ".env"):       "APP_KEY=base64:x\nAPP_URL=http://app.feat.shop.test\n",
-		filepath.Join(dir, ".lerd.yaml"):      "env_overrides:\n  APP_URL: \"{{scheme}}://app.{{domain}}\"\n",
-		filepath.Join(checkout, ".lerd.yaml"): "env_overrides:\n  APP_URL: \"{{scheme}}://app.{{domain}}\"\n",
+		filepath.Join(dir, ".lerd.yaml"):      yaml,
+		filepath.Join(checkout, ".lerd.yaml"): yaml,
 	} {
 		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	t.Chdir(checkout)
-
 	if err := runEnv(nil, nil); err != nil {
 		t.Fatal(err)
 	}
-
-	if got := envOf(t, checkout); !strings.Contains(got, "APP_URL=http://app.feat.shop.test\n") {
-		t.Errorf("worktree APP_URL lost its env_overrides value:\n%s", got)
-	}
+	return envOf(t, checkout)
 }
