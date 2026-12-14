@@ -569,6 +569,8 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] `lerd php:ondemand on` restarts the FPM containers with `pm = ondemand`
       (`php-fpm -tt` in the container says so), the site still serves
       **https → 200**, and `php:ondemand off` puts `pm = dynamic` back
+- [ ] The MCP `runtime` tool's `trust_host_ca` reports the setting, and its
+      `mode: off` saves it and rebuilds the PHP images
 
 ---
 
