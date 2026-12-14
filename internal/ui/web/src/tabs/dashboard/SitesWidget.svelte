@@ -5,6 +5,7 @@
   import SitesEmptyState from '$components/SitesEmptyState.svelte';
   import Icon from '$components/Icon.svelte';
   import SiteTile from '$tabs/sites/SiteTile.svelte';
+  import SitesSectionHeader from '$components/SitesSectionHeader.svelte';
   import WorkspaceHideToggle from '$components/WorkspaceHideToggle.svelte';
   import { sites, sitesLoaded, siteWorkerFailing, brokenSites } from '$stores/sites';
   import { status } from '$stores/status';
@@ -54,23 +55,16 @@
       {#each layout.sections as section (section.workspace)}
         {@const key = section.workspace}
         {@const collapsed = key !== UNGROUPED && $workspaceCollapse.includes(key)}
-        <!-- The Workers card's group heading rather than the sidebar's full-width band,
-             which reads as out of place between rounded tiles. -->
         {#if key !== UNGROUPED && section.groups.length > 0}
-          <div class="group flex items-center gap-1 pl-1 pr-px rounded-sm hover:bg-gray-50 dark:hover:bg-white/3 transition-colors">
-            <button
-              type="button"
-              onclick={() => toggleWorkspaceCollapse(key)}
-              aria-expanded={!collapsed}
-              aria-label={collapsed ? m.workspaces_expand() : m.workspaces_collapse()}
-              class="flex-1 min-w-0 flex items-center gap-1.5 py-0.5 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400"
-            >
-              <Icon name="chevron" class="w-3 h-3 shrink-0 transition-transform {collapsed ? '-rotate-90' : ''}" />
-              <span class="truncate">{key}</span>
-              <span class="shrink-0 font-normal normal-case tracking-normal text-gray-400 dark:text-gray-600">{countIn(key)}</span>
-            </button>
-            {#if $accessMode.localControl}<WorkspaceHideToggle workspace={key} />{/if}
-          </div>
+          {#snippet hideToggle()}<WorkspaceHideToggle workspace={key} />{/snippet}
+          <SitesSectionHeader
+            compact
+            label={key}
+            count={countIn(key)}
+            {collapsed}
+            ontoggle={() => toggleWorkspaceCollapse(key)}
+            trailing={$accessMode.localControl ? hideToggle : undefined}
+          />
         {/if}
         {#if !collapsed}
           <div class="space-y-1.5" transition:slide={{ duration: 160 }}>
