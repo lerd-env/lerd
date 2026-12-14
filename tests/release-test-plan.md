@@ -951,7 +951,8 @@ lerd worktree add -b feat-x
       a value naming `{{branch}}` out, while a new worktree still gets both
       resolved for its own domain; `lerd unsecure` then moves a `{{scheme}}`
       value in the main checkout to `http`, and a connection key lerd writes for the
-      database, set by the map, is skipped in the main checkout with a line naming it
+      database, set by the map, is skipped in the main checkout with a line naming it,
+      and an empty `APP_KEY` the map declares leaves the main checkout's working key in place
 - [ ] With a site at `<name>.test` and another at `admin.<name>.test`, removing a
       worktree of the first and then unlinking it leaves the second site's worktree
       vhost in place, still serving its own branch
