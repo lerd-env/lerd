@@ -96,5 +96,5 @@
     </section>
   {/each}
 
-  <SiteRequestTiming {site} {activeWorktreeBranch} />
+  <SiteRequestTiming {site} {activeWorktreeBranch} {instance} />
 </div>

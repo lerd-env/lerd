@@ -100,15 +100,15 @@ var requestsFeed = newChangeFeed(func(ctx context.Context, onChange func()) erro
 // The page names the site it shows and gets a nudge to reload whenever a newer
 // request than the last one it saw lands for it.
 type requestsWatch struct {
-	domain, branch, key string
-	last                reqstats.Record
-	ch                  chan struct{}
+	domain, branch, instance, key string
+	last                          reqstats.Record
+	ch                            chan struct{}
 }
 
 // watch moves the interest to a site, or drops it for an empty domain, which is
 // how a page that left the site says so. It returns a first nudge, since the
 // page loaded its list before the watch began and a request may sit between.
-func (w *requestsWatch) watch(domain, branch string) []byte {
+func (w *requestsWatch) watch(domain, branch, instance string) []byte {
 	w.stop()
 	if domain == "" {
 		return nil
@@ -117,7 +117,11 @@ func (w *requestsWatch) watch(domain, branch string) []byte {
 	if err != nil {
 		return nil
 	}
-	w.domain, w.branch, w.key = domain, branch, reqstats.Key(site.Name, branch)
+	key, err := statsKey(site, branch, instance)
+	if err != nil {
+		return nil
+	}
+	w.domain, w.branch, w.instance, w.key = domain, branch, instance, key
 	w.last = latestRequest(w.key)
 	w.ch = requestsFeed.subscribe()
 	return w.frame()
@@ -146,7 +150,7 @@ func (w *requestsWatch) changed() ([]byte, bool) {
 }
 
 func (w *requestsWatch) frame() []byte {
-	b, _ := json.Marshal(map[string]string{"type": "requests", "domain": w.domain, "branch": w.branch})
+	b, _ := json.Marshal(map[string]string{"type": "requests", "domain": w.domain, "branch": w.branch, "instance": w.instance})
 	return b
 }
 

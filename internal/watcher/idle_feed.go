@@ -425,7 +425,18 @@ func resolveHostToStatsKey(host string) (string, bool) {
 	if wt, ok := wtIndex.lookup(host); ok {
 		return reqstats.Key(wt.Site, wt.Branch), true
 	}
-	return siteNameForHost(host)
+	site, err := config.FindSiteByHost(host)
+	if err != nil || site == nil {
+		return "", false
+	}
+	// An instance's own domain is timed apart from the main's.
+	insts, _ := site.Instances()
+	for _, inst := range insts {
+		if strings.EqualFold(inst.PrimaryDomain(), host) {
+			return reqstats.InstanceKey(site.Name, "", inst.Name), true
+		}
+	}
+	return site.Name, true
 }
 
 // siteNameForHost resolves a non-worktree host to the site that owns it, ok=false

@@ -28,12 +28,14 @@
   interface Props {
     site: Site;
     activeWorktreeBranch?: string;
+    // The picked instance, whose requests are timed apart from the main's.
+    instance?: string;
   }
-  let { site, activeWorktreeBranch = '' }: Props = $props();
+  let { site, activeWorktreeBranch = '', instance = '' }: Props = $props();
 
   // Requests are served by the active worktree's own subdomain, so opening or
   // profiling a route has to target that, not the parent site.
-  let targetDomain = $derived(activeWorktreeDomain(site, activeWorktreeBranch));
+  let targetDomain = $derived(activeWorktreeDomain(site, activeWorktreeBranch, instance));
 
   // The Debug tab reads a search shaped like "GET /path" as that whole route.
   function inspectRoute(route: string) {
@@ -59,11 +61,12 @@
   async function load() {
     const d = site.domain;
     const b = activeWorktreeBranch;
+    const inst = instance;
     const rg = range;
     const lim = recentLimit;
-    const stale = () => d !== site.domain || b !== activeWorktreeBranch || rg !== range || lim !== recentLimit;
+    const stale = () => d !== site.domain || b !== activeWorktreeBranch || inst !== instance || rg !== range || lim !== recentLimit;
     try {
-      const a = await loadSiteAnalytics(d, rg, b, lim);
+      const a = await loadSiteAnalytics(d, rg, b, lim, inst);
       if (stale()) return;
       data = a;
     } catch {
@@ -76,20 +79,22 @@
   // move, so the effects key on its domain and branch to rerun only on a real change.
   const domain = $derived(site.domain);
   const branch = $derived(activeWorktreeBranch);
+  const inst = $derived(instance);
   $effect(() => {
     domain;
     branch;
+    inst;
     range;
     untrack(load);
   });
 
   // The server nudges this page over the dashboard socket when the site it shows
   // gets a new request, so nothing polls while the site is quiet.
-  $effect(() => watchRequests(domain, branch));
+  $effect(() => watchRequests(domain, branch, inst));
   onMount(() =>
     // The server also nudges as a watch begins, which covers a reconnect.
     wsMessage.subscribe((msg) => {
-      if (msg?.type === 'requests' && msg.domain === site.domain && (msg.branch ?? '') === activeWorktreeBranch) void load();
+      if (msg?.type === 'requests' && msg.domain === site.domain && (msg.branch ?? '') === activeWorktreeBranch && (msg.instance ?? '') === instance) void load();
     })
   );
 
@@ -123,6 +128,7 @@
       await removeRecorded(site.domain, {
         route: pending.route,
         branch: activeWorktreeBranch,
+        instance,
         exclude: alsoExclude,
         ...(pending.kind === 'request' ? { uri: pending.uri, at_millis: pending.at } : {})
       });

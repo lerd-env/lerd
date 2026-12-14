@@ -307,7 +307,7 @@ func RunWith(ctx context.Context, path string, fw *config.Framework, opts Option
 	if !opts.Quick {
 		webTasks = []func() (Check, bool){
 			func() (Check, bool) { return checkHTTPResponseAt(path, inst.domain) },
-			func() (Check, bool) { return checkSlowRoutes(path) },
+			func() (Check, bool) { return checkSlowRoutesFor(path, opts.Instance) },
 		}
 	}
 	webChecks := startChecks(webTasks, notify)

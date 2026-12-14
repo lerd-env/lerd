@@ -111,8 +111,15 @@ func siteDomainResolver() func(string) string {
 		if len(s.Domains) > 0 {
 			m[s.Name] = s.Domains[0]
 		}
+		insts, _ := s.Instances()
+		for _, inst := range insts {
+			m[reqstats.InstanceKey(s.Name, "", inst.Name)] = inst.PrimaryDomain()
+		}
 	}
 	return func(key string) string {
+		if d, ok := m[key]; ok {
+			return d
+		}
 		site, branch := reqstats.SplitKey(key)
 		if branch != "" {
 			if d := wtIndex.domainFor(site, branch); d != "" {

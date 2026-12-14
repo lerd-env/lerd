@@ -30,3 +30,12 @@ func SplitKey(key string) (site, branch string) {
 func KeyBelongsTo(key, site string) bool {
 	return key == site || strings.HasPrefix(key, site+"/")
 }
+
+// InstanceKey is the key of an instance's requests in a checkout, site/[branch]@instance,
+// which stays under the site's prefix; no instance is Key.
+func InstanceKey(site, branch, instance string) string {
+	if instance == "" {
+		return Key(site, branch)
+	}
+	return site + "/" + branch + "@" + instance
+}
