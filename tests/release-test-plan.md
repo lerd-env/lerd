@@ -1126,8 +1126,6 @@ Dashboard (drive it in a browser, not with curl):
 - [ ] The status sits in the header as a pill and turns red naming what is down
       when `lerd-nginx` stops, and a worktree tab with uncommitted work shows
       `*`, with the hover naming the counts
-- [ ] The dashboard Sites card shows the sidebar's workspace headers, order,
-      nested group secondaries and collapse state, with empty workspaces left off
 - [ ] The dashboard Sites card follows the Sites tab's sort, Services ranks by
       sites wired below any with an update, Workers puts the busiest group first
 - [ ] `lerd dashboard` and the tray's Open Dashboard open one chromeless app
@@ -1377,6 +1375,8 @@ Other surfaces:
       the dashboard's System health pill stays Healthy, not Attention
 - [ ] With more than 50 notifications recorded, the bell lists them all, up to
       200, and its unread count goes past 50
+- [ ] The dashboard Sites card shows the sidebar's workspace headers, order,
+      nested group secondaries and collapse state, with empty workspaces left off
 
 ---
 
