@@ -569,6 +569,8 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] `lerd php:ondemand on` restarts the FPM containers with `pm = ondemand`
       (`php-fpm -tt` in the container says so), the site still serves
       **https → 200**, and `php:ondemand off` puts `pm = dynamic` back
+- [ ] The MCP `runtime` tool's `trust_host_ca` reports the setting, and its
+      `mode: off` saves it and rebuilds the PHP images
 
 ---
 
@@ -951,7 +953,8 @@ lerd worktree add -b feat-x
       a value naming `{{branch}}` out, while a new worktree still gets both
       resolved for its own domain; `lerd unsecure` then moves a `{{scheme}}`
       value in the main checkout to `http`, and a connection key lerd writes for the
-      database, set by the map, is skipped in the main checkout with a line naming it
+      database, set by the map, is skipped in the main checkout with a line naming it,
+      and an empty `APP_KEY` the map declares leaves the main checkout's working key in place
 - [ ] With a site at `<name>.test` and another at `admin.<name>.test`, removing a
       worktree of the first and then unlinking it leaves the second site's worktree
       vhost in place, still serving its own branch
@@ -1461,6 +1464,9 @@ Other surfaces:
       reclaim the dialog stays open on what is left
 - [ ] `lerd machine auto-stop on` is refused on Linux, saying there is no VM
       to stop, and leaves the setting off
+- [ ] The MCP `runtime` tool's `updates` reports nginx, each PHP version
+      and the host tools, and `update` with `target: tools` brings the tools
+      to their pins
 
 ---
 
@@ -1961,6 +1967,9 @@ compiler skips Rails. The lane needs at least one guest with all four.
       returns the compiler's error from a failed build
 - [ ] `lerd install` while a dev server sleeps keeps its waking vhost
       (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port
+- [ ] The MCP `runtime` tool's `lang_list` shows a declared runtime as not
+      installed, `lang_install` installs it through mise, and `lang_list` then
+      shows it installed
 
 ## Phase 19 — instances
 
