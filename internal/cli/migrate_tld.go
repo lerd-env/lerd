@@ -134,7 +134,7 @@ func migrateSiteTLD(oldTLD, newTLD string, forceUnsecure bool) []string {
 		if s.IsHostProxy() {
 			wtProxy = parentProxyConfig(s)
 		}
-		migrateWorktreeVhosts(worktrees, newPrimary, s.PHPVersion, s.Name, s.Secured, wtProxy)
+		migrateWorktreeVhosts(s.Path, worktrees, newPrimary, s.PHPVersion, s.Name, s.Secured, wtProxy)
 
 		// Reissue the parent cert under the NEW primary so wildcard SANs
 		// cover the renamed worktree subdomains. Without this, SSL
@@ -189,7 +189,7 @@ func adjustSitesSecuredForDNS(tld string, enabling bool) {
 		if s.IsHostProxy() {
 			wtProxy = parentProxyConfig(s)
 		}
-		migrateWorktreeVhosts(worktrees, s.PrimaryDomain(), s.PHPVersion, s.Name, s.Secured, wtProxy)
+		migrateWorktreeVhosts(s.Path, worktrees, s.PrimaryDomain(), s.PHPVersion, s.Name, s.Secured, wtProxy)
 	}
 	suffix := "." + tld
 	for _, s := range reg.Sites {
@@ -248,7 +248,7 @@ func adjustSitesSecuredForDNS(tld string, enabling bool) {
 // <branch>.<newPrimary> domain, and rewrites the worktree's .env APP_URL.
 // Worktree errors are warnings, not fatal; the parent site rename has already
 // landed and partial worktree state is preferable to abandoning the migration.
-func migrateWorktreeVhosts(worktrees []gitpkg.Worktree, newPrimary, phpVersion, siteName string, secured bool, proxy *config.ProxyConfig) {
+func migrateWorktreeVhosts(sitePath string, worktrees []gitpkg.Worktree, newPrimary, phpVersion, siteName string, secured bool, proxy *config.ProxyConfig) {
 	for _, wt := range worktrees {
 		removeStaleVhosts(wt.Domain)
 		newWTDomain := wt.Branch + "." + newPrimary
@@ -261,7 +261,7 @@ func migrateWorktreeVhosts(worktrees []gitpkg.Worktree, newPrimary, phpVersion, 
 			if err := webserver.ApplyHostProxyWorktree(newWTDomain, wt.Path, newPrimary, port, proxy.SSL, secured); err != nil {
 				fmt.Printf("    WARN: worktree %s: regenerate vhost: %v\n", wt.Branch, err)
 			}
-			if err := config.SyncSiteURL(wt.Path, newWTDomain, secured); err != nil {
+			if err := gitpkg.SyncWorktreeURL(sitePath, wt.Path, newWTDomain, secured); err != nil {
 				fmt.Printf("    WARN: worktree %s: update .env: %v\n", wt.Branch, err)
 			}
 			continue
@@ -271,7 +271,7 @@ func migrateWorktreeVhosts(worktrees []gitpkg.Worktree, newPrimary, phpVersion, 
 		if err != nil {
 			fmt.Printf("    WARN: worktree %s: regenerate vhost: %v\n", wt.Branch, err)
 		}
-		if err := config.SyncSiteURL(wt.Path, newWTDomain, secured); err != nil {
+		if err := gitpkg.SyncWorktreeURL(sitePath, wt.Path, newWTDomain, secured); err != nil {
 			fmt.Printf("    WARN: worktree %s: update .env: %v\n", wt.Branch, err)
 		}
 	}

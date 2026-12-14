@@ -1425,10 +1425,18 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		urlKey = "APP_URL"
 	}
 	url := resolveAppURL(cwd, site)
+	declaredURL := false
 	if branch != "" {
 		url = scheme + "://" + domain
+		// Mirrors the watcher's EnsureWorktreeEnv: the map reaches dotenv files
+		// only, and a key it declares wins even when empty.
+		if envFormat == envfile.FormatDotenv {
+			if v, ok := config.EnvOverrides(site.Path, domain, scheme, true)[urlKey]; ok {
+				url, declaredURL = v, true
+			}
+		}
 	}
-	if url != "" && !strings.EqualFold(urlKey, "none") {
+	if (url != "" || declaredURL) && !strings.EqualFold(urlKey, "none") {
 		updates[urlKey] = url
 		envInfo("  Setting %s=%s\n", urlKey, url)
 	}

@@ -337,6 +337,17 @@ func lockfilesMatch(mainRepoPath, worktreePath string, lockfiles []string) bool 
 	return true
 }
 
+// SyncWorktreeURL points a worktree's env at a new domain or scheme, then lays
+// its env_overrides back on top, since the URL sync alone writes the bare
+// domain over a URL the map declares.
+func SyncWorktreeURL(mainRepoPath, worktreePath, domain string, secured bool) error {
+	if err := config.SyncSiteURL(worktreePath, domain, secured); err != nil {
+		return err
+	}
+	EnsureWorktreeEnv(mainRepoPath, worktreePath, domain, secured)
+	return nil
+}
+
 // EnsureWorktreeEnv seeds the worktree's env file from the main repo when
 // missing (gitignored, so `git worktree add` never carries it across) and
 // rewrites the framework's url_key to the worktree domain. The env file, its
