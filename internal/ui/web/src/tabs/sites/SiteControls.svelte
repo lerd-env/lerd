@@ -559,7 +559,7 @@
         />
       {/if}
 
-      {#if site.stripe_secret_set}
+      {#if site.stripe_secret_set && !instance}
         <StripeControl
           running={Boolean(site.stripe_running)}
           asleep={asleepWorkers.has('stripe')}

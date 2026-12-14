@@ -137,6 +137,19 @@ describe('SiteControls on an app with instances', () => {
     expect(vite('us')).toBe(0);
   });
 
+  // stripe listen runs once for the site, so an instance has no copy of its own to toggle.
+  it('shows Stripe on the main only', () => {
+    const withStripe = site({ ...app, stripe_secret_set: true });
+    const stripe = (instance: string) => {
+      const { container, unmount } = render(SiteControls, { props: { site: withStripe, instance } });
+      const n = [...container.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Stripe').length;
+      unmount();
+      return n;
+    };
+    expect(stripe('')).toBe(1);
+    expect(stripe('us')).toBe(0);
+  });
+
   // The server refuses a start it cannot make, such as an instance that does not run the worker.
   it("shows why the server refused the picked instance's start", async () => {
     vi.stubGlobal('fetch', vi.fn(async () =>
