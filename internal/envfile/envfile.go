@@ -369,11 +369,9 @@ func ReadKeys(path string) ([]string, error) {
 	return keys, nil
 }
 
-// SyncPrimaryDomain updates the framework's URL key and VITE_REVERB_HOST/SCHEME/PORT
-// in the project's env file to reflect the current primary domain and TLS state.
-// envFile and urlKey are the framework's, resolved by config.URLTargetFor.
-// Only keys that already exist in the .env are touched.
-// Silently does nothing if no .env exists.
+// SyncPrimaryDomain points the framework's URL key and VITE_REVERB_* at the primary
+// domain and TLS state. Only keys already in the env file are touched, less any the
+// checkout's .env.lerd_override sets; a missing file is a no-op.
 func SyncPrimaryDomain(projectPath, envFile, urlKey, domain string, secured bool) error {
 	if envFile == "" {
 		envFile = ".env"
@@ -411,6 +409,11 @@ func SyncPrimaryDomain(projectPath, envFile, urlKey, domain string, secured bool
 	}
 	if present["VITE_REVERB_PORT"] {
 		updates["VITE_REVERB_PORT"] = port
+	}
+	// The checkout's personal override file wins here as it does in lerd env.
+	personal, _ := ReadOverride(projectPath)
+	for k := range personal {
+		delete(updates, k)
 	}
 
 	if len(updates) == 0 {
