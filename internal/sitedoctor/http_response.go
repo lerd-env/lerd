@@ -1,6 +1,7 @@
 package sitedoctor
 
 import (
+	"cmp"
 	"crypto/tls"
 	"fmt"
 	"net"
@@ -46,11 +47,16 @@ var nginxUp = webserver.Running
 // satisfy, a pool that never came back, a fatal in the app itself. This is the
 // only check that finds out whether the site answers at all.
 func checkHTTPResponse(path string) (Check, bool) {
+	return checkHTTPResponseAt(path, "")
+}
+
+// checkHTTPResponseAt probes domain, else the site's primary one.
+func checkHTTPResponseAt(path, domain string) (Check, bool) {
 	site, err := config.FindSiteByPath(path)
 	if err != nil || site == nil {
 		return Check{}, false
 	}
-	url := siteRootURL(*site)
+	url := siteURLAt(*site, cmp.Or(domain, site.PrimaryDomain()))
 	if url == "" {
 		return Check{}, false
 	}
@@ -107,7 +113,10 @@ func backendSSL(site config.Site) (string, int) {
 // siteRootURL is the address the site is served on, carrying a non-default
 // nginx port so a host that moved 80/443 is probed where it actually listens.
 func siteRootURL(site config.Site) string {
-	domain := site.PrimaryDomain()
+	return siteURLAt(site, site.PrimaryDomain())
+}
+
+func siteURLAt(site config.Site, domain string) string {
 	if domain == "" {
 		return ""
 	}

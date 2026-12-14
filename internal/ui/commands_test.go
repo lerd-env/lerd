@@ -733,3 +733,34 @@ func TestTerminalEnv_carriesLerdsBinDirOnPath(t *testing.T) {
 		t.Errorf("PATH = %q, want lerd's bin dir %q in it", path, config.BinDir())
 	}
 }
+
+// A command run for the picked instance runs as it, so a migrate there never
+// reaches the main's database; an instance the site does not declare is refused.
+func TestCommandsRun_AsThePickedInstance(t *testing.T) {
+	sitePath := registerSite(t, "acme", "acme.test")
+	writeProjectYAML(t, sitePath, `
+instances:
+  eu:
+commands:
+  - name: who
+    label: Who
+    command: echo "as=${LERD_INSTANCE:-main}"
+    output: text
+`)
+	run := func(qs string) string {
+		req := httptest.NewRequest(http.MethodPost, "/api/sites/acme.test/commands/who/run?approve=1"+qs, nil)
+		req.RemoteAddr = "127.0.0.1:1234"
+		rec := httptest.NewRecorder()
+		handleSiteAction(rec, req)
+		return rec.Body.String()
+	}
+	if body := run(""); !strings.Contains(body, "data: as=main\n") {
+		t.Errorf("without an instance: %q", body)
+	}
+	if body := run("&instance=eu"); !strings.Contains(body, "data: as=eu\n") {
+		t.Errorf("as eu: %q", body)
+	}
+	if body := run("&instance=zz"); strings.Contains(body, "event: stdout") || !strings.Contains(body, "zz") {
+		t.Errorf("an undeclared instance must be refused before running: %q", body)
+	}
+}

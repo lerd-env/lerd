@@ -140,3 +140,24 @@ func TestDoctorFixRun_NonLoopbackForbidden(t *testing.T) {
 		t.Errorf("non-loopback fix should be forbidden, got %d", rec.Code)
 	}
 }
+
+// The doctor checks the picked instance, so one the site does not declare is
+// refused rather than answered with the main's checks.
+func TestDoctorRoute_unknownInstanceRefused(t *testing.T) {
+	sitePath := registerSite(t, "acme", "acme.test")
+	writeProjectYAML(t, sitePath, "instances:\n  eu:\n")
+	for _, url := range []string{"/api/sites/acme.test/doctor?instance=zz", "/api/sites/acme.test/doctor/fix/composer_install/run?instance=zz"} {
+		method := http.MethodGet
+		if strings.HasSuffix(url, "run?instance=zz") {
+			method = http.MethodPost
+		}
+		req := httptest.NewRequest(method, url, nil)
+		req.RemoteAddr = "127.0.0.1:1234"
+		rec := httptest.NewRecorder()
+		handleSiteAction(rec, req)
+		body := rec.Body.String()
+		if !strings.Contains(body, `"error"`) || !strings.Contains(body, "zz") || strings.Contains(body, "event:") {
+			t.Errorf("%s: want a refusal naming zz, got %q", url, body)
+		}
+	}
+}

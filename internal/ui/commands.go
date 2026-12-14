@@ -334,12 +334,17 @@ func handleCommandRun(w http.ResponseWriter, r *http.Request, site *config.Site,
 	if target.CWD != "" && target.CWD != "." {
 		cwd = filepath.Join(basePath, target.CWD)
 	}
+	env, err := requestInstanceEnv(site, r)
+	if err != nil {
+		writeJSON(w, map[string]any{"error": err.Error()})
+		return
+	}
 
 	// Terminal mode: spawn the user's terminal emulator with the command
 	// running inside, then return immediately. The UI handles this by
 	// skipping the modal and showing a toast.
 	if target.Output == config.CommandOutputTerminal {
-		script := terminalCommandScript(cwd, target.Command)
+		script := terminalCommandScript(cwd, target.Command, env...)
 		if err := openTerminalCommand(script); err != nil {
 			writeJSON(w, map[string]any{"error": err.Error()})
 			return
@@ -348,20 +353,33 @@ func handleCommandRun(w http.ResponseWriter, r *http.Request, site *config.Site,
 		return
 	}
 
-	streamShellRun(w, r.Context(), cwd, target.Command, target.Output == config.CommandOutputURL)
+	streamShellRun(w, r.Context(), cwd, target.Command, target.Output == config.CommandOutputURL, env...)
+}
+
+// requestInstanceEnv is the env a run for the request's ?instance= takes, so
+// the shims run as it; none is the main, and an undeclared one is refused.
+func requestInstanceEnv(site *config.Site, r *http.Request) ([]string, error) {
+	name := r.URL.Query().Get("instance")
+	if name == "" {
+		return nil, nil
+	}
+	if _, ok, err := site.ResolveInstance(name); !ok {
+		return nil, err
+	}
+	return []string{"LERD_INSTANCE=" + name}, nil
 }
 
 // streamShellRun execs shell in cwd and streams stdout/stderr to the client as
 // SSE (event: stdout|stderr), closing with a done frame carrying the exit code,
 // duration, and (when captureURL) a URL parsed from the output. Shared by the
 // command runner and the doctor fix runner so both produce an identical stream.
-func streamShellRun(w http.ResponseWriter, ctx context.Context, cwd, shell string, captureURL bool) {
+func streamShellRun(w http.ResponseWriter, ctx context.Context, cwd, shell string, captureURL bool, env ...string) {
 	cmd := exec.Command("sh", "-c", shell)
 	cmd.Dir = cwd
 	// Force colour on: the command runs against a pipe, so composer, artisan
 	// and friends would otherwise strip their ANSI escapes and the run modal
 	// would show a wall of grey.
-	cmd.Env = logcolor.Environ(append(os.Environ(), "PATH="+lerdcli.HostCommandPath(cwd)))
+	cmd.Env = logcolor.Environ(append(append(os.Environ(), "PATH="+lerdcli.HostCommandPath(cwd)), env...))
 	streamRun(w, ctx, cmd, captureURL)
 }
 
@@ -514,8 +532,12 @@ func streamHostAction(w http.ResponseWriter, line string, actionErr error) {
 // and the pause below. It is a handler rather than an ignore on purpose: an
 // ignored SIGINT is inherited by every child, and the command would stop
 // answering ctrl+c at all.
-func terminalCommandScript(cwd, command string) string {
-	return "trap 'true' INT\n" +
+func terminalCommandScript(cwd, command string, env ...string) string {
+	exports := ""
+	for _, e := range env {
+		exports += "export " + podman.ShellQuote(e) + "\n"
+	}
+	return "trap 'true' INT\n" + exports +
 		"cd " + podman.ShellQuote(cwd) + " && " + command +
 		"\nprintf '\\n[press any key to close]'\nread -n 1 -s -r 2>/dev/null || read"
 }

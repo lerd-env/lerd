@@ -203,6 +203,8 @@ type Options struct {
 	// OnCheck, when set, receives each check as soon as it finishes, labelled,
 	// so a caller can show findings before the slowest container exec returns.
 	OnCheck func(Check)
+	// Instance checks that instance of an app with instances; empty is the main.
+	Instance string
 }
 
 // notifier wraps OnCheck so it sees each check labelled and is never called
@@ -234,6 +236,11 @@ func RunWith(ctx context.Context, path string, fw *config.Framework, opts Option
 	add := func(c Check) {
 		resp.add(c)
 		notify(c)
+	}
+	inst, err := resolveInstance(path, opts.Instance)
+	if err != nil {
+		add(Check{Name: "instance", Status: StatusFail, Detail: err.Error()})
+		return resp
 	}
 	if c, ok := checkProjectConfig(path, fw); ok {
 		add(c)
@@ -299,7 +306,7 @@ func RunWith(ctx context.Context, path string, fw *config.Framework, opts Option
 	var webTasks []func() (Check, bool)
 	if !opts.Quick {
 		webTasks = []func() (Check, bool){
-			func() (Check, bool) { return checkHTTPResponse(path) },
+			func() (Check, bool) { return checkHTTPResponseAt(path, inst.domain) },
 			func() (Check, bool) { return checkSlowRoutes(path) },
 		}
 	}
@@ -323,7 +330,7 @@ func RunWith(ctx context.Context, path string, fw *config.Framework, opts Option
 		if dbBroken && spec.Type == "command" && spec.Fix != "" && spec.Fix == migrateFix(fw) {
 			continue
 		}
-		tasks = append(tasks, func() (Check, bool) { return runDeclaredCheck(ctx, path, envPath, envFormat, spec) })
+		tasks = append(tasks, func() (Check, bool) { return runDeclaredCheck(ctx, path, envPath, envFormat, spec, inst) })
 	}
 	tasks = append(tasks, dependencyCheckTasks(ctx, path, fw, opts)...)
 	for _, c := range startChecks(tasks, notify)() {
@@ -567,10 +574,10 @@ func frameworkChecks(fw *config.Framework, projectDir string) []config.DoctorChe
 // runDeclaredCheck dispatches one store-declared check to its typed evaluator,
 // stamping the spec's label. An unknown type is skipped (ok=false) so a newer
 // store never errors an older binary.
-func runDeclaredCheck(ctx context.Context, path, envPath, envFormat string, spec config.DoctorCheck) (Check, bool) {
+func runDeclaredCheck(ctx context.Context, path, envPath, envFormat string, spec config.DoctorCheck, inst instanceRun) (Check, bool) {
 	// The declared env checks must read the file in the framework's own format,
 	// or a php-const / php-array config silently reads as an empty dotenv.
-	read := envfile.Reader(envPath, envFormat)
+	read := inst.overlay(envfile.Reader(envPath, envFormat))
 	var c Check
 	var ok bool
 	switch spec.Type {
@@ -581,7 +588,7 @@ func runDeclaredCheck(ctx context.Context, path, envPath, envFormat string, spec
 	case "symlink":
 		c, ok = checkSymlink(path, spec)
 	case "command":
-		c, ok = checkCommand(ctx, path, spec), true
+		c, ok = checkCommand(ctx, path, spec, inst.env...), true
 	default:
 		return Check{}, false
 	}
@@ -1084,14 +1091,14 @@ func checkSymlink(path string, spec config.DoctorCheck) (Check, bool) {
 // whose output contains FailIfErrorContains is still a real finding; anything
 // else degrades to "unknown" if UnknownOnError is set, so a wedged app never
 // turns the whole panel into an error.
-func checkCommand(ctx context.Context, path string, spec config.DoctorCheck) Check {
+func checkCommand(ctx context.Context, path string, spec config.DoctorCheck, env ...string) Check {
 	timeout := commandTimeout
 	if spec.TimeoutSeconds > 0 {
 		timeout = time.Duration(spec.TimeoutSeconds) * time.Second
 	}
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	out, exit, err := runCapture(cctx, path, spec.Command)
+	out, exit, err := runCapture(cctx, path, spec.Command, env...)
 	if err != nil || exit != 0 {
 		// A named error string means the command ran and reported the condition
 		// this check exists to catch, e.g. Laravel exits non-zero with "Migration
@@ -1552,10 +1559,11 @@ func Plural(n int, one, many string) string {
 // composer, and npm resolve to the container shims under launchd's restricted
 // PATH), mirroring the command runner. Returns combined output and the exit
 // code; a non-ExitError (couldn't even start) comes back as exit -1.
-func runCapture(ctx context.Context, cwd, command string) (string, int, error) {
+func runCapture(ctx context.Context, cwd, command string, env ...string) (string, int, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", command)
 	cmd.Dir = cwd
 	cmd.Env = append(os.Environ(), "PATH="+strings.Join(append([]string{config.PathWithBinDir()}, ToolDirs(cwd)...), string(os.PathListSeparator)))
+	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
