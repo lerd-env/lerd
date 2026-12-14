@@ -339,8 +339,10 @@ lerd service start mailpit </dev/null >/dev/null 2>&1
 mailpit_at() { podman port lerd-mailpit "$1/tcp" 2>/dev/null | grep -m1 -o '[0-9]*$'; }
 wait_for 30 curl -fsS "http://127.0.0.1:$(mailpit_at 8025)/api/v1/info"
 send_mail() {
-	printf 'From: vm@example.test\r\nTo: vm@example.test\r\nSubject: %s\r\n\r\nhi\r\n' "$1" >"$W/mail.eml"
-	curl -fsS "smtp://127.0.0.1:$(mailpit_at 1025)" --mail-from vm@example.test --mail-rcpt vm@example.test -T "$W/mail.eml"
+	# python, not curl: silverblue's curl is built without smtp.
+	python3 -I -c 'import smtplib, sys
+smtplib.SMTP("127.0.0.1", int(sys.argv[1])).sendmail("vm@example.test", ["vm@example.test"],
+    "From: vm@example.test\r\nTo: vm@example.test\r\nSubject: %s\r\n\r\nhi\r\n" % sys.argv[2])' "$(mailpit_at 1025)" "$1"
 }
 # Subjects carry the run's pid, since the bell keeps what earlier runs sent.
 bell_has="curl -fsS '$UI/api/notifications' | grep -q"
@@ -368,7 +370,8 @@ check "15.27 nothing runs before it is started" test ! -e "$DATA/vmproc/pid"
 check_out "15.27 a start the user has not allowed is refused" 'lerd plugin process on vmproc' lerd plugin process start vmproc server
 check "15.27 [partial] lerd plugin process on allows it" lerd plugin process on vmproc
 check "15.27 [partial] the plugin starts it through the API with its token" lerd vmproc:api POST /server/start
-check "15.27 it runs in the plugin's folder with its name" wait_for 15 grep -qx "server process $PDIR/vmproc" "$DATA/vmproc/env"
+# readlink: on bazzite /home links to /var/home, and pwd prints the resolved path.
+check "15.27 it runs in the plugin's folder with its name" wait_for 15 grep -qx "server process $(readlink -f "$PDIR")/vmproc" "$DATA/vmproc/env"
 check_out "15.27 lerd plugin process status shows it active" 'server +active' lerd plugin process status vmproc
 check_out "15.27 lerd status lists it" 'vmproc/server' lerd status
 check_out "15.27 the dashboard's services list carries it for the Workers card" '"plugin_process":"vmproc/server"' curl -fsS "$UI/api/services"

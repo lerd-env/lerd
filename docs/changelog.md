@@ -7,6 +7,40 @@ Lerd uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.1.0-beta.1] - 2026-12-14
+
+The MCP server catches up with the CLI. An assistant can now install and pick the language runtimes a framework declares, report and apply PHP, Node, nginx and host tool updates, turn on trust for the host's root CAs, point a project at an external server, read a compiled dev server's build output and see why a plugin failed.
+
+External servers now cover redis, Meilisearch and mail as well as databases, and any database can go on the snapshot schedule by itself, with or without a site. lerd-ui records resource history in the background and the Resources card charts it. Plugins can run long-lived processes lerd supervises and take over the caught-mail notification. Idle PHP-FPM pools can drop their children, and on macOS native the Podman Machine can stay stopped while nothing needs it.
+
+### Added
+
+- **The assistant can turn on trust for the host's root CAs** (#3034). The MCP runtime tool gains `trust_host_ca`, which runs `lerd php:trust-host-ca` and rebuilds the PHP images, or reports the current setting. An assistant that traces a curl error 60 to an internal host signed by a company CA can apply the fix itself.
+- **The assistant can report and apply runtime updates** (#3033). The runtime tool's `updates` lists the Node patches, host tools and nginx image with a newer release, and `update` applies one through `lerd node:update`, `nginx update`, `tools:update` or `php:update`. An nginx check that cannot reach the registry reports the error instead of reading as up to date.
+- **The assistant can list, install and pick language runtimes** (#3032). The runtime tool gains `lang_list`, `lang_install` and `lang_use`, which run `lerd runtime:list`, `runtime:install` and `runtime:use`, so an assistant setting up a Go, Rust or Python project can install the runtime its framework needs and pin it for one site.
+- **The plugin tool reads a plugin's recent failures** (#3041). A new `failures` action returns the five newest failures the plugin's Logs tab shows, each with the surface, what ran, its output and when, and says how many older ones there are.
+- **`lerd php:ondemand` lets idle PHP-FPM pools drop their children** (#3047). With it on, or with the new switch under "Sleep unused services" on System > lerd, every FPM container runs its pool as `pm = ondemand`, so children exit after the idle-suspend timeout instead of holding 50 to 75 MB per PHP version. Changing the timeout reaches running pools without a restart. It ships off, and the native macOS runtime already runs ondemand pools.
+- **Hindi and Bengali** (#3045). The dashboard and lerd.sh can now be shown in हिन्दी and বাংলা, which brings the dashboard to seventeen languages. The translations are machine-assisted, so a review from a native speaker is welcome.
+- **The Podman Machine can stay stopped in macOS native mode** (#2973). `lerd machine auto-stop`, also a toggle under System > Runtime, lets the VM stay down while nothing needs it, worked out from the units lerd would start as containers. When something that does need it starts, the VM boots first with a notice saying why, contributed by @prabowosd.
+- **The assistant can point a project at an external server** (#3031). The service tool's `use` action runs `lerd service use` in the project, so the db tools no longer stop at a site on a server lerd does not run. Adding the server stays the user's step with `lerd service external`, so its password never passes through the assistant.
+- **The logs tool reads a compiled dev server's build output** (#3030). A site whose framework declares `dev_server.build` lists a build source, so an assistant looking at a Rust, Go, Java or .NET site that answers "Build failed" can read the compiler's error.
+- **A failed env provider drops its old output** (#3001). When the `env_provider` command fails, or its changed command still waits for approval, lerd removes the values it provided on the last good run, so the app fails loudly instead of serving a secret the manager may have rotated, contributed by @raven-pierce.
+- **Plugins can run long-lived processes lerd supervises** (#2974). A `processes` key in plugin.yaml declares a name and an executable that lerd runs as `lerd-plugin-<plugin>-<process>`, under lerd-supervisor on macOS and as a systemd user unit on Linux. The plugin starts and stops it with `lerd plugin process start|stop` or its own token, running in the background is a permission the user grants once, and removing the plugin removes its units, contributed by @prabowosd.
+- **The env provider runs where a daemon can find its CLI** (#3002). lerd runs the `env_provider` with the PATH `lerd run` builds plus `~/.local/bin` and the Homebrew, Linuxbrew and snap prefixes, so a run started by the watcher at boot or by the dashboard finds `op` or `doppler` as a shell does, contributed by @raven-pierce.
+- **`site:doctor` skips the env drift check for a site with an env provider** (#3003). Such a site keeps the provided keys out of `.env` on purpose, so the check warned about each of them on every run, contributed by @raven-pierce.
+- **Resource history, charted** (#2960, #2979, #2984). lerd-ui records a sample every minute for as long as it runs and keeps a week of them. The Resources card's Show all dialog charts it by kind for 15m, 1h, 24h or 7d, for memory or CPU, and a click pins a moment so the list below shows what was running then. On macOS the history includes the Podman VM's own footprint, contributed by @JonPurvis.
+- **External redis, Meilisearch and mail servers** (#2972). `lerd service external` now accepts any preset whose role lerd can check, connects before it saves anything, and keeps the password or key in the same 0600 file a database's is. `lerd service use <name>` puts the server in place of whatever filled that role in `.lerd.yaml` and writes the keys the framework definition declares for it, contributed by @prabowosd.
+- **Stripe thin events** (#2985). `lerd stripe:listen` and `lerd stripe:config` take `--thin-events` and `--thin-path`, so an app on Stripe's v2 API receives events such as `v2.core.account.updated`, on the webhook path alone or on a route of their own. Running `lerd stripe:listen` again now restarts a listener that is already running with the new settings.
+- **A plugin can announce caught mail and link to one item in its tab** (#2980). A plugin that `provides: mail_notification` is run with the mail's id in place of lerd's own notification while the user lets it notify, and a link to a plugin's site tab can name one item as `#sites/<domain>/plugin:<name>/<id>`. Clicking a native notification on Linux now works when lerd-ui started before the desktop session.
+- **Any database can go on the snapshot schedule** (#2966). `lerd db:snapshot:auto database <service> <name> on|off`, the db tool's `auto_set` and the clock on every card of the Databases grid opt in a database no site points at. A site served from the host whose connection URL names 127.0.0.1 now resolves to the service its `.lerd.yaml` lists, which also helps `db:snapshot`, `db:shell` and worktree database cloning.
+- **Host-local DNS upstreams** (#2888). A DNS proxy on the host, such as ctrld on `127.0.0.1#5354`, can now be pinned in System > DNS or `dns.upstream`. On NetworkManager with systemd-resolved, lerd keeps the pin across reconnects so DHCP resolvers do not bypass it, contributed by @SHJordan.
+
+### Changed
+
+- **One Disk dialog on the Resources card** (#3015). "Disk used by Lerd" and "Reclaim disk" are now one dialog, with lerd's images marked in use or idle above what a cleanup would take back, and it stays open on what is left after a reclaim, contributed by @JonPurvis.
+
+---
+
 ## [2.0.1] - 2026-12-14
 
 A patch for the 2.0 line: a Go toolchain update for five standard library advisories, two dashboard hardening fixes, and the fixes found since 2.0.0 shipped.
