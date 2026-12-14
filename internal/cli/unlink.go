@@ -20,6 +20,7 @@ func init() {
 	siteops.RemoveProvidedEnv = dropSiteEnv
 	siteops.StopSiteWorkers = func(site *config.Site) {
 		stopWorkersByName(site, collectRunningWorkers(site))
+		removeSiteProcesses(site.Name)
 		// collectRunningWorkers only reports active units (correct for pause,
 		// which resumes them later). On unlink the site is going away, so tear
 		// the dev-server unit down unconditionally — a stopped or failed one

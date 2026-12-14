@@ -75,9 +75,7 @@ func PauseSite(name string) error {
 		return nil
 	}
 
-	running := collectRunningWorkers(site)
-
-	stopWorkersByName(site, running)
+	running := stopSiteWorkersForPause(site)
 
 	// Stop the custom container when pausing a custom container site.
 	if site.IsCustomContainer() {
@@ -127,6 +125,23 @@ func PauseSite(name string) error {
 	autoStopUnusedFPMs()
 
 	return nil
+}
+
+// stopSiteWorkersForPause stops the site's running workers and plugin
+// processes and returns their names, for unpause to start again.
+func stopSiteWorkersForPause(site *config.Site) []string {
+	running := collectRunningWorkers(site)
+	stopWorkersByName(site, running)
+	procs := runningSiteProcesses(site)
+	stopSiteProcesses(site, procs)
+	return append(running, procs...)
+}
+
+// resumeSiteWorkers starts again the workers and plugin processes a pause or
+// an idle suspend stopped.
+func resumeSiteWorkers(site *config.Site, workers []string, phpVersion string) {
+	resumeWorkersByName(site, workers, phpVersion)
+	resumeSiteProcesses(site, workers)
 }
 
 // siteContainerUnit returns the per-site container unit name for a
@@ -343,8 +358,7 @@ func UnpauseSite(name string) error {
 	}
 	refreshHostProxyEnvOnResume(site, resumeMode)
 
-	resumed := site.PausedWorkers
-	resumeWorkersByName(site, resumed, phpVersion)
+	resumeSiteWorkers(site, site.PausedWorkers, phpVersion)
 
 	site.Paused = false
 	site.PausedWorkers = nil

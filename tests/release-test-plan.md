@@ -1828,6 +1828,17 @@ prove what it draws through the API it reads.
       `lerd plugin process off`, and by removing the plugin
 - [ ] The MCP `plugin` tool's `failures` returns a plugin's latest failures,
       newest first, and refuses a name that is not a plugin's
+- [ ] A plugin process declared with `site: true` refuses a start without a
+      site, runs once per site started with `--site <site>` as the unit
+      `lerd-plugin-<plugin>-<process>_<site>` with `LERD_SITE` set, shows as
+      `<plugin>/<process>@<site>` in `lerd status` and beside the workers on the
+      site's Workers card, whose switch stops and starts it, stops with its unit
+      gone when the site is paused and
+      comes back on unpause, sleeps with its idle site and wakes on the next
+      request, is stopped when its site is unlinked while another site's keeps
+      running, and is stopped by removing the plugin; with `lerd idle services
+      on`, a process that belongs to no site sleeps once every site is idle and
+      wakes on the next request to any of them
 
 ## Phase 16 — two users on one machine (Linux)
 

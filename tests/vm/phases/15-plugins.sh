@@ -15,8 +15,12 @@ SHARE_BINARY=$HOME/.local/bin/lerd-vmshare-test
 
 # A run left half way leaves plugins, a service and a catalog server behind.
 cleanup() {
-	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare vmmail vmproc; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
+	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare vmmail vmproc vmsite; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
 	rm -f "$SHARE_BINARY"
+	if [ -d "$PROJECTS/vmsitegone" ]; then
+		(cd "$PROJECTS/vmsitegone" && lerd unlink </dev/null >/dev/null 2>&1)
+		rm -rf "${PROJECTS:?}/vmsitegone"
+	fi
 	lerd service remove vmplugcache </dev/null >/dev/null 2>&1
 	pkill -f "http.server $CATPORT" 2>/dev/null
 	if [ -f "$HOME/.config/systemd/user/lerd-ui.service.d/vm-catalog.conf" ]; then
@@ -388,6 +392,52 @@ check "15.27 and stops it" wait_for 15 bash -c "! kill -0 \$(cat '$DATA/vmproc/p
 check "15.27 [partial] allowed and started once more" bash -c "lerd plugin process on vmproc && lerd plugin process start vmproc server"
 check "15.27 [partial] removing the plugin" lerd plugin remove vmproc
 check "15.27 stops its process" wait_for 15 bash -c "! kill -0 \$(cat '$DATA/vmproc/pid') 2>/dev/null"
+
+# A site process: one unit per site the plugin starts it for, which pauses,
+# sleeps and unlinks with that site.
+write_plugin "$W/vmsite" $'api_version: 1\nname: vmsite\nprocesses:\n  - {name: tunnel, run: bin/tunnel, site: true}\n  - {name: hub, run: bin/tunnel}\n' \
+	bin/tunnel $'#!/bin/sh\nk=${LERD_SITE:-hub}\necho "$LERD_SITE $LERD_DOMAIN" >"$LERD_PLUGIN_DATA/env-$k"\necho $$ >"$LERD_PLUGIN_DATA/pid-$k"\nexec sleep 600\n'
+siteproc_up() { kill -0 "$(cat "$DATA/vmsite/pid-$1" 2>/dev/null)" 2>/dev/null; }
+siteproc_down() { ! siteproc_up "$1"; }
+check "15.29 [partial] a plugin with a site process installs" lerd plugin install "$W/vmsite"
+check "15.29 [partial] allowed to run in the background" lerd plugin process on vmsite
+check_out "15.29 a start without a site is refused" 'runs for a site' lerd plugin process start vmsite tunnel
+check "15.29 [partial] started for the site" lerd plugin process start vmsite tunnel --site "$name"
+check "15.29 it gets its site" wait_for 15 grep -qx "$name $host" "$DATA/vmsite/env-$name"
+check_out "15.29 lerd plugin process status names the site" "tunnel +$name +active" lerd plugin process status vmsite
+check_out "15.29 lerd status lists it" "vmsite/tunnel@$name" lerd status
+check_out "15.29 the site's Workers card lists it" '"label":"vmsite/tunnel"' curl -fsS "$UI/api/sites"
+toggle() { curl -s -X POST -H "X-Lerd-CSRF: 1" "$UI/api/sites/$host/worker:plugin-vmsite-tunnel:$1"; }
+check_out "15.29 [partial] its switch on the card stops it" '"ok": ?true' toggle stop
+check "15.29 the switch's stop ends it" wait_for 15 siteproc_down "$name"
+check_out "15.29 [partial] and its switch starts it again" '"ok": ?true' toggle start
+check "15.29 the switch's start runs it" wait_for 15 siteproc_up "$name"
+check "15.29 [partial] lerd pause" lerd pause "$name"
+check "15.29 pausing the site stops it" wait_for 15 siteproc_down "$name"
+check_out "15.29 and removes its unit" 'tunnel +inactive' lerd plugin process status vmsite
+check_out "15.29 a start for the paused site is refused" 'paused' lerd plugin process start vmsite tunnel --site "$name"
+check "15.29 [partial] lerd unpause" lerd unpause "$name"
+check "15.29 unpausing brings it back" wait_for 15 siteproc_up "$name"
+check "15.29 [partial] a process that belongs to no site is started" lerd plugin process start vmsite hub
+check "15.29 [partial] lerd idle on with a 1m timeout, services sleeping too" bash -c "lerd idle on && lerd idle timeout 1m && lerd idle services on"
+check "15.29 it sleeps with its idle site" wait_for 150 siteproc_down "$name"
+check "15.29 the one that belongs to no site sleeps once every site is idle" wait_for 150 siteproc_down hub
+curl -ks -o /dev/null "http://$host/"
+check "15.29 a request to the site wakes it" wait_for 60 siteproc_up "$name"
+check "15.29 and wakes the one that belongs to no site" wait_for 60 siteproc_up hub
+check "15.29 [partial] lerd idle off" bash -c "lerd idle services off; lerd idle off"
+gone=$PROJECTS/vmsitegone
+mkdir -p "$gone" && echo '<?php echo 1;' >"$gone/index.php"
+check "15.29 [partial] a second site is linked" bash -c "cd '$gone' && lerd link"
+gname=$(site_name "$gone")
+check "15.29 [partial] started for the second site too" lerd plugin process start vmsite tunnel --site "$gname"
+check "15.29 it runs beside the first" wait_for 15 siteproc_up "$gname"
+check "15.29 [partial] the second site is unlinked" bash -c "cd '$gone' && lerd unlink </dev/null"
+check "15.29 unlinking stops its process" wait_for 15 siteproc_down "$gname"
+check "15.29 and leaves the first site's running" siteproc_up "$name"
+rm -rf "${gone:?}"
+check "15.29 [partial] removing the plugin" lerd plugin remove vmsite
+check "15.29 stops the site's process" wait_for 15 siteproc_down "$name"
 
 check "15.19 [partial] lerd plugin remove takes the plugin away" lerd plugin remove vmplug
 check "15.19 its data folder is kept" test -s "$DATA/vmplug/events.log"

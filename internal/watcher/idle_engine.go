@@ -100,6 +100,9 @@ type idleEngine struct {
 	// activity keys that keep each one awake, refreshed every tick.
 	sleeping map[string]bool
 	svcKeys  map[string][]string
+	// procsAsleep says plugin processes that belong to no site are asleep, so a
+	// request wakes them without reading the disk.
+	procsAsleep bool
 	// svcMu runs one service suspend or wake at a time, so a site's workers
 	// resume only after the services they need are up.
 	svcMu sync.Mutex
@@ -142,6 +145,7 @@ func newIdleEngine(t *idle.Tracker) *idleEngine {
 	for _, name := range config.IdleSuspendedServices() {
 		e.sleeping[name] = true
 	}
+	e.procsAsleep = len(config.IdleSuspendedPluginProcesses()) > 0
 	// Seed from persisted state so a lerd-ui restart remembers which sites and
 	// worktrees are suspended and resumes them on the next request rather than
 	// leaving their workers stopped with no memory.
@@ -295,6 +299,7 @@ func (e *idleEngine) tick() {
 		e.tickWorktrees(&s, enabled, timeout, now)
 	}
 	e.tickServices(enabled && cfg.IdleSuspend.Services, timeout, now)
+	e.tickPluginProcesses(enabled && cfg.IdleSuspend.Services, timeout, now, reg.Sites)
 }
 
 // tickWorktrees evaluates each of the site's worktrees for suspend/resume, read
@@ -399,6 +404,7 @@ func (e *idleEngine) OnActivity(key string) {
 		return
 	}
 	e.wakeServicesAsync(e.sleepingFor(key))
+	e.wakePluginProcessesAsync()
 	e.mu.Lock()
 	suspended := e.suspended[key]
 	e.mu.Unlock()

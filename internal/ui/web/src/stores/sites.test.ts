@@ -417,4 +417,25 @@ describe('sites store', () => {
     expect(String(fetchMock.mock.calls[1][0])).toMatch(/\/worker:queue:start\?branch=feat&instance=eu$/);
     vi.unstubAllGlobals();
   });
+
+  it('counts a site plugin process among its workers', async () => {
+    const { runningWorkerDots, idleWorkerDots, siteWorkerFailing, siteHasWorkers, siteHasLogSources } = await import('./sites');
+    const running = {
+      domain: 'shop.test',
+      plugin_processes: [{ name: 'plugin-relay-tunnel', label: 'relay/tunnel', running: true }]
+    };
+    expect(siteHasWorkers(running)).toBe(true);
+    expect(siteHasLogSources(running)).toBe(true);
+    expect(runningWorkerDots(running).map((d) => d.label)).toEqual(['relay/tunnel']);
+    expect(siteWorkerFailing(running)).toBe(false);
+    expect(
+      siteWorkerFailing({ domain: 'shop.test', plugin_processes: [{ name: 'plugin-relay-tunnel', label: 'relay/tunnel', running: false, failing: true }] })
+    ).toBe(true);
+    const asleep = {
+      domain: 'shop.test',
+      idle_suspended_workers: ['plugin-relay-tunnel'],
+      plugin_processes: [{ name: 'plugin-relay-tunnel', label: 'relay/tunnel', running: false }]
+    };
+    expect(idleWorkerDots(asleep).map((d) => d.label)).toEqual(['relay/tunnel']);
+  });
 });

@@ -176,6 +176,9 @@ type EnrichedSite struct {
 
 	// Custom framework workers
 	FrameworkWorkers []WorkerInfo
+	// PluginProcesses are the plugin processes run for the site, which the
+	// plugin starts and stops.
+	PluginProcesses []WorkerInfo
 
 	// WorkerOptions maps a worker name to the values its definition lets a
 	// project change (a tune_command placeholder each), paired with what this
@@ -439,6 +442,7 @@ func Enrich(s config.Site, flags EnrichFlag) EnrichedSite {
 		}
 		e.enrichWorkers(fw, hasFw)
 		e.enrichInstances(s, fw)
+		e.PluginProcesses = sitePluginProcesses(e.Name, e.IdleSuspendedWorkers)
 	}
 
 	if flags&EnrichGit != 0 {

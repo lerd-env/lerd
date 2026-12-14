@@ -131,9 +131,9 @@ func answer(cfg *config.GlobalConfig, name, perm string) (allowed bool, scope st
 	return cfg.PluginPermission(name, perm)
 }
 
-// Scope is what an answer to perm covers, so an update that changes it is
-// asked again: a hash of each schedule's name, interval and executable, or of
-// each process's name and executable, a fixed size however many there are.
+// Scope is what an answer to perm covers, so an update changing it asks again:
+// a fixed-size hash of each schedule's name, interval and executable, or each
+// process's name, executable and whether it runs per site.
 func Scope(p *Plugin, perm string) string {
 	var parts []string
 	switch perm {
@@ -143,7 +143,12 @@ func Scope(p *Plugin, perm string) string {
 		}
 	case PermissionProcess:
 		for _, proc := range p.Processes {
-			parts = append(parts, proc.Name+" "+proc.Run)
+			part := proc.Name + " " + proc.Run
+			// Only when set, so answers given before the key existed still hold.
+			if proc.Site {
+				part += " site"
+			}
+			parts = append(parts, part)
 		}
 	default:
 		return ""
