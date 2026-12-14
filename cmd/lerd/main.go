@@ -653,6 +653,10 @@ func newWatchCmd() *cobra.Command {
 								fmt.Printf("[WARN] nginx reload: %v\n", err)
 							}
 						}
+						// Containers resolve a worktree's domains only through this file.
+						if err := podman.WriteContainerHosts(); err != nil {
+							fmt.Printf("[WARN] container hosts file: %v\n", err)
+						}
 						// Teach the access feed the new domain now, so the worktree's
 						// first request lands in its request timing rather than nowhere.
 						watcher.RefreshWorktreeIndex()
@@ -694,6 +698,9 @@ func newWatchCmd() *cobra.Command {
 							if err := webserver.Reload(); err != nil {
 								fmt.Printf("[WARN] nginx reload: %v\n", err)
 							}
+						}
+						if err := podman.WriteContainerHosts(); err != nil {
+							fmt.Printf("[WARN] container hosts file: %v\n", err)
 						}
 						cli.DropOrphanedWorktreeLANShares(site, liveBranchesForSite(site))
 						refreshFrankenPHPWorktreeMounts(site)

@@ -2040,6 +2040,8 @@ began.
 - [ ] From another address without full access, the dashboard's instance add
       and remove answer **403** and leave `.lerd.yaml` as it was
 - [ ] The site answers **200** after all of it
+- [ ] PHP in the container resolves `eu.<site>`, `<branch>.<site>` and
+      `<branch>.eu.<site>` by name
 
 ## Sign-off
 

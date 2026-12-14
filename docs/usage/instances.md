@@ -52,6 +52,8 @@ lerd instance add ap --database acme_ap --env APP_REGION=ap
 
 Each instance is served on its own domains, and every request names its instance to PHP as `LERD_INSTANCE`, next to `LERD_SITE`. The app's own domain no longer boots the app, since a request there would belong to no instance. It serves a page that lists the instances and links to each.
 
+lerd's containers resolve every instance domain, and each worktree's, to nginx, so PHP can call another instance, or itself on a branch, by its URL.
+
 A secured app covers its instances with its own certificate. After you add an instance with a domain outside the app's domain, run `lerd link` again so the certificate carries it. A TLD change moves the instances' declared domains to the new TLD in the certificate too.
 
 A worktree cannot take an instance's name as its branch label, since both would answer on the same domain. Pausing the app pauses every instance. An instance domain that another linked site already serves stays with that site. lerd refuses one of the app's own domains, which serve the page that lists the instances, and a domain that another instance, of this app or another, already declares.

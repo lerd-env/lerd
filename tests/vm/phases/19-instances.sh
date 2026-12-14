@@ -137,6 +137,15 @@ check_out "19.20 [partial] it runs as the instance, on the worktree" "^eu\|eu\|.
 wt="$DEMO_DIR/$(basename "$DEMO_DIR")-$b"
 slug=$(basename "$wt" | tr . -)
 check_out "19.21 an instance whose database is the worktree's copy of eu's is refused" "would be both" bash -c "cd '$wt' && lerd db:isolate </dev/null >/dev/null 2>&1 && cd '$DEMO_DIR' && lerd instance add 'eu-$b' </dev/null 2>&1"
+# gethostbyname hands back the name itself when nothing resolves it.
+container_resolves() {
+	local h ip
+	for h in "eu.$host" "$b.$host" "$b.eu.$host"; do
+		ip=$(lerd php -r "echo gethostbyname('$h');" </dev/null 2>/dev/null)
+		[ -n "$ip" ] && [ "$ip" != "$h" ] || { echo "$h does not resolve"; return 1; }
+	done
+}
+check "19.34 PHP in the container resolves an instance's, a worktree's and a worktree instance's domain" container_resolves
 
 # The worktree runs the queue once per instance and never as none. Jobs
 # dispatched by a request to <branch>.eu run there, as eu on that branch.
