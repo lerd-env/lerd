@@ -436,14 +436,5 @@ mcp_ok() {
 	grep -q '"result"' <<<"$out" && ! grep -q '"isError":true' <<<"$out"
 }
 
-# mcp_ok <tool> <json-arguments>: mcp_call that fails unless the reply is a
-# tool result without isError, so a crash or timeout does not pass.
-mcp_ok() {
-	local out
-	out=$(mcp_call "$@")
-	echo "$out"
-	grep -q '"result"' <<<"$out" && ! grep -q '"isError":true' <<<"$out"
-}
-
 _summary() { echo "SUMMARY $PHASE: $PASSES pass, $FAILS fail, $SKIPS skip, $TODOS todo"; }
 trap _summary EXIT
