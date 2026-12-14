@@ -1286,6 +1286,8 @@
   "system_idle_minutes": "dakika",
   "system_idle_services": "Kullanılmayan servisleri uyut",
   "system_idle_servicesHint": "Bir servisi kullanan tüm siteler boşta kaldığında servisi de durdurur. Sonraki istek veya panel ziyareti onu uyandırır.",
+  "system_idle_fpm": "Boştaki PHP-FPM belleğini serbest bırak",
+  "system_idle_fpmHint": "PHP-FPM alt süreçleri yukarıdaki süre boyunca boşta kaldığında kapanır, böylece kimsenin kullanmadığı bir PHP sürümü uygulama belleği tutmaz. Değiştirmek PHP-FPM konteynerlerini ve worker'larını yeniden başlatır.",
   "system_idle_timeoutLabel": "Boşta kalma süresi",
   "system_idle_title": "Boşta askıya alma",
   "system_idle_toggleOff": "Boşta askıya almayı devre dışı bırak",

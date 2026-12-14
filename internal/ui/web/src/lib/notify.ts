@@ -206,8 +206,8 @@ export function notificationSeverity(kind: string, failed: boolean): NotifySever
 // happened while no dashboard was open. This store is the page's copy,
 // reloaded on connect and whenever another window reads or clears it.
 const LEGACY_HISTORY_KEY = 'lerd:notify:history';
-// The server keeps more than this, since kinds the prefs hide still take rows.
-const historyLimit = 50;
+// Matches notifyhistory.Limit, the most rows the server ever returns.
+const historyLimit = 200;
 
 export interface NotificationRecord extends InAppNotification {
   at: number;

@@ -215,7 +215,7 @@ The server also sends short instructions when a client connects, telling the ass
 | `request` | `list` (a site's recent requests and their ids), `lenses` (events per lens for one request, plus the issues they hold: N+1 and slow queries first, then exceptions, error logs, failed HTTP, failed jobs and browser errors), `lens` (one lens's events, paged) |
 | `worktree` | `list`, `add`, `remove`, `wait`, `db_isolate`, `db_share` |
 | `workspace` | `list`, `create`, `rename`, `delete`, `assign`, `move` |
-| `plugin` | `guide` (how to build a plugin, read first), `new`, `list`, `install` (from a local folder) |
+| `plugin` | `guide` (how to build a plugin, read first), `new`, `list`, `install` (from a local folder), `failures` (why a plugin's command, hook or process failed) |
 
 `queue_start`, `horizon_start`, `reverb_start` and `schedule_start`, and their `_stop` pairs, are `start` and `stop` for that worker. They take the same path as `lerd worker start`, so the framework definition decides whether the worker applies, such as Horizon only on a Redis queue, and how it runs, such as the scheduler on its timer.
 

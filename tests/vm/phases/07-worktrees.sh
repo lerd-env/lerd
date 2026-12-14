@@ -151,6 +151,9 @@ if [ "$scheme" = https ]; then
 fi
 lerd worktree remove --force "$(wt "vmo$tag")" </dev/null >/dev/null 2>&1
 git branch -q -D "vmo$tag" 2>/dev/null
+key=$(grep '^APP_KEY=' .env)
+printf '  APP_KEY: ""\n' >>.lerd.yaml
+check "7.31 [partial] an empty APP_KEY in env_overrides leaves the main checkout's key in place" bash -c "[ -n '${key#APP_KEY=}' ] && lerd env >/dev/null 2>&1 && grep -Fqx '$key' .env"
 printf '  DB_CONNECTION: vmskipped\n' >>.lerd.yaml
 check_out "7.31 [partial] lerd env skips a connection key env_overrides sets in the main checkout" 'DB_CONNECTION, skipped in the main checkout' bash -c "lerd env 2>&1; ! grep -q '^DB_CONNECTION=vmskipped' .env"
 cp /tmp/lerd-vm-lerd.yaml .lerd.yaml && cp /tmp/lerd-vm-env .env
@@ -171,6 +174,8 @@ git -C "$nest/inner" worktree add -q "$nest/inner-vmnb$tag" -b "vmnb$tag"
 echo "<?php echo 'inner-branch';" >"$nest/inner-vmnb$tag/public/index.php"
 git -C "$nest/outer" worktree add -q "$nest/outer-vmnc$tag" -b "vmnc$tag"
 check "the nested and outer worktree vhosts appear" wait_for 120 test -f "$confd/$inner_wt.conf" -a -f "$confd/$outer_wt.conf"
+# The vhost file lands before nginx reloads it, so wait until it serves the branch.
+check "and the nested worktree serves its branch" wait_for 30 bash -c "[ \"\$(curl -k -s --max-time 10 http://$inner_wt)\" = inner-branch ]"
 git -C "$nest/outer" worktree remove --force "$nest/outer-vmnc$tag"
 wait_for 120 test ! -f "$confd/$outer_wt.conf"
 check_out "7.32 [partial] removing the outer site's worktree leaves the nested site's worktree serving its branch" '^inner-branch$' curl -k -s --max-time 30 "http://$inner_wt"

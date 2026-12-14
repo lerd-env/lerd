@@ -1286,6 +1286,8 @@
   "system_idle_minutes": "minutos",
   "system_idle_services": "Adormecer serviços sem uso",
   "system_idle_servicesHint": "Também para um serviço quando todos os sites que o usam estão ociosos. O próximo pedido ou visita ao painel acorda-o.",
+  "system_idle_fpm": "Liberar memória do PHP-FPM ocioso",
+  "system_idle_fpmHint": "Os processos filhos do PHP-FPM terminam depois de ficarem ociosos pelo tempo acima, assim uma versão do PHP que ninguém usa não retém memória da aplicação. Alternar reinicia os contêineres PHP-FPM e os seus workers.",
   "system_idle_timeoutLabel": "Tempo de inatividade",
   "system_idle_title": "Suspensão por inatividade",
   "system_idle_toggleOff": "Desativar suspensão por inatividade",

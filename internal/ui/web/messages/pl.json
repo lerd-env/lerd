@@ -1286,6 +1286,8 @@
   "system_idle_minutes": "minuty",
   "system_idle_services": "Usypiaj nieużywane usługi",
   "system_idle_servicesHint": "Zatrzymuje też usługę, gdy każda korzystająca z niej witryna jest bezczynna. Następne żądanie lub otwarcie panelu ją wybudza.",
+  "system_idle_fpm": "Zwalniaj pamięć bezczynnego PHP-FPM",
+  "system_idle_fpmHint": "Procesy potomne PHP-FPM kończą się po bezczynności trwającej tyle, co limit powyżej, więc nieużywana wersja PHP nie trzyma pamięci aplikacji. Przełączenie restartuje kontenery PHP-FPM i ich workery.",
   "system_idle_timeoutLabel": "Limit bezczynności",
   "system_idle_title": "Wstrzymanie przy bezczynności",
   "system_idle_toggleOff": "Wyłącz wstrzymanie przy bezczynności",
