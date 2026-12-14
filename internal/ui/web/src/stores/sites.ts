@@ -169,7 +169,7 @@ export interface Site {
   tunnel_tool?: string;
   tunnel_external?: boolean;
   framework_workers?: FrameworkWorker[];
-  // Plugin processes run for the site, started and stopped by their plugin.
+  // Plugin processes run for the site, switched on and off like its workers.
   plugin_processes?: FrameworkWorker[];
   worker_options?: Record<string, WorkerOption[]>;
   last_request_at?: number;

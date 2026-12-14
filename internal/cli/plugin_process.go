@@ -260,6 +260,11 @@ func startProcessUnit(plugin, process, site string) error {
 		return err
 	}
 	defer unlock()
+	return startProcessUnitLocked(plugin, process, site)
+}
+
+// startProcessUnitLocked is startProcessUnit for a caller holding the lock.
+func startProcessUnitLocked(plugin, process, site string) error {
 	unit := processUnit(plugin, process, site)
 	changed, err := services.Mgr.WriteServiceUnitIfChanged(unit, pluginProcessUnitContent(plugin, process, site))
 	if err != nil {

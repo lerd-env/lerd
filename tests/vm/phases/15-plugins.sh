@@ -425,7 +425,9 @@ check "15.29 the one that belongs to no site sleeps once every site is idle" wai
 curl -ks -o /dev/null "http://$host/"
 check "15.29 a request to the site wakes it" wait_for 60 siteproc_up "$name"
 check "15.29 and wakes the one that belongs to no site" wait_for 60 siteproc_up hub
+check "15.29 the one that belongs to no site sleeps again" wait_for 150 siteproc_down hub
 check "15.29 [partial] lerd idle off" bash -c "lerd idle services off; lerd idle off"
+check "15.29 turning idle off wakes it" wait_for 60 siteproc_up hub
 gone=$PROJECTS/vmsitegone
 mkdir -p "$gone" && echo '<?php echo 1;' >"$gone/index.php"
 check "15.29 [partial] a second site is linked" bash -c "cd '$gone' && lerd link"

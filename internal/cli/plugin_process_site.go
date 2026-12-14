@@ -96,7 +96,7 @@ func resumeSiteProcesses(site *config.Site, workers []string) {
 	}
 }
 
-func resumeSiteProcess(plugin, process, site string) error {
+func resumeSiteProcess(plugin, process, siteName string) error {
 	p, err := plugins.Find(plugin)
 	if err != nil {
 		return err
@@ -107,7 +107,21 @@ func resumeSiteProcess(plugin, process, site string) error {
 	if err := processesAllowed(p); err != nil {
 		return err
 	}
-	return startProcessUnit(plugin, process, site)
+	unlock, err := config.LockPluginProcesses()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	// Checked under the lock a stop takes, so a stop since the list was read holds.
+	site, err := config.FindSite(siteName)
+	if err != nil {
+		return err
+	}
+	worker := plugins.ProcessWorker(plugin, process)
+	if !slices.Contains(site.IdleSuspendedWorkers, worker) && !slices.Contains(site.PausedWorkers, worker) {
+		return nil
+	}
+	return startProcessUnitLocked(plugin, process, siteName)
 }
 
 // forgetSiteProcess takes a stopped process off the lists a wake or an unpause
@@ -168,7 +182,16 @@ func SuspendGlobalPluginProcesses(units []string) []string {
 // WakeGlobalPluginProcesses starts again the units idle-suspend put to sleep.
 // One the plugin no longer declares, or the user no longer allows, stays down.
 func WakeGlobalPluginProcesses(units []string) {
+	unlock, err := config.LockPluginProcesses()
+	if err != nil {
+		return
+	}
+	defer unlock()
 	for _, u := range units {
+		// Checked under the lock a stop takes, so a stop since the list was read holds.
+		if !slices.Contains(config.IdleSuspendedPluginProcesses(), u) {
+			continue
+		}
 		_ = config.SetPluginProcessIdleSuspended(u, false)
 		plugin, process, site, ok := plugins.ParseProcessUnit(u)
 		if !ok || site != "" {
@@ -191,5 +214,5 @@ func resumeGlobalProcess(plugin, process string) error {
 	if err := processesAllowed(p); err != nil {
 		return err
 	}
-	return startProcessUnit(plugin, process, "")
+	return startProcessUnitLocked(plugin, process, "")
 }

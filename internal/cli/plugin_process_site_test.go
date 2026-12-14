@@ -53,8 +53,12 @@ func TestResumeWorkersForIdle_WakesTheSitesPluginProcesses(t *testing.T) {
 	f, site := siteProcessFixture(t)
 	delete(f.units, "lerd-plugin-relay-tunnel_shop")
 	delete(f.states, "lerd-plugin-relay-tunnel_shop")
+	asleep := []string{"plugin-relay-tunnel", "plugin-relay-server", "plugin-relay-gone"}
+	if err := config.SetSiteIdleSuspendedWorkers(site.Name, asleep); err != nil {
+		t.Fatal(err)
+	}
 
-	ResumeWorkersForIdle(site, []string{"plugin-relay-tunnel", "plugin-relay-server", "plugin-relay-gone"})
+	ResumeWorkersForIdle(site, asleep)
 	if f.states["lerd-plugin-relay-tunnel_shop"] != "active" {
 		t.Errorf("the plugin process did not wake: %v", f.states)
 	}
@@ -105,6 +109,9 @@ func TestPauseStopsAndUnpauseRestartsPluginProcesses(t *testing.T) {
 	}
 	if _, ok := f.units["lerd-plugin-relay-tunnel_shop"]; ok {
 		t.Error("the paused site's plugin process unit is still there")
+	}
+	if err := config.SetSitePaused(site.Name, true, stopped); err != nil {
+		t.Fatal(err)
 	}
 	site.Paused = true
 	resumeSiteWorkers(site, stopped, site.PHPVersion)
@@ -180,5 +187,50 @@ func TestGlobalPluginProcesses_SleepWakeAndAStopThatHolds(t *testing.T) {
 	}
 	if got := config.IdleSuspendedPluginProcesses(); len(got) != 0 {
 		t.Errorf("a stop while asleep left it to wake: %v", got)
+	}
+}
+
+// A pause takes down a failed or stopped site process unit too, so lerd start
+// can't run it while the site is paused, but only a running one comes back.
+func TestPauseRemovesAStoppedPluginProcessWithoutRememberingIt(t *testing.T) {
+	f, site := siteProcessFixture(t)
+	f.states["lerd-plugin-relay-tunnel_shop"] = "failed"
+
+	stopped := stopSiteWorkersForPause(site)
+	if slices.Contains(stopped, "plugin-relay-tunnel") {
+		t.Errorf("stopped = %v, a failed process would start on unpause", stopped)
+	}
+	if _, ok := f.units["lerd-plugin-relay-tunnel_shop"]; ok {
+		t.Error("the failed unit is still there, so lerd start would run it while paused")
+	}
+}
+
+// A stop that lands after a wake read its list wins: the wake skips what is
+// no longer marked asleep, for a site process and one that belongs to no site.
+func TestWakeSkipsAProcessStoppedSinceItsListWasRead(t *testing.T) {
+	f, site := siteProcessFixture(t)
+	if err := StartPluginProcess("relay", "server", ""); err != nil {
+		t.Fatal(err)
+	}
+	SuspendGlobalPluginProcesses([]string{"lerd-plugin-relay-server"})
+	globalList := config.IdleSuspendedPluginProcesses()
+	SuspendWorkersForIdle(site)
+	if err := config.SetSiteIdleSuspendedWorkers(site.Name, []string{"plugin-relay-tunnel"}); err != nil {
+		t.Fatal(err)
+	}
+	siteList := []string{"plugin-relay-tunnel"}
+
+	if err := StopPluginProcess("relay", "server", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := StopPluginProcess("relay", "tunnel", site.Name); err != nil {
+		t.Fatal(err)
+	}
+	WakeGlobalPluginProcesses(globalList)
+	ResumeWorkersForIdle(site, siteList)
+	for _, u := range []string{"lerd-plugin-relay-server", "lerd-plugin-relay-tunnel_shop"} {
+		if _, ok := f.units[u]; ok {
+			t.Errorf("%s came back after its stop", u)
+		}
 	}
 }

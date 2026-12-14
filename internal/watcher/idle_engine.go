@@ -462,7 +462,7 @@ func (e *idleEngine) anyInFlight() bool {
 // non-empty idle-suspended worker list on disk. A read error returns true so the
 // drain keeps retrying rather than giving up and stranding a worker.
 func persistedIdleSuspendExists() bool {
-	if len(config.IdleSuspendedServices()) > 0 {
+	if len(config.IdleSuspendedServices()) > 0 || len(config.IdleSuspendedPluginProcesses()) > 0 {
 		return true
 	}
 	reg, err := config.LoadSites()
@@ -539,6 +539,12 @@ func (e *idleEngine) ResumeAllSuspended() {
 		publishSitesChanged()
 	}
 	e.wakeServicesNow(e.sleepingNames())
+	if asleep := asleepGlobalProcesses(); len(asleep) > 0 {
+		wakeGlobalProcesses(asleep)
+		e.mu.Lock()
+		e.procsAsleep = len(asleepGlobalProcesses()) > 0
+		e.mu.Unlock()
+	}
 }
 
 // worktreePathForBase resolves a worktree's checkout dir from its unit-slug base

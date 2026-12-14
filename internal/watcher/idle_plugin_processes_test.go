@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/idle"
 )
 
 type fakeGlobalProcesses struct {
@@ -95,5 +96,28 @@ func TestOnActivity_wakesSleepingPluginProcesses(t *testing.T) {
 	e.wait()
 	if got := f.callLog(); !slices.Equal(got, []string{"suspend", "wake"}) {
 		t.Errorf("calls = %v, want a suspend then a wake", got)
+	}
+}
+
+// Turning idle-suspend off stops the tick, so the drain itself wakes the
+// sleeping plugin processes, and keeps retrying while one is still marked asleep.
+func TestResumeAllSuspended_wakesSleepingPluginProcesses(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	f := installFakeGlobalProcesses(t)
+	if err := config.SetPluginProcessIdleSuspended("lerd-plugin-relay-server", true); err != nil {
+		t.Fatal(err)
+	}
+	if !persistedIdleSuspendExists() {
+		t.Error("the drain would stop with a plugin process still asleep")
+	}
+	f.asleep = []string{"lerd-plugin-relay-server"}
+
+	e := newIdleEngine(idle.NewTracker(nil))
+	e.ResumeAllSuspended()
+	e.wait()
+
+	if !slices.Equal(f.callLog(), []string{"wake"}) || !slices.Equal(f.running, []string{"lerd-plugin-relay-server"}) {
+		t.Errorf("calls %v, running %v, want the sleeping process woken", f.callLog(), f.running)
 	}
 }

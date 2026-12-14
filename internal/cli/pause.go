@@ -132,8 +132,10 @@ func PauseSite(name string) error {
 func stopSiteWorkersForPause(site *config.Site) []string {
 	running := collectRunningWorkers(site)
 	stopWorkersByName(site, running)
+	// Every unit goes, so lerd start can't run a failed one while paused;
+	// only the running ones come back on unpause.
 	procs := runningSiteProcesses(site)
-	stopSiteProcesses(site, procs)
+	removeSiteProcesses(site.Name)
 	return append(running, procs...)
 }
 

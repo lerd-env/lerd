@@ -73,7 +73,7 @@
       xs.push(workerTab('worker:' + w.name, w.label || w.name, w.running, w.failing));
     }
     for (const p of site.plugin_processes || []) {
-      if (p.running || p.failing) xs.push(workerTab('plugin:' + p.name, p.label || p.name, p.running, p.failing));
+      xs.push(workerTab('plugin:' + p.name, p.label || p.name, p.running, p.failing));
     }
     return xs.filter((t) => t !== undefined);
   });

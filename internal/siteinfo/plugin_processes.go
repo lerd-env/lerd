@@ -28,7 +28,7 @@ var declaredSiteProcesses = func() []string {
 // sitePluginProcesses lists every declared site process like a worker, named
 // as the idle-suspended list names it and labelled plugin/process. An asleep
 // one has no unit, so it comes from that list.
-func sitePluginProcesses(site string, idleSuspended []string) []WorkerInfo {
+func sitePluginProcesses(site string, idleSuspended, declared []string) []WorkerInfo {
 	byName := map[string]WorkerInfo{}
 	for unit, state := range AllUnitStates() {
 		plugin, process, s, ok := plugins.ParseProcessUnit(unit)
@@ -43,7 +43,7 @@ func sitePluginProcesses(site string, idleSuspended []string) []WorkerInfo {
 			Failing: state == "failed",
 		}
 	}
-	for _, w := range slices.Concat(idleSuspended, declaredSiteProcesses()) {
+	for _, w := range slices.Concat(idleSuspended, declared) {
 		if plugin, process, ok := plugins.ProcessOfWorker(w); ok {
 			if _, seen := byName[w]; !seen {
 				byName[w] = WorkerInfo{Name: w, Label: plugin + "/" + process}

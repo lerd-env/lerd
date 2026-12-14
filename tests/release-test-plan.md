@@ -1838,7 +1838,7 @@ prove what it draws through the API it reads.
       request, is stopped when its site is unlinked while another site's keeps
       running, and is stopped by removing the plugin; with `lerd idle services
       on`, a process that belongs to no site sleeps once every site is idle and
-      wakes on the next request to any of them
+      wakes on the next request to any of them, or when idle-suspend is turned off
 
 ## Phase 16 — two users on one machine (Linux)
 
