@@ -23,6 +23,9 @@ type Policy struct {
 	// Name overrides the site name and primary domain. Empty derives both from
 	// the directory name.
 	Name string
+	// SiteName overrides the site name alone; the domains still come from
+	// .lerd.yaml or that name. A project names its apps this way.
+	SiteName string
 	// AssumeYes records consent given outside a prompt, such as `lerd link
 	// --yes` or the click that started a link from the web UI.
 	AssumeYes bool

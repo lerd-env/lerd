@@ -66,6 +66,8 @@ Sharing rewrites the secondary's `DB_DATABASE`, so it only works between sites o
 
 **Multi-tenant subdomains.** If the main uses wildcard tenant subdomains (via `env_overrides` in `.lerd.yaml`), a grouped subdomain is carved out of that wildcard space: `admin.astrolov.test` is served by the secondary instead of being treated as a tenant of the main. The UI shows a warning when you group a secondary under such a main.
 
+**Projects.** A [project](projects.md) builds a group from the `.lerd.yaml` at the root of a monorepo: its entry app is the main and each other app a secondary labelled with its name. That file decides the membership, so the group commands refuse to add, remove or relabel a project's app.
+
 **Renaming the base domain.** Changing the main's domain cascades to every secondary automatically: each one's subdomain is recomputed against the new base domain and its vhost, certificate and `.env` are regenerated.
 
 **HTTPS.** A secondary inherits HTTPS from its main. The exact-match preference nginx applies to `admin.astrolov.test` only holds on ports the secondary actually listens on, so a secondary left on plain HTTP under a secured main would have no `443` block and the main's `*.astrolov.test` wildcard would answer its subdomain over HTTPS, serving the main's app instead.

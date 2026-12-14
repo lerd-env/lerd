@@ -2043,6 +2043,29 @@ began.
 - [ ] PHP in the container resolves `eu.<site>`, `<branch>.<site>` and
       `<branch>.eu.<site>` by name
 
+## Phase 20 — projects
+
+Builds a monorepo of its own, `vmproj`, with a host-proxy entry app `edge`, a
+host-proxy app `web` and a PHP app `server` with the instance `eu`, links it
+from its root and removes it again.
+
+- [ ] `lerd link` at the root links every app as `vmproj-<app>`, and the entry
+      answers on `vmproj.<tld>`
+- [ ] `web` answers on `web.vmproj.<tld>`, and `server`'s instance on
+      `eu.server.vmproj.<tld>`, as `eu`
+- [ ] Each app's `.lerd.yaml` carries its domain in the project
+- [ ] `lerd link` inside an app keeps its name and domain
+- [ ] `lerd group remove` in an app refuses and names the project
+- [ ] `lerd pause` at the root pauses every app, and `lerd unpause` brings
+      them back
+- [ ] An app taken out of `apps:` goes back to a domain of its own on the next
+      `lerd link`
+- [ ] `lerd unlink` at the root unlinks every app and leaves each app's domain
+      in its `.lerd.yaml`
+- [ ] The watcher applies an edit to the root's `apps:` with no `lerd link`:
+      an app taken out goes back to a domain of its own, and put back it
+      returns under the project
+
 ## Sign-off
 
 One row per lane per guest. A lane passes only when its final 200 check passed

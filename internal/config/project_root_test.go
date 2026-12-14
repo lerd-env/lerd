@@ -1,0 +1,99 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func writeProjectRoot(t *testing.T, yaml string, appDirs ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, d := range appDirs {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(yaml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// An app's own .lerd.yaml declares no project, so lerd keeps linking it as one site.
+func TestLoadProjectRoot_nilForAnApp(t *testing.T) {
+	dir := writeProjectRoot(t, "php_version: \"8.5\"\nproxy: {command: pnpm dev, port: 8788}\n")
+	root, err := LoadProjectRoot(dir)
+	if err != nil || root != nil {
+		t.Fatalf("LoadProjectRoot = %v, %v, want nil", root, err)
+	}
+}
+
+func TestProjectRoot_entryFirstThenByName(t *testing.T) {
+	dir := writeProjectRoot(t, "project: acme\napps:\n  web: {path: apps/web}\n  server: {path: apps/server}\n  edge: {path: apps/edge, entry: true}\n",
+		"apps/web", "apps/server", "apps/edge")
+	root, err := LoadProjectRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Validate(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := root.AppNames(); !reflect.DeepEqual(got, []string{"edge", "server", "web"}) {
+		t.Errorf("AppNames = %v, want the entry edge first", got)
+	}
+	if got := root.SiteName("server"); got != "acme-server" {
+		t.Errorf("SiteName(server) = %q, want acme-server", got)
+	}
+	if got := root.AppDir(dir, "server"); got != filepath.Join(dir, "apps", "server") {
+		t.Errorf("AppDir(server) = %q", got)
+	}
+	if got := root.PrimaryDomain("test"); got != "acme.test" {
+		t.Errorf("PrimaryDomain = %q, want the project name under the TLD", got)
+	}
+	root.Domain = "Shop.test"
+	if got := root.PrimaryDomain("test"); got != "shop.test" {
+		t.Errorf("PrimaryDomain with domain Shop.test = %q, want shop.test", got)
+	}
+}
+
+func TestProjectRoot_validateRefusesWhatItCannotLink(t *testing.T) {
+	cases := map[string]struct{ yaml, want string }{
+		"no entry":       {"project: acme\napps:\n  web: {path: web}\n  api: {path: api}\n", "exactly one app with entry: true, found 0"},
+		"two entries":    {"project: acme\napps:\n  web: {path: web, entry: true}\n  api: {path: api, entry: true}\n", "found 2"},
+		"outside":        {"project: acme\napps:\n  web: {path: ../web, entry: true}\n", "apps.web: path \"../web\""},
+		"the root":       {"project: acme\napps:\n  web: {path: ., entry: true}\n", "apps.web: path \".\""},
+		"missing dir":    {"project: acme\napps:\n  web: {path: web, entry: true}\n  ui: {path: ui}\n", "apps.ui: ui is not a directory"},
+		"shared path":    {"project: acme\napps:\n  web: {path: web, entry: true}\n  www: {path: ./web}\n", "both name web"},
+		"bad app name":   {"project: acme\napps:\n  Web: {path: web, entry: true}\n", "apps.Web"},
+		"bad project":    {"project: Acme Co\napps:\n  web: {path: web, entry: true}\n", "project \"Acme Co\""},
+		"no apps":        {"project: acme\n", "lists no apps"},
+		"slashed domain": {"project: acme\ndomain: a/b\napps:\n  web: {path: web, entry: true}\n", "domain \"a/b\""},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := writeProjectRoot(t, c.yaml, "web", "api")
+			root, err := LoadProjectRoot(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = root.Validate(dir)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("Validate = %v, want an error containing %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestFindProjectRoot_walksUpToTheProjectThatNamesIt(t *testing.T) {
+	dir := writeProjectRoot(t, "project: acme\napps:\n  server: {path: apps/server, entry: true}\n", "apps/server")
+	got, root := FindProjectRoot(filepath.Join(dir, "apps", "server"), "acme")
+	if got != dir || root == nil || root.Project != "acme" {
+		t.Errorf("FindProjectRoot = %q, %v, want %q", got, root, dir)
+	}
+	if got, _ := FindProjectRoot(filepath.Join(dir, "apps", "server"), "other"); got != "" {
+		t.Errorf("FindProjectRoot for another project = %q, want none", got)
+	}
+}

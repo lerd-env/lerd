@@ -4901,6 +4901,10 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		shareDB := r.URL.Query().Get("share_db") == "1"
+		if err := grouping.RefuseProjectApp(site, secondary); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
+			return
+		}
 		if err := grouping.AssignSecondary(site, secondary, label, shareDB); err != nil {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
@@ -4916,6 +4920,10 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "group:unassign":
+		if err := grouping.RefuseProjectApp(site); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
+			return
+		}
 		if err := grouping.UnassignSecondary(site); err != nil {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
@@ -4928,6 +4936,10 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, SiteActionResponse{Error: "label parameter required"})
 			return
 		}
+		if err := grouping.RefuseProjectApp(site); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
+			return
+		}
 		if err := grouping.SetSecondaryLabel(site, label); err != nil {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
@@ -4937,6 +4949,10 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 	case "group:remove":
 		if site.Group == "" {
 			writeJSON(w, SiteActionResponse{Error: "site is not part of a group"})
+			return
+		}
+		if err := grouping.RefuseProjectApp(site); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
 		}
 		if err := grouping.DissolveGroup(site.Group); err != nil {

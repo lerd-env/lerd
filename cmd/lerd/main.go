@@ -812,6 +812,7 @@ func newWatchCmd() *cobra.Command {
 			// Watch key site config files and signal queue:restart on change.
 			go func() {
 				var instances cli.InstanceWatch
+				var projects cli.ProjectWatch
 				err := watcher.WatchSiteFiles(
 					func() []string {
 						reg, err := config.LoadSites()
@@ -825,10 +826,16 @@ func newWatchCmd() *cobra.Command {
 								instances.Seed(s)
 							}
 						}
-						return paths
+						return append(paths, projects.Roots()...)
 					},
 					2*time.Second,
 					func(sitePath string) {
+						// An edit to a project's apps: applies as lerd link at its root would.
+						if changed, err := projects.Apply(sitePath); err != nil {
+							fmt.Printf("[WARN] applying the apps of the project at %s: %v\n", sitePath, err)
+						} else if changed {
+							eventbus.Default.Publish(eventbus.KindSites)
+						}
 						site, err := config.FindSiteByPath(sitePath)
 						if err != nil {
 							return

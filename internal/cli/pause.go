@@ -33,6 +33,13 @@ func NewPauseCmd() *cobra.Command {
 		Short: "Pause a site: stop its workers and replace the vhost with a landing page",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
+			if root, err := projectRootAtCwd(args); err != nil || root != nil {
+				if err != nil {
+					return err
+				}
+				feedback.Begin()
+				return eachProjectSite(root, PauseSite)
+			}
 			name, err := resolveSiteName(args)
 			if err != nil {
 				return err
@@ -51,6 +58,13 @@ func NewUnpauseCmd() *cobra.Command {
 		Short:   "Resume a paused site: restore its vhost and restart previously running workers",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
+			if root, err := projectRootAtCwd(args); err != nil || root != nil {
+				if err != nil {
+					return err
+				}
+				feedback.Begin()
+				return eachProjectSite(root, UnpauseSite)
+			}
 			name, err := resolveSiteName(args)
 			if err != nil {
 				return err

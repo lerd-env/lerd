@@ -57,6 +57,7 @@ const DOCS = [
       { text: 'Domains', link: '/usage/domains' },
       { text: 'Site Groups', link: '/usage/site-groups' },
       { text: 'Instances', link: '/usage/instances' },
+      { text: 'Projects', link: '/usage/projects' },
       { text: 'Workspaces', link: '/usage/workspaces' },
       { text: 'Pausing Sites', link: '/usage/pausing' },
       { text: 'PHP', link: '/usage/php' },

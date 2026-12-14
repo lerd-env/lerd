@@ -40,6 +40,10 @@ var (
 // the user's explicit action is the consent.
 var linkAssumeYes bool
 
+// linkSiteName names the site a link registers without choosing its domain,
+// as a project link does for each of its apps.
+var linkSiteName string
+
 // presetVersionSuffix returns " (5.7)" for a non-empty version, otherwise "".
 func presetVersionSuffix(version string) string {
 	if version == "" {
@@ -74,6 +78,14 @@ func runLinkOrInit(args []string) error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
+	}
+	if root, err := projectRootAt(cwd); err != nil {
+		return err
+	} else if root != nil {
+		if len(args) > 0 {
+			return fmt.Errorf("%s is the root of project %q, whose .lerd.yaml sets its domain; link it without one", cwd, root.Project)
+		}
+		return runProjectLink(cwd, root)
 	}
 	// IsEmpty (not file existence) so a present-but-empty .lerd.yaml still routes
 	// to the wizard, matching what runLink's old empty-project branch did.
@@ -158,6 +170,12 @@ func runLink(args []string) error {
 		requested = args[0]
 	}
 	policy := linkPolicy(requested)
+	policy.SiteName = linkSiteName
+	// A project's app keeps the name the project gave it when linked from its
+	// own directory, as any site keeps its registration on a re-link.
+	if existing, err := config.FindSiteByPath(cwd); err == nil && policy.SiteName == "" && existing.Project != "" {
+		policy.SiteName = existing.Name
+	}
 	plan, err := linker.Resolve(cwd, cfg, policy)
 	if err != nil {
 		return err

@@ -1,0 +1,422 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/geodro/lerd/internal/config"
+)
+
+// The project's domain replaces the app's own primary, as grouping a site
+// does, and the app's other domains stay.
+func TestWriteAppDomain_replacesThePrimaryAndKeepsTheRest(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("domains: [server, server-admin]\nphp_version: \"8.5\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeAppDomain(dir, "server.acme.test", "test"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"server.acme", "server-admin"}; !reflect.DeepEqual(cfg.Domains, want) {
+		t.Errorf("domains = %v, want %v", cfg.Domains, want)
+	}
+	if cfg.PHPVersion != "8.5" {
+		t.Errorf("php_version = %q, want the rest of the file kept", cfg.PHPVersion)
+	}
+}
+
+// An app with no .lerd.yaml gets one, so a later link finds its domain in the
+// project rather than one made from its name.
+func TestWriteAppDomain_createsTheFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeAppDomain(dir, "acme.test", "test"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"acme"}; !reflect.DeepEqual(cfg.Domains, want) {
+		t.Errorf("domains = %v, want %v", cfg.Domains, want)
+	}
+}
+
+// projectFixture writes a project acme with apps edge (the entry) and web, and
+// stubs grouping so a test reads only the registry.
+func projectFixture(t *testing.T) (dir string, root *config.ProjectRoot) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir = t.TempDir()
+	for _, d := range []string{"edge", "web"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n  web:\n    path: web\n")
+	prevAssign, prevUnassign := assignSecondaryFn, unassignSecondaryFn
+	assignSecondaryFn = func(main, sec *config.Site, label string, _ bool) error {
+		main.Group = main.Name
+		sec.Group, sec.GroupSubdomain, sec.Domains = main.Name, label, []string{label + "." + main.PrimaryDomain()}
+		if err := config.AddSite(*main); err != nil {
+			return err
+		}
+		return config.AddSite(*sec)
+	}
+	unassignSecondaryFn = func(sec *config.Site) error {
+		sec.Group, sec.GroupSubdomain, sec.Domains = "", "", []string{filepath.Base(sec.Path) + ".test"}
+		return config.AddSite(*sec)
+	}
+	t.Cleanup(func() { assignSecondaryFn, unassignSecondaryFn = prevAssign, prevUnassign })
+	root, err := projectRootAt(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir, root
+}
+
+// registerApp stands in for a link: it registers the app as lerd link would,
+// under name, and fails for the apps in fail.
+func registerApp(t *testing.T, linked *[]string, name func(app string) string, fail ...string) func(*config.ProjectRoot, string, string, string, string) error {
+	return func(_ *config.ProjectRoot, appDir, app, domain, _ string) error {
+		*linked = append(*linked, app)
+		if slices.Contains(fail, app) {
+			return errors.New("composer install failed")
+		}
+		return config.AddSite(config.Site{Name: name(app), Domains: []string{domain}, Path: appDir})
+	}
+}
+
+func TestApplyProject_linksAndGroupsTheApps(t *testing.T) {
+	dir, root := projectFixture(t)
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName)); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(linked, ","); got != "edge,web" {
+		t.Errorf("linked %s, want the entry first", got)
+	}
+	web, err := config.FindSite("acme-web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if web.Project != "acme" || web.GroupSubdomain != "web" || web.PrimaryDomain() != "web.acme.test" {
+		t.Errorf("web = %+v, want it under acme.test in project acme", web)
+	}
+}
+
+// A site elsewhere holding an app's name is refused before any app links,
+// whether it is the entry's name or a later app's, and is left as it was.
+func TestApplyProject_refusesANameAnotherSiteHolds(t *testing.T) {
+	for _, held := range []string{"acme-edge", "acme-web"} {
+		t.Run(held, func(t *testing.T) {
+			dir, root := projectFixture(t)
+			other := config.Site{Name: held, Domains: []string{"elsewhere.test"}, Path: t.TempDir()}
+			if err := config.AddSite(other); err != nil {
+				t.Fatal(err)
+			}
+			var linked []string
+			err := applyProject(dir, root, registerApp(t, &linked, root.SiteName))
+			if err == nil || !strings.Contains(err.Error(), "site "+held+" at "+other.Path) {
+				t.Fatalf("err = %v, want a refusal naming %s and its path", err, held)
+			}
+			if len(linked) != 0 {
+				t.Errorf("linked %v before refusing", linked)
+			}
+			if s, _ := config.FindSite(held); s.Project != "" || s.Group != "" {
+				t.Errorf("%s = %+v, want it untouched", held, s)
+			}
+		})
+	}
+}
+
+// A link that names the app otherwise, as FreeSiteName does past a collision,
+// stops the project before the app joins it.
+func TestApplyProject_refusesAnAppLinkedUnderAnotherName(t *testing.T) {
+	dir, root := projectFixture(t)
+	var linked []string
+	err := applyProject(dir, root, registerApp(t, &linked, func(app string) string { return root.SiteName(app) + "-2" }))
+	if err == nil || !strings.Contains(err.Error(), "registered as acme-edge-2, not acme-edge") {
+		t.Fatalf("err = %v, want the misnamed entry refused", err)
+	}
+	if s, _ := config.FindSite("acme-edge-2"); s.Project != "" {
+		t.Errorf("acme-edge-2 joined project %q", s.Project)
+	}
+}
+
+func TestApplyProject_refusesADomainAnotherSiteServes(t *testing.T) {
+	dir, root := projectFixture(t)
+	if err := config.AddSite(config.Site{Name: "legacy", Domains: []string{"acme.test"}, Path: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	var linked []string
+	err := applyProject(dir, root, registerApp(t, &linked, root.SiteName))
+	if err == nil || !strings.Contains(err.Error(), "domain acme.test, which site legacy") || len(linked) != 0 {
+		t.Fatalf("err = %v, linked %v, want a refusal naming legacy before any link", err, linked)
+	}
+}
+
+func TestApplyProject_refusesARootRegisteredAsASite(t *testing.T) {
+	dir, root := projectFixture(t)
+	if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme-root.test"}, Path: dir}); err != nil {
+		t.Fatal(err)
+	}
+	var linked []string
+	err := applyProject(dir, root, registerApp(t, &linked, root.SiteName))
+	if err == nil || !strings.Contains(err.Error(), "run lerd unlink acme first") || len(linked) != 0 {
+		t.Fatalf("err = %v, linked %v, want the root refused by name", err, linked)
+	}
+}
+
+// An app that fails leaves the apps before it in the project, so lerd unlink
+// at the root still finds them.
+func TestApplyProject_keepsTheAppsLinkedBeforeAFailure(t *testing.T) {
+	dir, root := projectFixture(t)
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName, "web")); err == nil {
+		t.Fatal("want the failed app reported")
+	}
+	var unlinked []string
+	if err := eachProjectSite(root, func(name string) error { unlinked = append(unlinked, name); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(unlinked, ","); got != "acme-edge" {
+		t.Errorf("the root reaches %s, want acme-edge", got)
+	}
+}
+
+func TestGroupProjectApps_releasesAnAppNoLongerListed(t *testing.T) {
+	dir, root := projectFixture(t)
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName)); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n")
+	root, _ = projectRootAt(dir)
+	if err := groupProjectApps(root, []string{"edge"}); err != nil {
+		t.Fatal(err)
+	}
+	web, _ := config.FindSite("acme-web")
+	if web.Project != "" || web.Group != "" || web.PrimaryDomain() != "web.test" {
+		t.Errorf("web = %+v, want it on its own domain outside the project", web)
+	}
+}
+
+func TestApplyProject_refusesAnEntryThatMovedWhileLinked(t *testing.T) {
+	dir, root := projectFixture(t)
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName)); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n  web:\n    path: web\n    entry: true\n")
+	root, _ = projectRootAt(dir)
+	linked = nil
+	err := applyProject(dir, root, registerApp(t, &linked, root.SiteName))
+	if err == nil || !strings.Contains(err.Error(), "moved off acme-edge") || len(linked) != 0 {
+		t.Fatalf("err = %v, linked %v, want the move refused", err, linked)
+	}
+}
+
+// The watcher applies an edit to apps: it did not make, and only once.
+func TestProjectWatch_appliesAnEditToTheApps(t *testing.T) {
+	dir, root := projectFixture(t)
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName)); err != nil {
+		t.Fatal(err)
+	}
+	var w ProjectWatch
+	if roots := w.Roots(); len(roots) != 1 || !config.SamePath(roots[0], dir) {
+		t.Fatalf("roots = %v, want %s", roots, dir)
+	}
+	if changed, err := w.Apply(dir); err != nil || changed {
+		t.Fatalf("unchanged apps: changed = %v, err = %v", changed, err)
+	}
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n")
+	if changed, err := w.Apply(dir); err != nil || !changed {
+		t.Fatalf("edited apps: changed = %v, err = %v", changed, err)
+	}
+	if web, _ := config.FindSite("acme-web"); web.Project != "" {
+		t.Errorf("web stayed in project %q", web.Project)
+	}
+	if changed, _ := w.Apply(dir); changed {
+		t.Error("applied the same edit twice")
+	}
+}
+
+// lerd init at a root, fresh or not, neither registers it nor rewrites its file.
+func TestRunInit_refusesAProjectRoot(t *testing.T) {
+	dir, _ := projectFixture(t)
+	before, _ := os.ReadFile(filepath.Join(dir, ".lerd.yaml"))
+	t.Chdir(dir)
+	for _, fresh := range []bool{false, true} {
+		if err := runInit(fresh); err == nil || !strings.Contains(err.Error(), `root of project "acme"`) {
+			t.Errorf("runInit(%v) = %v, want the root refused", fresh, err)
+		}
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, ".lerd.yaml")); string(after) != string(before) {
+		t.Errorf(".lerd.yaml rewritten:\n%s", after)
+	}
+	if _, err := config.FindSiteByPath(dir); err == nil {
+		t.Error("the root was registered")
+	}
+}
+
+// The watcher links only an app new to apps:. One the user unlinked stays
+// unlinked, and a project with no app linked, such as one mid-unlink, is left alone.
+func TestProjectWatch_linksOnlyANewApp(t *testing.T) {
+	dir, root := projectFixture(t)
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName)); err != nil {
+		t.Fatal(err)
+	}
+	var registered []string
+	prev := registerProjectAppFn
+	registerProjectAppFn = func(root *config.ProjectRoot, appDir, app, domain, _ string) error {
+		if _, err := config.FindSiteByPath(appDir); err == nil {
+			return nil
+		}
+		registered = append(registered, app)
+		return config.AddSite(config.Site{Name: root.SiteName(app), Domains: []string{domain}, Path: appDir})
+	}
+	t.Cleanup(func() { registerProjectAppFn = prev })
+	var w ProjectWatch
+	w.Roots()
+
+	if err := config.RemoveSite("acme-web"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "api"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n  web:\n    path: web\n  api:\n    path: api\n")
+	if _, err := w.Apply(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(registered, ","); got != "api" {
+		t.Errorf("linked %q, want only the new app api", got)
+	}
+
+	registered = nil
+	for _, name := range []string{"acme-api", "acme-edge"} {
+		if err := config.RemoveSite(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n  docs:\n    path: docs\n")
+	if changed, err := w.Apply(dir); err != nil || changed || len(registered) != 0 {
+		t.Errorf("unlinked project: changed = %v, err = %v, linked %v, want it left alone", changed, err, registered)
+	}
+}
+
+// An app that must wait for lerd link at the root, such as one running a dev
+// server, keeps its committed .lerd.yaml untouched.
+func TestRegisterProjectApp_leavesAWaitingAppsFileAlone(t *testing.T) {
+	dir, root := projectFixture(t)
+	body := "proxy:\n  command: npm run dev\n  port: 8788\n"
+	writeFile(t, dir, "web/.lerd.yaml", body)
+	writeFile(t, dir, "web/package.json", `{"scripts":{"dev":"node server.js"}}`)
+	if err := registerProjectApp(root, filepath.Join(dir, "web"), "web", "web.acme.test", "test"); !errors.Is(err, errProjectAppWaits) {
+		t.Fatalf("err = %v, want the app left waiting", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "web/.lerd.yaml")); string(got) != body {
+		t.Errorf(".lerd.yaml rewritten:\n%s", got)
+	}
+}
+
+// An app directory registered under a name of its own is refused before any
+// app links or any domain is written, naming the site to unlink.
+func TestApplyProject_refusesAnAppRegisteredUnderAnotherName(t *testing.T) {
+	dir, root := projectFixture(t)
+	if err := config.AddSite(config.Site{Name: "web", Domains: []string{"web.test"}, Path: filepath.Join(dir, "web")}); err != nil {
+		t.Fatal(err)
+	}
+	var linked []string
+	err := applyProject(dir, root, registerApp(t, &linked, root.SiteName))
+	if err == nil || !strings.Contains(err.Error(), "registered as site web, not acme-web; run lerd unlink web first") || len(linked) != 0 {
+		t.Fatalf("err = %v, linked %v, want a refusal naming web before any link", err, linked)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "web/.lerd.yaml")); err == nil {
+		t.Error("web's .lerd.yaml was written")
+	}
+}
+
+// With its entry unlinked by name the watcher leaves the project quietly, and
+// keeps the edit recorded so the root's next lerd link is not applied twice.
+func TestProjectWatch_waitsWhileTheEntryIsUnlinked(t *testing.T) {
+	dir, root := projectFixture(t)
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName)); err != nil {
+		t.Fatal(err)
+	}
+	var registered []string
+	prev := registerProjectAppFn
+	registerProjectAppFn = func(_ *config.ProjectRoot, _, app, _, _ string) error {
+		registered = append(registered, app)
+		return nil
+	}
+	t.Cleanup(func() { registerProjectAppFn = prev })
+	var w ProjectWatch
+	w.Roots()
+	if err := config.RemoveSite("acme-edge"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "api"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n  web:\n    path: web\n  api:\n    path: api\n")
+	if changed, err := w.Apply(dir); err != nil || changed || len(registered) != 0 {
+		t.Fatalf("entry unlinked: changed = %v, err = %v, linked %v, want the project left alone", changed, err, registered)
+	}
+	if err := config.AddSite(config.Site{Name: "acme-edge", Domains: []string{"acme.test"}, Path: filepath.Join(dir, "edge"), Project: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := w.Apply(dir); err != nil || changed || len(registered) != 0 {
+		t.Errorf("after the root's link: changed = %v, err = %v, linked %v, want the edit already recorded", changed, err, registered)
+	}
+}
+
+// The watcher's pass over an edit lerd link at the root already applied, as
+// lerd instance add's edit reaches InstanceWatch, links and groups nothing again.
+func TestProjectWatch_leavesAnEditTheRootLinkAppliedAlone(t *testing.T) {
+	dir, root := projectFixture(t)
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName)); err != nil {
+		t.Fatal(err)
+	}
+	var w ProjectWatch
+	w.Roots()
+	if err := os.MkdirAll(filepath.Join(dir, "api"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n  web:\n    path: web\n  api:\n    path: api\n")
+	root, _ = projectRootAt(dir)
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName)); err != nil {
+		t.Fatal(err)
+	}
+	assigned := 0
+	prevAssign := assignSecondaryFn
+	assignSecondaryFn = func(*config.Site, *config.Site, string, bool) error { assigned++; return nil }
+	t.Cleanup(func() { assignSecondaryFn = prevAssign })
+	sites, _ := config.LoadSites()
+	before, _ := json.Marshal(sites)
+	if _, err := w.Apply(dir); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := config.LoadSites()
+	if got, _ := json.Marshal(after); string(got) != string(before) || assigned != 0 {
+		t.Errorf("the watcher's pass changed the registry (%d regroupings)", assigned)
+	}
+}

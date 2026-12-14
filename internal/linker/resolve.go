@@ -49,6 +49,8 @@ func Resolve(dir string, cfg *config.GlobalConfig, p Policy) (*Plan, error) {
 	rawName := filepath.Base(dir)
 	if p.Name != "" {
 		rawName = p.Name
+	} else if p.SiteName != "" {
+		rawName = p.SiteName
 	}
 	baseName, _ := siteops.SiteNameAndDomain(rawName, cfg.DNS.TLD)
 	name := FreeSiteName(baseName, dir)
