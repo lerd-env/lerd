@@ -1377,6 +1377,8 @@ Other surfaces:
       the dashboard's System health pill stays Healthy, not Attention
 - [ ] With more than 50 notifications recorded, the bell lists them all, up to
       200, and its unread count goes past 50
+- [ ] The dashboard Sites card shows the sidebar's workspace headers, order,
+      nested group secondaries and collapse state, with empty workspaces left off
 
 ---
 

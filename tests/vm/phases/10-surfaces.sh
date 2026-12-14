@@ -182,6 +182,7 @@ todo "10.91 stopping a service logs one stopped in the activity feed" "no check 
 todo "10.92 a stopped service's Logs tab says it is not running" "no check yet"
 todo "10.93 suggested services sit faded with a dashed border" "dashboard styling, no check yet"
 todo "10.109 a healthy stack with a lerd update available keeps System health Healthy" "dashboard styling, no check yet"
+todo "10.111 the dashboard Sites card groups and collapses like the Sites sidebar" "drawn in the browser, no check yet"
 
 # --- request linking: 10.94-10.96
 # Each request names the id its debug events carry, nginx logs it beside the

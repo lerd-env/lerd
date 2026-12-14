@@ -5,22 +5,32 @@
   import SitesEmptyState from '$components/SitesEmptyState.svelte';
   import Icon from '$components/Icon.svelte';
   import SiteTile from '$tabs/sites/SiteTile.svelte';
+  import SitesSectionHeader from '$components/SitesSectionHeader.svelte';
+  import WorkspaceHideToggle from '$components/WorkspaceHideToggle.svelte';
   import { sites, sitesLoaded, siteWorkerFailing, brokenSites } from '$stores/sites';
   import { status } from '$stores/status';
   import { openLinkModal } from '$stores/modals';
   import { goToTab } from '$stores/route';
   import { accessMode } from '$stores/accessMode';
   import { sitesSort } from '$stores/sitesSort';
-  import { sortSites } from '$lib/sitesOrder';
+  import { groupSites } from '$lib/sitesOrder';
+  import { UNGROUPED, workspaceCollapse, toggleWorkspaceCollapse } from '$stores/workspaces';
+  import { slide } from 'svelte/transition';
   import { m } from '../../paraglide/messages.js';
 
   const total = $derived($sites.length);
   const running = $derived($sites.filter((s) => s.fpm_running && !s.paused).length);
   const failing = $derived($sites.filter((s) => siteWorkerFailing(s)).length);
 
-  // Same order as the Sites tab, so the dashboard never contradicts the list
-  // the user arranged. Paused sites stay out; they are only on the Sites tab.
-  const sorted = $derived(sortSites($sites.filter((s) => !s.paused), $sitesSort));
+  // The Sites tab layout, collapsed sections included, so a site sits in the same
+  // place on both. Paused sites stay out; they are only on the Sites tab. Empty
+  // workspaces stay out too: the Sites tab keeps them only as drop targets.
+  const active = $derived($sites.filter((s) => !s.paused));
+  const layout = $derived(groupSites(active, $status.workspaces ?? [], $sitesSort));
+
+  function countIn(key: string): number {
+    return active.filter((s) => s.workspace === key).length;
+  }
 </script>
 
 <DashboardCard title={m.dashboard_sites_title()} tone={failing > 0 ? 'critical' : 'default'}>
@@ -42,7 +52,32 @@
     <SitesEmptyState size="sm" />
   {:else}
     <div class="space-y-1.5">
-      {#each sorted as site (site.domain)}
+      {#each layout.sections as section (section.workspace)}
+        {@const key = section.workspace}
+        {@const collapsed = key !== UNGROUPED && $workspaceCollapse.includes(key)}
+        {#if key !== UNGROUPED && section.groups.length > 0}
+          {#snippet hideToggle()}<WorkspaceHideToggle workspace={key} />{/snippet}
+          <SitesSectionHeader
+            compact
+            label={key}
+            count={countIn(key)}
+            {collapsed}
+            ontoggle={() => toggleWorkspaceCollapse(key)}
+            trailing={$accessMode.localControl ? hideToggle : undefined}
+          />
+        {/if}
+        {#if !collapsed}
+          <div class="space-y-1.5" transition:slide={{ duration: 160 }}>
+            {#each section.groups as group (group.main.domain)}
+              <SiteTile site={group.main} compact />
+              {#each group.secondaries as sec (sec.domain)}
+                <SiteTile site={sec} compact />
+              {/each}
+            {/each}
+          </div>
+        {/if}
+      {/each}
+      {#each layout.orphans as site (site.domain)}
         <SiteTile {site} compact />
       {/each}
     </div>

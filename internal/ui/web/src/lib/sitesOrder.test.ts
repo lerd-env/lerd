@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { sortSites } from './sitesOrder';
+import { sortSites, groupSites } from './sitesOrder';
+import { UNGROUPED } from '$stores/workspaces';
 import type { Site } from '$stores/sites';
 
 function site(domain: string, lastRequestAt?: number, requestCount?: number): Site {
@@ -63,5 +64,40 @@ describe('sortSites', () => {
     const input = [site('b.test', 1, 1), site('a.test', 9, 9)];
     sortSites(input, 'recent');
     expect(input.map((s) => s.domain)).toEqual(['b.test', 'a.test']);
+  });
+});
+
+describe('groupSites', () => {
+  const s = (domain: string, over: Partial<Site> = {}) => ({ domain, name: domain, ...over }) as Site;
+
+  it('sections mains by workspace in config order, ungrouped last, secondaries pinned', () => {
+    const list = [
+      s('zeta.test', { workspace: 'Work', group: 'z' }),
+      s('api.zeta.test', { workspace: 'Work', group: 'z', group_subdomain: 'api' }),
+      s('alpha.test', { workspace: 'Work' }),
+      s('loose.test'),
+      s('side.test', { workspace: 'Freelance' })
+    ];
+    const { sections } = groupSites(list, ['Freelance', 'Work'], 'alpha');
+    expect(
+      sections.map((x) => [x.workspace, x.groups.map((g) => [g.main.domain, ...g.secondaries.map((c) => c.domain)])])
+    ).toEqual([
+      ['Freelance', [['side.test']]],
+      ['Work', [['alpha.test'], ['zeta.test', 'api.zeta.test']]],
+      [UNGROUPED, [['loose.test']]]
+    ]);
+  });
+
+  it('keeps a secondary whose main is not in the list as an orphan', () => {
+    const { orphans } = groupSites([s('api.gone.test', { group: 'gone', group_subdomain: 'api' })], [], 'manual');
+    expect(orphans.map((o) => o.domain)).toEqual(['api.gone.test']);
+  });
+
+  it('files a site whose workspace no longer exists under ungrouped', () => {
+    const { sections } = groupSites([s('old.test', { workspace: 'Gone' })], ['Work'], 'manual');
+    expect(sections.map((x) => [x.workspace, x.groups.length])).toEqual([
+      ['Work', 0],
+      [UNGROUPED, 1]
+    ]);
   });
 });

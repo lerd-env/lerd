@@ -1,9 +1,11 @@
-import { render } from '@testing-library/svelte';
+import { render, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach } from 'vitest';
 import SitesWidget from './SitesWidget.svelte';
 import { sites, sitesLoaded, type Site } from '$stores/sites';
 import { accessMode } from '$stores/accessMode';
 import { sitesSort } from '$stores/sitesSort';
+import { status } from '$stores/status';
+import { workspaceCollapse } from '$stores/workspaces';
 
 function site(over: Partial<Site> = {}): Site {
   return { domain: 'app.test', name: 'app', fpm_running: true, ...over } as Site;
@@ -22,6 +24,8 @@ describe('SitesWidget', () => {
     sitesLoaded.set(true);
     accessMode.set({ localControl: true, local: true, lanExposed: false, checked: true });
     sitesSort.set('manual');
+    workspaceCollapse.set([]);
+    status.update((s) => ({ ...s, workspaces: [] }));
   });
 
   it('points at lerd park when no site is linked', () => {
@@ -119,5 +123,65 @@ describe('SitesWidget', () => {
     const { queryByText, getByText } = render(SitesWidget);
     expect(queryByText('Link site')).toBeNull();
     expect(getByText('Open sites →')).toBeTruthy();
+  });
+
+  // The card mirrors the Sites tab: workspaces in config order, ungrouped last.
+  it('groups sites under their workspace headers in the Sites tab order', () => {
+    status.update((s) => ({ ...s, workspaces: ['Client Work', 'Side Projects'] }));
+    sites.set([
+      site({ domain: 'side.test', name: 'side', workspace: 'Side Projects' }),
+      site({ domain: 'loose.test', name: 'loose' }),
+      site({ domain: 'acme.test', name: 'acme', workspace: 'Client Work' }),
+      site({ domain: 'shop.test', name: 'shop', workspace: 'Client Work' })
+    ]);
+    const { container, getByText } = render(SitesWidget);
+    expect(getByText('Client Work')).toBeTruthy();
+    expect(getByText('Side Projects')).toBeTruthy();
+    expect(tileTitles(container)).toEqual(['acme.test', 'shop.test', 'side.test', 'loose.test']);
+  });
+
+  it('keeps a subdomain under its main when sorting', () => {
+    sitesSort.set('alpha');
+    sites.set([
+      site({ domain: 'zeta.test', name: 'zeta', group: 'zeta' }),
+      site({ domain: 'api.zeta.test', name: 'api', group: 'zeta', group_subdomain: 'api' }),
+      site({ domain: 'beta.test', name: 'beta' })
+    ]);
+    const { container } = render(SitesWidget);
+    expect(tileTitles(container)).toEqual(['beta.test', 'zeta.test', 'api.zeta.test']);
+  });
+
+  it('shares the collapsed state with the Sites tab', async () => {
+    status.update((s) => ({ ...s, workspaces: ['Work'] }));
+    workspaceCollapse.set(['Work']);
+    sites.set([site({ domain: 'a.test', name: 'a', workspace: 'Work' }), site({ domain: 'b.test', name: 'b' })]);
+    const { container, getByText } = render(SitesWidget);
+    expect(tileTitles(container)).toEqual(['b.test']);
+    await fireEvent.click(getByText('Work'));
+    expect(tileTitles(container)).toEqual(['a.test', 'b.test']);
+  });
+
+  it('leaves an empty workspace off the card', () => {
+    status.update((s) => ({ ...s, workspaces: ['Empty'] }));
+    sites.set([site()]);
+    const { queryByText } = render(SitesWidget);
+    expect(queryByText('Empty')).toBeNull();
+  });
+
+  it('still shows a subdomain whose main is paused', () => {
+    sites.set([
+      site({ domain: 'main.test', name: 'main', group: 'g', paused: true }),
+      site({ domain: 'api.main.test', name: 'api', group: 'g', group_subdomain: 'api' })
+    ]);
+    const { container } = render(SitesWidget);
+    expect(tileTitles(container)).toEqual(['api.main.test']);
+  });
+
+  it('offers the hide toggle only with local control, like the Sites tab', () => {
+    status.update((s) => ({ ...s, workspaces: ['Work'], streaming_enabled: true }));
+    sites.set([site({ workspace: 'Work' })]);
+    accessMode.set({ localControl: false, local: false, lanExposed: false, checked: true });
+    const { queryByLabelText } = render(SitesWidget);
+    expect(queryByLabelText('Hide while streaming')).toBeNull();
   });
 });
