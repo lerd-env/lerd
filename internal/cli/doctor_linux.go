@@ -90,12 +90,26 @@ func ssProcess(line string) (name, pid string, ok bool) {
 // "" when none does. lerd is rootless per user, so a second user's stack cannot
 // start while the first one's is up, and a lingering stack survives logout.
 func OtherUserLerd() string {
+	httpPort, httpsPort := config.NginxPorts()
+	return otherUserLerdOn([]string{strconv.Itoa(httpPort), strconv.Itoa(httpsPort), "5300", "7073"})
+}
+
+// OtherUserDashboard names the user whose lerd answers at the dashboard's
+// addresses, or "" when they are ours or free.
+func OtherUserDashboard() string { return otherUserLerdOn(dashboardPorts()) }
+
+// dashboardPorts are the ports the dashboard opens on. DNS is left out, so a
+// user who holds only that does not cost us our own dashboard.
+func dashboardPorts() []string {
+	httpPort, _ := config.NginxPorts()
+	return []string{strconv.Itoa(httpPort), "7073"}
+}
+
+func otherUserLerdOn(ports []string) string {
 	out, err := exec.Command("ss", "-tlne").Output()
 	if err != nil {
 		return ""
 	}
-	httpPort, httpsPort := config.NginxPorts()
-	ports := []string{strconv.Itoa(httpPort), strconv.Itoa(httpsPort), "5300", "7073"}
 	uid := otherUserLerdUID(string(out), ports, strconv.Itoa(os.Getuid()))
 	if uid == "" {
 		return ""

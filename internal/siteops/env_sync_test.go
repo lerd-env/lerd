@@ -38,3 +38,35 @@ func TestSyncEnvIfPrimaryChanged_movesWorktrees(t *testing.T) {
 		}
 	}
 }
+
+// A new primary domain reaches the values env_overrides owns in the main
+// checkout, not only its base URL.
+func TestSyncEnvIfPrimaryChanged_movesTheMainCheckoutsEnvOverrides(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	main := t.TempDir()
+	for name, body := range map[string]string{
+		"artisan":    "",
+		".env":       "APP_URL=http://app.acme.test\nSESSION_DOMAIN=.acme.test\n",
+		".lerd.yaml": "env_overrides:\n  APP_URL: \"{{scheme}}://app.{{domain}}\"\n  SESSION_DOMAIN: \".{{domain}}\"\n",
+	} {
+		if err := os.WriteFile(filepath.Join(main, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	site := &config.Site{Name: "acme", Path: main, Domains: []string{"shop.test"}}
+	if err := config.AddSite(*site); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SyncEnvIfPrimaryChanged(site, "acme.test"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, _ := os.ReadFile(filepath.Join(main, ".env"))
+	for _, want := range []string{"APP_URL=http://app.shop.test\n", "SESSION_DOMAIN=.shop.test\n"} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("main .env lacks %q:\n%s", want, got)
+		}
+	}
+}

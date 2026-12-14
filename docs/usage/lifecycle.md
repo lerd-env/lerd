@@ -56,7 +56,7 @@ The `lerd-ui`, `lerd-watcher` and `lerd-tray` services and the shims on your `PA
 - **Instant**: fsnotify on every parked directory (configured via `lerd park`). When a direct subdirectory gets deleted, the corresponding site is unlinked within milliseconds. The watcher reads the parked list again every few seconds, so a directory parked or unparked while lerd is running is watched, or dropped, without a restart.
 - **Periodic**: every 30 seconds the watcher sweeps the full site registry (parked and non-parked) and removes any site whose path no longer exists. The UI refreshes via the sites eventbus so the dashboard reflects the removal without a manual page reload.
 
-Either way the site gets the same teardown `lerd unlink` performs: its workers are stopped, its shares closed, its vhost and certificates dropped, any per-site container removed, and its recorded request timings forgotten. Its worktrees go with it, so the branch subdomains stop being served and their workers, LAN shares and tunnels are released too. Isolated worktree databases are kept, as they are when you remove a worktree by hand, so nothing you have not backed up is deleted behind your back.
+Either way the site gets the same teardown `lerd unlink` performs: its workers are stopped, its shares closed, its vhost and certificates dropped, any per-site container removed, and its recorded request timings forgotten. Its worktrees go with it, so the branch subdomains stop being served and their workers, LAN shares and tunnels are released too. A site linked at a subdomain of its domain keeps its own worktrees. Isolated worktree databases are kept, as they are when you remove a worktree by hand, so nothing you have not backed up is deleted behind your back.
 
 Both paths skip `Ignored: true` sites, those are explicitly parked by the user (e.g. via `lerd unpark` leaving a tombstone) and must not be reaped.
 :::
@@ -238,7 +238,7 @@ None of this runs on Linux, and nothing is missing there. Podman runs natively, 
 
 lerd is rootless, so every Linux user who runs it has their own stack: their own sites, config, containers and images. Only one of those stacks can serve at a time, because they all want ports 80, 443, 5300 and 7073. lerd turns on linger for the user who installs it, so that user's stack keeps those ports even after they switch user or log out.
 
-The simple way to take turns is `lerd quit` before the next user starts. `lerd stop` is not enough, because it leaves the dashboard and DNS running. When another user's lerd holds the ports, `lerd start` and `lerd install` name that user and say this.
+The simple way to take turns is `lerd quit` before the next user starts. `lerd stop` is not enough, because it leaves the dashboard and DNS running. When another user's lerd holds the ports, `lerd start` and `lerd install` name that user and say this. `lerd dashboard`, the application launcher and the tray's **Open Dashboard** do the same instead of opening that user's dashboard. A browser tab on `lerd.localhost` still shows whichever user's lerd is running.
 
 To have lerd hand the ports over on its own, every user turns on multi-user mode:
 
@@ -300,7 +300,7 @@ When the Podman Machine VM runs out of memory, its kernel kills whatever is usin
 
 With no argument the command reports the kills and suggests a size: 2 GB more than the VM has, but never past half of the Mac's memory. With a size in GB it stops the VM, waits up to two minutes for it to report stopped, sets its memory and runs `lerd start`, so every container is stopped for the minute or so that takes. Site data and databases live on the host and are untouched.
 
-The dashboard shows the same finding as a banner while the VM has had kills, with a button that does the restart. The confirm stays open through the restart with its progress, and offers a retry at the same size if it fails. `lerd tui` shows it as a card under Needs attention with the command to run, and leaves the restart to you. `lerd doctor` reports it under Containers & Images. A size you set this way is kept, a smaller one than the default too: from then on `lerd start` raises the VM to that size instead of its default, and never lowers it.
+The dashboard shows the same finding as a banner while the VM has had kills, with a button that does the restart. The confirm stays open through the restart with its progress, and offers a retry at the same size if it fails. Dismissing the banner holds across reloads until the VM runs out of memory again or reboots. `lerd tui` shows it as a card under Needs attention with the command to run, and leaves the restart to you. `lerd doctor` reports it under Containers & Images. A size you set this way is kept, a smaller one than the default too: from then on `lerd start` raises the VM to that size instead of its default, and never lowers it.
 
 **System → Runtime** in the dashboard sizes the VM with a slider, in a row under the PHP runtime choice and reached from the VM bar and the VM's own row on the Resources card, from 2 GB up to half of the Mac's memory in 512 MB steps, and does the same restart. Below the size container PHP is recommended for on this Mac, it says the VM only fits native PHP, and the PHP runtime picker warns before a switch to containers on a VM that small.
 

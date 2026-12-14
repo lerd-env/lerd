@@ -90,7 +90,8 @@ if [ "$fresh_drupal" = 1 ]; then
 	check_not "lerd setup --all runs the installer" '✗' bash -c "cd $drup && lerd setup --all --skip-open"
 fi
 check_not "the step is hidden once installed" 'Install Drupal' curl -s "$api/project/setup-steps?dir=$drup"
-expect_200 "9.4 [partial]" "$(site_url "$drup")"
+# Since 11.5 the standard profile's front page is an admin page, a 403 to anonymous visitors.
+expect_200 "9.4 [partial]" "$(site_url "$drup")/user/login"
 check_out "9.12 [partial] lerd drush runs the command" 'Drush' bash -c "cd $drup && lerd drush --version"
 (cd "$wp" && [ -x vendor/bin/wp ] || lerd composer require wp-cli/wp-cli-bundle --no-interaction </dev/null >/dev/null 2>&1)
 check_out "lerd wp runs the command" 'WP-CLI' bash -c "cd $wp && lerd wp --version"

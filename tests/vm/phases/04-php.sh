@@ -58,6 +58,18 @@ check_out "Xdebug is loaded on 8.3" '^xdebug$' podman exec lerd-php83-fpm php -m
 expect_200 4.7 "$url"
 check "lerd xdebug off 8.3" lerd xdebug off 8.3
 expect_200 4.8 "$url"
+# An IDE that listens and never answers holds any PHP Xdebug starts; the restart's readiness probe must not wait on it.
+python3 - <<'PY' &
+import socket
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("0.0.0.0", 9003)); s.listen(64); held = []
+while True: held.append(s.accept())
+PY
+ide=$!
+sleep 1
+check "4.42 lerd xdebug on and off finish while an IDE listens on 9003" bash -c 'exec 3<>/dev/tcp/127.0.0.1/9003 && timeout 120 lerd xdebug on 8.3 --mode debug && timeout 120 lerd xdebug off 8.3'
+kill "$ide"
+check_out "10.106 the PHP page's Check for updates reads every version" '"ok":true' curl -s -X POST -H 'X-Lerd-CSRF: 1' http://127.0.0.1:7073/api/php-versions/check-updates
 check "lerd php:ext add ds" lerd php:ext add ds
 check_out "4.9 ds is loaded, and adding redis is refused" '(^| )ds .*already ships' bash -c 'podman exec lerd-php83-fpm php -m | grep -x ds; lerd php:ext add redis 2>&1'
 check_not "4.10 lerd php:ext remove ds rebuilds cleanly" '^ds$' bash -c 'lerd php:ext remove ds >/dev/null && podman exec lerd-php83-fpm php -m'
@@ -84,11 +96,15 @@ if [ "${RUN_TIER3:-}" = 1 ]; then
 	lerd isolate 8.6 </dev/null >/dev/null 2>&1
 	check_out "4.13 8.6 serves a released build" '^8\.6\.[0-9]+$' curl -sk "$url"
 	check_out "4.14 8.6 ships redis, imagick and mongodb, no igbinary, pcov or xdebug" '^ok$' bash -c 'm=$(podman exec lerd-php86-fpm php -m); for e in redis imagick mongodb; do grep -qx $e <<<"$m" || exit 1; done; for e in igbinary pcov xdebug; do grep -qx $e <<<"$m" && exit 1; done; echo ok'
+	# 8.6 ships no pecl, so a user extension has to come from its release tarball.
+	check_out "4.40 on 8.6 lerd php:ext add lzf builds it without pecl and loads" '^lzf$' bash -c 'lerd php:ext add lzf >/dev/null && podman exec lerd-php86-fpm php -m'
+	lerd php:ext remove lzf </dev/null >/dev/null 2>&1
 	lerd use 8.5 </dev/null >/dev/null 2>&1
 else
 	skip "4.12 legacy 7.4" "tier 3, set RUN_TIER3=1"
 	skip "4.13 PHP 8.6" "tier 3, set RUN_TIER3=1"
 	skip "4.14 the 8.6 extension set" "tier 3, set RUN_TIER3=1"
+	skip "4.40 a user extension on 8.6" "tier 3, set RUN_TIER3=1"
 fi
 
 shell_out=$(cd / && pty_run 8 'php -v\nexit\n' lerd shell 8.5)
@@ -218,6 +234,12 @@ rm -f "$DEMO_DIR/storage/lerd-vm-env"
 wait_for 60 test -s "$DEMO_DIR/storage/lerd-vm-env"
 check_out "4.26 the queue worker's job sees the demo's provided value" '^from-demo$' cat "$DEMO_DIR/storage/lerd-vm-env"
 rm -f "$DEMO_DIR/storage/lerd-vm-env" "$DEMO_DIR/app/Console/Commands/LerdVmEnv.php"
+# lerd env puts APP_URL back, and the provider runs after that write, so a
+# provider reading .env sees the value this run wrote.
+sed -i '/^APP_URL=/d' "$DEMO_DIR/.env"
+sed -i "s|^env_provider: .*|env_provider: sed -n 's/^APP_URL=/LERD_VM_SEEN_URL=/p' .env|" "$DEMO_DIR/.lerd.yaml"
+(cd "$DEMO_DIR" && lerd env --yes) </dev/null >/dev/null 2>&1
+check_out "4.41 lerd env runs the provider on the .env it just wrote" '^LERD_VM_SEEN_URL=' cat "$(provided "$(site_name "$DEMO_DIR")")"
 cp /tmp/lerd-vm-demo-lerd.yaml "$DEMO_DIR/.lerd.yaml"
 (cd "$DEMO_DIR" && lerd env; lerd queue:stop; [ "$queue_was" = active ] && lerd queue:start) </dev/null >/dev/null 2>&1
 
@@ -439,6 +461,11 @@ check "lerd link" bash -c "cd $DEMO_DIR && lerd link </dev/null"
 # lerd node runs the site's Node: a bare node is the guest's, or none at all, and
 # the shim is absent when nvm or fnm manages Node.
 check_out "4.37 after lerd link, composer in the container runs the site's Node" '^same$' bash -c "cd $DEMO_DIR && h=\$(lerd node --version) && c=\$(lerd composer exec -- node --version 2>/dev/null) && if [ \"\${h%%.*}\" = \"\${c%%.*}\" ]; then echo same; else echo \"host \$h container \$c\"; fi"
+# A dependency's install script runs node from its own folder; its loose engines range must not beat the site's pin.
+dep=$DEMO_DIR/node_modules/vm-engines-dep
+mkdir -p "$dep" && echo '{"engines":{"node":">= 10"}}' >"$dep/package.json"
+check_out "10.105 node run from inside node_modules gets the site's Node, not the dependency's engines" '^same$' bash -c "h=\$(cd $DEMO_DIR && lerd node --version) && d=\$(cd $dep && lerd node --version) && if [ \"\$h\" = \"\$d\" ]; then echo same; else echo \"site \$h dependency \$d\"; fi"
+rm -rf "$dep"
 # A version whose unit outlived its image (a failed build, a podman rmi) builds it on start.
 img=$PROJECTS/vmphpimg
 mkdir -p "$img" && echo 8.3 >"$img/.php-version"
@@ -447,4 +474,18 @@ podman rm -f lerd-php83-fpm >/dev/null 2>&1
 podman rmi -f localhost/lerd-php83-fpm:local >/dev/null 2>&1
 check_out "4.37 an installed version whose image is gone builds it on the next lerd php" '^PHP 8\.3' bash -c "cd '$img' && lerd php -v </dev/null 2>&1 | grep '^PHP '"
 rm -rf "$img"
+# isolate in a project not linked yet holds the framework's range, and link names a forced pin it moved.
+pin=$PROJECTS/vmphppin
+mkdir -p "$pin/public" && echo '<?php echo PHP_VERSION;' >"$pin/public/index.php"
+echo '{"require":{"php":"^8.2","laravel/framework":"^11.0"}}' >"$pin/composer.json"
+check_out "4.38 isolate in an unlinked project refuses a version the framework rules out" 'isolate 8\.5 --force.*nothing-written' bash -c "cd '$pin' && lerd isolate 8.5; test -e .php-version || echo nothing-written"
+check_out "4.38 isolate --force there says link will run it on the framework's newest" 'link will run this site on PHP 8\.4' bash -c "cd '$pin' && lerd isolate 8.5 --force"
+check_out "4.38 lerd link names the .php-version pin it moved" 'PHP 8\.5 is pinned in \.php-version' bash -c "cd '$pin' && lerd link"
+(cd "$pin" && lerd unlink) </dev/null >/dev/null 2>&1
+rm -rf "$pin"
+# A constraint naming the major alone, "^8", is ^8.0 to composer and must not refuse every version.
+bare=$PROJECTS/vmphpbare
+mkdir -p "$bare" && echo '{"require":{"php":"^8"}}' >"$bare/composer.json"
+check_out "4.39 isolate accepts 8.4 for a project that requires php ^8" '^8\.4$' bash -c "cd '$bare' && lerd isolate 8.4 >/dev/null 2>&1; cat .php-version"
+rm -rf "$bare"
 reclaim

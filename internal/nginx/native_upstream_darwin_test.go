@@ -1,6 +1,7 @@
 package nginx
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -132,4 +133,134 @@ func TestGenerateWorktreeVhost_nativeWritesTheUpstreamsItNames(t *testing.T) {
 	if !strings.Contains(readConf(t, filepath.Join(confD, nativeUpstreamsFile)), "upstream lerd_native_php84 {") {
 		t.Error("the upstream the worktree vhost names was not written")
 	}
+}
+
+// Host nginx keeps 24 per worker on loopback, container nginx 8 via
+// host.containers.internal, and a runtime switch rewrites the file either way,
+// from a vhost write or RewriteNativeUpstreams.
+func TestNativeUpstreams_runtimeModeKeepaliveAndRewrites(t *testing.T) {
+	confD := setupConfD(t)
+	nativeMode(t)
+	upstreamsPath := filepath.Join(confD, nativeUpstreamsFile)
+	site := config.Site{
+		Name:    "nativeapp",
+		Domains: []string{"nativeapp.test"},
+		Path:    "/srv/nativeapp",
+	}
+
+	assertUpstreams := func(label, wantServer, wantKeepalive, unwantedServer, unwantedKeepalive string) {
+		t.Helper()
+		got := readConf(t, upstreamsPath)
+		for _, want := range []string{
+			"upstream lerd_native_php84 {",
+			wantServer,
+			wantKeepalive,
+			"keepalive_timeout 10s;",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: native upstreams missing %q:\n%s", label, want, got)
+			}
+		}
+		for _, gone := range []string{unwantedServer, unwantedKeepalive} {
+			if strings.Contains(got, gone) {
+				t.Errorf("%s: native upstreams still contains %q:\n%s", label, gone, got)
+			}
+		}
+	}
+
+	// Container mode generates host.containers.internal with keepalive 8.
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatalf("GenerateVhost (container): %v", err)
+	}
+	assertUpstreams("container mode",
+		"server host.containers.internal:9484;", "keepalive 8;",
+		"server 127.0.0.1:9484;", "keepalive 24;")
+
+	// Switching to host mode rewrites the existing 8-connection container file.
+	if err := config.SetNginxOnHost(true); err != nil {
+		t.Fatalf("SetNginxOnHost(true): %v", err)
+	}
+	if err := RewriteNativeUpstreams(); err != nil {
+		t.Fatalf("RewriteNativeUpstreams (to host): %v", err)
+	}
+	assertUpstreams("RewriteNativeUpstreams to host",
+		"server 127.0.0.1:9484;", "keepalive 24;",
+		"server host.containers.internal:9484;", "keepalive 8;")
+
+	// A stale host-form file left at keepalive 8 is also rewritten by the
+	// stale-file check on the next vhost generation.
+	staleHost := strings.ReplaceAll(readConf(t, upstreamsPath), "keepalive 24;", "keepalive 8;")
+	if err := os.WriteFile(upstreamsPath, []byte(staleHost), 0o644); err != nil {
+		t.Fatalf("writing stale host upstreams: %v", err)
+	}
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatalf("GenerateVhost (host stale check): %v", err)
+	}
+	assertUpstreams("stale host file rewrite",
+		"server 127.0.0.1:9484;", "keepalive 24;",
+		"server host.containers.internal:9484;", "keepalive 8;")
+
+	// Watcher boot can encounter an old worker count even with current upstreams.
+	mainPath := filepath.Join(config.NginxDir(), "nginx.conf")
+	oldMain := strings.ReplaceAll(readConf(t, mainPath), "worker_processes 4;", "worker_processes auto;")
+	for _, rewrite := range []func() error{
+		RewriteNativeUpstreams,
+		func() error { return GenerateVhost(site, "8.4") },
+	} {
+		if err := os.WriteFile(mainPath, []byte(oldMain), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := rewrite(); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(readConf(t, mainPath), "worker_processes 4;") {
+			t.Fatal("native upstream rewrite left stale worker count")
+		}
+	}
+
+	if err := os.WriteFile(upstreamsPath, []byte(staleHost), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureNginxConfig(); err != nil {
+		t.Fatal(err)
+	}
+	assertUpstreams("start with stale host upstreams",
+		"server 127.0.0.1:9484;", "keepalive 24;",
+		"server host.containers.internal:9484;", "keepalive 8;")
+
+	// Switching back to container mode restores host.containers.internal and keepalive 8.
+	if err := config.SetNginxOnHost(false); err != nil {
+		t.Fatalf("SetNginxOnHost(false): %v", err)
+	}
+	if err := RewriteNativeUpstreams(); err != nil {
+		t.Fatalf("RewriteNativeUpstreams (back to container): %v", err)
+	}
+	assertUpstreams("RewriteNativeUpstreams back to container",
+		"server host.containers.internal:9484;", "keepalive 8;",
+		"server 127.0.0.1:9484;", "keepalive 24;")
+
+	// Generating a vhost on a fresh host-mode setup directly writes keepalive 32.
+	if err := os.Remove(upstreamsPath); err != nil {
+		t.Fatalf("removing upstreams file: %v", err)
+	}
+	if err := config.SetNginxOnHost(true); err != nil {
+		t.Fatalf("SetNginxOnHost(true) fresh: %v", err)
+	}
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatalf("GenerateVhost (host fresh): %v", err)
+	}
+	assertUpstreams("fresh host mode",
+		"server 127.0.0.1:9484;", "keepalive 24;",
+		"server host.containers.internal:9484;", "keepalive 8;")
+
+	// Switching back and regenerating a vhost also restores keepalive 8 via the stale-file check.
+	if err := config.SetNginxOnHost(false); err != nil {
+		t.Fatalf("SetNginxOnHost(false) stale check: %v", err)
+	}
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatalf("GenerateVhost (container stale check): %v", err)
+	}
+	assertUpstreams("stale check back to container",
+		"server host.containers.internal:9484;", "keepalive 8;",
+		"server 127.0.0.1:9484;", "keepalive 24;")
 }

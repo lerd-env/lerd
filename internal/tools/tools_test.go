@@ -890,3 +890,23 @@ func TestStatusAll_ShowsTheUsersFnmReadOnly(t *testing.T) {
 		t.Error("the user's fnm reads as lerd's to replace")
 	}
 }
+
+// The PHP page's check answers for the native builds alone, so a tools
+// manifest that cannot be reached does not make it report a failure.
+func TestRefreshNativePHP_IgnoresTheToolsManifest(t *testing.T) {
+	php := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "tools:\n  composer:\n    version: \"9.9.9\"\n    url: https://getcomposer.org/download/{version}/composer.phar\n")
+	}))
+	defer php.Close()
+	t.Setenv("LERD_NATIVE_PHP_URL", php.URL)
+	t.Setenv("LERD_TOOLS_URL", "http://127.0.0.1:1")
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+
+	if !RefreshNativePHP(context.Background()) {
+		t.Error("the native PHP manifest was served, yet the refresh reported a failure")
+	}
+	php.Close()
+	if RefreshNativePHP(context.Background()) {
+		t.Error("the native PHP manifest was unreachable, yet the refresh reported success")
+	}
+}

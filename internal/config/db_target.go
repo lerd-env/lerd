@@ -50,6 +50,66 @@ func (b DBEnvBinding) Database(read func(string) string) string {
 	return read(b.NameKey)
 }
 
+// DBConnectionKeys are every key a project's database connection is spelt in: the
+// binding's keys, its database detect rules' keys, and each key lerd writes for a
+// database the framework or an installed database service may put it on.
+func DBConnectionKeys(fw *Framework, b DBEnvBinding) []string {
+	keys := []string{"DB_DATABASE", b.NameKey, b.HostKey, b.URLKey}
+	if fw == nil || len(fw.Env.Services) == 0 {
+		keys = append(keys, "DB_CONNECTION")
+	} else {
+		for name, def := range fw.Env.Services {
+			if IsDBServiceName(name) {
+				for _, rule := range def.Detect {
+					keys = append(keys, rule.Key)
+				}
+			}
+		}
+	}
+	customs, _ := ListCustomServices()
+	for _, svc := range customs {
+		if !IsDBServiceName(svc.Name) {
+			continue
+		}
+		if svc.EnvDetect != nil {
+			keys = append(keys, svc.EnvDetect.Key)
+		}
+		for _, kv := range svc.EnvVars {
+			k, _, _ := strings.Cut(kv, "=")
+			keys = append(keys, k)
+		}
+	}
+	if fw != nil && fw.Env.SQLite != nil {
+		for _, rule := range fw.Env.SQLite.Detect {
+			keys = append(keys, rule.Key)
+		}
+	}
+	for _, vars := range lerdDBVarsOf(fw) {
+		for _, kv := range vars {
+			k, _, _ := strings.Cut(kv, "=")
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return slices.DeleteFunc(slices.Compact(keys), func(k string) bool { return k == "" })
+}
+
+// DropDBConnectionKeys removes from values the keys of the project's database
+// connection, which the services list, db:use and .env.lerd_override choose, and
+// returns them sorted.
+func DropDBConnectionKeys(fw *Framework, b DBEnvBinding, values map[string]string) []string {
+	keys := DBConnectionKeys(fw, b)
+	var dropped []string
+	for k := range values {
+		if slices.Contains(keys, k) {
+			delete(values, k)
+			dropped = append(dropped, k)
+		}
+	}
+	slices.Sort(dropped)
+	return dropped
+}
+
 // NameUpdate is the env change that points this binding at another database.
 func (b DBEnvBinding) NameUpdate(read func(string) string, name string) map[string]string {
 	if b.URLKey != "" {

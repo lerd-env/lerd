@@ -194,6 +194,17 @@ func Refresh(ctx context.Context) *Manifest {
 	return Load(ctx)
 }
 
+// RefreshNativePHP refreshes only the native PHP builds' manifest and says
+// whether it was fetched, so the PHP page's check does not hang on the tools one.
+func RefreshNativePHP(ctx context.Context) bool {
+	fetched, data := fetchPublished(ctx, origin.NativePHPManifestURLs())
+	if fetched == nil {
+		return false
+	}
+	writeCache(nativeCachePath(), data)
+	return true
+}
+
 func manifestCachePath() string {
 	return filepath.Join(config.DataDir(), "tools-manifest.yaml")
 }

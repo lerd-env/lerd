@@ -1,7 +1,6 @@
 import { writable, derived } from 'svelte/store';
 import { apiFetch, decodeJSONResult, sharedJson } from '$lib/api';
 import { wsMessage } from '$lib/ws';
-import { version } from './version';
 
 export interface PHPStatus {
   version: string;
@@ -154,11 +153,12 @@ export const coreDown = derived([status, statusLoaded], ([$s, $loaded]): string[
 
 export type LerdStatusColor = 'green' | 'yellow' | 'red' | 'gray';
 
-export const lerdStatusColor = derived([status, statusLoaded, version], ([$s, $loaded, $v]): LerdStatusColor => {
+// Health only: an available update is shown by its own tag, not as a fault.
+export const lerdStatusColor = derived([status, statusLoaded], ([$s, $loaded]): LerdStatusColor => {
   if (!$loaded) return 'gray';
   const dns = dnsState($s);
   if (dns === 'down' || !$s.nginx.running || !$s.watcher_running) return 'red';
-  if (dns === 'degraded' || $v.hasUpdate) return 'yellow';
+  if (dns === 'degraded') return 'yellow';
   return 'green';
 });
 

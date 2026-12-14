@@ -138,3 +138,46 @@ if [ -s "$HOME/.nvm/nvm.sh" ]; then
 else
 	skip "7.29 with nvm, a worktree's npm install and asset build run" "nvm is not installed; phase 2 installs it"
 fi
+
+host=$(site_host "$DEMO_DIR")
+cp .lerd.yaml /tmp/lerd-vm-lerd.yaml && cp .env /tmp/lerd-vm-env
+printf 'env_overrides:\n  SESSION_DOMAIN: ".{{domain}}"\n  VM_ASSET_URL: "{{scheme}}://cdn.{{domain}}"\n  VM_BRANCH_DB: "{{parent}}_{{branch}}"\n' >>.lerd.yaml
+check "7.31 lerd env applies env_overrides to the main checkout, less a {{branch}} value" bash -c "lerd env >/dev/null 2>&1 && grep -qx 'SESSION_DOMAIN=.$host' .env && ! grep -q '^VM_BRANCH_DB=' .env"
+check "a worktree with env_overrides" lerd worktree add -b "vmo$tag"
+check "7.31 [partial] the worktree resolves both for its own domain" bash -c "grep -qx 'SESSION_DOMAIN=.vmo$tag.$host' '$(wt "vmo$tag")/.env' && grep -q '^VM_BRANCH_DB=.*_vmo$tag\$' '$(wt "vmo$tag")/.env'"
+if [ "$scheme" = https ]; then
+	check "7.31 [partial] lerd unsecure moves an env_overrides value to http in the main checkout" bash -c "lerd unsecure >/dev/null 2>&1 && grep -qx 'VM_ASSET_URL=http://cdn.$host' .env"
+	lerd secure </dev/null >/dev/null 2>&1
+fi
+lerd worktree remove --force "$(wt "vmo$tag")" </dev/null >/dev/null 2>&1
+git branch -q -D "vmo$tag" 2>/dev/null
+printf '  DB_CONNECTION: vmskipped\n' >>.lerd.yaml
+check_out "7.31 [partial] lerd env skips a connection key env_overrides sets in the main checkout" 'DB_CONNECTION, skipped in the main checkout' bash -c "lerd env 2>&1; ! grep -q '^DB_CONNECTION=vmskipped' .env"
+cp /tmp/lerd-vm-lerd.yaml .lerd.yaml && cp /tmp/lerd-vm-env .env
+rm -f /tmp/lerd-vm-lerd.yaml /tmp/lerd-vm-env
+
+# A site at admin.<name> next to one at <name>: removing the outer site's worktree
+# and unlinking it must leave the inner site's worktree serving its own checkout.
+nest=$PROJECTS/vmnest$tag
+for s in outer inner; do
+	mkdir -p "$nest/$s/public" && echo "<?php echo '$s-main';" >"$nest/$s/public/index.php"
+	git -C "$nest/$s" init -q && git -C "$nest/$s" add -A && git -C "$nest/$s" -c user.email=t@t -c user.name=t commit -qm init
+done
+(cd "$nest/outer" && lerd link "vmnest$tag") </dev/null >/dev/null 2>&1
+(cd "$nest/inner" && lerd link "admin.vmnest$tag") </dev/null >/dev/null 2>&1
+confd=~/.local/share/lerd/nginx/conf.d
+inner_wt=$(host "vmnb$tag.admin.vmnest$tag") outer_wt=$(host "vmnc$tag.vmnest$tag")
+git -C "$nest/inner" worktree add -q "$nest/inner-vmnb$tag" -b "vmnb$tag"
+echo "<?php echo 'inner-branch';" >"$nest/inner-vmnb$tag/public/index.php"
+git -C "$nest/outer" worktree add -q "$nest/outer-vmnc$tag" -b "vmnc$tag"
+check "the nested and outer worktree vhosts appear" wait_for 120 test -f "$confd/$inner_wt.conf" -a -f "$confd/$outer_wt.conf"
+# The vhost file lands before nginx reloads it, so wait until it serves the branch.
+check "and the nested worktree serves its branch" wait_for 30 bash -c "[ \"\$(curl -k -s --max-time 10 http://$inner_wt)\" = inner-branch ]"
+git -C "$nest/outer" worktree remove --force "$nest/outer-vmnc$tag"
+wait_for 120 test ! -f "$confd/$outer_wt.conf"
+check_out "7.32 [partial] removing the outer site's worktree leaves the nested site's worktree serving its branch" '^inner-branch$' curl -k -s --max-time 30 "http://$inner_wt"
+(cd "$nest/outer" && lerd unlink) </dev/null >/dev/null 2>&1
+check_out "7.32 unlinking the outer site leaves the nested site's worktree serving its branch" '^inner-branch$' curl -k -s --max-time 30 "http://$inner_wt"
+git -C "$nest/inner" worktree remove --force "$nest/inner-vmnb$tag" 2>/dev/null
+(cd "$nest/inner" && lerd unlink) </dev/null >/dev/null 2>&1
+rm -rf "$nest"

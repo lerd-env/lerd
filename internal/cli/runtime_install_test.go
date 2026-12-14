@@ -773,6 +773,27 @@ func TestSetSiteRuntimeVersion_pinsItInTheProjectAndRestarts(t *testing.T) {
 	}
 }
 
+// --site takes the site's name as every other command does, not only a domain.
+func TestSetSiteRuntimeVersion_takesTheSiteName(t *testing.T) {
+	dir, miseLog, _ := siteVersionFixture(t)
+	if err := setSiteRuntimeVersion("app", "lerdtest-rust", "3.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	want := "use --path " + filepath.Join(dir, ".tool-versions") + " lerdtest-rust@3.0.0\n"
+	if log, _ := os.ReadFile(miseLog); !strings.Contains(string(log), want) {
+		t.Fatalf("mise ran %q", log)
+	}
+}
+
+// A site lerd does not know is named as such, not called one off the runtime.
+func TestSetSiteRuntimeVersion_namesASiteThatIsNotLinked(t *testing.T) {
+	siteVersionFixture(t)
+	err := setSiteRuntimeVersion("nosuch", "lerdtest-rust", "3.0.0")
+	if err == nil || !strings.Contains(err.Error(), "no site named nosuch") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 // Back to the default: the pin comes out, and an emptied file goes with it.
 func TestSetSiteRuntimeVersion_backToTheDefaultDropsThePin(t *testing.T) {
 	dir, miseLog, _ := siteVersionFixture(t)

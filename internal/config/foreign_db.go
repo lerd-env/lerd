@@ -118,8 +118,13 @@ func anyDBService(names map[string]bool) bool {
 
 // lerdDBVars is the env block lerd writes for each database a project may be on.
 func lerdDBVars(projectDir string) map[string][]string {
+	return lerdDBVarsOf(frameworkFor(projectDir))
+}
+
+// lerdDBVarsOf is lerdDBVars for a framework given by the caller.
+func lerdDBVarsOf(fw *Framework) map[string][]string {
 	out := map[string][]string{}
-	if fw := frameworkFor(projectDir); fw != nil {
+	if fw != nil {
 		for name, def := range fw.Env.Services {
 			if name != "sqlite" && IsDBServiceName(name) {
 				out[name] = def.Vars

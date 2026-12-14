@@ -36,11 +36,17 @@ func URLTargetFor(path string) (envFile, urlKey string) {
 	return envFile, urlKey
 }
 
-// SyncSiteURL rewrites the project's base URL and its Vite/Reverb keys for the
-// current domain and TLS state, resolving the key and the file from the
-// framework definition. Callers securing or renaming a site go through this
-// rather than envfile directly, so no path hardcodes Laravel's APP_URL.
+// SyncSiteURL rewrites the framework's base URL key and Vite/Reverb keys for the
+// domain and TLS state, then, in a main checkout, the keys env_overrides owns.
+// Securing or renaming a site goes through this, never envfile directly.
 func SyncSiteURL(projectPath, domain string, secured bool) error {
 	file, key := URLTargetFor(projectPath)
-	return envfile.SyncPrimaryDomain(projectPath, file, key, domain, secured)
+	if err := envfile.SyncPrimaryDomain(projectPath, file, key, domain, secured); err != nil {
+		return err
+	}
+	scheme := "http"
+	if secured {
+		scheme = "https"
+	}
+	return syncMainEnvOverrides(projectPath, domain, scheme)
 }

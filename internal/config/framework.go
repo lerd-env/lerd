@@ -858,6 +858,12 @@ func (f *Framework) HasEnvConfig() bool {
 		len(e.Services) > 0 || e.SQLite != nil
 }
 
+// WritesEnv reports whether `lerd env` writes the framework's env: it names the
+// file, its format or the services to wire there.
+func (f *Framework) WritesEnv() bool {
+	return f != nil && (f.Env.File != "" || f.Env.Format != "" || len(f.Env.Services) > 0)
+}
+
 // FrameworkNotifications lets a definition decline a warning that says nothing
 // useful about sites built on it.
 type FrameworkNotifications struct {
@@ -2884,7 +2890,7 @@ func MatchesDetectRule(dir string, rule FrameworkRule) bool {
 }
 
 func matchesRule(dir string, rule FrameworkRule, hasPackage func(string, string, ...string) bool) bool {
-	if rule.WhenEnv != "" && !envHolds(dir, rule.WhenEnv) {
+	if rule.WhenEnv != "" && !EnvHolds(dir, rule.WhenEnv) {
 		return false
 	}
 	if rule.File != "" {
@@ -2908,9 +2914,9 @@ func matchesRule(dir string, rule FrameworkRule, hasPackage func(string, string,
 	return rule.Package != nil && rule.Package.matches(dir)
 }
 
-// envHolds reports whether the site's .env sets key to value for a "KEY=value"
+// EnvHolds reports whether the site's .env sets key to value for a "KEY=value"
 // condition, dropping an inline " # comment" the way dotenv does.
-func envHolds(dir, cond string) bool {
+func EnvHolds(dir, cond string) bool {
 	key, want, ok := strings.Cut(cond, "=")
 	if !ok {
 		return false

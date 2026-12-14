@@ -105,6 +105,22 @@ check "lerd idle unpin" lerd idle unpin "$name"
 check "lerd idle off" lerd idle off
 check "6.10 lerd idle off resumes everything" wait_for 30 unit_active "lerd-queue-$name"
 
+# An app's scheduler writing its SQLite database is not someone coding: with
+# the WAL written every 15s the site still sleeps, and a migration save wakes it.
+check "lerd idle on" lerd idle on
+(for _ in $(seq 12); do date >>"$DEMO_DIR/database/lane.sqlite-wal"; sleep 15; done) &
+wal_writer=$!
+t=$(journal_now)
+check "6.66 SQLite writes leave the site to sleep" wait_for 150 idle_logged "$t" suspended "$name"
+kill "$wal_writer" 2>/dev/null
+rm -f "$DEMO_DIR/database/lane.sqlite-wal"
+t=$(journal_now)
+mkdir -p "$DEMO_DIR/database/migrations"
+echo '<?php' >"$DEMO_DIR/database/migrations/2099_01_01_000000_lane_touch.php"
+check "6.66 and a migration save wakes it" wait_for 60 idle_logged "$t" resumed "$name"
+rm -f "$DEMO_DIR/database/migrations/2099_01_01_000000_lane_touch.php"
+check "lerd idle off" lerd idle off
+
 # A worker started while the site sleeps is not on its suspended list, and
 # used to keep running for good because the engine believed the site asleep.
 lerd schedule:stop </dev/null >/dev/null 2>&1

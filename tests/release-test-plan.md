@@ -542,6 +542,17 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] `lerd php:ext add amqp` with no `--apk-deps` rebuilds and amqp is loaded
 - [ ] An installed PHP version whose image is gone (a failed build, `podman rmi`)
       builds it again on the next `lerd php` instead of failing to start
+- [ ] In a Laravel 11 project not linked yet, `lerd isolate 8.5` is refused with
+      nothing written, `--force` pins it and says link will run 8.4, and
+      `lerd link` names the `.php-version` pin it moved
+- [ ] A project whose `composer.json` requires `"php": "^8"` takes
+      `lerd isolate 8.4`, the bare major read as `^8.0`
+- [ ] PHP 8.6, which ships no pecl: `lerd php:ext add lzf` builds it from its
+      release tarball and it is loaded
+- [ ] `lerd env` runs the provider after it writes `.env`: with `APP_URL`
+      removed, a provider that reads it from `.env` sees the value restored
+- [ ] With an IDE listening on port 9003 that never answers, `lerd xdebug on 8.3
+      --mode debug` and `lerd xdebug off 8.3` both finish
 
 ---
 
@@ -825,6 +836,13 @@ The store's package layer sits under the definitions:
 - [ ] macOS: a custom worker whose command is `sh -c "FOO=bar php artisan
       queue:work"`: kill its host-side `podman exec` and one `queue:work` comes
       back in the container, not two; `lerd worker stop` leaves none
+- [ ] Over MCP, `schedule_start` starts the same unit `lerd worker start
+      schedule` writes, a timer or a service as the definition gives it, and
+      `schedule_stop` stops it
+- [ ] With redis stopped and `QUEUE_CONNECTION=redis # a comment` in `.env`,
+      `lerd worker start queue` refuses and says to start redis
+- [ ] With idle-suspend on, a file in `database/` ending in `-wal` written every
+      15s does not keep the site awake, and saving a migration wakes it
 
 ---
 
@@ -903,6 +921,15 @@ lerd worktree add -b feat-x
       worktree's `node_modules` is freshly installed and its Vite manifest built
 - [ ] `lerd worktree setup` on a plain git worktree returns only once the
       watcher's `npm ci` for it is done, also where `/home` is a symlink
+- [ ] With `env_overrides` in `.lerd.yaml`, `lerd env` writes a `{{domain}}`
+      value into the main checkout's `.env` resolved for the parent and leaves
+      a value naming `{{branch}}` out, while a new worktree still gets both
+      resolved for its own domain; `lerd unsecure` then moves a `{{scheme}}`
+      value in the main checkout to `http`, and a connection key lerd writes for the
+      database, set by the map, is skipped in the main checkout with a line naming it
+- [ ] With a site at `<name>.test` and another at `admin.<name>.test`, removing a
+      worktree of the first and then unlinking it leaves the second site's worktree
+      vhost in place, still serving its own branch
 
 ---
 
@@ -984,6 +1011,9 @@ lerd worktree add -b feat-x
 - [ ] `lerd init --fresh` on a custom container with its own `containerfile` and
       `build_context`, every answer left at its default, keeps both in
       `.lerd.yaml` and the site still serves
+- [ ] With `lerd lan:expose` on, a dashboard claim issued on `127.0.0.1:7073`
+      and redeemed on `lerd.localhost` redirects to the requested page on
+      `http://lerd.localhost`
 
 ---
 
@@ -1073,7 +1103,7 @@ Dashboard (drive it in a browser, not with curl):
       launchers and settings stay on screen
 - [ ] The System tab's LAN and remote-access toggles match the CLI state
 - [ ] System > PHP carries Xdebug, its mode and the version's action menu on
-      the selected row only, not above the tabs; both dropdowns open in full
+      every version's row, not above the tabs; both dropdowns open in full
       over the list, and at phone width the buttons wrap under the version
 - [ ] A command pinned to a site's control row runs from there, survives a
       reload, and unpins again
@@ -1295,6 +1325,15 @@ Other surfaces:
       list filtered to it, Show all opens every row heaviest first, the CPU
       column header there ranks by CPU, and a row opens its page and closes
       the list
+- [ ] `node` run from a dependency's folder under `node_modules` gets the
+      site's Node, not one from the dependency's own `engines.node`
+- [ ] System > PHP's header **Check for updates** reads every version past the
+      cache on both runtimes; a native version shows **Update build** only once
+      a newer build is published
+- [ ] With DNS, nginx and the watcher running and a newer lerd release out,
+      the dashboard's System health pill stays Healthy, not Attention
+- [ ] With more than 50 notifications recorded, the bell lists them all, up to
+      200, and its unread count goes past 50
 
 ---
 
@@ -1506,6 +1545,9 @@ skipped rather than quietly passing it.
 - [ ] `lerd php:ext` and `lerd php:pkg` refuse under this runtime, and
       `lerd shell` says there is no container to enter rather than starting one
 - [ ] Xdebug, `dump()` and the profiler all still work, **200 with each**
+- [ ] With nginx on the host, its `nginx.conf` says `worker_processes 4;`,
+      `_native-upstreams.conf` says `keepalive 24;`, and right after a burst
+      of requests to a site the Profiler view still loads, **200**
 - [ ] With Xdebug on, switch native to container and back: the ini is rewritten
       each way, and `lerd php -v` inside the container shows no failed load of
       the native `xdebug.so`
@@ -1582,8 +1624,10 @@ skipped rather than quietly passing it.
 - [ ] Switching back to the container runtime brings every site home,
       **https → 200**
 - [ ] With the debug bridge on, `go run ./tools/bench` finishes all three runs
-      on the native runtime with no 502 or 504, and the Mac's TIME_WAIT count
-      (`netstat -an -p tcp | grep -c TIME_WAIT`) stays in the hundreds during it
+      on the native runtime with no 502 or 504, and TIME_WAIT to the native PHP
+      pools (`netstat -an -p tcp | grep TIME_WAIT | grep -cE '\.94[0-9]{2} '`)
+      stays in the hundreds during it; the bench's own client adds about 1.5k
+      more on :80, from nginx closing a connection every 1000 requests
 - [ ] `lerd php:runtime native` prints that nginx moved to the host, `lerd status`
       shows `nginx (host)`, every site including a paused one answers, and
       `lerd php:runtime container` brings the nginx container back the same way
@@ -1620,10 +1664,15 @@ skipped rather than quietly passing it.
       dashboard shows a Podman Machine card naming the killed processes and the
       `lerd machine memory <GB>` fix, `r` on it does nothing, and the card goes
       once the VM restarts
+- [ ] With kills since the VM booted, dismissing the dashboard's memory banner
+      keeps it gone after a reload, and it comes back on the next kill
 - [ ] The Resources card's VM bar is split by the containers' kinds, the
       VM overhead kind row shows the machine's footprint less the containers in it so
       the kinds add up to the memory headline, and the host bar splits the
       same way as the kinds
+- [ ] With a second PHP version installed that no site uses and that is not
+      the default, `lerd start` leaves its pool stopped and `lerd status`
+      shows it as idle, not as a pool that is not running
 
 ## Phase 15 — plugins
 
@@ -1710,7 +1759,8 @@ mode is turned off again for both users.
 
 - [ ] While our lerd runs, the second user's `lerd install` names us as the
       user holding the ports and tells us to run `lerd quit`
-- [ ] Its `lerd start` names us the same way
+- [ ] Its `lerd start` names us the same way, and its `lerd dashboard` refuses
+      to open our dashboard and says whose it is
 - [ ] After our `lerd quit`, its `lerd start` serves its site, and the
       dashboard on 7073 lists its site and none of ours
 - [ ] With `lerd multi-user enable` on for both users, putting the second
@@ -1808,6 +1858,8 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] A port edited in `.lerd.yaml` reaches nginx and the server on `lerd link`
 - [ ] A command that names its port is never moved, and doctor names the port
 - [ ] A worktree of a dev-server site answers **200** on its own server
+- [ ] Starting a vite worker in that worktree keeps its vhost a proxy and the
+  worktree keeps serving its own code
 - [ ] The first site answers **200** after all of it
 - [ ] A project linked without the runtime its framework declares says so on
       link, on its page and in doctor, and comes up by itself once the
@@ -1820,11 +1872,14 @@ compiler skips Rails. The lane needs at least one guest with all four.
       command calls the runtime's program, remove is refused while that site
       is linked and takes the runtime off the machine once it is unlinked
 - [ ] A runtime page installs a second release line beside the default, a
-      site pins it from its dropdown into its .tool-versions and back, and
-      the radio makes it mise's global default
+      site pins it from its dropdown into its .tool-versions and back,
+      `lerd runtime:use --site` pins it by the site's name, and the radio
+      makes it mise's global default
 - [ ] A site's runtime dropdown sits in front of Node's and lists the
       default version once, plus the version a pin names when it equals the
       default
+- [ ] `lerd install` while a dev server sleeps keeps its waking vhost
+      (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port
 
 ## Sign-off
 

@@ -124,7 +124,10 @@ func redeemVhostClaim(w http.ResponseWriter, r *http.Request, nonce string) {
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, safeClaimNext(r.URL.Query().Get("next")), http.StatusFound)
+	// Anchored to the vhost origin so the target can never leave it. The "/"
+	// is its own operand because CodeQL only trusts a host prefix ending in one.
+	next := strings.TrimPrefix(safeClaimNext(r.URL.Query().Get("next")), "/")
+	http.Redirect(w, r, dashboard.VhostURL+"/"+next, http.StatusFound)
 }
 
 // handleVhostClaim issues a claim on :7073. Only a direct loopback request

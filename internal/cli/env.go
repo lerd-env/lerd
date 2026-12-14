@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"charm.land/huh/v2"
 	"github.com/geodro/lerd/internal/config"
@@ -887,9 +888,14 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	if err := refreshProvidedEnv(*site, envAssumeYes); err != nil {
-		feedback.Warn("%v", err)
-	}
+	// The provider reads the env file as this run leaves it: at step 5a, or on
+	// the way out of a run that stops sooner, such as a site with no framework.
+	refreshProvider := sync.OnceFunc(func() {
+		if err := refreshProvidedEnv(*site, envAssumeYes); err != nil {
+			feedback.Warn("%v", err)
+		}
+	})
+	defer refreshProvider()
 
 	fw, err := envFramework(site, cwd)
 	if err != nil {
@@ -974,16 +980,26 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	updates := map[string]string{}
 	dbName, domain := projectDBName(cwd), site.PrimaryDomain()
 	bucket := s3BucketName(dbName)
+	scheme := "http"
+	if site.Secured {
+		scheme = "https"
+	}
+	var projectOverrides map[string]string
 	if branch != "" {
 		dbName, domain = worktreeEnvTarget(site, branch)
 		bucket = s3BucketName(dbName)
 	} else {
 		dbName = keptDBName(cwd, dbName, envKeepForeignDB)
-	}
-
-	scheme := "http"
-	if site.Secured {
-		scheme = "https"
+		if envFormat == envfile.FormatDotenv {
+			projectOverrides = config.EnvOverrides(cwd, domain, scheme, false)
+		}
+		if skipped := config.DropDBConnectionKeys(fw, config.DBEnvBindingFor(cwd), projectOverrides); len(skipped) > 0 {
+			feedback.Warn("env_overrides sets %s, skipped in the main checkout: its database is chosen by services, lerd db:use or %s", strings.Join(skipped, ", "), envOverrideFile)
+		}
+		// An empty key would be generated over, losing whatever the working one encrypted.
+		if kg := fw.Env.KeyGeneration; kg != nil && envfile.Unquoted(projectOverrides)[kg.EnvKey] == "" && envfile.Unquoted(envMap)[kg.EnvKey] != "" {
+			delete(projectOverrides, kg.EnvKey)
+		}
 	}
 	tplCtx := siteTemplateCtx{
 		site:   dbName,
@@ -1024,6 +1040,12 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	if _, statErr := os.Stat(filepath.Join(cwd, envOverrideFile)); statErr == nil {
 		_ = gitpkg.ExcludeFile(cwd, envOverrideFile)
 	}
+	// A key the personal file sets is its own, so the map's value for it is never
+	// written or read. Services are detected on the env as the map leaves it.
+	for k := range envOverrides {
+		delete(projectOverrides, k)
+	}
+	detectEnv := envfile.Unquoted(envWithUpdates(envMap, projectOverrides))
 
 	// Laravel ships .env / .env.example with DB_CONNECTION=sqlite. If the user
 	// hasn't yet picked a DB service for this project, offer to swap sqlite for
@@ -1111,7 +1133,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	customFromYAML := make(map[string]bool, len(customs))
 	for _, svc := range customs {
 		fromYAML := lerdYAMLServices[svc.Name] || extServices[svc.Name]
-		if !fromYAML && (site.DeclinesService(svc.Name) || !customServiceDetected(svc, cwd, envMap)) {
+		if !fromYAML && (site.DeclinesService(svc.Name) || !customServiceDetected(svc, cwd, detectEnv)) {
 			continue
 		}
 		// A database picked in .lerd.yaml wins over the one the env still names.
@@ -1133,7 +1155,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		for svc, def := range fw.Env.Services {
 			// A service taken off the site keeps its keys at the example values,
 			// which still match detection; only .lerd.yaml brings it back.
-			detectedFromEnv := frameworkServiceDetected(def, envMap) && !site.DeclinesService(svc)
+			detectedFromEnv := frameworkServiceDetected(def, detectEnv) && !site.DeclinesService(svc)
 			pickedFromYAML := lerdYAMLServices[svc] || extServices[svc]
 
 			if kept.writtenBy(def.Vars) {
@@ -1181,7 +1203,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		// credentials.
 		for _, svc := range knownServices() {
 			detector, ok := serviceDetectors[svc]
-			detectedFromEnv := ok && detector(envMap) && !site.DeclinesService(svc)
+			detectedFromEnv := ok && detector(detectEnv) && !site.DeclinesService(svc)
 			pickedFromYAML := lerdYAMLServices[svc] || extServices[svc]
 
 			if !shouldApplyService(svc, detectedFromEnv, pickedFromYAML, userPickedDB, valkeyPicked) {
@@ -1377,10 +1399,11 @@ func runEnv(_ *cobra.Command, _ []string) error {
 
 	// 3d. Generate REVERB_ env vars if a worker with proxy config is detected and
 	// BROADCAST_CONNECTION=reverb is set.
-	if fw.HasWorker("reverb", cwd) &&
-		strings.ToLower(strings.Trim(overrideOr(envOverrides, envMap, "BROADCAST_CONNECTION"), `"'`)) == "reverb" {
+	// The values the env file holds once the map and then the personal file land.
+	declared := envfile.Unquoted(envWithUpdates(projectOverrides, envOverrides))
+	if fw.HasWorker("reverb", cwd) && strings.ToLower(overrideOr(declared, envMap, "BROADCAST_CONNECTION")) == "reverb" {
 		envApplyLine("reverb", true)
-		for k, v := range reverbEnvUpdates(envMap, domain, site.Secured, cwd) {
+		for k, v := range reverbEnvUpdates(envWithUpdates(envMap, declared), domain, site.Secured, cwd) {
 			updates[k] = v
 		}
 	}
@@ -1424,7 +1447,14 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		keepPickedDrivers(fw, cwd, envMap, updates)
 	}
 
-	// 4e. Apply personal .env.lerd_override values last so they win over lerd's
+	// 4e. The project's env_overrides win over lerd's computed values, as they
+	// do in a worktree, which resolves its own from them on its watcher pass.
+	if len(projectOverrides) > 0 {
+		envInfo("  Applying %d value(s) from env_overrides in .lerd.yaml\n", len(projectOverrides))
+		maps.Copy(updates, projectOverrides)
+	}
+
+	// 4f. Apply personal .env.lerd_override values last so they win over lerd's
 	// defaults and every computed value (DB_DATABASE, APP_URL, reverb, …).
 	if len(envOverrides) > 0 {
 		envInfo("  Applying %d override(s) from %s\n", len(envOverrides), envOverrideFile)
@@ -1478,6 +1508,10 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		}
 	}
 
+	// 5a. The provider runs on the env file as written, before anything below
+	//     boots the app, so both see the values this run wrote.
+	refreshProvider()
+
 	// 5b. A framework caches the container definitions it builds from this
 	//     configuration, so one built against the old database outlives the
 	//     rewrite and answers every request with an error about something it can
@@ -1499,7 +1533,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	}
 
 	// 6. Generate application key if the framework defines key generation and the key is missing.
-	if kg := fw.Env.KeyGeneration; kg != nil && strings.TrimSpace(overrideOr(envOverrides, envMap, kg.EnvKey)) == "" {
+	if kg := fw.Env.KeyGeneration; kg != nil && overrideOr(declared, envMap, kg.EnvKey) == "" {
 		if kg.Command != "" {
 			if _, statErr := os.Stat(filepath.Join(cwd, "vendor")); statErr == nil {
 				envInfo("  Generating %s...\n", kg.EnvKey)
@@ -1525,7 +1559,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	// sites a sweep can reach, so whatever this run moved in the parent has to
 	// be carried into them from here.
 	if branch == "" {
-		alignWorktreeEnvs(site, fw, envPath, envRelPath, envFormat, envMap, envOverrides, kept, envKeepForeignDB)
+		alignWorktreeEnvs(site, fw, envPath, envRelPath, envFormat, envMap, declared, kept, envKeepForeignDB)
 	}
 
 	// The connection a JetBrains project points at is rebuilt from the same
@@ -1675,8 +1709,9 @@ func worktreeEnvTarget(site *config.Site, branch string) (dbName, domain string)
 	return dbName, branch + "." + site.PrimaryDomain()
 }
 
-// carriedToWorktrees is the parent's env values, less the keys its
-// .env.lerd_override sets: an override is personal to the checkout it sits in.
+// carriedToWorktrees is the parent's env values, less the keys its overrides
+// set: .env.lerd_override is personal to the checkout it sits in, and each
+// worktree resolves env_overrides for its own domain.
 func carriedToWorktrees(vals, overrides map[string]string) map[string]string {
 	carried := maps.Clone(vals)
 	for k := range overrides {

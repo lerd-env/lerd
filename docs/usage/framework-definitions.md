@@ -466,8 +466,10 @@ workers:
                                   #   name: redis
                                   #   when_env: QUEUE_CONNECTION=redis
                                   # `when_env` narrows the requirement to sites whose .env
-                                  # carries that KEY=VALUE. lerd refuses the start and names
-                                  # the service instead of letting the worker crash-loop.
+                                  # carries that KEY=VALUE, read as dotenv reads it, so an
+                                  # inline `# comment` after the value still counts. lerd
+                                  # refuses the start and names the service instead of
+                                  # letting the worker crash-loop.
     restart: always               # a systemd Restart= policy (default: always). Validated
                                   # before the unit is written; a value this lerd does not
                                   # know is refused rather than written, since systemd
@@ -1027,7 +1029,7 @@ dev_server:
 - **`name`** is the tool as mise knows it (`rust`, `go`, `python`, `ruby`), and **`version`** what to install, `latest` when left out.
 - **`binary`** lists the programs that each mean the runtime is there, looked for on the PATH and in the toolchain directories the dev server runs with.
 
-When none of them is found and it is what the create or dev command lacks, the create step keeps the framework, says what it needs, and installs it with `mise use -g` through the mise lerd ships, holding Create until it is there. `lerd runtime:install <name>` does the same from the terminal, `lerd new` names that command when the runtime is missing, `lerd runtime:list` shows each runtime the definitions declare and whether it is installed, `lerd runtime:remove <name>` takes one lerd's mise installed back off once no linked site runs on it, and `lerd runtime:use <name> <version>` makes another version mise holds the global default. The dashboard lists the same runtimes under **System → Runtimes**, with the version mise installed and buttons to install or update it. Only a runtime an installed definition declares can be installed this way, and `name@version` picks between two definitions that ask for different versions. Linking an existing project whose runtime is missing asks to install it on a terminal and otherwise prints the command, the site doctor fails it with an Install button, and the site's page names the runtime instead of showing a 502.
+When none of them is found and it is what the create or dev command lacks, the create step keeps the framework, says what it needs, and installs it with `mise use -g` through the mise lerd ships, holding Create until it is there. `lerd runtime:install <name>` does the same from the terminal, `lerd new` names that command when the runtime is missing, `lerd runtime:list` shows each runtime the definitions declare and whether it is installed, `lerd runtime:remove <name>` takes one lerd's mise installed back off once no linked site runs on it, and `lerd runtime:use <name> <version>` makes another version mise holds the global default, or with `--site` followed by a site's name or one of its domains pins it in that project's `.tool-versions`. The dashboard lists the same runtimes under **System → Runtimes**, with the version mise installed and buttons to install or update it. Only a runtime an installed definition declares can be installed this way, and `name@version` picks between two definitions that ask for different versions. Linking an existing project whose runtime is missing asks to install it on a terminal and otherwise prints the command, the site doctor fails it with an Install button, and the site's page names the runtime instead of showing a 502.
 
 ### Suggested build tools
 
