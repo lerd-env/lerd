@@ -421,7 +421,7 @@ func (s *Site) instancesAgainst(others unitOwners) ([]Instance, error) {
 		return nil, err
 	}
 	out := s.resolveInstances(proj)
-	if err := sqliteInstancesSeparate(s.Path, out); err != nil {
+	if err := s.sqliteInstancesSeparate(out); err != nil {
 		return nil, err
 	}
 	if err := serverInstancesKeepDB(s.Path, out); err != nil {
@@ -712,7 +712,7 @@ func (s *Site) AddInstance(name string, inst InstanceConfig) error {
 			return err
 		}
 	}
-	if err := sqliteInstancesSeparate(s.Path, all); err != nil {
+	if err := s.sqliteInstancesSeparate(all); err != nil {
 		return err
 	}
 	if err := serverInstancesKeepDB(s.Path, all); err != nil {
@@ -1028,7 +1028,8 @@ func (s *Site) instancesSupported() error {
 
 // sqliteInstancesSeparate refuses instances of a SQLite project unless each
 // names a database file of its own, since one file would be shared silently.
-func sqliteInstancesSeparate(dir string, all []Instance) error {
+func (s *Site) sqliteInstancesSeparate(all []Instance) error {
+	dir := s.Path
 	fw := frameworkFor(dir)
 	if fw == nil || fw.Env.SQLite == nil {
 		return nil
@@ -1044,7 +1045,14 @@ func sqliteInstancesSeparate(dir string, all []Instance) error {
 	}
 	owner := map[string]string{}
 	for _, inst := range all {
-		db := strings.TrimSpace(b.Database(func(k string) string { return inst.EnvOverrides[k] }))
+		// Read as PHP gets it, so database/{{instance}}.sqlite is a file per instance.
+		vals := envfile.Unquoted(s.InstanceValues(inst))
+		db := strings.TrimSpace(b.Database(func(k string) string {
+			if _, own := inst.EnvOverrides[k]; !own {
+				return ""
+			}
+			return vals[k]
+		}))
 		if db == "" {
 			return fmt.Errorf("instance %s of a SQLite project names no database file of its own; set %s under its env_overrides", inst.Name, key)
 		}

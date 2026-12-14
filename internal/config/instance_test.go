@@ -131,6 +131,8 @@ func TestSiteInstances_ownDatabase(t *testing.T) {
 		{"no file named", "DB_CONNECTION=sqlite\n", "instances:\n  eu: {}\n", "names no database file"},
 		{"one file for two", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n  us:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n", "the same database file"},
 		{"one file written two ways", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n  us:\n    env_overrides: {DB_DATABASE: ./database/one.sqlite}\n", "the same database file"},
+		{"one file through a placeholder", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: \"database/{{instance}}.sqlite\"}\n  us:\n    env_overrides: {DB_DATABASE: database/eu.sqlite}\n", "the same database file"},
+		{"a file each through a placeholder", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: \"database/{{instance}}.sqlite\"}\n  us:\n    env_overrides: {DB_DATABASE: \"database/{{instance}}.sqlite\"}\n", ""},
 		{"a file each", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/eu.sqlite}\n  us:\n    env_overrides: {DB_DATABASE: database/us.sqlite}\n", ""},
 		{"server, a database key", "DB_CONNECTION=mysql\nDB_DATABASE=acme\n", "instances:\n  eu:\n    env_overrides: {APP_REGION: eu, DB_DATABASE: shop}\n", "instance eu sets DB_DATABASE under env_overrides; name its database with db.database"},
 		{"server, another key", "DB_CONNECTION=mysql\nDB_DATABASE=acme\n", "instances:\n  eu:\n    env_overrides: {APP_REGION: eu}\n", ""},
