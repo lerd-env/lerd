@@ -51,6 +51,18 @@ describe('SitesTab workspace sections', () => {
     expect(current[0]).toContain('a.test');
   });
 
+  it("names a project on its entry's row, not on its other apps'", () => {
+    sites.set([
+      site({ domain: 'acme.test', name: 'acme-edge', group: 'acme-edge', project: 'acme' }),
+      site({ domain: 'web.acme.test', name: 'acme-web', group: 'acme-edge', group_subdomain: 'web', project: 'acme' })
+    ]);
+    const { getAllByTitle } = render(SitesTab);
+    const chips = getAllByTitle('Project acme');
+    expect(chips).toHaveLength(1);
+    expect(chips[0].closest('button')?.textContent).toContain('acme.test');
+    expect(chips[0].closest('button')?.textContent).not.toContain('web.acme.test');
+  });
+
   it('renders no section headers when no workspace is configured', () => {
     sites.set([site({ domain: 'a.test', name: 'a' })]);
     const { getByText, queryByLabelText } = render(SitesTab);

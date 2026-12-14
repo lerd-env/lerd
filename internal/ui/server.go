@@ -1115,6 +1115,9 @@ type SiteResponse struct {
 	GroupMainDomain string `json:"group_main_domain,omitempty"`
 	GroupSharedDB   bool   `json:"group_shared_db,omitempty"`
 	MultiTenant     bool   `json:"multi_tenant,omitempty"`
+	// Project names the project whose root .lerd.yaml sets the site's group,
+	// so the group controls point there instead of editing it.
+	Project string `json:"project,omitempty"`
 	// Workspace is the display-only grouping the site belongs to, if any. A
 	// group secondary reports its main's workspace so a group renders whole.
 	Workspace string `json:"workspace,omitempty"`
@@ -1390,6 +1393,7 @@ func buildSites() ([]SiteResponse, error) {
 			GroupSubdomain:  e.GroupSubdomain,
 			GroupMainDomain: groupMainDomain[e.Group],
 			GroupSharedDB:   e.GroupSharedDB,
+			Project:         e.Project,
 			MultiTenant:     e.Group != "" && e.GroupSubdomain == "" && siteHasEnvOverrides(e.Path),
 			Workspace:       resolveSiteWorkspace(e, groupMainName, siteWorkspace),
 		})

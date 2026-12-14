@@ -95,6 +95,7 @@ export interface Site {
   group_subdomain?: string;
   group_main_domain?: string;
   group_shared_db?: boolean;
+  project?: string;
   multi_tenant?: boolean;
   worktrees?: Array<{
     branch?: string;

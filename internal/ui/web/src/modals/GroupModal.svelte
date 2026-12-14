@@ -46,6 +46,12 @@
       label: s.name || s.domain
     }))
   );
+  // A project's apps, its entry first, as lerd sites lists them.
+  const projectApps = $derived(
+    $sites
+      .filter((s) => current.project && s.project === current.project)
+      .sort((a, b) => Number(isGroupSecondary(a)) - Number(isGroupSecondary(b)))
+  );
   const ungrouped = $derived(!current.group);
   const pickMainSite = $derived($sites.find((x) => x.domain === pickMain));
 
@@ -167,8 +173,37 @@
   }
 </script>
 
+{#snippet sharedDbRow()}
+  <div class="flex items-center justify-between gap-2 pt-1">
+    <span class="text-sm text-gray-600 dark:text-gray-300">{m.group_shareMainDb()}</span>
+    <Toggle
+      on={Boolean(current.group_shared_db)}
+      tone="violet"
+      loading={action.loading}
+      disabled={action.loading}
+      title={m.group_shareMainDbTitle()}
+      onclick={() => toggleSharedDB(current)} />
+  </div>
+{/snippet}
+
 <Modal open title={m.group_title()} onclose={closeModal}>
-  {#if asSecondary}
+  {#if current.project}
+    <!-- A project's root .lerd.yaml sets its apps' group, so it is shown, not edited. -->
+    <div class="px-5 py-4 space-y-3">
+      <p class="text-sm text-gray-600 dark:text-gray-300">{m.group_projectApp({ project: current.project })}</p>
+      <div class="space-y-1">
+        {#each projectApps as app (app.name)}
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-sm font-mono text-gray-700 dark:text-gray-300 truncate">{app.domain}</span>
+            <span class="text-[10px] font-medium text-gray-500 dark:text-gray-400 truncate">{app.name}</span>
+          </div>
+        {/each}
+      </div>
+      {#if asSecondary}
+        {@render sharedDbRow()}
+      {/if}
+    </div>
+  {:else if asSecondary}
     <div class="px-5 py-4 space-y-3">
       <p class="text-sm text-gray-600 dark:text-gray-300">
         {m.group_secondaryOfLabel()}
@@ -188,16 +223,7 @@
           onclick={saveSelfLabel}
           disabled={action.loading || !selfLabel.trim()}>{m.common_save()}</DetailButton>
       </div>
-      <div class="flex items-center justify-between gap-2 pt-1">
-        <span class="text-sm text-gray-600 dark:text-gray-300">{m.group_shareMainDb()}</span>
-        <Toggle
-          on={Boolean(current.group_shared_db)}
-          tone="violet"
-          loading={action.loading}
-          disabled={action.loading}
-          title={m.group_shareMainDbTitle()}
-          onclick={() => toggleSharedDB(current)} />
-      </div>
+      {@render sharedDbRow()}
     </div>
     <div class="px-5 py-3 border-t border-gray-100 dark:border-lerd-border flex justify-end">
       <DetailButton tone="danger" onclick={unassignSelf} disabled={action.loading}>{m.group_ungroupSite()}</DetailButton>

@@ -59,6 +59,7 @@ else
 	check "20.11 securing an app rewrites the entry's value and restarts its dev server" secured_value_restarts
 	lerd unsecure vmproj-web </dev/null >/dev/null 2>&1
 fi
+check_out "20.12 lerd sites lists the apps under a row naming the project" "^project vmproj +vmproj-edge " bash -c 'lerd sites | grep -A1 "^project vmproj" | tr "\n" " "'
 check "20.3 each app's .lerd.yaml carries its domain in the project" bash -c "grep -q '^  - vmproj$' apps/edge/.lerd.yaml && grep -q '^  - server.vmproj$' apps/server/.lerd.yaml"
 check_out "20.4 lerd link inside an app keeps its name and domain" "vmproj-server +server\.vmproj\.$t" bash -c "cd apps/server && lerd link --yes </dev/null >/dev/null 2>&1; lerd sites | grep vmproj-server"
 check_out "20.5 lerd group remove in an app refuses and names the project" 'app of project "vmproj"' bash -c 'cd apps/server && lerd group remove </dev/null 2>&1'

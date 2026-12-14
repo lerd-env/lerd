@@ -2069,6 +2069,7 @@ from its root and removes it again.
       `server`, reaches `edge`'s `.env` and its running dev server
 - [ ] On https, securing `web` rewrites `edge`'s value and restarts its dev
       server
+- [ ] `lerd sites` lists the apps under a row naming the project
 
 ## Sign-off
 
