@@ -1962,6 +1962,9 @@ compiler skips Rails. The lane needs at least one guest with all four.
       returns the compiler's error from a failed build
 - [ ] `lerd install` while a dev server sleeps keeps its waking vhost
       (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port
+- [ ] The MCP `runtime` tool's `lang_list` shows a declared runtime as not
+      installed, `lang_install` installs it through mise, and `lang_list` then
+      shows it installed
 
 ## Sign-off
 
