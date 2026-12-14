@@ -3314,7 +3314,7 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 		}
 		running := status == "active"
 		var copies []instanceWorker
-		insts, perInstance := site.InstancesRunningWorker(wname, w)
+		insts, perInstance := site.InstancesOfferingWorker(wname, w)
 		if branchArg != "" {
 			insts, perInstance = nil, false
 			if !site.WorktreeInstanceClash(optionsDir).Taken() {

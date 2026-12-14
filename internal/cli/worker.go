@@ -1343,6 +1343,16 @@ func RecordWorkerStopped(site *config.Site, name string) {
 		return
 	}
 	_ = config.SetProjectWorkerWanted(site.Path, name, false)
+	ResetInstanceWorkerChoices(site, name)
+}
+
+// ResetInstanceWorkerChoices drops each instance's own start or stop of the
+// worker, for a start or stop the user asks of the whole site. A restore, such
+// as after a PHP runtime switch, keeps them.
+func ResetInstanceWorkerChoices(site *config.Site, name string) {
+	if ensureLocalOverrideExcluded(site.Path) == nil {
+		_ = config.ClearInstanceWorkerOverrides(site.Path, name)
+	}
 }
 
 // recordWorkerStopAt records a stop run from dir, unless dir is a worktree,

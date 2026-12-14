@@ -249,7 +249,7 @@ func workerSources(site *config.Site, fw *config.Framework) []Source {
 	case fw == nil || err != nil:
 	case main:
 		for name, w := range fw.Workers {
-			if insts, ok := site.InstancesRunningWorker(name, w); ok {
+			if insts, ok := site.InstancesOfferingWorker(name, w); ok {
 				copies[name] = insts
 			}
 		}

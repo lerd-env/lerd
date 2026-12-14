@@ -395,20 +395,26 @@ func TestInstanceWorkers_resolveInOrder(t *testing.T) {
 	}
 }
 
-// A start or stop for the whole site clears that worker from every instance's
-// worker_overrides, so the site's choice reaches them all.
-func TestSetProjectWorkerWanted_clearsTheInstancesChoice(t *testing.T) {
+// Recording a site's worker, as a restore does, keeps each instance's own
+// choice; clearing it, for a start the user asks of the site, drops only that worker.
+func TestClearInstanceWorkerOverrides(t *testing.T) {
 	setConfigDir(t)
 	dir := writeTeamConfig(t, instancesYAML)
 	writeLocalFixture(t, dir, "", "instances:\n  eu:\n    worker_overrides: {queue: false, horizon: true}\n")
+	site := &Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
 	if err := SetProjectWorkerWanted(dir, "queue", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := queueInstances(t, site); len(got) != 0 {
+		t.Errorf("queue runs on %v after a recorded start, want eu's stop kept", got)
+	}
+	if err := ClearInstanceWorkerOverrides(dir, "queue"); err != nil {
 		t.Fatal(err)
 	}
 	local := readFile(t, LocalOverridePath(dir))
 	if strings.Contains(local, "queue") || !strings.Contains(local, "horizon: true") {
 		t.Errorf(".lerd.local.yaml = %q, want eu's queue entry gone and its horizon kept", local)
 	}
-	site := &Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
 	if got := queueInstances(t, site); !slices.Equal(got, []string{"eu"}) {
 		t.Errorf("queue runs on %v, want eu", got)
 	}

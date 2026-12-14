@@ -225,6 +225,21 @@ func (s *Site) InstancesChoosingWorker(name string) []Instance {
 	return out
 }
 
+// InstancesOfferingWorker is the instances a view shows a copy of the worker
+// on, started or stopped: each that lists or chose it and whose values allow it.
+// A saved stop hides none, as a site's stopped worker still shows.
+func (s *Site) InstancesOfferingWorker(name string, w FrameworkWorker) (insts []Instance, ok bool) {
+	if all, _ := s.Instances(); !w.IsPerInstance() || len(all) == 0 {
+		return nil, false
+	}
+	for _, inst := range s.InstancesChoosingWorker(name) {
+		if w.RulesHold(s.Path, s.InstanceValues(inst)) {
+			insts = append(insts, inst)
+		}
+	}
+	return insts, true
+}
+
 // WorkerInstancesAmong is WorkerInstances over the site's instances already
 // resolved, all, for a caller that asks about every worker of the site.
 func (s *Site) WorkerInstancesAmong(all []Instance, name string, w FrameworkWorker) (insts []Instance, ok bool) {

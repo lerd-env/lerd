@@ -70,9 +70,6 @@ func SetProjectWorkerWanted(dir, name string, wanted bool) error {
 			// An override recorded before this rule would otherwise outvote the list.
 			err = setLocalOverrideFieldNode(dir, "worker_overrides", name, nil)
 		}
-		if err == nil {
-			err = clearInstanceWorkerOverrides(dir, name)
-		}
 		invalidateProjectConfigCache(dir)
 		return err
 	}
@@ -81,17 +78,14 @@ func SetProjectWorkerWanted(dir, name string, wanted bool) error {
 		value = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(wanted)}
 	}
 	err = setLocalOverrideFieldNode(dir, "worker_overrides", name, value)
-	if err == nil {
-		err = clearInstanceWorkerOverrides(dir, name)
-	}
 	invalidateProjectConfigCache(dir)
 	return err
 }
 
-// clearInstanceWorkerOverrides drops name from every instance's worker_overrides
-// in dir's local override file, since a start or stop for the whole site is
-// the choice for every instance.
-func clearInstanceWorkerOverrides(dir, name string) error {
+// ClearInstanceWorkerOverrides drops name from every instance's worker_overrides
+// in dir's local override file, since a start or stop the user asks of the
+// whole site is the choice for every instance.
+func ClearInstanceWorkerOverrides(dir, name string) error {
 	root, err := loadMapping(LocalOverridePath(dir))
 	if err != nil {
 		return err
@@ -112,7 +106,9 @@ func clearInstanceWorkerOverrides(dir, name string) error {
 	for _, inst := range chose {
 		setNested(root, nil, []string{"instances", inst, "worker_overrides", name})
 	}
-	return writeLocalMapping(dir, root)
+	err = writeLocalMapping(dir, root)
+	invalidateProjectConfigCache(dir)
+	return err
 }
 
 // SetInstanceWorkerWanted records one instance's worker start or stop under its

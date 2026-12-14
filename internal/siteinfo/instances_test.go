@@ -181,3 +181,38 @@ func TestEnrichWorktreeInstanceWorkers_dropsAWorkerNoInstanceRuns(t *testing.T) 
 		t.Errorf("a left out worktree runs only vite, got %+v and copies %+v", kept, byInst)
 	}
 }
+
+// A copy stopped by a saved choice, the instance's own or the site's, still
+// shows stopped with its toggle, as the site's stopped worker does.
+func TestEnrichInstances_listsAStoppedCopy(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue, schedule]\ninstances:\n  eu: {}\n  us:\n    workers: [schedule]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.LocalOverridePath(dir), []byte("worker_overrides: {schedule: false}\ninstances:\n  eu:\n    worker_overrides: {queue: false}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	origUnit := unitStatusFn
+	unitStatusFn = func(string) (string, error) { return "inactive", nil }
+	t.Cleanup(func() { unitStatusFn = origUnit })
+	fw := &config.Framework{Workers: map[string]config.FrameworkWorker{
+		"queue":    {Label: "Queue", Command: "php artisan queue:work"},
+		"schedule": {Label: "Schedule", Command: "php artisan schedule:work"},
+	}}
+	site := config.Site{Name: "acme", Path: dir, Domains: []string{"acme.test"}}
+	e := &EnrichedSite{Name: site.Name, Path: dir, Domains: site.Domains, instanceNames: config.DeclaredInstanceNames(dir), instanceWorkers: workersPerInstance(site, fw)}
+	e.enrichWorkers(fw, true)
+	e.enrichInstances(site, fw)
+	want := []InstanceInfo{
+		{Name: "eu", Domain: "eu.acme.test", Workers: []WorkerInfo{{Name: "queue", Label: "Queue"}, {Name: "schedule", Label: "Schedule"}}},
+		{Name: "us", Domain: "us.acme.test", Workers: []WorkerInfo{{Name: "schedule", Label: "Schedule"}}},
+	}
+	if !reflect.DeepEqual(e.Instances, want) {
+		t.Errorf("instances = %+v\nwant %+v", e.Instances, want)
+	}
+	if !e.HasQueueWorker || e.QueueRunning {
+		t.Errorf("site queue has=%v running=%v, want offered and stopped", e.HasQueueWorker, e.QueueRunning)
+	}
+}

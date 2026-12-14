@@ -809,7 +809,7 @@ func (e *EnrichedSite) enrichInstances(s config.Site, fw *config.Framework) {
 func workersPerInstance(s config.Site, fw *config.Framework) map[string][]config.Instance {
 	out := map[string][]config.Instance{}
 	for name, w := range fw.Workers {
-		if on, ok := s.InstancesRunningWorker(name, w); ok {
+		if on, ok := s.InstancesOfferingWorker(name, w); ok {
 			out[name] = on
 		}
 	}

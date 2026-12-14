@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -295,5 +296,30 @@ func TestStopInstanceWorker_recordsTheChoice(t *testing.T) {
 	}
 	if insts, _ := s.WorkerInstances("queue", config.FrameworkWorker{}); len(insts) != 0 {
 		t.Errorf("queue still runs on %v after eu's stop", config.InstanceNames(insts))
+	}
+}
+
+// A restore records the site's worker and keeps eu's own stop; a start or stop
+// the user asks of the whole site drops it, so the site's choice reaches eu.
+func TestResetInstanceWorkerChoices_onlyForTheUsersChoice(t *testing.T) {
+	s, _ := instanceWorktree(t)
+	euStop := "instances:\n  eu:\n    worker_overrides: {queue: false}\n"
+	if err := os.WriteFile(config.LocalOverridePath(s.Path), []byte(euStop), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	recordProjectWorker(s.Path, "queue", nil)
+	if insts, _ := s.WorkerInstances("queue", config.FrameworkWorker{}); len(insts) != 0 {
+		t.Errorf("a restore brought back queue on %v, want eu's stop kept", config.InstanceNames(insts))
+	}
+	ResetInstanceWorkerChoices(s, "queue")
+	if insts, _ := s.WorkerInstances("queue", config.FrameworkWorker{}); !slices.Equal(config.InstanceNames(insts), []string{"eu"}) {
+		t.Errorf("queue runs on %v after the site's start, want eu", config.InstanceNames(insts))
+	}
+	if err := os.WriteFile(config.LocalOverridePath(s.Path), []byte(euStop), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	RecordWorkerStopped(s, "queue")
+	if local, _ := os.ReadFile(config.LocalOverridePath(s.Path)); strings.Contains(string(local), "eu:") {
+		t.Errorf(".lerd.local.yaml = %q, want the site's stop to drop eu's choice", local)
 	}
 }
