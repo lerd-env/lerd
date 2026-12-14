@@ -243,8 +243,8 @@ func TestRestoreSavedWorker_rulesOutEveryInstanceUnit(t *testing.T) {
 	}
 }
 
-// lerd start writes each instance's unit that is not enabled, whether another
-// instance's is, or the site's own from before the app had instances.
+// lerd start writes each unit that is not enabled, the main checkout's and each
+// instance's, whatever another's state.
 func TestRestoreSavedWorker_restoresEachMissingInstanceUnit(t *testing.T) {
 	dir := instanceSite(t)
 	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu: {}\n  us: {}\n"), 0o644); err != nil {
@@ -257,7 +257,7 @@ func TestRestoreSavedWorker_restoresEachMissingInstanceUnit(t *testing.T) {
 	for _, c := range []struct {
 		on, want []string
 	}{
-		{[]string{"lerd-queue-acme-eu"}, []string{"lerd-queue-acme-us"}},
+		{[]string{"lerd-queue-acme-eu"}, []string{"lerd-queue-acme", "lerd-queue-acme-us"}},
 		{[]string{"lerd-queue-acme"}, []string{"lerd-queue-acme-eu", "lerd-queue-acme-us"}},
 	} {
 		mgr := &captureWriteMgr{writeChange: true, on: c.on}
@@ -304,7 +304,7 @@ func TestRestoreSavedWorker_readsEachInstancesValues(t *testing.T) {
 }
 
 // A saved worker every instance's workers: list turns off is stopped on each
-// instance that still runs it, and none is written back.
+// instance that still runs it, while the main checkout, which lists it, keeps its own.
 func TestRestoreSavedWorker_everyInstanceTurnedItOff(t *testing.T) {
 	dir := instanceSite(t)
 	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu:\n    workers: []\n  us:\n    workers: []\n"), 0o644); err != nil {
@@ -318,14 +318,14 @@ func TestRestoreSavedWorker_everyInstanceTurnedItOff(t *testing.T) {
 	swapServiceMgr(t, mgr)
 
 	queue := config.FrameworkWorker{Command: "php artisan queue:work"}
-	if got, want := restoreSavedWorker("acme", dir, "8.4", "queue", queue), []string{"lerd-queue-acme", "lerd-queue-acme-eu", "lerd-queue-acme-us"}; !slices.Equal(got, want) {
-		t.Errorf("ruled out %v, want %v", got, want)
+	if got := restoreSavedWorker("acme", dir, "8.4", "queue", queue); got != nil {
+		t.Errorf("ruled out %v, want none", got)
 	}
 	if !slices.Contains(mgr.removeServiceCalls, "lerd-queue-acme-eu") {
 		t.Errorf("removed %v, want eu's queue", mgr.removeServiceCalls)
 	}
-	if len(mgr.writes) != 0 {
-		t.Errorf("wrote %v, want nothing", mgr.writes)
+	if len(mgr.writes) != 1 || mgr.writes[0].name != "lerd-queue-acme" {
+		t.Errorf("wrote %v, want the main checkout's queue alone", mgr.writes)
 	}
 }
 

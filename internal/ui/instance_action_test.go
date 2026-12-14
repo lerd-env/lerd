@@ -155,6 +155,12 @@ func TestWorkerAction_withAnInstanceTargetsItsCopy(t *testing.T) {
 	if res := postSiteAction(t, "/api/sites/acme.test/worker:queue:stop?instance=eu&branch=nope"); res.OK || len(stopped) != 1 {
 		t.Errorf("an unknown worktree should be refused before any stop, got %+v, stops %v", res, stopped)
 	}
+	// ?main=1 is the main checkout's own copy, instance "", so the picked main
+	// stops its queue alone.
+	postSiteAction(t, "/api/sites/acme.test/worker:queue:stop?main=1")
+	if want := "queue  " + site.Path; len(stopped) != 2 || stopped[1] != want {
+		t.Errorf("stops = %v, want the main's %q last", stopped, want)
+	}
 }
 
 // feedback.Redirect is process-wide, so an instance add and a PHP runtime switch

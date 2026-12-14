@@ -160,17 +160,22 @@ func instanceSiteModel() *Model {
 	return m
 }
 
-// The view follows one instance, its first until i picks another: the URL,
-// the worker rows and their units read as that instance's.
+// The view follows the main until i picks an instance: the URL, the worker
+// rows and their units then read as that instance's.
 func TestSiteViewFollowsThePickedInstance(t *testing.T) {
 	m := instanceSiteModel()
 	out := ansi.Strip(m.renderSiteView(160, 45))
-	for _, want := range []string{"https://eu.shop.test", "instances   ◆ eu   ◆ us", "lerd-queue-shop-eu"} {
+	for _, want := range []string{"https://shop.test", "instances   ◆ main   ◆ eu   ◆ us"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q before picking:\n%s", want, out)
 		}
 	}
 
+	m.cycleSiteInstance(1)
+	out = ansi.Strip(m.renderSiteView(160, 45))
+	if !strings.Contains(out, "https://eu.shop.test") || !strings.Contains(out, "lerd-queue-shop-eu") {
+		t.Fatalf("after i the view should follow eu:\n%s", out)
+	}
 	m.cycleSiteInstance(1)
 	out = ansi.Strip(m.renderSiteView(160, 45))
 	if !strings.Contains(out, "https://us.shop.test") || !strings.Contains(out, "lerd-queue-shop-us") {
@@ -190,6 +195,7 @@ func TestSiteViewFollowsThePickedInstance(t *testing.T) {
 // instance's queue, rather than streaming the old one or leaving the queue.
 func TestPickingAnInstanceMovesTheOpenWorkerLog(t *testing.T) {
 	m := instanceSiteModel()
+	m.instancePick = "eu"
 	m.showLogs = true
 	defer m.logTail.Stop()
 	targets := m.currentLogTargets()
@@ -256,14 +262,14 @@ func TestWorktreeTabFollowsThePickedInstancesCopy(t *testing.T) {
 	}
 }
 
-// One instance is nothing to pick: no pill row, as one checkout draws no branch
-// pills, while the view still follows it.
-func TestSiteViewWithOneInstanceDrawsNoPills(t *testing.T) {
+// One instance is still a pick beside the main, the branch's pill, so the row draws both and the
+// view follows the main until i picks the instance.
+func TestSiteViewWithOneInstanceDrawsTheMainAndIt(t *testing.T) {
 	m := instanceSiteModel()
 	m.snap.Sites[0].Instances = m.snap.Sites[0].Instances[:1]
 	out := ansi.Strip(m.renderSiteView(160, 45))
-	if strings.Contains(out, "instances   ◆") || !strings.Contains(out, "https://eu.shop.test") {
-		t.Errorf("one instance should draw no pills yet follow eu:\n%s", out)
+	if !strings.Contains(out, "instances   ◆ main   ◆ eu") || !strings.Contains(out, "https://shop.test") {
+		t.Errorf("one instance should draw the main's pill and eu's, following the main:\n%s", out)
 	}
 }
 
@@ -304,5 +310,27 @@ func TestLeftOutWorktreeShowsNoInstances(t *testing.T) {
 	m.timingScope = 0
 	if !slices.ContainsFunc(m.footChips(), func(c footChip) bool { return c.label == "instance" }) {
 		t.Error("the main checkout still offers i")
+	}
+}
+
+// With none picked the view follows the main, as no instance, on the site's own
+// URL; i steps from the main through the instances and back, and the main's
+// toggle reaches its own unit alone.
+func TestSiteViewStartsOnTheMain(t *testing.T) {
+	m := instanceSiteModel()
+	s := m.currentSite()
+	if got := m.siteURLDomain(s); got != "shop.test" {
+		t.Errorf("URL = %q, want the main's shop.test", got)
+	}
+	var picks []string
+	for range 3 {
+		m.cycleSiteInstance(1)
+		picks = append(picks, m.instancePick)
+	}
+	if want := []string{"eu", "us", ""}; !slices.Equal(picks, want) {
+		t.Errorf("i picked %q, want %q", picks, want)
+	}
+	if cmd := m.toggleWorker(s, "queue"); cmd == nil || !strings.Contains(m.status, "queue worker for shop (main)") {
+		t.Errorf("status %q, want the main's own queue", m.status)
 	}
 }

@@ -132,9 +132,9 @@ func TestRunInstanceSetup_runsTheNewInstancesDefaultSteps(t *testing.T) {
 	}
 }
 
-// lerd setup runs a per_instance step once per instance with its LERD_INSTANCE,
-// and not on the checkout; any other step runs once on the checkout with none.
-func TestPlanSetupSteps_perInstanceRunsAsEachInstanceNotTheCheckout(t *testing.T) {
+// lerd setup runs a per_instance step on the main checkout and then once per
+// instance with its LERD_INSTANCE; any other step runs once on the checkout.
+func TestPlanSetupSteps_perInstanceRunsOnTheMainAndEachInstance(t *testing.T) {
 	site := isolateInstanceSite(t)
 	def := filepath.Join(config.StoreFrameworksDir(), "acme.yaml")
 	body, _ := os.ReadFile(def)
@@ -159,7 +159,7 @@ func TestPlanSetupSteps_perInstanceRunsAsEachInstanceNotTheCheckout(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	want := []string{"php artisan storage:link", "php artisan migrate LERD_SITE=acme LERD_INSTANCE=eu", "php artisan migrate LERD_SITE=acme LERD_INSTANCE=us"}
+	want := []string{"php artisan storage:link", "php artisan migrate", "php artisan migrate LERD_SITE=acme LERD_INSTANCE=eu", "php artisan migrate LERD_SITE=acme LERD_INSTANCE=us"}
 	if !slices.Equal(ran, want) {
 		t.Errorf("ran %q, want %q", ran, want)
 	}

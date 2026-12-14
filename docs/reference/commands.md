@@ -291,7 +291,7 @@ Switch the PHP runtime for the current site between shared PHP-FPM and per-site 
 | `lerd db:snapshot:rm <name> [-A]` | Delete a stored database snapshot |
 | `lerd db:snapshot:keep <name> [--off]` | Keep an automatic snapshot for good, exempt from retention |
 | `lerd db:snapshot:auto status\|on\|off\|site\|database` | Configure scheduled database snapshots, globally, per site, or for a database no site points at |
-| `lerd db:… -i <instance>` | On an app with [instances](../usage/instances.md), `db:import`, `db:export`, `db:shell` and the snapshot commands act on the named instance's database, and refuse without one unless `-d` or `-A` names what to act on |
+| `lerd db:… -i <instance>` | On an app with [instances](../usage/instances.md), `db:import`, `db:export`, `db:shell` and the snapshot commands act on the named instance's database, and without one on the main's, as before |
 | `lerd db:move [--from svc] [--to svc] [--all\|--site name]` | Move sites' databases between two installed services in the same family and repoint their `.env`; wizard when run without flags |
 | `lerd db:use <service>` | Point this project at a database service you added, such as an external server, and rewrite its env |
 
@@ -308,8 +308,8 @@ Importing a Laravel Sail project's database and MinIO files is the sail plugin's
 
 | Command | Description |
 |---|---|
-| `lerd worker start <name>` | Start any named framework worker for the current project, once per [instance](../usage/instances.md) on an app with instances, or for one with `-i <instance>` |
-| `lerd worker stop <name>` | Stop a named framework worker, every instance's, or one instance's with `-i <instance>` |
+| `lerd worker start <name>` | Start any named framework worker for the current project, on the main and once per [instance](../usage/instances.md) on an app with instances, for one instance with `-i <instance>`, or for the main alone with `--main` |
+| `lerd worker stop <name>` | Stop a named framework worker, the main's and every instance's, one instance's with `-i <instance>`, or the main's alone with `--main` |
 | `lerd worker list` | List all workers defined for the current project's framework |
 
 Each worker also gets commands under its own name, generated from the current project's framework definition, in both the `name:verb` and `name verb` spellings:

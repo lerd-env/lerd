@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Phase 19, instances: one checkout served as several sites, each with its own
-# domain, values, database and workers.
+# Phase 19, instances: one checkout served as the app itself, the main, and as
+# more sites beside it, each with its own domain, values, database and workers.
 source "$(dirname "$0")/../lib.sh"
 need_demo_mysql
 cd "$DEMO_DIR" || exit 1
@@ -27,7 +27,7 @@ check_out "19.3 each instance's request carries its own instance, values and dat
 check_out "19.3 [partial] the other instance sees its own" "^us\|us\|${site//./_}_us\|" seen "us.$host"
 check_out "19.4 each instance has its own Redis and cache prefix" "^$site@eu[-_]database[-_]\|$site@eu[-_]cache" curl -k -s --max-time 30 "$scheme://eu.$host/vm-prefix.php"
 check_out "19.4 [partial] the other instance's prefix is its own" "^$site@us[-_]database[-_]\|$site@us[-_]cache" curl -k -s --max-time 30 "$scheme://us.$host/vm-prefix.php"
-check_out "19.5 the bare domain lists the instances" "eu\.$host" curl -k -s "$scheme://$host/"
+check_out "19.5 the bare domain still serves the app, as the main and no instance" "^\|\|\|$" seen "$host"
 check "19.6 each instance's database exists" bash -c "mysql_q() { podman exec '$dbc' mysql -h127.0.0.1 -uroot -plerd -N -e \"\$1\" 2>/dev/null; }; mysql_q 'SHOW DATABASES' | grep -qx '${site//./_}_eu' && mysql_q 'SHOW DATABASES' | grep -qx '${site//./_}_us'"
 check_out "19.6 [partial] an instance naming another's database is refused" "instances eu and zz name the same database ${site//./_}_eu.*yaml-unchanged" bash -c "lerd instance add zz --database '${site//./_}_eu' </dev/null 2>&1; grep -q '^  zz:' .lerd.yaml || echo yaml-unchanged"
 if [ "$scheme" = https ]; then
@@ -36,14 +36,17 @@ else
 	skip "19.7 the site's certificate covers a domain under an instance" "the guest serves .localhost over http"
 fi
 
-check_out "19.8 the console refuses without -i and names the instances" "eu.*us" bash -c 'lerd artisan migrate --force </dev/null 2>&1'
+check_out "19.8 the console without -i runs as the main" "^main:$" bash -c "lerd artisan tinker --execute 'echo \"main:\".getenv(\"LERD_INSTANCE\");' </dev/null 2>/dev/null | tail -1"
 check "19.9 lerd artisan -i eu migrate reaches the eu database" bash -c "lerd artisan -i eu migrate --force </dev/null >/dev/null 2>&1 && podman exec '$dbc' mysql -h127.0.0.1 -uroot -plerd -N -e \"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${site//./_}_eu' AND table_name='migrations'\" 2>/dev/null | grep -qx 1"
 check_out "19.10 the framework's test command takes no instance" "test" bash -c 'lerd artisan -i eu test </dev/null 2>&1 | head -5'
+check_out "19.33 php runs as the instance LERD_INSTANCE names" "^eu$" bash -c "LERD_INSTANCE=eu php -r 'echo getenv(\"LERD_INSTANCE\");' </dev/null 2>/dev/null | tail -1"
+check_out "19.34 the doctor checks the picked instance" '"checks":' curl -s "http://127.0.0.1:7073/api/sites/$host/doctor?instance=eu"
+check_out "19.34 [partial] and refuses one the site lacks" '"error":.*zz' curl -s "http://127.0.0.1:7073/api/sites/$host/doctor?instance=zz"
 
 check "lerd worker start queue" bash -c 'lerd worker start queue </dev/null >/dev/null 2>&1'
-check "19.11 the queue runs once per instance" bash -c "systemctl --user is-active -q 'lerd-queue-$site-eu' && systemctl --user is-active -q 'lerd-queue-$site-us'"
-check "19.12 stopping one instance's queue leaves the other running" bash -c "lerd worker stop queue -i eu </dev/null >/dev/null 2>&1 && ! systemctl --user is-active -q 'lerd-queue-$site-eu' && systemctl --user is-active -q 'lerd-queue-$site-us'"
-check "19.13 lerd worker stop queue stops every instance's copy" bash -c "lerd worker stop queue </dev/null >/dev/null 2>&1 && ! systemctl --user is-active -q 'lerd-queue-$site-us'"
+check "19.11 the queue runs on the main and once per instance" bash -c "systemctl --user is-active -q 'lerd-queue-$site' && systemctl --user is-active -q 'lerd-queue-$site-eu' && systemctl --user is-active -q 'lerd-queue-$site-us'"
+check "19.12 stopping one instance's queue leaves the other and the main's running" bash -c "lerd worker stop queue -i eu </dev/null >/dev/null 2>&1 && ! systemctl --user is-active -q 'lerd-queue-$site-eu' && systemctl --user is-active -q 'lerd-queue-$site-us' && systemctl --user is-active -q 'lerd-queue-$site'"
+check "19.13 lerd worker stop queue stops the main's queue and every instance's copy" bash -c "lerd worker stop queue </dev/null >/dev/null 2>&1 && ! systemctl --user is-active -q 'lerd-queue-$site-us' && ! systemctl --user is-active -q 'lerd-queue-$site'"
 
 # The add migrates before it starts a worker: the migration's last line comes
 # ahead of the first worker start in its output.
@@ -105,7 +108,7 @@ rmdir app/Jobs 2>/dev/null
 check_out "19.16 the dashboard lists the instances" '"instances":\[\{"name":"eu"' curl -s http://127.0.0.1:7073/api/sites
 check_out "19.16 [partial] MCP site list reports them" 'instances' mcp_call site '{"action":"list"}'
 ui="curl -s -X POST -H X-Lerd-CSRF:1 http://127.0.0.1:7073/api/sites/$host"
-check "19.17 the dashboard starts one instance's queue and leaves the other's stopped" bash -c "$ui/'worker:queue:start?instance=eu' | grep -q '\"ok\":true' && sleep 3 && systemctl --user is-active -q 'lerd-queue-$site-eu' && ! systemctl --user is-active -q 'lerd-queue-$site-us'"
+check "19.17 the dashboard starts one instance's queue and leaves the other's stopped" bash -c "$ui/'worker:queue:start?instance=eu' | grep -q '\"ok\":true' && sleep 3 && systemctl --user is-active -q 'lerd-queue-$site-eu' && ! systemctl --user is-active -q 'lerd-queue-$site-us' && ! systemctl --user is-active -q 'lerd-queue-$site'"
 check "19.17 [partial] eu's start is kept in its worker_overrides, so lerd start runs eu's queue and not us's" bash -c "grep -q 'queue: true' .lerd.local.yaml && lerd start </dev/null >/dev/null 2>&1 && sleep 3 && systemctl --user is-active -q 'lerd-queue-$site-eu' && ! systemctl --user is-active -q 'lerd-queue-$site-us'"
 $ui/'worker:queue:stop?instance=eu' >/dev/null
 check "19.18 Manage Domains adds and removes an instance as lerd instance does" bash -c "$ui/'instance:add?name=dash' | grep -q '\"ok\":true' && lerd instance list | grep -q '^  dash ' && $ui/'instance:remove?name=dash' | grep -q '\"ok\":true' && ! lerd instance list | grep -q '^  dash '"
@@ -138,14 +141,14 @@ wt="$DEMO_DIR/$(basename "$DEMO_DIR")-$b"
 slug=$(basename "$wt" | tr . -)
 check_out "19.21 an instance whose database is the worktree's copy of eu's is refused" "would be both" bash -c "cd '$wt' && lerd db:isolate </dev/null >/dev/null 2>&1 && cd '$DEMO_DIR' && lerd instance add 'eu-$b' </dev/null 2>&1"
 
-# The worktree runs the queue once per instance and never as none. Jobs
-# dispatched by a request to <branch>.eu run there, as eu on that branch.
+# The worktree runs the queue as itself and once per instance. Jobs dispatched
+# by a request to <branch>.eu run there, as eu on that branch.
 wt_queue_per_instance() {
 	# 19.21's db:isolate left the worktree's copies empty, so a dispatch would fail.
 	for i in eu us; do (cd "$wt" && lerd artisan -i "$i" migrate --force </dev/null >/dev/null 2>&1) || return 1; done
 	(cd "$wt" && lerd worker start queue </dev/null >/dev/null 2>&1) || return 1
 	systemctl --user is-active -q "lerd-queue-$site-eu-$slug" && systemctl --user is-active -q "lerd-queue-$site-us-$slug" || return 1
-	! systemctl --user is-active -q "lerd-queue-$site-$slug" || return 1
+	systemctl --user is-active -q "lerd-queue-$site-$slug" || return 1
 	mkdir -p "$wt/app/Jobs" && cp /tmp/lerd-vm-VmMark.php "$wt/app/Jobs/VmMark.php"
 	cat >"$wt/public/vm-dispatch.php" <<'PHP'
 <?php
@@ -164,7 +167,7 @@ PHP
 	done
 	return 1
 }
-check "19.22 a worktree runs the queue once per instance, and runs a job dispatched from <branch>.eu there" wt_queue_per_instance
+check "19.22 a worktree runs the queue as itself and once per instance, and runs a job dispatched from <branch>.eu there" wt_queue_per_instance
 rm -f "$wt/public/vm-dispatch.php"
 
 # A copy the worktree missed, dropped and gone from the registry, is made again
@@ -260,7 +263,7 @@ PHP
 	lerd instance add eu --env VM_REGION=eu --env QUEUE_CONNECTION=database </dev/null >/dev/null 2>&1
 	check "19.27 on native PHP an instance's values are a file only you can read" bash -c "[ \"\$(stat -f %Lp ~/.local/share/lerd/run/env/'$site@eu.env')\" = 600 ]"
 	check_out "19.27 [partial] and a request on its domain runs as it" "^eu\|eu\|${site//./_}_eu\|" seen "eu.$host"
-	check_out "19.28 on native PHP the console refuses without -i and names the instance" "runs as several instances, name one with -i: eu" bash -c 'lerd artisan migrate --force </dev/null 2>&1'
+	check_out "19.28 on native PHP the console without -i runs as the main" "^main:$" bash -c "lerd artisan tinker --execute 'echo \"main:\".getenv(\"LERD_INSTANCE\");' </dev/null 2>/dev/null | tail -1"
 	check_out "19.28 [partial] and runs as the instance with -i" "^eu$" bash -c "lerd artisan -i eu tinker --execute 'echo getenv(\"VM_REGION\");' </dev/null 2>/dev/null | tail -1"
 	lerd worker start queue </dev/null >/dev/null 2>&1
 	check "19.29 on native PHP a job dispatched as an instance runs on its worker, as it" native_worker_runs_as_eu
@@ -275,7 +278,7 @@ PHP
 	mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_eu\`"
 	lerd link </dev/null >/dev/null 2>&1
 else
-	for c in "19.27 native instance values" "19.28 native console refuses without -i" "19.29 native instance worker" "19.30 native env_provider refused"; do
+	for c in "19.27 native instance values" "19.28 native console runs as the main" "19.29 native instance worker" "19.30 native env_provider refused"; do
 		skip "$c" "the native PHP runtime is macOS only"
 	done
 fi

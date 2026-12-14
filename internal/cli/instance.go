@@ -233,7 +233,8 @@ func StopInstanceWorker(site *config.Site, sitePath, instance, name string) erro
 }
 
 // recordInstanceWorker keeps one instance's start or stop in its local
-// worker_overrides, so lerd start honours it. A worktree runs its list as is.
+// worker_overrides, so lerd start honours it; instance "" is the main's, kept
+// in the site's own. A worktree runs its list as is.
 func recordInstanceWorker(site *config.Site, sitePath, instance, name string, wanted bool) error {
 	if !config.SamePath(site.Path, sitePath) {
 		return nil
@@ -241,7 +242,28 @@ func recordInstanceWorker(site *config.Site, sitePath, instance, name string, wa
 	if err := ensureLocalOverrideExcluded(sitePath); err != nil {
 		return err
 	}
+	if instance == "" {
+		return recordMainWorker(site, name, wanted)
+	}
 	return config.SetInstanceWorkerWanted(sitePath, instance, name, wanted)
+}
+
+// recordMainWorker keeps the main's own start or stop. Instances without a
+// list inherit the site's, so each whose worker that would flip is pinned to
+// what it ran before, and the choice reaches the main alone.
+func recordMainWorker(site *config.Site, name string, wanted bool) error {
+	before, _ := site.Instances()
+	if err := config.SetProjectWorkerWanted(site.Path, name, wanted); err != nil {
+		return err
+	}
+	after, _ := site.Instances()
+	var errs []error
+	for i, inst := range after {
+		if i < len(before) && before[i].Name == inst.Name && before[i].RunsWorker(name) != inst.RunsWorker(name) {
+			errs = append(errs, config.SetInstanceWorkerWanted(site.Path, inst.Name, name, before[i].RunsWorker(name)))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // instanceAdded creates a newly declared instance's database on a database

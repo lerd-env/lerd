@@ -763,22 +763,11 @@ func (e *EnrichedSite) enrichWorkers(fw *config.Framework, hasFw bool) {
 	}
 }
 
-// workerStatus is the state of a worker's unit, suffix naming its timer, with
-// each instance's unit folded in: an app with instances runs a worker once per
-// instance, so it runs while any copy runs and fails when one failed.
+// workerStatus is the state of the main checkout's unit of a worker, suffix
+// naming its timer; each instance's copy is reported on its own instance.
 func (e *EnrichedSite) workerStatus(name, suffix string) string {
 	status, _ := unitStatusFn(config.WorkerUnit(name, e.Name, "") + suffix)
-	for _, inst := range e.instanceNames {
-		if st, _ := unitStatusFn(config.InstanceWorkerUnit(name, e.Name, inst) + suffix); statusRank(st) > statusRank(status) {
-			status = st
-		}
-	}
 	return status
-}
-
-// statusRank orders unit states by how much of the worker is up.
-func statusRank(status string) int {
-	return map[string]int{"failed": 1, "activating": 2, "active": 3}[status]
 }
 
 // enrichInstances lists the site's instances, each with the state of its own

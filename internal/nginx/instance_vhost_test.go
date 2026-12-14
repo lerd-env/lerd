@@ -27,16 +27,16 @@ const twoInstances = `instances:
 `
 
 // Each instance gets the whole app on its own domains, tagged with its name,
-// and the bare domain lists them instead of booting the app with no instance.
-func TestGenerateVhost_instancesGetAVhostEachAndTheBareDomainListsThem(t *testing.T) {
+// and the bare domain keeps serving the app as its main checkout.
+func TestGenerateVhost_instancesGetAVhostEachAndTheBareDomainServesTheMain(t *testing.T) {
 	confD := setupConfD(t)
 	site := instanceSite(t, twoInstances)
 	if err := GenerateVhost(site, "8.4"); err != nil {
 		t.Fatalf("GenerateVhost: %v", err)
 	}
 	main := readConf(t, filepath.Join(confD, "app.test.conf"))
-	if !strings.Contains(main, "try_files /instances-app.test.html =503;") || strings.Contains(main, "fastcgi_pass") {
-		t.Errorf("bare domain should serve the instance list, got:\n%s", main)
+	if !strings.Contains(main, "fastcgi_pass") || strings.Contains(main, "LERD_INSTANCE") {
+		t.Errorf("bare domain should serve the app as no instance, got:\n%s", main)
 	}
 	for name, want := range map[string][]string{
 		"eu": {"server_name europe.test *.europe.test;", "fastcgi_param LERD_INSTANCE eu;", "fastcgi_param LERD_SITE app;"},
@@ -47,12 +47,6 @@ func TestGenerateVhost_instancesGetAVhostEachAndTheBareDomainListsThem(t *testin
 			if !strings.Contains(conf, w) {
 				t.Errorf("instance %s: expected %q in:\n%s", name, w, conf)
 			}
-		}
-	}
-	page := readConf(t, filepath.Join(config.PausedDir(), "instances-app.test.html"))
-	for _, w := range []string{`data-host="europe.test"`, `data-host="us.app.test"`} {
-		if !strings.Contains(page, w) {
-			t.Errorf("expected %q in the instance list:\n%s", w, page)
 		}
 	}
 }
@@ -298,7 +292,7 @@ func TestGenerateVhost_perInstanceWorkerIsServedPerInstance(t *testing.T) {
 }
 
 // A worktree of an app with instances is served as the app is: its own domain
-// lists the instances, and each answers under the worktree's label with its
+// serves the worktree, and each answers under the worktree's label with its
 // instance and branch named; removing the worktree's vhost takes them all.
 func TestGenerateWorktreeSSLVhost_servesEachInstance(t *testing.T) {
 	confD := setupConfD(t)
@@ -310,8 +304,8 @@ func TestGenerateWorktreeSSLVhost_servesEachInstance(t *testing.T) {
 		t.Fatal(err)
 	}
 	own := readConf(t, filepath.Join(confD, "feat.app.test.conf"))
-	if !strings.Contains(own, "try_files /instances-feat.app.test.html =503;") || !strings.Contains(own, "ssl_certificate /etc/nginx/certs/app.test.crt;") || strings.Contains(own, "fastcgi_pass") {
-		t.Errorf("the worktree's own domain should list its instances under the app's certificate:\n%s", own)
+	if !strings.Contains(own, "fastcgi_pass") || !strings.Contains(own, "ssl_certificate /etc/nginx/certs/app.test.crt;") || strings.Contains(own, "LERD_INSTANCE") {
+		t.Errorf("the worktree's own domain should serve the worktree as no instance under the app's certificate:\n%s", own)
 	}
 	for name, host := range map[string]string{"eu": "feat.europe.test", "us": "feat.us.app.test"} {
 		conf := readConf(t, filepath.Join(confD, "feat.app.test.instance-"+name+".conf"))
@@ -321,10 +315,6 @@ func TestGenerateWorktreeSSLVhost_servesEachInstance(t *testing.T) {
 			}
 		}
 	}
-	if page := readConf(t, filepath.Join(config.PausedDir(), "instances-feat.app.test.html")); !strings.Contains(page, `data-host="feat.europe.test"`) {
-		t.Errorf("the worktree's page should link its instances:\n%s", page)
-	}
-
 	if err := RemoveVhost("feat.app.test"); err != nil {
 		t.Fatal(err)
 	}
@@ -385,30 +375,27 @@ func TestGenerateWorktreeVhost_droppedInstancesAreRemoved(t *testing.T) {
 	if m, _ := filepath.Glob(filepath.Join(confD, "feat.app.test.instance-*.conf")); len(m) != 0 {
 		t.Errorf("dropped worktree instances still served: %v", m)
 	}
-	if _, err := os.Stat(filepath.Join(config.PausedDir(), "instances-feat.app.test.html")); !os.IsNotExist(err) {
-		t.Errorf("worktree instance list left behind: %v", err)
-	}
 	if own := readConf(t, filepath.Join(confD, "feat.app.test.conf")); !strings.Contains(own, "fastcgi_pass") {
 		t.Errorf("worktree does not serve the app again:\n%s", own)
 	}
 }
 
-// A domain that names a path outside the paused pages, read back from a
-// sites.yaml no link checked, never reaches a file: none is written or removed.
-func TestInstancesPage_refusesADomainThatNamesAnotherPath(t *testing.T) {
-	setupConfD(t)
-	victim := filepath.Join(filepath.Dir(config.PausedDir()), "victim.html")
-	if err := os.MkdirAll(config.PausedDir(), 0755); err != nil {
+// A domain that names a path outside conf.d, read back from a sites.yaml no
+// link checked, never reaches a file: none is removed.
+func TestInstanceVhosts_refuseADomainThatNamesAnotherPath(t *testing.T) {
+	confD := setupConfD(t)
+	victim := filepath.Join(filepath.Dir(confD), "victim.instance-x.conf")
+	if err := os.MkdirAll(filepath.Dir(victim), 0755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(victim, []byte("keep"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	for _, domain := range []string{"x/../../victim", `x\y`, "../x", ""} {
-		if err := writeInstancesPage(domain, nil); err == nil {
-			t.Errorf("%q: page written, want it refused", domain)
+	for _, domain := range []string{"../victim", `x\y`, "x/../..", ""} {
+		if err := checkVhostPrimary(domain); err == nil {
+			t.Errorf("%q: accepted, want it refused", domain)
 		}
-		removeSubVhosts(domain)
+		removeInstanceVhosts(domain)
 	}
 	if _, err := os.Stat(victim); err != nil {
 		t.Errorf("a file outside the paused pages was removed: %v", err)

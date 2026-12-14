@@ -3289,7 +3289,7 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 		ReplacesBuild bool   `json:"replaces_build,omitempty"`
 		Orphaned      bool   `json:"orphaned,omitempty"`
 		// Instances are the worker's copies on an app with instances, which
-		// run in place of the site's own unit.
+		// run beside the main checkout's own unit; Running holds if any of them runs.
 		Instances []instanceWorker `json:"instances,omitempty"`
 		// Options are the values the worker's tune_command declares, each with
 		// the default the definition runs and what the project committed, so an
@@ -3322,7 +3322,6 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 			}
 		}
 		if perInstance {
-			running = false
 			for _, inst := range insts {
 				unit := config.InstanceWorkerUnit(wname, siteName, inst.Name)
 				if branchArg != "" {
@@ -3952,9 +3951,9 @@ func execSetup(args map[string]any) (any, *rpcError) {
 	return toolOK(summary + "\n" + stripANSI(strings.TrimSpace(out.String()))), nil
 }
 
-// runSetupStepMCP runs one setup step in the checkout, or for a per_instance
-// step of an app with instances once per instance, as that instance, as lerd
-// setup does.
+// runSetupStepMCP runs one setup step in the checkout, and for a per_instance
+// step of an app with instances once more per instance, as that instance, as
+// lerd setup does.
 func runSetupStepMCP(site *config.Site, projectPath, container string, native bool, step config.FrameworkSetupCmd, out *bytes.Buffer) error {
 	parts := strings.Fields(step.Command)
 	return site.RunSetupStep(step, func(inst string) error {
@@ -4319,8 +4318,8 @@ func execDBImport(args map[string]any) (any, *rpcError) {
 }
 
 // dbDatabaseArg is the database a db action works on: the one named, else the
-// named instance's, resolved as the CLI's -i is, so an app with instances
-// refuses without one. "" keeps the database the checkout names.
+// named instance's, resolved as the CLI's -i is. "" keeps the database the
+// checkout names, the main's.
 func dbDatabaseArg(projectPath string, args map[string]any) (string, error) {
 	db, inst := strArg(args, "database"), strArg(args, "instance")
 	if db != "" {

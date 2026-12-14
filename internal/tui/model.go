@@ -1411,8 +1411,12 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 				}
 			}
 			if site := m.currentSite(); site != nil {
+				// Zone 0 is the main, picked as no instance.
+				if zone.Get("siteinstance:0").InBounds(msg) {
+					return m, m.pickSiteInstance("")
+				}
 				for i, inst := range site.Instances {
-					if zone.Get(fmt.Sprintf("siteinstance:%d", i)).InBounds(msg) {
+					if zone.Get(fmt.Sprintf("siteinstance:%d", i+1)).InBounds(msg) {
 						return m, m.pickSiteInstance(inst.Name)
 					}
 				}

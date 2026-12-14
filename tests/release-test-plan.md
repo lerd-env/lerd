@@ -2006,23 +2006,26 @@ began.
       `env_overrides` and its own database
 - [ ] Each instance's requests carry a Redis and cache prefix of its own,
       named for the instance
-- [ ] The bare domain lists the instances
+- [ ] The bare domain still serves the app, as the main, with no instance
 - [ ] Each instance's database is created on the site's database service,
       and an instance whose `db.database` names another's is refused
 - [ ] On https, the site's certificate covers a domain under an instance
-- [ ] `lerd artisan migrate` without `-i` refuses and names the instances
+- [ ] The console without `-i` runs as the main, with no instance
 - [ ] `lerd artisan -i eu migrate` migrates the eu database
 - [ ] The framework's test command is refused with `-i`
-- [ ] `lerd worker start queue` starts one queue per instance
-- [ ] `lerd worker stop queue -i eu` leaves the us queue running
-- [ ] `lerd worker stop queue` stops every instance's queue
+- [ ] `LERD_INSTANCE=eu php` runs as eu
+- [ ] The doctor with eu picked checks eu, and refuses an instance the site
+      lacks
+- [ ] `lerd worker start queue` starts the main's queue and one per instance
+- [ ] `lerd worker stop queue -i eu` leaves the us queue and the main's running
+- [ ] `lerd worker stop queue` stops the main's queue and every instance's
 - [ ] `lerd instance add` migrates the new instance's database before its
       workers start
 - [ ] With two instances on Redis, every job dispatched from one runs on that
       instance's own worker
 - [ ] The dashboard API and MCP's site list report the instances
 - [ ] The dashboard's queue toggle with eu picked starts eu's queue and leaves
-      us's stopped
+      us's and the main's stopped
 - [ ] After that start, `.lerd.local.yaml` holds `queue: true` under
       `instances.eu.worker_overrides`, and `lerd start` runs eu's queue and
       leaves us's stopped
@@ -2034,8 +2037,8 @@ began.
       on the worktree
 - [ ] With that worktree on its own database, `lerd instance add eu-<branch>`
       is refused, since its database is the worktree's copy of eu's
-- [ ] `lerd worker start queue` in a worktree runs one queue per instance
-      there and none as no instance, and a job dispatched by a request to
+- [ ] `lerd worker start queue` in a worktree runs its own queue and one per
+      instance there, and a job dispatched by a request to
       `<branch>.eu.<site>` runs on it, as eu on that branch
 - [ ] A worktree on its own database gets back a copy of an instance's
       database that was dropped and left out of the registry, on the
@@ -2048,7 +2051,7 @@ began.
       terminal keeps its database
 - [ ] On macOS's native PHP runtime, an instance's values are a file only you
       can read under lerd's run directory, and a request on its domain runs as it
-- [ ] On the native runtime, `lerd artisan migrate` without `-i` refuses, and
+- [ ] On the native runtime, the console without `-i` runs as the main, and
       `lerd artisan -i eu` runs as eu
 - [ ] On the native runtime, an instance's queue worker runs as that instance
 - [ ] On the native runtime, an `env_provider` is still refused

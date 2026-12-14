@@ -74,8 +74,8 @@ func TestWorkerCmdsFor_FlagsComeFromTheTuneCommand(t *testing.T) {
 			}
 		case "schedule:start":
 			usages := strings.Split(strings.TrimSpace(c.Flags().FlagUsages()), "\n")
-			if len(usages) != 1 || !strings.Contains(usages[0], "-i, --instance") {
-				t.Errorf("a worker without a tune_command should have only -i, got:\n%s", c.Flags().FlagUsages())
+			if len(usages) != 2 || !strings.Contains(usages[0], "-i, --instance") || !strings.Contains(usages[1], "--main") {
+				t.Errorf("a worker without a tune_command should have only -i and --main, got:\n%s", c.Flags().FlagUsages())
 			}
 		}
 	}

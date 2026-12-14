@@ -311,6 +311,11 @@ func (m *Model) toggleWorktreeWorker(s *siteinfo.EnrichedSite, row detailRow) te
 		m.setStatus(verb+"ing "+row.workerName+" on "+row.branch+" ("+inst.Name+")…", 5*time.Second)
 		return runLerd(row.branchPath, "worker", verb, row.workerName, "-i", inst.Name)
 	}
+	if inst == nil && len(wt.InstanceWorkers) > 0 {
+		// The worktree's own unit alone, beside its instances' copies.
+		m.setStatus(verb+"ing "+row.workerName+" on "+row.branch+" (main)…", 5*time.Second)
+		return runLerd(row.branchPath, "worker", verb, row.workerName, "--main")
+	}
 	m.setStatus(verb+"ing "+row.workerName+" on "+row.branch+"…", 5*time.Second)
 	return runLerd(row.branchPath, "worker", verb, row.workerName)
 }
@@ -458,6 +463,11 @@ func (m *Model) toggleWorker(s *siteinfo.EnrichedSite, name string) tea.Cmd {
 		// The picked instance's copy, as lerd worker -i starts and stops it.
 		m.setStatus(verb+"ing "+name+" worker for "+s.Name+" ("+inst.Name+")…", 5*time.Second)
 		return runLerd(s.Path, "worker", verb, name, "-i", inst.Name)
+	}
+	if inst == nil && len(m.siteInstances(s)) > 0 && s.RunsPerInstance(name) {
+		// The main's own unit alone, as lerd worker --main starts and stops it.
+		m.setStatus(verb+"ing "+name+" worker for "+s.Name+" (main)…", 5*time.Second)
+		return runLerd(s.Path, "worker", verb, name, "--main")
 	}
 	m.setStatus(verb+"ing "+name+" worker for "+s.Name+"…", 5*time.Second)
 	switch name {
@@ -897,6 +907,10 @@ func findWorker(ws []siteinfo.WorkerInfo, name string) *siteinfo.WorkerInfo {
 // view shows, the site's or the worktree wt's. perInstance says the checkout
 // runs the worker once per instance, so no copy means the instance runs none.
 func checkoutWorker(site *siteinfo.EnrichedSite, wt *siteinfo.WorktreeInfo, inst *siteinfo.InstanceInfo, worker string) (perInstance bool, copy *siteinfo.WorkerInfo) {
+	// The main, picked as no instance, runs the checkout's own unit of every worker.
+	if inst == nil {
+		return false, nil
+	}
 	if wt == nil {
 		perInstance, copy = site.RunsPerInstance(worker), instanceWorker(inst, worker)
 		return perInstance, copy

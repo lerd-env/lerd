@@ -5030,10 +5030,11 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 				workerName := parts[1]
 				branch := r.URL.Query().Get("branch")
 				// ?instance=<name> targets that instance's copy, as lerd worker -i
-				// does, in the worktree ?branch= names when set.
-				if instance := r.URL.Query().Get("instance"); instance != "" {
+				// does, and ?main=1 the main checkout's own, in the worktree
+				// ?branch= names when set.
+				if instance, main := r.URL.Query().Get("instance"), r.URL.Query().Get("main") == "1"; instance != "" || main {
 					// It names the unit started or stopped, so it is matched where it enters.
-					if !config.InstanceNamePattern.MatchString(instance) {
+					if instance != "" && !config.InstanceNamePattern.MatchString(instance) {
 						writeJSON(w, SiteActionResponse{Error: config.ValidateInstanceName(instance).Error()})
 						return
 					}

@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,14 +114,13 @@ func TestDbDatabaseArg_ignoresTheServersLERDInstance(t *testing.T) {
 	if err := config.AddSite(config.Site{Name: "acme", Path: dir, Domains: []string{"acme.test"}, Framework: "acme"}); err != nil {
 		t.Fatal(err)
 	}
-	var required *config.InstanceRequiredError
-	if db, err := dbDatabaseArg(dir, map[string]any{}); !errors.As(err, &required) {
-		t.Errorf("db = %q, err = %v; want a refusal naming no instance", db, err)
+	if db, err := dbDatabaseArg(dir, map[string]any{}); err != nil || db != "" {
+		t.Errorf("db = %q, err = %v; want the checkout's own database", db, err)
 	}
 }
 
-// The setup tool runs a per_instance step as each instance and not on the
-// checkout, as lerd setup does, and any other step once on the checkout.
+// The setup tool runs a per_instance step on the main checkout and as each
+// instance, as lerd setup does, and any other step once on the checkout.
 func TestExecSetup_perInstanceRunsAsEachInstance(t *testing.T) {
 	dir := siteWithTunableQueue(t)
 	def := filepath.Join(config.StoreFrameworksDir(), "tinyfw.yaml")
@@ -153,6 +151,7 @@ func TestExecSetup_perInstanceRunsAsEachInstance(t *testing.T) {
 	// execguard tags each exec with its own LERD_EXEC, which says nothing here.
 	got := regexp.MustCompile(`--env LERD_EXEC=\S+ `).ReplaceAllString(string(raw), "")
 	want := "exec -i -w " + dir + " " + container + " php artisan storage:link\n" +
+		"exec -i -w " + dir + " " + container + " php artisan migrate\n" +
 		"exec -i -w " + dir + " --env LERD_SITE=shop --env LERD_INSTANCE=eu " + container + " php artisan migrate\n" +
 		"exec -i -w " + dir + " --env LERD_SITE=shop --env LERD_INSTANCE=us " + container + " php artisan migrate\n"
 	if got != want {

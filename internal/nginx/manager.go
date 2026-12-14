@@ -1063,18 +1063,15 @@ func writeWorktreeVhost(tmplName, domain, path, phpVersion, certDomain, siteName
 	}
 	data.PageInjectConf = pageInjectConf(siteName, branch)
 
-	if parent, _ := config.FindSite(siteName); parent != nil {
-		if insts := servedInstances(*parent); len(insts) > 0 {
-			// A worktree whose units would be another's serves no instance.
-			if parent.WorktreeInstanceClash(path).Taken() {
-				insts = nil
-			}
-			return writeWorktreeInstanceVhosts(tmpl, data, *parent, insts)
-		}
-	}
 	rendered, err := renderVhost(tmpl, data)
 	if err != nil {
 		return err
+	}
+	if parent, _ := config.FindSite(siteName); parent != nil {
+		// A worktree whose units would be another's serves no instance.
+		if insts := servedInstances(*parent); len(insts) > 0 && !parent.WorktreeInstanceClash(path).Taken() {
+			return writeWorktreeInstanceVhosts(tmpl, data, rendered, *parent, insts)
+		}
 	}
 	removeInstanceVhosts(domain)
 	return writeConfD(domain, rendered)

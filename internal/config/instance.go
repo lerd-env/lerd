@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -25,6 +26,16 @@ type InstanceConfig struct {
 	Workers         *[]string         `yaml:"workers,omitempty"`
 	EnvOverrides    map[string]string `yaml:"env_overrides,omitempty"`
 	WorkerOverrides map[string]bool   `yaml:"worker_overrides,omitempty"`
+}
+
+// MarshalYAML writes an instance that sets nothing as its bare name, test:,
+// instead of the flow style {} that nothing else in .lerd.yaml uses.
+func (c InstanceConfig) MarshalYAML() (any, error) {
+	if reflect.ValueOf(c).IsZero() {
+		return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"}, nil
+	}
+	type plain InstanceConfig
+	return plain(c), nil
 }
 
 // Instances maps an instance's name to its configuration.
@@ -151,17 +162,6 @@ func validateInstance(name string, inst InstanceConfig) error {
 	return nil
 }
 
-// InstanceRequiredError is returned by a command that boots the app as one
-// instance when it was given none.
-type InstanceRequiredError struct {
-	Site  string
-	Names []string
-}
-
-func (e *InstanceRequiredError) Error() string {
-	return fmt.Sprintf("%s runs as several instances, name one with -i: %s", e.Site, strings.Join(e.Names, ", "))
-}
-
 // InstanceExistsError names an instance the site already declares.
 type InstanceExistsError struct {
 	Site string
@@ -204,36 +204,16 @@ func (s *Site) WorkerInstances(name string, w FrameworkWorker) (insts []Instance
 	return s.WorkerInstancesAmong(all, name, w)
 }
 
-// InstancesChoosingWorker lists the instances whose worker_overrides lerd worker
-// -i may set for the worker: those that run it, and those whose list, their own
-// or the project's, or whose worker_overrides name it, less any it is superseded on.
-func (s *Site) InstancesChoosingWorker(name string) []Instance {
-	all, _ := s.Instances()
-	proj, _ := LoadProjectConfig(s.Path)
-	var out []Instance
-	for _, inst := range all {
-		cfg := proj.Instances[inst.Name]
-		listed := proj.Workers
-		if cfg.Workers != nil {
-			listed = *cfg.Workers
-		}
-		_, chosen := cfg.WorkerOverrides[name]
-		if (inst.RunsWorker(name) || slices.Contains(listed, name) || chosen) && !s.supersededOn(inst, name) {
-			out = append(out, inst)
-		}
-	}
-	return out
-}
-
 // InstancesOfferingWorker is the instances a view shows a copy of the worker
-// on, started or stopped: each that lists or chose it and whose values allow it.
-// A saved stop hides none, as a site's stopped worker still shows.
+// on, started or stopped: each whose values allow it and whose own workers do
+// not supersede it, so an instance can start a copy the main does not run.
 func (s *Site) InstancesOfferingWorker(name string, w FrameworkWorker) (insts []Instance, ok bool) {
-	if all, _ := s.Instances(); !w.IsPerInstance() || len(all) == 0 {
+	all, _ := s.Instances()
+	if !w.IsPerInstance() || len(all) == 0 {
 		return nil, false
 	}
-	for _, inst := range s.InstancesChoosingWorker(name) {
-		if w.RulesHold(s.Path, s.InstanceValues(inst)) {
+	for _, inst := range all {
+		if !s.supersededOn(inst, name) && w.RulesHold(s.Path, s.InstanceValues(inst)) {
 			insts = append(insts, inst)
 		}
 	}
@@ -281,16 +261,22 @@ func (s *Site) WorktreeWorkerInstances(name string, w FrameworkWorker) (insts []
 // there: one saved on and allowed by its values whose conflicts_with names it,
 // so lerd start keeps name down where starting that worker stopped it.
 func (s *Site) supersededOn(inst Instance, name string) bool {
+	return s.superseded(inst.Workers, s.InstanceValues(inst), name)
+}
+
+// superseded reports whether one of workers, allowed by values, declares
+// conflicts_with name; nil values read the checkout's .env alone.
+func (s *Site) superseded(workers []string, values map[string]string, name string) bool {
 	fw, ok := GetFrameworkForDirLocal(s.Framework, s.Path)
 	if !ok {
 		return false
 	}
-	for _, other := range inst.Workers {
+	for _, other := range workers {
 		def, ok := fw.Workers[other]
 		if other == name || !ok || !slices.Contains(def.ConflictsWith, name) {
 			continue
 		}
-		if def.RulesHold(s.Path, s.InstanceValues(inst)) {
+		if def.RulesHold(s.Path, values) {
 			return true
 		}
 	}
@@ -375,14 +361,26 @@ func InstanceDBTargets(dir string) []DBTarget {
 	return out
 }
 
+// MainRunsWorker reports whether the main checkout, which runs as no instance,
+// runs the named worker: its workers: list with worker_overrides applied, less
+// one a conflicting worker it runs supersedes, as on an instance.
+func (s *Site) MainRunsWorker(name string) bool {
+	proj, err := LoadProjectConfig(s.Path)
+	if err != nil {
+		return false
+	}
+	wanted := proj.WantedWorkers()
+	return slices.Contains(wanted, name) && !s.superseded(wanted, nil, name)
+}
+
 // RunsWorker reports whether the instance runs the named worker.
 func (i Instance) RunsWorker(name string) bool {
 	return slices.Contains(i.Workers, name)
 }
 
-// RunSetupStep calls run once for the checkout, with no instance, or for a
-// per_instance step of an app with instances once as each instance; each is
-// tried, so one failing does not skip the rest, and their failures are joined.
+// RunSetupStep calls run once for the checkout, with no instance, and for a
+// per_instance step of an app with instances once more as each instance; each
+// is tried, so one failing does not skip the rest, and their failures are joined.
 func (s *Site) RunSetupStep(sc FrameworkSetupCmd, run func(instance string) error) error {
 	var insts []Instance
 	if sc.PerInstance {
@@ -391,10 +389,7 @@ func (s *Site) RunSetupStep(sc FrameworkSetupCmd, run func(instance string) erro
 			return err
 		}
 	}
-	if len(insts) == 0 {
-		return run("")
-	}
-	var errs []error
+	errs := []error{run("")}
 	for _, inst := range insts {
 		if err := run(inst.Name); err != nil {
 			errs = append(errs, fmt.Errorf("instance %s: %w", inst.Name, err))
@@ -959,9 +954,9 @@ func (s *Site) instanceValues(inst Instance, branch, wtPath string) map[string]s
 	return values
 }
 
-// ResolveInstance picks the instance a command that boots the app runs as. A
-// site with instances needs one named; a site without them takes none, and
-// with no name its instances are not even read, so a refusal stays the link's.
+// ResolveInstance picks the instance a command that boots the app runs as. No
+// name runs it as the main checkout, ok false, and then the site's instances
+// are not even read, so a refusal stays the link's.
 func (s *Site) ResolveInstance(name string) (inst Instance, ok bool, err error) {
 	return s.ResolveInstanceOr(name, "")
 }
@@ -970,12 +965,11 @@ func (s *Site) ResolveInstance(name string) (inst Instance, ok bool, err error) 
 // caller's shell runs as, when no name is given and the site has instances.
 func (s *Site) ResolveInstanceOr(name, fallback string) (inst Instance, ok bool, err error) {
 	if name == "" {
-		all, _ := s.Instances()
-		if len(all) == 0 {
+		if fallback == "" {
 			return Instance{}, false, nil
 		}
-		if fallback == "" {
-			return Instance{}, false, &InstanceRequiredError{Site: s.Name, Names: InstanceNames(all)}
+		if all, _ := s.Instances(); len(all) == 0 {
+			return Instance{}, false, nil
 		}
 		name = fallback
 	}
