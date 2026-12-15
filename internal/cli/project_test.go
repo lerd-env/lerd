@@ -58,7 +58,10 @@ func projectFixture(t *testing.T) (dir string, root *config.ProjectRoot) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	dir = t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, d := range []string{"edge", "web"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
 			t.Fatal(err)
@@ -79,7 +82,7 @@ func projectFixture(t *testing.T) (dir string, root *config.ProjectRoot) {
 		return config.AddSite(*sec)
 	}
 	t.Cleanup(func() { assignSecondaryFn, unassignSecondaryFn = prevAssign, prevUnassign })
-	root, err := projectRootAt(dir)
+	root, err = projectRootAt(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,12 +125,16 @@ func TestApplyProject_refusesANameAnotherSiteHolds(t *testing.T) {
 	for _, held := range []string{"acme-edge", "acme-web"} {
 		t.Run(held, func(t *testing.T) {
 			dir, root := projectFixture(t)
-			other := config.Site{Name: held, Domains: []string{"elsewhere.test"}, Path: t.TempDir()}
+			otherDir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			other := config.Site{Name: held, Domains: []string{"elsewhere.test"}, Path: otherDir}
 			if err := config.AddSite(other); err != nil {
 				t.Fatal(err)
 			}
 			var linked []string
-			err := applyProject(dir, root, registerApp(t, &linked, root.SiteName))
+			err = applyProject(dir, root, registerApp(t, &linked, root.SiteName))
 			if err == nil || !strings.Contains(err.Error(), "site "+held+" at "+other.Path) {
 				t.Fatalf("err = %v, want a refusal naming %s and its path", err, held)
 			}
