@@ -877,8 +877,8 @@ func RefreshInstanceValues(site *Site) {
 }
 
 // InstanceValues are the values one instance's processes get on top of the
-// checkout's env file: the base URL and database name, the project's env_overrides,
-// the framework's instance_env, then its own env_overrides, a later one winning.
+// checkout's env file: the base URL and database name, the env_overrides of the
+// app and of its project's root, the framework's instance_env, then its own.
 func (s *Site) InstanceValues(inst Instance) map[string]string {
 	return s.instanceValues(inst, "", "")
 }
@@ -933,6 +933,17 @@ func (s *Site) instanceValues(inst Instance, branch, wtPath string) map[string]s
 	// The project's map never picks the database, as in the main checkout, so
 	// each instance keeps its own.
 	shared := EnvOverrides(s.Path, domain, scheme, wtPath != "")
+	// The root's values for an app of a project are its env_overrides too, and
+	// win on a clash as they do in its env file; one that cannot resolve is left out.
+	if s.Project != "" {
+		inSlot := *s
+		inSlot.Domains = []string{domain}
+		values, _ := ProjectAppValues(inSlot)
+		if shared == nil {
+			shared = map[string]string{}
+		}
+		maps.Copy(shared, values)
+	}
 	DropDBConnectionKeys(frameworkFor(s.Path), DBEnvBindingFor(s.Path), shared)
 	// An empty app key leaves the checkout's working one in place, as in the main checkout.
 	if fw := frameworkFor(s.Path); fw != nil && fw.Env.KeyGeneration != nil && envfile.Unquoted(shared)[fw.Env.KeyGeneration.EnvKey] == "" {

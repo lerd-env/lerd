@@ -20,6 +20,8 @@ apps:
     path: apps/web
   server:
     path: apps/server
+    env_overrides:
+      APP_URL: "{{edge.url}}"
 YAML
 port=8788
 for app in edge web; do
@@ -33,6 +35,8 @@ JS
 done
 printf '<?php echo getenv("LERD_INSTANCE") ?: "none";\n' >"$root/apps/server/public/index.php"
 printf 'public_dir: public\ninstances:\n  eu: {}\n' >"$root/apps/server/.lerd.yaml"
+printf '<?php echo getenv("APP_URL");\n' >"$root/apps/server/public/app-url.php"
+printf 'APP_URL=http://server.vmproj.%s\n' "$t" >"$root/apps/server/.env"
 cd "$root" || exit 1
 body() { curl -k -s --max-time 30 "http://$1/"; }
 
@@ -60,6 +64,7 @@ else
 	lerd unsecure vmproj-web </dev/null >/dev/null 2>&1
 fi
 check_out "20.12 lerd sites lists the apps under a row naming the project" "^project vmproj +vmproj-edge " bash -c 'lerd sites | grep -A1 "^project vmproj" | tr "\n" " "'
+check_out "20.13 an app's instance takes the root's value over its own URL" "^http://vmproj\.$t$" curl -s --max-time 30 "http://eu.server.vmproj.$t/app-url.php"
 check "20.3 each app's .lerd.yaml carries its domain in the project" bash -c "grep -q '^  - vmproj$' apps/edge/.lerd.yaml && grep -q '^  - server.vmproj$' apps/server/.lerd.yaml"
 check_out "20.4 lerd link inside an app keeps its name and domain" "vmproj-server +server\.vmproj\.$t" bash -c "cd apps/server && lerd link --yes </dev/null >/dev/null 2>&1; lerd sites | grep vmproj-server"
 check_out "20.5 lerd group remove in an app refuses and names the project" 'app of project "vmproj"' bash -c 'cd apps/server && lerd group remove </dev/null 2>&1'

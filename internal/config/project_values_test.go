@@ -102,3 +102,40 @@ func TestProjectAppValues_leavesOutAValueItCannotResolve(t *testing.T) {
 		t.Errorf("err = %v, want the first key's", err)
 	}
 }
+
+// An instance takes its app's project values in the slot of the app's own
+// env_overrides, the root winning as in the env file, so a value naming another
+// app is not replaced by the instance's own URL.
+func TestSiteInstanceValues_takeTheProjectValues(t *testing.T) {
+	setConfigDir(t)
+	root := "project: acme\napps:\n" +
+		"  edge:\n    path: apps/edge\n    entry: true\n" +
+		"  web:\n    path: apps/web\n    env_overrides:\n      API: \"{{server.url}}\"\n" +
+		"  server:\n    path: apps/server\n    env_overrides:\n      APP_URL: \"{{web.url}}\"\n      SELF: \"{{domain}}\"\n"
+	dir := writeProjectRoot(t, root, "apps/edge", "apps/web", "apps/server")
+	writeProjectFile(t, filepath.Join(dir, "apps/server"), ".lerd.yaml", "env_overrides:\n  APP_URL: http://own.test\n  OWN: mine\ninstances:\n  eu: {}\n")
+	writeProjectFile(t, filepath.Join(dir, "apps/web"), ".lerd.yaml", "instances:\n  us: {}\n")
+	server := Site{Name: "acme-server", Domains: []string{"server.acme.test"}, Path: filepath.Join(dir, "apps/server"), Project: "acme"}
+	web := Site{Name: "acme-web", Domains: []string{"web.acme.test"}, Path: filepath.Join(dir, "apps/web"), Project: "acme"}
+	for _, s := range []Site{server, web} {
+		if err := AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inst, err := server.Instance("eu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := server.InstanceValues(inst)
+	if got["APP_URL"] != "http://web.acme.test" || got["SELF"] != "eu.server.acme.test" || got["OWN"] != "mine" {
+		t.Errorf("APP_URL = %q, SELF = %q, OWN = %q, want web's URL, the instance's domain and the app's own value", got["APP_URL"], got["SELF"], got["OWN"])
+	}
+	// An app with no env_overrides of its own takes them too.
+	us, err := web.Instance("us")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := web.InstanceValues(us)["API"]; got != "http://server.acme.test" {
+		t.Errorf("web's instance API = %q, want server's URL", got)
+	}
+}

@@ -461,6 +461,8 @@ func RefreshProjectValues(site *config.Site) {
 		if err != nil {
 			feedback.Warn("project values of %s: %v", app.Name, err)
 		}
+		// Each instance takes the app's project values on top of its own URL.
+		RefreshInstanceValues(&app)
 		if !changed || !app.IsHostProxy() || app.HostCommand == "" || app.Paused {
 			continue
 		}

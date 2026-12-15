@@ -2070,6 +2070,8 @@ from its root and removes it again.
 - [ ] On https, securing `web` rewrites `edge`'s value and restarts its dev
       server
 - [ ] `lerd sites` lists the apps under a row naming the project
+- [ ] A value the root declares for `server`, naming `edge`, reaches
+      `server`'s instance `eu` over the instance's own URL
 
 ## Sign-off
 
