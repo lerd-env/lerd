@@ -1479,7 +1479,7 @@ func currentUserName() string {
 
 // unprivilegedPortStart reads the sysctl gating rootless binds of 80/443. ok is
 // false on a kernel that does not expose it, where there is nothing to set.
-func unprivilegedPortStart() (int, bool) {
+var unprivilegedPortStart = func() (int, bool) {
 	data, err := os.ReadFile("/proc/sys/net/ipv4/ip_unprivileged_port_start")
 	if err != nil {
 		return 0, false
@@ -1489,9 +1489,16 @@ func unprivilegedPortStart() (int, bool) {
 	return val, true
 }
 
+// nginxUsesPrivilegedPorts reports whether rootless Podman needs the lowered
+// limit at all: it publishes a port at 1024 or above without it.
+func nginxUsesPrivilegedPorts() bool {
+	httpPort, httpsPort := config.NginxPorts()
+	return httpPort < 1024 || httpsPort < 1024
+}
+
 func defaultUnprivPortsNeeded() bool {
 	val, available := unprivilegedPortStart()
-	return available && val > 80
+	return available && val > 80 && nginxUsesPrivilegedPorts()
 }
 
 // defaultLingerNeeded acts only on a clear "Linger=no". A missing or
@@ -1514,10 +1521,10 @@ func defaultLingerNeeded() bool {
 // ensureUnprivilegedPorts checks net.ipv4.ip_unprivileged_port_start and
 // offers to set it to 80 so rootless Podman can bind to ports 80 and 443.
 func ensureUnprivilegedPorts() error {
-	val, available := unprivilegedPortStart()
-	if !available || val <= 80 {
+	if !defaultUnprivPortsNeeded() {
 		return nil
 	}
+	val, _ := unprivilegedPortStart()
 
 	feedback.Warn("port 80/443 require net.ipv4.ip_unprivileged_port_start ≤ 80 (current: %d)", val)
 	feedback.Note("this is needed for rootless Podman to run Nginx on standard HTTP/HTTPS ports")

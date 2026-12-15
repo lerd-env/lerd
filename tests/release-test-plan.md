@@ -277,6 +277,9 @@ Restore `clean-no-lerd` first.
 - [ ] `wget -qO- https://lerd.sh/install.sh | bash` completes without a traceback
 - [ ] sudo is asked for **once**, up front, and the prompt names what it needs
 - [ ] The one-off `sudo lerd bootstrap --system` step is visible in the output
+- [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443`, no
+      `/etc/sysctl.d/99-lerd-ports.conf` and the limit back at 1024, `lerd install`
+      leaves both alone and nginx is published on 18443
 - [ ] A new shell has `lerd` on PATH and `lerd --version` prints the RC version
 - [ ] `lerd status` shows DNS, nginx, watcher healthy, no update notice
 - [ ] `lerd doctor` is clean, or every finding is a known pre-existing one

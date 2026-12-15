@@ -63,6 +63,9 @@ func runSystemSetup(wantDNS bool) error {
 	if !wantDNS {
 		args = append(args, "--skip-sudoers")
 	}
+	if !nginxUsesPrivilegedPorts() {
+		args = append(args, "--skip-ports")
+	}
 	feedback.Sudo("Applying system setup")
 	err := sudoSelfRunner(args...)
 	if err == nil {

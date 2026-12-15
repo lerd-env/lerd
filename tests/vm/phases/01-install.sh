@@ -146,3 +146,18 @@ fi
 skip "1.20 the macOS app splash" "macOS only"
 # Install's desktop app question needs a person at a terminal, as the MCP one does.
 check_not "1.21 lerd install with no terminal asks nothing about the desktop app" 'Install the Lerd desktop app' lerd install
+
+# Rootless Podman publishes high ports without the lowered limit, so it must stay put.
+cfg=~/.config/lerd/config.yaml
+drop_in=/etc/sysctl.d/99-lerd-ports.conf
+lerd stop </dev/null >/dev/null 2>&1
+cp "$cfg" "$cfg.ports"
+sed -i 's/^\( *http_port:\).*/\1 18080/; s/^\( *https_port:\).*/\1 18443/' "$cfg"
+sudo rm -f "$drop_in"
+sudo sysctl -qw net.ipv4.ip_unprivileged_port_start=1024
+lerd install </dev/null >/dev/null 2>&1
+check_out "1.22 with nginx on high ports, lerd install leaves the port limit alone" '^1024 absent .*18443' bash -c "echo \$(cat /proc/sys/net/ipv4/ip_unprivileged_port_start) \$(test -e $drop_in && echo present || echo absent) \$(podman port lerd-nginx)"
+lerd stop </dev/null >/dev/null 2>&1
+mv "$cfg.ports" "$cfg"
+# Back on 80 and 443, this install lowers the limit and writes the drop-in again.
+lerd install </dev/null >/dev/null 2>&1
