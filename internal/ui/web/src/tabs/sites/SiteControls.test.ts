@@ -212,4 +212,17 @@ describe('SiteControls plugin processes', () => {
     expect(calls.some((u) => u.includes('worker:plugin-relay-tunnel:stop'))).toBe(true);
     vi.unstubAllGlobals();
   });
+
+  // A plugin's site process runs once for the site, so an instance has no copy of it.
+  it('shows a plugin process on the main and not on a picked instance', () => {
+    const withProcess = site({ plugin_processes: [{ name: 'plugin-relay-tunnel', label: 'relay/tunnel', running: true }] });
+    const shown = (instance: string) => {
+      const { queryAllByRole, unmount } = render(SiteControls, { props: { site: withProcess, instance } });
+      const n = queryAllByRole('button', { name: /relay\/tunnel/ }).length;
+      unmount();
+      return n > 0;
+    };
+    expect(shown('')).toBe(true);
+    expect(shown('us')).toBe(false);
+  });
 });

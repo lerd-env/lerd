@@ -593,7 +593,7 @@
         />
       {/each}
 
-      {#each site.plugin_processes || [] as p (p.name)}
+      {#each instance ? [] : site.plugin_processes || [] as p (p.name)}
         {@const label = p.label || p.name}
         <WorkerControl
           {label}
