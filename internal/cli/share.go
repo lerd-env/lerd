@@ -41,6 +41,7 @@ func NewShareCmd() *cobra.Command {
 	var token string
 	var ngrokArgs string
 	var toolName string
+	var instance string
 
 	cmd := &cobra.Command{
 		Use:   "share [site]",
@@ -77,7 +78,7 @@ has no setting of its own for (--host-header=rewrite, --traffic-policy-file).
 dashboard.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return runShare(args, useNgrok, useCloudflare, useExpose, useServeo, useLocalhostRun, usePinggy, domain, token, ngrokArgs, toolName)
+			return runShare(args, instance, useNgrok, useCloudflare, useExpose, useServeo, useLocalhostRun, usePinggy, domain, token, ngrokArgs, toolName)
 		},
 	}
 
@@ -90,6 +91,7 @@ dashboard.`,
 	cmd.Flags().StringVar(&domain, "domain", "", "Serve on your own Cloudflare-managed hostname (implies Cloudflare Tunnel)")
 	cmd.Flags().StringVar(&token, "token", "", "Auth token for this run, overriding the stored one (ngrok, or Pinggy with --pinggy)")
 	cmd.Flags().StringVar(&toolName, "tool", "", "Use the tool with this name, as \"lerd share:tool\" lists them")
+	cmd.Flags().StringVarP(&instance, "instance", "i", "", "share one instance of an app with instances, instead of the main")
 	cmd.Flags().StringVar(&ngrokArgs, "ngrok-args", "", "Extra flags passed straight to ngrok for this run, overriding the stored ones")
 	return cmd
 }
@@ -147,12 +149,15 @@ func pinggySSHProvider(token string) sshProvider {
 	return p
 }
 
-func runShare(args []string, useNgrok, useCloudflare, useExpose, useServeo, useLocalhostRun, usePinggy bool, domain, token, ngrokArgs, toolName string) error {
+func runShare(args []string, instance string, useNgrok, useCloudflare, useExpose, useServeo, useLocalhostRun, usePinggy bool, domain, token, ngrokArgs, toolName string) error {
 	if toolName != "" && (useNgrok || useCloudflare || useExpose || useServeo || useLocalhostRun || usePinggy || domain != "") {
 		return fmt.Errorf("--tool picks the tool on its own, drop the other tool flags and --domain")
 	}
 	site, branch, err := resolveShareSite(args)
 	if err != nil {
+		return err
+	}
+	if branch, err = shareKey(site, branch, instance); err != nil {
 		return err
 	}
 	target, err := shareTargetFor(site, branch)
@@ -214,7 +219,7 @@ func runShare(args []string, useNgrok, useCloudflare, useExpose, useServeo, useL
 	// Record the share so the dashboard shows it like one of its own, teeing
 	// the tool's output through the recorder to catch the URL it announces.
 	key := tunnelKey(site.Name, branch)
-	state := tunnelState{Site: site.Name, Branch: branch, Tool: shareToolCanonicalName(tool), PID: os.Getpid()}
+	state := tunnelState{Site: site.Name, Branch: branch, Tool: shareToolCanonicalName(tool), PID: os.Getpid(), Domain: target.domain}
 	switch {
 	case tool.domain != "":
 		state.URL = "https://" + tool.domain
@@ -298,16 +303,34 @@ type shareTarget struct {
 	storage *shareStorage
 }
 
-// shareTargetFor resolves a site, and optionally one of its worktree branches,
-// to the domain a tunnel should front.
-func shareTargetFor(site *config.Site, branch string) (shareTarget, error) {
-	domain, err := siteops.WorktreeDomain(site, branch)
+// checkoutLabel is the one DNS label a CheckoutKey is shared under beside the
+// site's name: "eu", "eu--feat" for eu in a worktree, whose two dashes no branch
+// slug holds, or a worktree's own label, which domain starts with.
+func checkoutLabel(key, domain string) string {
+	branch, instance := config.SplitCheckoutKey(key)
+	if branch == "" {
+		return instance
+	}
+	if instance == "" {
+		label, _, _ := strings.Cut(domain, ".")
+		return label
+	}
+	return instance + "--" + gitpkg.SanitizeBranch(branch)
+}
+
+// shareTargetFor resolves a site, or the worktree or instance a
+// config.CheckoutKey names, to the domain a tunnel should front.
+func shareTargetFor(site *config.Site, key string) (shareTarget, error) {
+	domain, err := siteops.CheckoutDomain(site, key)
 	if err != nil {
 		return shareTarget{}, err
 	}
+	branch, _ := config.SplitCheckoutKey(key)
 	name, path := site.Name, site.Path
+	if key != "" {
+		name = site.Name + "-" + checkoutLabel(key, domain)
+	}
 	if branch != "" {
-		name = site.Name + "-" + gitpkg.SanitizeBranch(branch)
 		// a worktree keeps its own env file, and with it a bucket of its own
 		wts, err := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
 		if err != nil {

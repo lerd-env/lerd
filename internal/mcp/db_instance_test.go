@@ -42,7 +42,7 @@ func TestDBDatabaseArg_resolvesTheInstancesDatabase(t *testing.T) {
 		{map[string]any{"instance": "us"}, "shop_us", ""},
 		{map[string]any{"instance": "eu"}, "acme_eu", ""},
 		{map[string]any{"database": "other"}, "other", ""},
-		{map[string]any{}, "", "eu, us"},
+		{map[string]any{}, "", ""},
 		{map[string]any{"instance": "eu", "database": "other"}, "", "takes no database"},
 	} {
 		got, err := dbDatabaseArg(dir, c.args)

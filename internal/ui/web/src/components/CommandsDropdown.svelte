@@ -14,8 +14,10 @@
   interface Props {
     domain: string;
     branch?: string;
+    // The picked instance, which every command runs as; empty is the main.
+    instance?: string;
   }
-  let { domain, branch = '' }: Props = $props();
+  let { domain, branch = '', instance = '' }: Props = $props();
 
   let commands: Command[] = $state([]);
   let menuOpen = $state(false);
@@ -81,7 +83,7 @@
 
   function pick(cmd: Command) {
     menuOpen = false;
-    launchCommand(domain, cmd, { branch });
+    launchCommand(domain, cmd, { branch, instance });
   }
 
   function handleDocClick(e: MouseEvent) {
@@ -134,7 +136,7 @@
   {#each pinned as c (c.name)}
     <button
       type="button"
-      onclick={() => launchCommand(domain, c, { branch })}
+      onclick={() => launchCommand(domain, c, { branch, instance })}
       disabled={$runningName !== null}
       use:tooltip={(c.description ?? '') || c.command}
       class="shrink-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-gray-200 dark:border-lerd-border bg-white dark:bg-lerd-card hover:border-lerd-red hover:text-lerd-red transition-colors text-xs font-medium text-gray-700 dark:text-gray-200 disabled:opacity-40"

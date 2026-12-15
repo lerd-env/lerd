@@ -34,6 +34,12 @@ func doctorRoute(w http.ResponseWriter, r *http.Request, domain string, rest []s
 		writeJSON(w, map[string]any{"error": "site not found: " + domain})
 		return true
 	}
+	// A run or fix for the picked instance acts on it; refuse one the site lacks
+	// here, before anything answers with the main's checks or runs on its database.
+	if _, err := requestInstanceEnv(site, r); err != nil {
+		writeJSON(w, map[string]any{"error": err.Error()})
+		return true
+	}
 	switch {
 	case len(rest) == 1 && r.Method == http.MethodGet:
 		handleDoctorRun(w, r, site)
@@ -55,12 +61,13 @@ func handleDoctorRun(w http.ResponseWriter, r *http.Request, site *config.Site) 
 	// it first — otherwise every file check reads a missing .env and reports a
 	// healthy worktree as broken. No-op for the parent and idempotent.
 	ensureWorktreeEnvIfBranch(site, branch)
+	instance := r.URL.Query().Get("instance")
 	if r.URL.Query().Get("stream") != "1" {
-		writeJSON(w, sitedoctor.RunForPath(r.Context(), path, site.Framework))
+		writeJSON(w, sitedoctor.RunForPathWith(r.Context(), path, site.Framework, sitedoctor.Options{Instance: instance}))
 		return
 	}
 	streamDoctor(w, func(onCheck func(sitedoctor.Check)) sitedoctor.Response {
-		return sitedoctor.RunForPathWith(r.Context(), path, site.Framework, sitedoctor.Options{OnCheck: onCheck})
+		return sitedoctor.RunForPathWith(r.Context(), path, site.Framework, sitedoctor.Options{OnCheck: onCheck, Instance: instance})
 	})
 }
 
@@ -162,7 +169,8 @@ func handleDoctorFixRun(w http.ResponseWriter, r *http.Request, site *config.Sit
 		return
 	}
 	defer release()
-	streamShellRun(w, r.Context(), path, shell, false)
+	env, _ := requestInstanceEnv(site, r)
+	streamShellRun(w, r.Context(), path, shell, false, env...)
 }
 
 // handleDoctorServiceFix installs the services a site declares and the machine

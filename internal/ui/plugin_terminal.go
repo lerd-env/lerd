@@ -40,10 +40,10 @@ func init() {
 // the user has typed into it, until it exits, the page closes it, or the last
 // dashboard window goes away.
 type termSession struct {
-	id, plugin, path, site, branch string
-	started                        time.Time
-	cmd                            *exec.Cmd
-	tty                            *os.File
+	id, plugin, path, site, checkout string
+	started                          time.Time
+	cmd                              *exec.Cmd
+	tty                              *os.File
 
 	mu      sync.Mutex
 	conn    *wsConn
@@ -63,16 +63,16 @@ var terms = struct {
 // runPluginTerminal serves a pty endpoint: a websocket opens a terminal, or
 // with ?session= goes back to one, and a plain GET lists the site's terminals.
 // Binary frames carry the bytes each way, text frames resize, close and name it.
-func runPluginTerminal(w http.ResponseWriter, r *http.Request, p *plugins.Plugin, e *plugins.Endpoint, env map[string]string, dir string) {
+func runPluginTerminal(w http.ResponseWriter, r *http.Request, p *plugins.Plugin, e *plugins.Endpoint, env map[string]string, dir, checkout string) {
 	q := r.URL.Query()
-	site, branch := q.Get("site"), q.Get("branch")
+	site := q.Get("site")
 	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
-		writeJSON(w, listTerminals(p.Name, e.Path, site, branch))
+		writeJSON(w, listTerminals(p.Name, e.Path, site, checkout))
 		return
 	}
 	var s *termSession
 	if id := q.Get("session"); id != "" {
-		if s = findTerminal(id, p.Name, e.Path, site, branch); s == nil {
+		if s = findTerminal(id, p.Name, e.Path, site, checkout); s == nil {
 			http.Error(w, "no such terminal: "+id, http.StatusNotFound)
 			return
 		}
@@ -84,7 +84,7 @@ func runPluginTerminal(w http.ResponseWriter, r *http.Request, p *plugins.Plugin
 	}
 	defer conn.Close()
 	if s == nil {
-		if s, err = startTerminal(p, e, env, dir, site, branch, termSize(q)); err != nil {
+		if s, err = startTerminal(p, e, env, dir, site, checkout, termSize(q)); err != nil {
 			plugins.Failed(plugins.Failure{Plugin: p.Name, Surface: plugins.SurfaceAPI, What: e.Path, Error: err.Error()})
 			_ = conn.WriteBinary([]byte(err.Error() + "\r\n"))
 			_ = conn.WriteClose()
@@ -103,7 +103,7 @@ func runPluginTerminal(w http.ResponseWriter, r *http.Request, p *plugins.Plugin
 	s.detach(conn)
 }
 
-func startTerminal(p *plugins.Plugin, e *plugins.Endpoint, env map[string]string, dir, site, branch string, size *pty.Winsize) (*termSession, error) {
+func startTerminal(p *plugins.Plugin, e *plugins.Endpoint, env map[string]string, dir, site, checkout string, size *pty.Winsize) (*termSession, error) {
 	env["TERM"] = "xterm-256color"
 	cmd, err := p.Command(e.Run, plugins.SurfaceAPI, nil, env)
 	if err != nil {
@@ -116,7 +116,7 @@ func startTerminal(p *plugins.Plugin, e *plugins.Endpoint, env map[string]string
 	}
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
-	s := &termSession{id: hex.EncodeToString(b), plugin: p.Name, path: e.Path, site: site, branch: branch, started: time.Now(), cmd: cmd, tty: tty}
+	s := &termSession{id: hex.EncodeToString(b), plugin: p.Name, path: e.Path, site: site, checkout: checkout, started: time.Now(), cmd: cmd, tty: tty}
 	terms.Lock()
 	terms.open[s.id] = s
 	terms.Unlock()
@@ -296,13 +296,13 @@ type terminalInfo struct {
 
 // listTerminals answers which terminals a page on this site can go back to,
 // oldest first.
-func listTerminals(plugin, path, site, branch string) []terminalInfo {
+func listTerminals(plugin, path, site, checkout string) []terminalInfo {
 	endOrphanTerminals()
 	terms.Lock()
 	defer terms.Unlock()
 	out := []terminalInfo{}
 	for _, s := range terms.open {
-		if s.plugin == plugin && s.path == path && s.site == site && s.branch == branch {
+		if s.plugin == plugin && s.path == path && s.site == site && s.checkout == checkout {
 			out = append(out, terminalInfo{s.id, s.started})
 		}
 	}
@@ -355,11 +355,11 @@ var sweepOrphanTerminals = sync.OnceFunc(func() {
 	}()
 })
 
-func findTerminal(id, plugin, path, site, branch string) *termSession {
+func findTerminal(id, plugin, path, site, checkout string) *termSession {
 	terms.Lock()
 	defer terms.Unlock()
 	s := terms.open[id]
-	if s == nil || s.plugin != plugin || s.path != path || s.site != site || s.branch != branch {
+	if s == nil || s.plugin != plugin || s.path != path || s.site != site || s.checkout != checkout {
 		return nil
 	}
 	return s

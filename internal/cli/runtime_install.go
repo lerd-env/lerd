@@ -806,7 +806,7 @@ func runtimeUsage(d *declaredRuntime, sites []config.Site, def string, held []st
 			v = def
 		}
 		u.sites[v] = append(u.sites[v], s.PrimaryDomain())
-		wts, _ := gitpkg.ServableWorktrees(s.Path, s.PrimaryDomain())
+		wts, _ := gitpkg.DetectWorktrees(s.Path, s.PrimaryDomain())
 		for _, wt := range wts {
 			if v, pinned := pinnedIn(wt.Path); pinned {
 				u.worktrees[v] = append(u.worktrees[v], wt.Domain)

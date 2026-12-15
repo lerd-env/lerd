@@ -253,8 +253,8 @@ func TestResolve_WorktreeWorkerReadsItsOwnUnit(t *testing.T) {
 	}
 }
 
-// Each instance runs its own copy of a per-instance worker, so each copy is a
-// source of its own, and the site's own unit for it, which never runs, is none.
+// Each instance has its own copy of a per-instance worker, us's even though its
+// list leaves it out, so each copy is a source beside the main checkout's unit.
 func TestWorkerSources_OnePerInstanceCopy(t *testing.T) {
 	_, sitePath := seedSite(t)
 	yaml := "workers:\n  - queue\n  - vite\ninstances:\n  eu: {}\n  us:\n    workers: [vite]\n"
@@ -274,14 +274,14 @@ func TestWorkerSources_OnePerInstanceCopy(t *testing.T) {
 	for _, s := range workerSources(site, fw) {
 		got[s.Name] = s.Locator
 	}
-	want := map[string]string{"worker:vite": "lerd-vite-myapp", "worker:queue@eu": "lerd-queue-myapp-eu"}
+	want := map[string]string{"worker:vite": "lerd-vite-myapp", "worker:queue": "lerd-queue-myapp", "worker:queue@eu": "lerd-queue-myapp-eu", "worker:queue@us": "lerd-queue-myapp-us"}
 	if !maps.Equal(got, want) {
 		t.Fatalf("sources = %v, want %v", got, want)
 	}
 }
 
-// An instance's own values decide whether it runs a worker, so the copy on the
-// instance that queues on Redis is the source while .env queues elsewhere.
+// An instance's own values decide whether it runs a worker, so of the copies only
+// the one on the instance that queues on Redis is a source; the main's listed unit stays.
 func TestWorkerSources_readsEachInstancesValues(t *testing.T) {
 	_, sitePath := seedSite(t)
 	for name, body := range map[string]string{
@@ -304,13 +304,13 @@ func TestWorkerSources_readsEachInstancesValues(t *testing.T) {
 	for _, s := range workerSources(site, fw) {
 		got[s.Name] = s.Locator
 	}
-	if want := map[string]string{"worker:horizon@us": "lerd-horizon-myapp-us"}; !maps.Equal(got, want) {
+	if want := map[string]string{"worker:horizon": "lerd-horizon-myapp", "worker:horizon@us": "lerd-horizon-myapp-us"}; !maps.Equal(got, want) {
 		t.Fatalf("sources = %v, want %v", got, want)
 	}
 }
 
-// A worktree runs its own copy of a per-instance worker for each instance, so
-// each copy is a source, read from the unit named for the worktree's checkout.
+// A worktree runs its own copy of a per-instance worker for each instance beside
+// its own, so each is a source, read from the unit named for the worktree's checkout.
 func TestWorkerSources_aWorktreeListsItsInstanceCopies(t *testing.T) {
 	_, sitePath := seedSite(t)
 	wtPath := seedWorktree(t, sitePath)
@@ -325,7 +325,10 @@ func TestWorkerSources_aWorktreeListsItsInstanceCopies(t *testing.T) {
 	for _, s := range workerSources(site, fw) {
 		got[s.Name] = s.Locator
 	}
-	want := map[string]string{"worker:queue@eu": config.WorktreeInstanceWorkerUnit("queue", "myapp", "eu", filepath.Base(wtPath))}
+	want := map[string]string{
+		"worker:queue":    "lerd-queue-myapp-" + config.WorktreeUnitSlug(filepath.Base(wtPath)),
+		"worker:queue@eu": config.WorktreeInstanceWorkerUnit("queue", "myapp", "eu", filepath.Base(wtPath)),
+	}
 	if !maps.Equal(got, want) {
 		t.Fatalf("sources = %v, want %v", got, want)
 	}

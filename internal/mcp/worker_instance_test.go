@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,14 +114,13 @@ func TestDbDatabaseArg_ignoresTheServersLERDInstance(t *testing.T) {
 	if err := config.AddSite(config.Site{Name: "acme", Path: dir, Domains: []string{"acme.test"}, Framework: "acme"}); err != nil {
 		t.Fatal(err)
 	}
-	var required *config.InstanceRequiredError
-	if db, err := dbDatabaseArg(dir, map[string]any{}); !errors.As(err, &required) {
-		t.Errorf("db = %q, err = %v; want a refusal naming no instance", db, err)
+	if db, err := dbDatabaseArg(dir, map[string]any{}); err != nil || db != "" {
+		t.Errorf("db = %q, err = %v; want the checkout's own database", db, err)
 	}
 }
 
-// The setup tool runs a per_instance step as each instance and not on the
-// checkout, as lerd setup does, and any other step once on the checkout.
+// The setup tool runs a per_instance step on the main checkout and as each
+// instance, as lerd setup does, and any other step once on the checkout.
 func TestExecSetup_perInstanceRunsAsEachInstance(t *testing.T) {
 	dir := siteWithTunableQueue(t)
 	def := filepath.Join(config.StoreFrameworksDir(), "tinyfw.yaml")
@@ -153,6 +151,7 @@ func TestExecSetup_perInstanceRunsAsEachInstance(t *testing.T) {
 	// execguard tags each exec with its own LERD_EXEC, which says nothing here.
 	got := regexp.MustCompile(`--env LERD_EXEC=\S+ `).ReplaceAllString(string(raw), "")
 	want := "exec -i -w " + dir + " " + container + " php artisan storage:link\n" +
+		"exec -i -w " + dir + " " + container + " php artisan migrate\n" +
 		"exec -i -w " + dir + " --env LERD_SITE=shop --env LERD_INSTANCE=eu " + container + " php artisan migrate\n" +
 		"exec -i -w " + dir + " --env LERD_SITE=shop --env LERD_INSTANCE=us " + container + " php artisan migrate\n"
 	if got != want {
@@ -205,4 +204,85 @@ func TestWorkerList_onABranchReportsTheWorktreesInstanceCopies(t *testing.T) {
 		return
 	}
 	t.Fatalf("queue not listed: %s", mcpText(t, res))
+}
+
+// instance_add and instance_remove run the CLI's own commands in the site's
+// checkout, so every surface adds and removes an instance the same way.
+func TestSiteInstanceActions_runTheCLI(t *testing.T) {
+	dir := siteWithTunableQueue(t)
+	var got []string
+	prev := runIn
+	t.Cleanup(func() { runIn = prev })
+	runIn = func(cwd, _ string, args ...string) (string, error) {
+		got = append([]string{cwd}, args...)
+		return "done", nil
+	}
+	for _, c := range []struct {
+		action string
+		args   map[string]any
+		want   []string
+	}{
+		{"instance_add", map[string]any{"site": "shop", "name": "eu"}, []string{dir, "instance", "add", "eu"}},
+		{"instance_add", map[string]any{"path": dir, "name": "eu", "instance_db": "clone-main", "domain": "europe", "env": []any{"REGION=eu"}},
+			[]string{dir, "instance", "add", "eu", "--db", "clone-main", "--domain", "europe", "--env", "REGION=eu"}},
+		{"instance_remove", map[string]any{"site": "shop", "name": "eu"}, []string{dir, "instance", "remove", "eu"}},
+	} {
+		got = nil
+		if _, rpcErr := groupDispatch["site"][c.action](c.args); rpcErr != nil {
+			t.Fatal(rpcErr)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s ran %v, want %v", c.action, got, c.want)
+		}
+	}
+	got = nil
+	for _, args := range []map[string]any{{"site": "shop"}, {"site": "nope", "name": "eu"}} {
+		res, _ := groupDispatch["site"]["instance_remove"](args)
+		if got != nil || res.(map[string]any)["isError"] != true {
+			t.Errorf("%v should be refused, ran %v, got %v", args, got, res)
+		}
+	}
+}
+
+// main acts on the app's own copy alone, which no instance can name.
+func TestWorkerActions_targetTheMainAlone(t *testing.T) {
+	siteWithTunableQueue(t)
+	var got string
+	prev := runIn
+	t.Cleanup(func() { runIn = prev })
+	runIn = func(_, _ string, args ...string) (string, error) {
+		got = strings.Join(args, " ")
+		return "", nil
+	}
+	for _, verb := range []string{"start", "stop"} {
+		if _, rpcErr := groupDispatch["worker"][verb](map[string]any{"site": "shop", "worker": "queue", "main": true}); rpcErr != nil {
+			t.Fatal(rpcErr)
+		}
+		if want := "worker " + verb + " queue --main"; got != want {
+			t.Errorf("%s ran %q, want %q", verb, got, want)
+		}
+	}
+}
+
+// A site command runs as the instance named, and an unknown one is refused
+// before anything runs.
+func TestCommandsRun_runsAsTheInstance(t *testing.T) {
+	dir := siteWithTunableQueue(t)
+	body := "framework: tinyfw\ncommands:\n  - name: who\n    command: echo \"as:$LERD_INSTANCE\" | tee -a ran\ninstances:\n  eu: {}\n"
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ instance, want string }{{"eu", "as:eu"}, {"", "as:\n"}, {"zz", `no instance "zz"`}} {
+		res, rpcErr := groupDispatch["exec"]["commands_run"](map[string]any{"site": "shop", "name": "who", "force": true, "instance": c.instance})
+		if rpcErr != nil {
+			t.Fatal(rpcErr)
+		}
+		out, _ := json.Marshal(res)
+		if want, _ := json.Marshal(c.want); !strings.Contains(string(out), strings.Trim(string(want), `"`)) {
+			t.Errorf("instance %q answered %s, want %q", c.instance, out, c.want)
+		}
+	}
+	if ran, _ := os.ReadFile(filepath.Join(dir, "ran")); string(ran) != "as:eu\nas:\n" {
+		t.Errorf("ran %q", ran)
+	}
 }

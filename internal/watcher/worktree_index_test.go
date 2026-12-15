@@ -86,15 +86,13 @@ func TestWorktreeIndex_KeepsLastGoodViewOnDetectError(t *testing.T) {
 	}
 }
 
-// A worktree whose subdomain is reserved by a group secondary is served by that
-// secondary's vhost, so its host must resolve to the secondary's site rather than
-// to the worktree. The worktree stays in the per-site view, since idle-suspend
-// still owns its workers.
+// A worktree whose branch a group secondary serves as its subdomain answers on
+// another, so that host resolves to the secondary and the worktree's to itself.
 func TestWorktreeIndex_ReservedSubdomainResolvesToTheSecondary(t *testing.T) {
 	idx := seedSiteWithWorktree(t, []gitpkg.Worktree{{
 		Branch: "admin",
 		Path:   "/srv/myapp/myapp-admin",
-		Domain: "admin.myapp.test",
+		Domain: "admin-wt.myapp.test",
 	}}, nil)
 	if err := config.AddSite(config.Site{
 		Name: "myapp-admin", Path: "/srv/admin", PHPVersion: "8.4",
@@ -107,6 +105,9 @@ func TestWorktreeIndex_ReservedSubdomainResolvesToTheSecondary(t *testing.T) {
 	if _, ok := idx.lookup("admin.myapp.test"); ok {
 		t.Error("reserved subdomain resolved to the worktree, stealing the secondary's traffic")
 	}
+	if ref, ok := idx.lookup("admin-wt.myapp.test"); !ok || ref.Branch != "admin" {
+		t.Errorf("the worktree's own host resolved to %+v (ok=%v)", ref, ok)
+	}
 	if got, ok := resolveHostToStatsKey("admin.myapp.test"); !ok || got != "myapp-admin" {
 		t.Errorf("stats key = %q (ok=%v), want the secondary site %q", got, ok, "myapp-admin")
 	}
@@ -116,7 +117,7 @@ func TestWorktreeIndex_ReservedSubdomainResolvesToTheSecondary(t *testing.T) {
 }
 
 // A worktree of an app with instances serves each instance under its label, so
-// that traffic is the worktree's too, for request stats and idle tracking.
+// timed as that instance's there, and it keeps the worktree awake.
 func TestWorktreeIndex_ResolvesAWorktreeInstanceHost(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -135,8 +136,11 @@ func TestWorktreeIndex_ResolvesAWorktreeInstanceHost(t *testing.T) {
 	t.Cleanup(func() { detectWorktrees, wtIndex = prevDetect, prevIndex })
 	wtIndex.refresh()
 
-	if got, ok := resolveHostToStatsKey("feat.eu.myapp.test"); !ok || got != reqstats.Key("myapp", "feat") {
-		t.Errorf("stats key = %q (ok=%v), want %q", got, ok, reqstats.Key("myapp", "feat"))
+	if got, ok := resolveHostToStatsKey("feat.eu.myapp.test"); !ok || got != reqstats.InstanceKey("myapp", "feat", "eu") {
+		t.Errorf("stats key = %q (ok=%v), want %q", got, ok, reqstats.InstanceKey("myapp", "feat", "eu"))
+	}
+	if got := siteDomainResolver()(reqstats.InstanceKey("myapp", "feat", "eu")); got != "feat.eu.myapp.test" {
+		t.Errorf("a slow route there links to %q, want feat.eu.myapp.test", got)
 	}
 	if got, ok := resolveHostToSite("feat.eu.myapp.test"); !ok || got != wtKey("myapp", "myapp-feat") {
 		t.Errorf("idle key = %q (ok=%v), want %q", got, ok, wtKey("myapp", "myapp-feat"))

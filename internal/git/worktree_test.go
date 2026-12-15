@@ -1,6 +1,7 @@
 package git
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -507,62 +508,82 @@ func TestEnsureWorktreeDeps_mainMissingVendor(t *testing.T) {
 	}
 }
 
-// ── FilterReservedWorktrees ──────────────────────────────────────────────────
+// ── A worktree whose own address is taken ────────────────────────────────────
 
-func TestFilterReservedWorktrees_dropsSecondaryDomain(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-
-	// A group secondary owns admin.starlane.test.
-	if err := config.AddSite(config.Site{
-		Name: "admin", Domains: []string{"admin.starlane.test"}, Path: "/srv/admin",
-		Group: "starlane", GroupSubdomain: "admin",
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	wts := []Worktree{
-		{Name: "admin", Branch: "admin", Domain: "admin.starlane.test", Path: "/wt/admin"},
-		{Name: "feat", Branch: "feat", Domain: "feat.starlane.test", Path: "/wt/feat"},
-	}
-	got := FilterReservedWorktrees(wts)
-	if len(got) != 1 || got[0].Domain != "feat.starlane.test" {
-		t.Errorf("expected only feat worktree to survive, got %+v", got)
-	}
-}
-
-// A worker subdomain the main site declares is reserved the same way: the
-// worker's vhost serves that host, so a same-named worktree is not served.
-func TestFilterReservedWorktrees_dropsWorkerSubdomain(t *testing.T) {
+// siteWithWorktrees registers a site at main.test with a worktree per branch.
+func siteWithWorktrees(t *testing.T, proj *config.ProjectConfig, branches ...string) string {
+	t.Helper()
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-
 	dir := t.TempDir()
-	proj := &config.ProjectConfig{Framework: "laravel", CustomWorkers: map[string]config.FrameworkWorker{
-		"docs": {Command: "npx vitepress dev", Proxy: &config.WorkerProxy{Subdomain: "docs"}},
-	}}
+	for _, b := range branches {
+		name := SanitizeBranch(b)
+		meta, checkout := filepath.Join(dir, ".git", "worktrees", name), filepath.Join(t.TempDir(), name)
+		for _, d := range []string{meta, checkout} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for f, v := range map[string]string{"HEAD": "ref: refs/heads/" + b + "\n", "gitdir": checkout + "/.git\n"} {
+			if err := os.WriteFile(filepath.Join(meta, f), []byte(v), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	if err := config.SaveProjectConfig(dir, proj); err != nil {
 		t.Fatal(err)
 	}
-	if err := config.AddSite(config.Site{Name: "starlane", Domains: []string{"starlane.test"}, Path: dir, Framework: "laravel"}); err != nil {
+	if err := config.AddSite(config.Site{Name: "main", Domains: []string{"main.test"}, Path: dir, Framework: "laravel"}); err != nil {
 		t.Fatal(err)
 	}
+	return dir
+}
 
-	wts := []Worktree{
-		{Name: "docs", Branch: "docs", Domain: "docs.starlane.test", Path: "/wt/docs"},
-		{Name: "feat", Branch: "feat", Domain: "feat.starlane.test", Path: "/wt/feat"},
+func worktreeDomains(t *testing.T, dir, primary string) map[string]string {
+	t.Helper()
+	wts, err := DetectWorktrees(dir, primary)
+	if err != nil {
+		t.Fatal(err)
 	}
-	got := FilterReservedWorktrees(wts)
-	if len(got) != 1 || got[0].Domain != "feat.starlane.test" {
-		t.Errorf("expected only feat worktree to survive, got %+v", got)
+	out := map[string]string{}
+	for _, wt := range wts {
+		out[wt.Branch] = wt.Domain
+	}
+	return out
+}
+
+func wantDomains(t *testing.T, got, want map[string]string) {
+	t.Helper()
+	if !maps.Equal(got, want) {
+		t.Errorf("worktree domains = %v, want %v", got, want)
 	}
 }
 
-func TestFilterReservedWorktrees_noReservations(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
+func TestDetectWorktrees_yieldsItsAddressToAnInstance(t *testing.T) {
+	dir := siteWithWorktrees(t, &config.ProjectConfig{Instances: config.Instances{"test": {}}}, "test", "feat")
+	wantDomains(t, worktreeDomains(t, dir, "main.test"), map[string]string{"test": "test-wt.main.test", "feat": "feat.main.test"})
+	// A rename asks for the domains under a primary the registry does not hold.
+	wantDomains(t, worktreeDomains(t, dir, "new.test"), map[string]string{"test": "test-wt.new.test", "feat": "feat.new.test"})
+}
 
-	wts := []Worktree{{Name: "feat", Branch: "feat", Domain: "feat.starlane.test", Path: "/wt/feat"}}
-	got := FilterReservedWorktrees(wts)
-	if len(got) != 1 {
-		t.Errorf("expected worktree to survive when no secondaries exist, got %+v", got)
+func TestDetectWorktrees_yieldsPastAnotherBranch(t *testing.T) {
+	dir := siteWithWorktrees(t, &config.ProjectConfig{Instances: config.Instances{"test": {}}}, "test", "test-wt")
+	wantDomains(t, worktreeDomains(t, dir, "main.test"), map[string]string{"test": "test-wt2.main.test", "test-wt": "test-wt.main.test"})
+}
+
+func TestDetectWorktrees_yieldsToAWorkerSubdomain(t *testing.T) {
+	dir := siteWithWorktrees(t, &config.ProjectConfig{Framework: "laravel", CustomWorkers: map[string]config.FrameworkWorker{
+		"docs": {Command: "npx vitepress dev", Proxy: &config.WorkerProxy{Subdomain: "docs"}},
+	}}, "docs")
+	wantDomains(t, worktreeDomains(t, dir, "main.test"), map[string]string{"docs": "docs-wt.main.test"})
+}
+
+func TestDetectWorktrees_yieldsToAGroupSecondary(t *testing.T) {
+	dir := siteWithWorktrees(t, &config.ProjectConfig{}, "admin")
+	if err := config.AddSite(config.Site{
+		Name: "admin", Domains: []string{"admin.main.test"}, Path: "/srv/admin", Group: "main", GroupSubdomain: "admin",
+	}); err != nil {
+		t.Fatal(err)
 	}
+	wantDomains(t, worktreeDomains(t, dir, "main.test"), map[string]string{"admin": "admin-wt.main.test"})
 }

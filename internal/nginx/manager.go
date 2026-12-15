@@ -556,7 +556,7 @@ func profilerEnabled() bool {
 // pageInjectConf renders one </head> injection for browser logs and the site's
 // page plugins (nginx rewrites it once), plus the locations handing them to
 // lerd-ui with the site in headers nginx sets. Empty leaves the page alone.
-func pageInjectConf(siteName, branch string) string {
+func pageInjectConf(siteName, branch, instance string) string {
 	site, err := config.FindSite(siteName)
 	if err != nil || site == nil {
 		return ""
@@ -566,7 +566,8 @@ func pageInjectConf(siteName, branch string) string {
         proxy_http_version 1.1;
         proxy_set_header X-Lerd-Site "%s";
         proxy_set_header X-Lerd-Branch "%s";
-        proxy_set_header X-Lerd-Host $host;`, siteName, branch)
+        proxy_set_header X-Lerd-Instance "%s";
+        proxy_set_header X-Lerd-Host $host;`, siteName, branch, instance)
 
 	if cfg, err := config.LoadGlobal(); err == nil && cfg.IsDumpsEnabled() && config.BrowserLogsFor(*site).Enabled {
 		path := config.BrowserLogsPath
@@ -703,7 +704,7 @@ func renderFPMVhostAs(site config.Site, phpVersion string, ssl bool, inst *confi
 		data.ServerNames = serverNamesWithWildcards(inst.Domains)
 		data.LerdInstance = inst.Name
 	}
-	data.PageInjectConf = pageInjectConf(site.Name, "")
+	data.PageInjectConf = pageInjectConf(site.Name, "", data.LerdInstance)
 	if ssl {
 		data.CertDomain = site.PrimaryDomain()
 	}
@@ -795,7 +796,7 @@ func renderContainerVhost(site config.Site, container string, port int, backendS
 		DevServerPort:   devPort,
 		RequestTimeout:  resolveRequestTimeout(site.Path, site.PHPVersion),
 	}
-	data.PageInjectConf = pageInjectConf(site.Name, "")
+	data.PageInjectConf = pageInjectConf(site.Name, "", "")
 	if ssl {
 		data.CertDomain = site.PrimaryDomain()
 	}
@@ -907,7 +908,7 @@ func renderHostProxyVhost(site config.Site, tmplName string, ssl bool) ([]byte, 
 		BackendSSL:     site.HostSSL,
 		RequestTimeout: resolveRequestTimeout(site.Path, ""),
 	}
-	data.PageInjectConf = pageInjectConf(site.Name, "")
+	data.PageInjectConf = pageInjectConf(site.Name, "", "")
 	data.BuildPage, data.BuildPath = buildPage(site.Path)
 	compiledTimeouts(&data, site.Framework, site.Path)
 	// Its workers run on the host too, so a worker's server and Vite are
@@ -1061,20 +1062,17 @@ func writeWorktreeVhost(tmplName, domain, path, phpVersion, certDomain, siteName
 		FrameworkFastCGI: frameworkFastCGI,
 		FrontController:  resolveFrontController(worktreeSite(domain, path, siteName)),
 	}
-	data.PageInjectConf = pageInjectConf(siteName, branch)
+	data.PageInjectConf = pageInjectConf(siteName, branch, "")
 
-	if parent, _ := config.FindSite(siteName); parent != nil {
-		if insts := servedInstances(*parent); len(insts) > 0 {
-			// A worktree whose units would be another's serves no instance.
-			if parent.WorktreeInstanceClash(path).Taken() {
-				insts = nil
-			}
-			return writeWorktreeInstanceVhosts(tmpl, data, *parent, insts)
-		}
-	}
 	rendered, err := renderVhost(tmpl, data)
 	if err != nil {
 		return err
+	}
+	if parent, _ := config.FindSite(siteName); parent != nil {
+		// A worktree whose units would be another's serves no instance.
+		if insts := servedInstances(*parent); len(insts) > 0 && !parent.WorktreeInstanceClash(path).Taken() {
+			return writeWorktreeInstanceVhosts(tmpl, data, rendered, *parent, insts)
+		}
 	}
 	removeInstanceVhosts(domain)
 	return writeConfD(domain, rendered)

@@ -5,6 +5,7 @@
   interface Props {
     site: Site;
     activeWorktreeBranch?: string;
+    instance?: string;
     lanOn?: boolean;
     lanBusy?: boolean;
     lanUrl?: string;
@@ -13,6 +14,7 @@
   let {
     site,
     activeWorktreeBranch = '',
+    instance = '',
     lanOn = false,
     lanBusy = false,
     lanUrl = '',
@@ -20,4 +22,4 @@
   }: Props = $props();
 </script>
 
-<ShareMenu {site} {activeWorktreeBranch} {lanOn} {lanBusy} {lanUrl} {onToggleLan} />
+<ShareMenu {site} {activeWorktreeBranch} {instance} {lanOn} {lanBusy} {lanUrl} {onToggleLan} />

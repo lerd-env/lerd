@@ -3,7 +3,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -50,8 +49,8 @@ func TestDbCommand_actsOnAnInstancesDatabase(t *testing.T) {
 	if db, err := resolve("-i", "us"); err != nil || db != "shop_us" {
 		t.Errorf("-i us: %q, %v; want shop_us", db, err)
 	}
-	if _, err := resolve(); err == nil || !strings.Contains(err.Error(), "eu, us") {
-		t.Errorf("no instance: err = %v, want a refusal listing eu, us", err)
+	if db, err := resolve(); err != nil || db != "" {
+		t.Errorf("no instance: %q, %v; want the checkout's own database", db, err)
 	}
 	if db, err := resolve("--database", "other"); err != nil || db != "other" {
 		t.Errorf("--database: %q, %v; want other, untouched", db, err)

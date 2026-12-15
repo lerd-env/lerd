@@ -25,3 +25,18 @@ func TestKeyRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// An instance's requests keep a key of their own under the site, on the main
+// checkout or a worktree, so its timing never mixes with the main's.
+func TestInstanceKey(t *testing.T) {
+	for _, c := range []struct{ branch, instance, want string }{
+		{"", "", "acme"},
+		{"", "eu", "acme/@eu"},
+		{"feat", "eu", "acme/feat@eu"},
+	} {
+		got := InstanceKey("acme", c.branch, c.instance)
+		if got != c.want || !KeyBelongsTo(got, "acme") {
+			t.Errorf("InstanceKey(acme, %q, %q) = %q, want %q under acme", c.branch, c.instance, got, c.want)
+		}
+	}
+}

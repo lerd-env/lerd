@@ -28,7 +28,7 @@ func TestRequestsWatchNudgesOnlyForANewerRequest(t *testing.T) {
 	var w requestsWatch
 	// The page loaded before it started watching, so a request in between would
 	// be lost without one nudge as the watch begins.
-	if w.watch("acme.test", "") == nil {
+	if w.watch("acme.test", "", "") == nil {
 		t.Fatal("starting to watch did not nudge the page once")
 	}
 	defer w.stop()
@@ -63,7 +63,7 @@ func TestRequestsWatchIgnoresOtherSites(t *testing.T) {
 	store := seedAnalytics(t, []reqstats.Record{analyticsRecord("acme", "GET /", "/", now.Add(-time.Minute))})
 
 	var w requestsWatch
-	w.watch("acme.test", "")
+	w.watch("acme.test", "", "")
 	defer w.stop()
 	if err := store.Insert([]reqstats.Record{analyticsRecord("other", "GET /", "/", now)}); err != nil {
 		t.Fatal(err)
@@ -78,11 +78,11 @@ func TestRequestsWatchLeavingTheSiteUnsubscribes(t *testing.T) {
 	registerSite(t, "acme", "acme.test")
 
 	var w requestsWatch
-	w.watch("acme.test", "")
+	w.watch("acme.test", "", "")
 	if w.events() == nil || requestsFeed.subscribers() != 1 {
 		t.Fatal("watching a site did not subscribe to the store feed")
 	}
-	w.watch("", "")
+	w.watch("", "", "")
 	if w.events() != nil || requestsFeed.subscribers() != 0 {
 		t.Error("leaving the site kept the subscription")
 	}
@@ -95,7 +95,7 @@ func TestRequestsWatchSeesASameMillisecondRequest(t *testing.T) {
 	store := seedAnalytics(t, []reqstats.Record{analyticsRecord("acme", "GET /a", "/a", at)})
 
 	var w requestsWatch
-	w.watch("acme.test", "")
+	w.watch("acme.test", "", "")
 	defer w.stop()
 	if err := store.Insert([]reqstats.Record{analyticsRecord("acme", "GET /b", "/b", at)}); err != nil {
 		t.Fatal(err)
@@ -161,5 +161,35 @@ func TestChangeFeedNudgeNeverBlocks(t *testing.T) {
 	case <-ch:
 		t.Error("an unsubscribed channel was still nudged")
 	default:
+	}
+}
+
+// Watching an instance wakes for its requests alone, never the main's.
+func TestRequestsWatchFollowsThePickedInstance(t *testing.T) {
+	quietRequestsFeed(t)
+	path := registerSite(t, "acme", "acme.test")
+	writeProjectYAML(t, path, "instances:\n  eu:\n")
+	now := time.Now().Truncate(time.Millisecond)
+	store := seedAnalytics(t, []reqstats.Record{analyticsRecord("acme", "GET /", "/", now.Add(-time.Minute))})
+
+	var w requestsWatch
+	w.watch("acme.test", "", "eu")
+	defer w.stop()
+	if err := store.Insert([]reqstats.Record{analyticsRecord("acme", "GET /main", "/main", now)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := w.changed(); ok {
+		t.Fatal("a request on the main nudged the eu watch")
+	}
+	if err := store.Insert([]reqstats.Record{analyticsRecord(reqstats.InstanceKey("acme", "", "eu"), "GET /eu", "/eu", now.Add(time.Millisecond))}); err != nil {
+		t.Fatal(err)
+	}
+	frame, ok := w.changed()
+	if !ok {
+		t.Fatal("a request on eu did not nudge the eu watch")
+	}
+	var got map[string]string
+	if err := json.Unmarshal(frame, &got); err != nil || got["instance"] != "eu" {
+		t.Errorf("frame = %s, want it to name instance eu", frame)
 	}
 }

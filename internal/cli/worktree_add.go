@@ -15,6 +15,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
 	gitpkg "github.com/geodro/lerd/internal/git"
+	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/webserver"
 	"github.com/spf13/cobra"
 )
@@ -114,7 +115,11 @@ func newWorktreeAddCmd() *cobra.Command {
 			if site.Secured {
 				scheme = "https"
 			}
-			feedback.Done("worktree ready: " + feedback.Val(scheme+"://"+branch+"."+site.PrimaryDomain()))
+			domain := siteops.WorktreeDomainOr(site, branch)
+			if note := yieldedDomainNote(site, branch, domain); note != "" {
+				feedback.Note(note)
+			}
+			feedback.Done("worktree ready: " + feedback.Val(scheme+"://"+domain))
 			return nil
 		},
 	}
@@ -386,7 +391,7 @@ func worktreeServed(worktreePath string) bool {
 		return true
 	}
 	abs, _ := filepath.Abs(worktreePath)
-	wts, _ := gitpkg.ServableWorktrees(site.Path, site.PrimaryDomain())
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
 	for _, wt := range wts {
 		if config.SamePath(wt.Path, abs) {
 			return fileExistsAt(filepath.Join(config.NginxConfD(), wt.Domain+".conf"))

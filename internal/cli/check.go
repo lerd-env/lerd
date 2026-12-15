@@ -26,7 +26,7 @@ func NewCheckCmd() *cobra.Command {
 			if err := requireProjectConfig(cwd); err != nil {
 				return err
 			}
-			return runSiteDoctor("", false, false)
+			return runSiteDoctor("", "", false, false)
 		},
 	}
 }

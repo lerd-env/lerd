@@ -104,62 +104,73 @@ func (m *Model) siteWorktree(site *siteinfo.EnrichedSite) *siteinfo.WorktreeInfo
 	return &site.Worktrees[m.timingScope-1]
 }
 
-// siteInstance is the instance the site view follows: the one picked, else
-// the site's first. Nil for a site without instances, and in a worktree left
-// out of them, which serves none.
+// siteInstance is the instance the site view follows, the one picked. Nil for
+// the main, picked as none, and where the checkout serves no instance.
 func (m *Model) siteInstance(site *siteinfo.EnrichedSite) *siteinfo.InstanceInfo {
-	if site == nil || len(site.Instances) == 0 {
-		return nil
+	insts := m.siteInstances(site)
+	if i := slices.IndexFunc(insts, func(x siteinfo.InstanceInfo) bool { return x.Name == m.instancePick }); i >= 0 {
+		return &insts[i]
 	}
-	if wt := m.siteWorktree(site); wt != nil && wt.InstancesLeftOut {
-		return nil
-	}
-	for i := range site.Instances {
-		if site.Instances[i].Name == m.instancePick {
-			return &site.Instances[i]
-		}
-	}
-	return &site.Instances[0]
+	return nil
 }
 
 // siteInstances are the instances the selected checkout serves: the site's,
 // none in a worktree left out of them.
 func (m *Model) siteInstances(site *siteinfo.EnrichedSite) []siteinfo.InstanceInfo {
-	if m.siteInstance(site) == nil {
+	if site == nil {
+		return nil
+	}
+	if wt := m.siteWorktree(site); wt != nil && wt.InstancesLeftOut {
 		return nil
 	}
 	return site.Instances
 }
 
-// cycleSiteInstance picks the next of the site's instances.
+// cycleSiteInstance steps from the main through the site's instances and back.
 func (m *Model) cycleSiteInstance(delta int) tea.Cmd {
-	site := m.currentSite()
-	cur := m.siteInstance(site)
-	if cur == nil {
+	insts := m.siteInstances(m.currentSite())
+	if len(insts) == 0 {
 		return nil
 	}
-	n := len(site.Instances)
-	i := slices.IndexFunc(site.Instances, func(x siteinfo.InstanceInfo) bool { return x.Name == cur.Name })
-	return m.pickSiteInstance(site.Instances[((i+delta)%n+n)%n].Name)
+	names := []string{""}
+	for _, inst := range insts {
+		names = append(names, inst.Name)
+	}
+	cur := ""
+	if inst := m.siteInstance(m.currentSite()); inst != nil {
+		cur = inst.Name
+	}
+	n := len(names)
+	return m.pickSiteInstance(names[((slices.Index(names, cur)+delta)%n+n)%n])
 }
 
-// pickSiteInstance follows the named instance, the log tail included: an open
-// worker log moves to the picked instance's copy of the same worker.
+// followScope reads the picked checkout or instance in whichever of the timing
+// panel and the doctor is open.
+func (m *Model) followScope() tea.Cmd {
+	if m.siteTab == tabSiteDoctor && m.currentSite() != nil {
+		return m.runDoctor(false)
+	}
+	return m.ensureTiming()
+}
+
+// pickSiteInstance follows the named instance: an open worker log moves to its
+// copy of the same worker, and the timing panel or the doctor reads it.
 func (m *Model) pickSiteInstance(name string) tea.Cmd {
 	label := m.logTail.Target().Label
 	m.instancePick = name
+	follow := m.followScope()
 	if m.showLogs || m.logsInDetail() {
 		for i, t := range m.currentLogTargets() {
 			if label != "" && t.Label == label {
 				m.logCursor = i
 				if t.ID == m.logTail.Source() {
-					return nil
+					return follow
 				}
-				return m.logTail.Start(t)
+				return tea.Batch(follow, m.logTail.Start(t))
 			}
 		}
 	}
-	return m.syncLogs()
+	return tea.Batch(follow, m.syncLogs())
 }
 
 // siteURLDomain is the domain the site view shows and opens: the checkout's,
@@ -200,9 +211,12 @@ func (m *Model) siteRows(site *siteinfo.EnrichedSite) []detailRow {
 		if r.branch != branch {
 			continue
 		}
-		// A worker the checkout runs per instance has no row where the picked
-		// instance does not run it.
+		// A picked instance lists only its own copies; the Stripe listener runs
+		// once for the site, so it stays on the main.
 		if (r.kind == kindWorker || r.kind == kindWorktreeWorker) && !workerShown(site, wt, inst, r.workerName) {
+			continue
+		}
+		if r.kind == kindStripe && inst != nil {
 			continue
 		}
 		out = append(out, r)
@@ -272,7 +286,7 @@ func (m *Model) siteHeader(parent *siteinfo.EnrichedSite, cw int) []string {
 		home, _ := os.UserHomeDir()
 		where = []seg{sp(shortHome(site.Path, home), colDim)}
 	}
-	out = append(out, rowLR(nil, cw, append(where, sp("   ", nil)), siteFlags(site)))
+	out = append(out, rowLR(nil, cw, append(where, sp("   ", nil)), siteFlags(site, lanPort(parent, m.siteWorktree(parent), m.siteInstance(parent)) > 0)))
 	if g := siteGroupLine(m, parent); g != "" {
 		out = append(out, row(nil, cw, sp(g, colDim)))
 	}
@@ -327,22 +341,37 @@ func (m *Model) siteBranchTabs(site *siteinfo.EnrichedSite, cw int) []string {
 	return append(rows, line.String()+row(nil, max(0, cw-used)))
 }
 
-// siteInstanceTabs is one pill per instance, the picked one lit; the URL, the
-// worker rows and the logs follow it. Each pill is a click zone.
+// siteInstanceTabs is one pill for the main, named for its branch, then one per
+// instance, the picked one lit; the URL, the worker rows and the logs follow
+// it. Pill i is click zone siteinstance:i, the main's 0.
 func (m *Model) siteInstanceTabs(site *siteinfo.EnrichedSite, cw int) string {
-	// One instance is nothing to pick, as one checkout draws no branch pills.
-	picked := m.siteInstance(site)
-	if picked == nil || len(m.siteInstances(site)) < 2 {
+	insts := m.siteInstances(site)
+	if len(insts) == 0 {
 		return ""
+	}
+	picked := ""
+	if inst := m.siteInstance(site); inst != nil {
+		picked = inst.Name
+	}
+	main := site.Name
+	if wt := m.siteWorktree(site); wt != nil {
+		main = wt.Branch
+	} else if site.Branch != "" {
+		main = site.Branch
 	}
 	var line strings.Builder
 	lead := []seg{sp("instances  ", colDim)}
 	line.WriteString(row(nil, segsWidth(lead), lead...))
 	used := segsWidth(lead)
-	for i, inst := range site.Instances {
-		segs := []seg{sp(" ◆ ", colDim), sp(inst.Name+" ", colDim)}
-		if inst.Name == picked.Name {
-			segs = []seg{{t: " ◆ ", fg: colAccent, bg: surf.s3}, {t: inst.Name + " ", bold: true, bg: surf.s3}}
+	pills := append([]siteinfo.InstanceInfo{{}}, insts...)
+	for i, inst := range pills {
+		label := inst.Name
+		if i == 0 {
+			label = main
+		}
+		segs := []seg{sp(" ◆ ", colDim), sp(label+" ", colDim)}
+		if inst.Name == picked {
+			segs = []seg{{t: " ◆ ", fg: colAccent, bg: surf.s3}, {t: label + " ", bold: true, bg: surf.s3}}
 		}
 		tw := segsWidth(segs) + 1
 		if used+tw > cw {
@@ -397,7 +426,7 @@ func siteVersions(site *siteinfo.EnrichedSite) []seg {
 	return out
 }
 
-func siteFlags(site *siteinfo.EnrichedSite) []seg {
+func siteFlags(site *siteinfo.EnrichedSite, shared bool) []seg {
 	flag := func(on bool, label string) []seg {
 		if on {
 			return []seg{sp(glyphRunning+" ", colRunning), sp(label, colDim)}
@@ -406,7 +435,7 @@ func siteFlags(site *siteinfo.EnrichedSite) []seg {
 	}
 	out := flag(site.Secured, "https")
 	out = append(out, sp("     ", nil))
-	out = append(out, flag(site.LANPort > 0, "lan")...)
+	out = append(out, flag(shared, "lan")...)
 	if site.Paused {
 		out = append(append([]seg{sp(glyphPaused+" ", colPaused), sp("paused", colPaused)}, sp("     ", nil)), out...)
 	}

@@ -423,9 +423,20 @@ func serviceKeyForHost(host string) (string, bool) {
 // named after. Readers ask by branch, so the writer must record by branch.
 func resolveHostToStatsKey(host string) (string, bool) {
 	if wt, ok := wtIndex.lookup(host); ok {
-		return reqstats.Key(wt.Site, wt.Branch), true
+		return wt.statsKey(), true
 	}
-	return siteNameForHost(host)
+	site, err := config.FindSiteByHost(host)
+	if err != nil || site == nil {
+		return "", false
+	}
+	// An instance's own domains are timed apart from the main's.
+	insts, _ := site.Instances()
+	for _, inst := range insts {
+		if slices.ContainsFunc(inst.Domains, func(d string) bool { return strings.EqualFold(d, host) }) {
+			return reqstats.InstanceKey(site.Name, "", inst.Name), true
+		}
+	}
+	return site.Name, true
 }
 
 // siteNameForHost resolves a non-worktree host to the site that owns it, ok=false

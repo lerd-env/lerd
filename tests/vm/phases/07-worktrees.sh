@@ -65,7 +65,10 @@ check_out "7.17 db:isolate --source main clones into <parent_db>_<branch>" "^${d
 check "7.18 a bare db:isolate starts the schema empty" bash -c "cd '$(wt "$i")' && lerd db:share && lerd db:isolate && [ \"\$(podman exec '$dbc' mysql -h127.0.0.1 -uroot -plerd -N -e 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=\"$idb\"' 2>/dev/null)\" = 0 ]"
 check "7.20 lerd db:share puts the worktree back on the parent's schema" bash -c "cd '$(wt "$i")' && lerd db:share && grep -q '^DB_DATABASE=$db\$' .env"
 expect_200 "$(wt_url "$i")"
+# What the local file holds once lerd removed its last key.
+echo '{}' >"$(wt "$i")/.lerd.local.yaml"
 check "isolate again from main" bash -c "cd '$(wt "$i")' && lerd db:isolate --source main"
+check "7.33 an emptied .lerd.local.yaml is written back as plain YAML, not in braces" grep -qx 'db_isolated: true' "$(wt "$i")/.lerd.local.yaml"
 check "7.19 db:isolate --source <branch> clones from another isolated worktree" bash -c "cd '$(wt "$x")' && lerd db:isolate --source '$i' && grep -q '^DB_DATABASE=${db}_' .env"
 (cd "$(wt "$x")" && lerd db:share </dev/null >/dev/null 2>&1)
 orig_port=$(podman port "$dbc" 3306/tcp 2>/dev/null | head -1 | awk -F: '{print $NF}')

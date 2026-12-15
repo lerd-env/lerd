@@ -61,15 +61,9 @@ func applyDBEnvUpdate(path, format string, updates map[string]string) error {
 	return envfile.ApplyUpdatesIn(path, format, updates)
 }
 
-// SetWorktreeDBIsolated is the shared lifecycle helper used by both the HTTP
-// handler and the `lerd db:isolate` / `lerd db:share` CLI commands. On enable
-// it creates `<parent_db>_<sanitized_branch>` in the same service the parent
-// uses, optionally clones from `source` (empty / "main" / another isolated
-// branch), records the worktree-DB pair in the registry, and rewrites the
-// database-name key in the worktree's env file. The file, format and key are
-// resolved from the framework definition (config.DBEnvBindingFor), so Laravel's
-// DB_DATABASE and Magento's db.connection.default.dbname are handled alike. On
-// disable it drops the DB and restores the parent's value. Idempotent.
+// SetWorktreeDBIsolated gives a worktree its own <parent_db>_<label> database on
+// the parent's service, filled from source, records it and points its env at it;
+// off, it drops that database and restores the parent's value. Idempotent.
 func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, source string) error {
 	worktrees, err := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
 	if err != nil {
@@ -95,7 +89,13 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 	if parentDB == "" || service == "" {
 		return fmt.Errorf("the database in %s is not on a lerd service, so this worktree cannot get its own", binding.File)
 	}
-	dbName := config.WorktreeDBName(parentDB, branch)
+	// Named for the label, since an instance called as the branch owns the other.
+	dbName := config.WorktreeDBName(parentDB, wt.Label)
+	// The label changes with the site's instances; the database the worktree has does not.
+	kept, isKept, _ := config.FindWorktreeDB(site.Name, branch)
+	if isKept && kept.Provider == "" && kept.Service == service {
+		dbName = kept.DBName
+	}
 	wtEnv := filepath.Join(wt.Path, binding.File)
 	readWorktree := config.WorktreeEnvReader(binding, site.Path, wt.Path)
 
@@ -104,7 +104,7 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 			return err
 		}
 		p := plugins.ProviderOf(plugins.JobWorktreeDatabase)
-		if kept, ok, _ := config.FindWorktreeDB(site.Name, branch); ok && (kept.Provider != "" || p != nil) {
+		if isKept && (kept.Provider != "" || p != nil) {
 			return reconnectKeptDB(p, site, wt.Path, kept)
 		}
 		if p != nil {

@@ -24,12 +24,10 @@
   const idleLabel = $derived(`${m.sites_idleHint()} ${names(idleDots)}`);
 
   // A share on a branch counts for the row: the list shows one row per site,
-  // and a shared worktree is still that site reachable from outside.
-  const worktrees = $derived(site.worktrees ?? []);
-  const tunnelUrl = $derived(site.tunnel_url || worktrees.find((w) => w.tunnel_url)?.tunnel_url || '');
-  const lanUrl = $derived(
-    site.lan_share_url || worktrees.find((w) => w.lan_share_url)?.lan_share_url || ''
-  );
+  // and a shared worktree or instance is still that site reachable from outside.
+  const shares = $derived([site, ...(site.worktrees ?? []), ...Object.values(site.instance_shares ?? {})]);
+  const tunnelUrl = $derived(shares.find((s) => s.tunnel_url)?.tunnel_url ?? '');
+  const lanUrl = $derived(shares.find((s) => s.lan_share_url)?.lan_share_url ?? '');
 </script>
 
 {#if tunnelUrl}

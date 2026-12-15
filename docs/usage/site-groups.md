@@ -60,7 +60,7 @@ Sharing rewrites the secondary's `DB_DATABASE`, so it only works between sites o
 
 ## How it interacts with other features
 
-**Git worktrees.** A worktree of the main repo whose branch sanitises to the same label as a secondary (a branch named `admin` when `admin.astrolov.test` is a secondary) would collide on the same host. Lerd reserves group subdomains: it refuses to assign a label a current main-repo worktree already uses, and it never generates a worktree vhost for a host a secondary already owns. The worktree checkout still exists, it just isn't served on that reserved subdomain.
+**Git worktrees.** A worktree of the main repo whose branch sanitises to the same label as a secondary (a branch named `admin` when `admin.astrolov.test` is a secondary) would collide on the same host. Lerd reserves group subdomains: it refuses to assign a label a current main-repo worktree already uses, and a worktree created later on a label a secondary owns is served on `admin-wt.astrolov.test` instead.
 
 **Worker subdomains.** A worker of the main site can be served on a subdomain of its own (a proxy `subdomain`, see [Framework Workers](framework-workers.md)). Lerd refuses to assign a label such a worker already serves on, and a secondary that held the label first keeps it: the worker subdomain is then not served.
 

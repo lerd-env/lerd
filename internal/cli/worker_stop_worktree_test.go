@@ -49,6 +49,11 @@ func (s *stopTrackingMgr) ListServiceUnits(pattern string) []string {
 	return nil
 }
 
+// exactListMgr lists only the units registered under the exact pattern.
+type exactListMgr struct{ stopTrackingMgr }
+
+func (m *exactListMgr) ListServiceUnits(pattern string) []string { return m.listResults[pattern] }
+
 // registerSite writes a sites.yaml so config.FindSite resolves the parent
 // path used by workerUnitName / workerDisplaySite.
 func registerSite(t *testing.T, name, path string) {

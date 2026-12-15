@@ -23,7 +23,7 @@ func instanceSite(t *testing.T) string {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu: {}\n  us:\n    workers: [horizon]\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu:\n    workers: [queue]\n  us:\n    workers: [horizon]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := config.AddSite(config.Site{Name: "acme", Path: dir, Domains: []string{"acme.test"}, PHPVersion: "8.4"}); err != nil {
@@ -32,7 +32,8 @@ func instanceSite(t *testing.T) string {
 	return dir
 }
 
-// -i is refused, with the reason, wherever it would start or stop nothing.
+// -i is refused, with the reason, wherever it would start or stop nothing, and
+// takes an instance whose workers: list leaves the worker out, which it then starts.
 func TestCheckWorkerInstance(t *testing.T) {
 	dir := instanceSite(t)
 	site, err := config.FindSite("acme")
@@ -41,14 +42,15 @@ func TestCheckWorkerInstance(t *testing.T) {
 	}
 	queue := config.FrameworkWorker{Command: "php artisan queue:work"}
 	once := false
-	if err := checkWorkerInstance(site, dir, "queue", queue, "eu"); err != nil {
-		t.Errorf("eu runs queue: %v", err)
+	for _, inst := range []string{"eu", "us"} {
+		if err := checkWorkerInstance(site, dir, "queue", queue, inst); err != nil {
+			t.Errorf("%s may run its own queue: %v", inst, err)
+		}
 	}
 	for _, c := range []struct {
 		name, dir, worker, instance, want string
 		w                                 config.FrameworkWorker
 	}{
-		{"left out by workers:", dir, "queue", "us", "workers: list", queue},
 		{"undeclared", dir, "queue", "ap", `no instance "ap"`, queue},
 		{"runs once", dir, "assets", "eu", "runs once", config.FrameworkWorker{PerInstance: &once}},
 	} {
@@ -58,8 +60,8 @@ func TestCheckWorkerInstance(t *testing.T) {
 	}
 }
 
-// lerd worker stop queue turns it off for the site, yet -i still starts one
-// instance's copy that the site declares, and still refuses one that leaves it out.
+// lerd worker stop queue turns it off for the site, yet -i still starts any
+// instance's own copy.
 func TestCheckWorkerInstance_afterTheSiteStoppedIt(t *testing.T) {
 	dir := instanceSite(t)
 	if err := os.WriteFile(config.LocalOverridePath(dir), []byte("worker_overrides:\n  queue: false\n"), 0o644); err != nil {
@@ -73,8 +75,8 @@ func TestCheckWorkerInstance_afterTheSiteStoppedIt(t *testing.T) {
 	if err := checkWorkerInstance(site, dir, "queue", queue, "eu"); err != nil {
 		t.Errorf("eu inherits the site's queue, stopped or not: %v", err)
 	}
-	if err := checkWorkerInstance(site, dir, "queue", queue, "us"); err == nil || !strings.Contains(err.Error(), "workers: list") {
-		t.Errorf("us leaves queue out: err = %v", err)
+	if err := checkWorkerInstance(site, dir, "queue", queue, "us"); err != nil {
+		t.Errorf("us may start its own queue: %v", err)
 	}
 }
 
@@ -152,7 +154,7 @@ func TestWithInstanceProxyPort_refusesAPortAnotherInstanceRunsOn(t *testing.T) {
 	dir := instanceSite(t)
 	write := func(usPort string) {
 		t.Helper()
-		body := "workers: [ws]\ninstances:\n  eu:\n    env_overrides: {WS_PORT: \"6002\"}\n  us:\n    env_overrides: {WS_PORT: \"" + usPort + "\"}\n"
+		body := "workers: [ws]\ninstances:\n  eu:\n    workers: [ws]\n    env_overrides: {WS_PORT: \"6002\"}\n  us:\n    workers: [ws]\n    env_overrides: {WS_PORT: \"" + usPort + "\"}\n"
 		if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -201,7 +203,7 @@ func TestWithInstanceProxyPort_readsTheInstancesValues(t *testing.T) {
 // lerd-queue-acme-eu is left to worker-healing, not read as idle-suspended.
 func TestAppendLostSuspended_seesTheInstancesUnits(t *testing.T) {
 	dir := instanceSite(t)
-	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ncustom_workers:\n  queue: {command: php artisan queue:work}\ninstances:\n  eu: {}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ncustom_workers:\n  queue: {command: php artisan queue:work}\ninstances:\n  eu:\n    workers: [queue]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	prev := unitStatesOKFn
@@ -300,8 +302,8 @@ func TestStopInstanceWorker_recordsTheChoice(t *testing.T) {
 }
 
 // A restore records the site's worker and keeps eu's own stop; a start or stop
-// the user asks of the whole site drops it, so the site's choice reaches eu.
-func TestResetInstanceWorkerChoices_onlyForTheUsersChoice(t *testing.T) {
+// the user asks of the whole site drops it, so eu falls back to its own list.
+func TestClearInstanceWorkerStops_onlyForTheUsersChoice(t *testing.T) {
 	s, _ := instanceWorktree(t)
 	euStop := "instances:\n  eu:\n    worker_overrides: {queue: false}\n"
 	if err := os.WriteFile(config.LocalOverridePath(s.Path), []byte(euStop), 0o644); err != nil {
@@ -311,9 +313,9 @@ func TestResetInstanceWorkerChoices_onlyForTheUsersChoice(t *testing.T) {
 	if insts, _ := s.WorkerInstances("queue", config.FrameworkWorker{}); len(insts) != 0 {
 		t.Errorf("a restore brought back queue on %v, want eu's stop kept", config.InstanceNames(insts))
 	}
-	ResetInstanceWorkerChoices(s, "queue")
-	if insts, _ := s.WorkerInstances("queue", config.FrameworkWorker{}); !slices.Equal(config.InstanceNames(insts), []string{"eu"}) {
-		t.Errorf("queue runs on %v after the site's start, want eu", config.InstanceNames(insts))
+	ClearInstanceWorkerStops(s, "queue")
+	if local, _ := os.ReadFile(config.LocalOverridePath(s.Path)); strings.Contains(string(local), "eu:") {
+		t.Errorf(".lerd.local.yaml = %q, want the site's start to drop eu's choice", local)
 	}
 	if err := os.WriteFile(config.LocalOverridePath(s.Path), []byte(euStop), 0o644); err != nil {
 		t.Fatal(err)
@@ -321,5 +323,40 @@ func TestResetInstanceWorkerChoices_onlyForTheUsersChoice(t *testing.T) {
 	RecordWorkerStopped(s, "queue")
 	if local, _ := os.ReadFile(config.LocalOverridePath(s.Path)); strings.Contains(string(local), "eu:") {
 		t.Errorf(".lerd.local.yaml = %q, want the site's stop to drop eu's choice", local)
+	}
+}
+
+// The main checkout's own stop and start, as instance "", reach its unit alone:
+// eu, which started its own queue, keeps running it across both.
+func TestInstanceWorker_theMainActsAlone(t *testing.T) {
+	s, _ := instanceWorktree(t)
+	mgr := &stopTrackingMgr{}
+	swapMgr(t, mgr)
+	queue := config.FrameworkWorker{Command: "php artisan queue:work"}
+	if err := recordInstanceWorker(s, s.Path, "eu", "queue", true); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := StopInstanceWorker(s, s.Path, "", "queue"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(mgr.removeServiceCalls, []string{"lerd-queue-acme"}) {
+		t.Errorf("stopped %v, want the main's lerd-queue-acme alone", mgr.removeServiceCalls)
+	}
+	if s.MainRunsWorker("queue") {
+		t.Error("lerd start would bring the main's queue back")
+	}
+	if insts, _ := s.WorkerInstances("queue", queue); !slices.Equal(config.InstanceNames(insts), []string{"eu"}) {
+		t.Errorf("queue runs on %v after the main's stop, want eu kept", config.InstanceNames(insts))
+	}
+
+	if err := recordInstanceWorker(s, s.Path, "", "queue", true); err != nil {
+		t.Fatal(err)
+	}
+	if !s.MainRunsWorker("queue") {
+		t.Error("the main's start was not kept")
+	}
+	if insts, _ := s.WorkerInstances("queue", queue); !slices.Equal(config.InstanceNames(insts), []string{"eu"}) {
+		t.Errorf("queue runs on %v after the main's start, want eu alone, as before", config.InstanceNames(insts))
 	}
 }

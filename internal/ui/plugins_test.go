@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -448,6 +449,86 @@ func TestPluginPages_RefuseAScriptLinkedOutOfTheUIDir(t *testing.T) {
 	withPluginPages(http.NotFoundHandler()).ServeHTTP(rec, pageRequest(http.MethodGet, "/_lerd/plugins/echo/page.js", "on"))
 	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "private") {
 		t.Errorf("linked page script = %d %q, want 404", rec.Code, rec.Body)
+	}
+}
+
+// instancePlugin installs a plugin answering with the instance and branch it was
+// called for, on a site with instance eu and worktree feat.
+func instancePlugin(t *testing.T) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	installAPIPlugin(t)
+	dir := filepath.Join(plugins.Dir(), "echo")
+	if err := os.WriteFile(filepath.Join(dir, "bin", "who"), []byte("#!/bin/sh\nprintf '%s|%s' \"$LERD_INSTANCE\" \"$LERD_BRANCH\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(dir, plugins.ManifestFile)
+	data, _ := os.ReadFile(manifest)
+	text := strings.Replace(string(data), "api:\n", "api:\n  - {path: who, methods: [GET], run: bin/who}\n", 1)
+	text = strings.Replace(text, "ui:\n", "ui:\n  page_script: ui/page.js\n", 1) + "site_commands:\n  - {name: who, label: Who, run: bin/who}\n"
+	if err := os.WriteFile(manifest, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ui", "page.js"), []byte("/* page */"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sitePath := t.TempDir()
+	writeProjectYAML(t, sitePath, "instances:\n  eu:\n")
+	makeWorktree(t, sitePath, "feat", "feat", t.TempDir())
+	if err := config.AddSite(config.Site{Name: "shop", Domains: []string{"shop.test"}, Path: sitePath, PagePlugins: []string{"echo"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "plain", Domains: []string{"plain.test"}, Path: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A site tab sends the instance picked beside the worktree, and lerd hands it
+// over as LERD_INSTANCE, which every nested lerd command follows. One the site
+// does not declare is refused, never answered as the main.
+func TestPluginEndpoint_RunsAsTheInstanceTheQueryNames(t *testing.T) {
+	instancePlugin(t)
+	for query, want := range map[string]string{
+		"site=shop": "200 |", "site=shop&instance=": "200 |", "site=shop&instance=eu": "200 eu|",
+		"site=shop&instance=eu&branch=feat": "200 eu|feat", "instance=eu": "200 |",
+		"site=shop&instance=zz": "404", "site=plain&instance=eu": "404",
+	} {
+		rec := httptest.NewRecorder()
+		handlePluginAPI(rec, localRequest(http.MethodGet, "/api/plugins/echo/who?"+query, ""))
+		if got := fmt.Sprintf("%d %s", rec.Code, rec.Body); !strings.HasPrefix(got, want) {
+			t.Errorf("%s = %q, want %q", query, got, want)
+		}
+	}
+}
+
+// On a site's own page nginx names the instance; the query is the app's to use.
+func TestPluginPages_EndpointRunsAsTheInstanceNginxNames(t *testing.T) {
+	instancePlugin(t)
+	serve := withPluginPages(http.NotFoundHandler())
+	for header, want := range map[string]string{"": "|", "eu": "eu|"} {
+		req := pageRequest(http.MethodGet, "/_lerd/plugins/echo/api/who?instance=zz", "shop")
+		req.Header.Set("X-Lerd-Instance", header)
+		rec := httptest.NewRecorder()
+		serve.ServeHTTP(rec, req)
+		if rec.Code != 200 || rec.Body.String() != want {
+			t.Errorf("page of %q = %d %q, want %q", header, rec.Code, rec.Body, want)
+		}
+	}
+}
+
+// A plugin's site command follows the picked instance as a framework's does.
+func TestCommandsRun_PluginCommandAsThePickedInstance(t *testing.T) {
+	instancePlugin(t)
+	run := func(qs string) string {
+		rec := httptest.NewRecorder()
+		handleSiteAction(rec, localRequest(http.MethodPost, "/api/sites/shop.test/commands/echo:who/run"+qs, ""))
+		return rec.Body.String()
+	}
+	if body := run("?instance=eu"); !strings.Contains(body, "data: eu|") {
+		t.Errorf("as eu: %q", body)
+	}
+	if body := run("?instance=zz"); strings.Contains(body, "event: stdout") || !strings.Contains(body, "zz") {
+		t.Errorf("an undeclared instance must be refused before running: %q", body)
 	}
 }
 

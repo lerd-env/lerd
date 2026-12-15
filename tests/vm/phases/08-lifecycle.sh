@@ -465,3 +465,32 @@ nginx_conf_inode=$(stat -c %i "$nginx_conf")
 check "lerd start" lerd start
 check "8.35 [partial] lerd start rewrites nginx.conf without replacing it" test "$(stat -c %i "$nginx_conf")" = "$nginx_conf_inode"
 check "8.35 [partial] and nginx still reloads" podman exec lerd-nginx nginx -s reload
+
+# A public share only binds a port here, so this needs no tunnel and no account.
+# The dashboard holds the listeners, so it shares, pauses and resumes the site.
+cd "$DEMO_DIR" || exit 1
+swt="vms$(date +%s | tail -c 5)"
+swt_dir="$DEMO_DIR/$(basename "$DEMO_DIR")-$swt"
+dash() { curl -s --max-time 120 -X POST -H X-Lerd-CSRF:1 "$api/$1" | grep -q '"ok":true'; }
+share_base() { curl -s -X POST -H X-Lerd-CSRF:1 -H 'Content-Type: application/json' -d "{\"public_base_domain\":\"$1\"}" "$api/share-tools" | grep -q '"ok":true'; }
+swt_port() { site_entry "$(site_name "$DEMO_DIR")" | python3 -c 'import json, sys; print(next(iter((json.load(sys.stdin).get("worktree_public_ports") or {}).values()), ""))'; }
+resumed_share() {
+	local port
+	dash "sites/$host_name/public:share?branch=$swt" || return 1
+	port=$(swt_port)
+	[ -n "$port" ] && curl -s --max-time 30 -o /dev/null "http://127.0.0.1:$port/" || return 1
+	dash "sites/$host_name/pause" || return 1
+	! curl -s --max-time 10 -o /dev/null "http://127.0.0.1:$port/" || return 1
+	dash "sites/$host_name/unpause" || return 1
+	[ "$(swt_port)" = "$port" ] && wait_for 30 curl -s --max-time 10 -o /dev/null "http://127.0.0.1:$port/"
+}
+host_name=$(site_host "$DEMO_DIR")
+lerd worktree add -b "$swt" </dev/null >/dev/null 2>&1
+lerd worktree wait "$swt_dir" --timeout 10m </dev/null >/dev/null 2>&1
+check "a public base domain is set" share_base dev.example.com
+check "8.40 resuming a paused site opens its worktree's public share again on the same port" resumed_share
+dash "sites/$host_name/public:unshare?branch=$swt"
+share_base ""
+lerd worktree remove --force "$swt_dir" </dev/null >/dev/null 2>&1
+git branch -q -D "$swt" 2>/dev/null
+expect_200 "$url"

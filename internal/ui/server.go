@@ -955,10 +955,57 @@ func workerStatuses(workers []siteinfo.WorkerInfo) []WorkerStatus {
 // InstanceResponse is one instance of a site: where it answers, its database,
 // and its own copies of the site's workers.
 type InstanceResponse struct {
-	Name     string         `json:"name"`
-	Domain   string         `json:"domain"`
+	Name   string `json:"name"`
+	Domain string `json:"domain"`
+	// Domains is every domain it answers on, sent when there is more than one.
+	Domains  []string       `json:"domains,omitempty"`
 	Database string         `json:"database,omitempty"`
 	Workers  []WorkerStatus `json:"workers,omitempty"`
+}
+
+// ShareResponse is how one instance is reachable from outside this machine.
+type ShareResponse struct {
+	LANPort        int    `json:"lan_port,omitempty"`
+	LANShareURL    string `json:"lan_share_url,omitempty"`
+	PublicShared   bool   `json:"public_shared,omitempty"`
+	PublicShareURL string `json:"public_share_url,omitempty"`
+	TunnelURL      string `json:"tunnel_url,omitempty"`
+	TunnelTool     string `json:"tunnel_tool,omitempty"`
+	TunnelExternal bool   `json:"tunnel_external,omitempty"`
+}
+
+// instanceShares is the share state of each instance, on the main checkout and
+// in every worktree that serves them.
+func instanceShares(e siteinfo.EnrichedSite, publicBase string) map[string]ShareResponse {
+	if len(e.Instances) == 0 {
+		return nil
+	}
+	branches := []string{""}
+	for _, wt := range e.Worktrees {
+		if !wt.InstancesLeftOut {
+			branches = append(branches, wt.Branch)
+		}
+	}
+	out := map[string]ShareResponse{}
+	for _, branch := range branches {
+		for _, inst := range e.Instances {
+			key := config.CheckoutKey(branch, inst.Name)
+			tunnel, _ := cli.TunnelStatus(e.Name, key)
+			share := ShareResponse{
+				LANPort:        e.InstanceLANPorts[key],
+				PublicShared:   cli.PublicShareWorktreeRunning(e.Name, key),
+				PublicShareURL: cli.PublicCheckoutURL(e.Name, key, inst.Domain, publicBase),
+				TunnelURL:      tunnel.URL,
+				TunnelTool:     tunnel.Tool,
+				TunnelExternal: tunnel.External,
+			}
+			if share.LANPort != 0 {
+				share.LANShareURL = cli.LANShareURL(share.LANPort)
+			}
+			out[key] = share
+		}
+	}
+	return out
 }
 
 // ConflictingDomain describes a domain declared in .lerd.yaml that wasn't
@@ -1056,6 +1103,9 @@ type SiteResponse struct {
 	Branch               string             `json:"branch"`
 	Worktrees            []WorktreeResponse `json:"worktrees"`
 	Instances            []InstanceResponse `json:"instances,omitempty"`
+	// InstanceShares is how each instance is shared, by its config.CheckoutKey,
+	// in the fields the site and a worktree carry for themselves.
+	InstanceShares map[string]ShareResponse `json:"instance_shares,omitempty"`
 	// Services lists the service names this site uses, sourced from the
 	// project's .lerd.yaml. Used by the dashboard to render service badges
 	// on the site detail panel.
@@ -1067,6 +1117,9 @@ type SiteResponse struct {
 	HiddenTabs []string `json:"hidden_tabs,omitempty"`
 	// HasDatabase drops the tabs of plugins that show only on sites with one.
 	HasDatabase bool `json:"has_database,omitempty"`
+	// HasServerDatabase says a server holds the main's database, so a new
+	// instance can start on a copy of it.
+	HasServerDatabase bool `json:"has_server_database,omitempty"`
 	// Databases are the server databases the site points at, for plugins.
 	Databases []siteDatabase `json:"databases,omitempty"`
 	// DeclaredServices are the Services listed in .lerd.yaml, which the site
@@ -1221,7 +1274,7 @@ func buildSites() ([]SiteResponse, error) {
 		fwWorkers := workerStatuses(e.FrameworkWorkers)
 		var instances []InstanceResponse
 		for _, inst := range e.Instances {
-			instances = append(instances, InstanceResponse{Name: inst.Name, Domain: inst.Domain, Database: inst.Database, Workers: workerStatuses(inst.Workers)})
+			instances = append(instances, InstanceResponse{Name: inst.Name, Domain: inst.Domain, Domains: inst.Domains, Database: inst.Database, Workers: workerStatuses(inst.Workers)})
 		}
 		var pluginProcs []WorkerStatus
 		for _, p := range e.PluginProcesses {
@@ -1283,7 +1336,7 @@ func buildSites() ([]SiteResponse, error) {
 				LANPort:              lanPort,
 				LANShareURL:          lanURL,
 				PublicShared:         cli.PublicShareWorktreeRunning(e.Name, wt.Branch),
-				PublicShareURL:       config.PublicShareURL(config.PublicShareWorktreeHost(e.Name, gitpkg.SanitizeBranch(wt.Branch), publicBase)),
+				PublicShareURL:       cli.PublicCheckoutURL(e.Name, wt.Branch, wt.Domain, publicBase),
 				TunnelURL:            wtTunnel.URL,
 				TunnelTool:           wtTunnel.Tool,
 				TunnelExternal:       wtTunnel.External,
@@ -1362,11 +1415,13 @@ func buildSites() ([]SiteResponse, error) {
 			Branch:               e.Branch,
 			Worktrees:            worktreeResponses,
 			Instances:            instances,
+			InstanceShares:       instanceShares(e, publicBase),
 			Services:             e.Services,
 			ExternalDB:           e.ExternalDB,
 			OverviewCards:        e.OverviewCards,
 			HiddenTabs:           e.HiddenTabs,
 			HasDatabase:          e.HasDatabase,
+			HasServerDatabase:    e.HasServerDatabase,
 			Databases:            siteDatabases(e.Databases),
 
 			DeclaredServices:     e.DeclaredServices,
@@ -3645,7 +3700,12 @@ func handlePublicQR(w http.ResponseWriter, r *http.Request) {
 	}
 	var shareURL string
 	if branch := r.URL.Query().Get("branch"); branch != "" {
-		shareURL = config.PublicShareURL(config.PublicShareWorktreeHost(site.Name, gitpkg.SanitizeBranch(branch), base))
+		domain, err := siteops.CheckoutDomain(site, branch)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		shareURL = cli.PublicCheckoutURL(site.Name, branch, domain, base)
 	} else {
 		shareURL = config.PublicShareURL(config.PublicShareHost(site.Name, base))
 	}
@@ -4463,7 +4523,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	case "horizon:start":
 		phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
-		cli.ResetInstanceWorkerChoices(site, "horizon")
+		cli.ClearInstanceWorkerStops(site, "horizon")
 		go startFrameworkWorkerFn(site.Name, site.Path, phpVersion, "horizon") //nolint:errcheck
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
@@ -4509,7 +4569,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	case "queue:start":
 		phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
-		cli.ResetInstanceWorkerChoices(site, "queue")
+		cli.ClearInstanceWorkerStops(site, "queue")
 		go startFrameworkWorkerFn(site.Name, site.Path, phpVersion, "queue") //nolint:errcheck
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
@@ -4581,7 +4641,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	case "schedule:start":
 		phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
-		cli.ResetInstanceWorkerChoices(site, "schedule")
+		cli.ClearInstanceWorkerStops(site, "schedule")
 		go startFrameworkWorkerFn(site.Name, site.Path, phpVersion, "schedule") //nolint:errcheck
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
@@ -4595,7 +4655,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	case "reverb:start":
 		phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
-		cli.ResetInstanceWorkerChoices(site, "reverb")
+		cli.ClearInstanceWorkerStops(site, "reverb")
 		go startFrameworkWorkerFn(site.Name, site.Path, phpVersion, "reverb") //nolint:errcheck
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
@@ -4635,6 +4695,12 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
 		}
+		writeJSON(w, SiteActionResponse{OK: true})
+		return
+	case "share:prune":
+		// After an instance change, from the CLI or the watcher: the listeners
+		// and tunnels of a removed instance live in this process.
+		cli.PruneInstanceShares(site.Name)
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "stripe:refresh":
@@ -4746,7 +4812,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			// package, so it refuses in the stream while another handler holds it.
 			inst := config.InstanceConfig{DB: config.ProjectDB{Database: r.URL.Query().Get("database")}}
 			// A copy taken after the match, so the closure reads the checked name.
-			checked := name
+			checked, choice := name, r.URL.Query().Get("db")
 			// A failed setup step warns and the add still succeeds, so the warnings
 			// go in the done event, as a worktree add's do, for the modal to keep.
 			var warnings []string
@@ -4757,7 +4823,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 				defer feedbackStreaming.Store(false)
 				defer feedback.Redirect(out)()
 				var err error
-				warnings, err = addInstanceFn(site, checked, inst, out)
+				warnings, err = addInstanceFn(site, checked, inst, choice, out)
 				return "", err
 			}, func(payload map[string]any) {
 				payload["warnings"] = warnings
@@ -5050,12 +5116,17 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 				workerName := parts[1]
 				branch := r.URL.Query().Get("branch")
 				// ?instance=<name> targets that instance's copy, as lerd worker -i
-				// does, in the worktree ?branch= names when set.
-				if instance := r.URL.Query().Get("instance"); instance != "" {
+				// does, and ?main=1 the main checkout's own, in the worktree
+				// ?branch= names when set.
+				if instance, main := r.URL.Query().Get("instance"), r.URL.Query().Get("main") == "1"; instance != "" || main {
 					// It names the unit started or stopped, so it is matched where it enters.
-					if !config.InstanceNamePattern.MatchString(instance) {
-						writeJSON(w, SiteActionResponse{Error: config.ValidateInstanceName(instance).Error()})
-						return
+					target := ""
+					if instance != "" {
+						if !config.InstanceNamePattern.MatchString(instance) {
+							writeJSON(w, SiteActionResponse{Error: config.ValidateInstanceName(instance).Error()})
+							return
+						}
+						target = instance
 					}
 					targetPath := resolveSitePath(site, branch)
 					if targetPath == "" {
@@ -5064,12 +5135,12 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 					}
 					if parts[2] == "start" {
 						// What can refuse runs here, so the toggle shows it; the start runs on.
-						if err := checkInstanceWorkerStartFn(site, targetPath, instance, workerName); err != nil {
+						if err := checkInstanceWorkerStartFn(site, targetPath, target, workerName); err != nil {
 							writeJSON(w, SiteActionResponse{Error: err.Error()})
 							return
 						}
-						go startInstanceWorkerFn(site, targetPath, instance, workerName, nil) //nolint:errcheck
-					} else if err := stopInstanceWorkerFn(site, targetPath, instance, workerName); err != nil {
+						go startInstanceWorkerFn(site, targetPath, target, workerName, nil) //nolint:errcheck
+					} else if err := stopInstanceWorkerFn(site, targetPath, target, workerName); err != nil {
 						writeJSON(w, SiteActionResponse{Error: err.Error()})
 						return
 					}
@@ -5145,7 +5216,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 					// WorkerStartForSite appends the worktree suffix when
 					// sitePath != site.Path — pass parent name + worktree path.
 					if branch == "" {
-						cli.ResetInstanceWorkerChoices(site, workerName)
+						cli.ClearInstanceWorkerStops(site, workerName)
 					}
 					go cli.WorkerStartForSite(site.Name, targetPath, phpVersion, workerName, worker, branch == "") //nolint:errcheck
 				}
@@ -7347,7 +7418,7 @@ func handleSiteWorktreeAdd(w http.ResponseWriter, r *http.Request) {
 		done(map[string]any{"ok": false, "error": addErr.Error(), "warnings": warnings})
 		return
 	}
-	done(map[string]any{"ok": true, "branch": branch, "domain": branch + "." + site.PrimaryDomain(), "warnings": warnings})
+	done(map[string]any{"ok": true, "branch": branch, "domain": siteops.WorktreeDomainOr(site, branch), "warnings": warnings})
 }
 
 // handleSiteBranchPlan answers GET /api/sites/branch-plan?domain=&branch= with

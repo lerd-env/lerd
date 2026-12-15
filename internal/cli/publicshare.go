@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"sync"
 
-	gitpkg "github.com/geodro/lerd/internal/git"
-
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/siteops"
 )
@@ -125,8 +123,20 @@ func PublicShareStop(siteName string) error {
 	return config.AddSite(*site)
 }
 
-// PublicShareStartWorktree starts the public share for a worktree, served on the
-// flat "<site>-<branch>.<base>" host, and returns it. The proxy targets
+// publicCheckoutHost is the host a worktree or an instance, named by its
+// config.CheckoutKey and answering on domain, is served on under the public base.
+func publicCheckoutHost(siteName, key, domain, base string) string {
+	return config.PublicShareWorktreeHost(siteName, checkoutLabel(key, domain), base)
+}
+
+// PublicCheckoutURL is the address the public share of a worktree or an instance
+// answers on, or empty while no base is set.
+func PublicCheckoutURL(siteName, key, domain, base string) string {
+	return config.PublicShareURL(publicCheckoutHost(siteName, key, domain, base))
+}
+
+// PublicShareStartWorktree starts the public share for a worktree, or for the
+// instance a config.CheckoutKey names in branch's place, served on the flat "<site>-<branch>.<base>" host, and returns it. The proxy targets
 // "<branch>.<parent>.<tld>" so nginx routes to the worktree vhost.
 func PublicShareStartWorktree(siteName, branch string) (string, error) {
 	base := PublicBaseDomain()
@@ -147,12 +157,12 @@ func PublicShareStartWorktree(siteName, branch string) (string, error) {
 	// Resolve through live git detection rather than composing the domain from
 	// the raw branch: an unknown branch would otherwise bind a port whose Host
 	// only ever reaches nginx's default 404 vhost.
-	worktreeDomain, err := siteops.WorktreeDomain(site, branch)
+	worktreeDomain, err := siteops.CheckoutDomain(site, branch)
 	if err != nil {
 		return "", err
 	}
 
-	host := config.PublicShareWorktreeHost(siteName, gitpkg.SanitizeBranch(branch), base)
+	host := publicCheckoutHost(siteName, branch, worktreeDomain, base)
 	key := publicWorktreeKey(siteName, branch)
 	publicShareMu.Lock()
 	if _, running := publicShareServers[key]; running {
@@ -229,7 +239,11 @@ func RestorePublicShareProxies() {
 			if port == 0 {
 				continue
 			}
-			srv, err := startPublicShareProxyFor(branch+"."+s.PrimaryDomain(), port, s.Secured)
+			domain, err := shareDomain(&s, branch)
+			if err != nil {
+				continue
+			}
+			srv, err := startPublicShareProxyFor(domain, port, s.Secured)
 			if err != nil {
 				continue
 			}

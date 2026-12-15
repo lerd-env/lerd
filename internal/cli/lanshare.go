@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -19,6 +20,8 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/feedback"
+	"github.com/geodro/lerd/internal/siteops"
 )
 
 var (
@@ -130,6 +133,33 @@ func LANShareStop(siteName string) error {
 // unpause without invalidating any QR codes the user has shared.
 func LANShareStopServer(siteName string) {
 	closeLANShareServer(siteName)
+	entries, _ := config.WorktreeLANsForSite(siteName)
+	for _, e := range entries {
+		closeLANShareServer(worktreeLANServerKey(e.Site, e.Branch))
+	}
+}
+
+// restoreCheckoutShares re-opens the shares a pause closed on the site's
+// worktrees and instances, as a resume does the site's own.
+func restoreCheckoutShares(site *config.Site) {
+	live := liveWorktreeBranches(site)
+	entries, _ := config.WorktreeLANsForSite(site.Name)
+	for _, e := range entries {
+		if orphanedCheckout(site, e.Branch, live) {
+			continue
+		}
+		if _, err := LANShareStartWorktree(site.Name, e.Branch); err != nil {
+			feedback.Warn("restoring LAN share of %s: %v", e.Branch, err)
+		}
+	}
+	for _, key := range publicWorktreeBranches(site.Name) {
+		if orphanedCheckout(site, key, live) {
+			continue
+		}
+		if _, err := PublicShareStartWorktree(site.Name, key); err != nil {
+			feedback.Warn("restoring public share of %s: %v", key, err)
+		}
+	}
 }
 
 // LANShareStopWorktrees closes the LAN proxy every worktree of the site holds
@@ -250,10 +280,13 @@ func RestoreLANShareProxies() {
 		// Skip orphans: the worktree was removed while lerd-ui was down, so
 		// the listener should not come back. The watcher's startup pass will
 		// drop the registry entry shortly.
-		if !live[e.Branch] {
+		if orphanedCheckout(&s, e.Branch, live) {
 			continue
 		}
-		domain := e.Branch + "." + s.PrimaryDomain()
+		domain, err := shareDomain(&s, e.Branch)
+		if err != nil {
+			continue
+		}
 		srv, err := startLANShareProxy(domain, e.Port, httpPort, httpsPort, s.Secured, reachLAN)
 		if err != nil {
 			continue
@@ -359,8 +392,8 @@ func worktreeLANServerKey(siteName, branch string) string {
 	return siteName + "@" + branch
 }
 
-// LANShareStartWorktree starts the LAN share proxy for a worktree and
-// persists its port. The proxy targets <branch>.<parent_domain> so nginx
+// LANShareStartWorktree starts the LAN share proxy for a worktree, or for the
+// instance a config.CheckoutKey names in branch's place, and persists its port. The proxy targets <branch>.<parent_domain> so nginx
 // routes to the worktree's vhost. Idempotent.
 func LANShareStartWorktree(siteName, branch string) (int, error) {
 	site, err := config.FindSite(siteName)
@@ -374,7 +407,10 @@ func LANShareStartWorktree(siteName, branch string) (int, error) {
 		return 0, errShareBusy
 	}
 
-	worktreeDomain := branch + "." + site.PrimaryDomain()
+	worktreeDomain, err := shareDomain(site, branch)
+	if err != nil {
+		return 0, err
+	}
 
 	port := 0
 	if entry, found, err := config.FindWorktreeLAN(siteName, branch); err == nil && found {
@@ -437,13 +473,78 @@ func DropOrphanedWorktreeLANShares(site *config.Site, liveBranches map[string]bo
 		return
 	}
 	for _, e := range entries {
-		if liveBranches[e.Branch] {
+		if !orphanedCheckout(site, e.Branch, liveBranches) {
 			continue
 		}
 		action := "lan:unshare?branch=" + url.QueryEscape(e.Branch)
 		if err := notifyDaemon(site.PrimaryDomain(), action); err != nil {
 			closeLANShareServer(worktreeLANServerKey(e.Site, e.Branch))
 			_, _, _ = config.RemoveWorktreeLAN(e.Site, e.Branch)
+		}
+	}
+}
+
+// orphanedCheckout reports whether what key names is gone: its worktree is not
+// live, or the site no longer declares its instance. A .lerd.yaml that does not
+// resolve now, mid-edit, orphans nothing.
+func orphanedCheckout(site *config.Site, key string, liveBranches map[string]bool) bool {
+	branch, instance := config.SplitCheckoutKey(key)
+	if branch != "" && !liveBranches[branch] {
+		return true
+	}
+	if instance == "" {
+		return branch == ""
+	}
+	_, err := site.Instance(instance)
+	var gone *config.UnknownInstanceError
+	return errors.As(err, &gone)
+}
+
+// shareDomain is the domain a share of key fronts: a worktree's, which its
+// callers check is live, or an instance's own.
+func shareDomain(site *config.Site, key string) (string, error) {
+	if branch, instance := config.SplitCheckoutKey(key); instance == "" {
+		return siteops.WorktreeDomainOr(site, branch), nil
+	}
+	return siteops.CheckoutDomain(site, key)
+}
+
+// PruneInstanceShares stops the shares of instances no longer declared and
+// re-binds the site's running ones, whose domain may have changed. Only the
+// daemon holds the listeners, so lerd instance asks it to run this.
+func PruneInstanceShares(siteName string) {
+	site, err := config.FindSite(siteName)
+	if err != nil {
+		return
+	}
+	live := liveWorktreeBranches(site)
+	gone := func(key string) bool {
+		_, instance := config.SplitCheckoutKey(key)
+		return instance != "" && orphanedCheckout(site, key, live)
+	}
+	entries, _ := config.WorktreeLANsForSite(siteName)
+	for _, e := range entries {
+		if gone(e.Branch) {
+			_ = LANShareStopWorktree(siteName, e.Branch)
+		} else if LANShareWorktreeRunning(siteName, e.Branch) {
+			closeLANShareServer(worktreeLANServerKey(siteName, e.Branch))
+			_, _ = LANShareStartWorktree(siteName, e.Branch)
+		}
+	}
+	for _, key := range publicWorktreeBranches(siteName) {
+		if gone(key) {
+			_ = PublicShareStopWorktree(siteName, key)
+		} else if PublicShareWorktreeRunning(siteName, key) {
+			closePublicShareServer(publicWorktreeKey(siteName, key))
+			_, _ = PublicShareStartWorktree(siteName, key)
+		}
+	}
+	for _, key := range siteTunnelKeys(siteName) {
+		_, target, _ := strings.Cut(key, "@")
+		if gone(target) {
+			_ = TunnelStop(siteName, target)
+		} else if domain, err := shareDomain(site, target); target != "" && err == nil {
+			stopMovedTunnels(key, domain)
 		}
 	}
 }

@@ -73,11 +73,13 @@ export async function runCommand(
   name: string,
   cb: RunCallbacks = {},
   branch = '',
-  approve = false
+  approve = false,
+  instance = ''
 ): Promise<void> {
   const path = `/api/sites/${encodeURIComponent(domain)}/commands/${encodeURIComponent(name)}/run`;
   const params = new URLSearchParams();
   if (branch) params.set('branch', branch);
+  if (instance) params.set('instance', instance);
   if (approve) params.set('approve', '1');
   const q = params.toString() ? `?${params.toString()}` : '';
   const res = await apiFetch(path + q, { method: 'POST', signal: cb.signal });
@@ -113,10 +115,14 @@ export async function runDoctorFix(
   domain: string,
   key: string,
   cb: RunCallbacks = {},
-  branch = ''
+  branch = '',
+  instance = ''
 ): Promise<void> {
   const path = `/api/sites/${encodeURIComponent(domain)}/doctor/fix/${encodeURIComponent(key)}/run`;
-  const q = branch ? `?branch=${encodeURIComponent(branch)}` : '';
+  const params = new URLSearchParams();
+  if (branch) params.set('branch', branch);
+  if (instance) params.set('instance', instance);
+  const q = params.toString() ? `?${params}` : '';
   const res = await apiFetch(path + q, { method: 'POST', signal: cb.signal });
   if (!res.ok || !(res.headers.get('Content-Type') || '').startsWith('text/event-stream')) {
     try {
@@ -214,7 +220,7 @@ export type RunLine = { stream: 'stdout' | 'stderr' | 'meta'; text: string };
 
 export type CurrentRun =
   | { kind: 'idle' }
-  | { kind: 'confirm'; domain: string; cmd: Command; branch: string }
+  | { kind: 'confirm'; domain: string; cmd: Command; branch: string; instance?: string }
   | { kind: 'running'; domain: string; cmd: Command; lines: RunLine[]; started: number }
   | {
       kind: 'done';
@@ -244,7 +250,7 @@ function setToast(msg: string, ms = 2400) {
 // in the confirm state so the modal can prompt. Otherwise it executes.
 // Refuses if another run is in flight (toast + no-op) so a palette click
 // can't clobber an active dropdown run's state.
-export function launchCommand(domain: string, cmd: Command, opts: { skipConfirm?: boolean; branch?: string } = {}) {
+export function launchCommand(domain: string, cmd: Command, opts: { skipConfirm?: boolean; branch?: string; instance?: string } = {}) {
   const cur = get(currentRun);
   if (cur.kind === 'running') {
     setToast('Another command is running. Wait for it to finish.', 2400);
@@ -253,29 +259,29 @@ export function launchCommand(domain: string, cmd: Command, opts: { skipConfirm?
   if (cmd.confirm && !opts.skipConfirm) {
     // Carry the branch into the confirm state so Run Anyway targets the same
     // worktree the command was launched for, not the parent checkout.
-    currentRun.set({ kind: 'confirm', domain, cmd, branch: opts.branch ?? '' });
+    currentRun.set({ kind: 'confirm', domain, cmd, branch: opts.branch ?? '', instance: opts.instance ?? '' });
     return;
   }
-  void executeCommand(domain, cmd, opts.branch);
+  void executeCommand(domain, cmd, opts.branch, false, opts.instance);
 }
 
 // approve carries the user's consent (from the confirm modal) for a project-
 // supplied command that the server gates as host execution; the server persists
 // it on first run so later runs don't re-prompt.
-export async function executeCommand(domain: string, cmd: Command, branch = '', approve = false) {
-  return runInModal(domain, cmd, branch, (cb) => runCommand(domain, cmd.name, cb, branch, approve));
+export async function executeCommand(domain: string, cmd: Command, branch = '', approve = false, instance = '') {
+  return runInModal(domain, cmd, branch, (cb) => runCommand(domain, cmd.name, cb, branch, approve, instance));
 }
 
 // executeDoctorFix runs a doctor fix (composer update, npm audit fix, …) in the
 // same run modal as commands, so the user watches the streamed output. Awaitable
 // so the caller can re-check once it finishes; no-ops if a run is already live.
-export async function executeDoctorFix(domain: string, key: string, label: string, branch = '') {
+export async function executeDoctorFix(domain: string, key: string, label: string, branch = '', instance = '') {
   if (get(currentRun).kind === 'running') {
     setToast('Another command is running. Wait for it to finish.', 2400);
     return;
   }
   const cmd: Command = { name: key, label, command: '' };
-  return runInModal(domain, cmd, branch, (cb) => runDoctorFix(domain, key, cb, branch));
+  return runInModal(domain, cmd, branch, (cb) => runDoctorFix(domain, key, cb, branch, instance));
 }
 
 // executeRuntimeInstall installs a runtime in the shared run modal.

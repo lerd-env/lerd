@@ -22,10 +22,12 @@ export interface DoctorReport {
 export async function loadDoctor(
   domain: string,
   branch = '',
-  onCheck?: (check: DoctorCheck) => void
+  onCheck?: (check: DoctorCheck) => void,
+  instance = ''
 ): Promise<DoctorReport> {
   const qs = new URLSearchParams({ stream: '1' });
   if (branch) qs.set('branch', branch);
+  if (instance) qs.set('instance', instance);
   const res = await apiFetch(`/api/sites/${encodeURIComponent(domain)}/doctor?${qs}`);
   // The route returns 200 with an { error } body for refusals (unknown
   // worktree branch, site not found) instead of a stream, so surface it

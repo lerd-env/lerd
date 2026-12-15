@@ -11,6 +11,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/lifecycle"
+	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/webserver"
 )
 
@@ -215,7 +216,10 @@ func RunWorktreeAdd(site *config.Site, req WorktreeAddRequest, log io.Writer) (s
 		logf(log, "Copied the SQLite database from main.")
 	}
 
-	worktreeDomain := branch + "." + site.PrimaryDomain()
+	worktreeDomain := siteops.WorktreeDomainOr(site, branch)
+	if note := yieldedDomainNote(site, branch, worktreeDomain); note != "" {
+		logf(log, "%s", note)
+	}
 	logf(log, "Installing dependencies (composer + JS)...")
 	warnsBefore := len(capturer.warnings)
 	gitpkg.EnsureNewWorktreeDeps(site.Path, checkoutPath, worktreeDomain, site.Secured, log)
@@ -329,4 +333,13 @@ func RemoveWorktreeAndCleanup(site *config.Site, branch string, force, dropDB bo
 	}
 	logf(log, "Worktree %q removed.", branch)
 	return nil
+}
+
+// yieldedDomainNote says why a worktree is not on its branch's own address.
+func yieldedDomainNote(site *config.Site, branch, domain string) string {
+	own := branch + "." + site.PrimaryDomain()
+	if domain == own {
+		return ""
+	}
+	return own + " is already taken, so this worktree answers on " + domain
 }

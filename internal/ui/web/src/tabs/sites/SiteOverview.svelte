@@ -46,7 +46,8 @@
     <SiteControls {site} {activeWorktreeBranch} {instance} {build} />
   </section>
 
-  {#if svcNames.length > 0 || suggested.length > 0 || unused}
+  <!-- An instance shares the main's services, so they show on the main alone. -->
+  {#if !instance && (svcNames.length > 0 || suggested.length > 0 || unused)}
     <section>
       <div class="mb-2.5 flex items-center justify-between gap-3">
         <h3 class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -88,12 +89,12 @@
           plugin={p.name}
           url={p.overview_card!.url}
           title={p.overview_card!.title}
-          context={{ site: site.name ?? '', domain: activeWorktreeDomain(site, activeWorktreeBranch), branch: activeWorktreeBranch }}
+          context={{ site: site.name ?? '', domain: activeWorktreeDomain(site, activeWorktreeBranch, instance), branch: activeWorktreeBranch, instance }}
           autoHeight
         />
       </div>
     </section>
   {/each}
 
-  <SiteRequestTiming {site} {activeWorktreeBranch} />
+  <SiteRequestTiming {site} {activeWorktreeBranch} {instance} />
 </div>

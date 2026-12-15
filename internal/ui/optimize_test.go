@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -98,7 +101,7 @@ func TestAttachProfiles_HangsHotspotsOnMatchingRoute(t *testing.T) {
 		{RouteStat: reqstats.RouteStat{Route: "GET /users/:id", Method: "GET"}},
 		{RouteStat: reqstats.RouteStat{Route: "POST /nope", Method: "POST"}},
 	}}
-	attachProfiles(&report, "acme", "")
+	attachProfiles(&report, "acme", "", "")
 
 	if report.Routes[0].Profile == nil {
 		t.Fatal("expected a profile attached to the captured route")
@@ -115,8 +118,73 @@ func TestAttachProfiles_HangsHotspotsOnMatchingRoute(t *testing.T) {
 	wtReport := OptimizeReport{Routes: []RouteOptimization{
 		{RouteStat: reqstats.RouteStat{Route: "GET /users/:id", Method: "GET"}},
 	}}
-	attachProfiles(&wtReport, "acme", "feature-x")
+	attachProfiles(&wtReport, "acme", "feature-x", "")
 	if wtReport.Routes[0].Profile != nil {
 		t.Error("the parent's capture leaked into the worktree's report")
+	}
+}
+
+// Both timing reads address an instance's own rows, and refuse one the site
+// does not declare instead of answering with an empty table.
+func TestRouteTimingAndOptimize_readTheInstance(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("instances:\n  eu: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "acme", Path: dir, Domains: []string{"acme.test"}, PHPVersion: "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	for path, h := range map[string]http.HandlerFunc{"route-timing": handleRouteTiming, "optimize": handleOptimize} {
+		for instance, want := range map[string]string{"eu": `"site":"acme/@eu"`, "": `"site":"acme"`} {
+			rec := httptest.NewRecorder()
+			h(rec, httptest.NewRequest(http.MethodGet, "/api/queries/"+path+"?site=acme.test&instance="+instance, nil))
+			if !strings.Contains(rec.Body.String(), want) {
+				t.Errorf("%s as %q answered %s", path, instance, rec.Body)
+			}
+		}
+		rec := httptest.NewRecorder()
+		h(rec, httptest.NewRequest(http.MethodGet, "/api/queries/"+path+"?site=acme&instance=zz", nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s as zz answered %d", path, rec.Code)
+		}
+	}
+}
+
+// The queries beside a slow route are those of the instance the route was timed
+// for, the main's for none.
+func TestOptimizeSite_keepsToTheInstancesQueries(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	srv := withDumpsServer(t)
+	agg := reqstats.New(func(h string) (string, bool) {
+		return map[string]string{"acme.test": "acme", "eu.acme.test": "acme/@eu"}[h], true
+	})
+	for host, inst := range map[string]string{"acme.test": "", "eu.acme.test": "eu"} {
+		for range 20 {
+			agg.Record(reqstats.AccessRecord{Host: host, Status: 200, RequestTime: 0.04, Method: "GET", URI: "/home"})
+		}
+		for range 10 {
+			agg.Record(reqstats.AccessRecord{Host: host, Status: 200, RequestTime: 0.5, Method: "GET", URI: "/orders"})
+		}
+		e := aqRouteEvent("r"+inst, "GET /orders", "select 1")
+		e.V, e.ID, e.Ctx.Instance = 1, "q"+inst, inst
+		srv.Push(e)
+	}
+	if err := os.MkdirAll(filepath.Dir(config.RequestStatsFile()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := agg.Save(config.RequestStatsFile()); err != nil {
+		t.Fatal(err)
+	}
+	for _, inst := range []string{"", "eu"} {
+		report := optimizeSite("acme", "", inst, 0, 1)
+		if len(report.Routes) == 0 {
+			t.Fatalf("as %q found no slow route", inst)
+		}
+		if ev := report.Routes[0].Evidence; len(ev) != 1 || ev[0].RID != "r"+inst {
+			t.Errorf("as %q the slow route shows %+v, want only its own request", inst, ev)
+		}
 	}
 }

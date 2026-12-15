@@ -32,11 +32,11 @@
   });
 
   // A worker keeps its tab whatever state it is in, drawn muted when stopped,
-  // since its journal outlives the unit. A worker run per instance reads as the
-  // picked instance's copy, and has no tab when that instance does not run it.
+  // since its journal outlives the unit. On a picked instance only its own
+  // copies have tabs, as on its workers bar; the main's stay on the main.
   function workerTab(id: TabId, label: string, running?: boolean, failing?: boolean): TabItem<TabId> | undefined {
-    const { perInstance, copy } = instanceWorker(site, activeWorktreeBranch, instance, id.replace(/^worker:/, ''));
-    if (perInstance && !copy) return undefined;
+    const { copy } = instanceWorker(site, activeWorktreeBranch, instance, id.replace(/^worker:/, ''));
+    if (instance && !copy) return undefined;
     const on = copy ? copy.running : running;
     const bad = copy ? copy.failing : failing;
     return { id, label: label + (bad ? ' !' : ''), muted: !on && !bad };

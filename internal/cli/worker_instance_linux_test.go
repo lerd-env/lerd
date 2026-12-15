@@ -28,11 +28,6 @@ func (m *unitCaptureMgr) WriteServiceUnitIfChanged(name, content string) (bool, 
 	return true, nil
 }
 
-// exactListMgr lists only the units registered under the exact pattern.
-type exactListMgr struct{ stopTrackingMgr }
-
-func (m *exactListMgr) ListServiceUnits(pattern string) []string { return m.listResults[pattern] }
-
 // A per-instance worker gets a unit for each instance that runs it, carrying
 // the instance beside the site; a worker the store runs once gets one unit.
 func TestRestoreWorker_writesAUnitPerInstance(t *testing.T) {
@@ -50,19 +45,19 @@ func TestRestoreWorker_writesAUnitPerInstance(t *testing.T) {
 	restoreWorker("acme", filepath.Join(dir, ".worktrees", "feat"), "8.4", "queue", config.FrameworkWorker{Command: "php artisan queue:work"})
 
 	got := slices.Sorted(maps.Keys(mgr.units))
-	want := []string{"lerd-assets-acme", "lerd-queue-acme-eu", "lerd-queue-acme-feat"}
+	want := []string{"lerd-assets-acme", "lerd-queue-acme", "lerd-queue-acme-eu", "lerd-queue-acme-feat"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("units = %v, want %v", got, want)
 	}
-	// The site's own queue unit, from before the app had instances, is retired.
-	if !slices.Equal(mgr.removeServiceCalls, []string{"lerd-queue-acme"}) {
-		t.Errorf("removed %v, want only the site's own lerd-queue-acme", mgr.removeServiceCalls)
+	// The main checkout lists queue, so its own unit stays beside eu's.
+	if len(mgr.removeServiceCalls) != 0 {
+		t.Errorf("removed %v, want the main checkout's queue kept", mgr.removeServiceCalls)
 	}
 	eu := mgr.units["lerd-queue-acme-eu"]
 	if !strings.Contains(eu, "--env=LERD_SITE=acme ") || !strings.Contains(eu, "--env=LERD_INSTANCE=eu ") {
 		t.Errorf("eu's unit should name the site and the instance:\n%s", eu)
 	}
-	for _, name := range []string{"lerd-assets-acme", "lerd-queue-acme-feat"} {
+	for _, name := range []string{"lerd-assets-acme", "lerd-queue-acme", "lerd-queue-acme-feat"} {
 		if strings.Contains(mgr.units[name], "LERD_INSTANCE") {
 			t.Errorf("%s runs once, so it names no instance:\n%s", name, mgr.units[name])
 		}
@@ -169,9 +164,9 @@ func stubFPMEnsure(t *testing.T) {
 	podman.DaemonReloadFn = func() error { return nil }
 }
 
-// A worker the user starts becomes the site's own, so it starts on every
-// instance without a workers: list, as lerd start will restore it.
-func TestWorkerStartForSite_startsANewWorkerOnInstancesWithoutAList(t *testing.T) {
+// A worker the user starts on the site is the main's: an instance without a
+// workers: list runs none until one is started on it.
+func TestWorkerStartForSite_leavesInstancesWithoutAListStopped(t *testing.T) {
 	dir := instanceSite(t)
 	mgr := &captureWriteMgr{writeChange: true}
 	swapServiceMgr(t, mgr)
@@ -184,8 +179,8 @@ func TestWorkerStartForSite_startsANewWorkerOnInstancesWithoutAList(t *testing.T
 	for _, w := range mgr.writes {
 		got = append(got, w.name)
 	}
-	if !slices.Equal(got, []string{"lerd-reverb-acme-eu"}) {
-		t.Errorf("wrote %v, want eu's reverb alone, since us's workers: list leaves it out", got)
+	if !slices.Equal(got, []string{"lerd-reverb-acme"}) {
+		t.Errorf("wrote %v, want the main checkout's reverb alone", got)
 	}
 }
 
@@ -221,7 +216,8 @@ func TestWorkerStartForSite_triesEveryInstance(t *testing.T) {
 }
 
 // lerd link restores a saved worker on each instance whose values allow it,
-// though .env rules it out, and Horizon on us keeps eu's queue, off Redis.
+// though .env rules it out, and Horizon on us keeps eu's queue, off Redis, and
+// the main checkout's, which lists it.
 func TestStartWorkersForSite_followsEachInstancesValues(t *testing.T) {
 	dir := instanceSite(t)
 	site := horizonQueueSite(t, dir)
@@ -235,7 +231,7 @@ func TestStartWorkersForSite_followsEachInstancesValues(t *testing.T) {
 		got = append(got, w.name)
 	}
 	slices.Sort(got)
-	if want := []string{"lerd-horizon-acme-us", "lerd-queue-acme-eu"}; !slices.Equal(got, want) {
+	if want := []string{"lerd-horizon-acme-us", "lerd-queue-acme", "lerd-queue-acme-eu"}; !slices.Equal(got, want) {
 		t.Errorf("wrote %v, want %v", got, want)
 	}
 }
@@ -271,7 +267,7 @@ func TestRunWorkerStart_anInstanceLeavesTheSitesListAlone(t *testing.T) {
 	stubStartAndReload(t)
 	t.Chdir(dir)
 
-	if err := runWorkerStart("horizon", "us", nil); err != nil {
+	if err := runWorkerStart("horizon", workerTarget{instance: "us"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	proj, err := config.LoadProjectConfig(dir)
@@ -302,7 +298,7 @@ func horizonQueueSite(t *testing.T, dir string) *config.Site {
 		"acme.lock":     "",
 		"composer.json": `{"require": {"laravel/horizon": "^5.0"}}`,
 		".env":          "QUEUE_CONNECTION=database\n",
-		".lerd.yaml":    "workers: [queue]\ninstances:\n  eu: {}\n  us:\n    workers: [horizon]\n    env_overrides: {QUEUE_CONNECTION: redis}\n",
+		".lerd.yaml":    "workers: [queue]\ninstances:\n  eu:\n    workers: [queue]\n  us:\n    workers: [horizon]\n    env_overrides: {QUEUE_CONNECTION: redis}\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
@@ -354,7 +350,7 @@ func TestInstanceWatch_appliesAnEditLerdDidNotMake(t *testing.T) {
 	if err := os.WriteFile(config.LocalOverridePath(dir), []byte("instances:\n  eu:\n    worker_overrides: {queue: false}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  apac: {}\n  us:\n    workers: [horizon]\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  apac:\n    workers: [queue]\n  us:\n    workers: [horizon]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if changed, err := w.Apply(site); !changed || err != nil || applied != 1 {
@@ -391,7 +387,7 @@ func TestInstanceWatch_retriesAFailedApply(t *testing.T) {
 
 	var w InstanceWatch
 	w.Seed(*site)
-	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu: {}\n  us: {}\n  apac: {}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("workers: [queue]\ninstances:\n  eu:\n    workers: [queue]\n  us:\n    workers: [queue]\n  apac:\n    workers: [queue]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if changed, err := w.Apply(site); !changed || err == nil {
@@ -519,8 +515,8 @@ func TestWorkerStartForSite_worktreeRunsEachInstanceAndKeepsTheList(t *testing.T
 		t.Fatal(err)
 	}
 	slug := config.WorktreeUnitSlug(filepath.Base(wt))
-	if got := slices.Sorted(maps.Keys(mgr.units)); !slices.Equal(got, []string{"lerd-reverb-acme-eu-" + slug}) {
-		t.Errorf("wrote %v, want eu's reverb alone, since us's workers: list leaves it out", got)
+	if got := slices.Sorted(maps.Keys(mgr.units)); !slices.Equal(got, []string{"lerd-reverb-acme-" + slug, "lerd-reverb-acme-eu-" + slug}) {
+		t.Errorf("wrote %v, want the worktree's own reverb and eu's, since us's workers: list leaves it out", got)
 	}
 	for _, f := range []string{".lerd.yaml", ".lerd.local.yaml"} {
 		if b, _ := os.ReadFile(filepath.Join(site.Path, f)); strings.Contains(string(b), "reverb") {
@@ -529,9 +525,9 @@ func TestWorkerStartForSite_worktreeRunsEachInstanceAndKeepsTheList(t *testing.T
 	}
 }
 
-// Once the app has instances, a worktree's queue as no instance would boot the
-// app as none, so restoring the queue there retires that unit.
-func TestRestoreWorker_worktreeRetiresItsInstanceLessCopy(t *testing.T) {
+// A worktree of an app with instances is still a checkout of its own, so
+// restoring the queue there keeps the worktree's copy beside each instance's.
+func TestRestoreWorker_worktreeKeepsItsOwnCopy(t *testing.T) {
 	_, wt := instanceWorktree(t)
 	plain := "lerd-queue-acme-" + config.WorktreeUnitSlug(filepath.Base(wt))
 	mgr := &unitCaptureMgr{units: map[string]string{}}
@@ -540,11 +536,11 @@ func TestRestoreWorker_worktreeRetiresItsInstanceLessCopy(t *testing.T) {
 	stubStartAndReload(t)
 
 	restoreWorker("acme", wt, "8.4", "queue", config.FrameworkWorker{Command: "php artisan queue:work"})
-	if !slices.Equal(mgr.removeServiceCalls, []string{plain}) {
-		t.Errorf("removed %v, want the worktree's own %s", mgr.removeServiceCalls, plain)
+	if len(mgr.removeServiceCalls) != 0 {
+		t.Errorf("removed %v, want the worktree's own %s kept", mgr.removeServiceCalls, plain)
 	}
-	if _, ok := mgr.units[plain]; ok {
-		t.Errorf("wrote %s again", plain)
+	if _, ok := mgr.units[plain]; !ok {
+		t.Errorf("did not write %s, wrote %v", plain, slices.Sorted(maps.Keys(mgr.units)))
 	}
 }
 
@@ -578,5 +574,48 @@ func TestLeftOutWorktree_neverTouchesTheInstancesUnit(t *testing.T) {
 	}
 	if len(mgr.units) > 0 || len(mgr.removeServiceCalls) > 0 || len(lc.calls) > 0 {
 		t.Errorf("wrote %v, removed %v, called %v; want instance eu's unit left alone", slices.Sorted(maps.Keys(mgr.units)), mgr.removeServiceCalls, lc.calls)
+	}
+}
+
+// A worktree runs its own queue beside each instance's copy, so a restart or a
+// pause reaches both units, and only the own one where no copy is written.
+func TestCheckoutWorkerUnits_listsTheOwnUnitBesideTheInstances(t *testing.T) {
+	_, wt := instanceWorktree(t)
+	slug := config.WorktreeUnitSlug(filepath.Base(wt))
+	own, eu := "lerd-queue-acme-"+slug, "lerd-queue-acme-eu-"+slug
+	mgr := &exactListMgr{}
+	mgr.listResults = map[string][]string{own: {own}, eu: {eu}}
+	swapMgr(t, mgr)
+
+	var got []string
+	for _, ref := range checkoutWorkerUnits("acme", wt, "queue") {
+		got = append(got, ref.unit)
+	}
+	if want := []string{own, eu}; !slices.Equal(got, want) {
+		t.Errorf("units = %v, want %v", got, want)
+	}
+}
+
+// lerd worker stop queue --main stops the main checkout's own unit alone and
+// keeps the instances' copies; -i beside it is refused.
+func TestRunWorkerStop_mainStopsTheMainsUnitAlone(t *testing.T) {
+	dir := instanceSite(t)
+	acmeFramework(t, dir)
+	if err := config.AddSite(config.Site{Name: "acme", Path: dir, Domains: []string{"acme.test"}, PHPVersion: "8.4", Framework: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := &exactListMgr{}
+	mgr.listResults = map[string][]string{"lerd-queue-acme-eu": {"lerd-queue-acme-eu"}}
+	swapMgr(t, mgr)
+	t.Chdir(dir)
+
+	if err := runWorkerStop("queue", workerTarget{instance: "eu", main: true}); err == nil {
+		t.Error("-i with --main was accepted")
+	}
+	if err := runWorkerStop("queue", workerTarget{main: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(mgr.removeServiceCalls, []string{"lerd-queue-acme"}) {
+		t.Errorf("stopped %v, want lerd-queue-acme alone", mgr.removeServiceCalls)
 	}
 }

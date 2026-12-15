@@ -8,10 +8,10 @@ import type { Site } from '$stores/sites';
 
 globalThis.fetch = vi.fn(async () => new Response('{}')) as unknown as typeof fetch;
 
-function overview(used: string[], installed: string[], extra: Partial<Service> = {}) {
+function overview(used: string[], installed: string[], extra: Partial<Service> = {}, instance = '') {
   services.set(installed.map((name) => ({ name, status: 'active', site_count: 0, ...extra })));
   const site = { name: 'shop', domain: 'shop.test', path: '/srv/shop', services: used } as unknown as Site;
-  return render(SiteOverview, { props: { site } });
+  return render(SiteOverview, { props: { site, instance } });
 }
 
 describe('adding a service from the site overview', () => {
@@ -30,6 +30,11 @@ describe('adding a service from the site overview', () => {
     const { getByText, queryByText } = overview(['mailpit'], ['mailpit']);
     expect(getByText('Services')).toBeTruthy();
     expect(queryByText('Add service')).toBeNull();
+  });
+
+  // An instance shares the main's services, so they show on the main alone.
+  it('hides the section on a picked instance', () => {
+    expect(overview(['mysql'], ['mysql', 'mailpit'], {}, 'eu').queryByText('Services')).toBeNull();
   });
 
   it('hides the section when there is nothing to show or add, workers not counting', () => {

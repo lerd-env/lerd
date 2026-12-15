@@ -20,7 +20,8 @@ type Worktree struct {
 	Branch    string // sanitized branch (subdomain-safe)
 	GitBranch string // the branch as git names it, slashes and full length kept
 	Path      string // absolute path to checkout dir
-	Domain    string // "<sanitized-branch>.<siteDomain>"
+	Label     string // Branch, or a free label when something else serves on that one
+	Domain    string // "<label>.<siteDomain>"
 }
 
 // MainBranch returns the current branch of the main repo checkout at sitePath,
@@ -51,8 +52,81 @@ func IsMainRepo(sitePath string) bool {
 	return info.IsDir()
 }
 
-// DetectWorktrees returns the list of active worktrees for the given site.
+// DetectWorktrees returns the list of active worktrees for the given site, each
+// on an address nothing else of the site serves.
 func DetectWorktrees(sitePath, siteDomain string) ([]Worktree, error) {
+	wts, err := readWorktrees(sitePath)
+	if len(wts) == 0 {
+		return nil, err
+	}
+	reserved, used := reservedLabels(sitePath), map[string]bool{}
+	for _, wt := range wts {
+		used[wt.Branch] = true
+	}
+	for i := range wts {
+		wts[i].Label = wts[i].Branch
+		if reserved[wts[i].Branch] {
+			wts[i].Label = freeLabel(wts[i].Branch, func(l string) bool { return reserved[l] || used[l] })
+			used[wts[i].Label] = true
+		}
+		wts[i].Domain = wts[i].Label + "." + siteDomain
+	}
+	return wts, nil
+}
+
+// WorktreePaths lists the site's worktree checkouts without resolving their
+// addresses, for config to read while it is still resolving the instances.
+func WorktreePaths(sitePath string) []string {
+	wts, _ := readWorktrees(sitePath)
+	paths := make([]string, len(wts))
+	for i, wt := range wts {
+		paths[i] = wt.Path
+	}
+	return paths
+}
+
+// freeLabel is the first of branch-wt, branch-wt2, ... that is not taken.
+func freeLabel(branch string, taken func(string) bool) string {
+	label := branch + "-wt"
+	for n := 2; taken(label); n++ {
+		label = fmt.Sprintf("%s-wt%d", branch, n)
+	}
+	return label
+}
+
+// reservedLabels are the subdomains of the site at sitePath that a group
+// secondary, a worker or an instance serves, which a worktree yields to.
+func reservedLabels(sitePath string) map[string]bool {
+	labels := map[string]bool{}
+	site, err := config.FindSiteByPath(sitePath)
+	if err != nil {
+		return labels
+	}
+	for _, h := range append(config.WorkerSubdomainHosts(*site), site.DeclaredInstanceDomains()...) {
+		if label, ok := strings.CutSuffix(h, "."+site.PrimaryDomain()); ok {
+			labels[label] = true
+		}
+	}
+	// By name too: an instance on a domain of its own still names its database
+	// and its public address for the label.
+	for _, name := range config.DeclaredInstanceNames(sitePath) {
+		labels[name] = true
+	}
+	reg, err := config.LoadSites()
+	if err != nil {
+		return labels
+	}
+	for _, s := range reg.Sites {
+		// By group too: a rename of the main reaches its secondaries after it.
+		if s.IsGroupSecondary() && (site.IsGroupMain() && s.Group == site.Group || s.PrimaryDomain() == s.GroupSubdomain+"."+site.PrimaryDomain()) {
+			labels[s.GroupSubdomain] = true
+		}
+	}
+	return labels
+}
+
+// readWorktrees reads the checkouts git records for the site, Domain unset.
+func readWorktrees(sitePath string) ([]Worktree, error) {
 	if !IsMainRepo(sitePath) {
 		return nil, nil
 	}
@@ -89,72 +163,9 @@ func DetectWorktrees(sitePath, siteDomain string) ([]Worktree, error) {
 			Branch:    sanitized,
 			GitBranch: branch,
 			Path:      path,
-			Domain:    sanitized + "." + siteDomain,
 		})
 	}
 	return result, nil
-}
-
-// ServableWorktrees returns the worktrees that should be web-served for a site:
-// DetectWorktrees minus any whose subdomain is reserved by a group secondary.
-// Every path that generates a worktree vhost or certificate SAN should use this
-// rather than DetectWorktrees, so a reserved subdomain can never collide with
-// the secondary that owns it.
-func ServableWorktrees(sitePath, siteDomain string) ([]Worktree, error) {
-	wts, err := DetectWorktrees(sitePath, siteDomain)
-	if err != nil {
-		return nil, err
-	}
-	return FilterReservedWorktrees(wts), nil
-}
-
-// FilterReservedWorktrees drops any worktree whose domain a group secondary, a
-// worker subdomain or an instance of the main site already serves, since its vhost would
-// collide with theirs on the same server_name.
-func FilterReservedWorktrees(wts []Worktree) []Worktree {
-	if len(wts) == 0 {
-		return wts
-	}
-	reg, err := config.LoadSites()
-	if err != nil {
-		return wts
-	}
-	reserved := make(map[string]bool)
-	for _, s := range reg.Sites {
-		if s.Group != "" && s.GroupSubdomain != "" {
-			reserved[s.PrimaryDomain()] = true
-		}
-		// Only the site these worktrees belong to can claim their subdomains,
-		// so its definition is the only one worth loading.
-		if hasDomainUnder(wts, s.PrimaryDomain()) {
-			for _, h := range config.WorkerSubdomainHosts(s) {
-				reserved[h] = true
-			}
-			for _, d := range s.InstanceDomains() {
-				reserved[d] = true
-			}
-		}
-	}
-	if len(reserved) == 0 {
-		return wts
-	}
-	out := wts[:0]
-	for _, wt := range wts {
-		if reserved[wt.Domain] {
-			continue
-		}
-		out = append(out, wt)
-	}
-	return out
-}
-
-func hasDomainUnder(wts []Worktree, primary string) bool {
-	for _, wt := range wts {
-		if strings.HasSuffix(wt.Domain, "."+primary) {
-			return true
-		}
-	}
-	return false
 }
 
 // readBranch reads the branch name from .git/worktrees/<name>/HEAD.

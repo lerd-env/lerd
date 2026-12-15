@@ -212,7 +212,7 @@ func handleWS(w http.ResponseWriter, r *http.Request) {
 	// reader hands it over through watchReq.
 	var requests requestsWatch
 	defer requests.stop()
-	watchReq := make(chan [2]string, 1)
+	watchReq := make(chan [3]string, 1)
 
 	// Reader goroutine: handle ping/pong/close/visibility frames. The read
 	// deadline is reset before every frame; if the client falls silent
@@ -242,11 +242,12 @@ func handleWS(w http.ResponseWriter, r *http.Request) {
 				return
 			case wsOpText:
 				var msg struct {
-					Type    string `json:"type"`
-					Visible bool   `json:"visible"`
-					Focused bool   `json:"focused"`
-					Domain  string `json:"domain"`
-					Branch  string `json:"branch"`
+					Type     string `json:"type"`
+					Visible  bool   `json:"visible"`
+					Focused  bool   `json:"focused"`
+					Domain   string `json:"domain"`
+					Branch   string `json:"branch"`
+					Instance string `json:"instance"`
 				}
 				if json.Unmarshal(payload, &msg) != nil {
 					continue
@@ -268,7 +269,7 @@ func handleWS(w http.ResponseWriter, r *http.Request) {
 					case <-watchReq:
 					default:
 					}
-					watchReq <- [2]string{msg.Domain, msg.Branch}
+					watchReq <- [3]string{msg.Domain, msg.Branch, msg.Instance}
 				}
 			}
 		}
@@ -321,7 +322,7 @@ func handleWS(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case want := <-watchReq:
-			if frame := requests.watch(want[0], want[1]); frame != nil {
+			if frame := requests.watch(want[0], want[1], want[2]); frame != nil {
 				if err := sendText(frame); err != nil {
 					return
 				}

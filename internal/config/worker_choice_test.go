@@ -335,7 +335,7 @@ func TestSetProjectWorkerWanted_startWithoutProjectFileKeepsLocalRules(t *testin
 	}
 }
 
-const instancesYAML = "workers: [queue]\ninstances:\n  eu: {}\n  us:\n    workers: [horizon]\n"
+const instancesYAML = "workers: [queue]\ninstances:\n  eu:\n    workers: [queue]\n  us:\n    workers: [horizon]\n"
 
 func queueInstances(t *testing.T, site *Site) []string {
 	t.Helper()
@@ -417,6 +417,27 @@ func TestClearInstanceWorkerOverrides(t *testing.T) {
 	}
 	if got := queueInstances(t, site); !slices.Equal(got, []string{"eu"}) {
 		t.Errorf("queue runs on %v, want eu", got)
+	}
+}
+
+// A start of the whole site keeps the copy an instance's own start turned on,
+// which stopping the site then drops.
+func TestClearInstanceWorkerStops_keepsAnInstancesStart(t *testing.T) {
+	setConfigDir(t)
+	dir := writeTeamConfig(t, "instances:\n  eu: {}\n  us:\n    workers: [queue]\n")
+	writeLocalFixture(t, dir, "", "instances:\n  eu:\n    worker_overrides: {queue: true}\n  us:\n    worker_overrides: {queue: false}\n")
+	site := &Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	if err := ClearInstanceWorkerStops(dir, "queue"); err != nil {
+		t.Fatal(err)
+	}
+	if got := queueInstances(t, site); !slices.Equal(got, []string{"eu", "us"}) {
+		t.Errorf("queue runs on %v, want eu kept and us back", got)
+	}
+	if err := ClearInstanceWorkerOverrides(dir, "queue"); err != nil {
+		t.Fatal(err)
+	}
+	if got := queueInstances(t, site); !slices.Equal(got, []string{"us"}) {
+		t.Errorf("queue runs on %v, want us alone by its list", got)
 	}
 }
 

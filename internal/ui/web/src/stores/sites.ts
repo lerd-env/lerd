@@ -74,6 +74,8 @@ export interface Site {
   overview_cards?: string[];
   hidden_tabs?: string[];
   has_database?: boolean;
+  // A server holds the main's database, so an instance can start on a copy.
+  has_server_database?: boolean;
   databases?: { service: string; database: string }[];
   declared_services?: string[];
   suggested_services?: ServiceSuggestion[];
@@ -129,11 +131,15 @@ export interface Site {
     instances_left_out?: boolean;
     idle_suspended_workers?: string[];
   }>;
+  // How each instance is shared, by its share key.
+  instance_shares?: Record<string, ShareState>;
   // The instances the site runs as, each on its own domain with its own
   // database and its own copies of the site's workers.
   instances?: Array<{
     name: string;
     domain: string;
+    // Every domain it answers on, sent when there is more than one.
+    domains?: string[];
     database?: string;
     workers?: FrameworkWorker[];
   }>;
@@ -406,6 +412,7 @@ export function siteOfDomain(all: Site[], domain: string): Site | undefined {
   return (
     all.find((s) => s.domain === domain) ??
     all.find((s) => s.worktrees?.some((w) => w.domain === domain)) ??
+    all.find((s) => checkoutOfDomain(s, domain).instance) ??
     all.filter((s) => domain.endsWith('.' + s.domain)).sort((a, b) => b.domain.length - a.domain.length)[0]
   );
 }
@@ -427,9 +434,19 @@ export function activeWorktreeDomain(s: Site, branch: string, instance: string =
   return wt?.domain || s.domain;
 }
 
-// The copy of worker a checkout's tab shows for the picked instance. perInstance
-// says the checkout runs the worker once per instance, so a missing copy means
-// the picked instance does not run it and the worker is hidden.
+// The checkout and instance one of the site's domains names, the main checkout
+// as no instance when it names neither.
+export function checkoutOfDomain(s: Site, domain: string): { branch: string; instance: string } {
+  for (const branch of ['', ...(s.worktrees ?? []).map((w) => w.branch ?? '')]) {
+    if (branch && activeWorktreeDomain(s, branch) === domain) return { branch, instance: '' };
+    const inst = checkoutInstances(s, branch).find((i) => activeWorktreeDomain(s, branch, i.name) === domain);
+    if (inst) return { branch, instance: inst.name };
+  }
+  return { branch: '', instance: '' };
+}
+
+// The picked instance's copy of worker in a checkout's tab; perInstance says the
+// worker runs once per instance. The main, no instance, shows the checkout's own unit.
 export function instanceWorker(
   s: Site,
   branch: string,
@@ -439,6 +456,8 @@ export function instanceWorker(
   const byInstance: Record<string, FrameworkWorker[]> = branch
     ? ((s.worktrees || []).find((w) => w.branch === branch)?.instance_workers ?? {})
     : Object.fromEntries((s.instances || []).map((i) => [i.name, i.workers || []]));
+  // The main, no instance, runs the checkout's own unit of every worker.
+  if (!instance) return { perInstance: false };
   const perInstance = Object.values(byInstance).some((ws) => ws.some((w) => w.name === worker));
   return { perInstance, copy: byInstance[instance]?.find((w) => w.name === worker) };
 }
@@ -808,9 +827,26 @@ export function setWorktreeDBIsolated(
 }
 
 export const toggleTLS = (s: Site) => postAction(site(s.domain, s.tls ? 'unsecure' : 'secure'));
+export interface ShareState {
+  lan_port?: number;
+  lan_share_url?: string;
+  public_shared?: boolean;
+  public_share_url?: string;
+  tunnel_url?: string;
+  tunnel_tool?: string;
+  tunnel_external?: boolean;
+}
+// What the share calls take as their branch: a worktree's branch, or with an
+// instance "<branch>:<instance>", as git allows no colon in a branch name.
+export const shareKey = (branch: string, instance: string = '') => (instance ? `${branch}:${instance}` : branch);
+// How the checkout, or the instance, that key names is shared.
+export function shareState(s: Site, key: string): ShareState {
+  if (!key) return s;
+  if (key.includes(':')) return s.instance_shares?.[key] ?? {};
+  return (s.worktrees || []).find((w) => w.branch === key) ?? {};
+}
 export const toggleLANShare = (s: Site, branch: string = '') => {
-  const wt = branch ? (s.worktrees || []).find((w) => w.branch === branch) : undefined;
-  const isOn = branch ? Boolean(wt?.lan_port) : Boolean(s.lan_port);
+  const isOn = Boolean(shareState(s, branch).lan_port);
   const action = isOn ? 'lan:unshare' : 'lan:share';
   const qs = branch ? `?branch=${encodeURIComponent(branch)}` : '';
   return postAction(site(s.domain, action) + qs);
@@ -887,8 +923,7 @@ export const stopTunnel = (s: Site, branch: string = '') =>
   postAction(site(s.domain, 'tunnel:stop') + (branch ? `?branch=${encodeURIComponent(branch)}` : ''));
 // Starts or stops the public (reverse-proxy) share for the site or a worktree.
 export const togglePublicShare = (s: Site, branch: string = '') => {
-  const wt = branch ? (s.worktrees || []).find((w) => w.branch === branch) : undefined;
-  const isOn = branch ? Boolean(wt?.public_shared) : Boolean(s.public_shared);
+  const isOn = Boolean(shareState(s, branch).public_shared);
   const action = isOn ? 'public:unshare' : 'public:share';
   const qs = branch ? `?branch=${encodeURIComponent(branch)}` : '';
   return postAction(site(s.domain, action) + qs);
@@ -954,11 +989,18 @@ export async function saveWorkerOptions(
   return postAction(site(s.domain, `worker:${worker}:options`), { values });
 }
 
-// An instance names that instance's copy of the worker, as lerd worker -i does.
-export const toggleWorker = (s: Site, w: FrameworkWorker, branch: string = '', instance: string = '') =>
+// An instance names that instance's copy of the worker, as lerd worker -i does;
+// main names the main checkout's own unit alone, on an app with instances.
+export const toggleWorker = (
+  s: Site,
+  w: Pick<FrameworkWorker, 'name' | 'running'>,
+  branch: string = '',
+  instance: string = '',
+  main: boolean = false
+) =>
   postAction(
     site(s.domain, 'worker:' + w.name + (w.running ? ':stop' : ':start')) +
-      query({ branch, instance })
+      query({ branch, instance, main: main ? '1' : '' })
   );
 
 function query(params: Record<string, string>): string {

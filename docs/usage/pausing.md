@@ -27,6 +27,7 @@ When a site is paused:
 - Its Node version no longer counts as used either, so you can remove that too
 - The paused state is persisted, so the site stays paused across `lerd start` / `lerd stop` cycles
 - Workers running in the site's worktrees are stopped too, and unpause starts the same ones again
+- Its public shares, and those of its worktrees, close, and unpause from the dashboard opens them again on the same addresses
 - The watcher checks paused sites every minute and stops any worker running on one, whatever started it, unless that site's pause or unpause is still under way; it then stops any PHP version only those workers kept up, leaving one that is running a command, and unpause brings the workers back with the rest
 
 The landing page's **Resume** button calls the lerd dashboard API directly, so you can unpause from the browser without opening a terminal.

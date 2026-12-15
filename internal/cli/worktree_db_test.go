@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -265,5 +266,48 @@ func TestDropWorktreeDB_fetchesTheFamilyPreset(t *testing.T) {
 	}
 	if err != nil && strings.Contains(err.Error(), "declares no way") {
 		t.Fatalf("the fetched preset's drop must be used, got %v", err)
+	}
+}
+
+// The worktree on an instance's name gets a database of its own name, never
+// the instance's, which dropping the worktree would take along.
+func TestSetWorktreeDBIsolated_keepsOffTheInstancesDatabase(t *testing.T) {
+	writeFamilyOnlyService(t)
+	sitePath, checkout := makeFakeWorktree(t, "feature")
+	for _, d := range []string{sitePath, checkout} {
+		if err := os.WriteFile(filepath.Join(d, ".env"), []byte("DB_HOST=lerd-acmedb-app\nDB_DATABASE=acme\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(sitePath, ".lerd.yaml"), []byte("instances:\n  feature: {}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	site := config.Site{Name: "acme", Path: sitePath, Domains: []string{"acme.test"}}
+	if err := config.AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	var created []string
+	origCreate, origRestart := createDatabaseFn, restartWorktreeWorkersFn
+	createDatabaseFn = func(_, name string) (bool, error) { created = append(created, name); return true, nil }
+	restartWorktreeWorkersFn = func(*config.Site, string) error { return nil }
+	t.Cleanup(func() { createDatabaseFn, restartWorktreeWorkersFn = origCreate, origRestart })
+
+	if err := SetWorktreeDBIsolated(&site, "feature", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(created) == 0 || created[0] != "acme_feature_wt" || slices.Contains(created, "acme_feature") {
+		t.Errorf("created %v, want acme_feature_wt first and never the instance's acme_feature", created)
+	}
+
+	// With the instance gone the branch has its label back, and keeps its database.
+	if err := os.Remove(filepath.Join(sitePath, ".lerd.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	created = nil
+	if err := SetWorktreeDBIsolated(&site, "feature", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if entry, _, _ := config.FindWorktreeDB("acme", "feature"); entry.DBName != "acme_feature_wt" || slices.Contains(created, "acme_feature") {
+		t.Errorf("isolating again moved the worktree to %q (created %v), want its own acme_feature_wt", entry.DBName, created)
 	}
 }

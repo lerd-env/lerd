@@ -210,12 +210,7 @@ func (m *Model) detailToggleSelected(s *siteinfo.EnrichedSite, rows []detailRow,
 		m.setStatus("enabling HTTPS for "+s.Name+"…", 5*time.Second)
 		return runLerd(s.Path, "secure", s.Name)
 	case kindLANShare:
-		if s.LANPort > 0 {
-			m.setStatus("stopping LAN share for "+s.Name+"…", 5*time.Second)
-			return runLerd(s.Path, "lan", "unshare")
-		}
-		m.setStatus("starting LAN share for "+s.Name+"…", 5*time.Second)
-		return runLerd(s.Path, "lan", "share")
+		return m.toggleLAN(s, nil, s.Path, s.Name)
 	case kindAutoSnapshot:
 		mode, label := nextAutoSnapshotMode(s.AutoSnapshot)
 		m.setStatus("automatic snapshots for "+s.Name+": "+label+"…", 5*time.Second)
@@ -283,12 +278,45 @@ func (m *Model) toggleWorktreeLAN(s *siteinfo.EnrichedSite, row detailRow) tea.C
 	if wt == nil {
 		return nil
 	}
-	if wt.LANPort > 0 {
-		m.setStatus("stopping LAN share on "+row.branch+"…", 5*time.Second)
-		return runLerd(row.branchPath, "lan", "unshare")
+	return m.toggleLAN(s, wt, row.branchPath, row.branch)
+}
+
+// toggleLAN shares or stops sharing the checkout at dir, as the picked instance.
+func (m *Model) toggleLAN(s *siteinfo.EnrichedSite, wt *siteinfo.WorktreeInfo, dir, name string) tea.Cmd {
+	inst := m.siteInstance(s)
+	if inst != nil {
+		name += " (" + inst.Name + ")"
 	}
-	m.setStatus("starting LAN share on "+row.branch+"…", 5*time.Second)
-	return runLerd(row.branchPath, "lan", "share")
+	verb := "starting"
+	if lanPort(s, wt, inst) > 0 {
+		verb = "stopping"
+	}
+	m.setStatus(verb+" LAN share for "+name+"…", 5*time.Second)
+	return runLerd(dir, lanToggleArgs(s, wt, inst)...)
+}
+
+// lanPort is the port the checkout is shared on, as inst when one is picked,
+// since an instance is shared apart from the main; 0 when it is not shared.
+func lanPort(s *siteinfo.EnrichedSite, wt *siteinfo.WorktreeInfo, inst *siteinfo.InstanceInfo) int {
+	branch, port := "", s.LANPort
+	if wt != nil {
+		branch, port = wt.Branch, wt.LANPort
+	}
+	if inst != nil {
+		return s.InstanceLANPorts[config.CheckoutKey(branch, inst.Name)]
+	}
+	return port
+}
+
+func lanToggleArgs(s *siteinfo.EnrichedSite, wt *siteinfo.WorktreeInfo, inst *siteinfo.InstanceInfo) []string {
+	args := []string{"lan", "share"}
+	if lanPort(s, wt, inst) > 0 {
+		args[1] = "unshare"
+	}
+	if inst != nil {
+		args = append(args, "-i", inst.Name)
+	}
+	return args
 }
 
 func (m *Model) toggleWorktreeWorker(s *siteinfo.EnrichedSite, row detailRow) tea.Cmd {
@@ -310,6 +338,11 @@ func (m *Model) toggleWorktreeWorker(s *siteinfo.EnrichedSite, row detailRow) te
 		// The picked instance's worktree copy, as lerd worker -i in the worktree runs it.
 		m.setStatus(verb+"ing "+row.workerName+" on "+row.branch+" ("+inst.Name+")…", 5*time.Second)
 		return runLerd(row.branchPath, "worker", verb, row.workerName, "-i", inst.Name)
+	}
+	if inst == nil && len(wt.InstanceWorkers) > 0 {
+		// The worktree's own unit alone, beside its instances' copies.
+		m.setStatus(verb+"ing "+row.workerName+" on "+row.branch+" (main)…", 5*time.Second)
+		return runLerd(row.branchPath, "worker", verb, row.workerName, "--main")
 	}
 	m.setStatus(verb+"ing "+row.workerName+" on "+row.branch+"…", 5*time.Second)
 	return runLerd(row.branchPath, "worker", verb, row.workerName)
@@ -458,6 +491,11 @@ func (m *Model) toggleWorker(s *siteinfo.EnrichedSite, name string) tea.Cmd {
 		// The picked instance's copy, as lerd worker -i starts and stops it.
 		m.setStatus(verb+"ing "+name+" worker for "+s.Name+" ("+inst.Name+")…", 5*time.Second)
 		return runLerd(s.Path, "worker", verb, name, "-i", inst.Name)
+	}
+	if inst == nil && len(m.siteInstances(s)) > 0 && s.RunsPerInstance(name) {
+		// The main's own unit alone, as lerd worker --main starts and stops it.
+		m.setStatus(verb+"ing "+name+" worker for "+s.Name+" (main)…", 5*time.Second)
+		return runLerd(s.Path, "worker", verb, name, "--main")
 	}
 	m.setStatus(verb+"ing "+name+" worker for "+s.Name+"…", 5*time.Second)
 	switch name {
@@ -777,7 +815,8 @@ func overviewToggles(m *Model, site *siteinfo.EnrichedSite, rows []detailRow, se
 		case kindHTTPS:
 			b.add(renderDetailRow(s, onOffGlyph(site.Secured), "HTTPS", onOffText(site.Secured)), s)
 		case kindLANShare:
-			b.add(renderDetailRow(s, onOffGlyph(site.LANPort > 0), "LAN share", lanShareText(site.LANPort)), s)
+			port := lanPort(site, nil, m.siteInstance(site))
+			b.add(renderDetailRow(s, onOffGlyph(port > 0), "LAN share", lanShareText(port)), s)
 		case kindAutoSnapshot:
 			covered := autoSnapshotCovered(site.AutoSnapshot)
 			b.add(renderDetailRow(s, onOffGlyph(covered), "Auto snapshots", autoSnapshotModeText(site.AutoSnapshot)), s)
@@ -905,6 +944,10 @@ func findWorker(ws []siteinfo.WorkerInfo, name string) *siteinfo.WorkerInfo {
 // view shows, the site's or the worktree wt's. perInstance says the checkout
 // runs the worker once per instance, so no copy means the instance runs none.
 func checkoutWorker(site *siteinfo.EnrichedSite, wt *siteinfo.WorktreeInfo, inst *siteinfo.InstanceInfo, worker string) (perInstance bool, copy *siteinfo.WorkerInfo) {
+	// The main, picked as no instance, runs the checkout's own unit of every worker.
+	if inst == nil {
+		return false, nil
+	}
 	if wt == nil {
 		perInstance, copy = site.RunsPerInstance(worker), instanceWorker(inst, worker)
 		return perInstance, copy
@@ -918,11 +961,11 @@ func checkoutWorker(site *siteinfo.EnrichedSite, wt *siteinfo.WorktreeInfo, inst
 	return perInstance, copy
 }
 
-// workerShown reports whether the picked instance runs a worker the checkout
-// runs per instance, or the checkout runs it once.
+// workerShown reports whether the view lists a worker: every one on the main,
+// and on a picked instance only its own copies, as the dashboard does.
 func workerShown(site *siteinfo.EnrichedSite, wt *siteinfo.WorktreeInfo, inst *siteinfo.InstanceInfo, worker string) bool {
-	perInstance, copy := checkoutWorker(site, wt, inst, worker)
-	return !perInstance || copy != nil
+	_, copy := checkoutWorker(site, wt, inst, worker)
+	return inst == nil || copy != nil
 }
 
 // copyVisual is how the picked instance's copy of a worker reads.
@@ -977,7 +1020,8 @@ func overviewWorktree(site *siteinfo.EnrichedSite, wt *siteinfo.WorktreeInfo, in
 		case kindWorktreeDB:
 			b.add(renderDetailRow(s, onOffGlyph(wt.DBIsolated), "Isolated DB", worktreeDBStateText(*wt)), s)
 		case kindWorktreeLAN:
-			b.add(renderDetailRow(s, onOffGlyph(wt.LANPort > 0), "LAN share", lanShareText(wt.LANPort)), s)
+			port := lanPort(site, wt, inst)
+			b.add(renderDetailRow(s, onOffGlyph(port > 0), "LAN share", lanShareText(port)), s)
 		case kindWorktreePHP:
 			b.add(renderDetailRow(s, accentStyle.Render("λ"), "PHP", worktreeVersionText(wt.PHPVersion, wt.PHPVersionOverride)), s)
 		case kindWorktreeNode:

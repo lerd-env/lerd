@@ -233,9 +233,9 @@ func siteSources(site *config.Site) []Source {
 	return out
 }
 
-// workerSources lists the project's worker units. A worker its instances run
-// is listed once for each instance that runs it, in the site or a worktree,
-// as the checkout's own never runs. fw is nil without one.
+// workerSources lists the project's worker units, the checkout's own, and a
+// worker its instances run once more for each instance that runs it, in the
+// site or a worktree. fw is nil without one.
 func workerSources(site *config.Site, fw *config.Framework) []Source {
 	proj, err := config.LoadProjectConfig(site.Path)
 	if err != nil {
@@ -267,9 +267,7 @@ func workerSources(site *config.Site, fw *config.Framework) []Source {
 	names = append(names, slices.Sorted(maps.Keys(proj.CustomWorkers))...)
 	var out []Source
 	for _, w := range names {
-		if _, ok := copies[w]; !ok {
-			out = append(out, workerSource(site, w))
-		}
+		out = append(out, workerSource(site, w))
 	}
 	for _, name := range slices.Sorted(maps.Keys(copies)) {
 		for _, inst := range copies[name] {

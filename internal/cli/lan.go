@@ -178,8 +178,30 @@ func newLANUnexposeCmd() *cobra.Command {
 	}
 }
 
+// shareKey is the config.CheckoutKey -i picks on the checkout at branch: the
+// instance, checked against the site, or the checkout itself without one.
+func shareKey(site *config.Site, branch, instance string) (string, error) {
+	if _, _, err := site.ResolveInstance(instance); err != nil {
+		return "", err
+	}
+	return config.CheckoutKey(branch, instance), nil
+}
+
+// shareLabel is what a LAN share command calls the checkout it acts on.
+func shareLabel(site *config.Site, key string) string {
+	if key == "" {
+		return site.Name
+	}
+	domain, err := shareDomain(site, key)
+	if err != nil {
+		return site.Name
+	}
+	return domain
+}
+
 func newLANShareCmd() *cobra.Command {
-	return &cobra.Command{
+	var instance string
+	cmd := &cobra.Command{
 		Use:   "share",
 		Short: "Share the current site on a stable LAN port (no DNS setup required on clients)",
 		Long: `Assigns a stable port to the current site and starts a host-level reverse
@@ -200,15 +222,17 @@ Run 'lerd lan:unshare' to stop sharing and release the port.`,
 			if err != nil {
 				return err
 			}
+			if branch, err = shareKey(site, branch, instance); err != nil {
+				return err
+			}
 			siteName := site.Name
-			label := siteName
+			label := shareLabel(site, branch)
 			// Persist the port assignment (daemon will start the proxy).
 			port := 0
 			action := "lan:share"
 			if branch != "" {
 				port, err = LANShareEnsureWorktreePort(siteName, branch)
 				action += "?branch=" + url.QueryEscape(branch)
-				label = branch + "." + site.PrimaryDomain()
 			} else {
 				port, err = LANShareEnsurePort(siteName)
 			}
@@ -228,14 +252,21 @@ Run 'lerd lan:unshare' to stop sharing and release the port.`,
 			fmt.Println()
 			PrintLANShareQR(shareURL)
 			fmt.Println()
-			feedback.Note("run `lerd lan:unshare` to stop")
+			stop := "lerd lan:unshare"
+			if instance != "" {
+				stop += " -i " + instance
+			}
+			feedback.Note("run `" + stop + "` to stop")
 			return nil
 		},
 	}
+	cmd.Flags().StringVarP(&instance, "instance", "i", "", "share one instance of an app with instances, instead of the main")
+	return cmd
 }
 
 func newLANUnshareCmd() *cobra.Command {
-	return &cobra.Command{
+	var instance string
+	cmd := &cobra.Command{
 		Use:   "unshare",
 		Short: "Stop LAN sharing for the current site",
 		RunE: func(_ *cobra.Command, _ []string) error {
@@ -243,11 +274,13 @@ func newLANUnshareCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			label := site.Name
+			if branch, err = shareKey(site, branch, instance); err != nil {
+				return err
+			}
+			label := shareLabel(site, branch)
 			action := "lan:unshare"
 			if branch != "" {
 				action += "?branch=" + url.QueryEscape(branch)
-				label = branch + "." + site.PrimaryDomain()
 			}
 			// Tell the running daemon to stop the proxy and clear the port.
 			// If the daemon is not reachable, clear the port directly so the
@@ -265,6 +298,8 @@ func newLANUnshareCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().StringVarP(&instance, "instance", "i", "", "stop sharing one instance of an app with instances, instead of the main")
+	return cmd
 }
 
 // notifyDaemon posts an action to the running lerd-ui daemon API. It is a

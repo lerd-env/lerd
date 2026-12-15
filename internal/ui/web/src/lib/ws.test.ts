@@ -167,7 +167,7 @@ describe('ws focus reporting', () => {
     first.fire('open', {});
     const other = watchRequests('acme.test', 'feature');
     const unwatch = watchRequests('acme.test', 'feature');
-    const watching = JSON.stringify({ type: 'requests', domain: 'acme.test', branch: 'feature' });
+    const watching = JSON.stringify({ type: 'requests', domain: 'acme.test', branch: 'feature', instance: '' });
     expect(first.sent).toContain(watching);
 
     first.fire('close', {});
@@ -181,7 +181,7 @@ describe('ws focus reporting', () => {
     unwatch();
     expect(second.sent.at(-1)).toBe(watching);
     other();
-    expect(second.sent.at(-1)).toBe(JSON.stringify({ type: 'requests', domain: '', branch: '' }));
+    expect(second.sent.at(-1)).toBe(JSON.stringify({ type: 'requests', domain: '', branch: '', instance: '' }));
     disconnectWs();
   });
 });

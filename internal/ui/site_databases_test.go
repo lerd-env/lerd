@@ -29,6 +29,39 @@ func TestBuildSites_CarriesTheSiteDatabases(t *testing.T) {
 	}
 }
 
+// The dashboard offers an instance a copy of the main's database only where
+// adding one would not refuse it: on a site with a database server.
+func TestBuildSites_SaysWhetherADatabaseServerHoldsTheMains(t *testing.T) {
+	for conn, want := range map[string]bool{"DB_CONNECTION=sqlite\n": false, "DB_CONNECTION=mysql\nDB_HOST=lerd-mysql\nDB_DATABASE=acme\n": true} {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		t.Setenv("XDG_DATA_HOME", t.TempDir())
+		dir := t.TempDir()
+		def := "name: acme\nlabel: Acme\ndetect:\n  - file: acme.lock\nenv:\n  file: .env\n  services:\n    mysql:\n      detect:\n        - key: DB_CONNECTION\n          value_prefix: mysql\n      vars: [DB_HOST=lerd-mysql, \"DB_DATABASE={{site}}\"]\n"
+		for path, body := range map[string]string{
+			filepath.Join(config.StoreFrameworksDir(), "acme.yaml"): def,
+			filepath.Join(dir, "acme.lock"):                         "",
+			filepath.Join(dir, ".env"):                              conn,
+		} {
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir, Framework: "acme"}); err != nil {
+			t.Fatal(err)
+		}
+		sites, err := buildSites()
+		if err != nil || len(sites) != 1 {
+			t.Fatalf("sites = %+v, %v", sites, err)
+		}
+		if sites[0].HasServerDatabase != want {
+			t.Errorf("%q: has_server_database = %v, want %v", conn, sites[0].HasServerDatabase, want)
+		}
+	}
+}
+
 // addWorktree lays out a git worktree of main the way git does, so lerd finds
 // it, and returns its checkout.
 func addWorktree(t *testing.T, main, branch string) string {

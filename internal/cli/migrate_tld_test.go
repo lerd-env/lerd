@@ -147,7 +147,7 @@ func TestMigrateWorktreeVhosts_RewritesConfsAndEnv(t *testing.T) {
 	}
 
 	worktrees := []gitpkg.Worktree{
-		{Name: "wt", Branch: "feat-x", Path: wtPath, Domain: "feat-x.alpha.test"},
+		{Name: "wt", Branch: "feat-x", Label: "feat-x", Path: wtPath, Domain: "feat-x.alpha.test"},
 	}
 	migrateWorktreeVhosts(t.TempDir(), worktrees, "alpha.localhost", "8.4", "alpha", false, nil)
 
@@ -190,7 +190,7 @@ func TestMigrateWorktreeVhosts_HostProxyUsesParentProxy(t *testing.T) {
 	}
 
 	worktrees := []gitpkg.Worktree{
-		{Name: "wt", Branch: "feat-x", Path: wtPath, Domain: "feat-x.alpha.test"},
+		{Name: "wt", Branch: "feat-x", Label: "feat-x", Path: wtPath, Domain: "feat-x.alpha.test"},
 	}
 	proxy := &config.ProxyConfig{Command: "npm run dev", Port: 5173}
 	migrateWorktreeVhosts(t.TempDir(), worktrees, "alpha.localhost", "", "alpha", false, proxy)

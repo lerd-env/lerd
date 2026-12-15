@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -70,9 +71,10 @@ func joinOptimize(stats reqstats.SiteStats, events []dumps.Event, minRepeat int,
 }
 
 // optimizeSite loads the watcher's slow-route snapshot and the captured-query
-// ring for a site and joins them. branch selects a git worktree's stats.
-func optimizeSite(site, branch string, minRepeat int, slowMS float64) OptimizeReport {
-	key := reqstats.Key(site, branch)
+// ring for a site and joins them. branch selects a git worktree's stats, and
+// instance one instance's.
+func optimizeSite(site, branch, instance string, minRepeat int, slowMS float64) OptimizeReport {
+	key := reqstats.InstanceKey(site, branch, instance)
 	stats, ok := reqstats.LoadSite(config.RequestStatsFile(), key)
 	if !ok {
 		stats = reqstats.SiteStats{Site: key}
@@ -80,9 +82,10 @@ func optimizeSite(site, branch string, minRepeat int, slowMS float64) OptimizeRe
 	var events []dumps.Event
 	if srv := dumpsServer.Load(); srv != nil {
 		events = srv.Filter(dumps.FilterOpts{Site: site, Branch: branch, Kind: dumps.KindQuery})
+		events = slices.DeleteFunc(events, func(e dumps.Event) bool { return e.Ctx.Instance != instance })
 	}
 	report := joinOptimize(stats, events, minRepeat, slowMS)
-	attachProfiles(&report, site, branch)
+	attachProfiles(&report, site, branch, instance)
 	return report
 }
 
@@ -91,7 +94,7 @@ func optimizeSite(site, branch string, minRepeat int, slowMS float64) OptimizeRe
 // queries. Captures only exist when the profiler was on when the route was hit,
 // so a route without one is left as-is. A worktree's captures carry its own
 // subdomain as the host, so its report matches on that rather than the parent's.
-func attachProfiles(report *OptimizeReport, site, branch string) {
+func attachProfiles(report *OptimizeReport, site, branch, instance string) {
 	if len(report.Routes) == 0 {
 		return
 	}
@@ -100,12 +103,12 @@ func attachProfiles(report *OptimizeReport, site, branch string) {
 		return
 	}
 	hosts := s.Domains
-	if branch != "" {
-		wtDomain, err := siteops.WorktreeDomain(s, branch)
+	if key := config.CheckoutKey(branch, instance); key != "" {
+		domain, err := siteops.CheckoutDomain(s, key)
 		if err != nil {
 			return
 		}
-		hosts = []string{wtDomain}
+		hosts = []string{domain}
 	}
 	routes := make([]string, len(report.Routes))
 	for i, r := range report.Routes {
@@ -119,17 +122,20 @@ func attachProfiles(report *OptimizeReport, site, branch string) {
 	}
 }
 
-// handleRouteTiming serves the per-site request-timing snapshot (median + slow
-// routes) keyed by site name, matching how analyze_queries is addressed.
+// handleRouteTiming serves a site's request-timing snapshot, median and slow routes:
 //
-//	GET /api/queries/route-timing?site=<name>[&branch=<sanitized>]
+//	GET /api/queries/route-timing?site=<name>[&branch=<sanitized>][&instance=]
 func handleRouteTiming(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	q := r.URL.Query()
-	key := reqstats.Key(resolveSiteName(q.Get("site")), q.Get("branch"))
+	name := resolveSiteName(q.Get("site"))
+	if !instanceKnown(w, name, q.Get("instance")) {
+		return
+	}
+	key := reqstats.InstanceKey(name, q.Get("branch"), q.Get("instance"))
 	stats, ok := reqstats.LoadSite(config.RequestStatsFile(), key)
 	if !ok {
 		stats = reqstats.SiteStats{Site: key, Slow: []reqstats.RouteStat{}}
@@ -137,9 +143,26 @@ func handleRouteTiming(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, stats)
 }
 
+// instanceKnown answers 404 for an instance the site does not declare, rather
+// than an empty table that reads as no traffic.
+func instanceKnown(w http.ResponseWriter, siteName, instance string) bool {
+	if instance == "" {
+		return true
+	}
+	site, err := config.FindSite(siteName)
+	if err == nil {
+		_, _, err = site.ResolveInstance(instance)
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return false
+	}
+	return true
+}
+
 // handleOptimize serves the joined slow-route + query-evidence report.
 //
-//	GET /api/queries/optimize?site=<name>[&branch=][&min_repeat=][&slow_ms=]
+//	GET /api/queries/optimize?site=<name>[&branch=][&instance=][&min_repeat=][&slow_ms=]
 func handleOptimize(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -148,5 +171,9 @@ func handleOptimize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	minRepeat, _ := strconv.Atoi(q.Get("min_repeat"))
 	slowMS, _ := strconv.ParseFloat(q.Get("slow_ms"), 64)
-	writeJSON(w, optimizeSite(resolveSiteName(q.Get("site")), q.Get("branch"), minRepeat, slowMS))
+	name := resolveSiteName(q.Get("site"))
+	if !instanceKnown(w, name, q.Get("instance")) {
+		return
+	}
+	writeJSON(w, optimizeSite(name, q.Get("branch"), q.Get("instance"), minRepeat, slowMS))
 }

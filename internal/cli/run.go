@@ -18,6 +18,7 @@ import (
 // site; with a name it executes that command in the project directory.
 func NewRunCmd() *cobra.Command {
 	var assumeYes bool
+	var instance string
 	cmd := &cobra.Command{
 		Use:   "run [name]",
 		Short: "Run a framework command (artisan optimize:clear, drush cr, etc.) in the current site",
@@ -53,9 +54,10 @@ Commands marked confirm: true prompt before running unless --yes is set.`,
 			if len(args) == 0 {
 				return listCommands(cmds)
 			}
-			return runNamedCommand(cwd, cmds, args[0], assumeYes)
+			return runNamedCommand(cwd, cmds, args[0], assumeYes, instance)
 		},
 	}
+	cmd.Flags().StringVarP(&instance, "instance", "i", "", "Run the command as this instance of the site, instead of the main")
 	cmd.Flags().BoolVarP(&assumeYes, "yes", "y", false, "Skip confirmation prompts on destructive commands")
 	return cmd
 }
@@ -122,7 +124,7 @@ func listCommands(cmds []config.FrameworkCommand) error {
 	return nil
 }
 
-func runNamedCommand(cwd string, cmds []config.FrameworkCommand, name string, assumeYes bool) error {
+func runNamedCommand(cwd string, cmds []config.FrameworkCommand, name string, assumeYes bool, instance string) error {
 	var target *config.FrameworkCommand
 	for i := range cmds {
 		if cmds[i].Name == name {
@@ -135,6 +137,12 @@ func runNamedCommand(cwd string, cmds []config.FrameworkCommand, name string, as
 	}
 	if target.Command == "" {
 		return fmt.Errorf("command %q has no shell invocation", name)
+	}
+
+	// Refused before any prompt, so nobody approves a run that cannot start.
+	instance, err := pickedInstance(projectRootFromCwd(cwd), instance)
+	if err != nil {
+		return err
 	}
 
 	// A command from the project's untrusted .lerd.yaml (top-level commands or an
@@ -162,6 +170,10 @@ func runNamedCommand(cwd string, cmds []config.FrameworkCommand, name string, as
 	}
 
 	c := newCommandExec(runDir, target.Command)
+	if instance != "" {
+		// The shims on PATH run the console and php as the instance it names.
+		c.Env = append(c.Env, "LERD_INSTANCE="+instance)
+	}
 	c.Stdin = os.Stdin
 	c.Stdout = os.Stdout
 	c.Stderr = os.Stderr

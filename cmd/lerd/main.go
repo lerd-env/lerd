@@ -1114,9 +1114,7 @@ func scanWorktrees() ([]func(), bool) {
 		site := s
 		cli.DropOrphanedWorktreeDBs(&site)
 		refreshFrankenPHPWorktreeMounts(&site)
-		// ServableWorktrees excludes any worktree whose subdomain is owned by a
-		// group secondary: the secondary serves that exact host already.
-		worktrees, err := gitpkg.ServableWorktrees(s.Path, s.PrimaryDomain())
+		worktrees, err := gitpkg.DetectWorktrees(s.Path, s.PrimaryDomain())
 		if err != nil {
 			continue
 		}
@@ -1274,7 +1272,7 @@ func syncWorktree(sitePath, worktreeName, action string, pruneStale bool) bool {
 		fmt.Printf("[WARN] worktree %s not served: %v\n", worktreeName, err)
 		return false
 	}
-	worktrees, err := gitpkg.ServableWorktrees(sitePath, site.PrimaryDomain())
+	worktrees, err := gitpkg.DetectWorktrees(sitePath, site.PrimaryDomain())
 	if err != nil {
 		return false
 	}
