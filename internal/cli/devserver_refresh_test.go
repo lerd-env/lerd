@@ -4,6 +4,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -257,5 +259,102 @@ func TestRefreshDevServersLeavesASiteWrittenThroughASymlinkRunning(t *testing.T)
 
 	if fake.restartedUnit != "" {
 		t.Errorf("restarted unit = %q, want no restart", fake.restartedUnit)
+	}
+}
+
+// twoInstances declares eu under the site's own domain, and us on a domain of
+// its own.
+const twoInstances = "instances:\n  eu: {}\n  us:\n    domains: [america.test]\n"
+
+func devServerSiteAndAddress(t *testing.T, path string) devServerAddr {
+	t.Helper()
+	site, err := config.FindSite("myapp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr, err := devServerAddress(site, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return addr
+}
+
+// The instances share the one dev server, so it has to answer an instance on a
+// domain of its own too, or that instance's pages load without their assets.
+func TestDevServerAddressCoversAnInstancesOwnDomain(t *testing.T) {
+	dir := devServerSite(t, true)
+	declareInstances(t, dir, twoInstances)
+
+	addr := devServerSiteAndAddress(t, dir)
+	if addr.Origin != "https://myapp.test" {
+		t.Errorf("origin = %q, want the main's", addr.Origin)
+	}
+	if !slices.Contains(addr.Hosts, ".america.test") {
+		t.Errorf("hosts = %v, want the instance's own domain", addr.Hosts)
+	}
+	if !originAllowed(t, addr, "https://america.test") {
+		t.Errorf("origins = %v, refuse the instance's own domain", addr.OriginPatterns)
+	}
+	if originAllowed(t, addr, "https://elsewhere.test") {
+		t.Errorf("origins = %v, allow a domain the site does not serve", addr.OriginPatterns)
+	}
+}
+
+// A worktree serves an instance on feat.eu.myapp.test, which is not under the
+// worktree's own feat.myapp.test.
+func TestDevServerAddressCoversAWorktreesInstances(t *testing.T) {
+	dir := devServerSite(t, false)
+	wt := addWorktree(t, dir, "feat")
+	declareInstances(t, dir, twoInstances)
+
+	addr := devServerSiteAndAddress(t, wt)
+	if addr.Origin != "http://feat.myapp.test" {
+		t.Errorf("origin = %q, want the worktree's", addr.Origin)
+	}
+	for _, host := range []string{"feat.eu.myapp.test", "feat.america.test"} {
+		if !slices.Contains(addr.Hosts, "."+host) || !originAllowed(t, addr, "http://"+host) {
+			t.Errorf("addr = %+v, want %s served", addr, host)
+		}
+	}
+	if originAllowed(t, addr, "http://america.test") {
+		t.Errorf("origins = %v, allow the main checkout's instance", addr.OriginPatterns)
+	}
+}
+
+func originAllowed(t *testing.T, addr devServerAddr, origin string) bool {
+	t.Helper()
+	return slices.ContainsFunc(addr.OriginPatterns, func(p string) bool {
+		return regexp.MustCompile(p).MatchString(origin)
+	})
+}
+
+// Adding an instance moves the addresses as a new domain does, so a running dev
+// server is put back on a config that names it.
+func TestRefreshDevServersRestartsAfterAnInstanceIsAdded(t *testing.T) {
+	dir := devServerSite(t, true)
+	tool := config.DevServerToolInstalled(dir)
+	if _, err := writeDevServerWrapper(dir, tool, devServerSiteAndAddress(t, dir)); err != nil {
+		t.Fatal(err)
+	}
+	declareInstances(t, dir, twoInstances)
+	site, err := config.FindSite("myapp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeUnitLifecycle{}
+	podman.UnitLifecycle = fake
+	defer func() { podman.UnitLifecycle = nil }()
+
+	RefreshDevServers(site)
+
+	body, err := os.ReadFile(filepath.Join(dir, tool.WrapperPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "america") {
+		t.Errorf("config does not name the instance's domain:\n%s", body)
+	}
+	if fake.restartedUnit != "lerd-vite-myapp" {
+		t.Errorf("restarted unit = %q, want lerd-vite-myapp", fake.restartedUnit)
 	}
 }

@@ -172,6 +172,18 @@ expect_200 19.20 "$scheme://$b.eu.$host/"
 check_out "19.20 [partial] it runs as the instance, on the worktree" "^eu\|eu\|.*\|$b$" seen "$b.eu.$host"
 wt="$DEMO_DIR/$(basename "$DEMO_DIR")-$b"
 slug=$(basename "$wt" | tr . -)
+# feat.eu.<host> is not under the worktree's own feat.<host>, so Vite has to be
+# told of it. Vite answers once it has booted.
+vite_serves() { wait_for 60 bash -c "[ \"\$(curl -ks --max-time 10 -o /dev/null -w '%{http_code}' '$scheme://$1/@lerd-vite/@vite/client')\" = 200 ]"; }
+(cd "$wt" && lerd worker start vite) </dev/null >/dev/null 2>&1
+check "19.39 [partial] a worktree's Vite serves its assets to <branch>.eu" vite_serves "$b.eu.$host"
+(cd "$wt" && lerd worker stop vite) </dev/null >/dev/null 2>&1
+lerd worker start vite </dev/null >/dev/null 2>&1
+lerd instance add vo --domain "vm-own-$tag" </dev/null >/dev/null 2>&1
+check "19.39 a running Vite serves its assets to an instance added on a domain of its own" vite_serves "vm-own-$tag.$(tld)"
+lerd worker stop vite </dev/null >/dev/null 2>&1
+lerd instance remove vo </dev/null >/dev/null 2>&1
+mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_vo\`"
 check_out "19.21 an instance whose database is the worktree's copy of eu's is refused" "would be both" bash -c "cd '$wt' && lerd db:isolate </dev/null >/dev/null 2>&1 && cd '$DEMO_DIR' && lerd instance add 'eu-$b' </dev/null 2>&1"
 
 # The worktree runs the queue as itself and once per instance. Jobs dispatched

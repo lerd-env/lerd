@@ -2029,6 +2029,8 @@ began.
 - [ ] A plugin called with an instance reaches that instance's database, the
       app's own without one, and one the site does not declare is refused
 - [ ] `lerd shell -i eu` runs everything typed in it as eu
+- [ ] With Vite running, an instance added on a domain of its own gets its
+      assets from it, and so does `<branch>.eu` from the worktree's Vite
 - [ ] With two instances on Redis, every job dispatched from one runs on that
       instance's own worker
 - [ ] The dashboard API and MCP's site list report the instances
