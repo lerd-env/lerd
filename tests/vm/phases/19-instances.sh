@@ -43,6 +43,7 @@ check_out "19.34 php runs as the instance LERD_INSTANCE names" "^eu$" bash -c "L
 check_out "19.35 the doctor checks the picked instance" '"checks":' curl -s "http://127.0.0.1:7073/api/sites/$host/doctor?instance=eu"
 check_out "19.35 [partial] and refuses one the site lacks" '"error":.*zz' curl -s "http://127.0.0.1:7073/api/sites/$host/doctor?instance=zz"
 
+check_out "19.41 [partial] an exported LERD_INSTANCE does not stop PHP outside a site" "^PHP " env LERD_INSTANCE=eu bash -c "cd ~ && php -v </dev/null 2>&1"
 check_out "19.41 lerd site:doctor -i checks the instance" "\"checks\":" bash -c 'lerd site:doctor -i eu --json </dev/null 2>/dev/null'
 check_out "19.41 [partial] and refuses one the site lacks" 'no instance "zz"' bash -c 'lerd site:doctor -i zz </dev/null 2>&1'
 
@@ -57,6 +58,13 @@ stop_one_queue() {
 	! systemctl --user is-active -q "lerd-queue-$site-eu"
 }
 check "19.12 stopping one instance's queue leaves the other and the main's running" stop_one_queue
+# A start of the whole site leaves the copy an instance started itself running.
+start_keeps_own_copy() {
+	lerd worker start queue -i eu </dev/null >/dev/null 2>&1 || return 1
+	lerd worker start queue </dev/null >/dev/null 2>&1 || return 1
+	wait_for 30 systemctl --user is-active -q "lerd-queue-$site-eu"
+}
+check "19.12 [partial] a start of the whole site keeps the copy eu started itself" start_keeps_own_copy
 check "19.13 lerd worker stop queue stops the main's queue and every instance's copy" bash -c "lerd worker stop queue </dev/null >/dev/null 2>&1 && ! systemctl --user is-active -q 'lerd-queue-$site-us' && ! systemctl --user is-active -q 'lerd-queue-$site'"
 
 # The add migrates the new database and starts no worker: a new instance's

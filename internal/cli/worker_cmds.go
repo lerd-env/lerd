@@ -285,7 +285,7 @@ func runWorkerStart(name string, target workerTarget, tuned map[string]string) e
 		return err
 	}
 	if _, wt := config.ParentSiteForWorktreeDir(cwd); !wt {
-		ResetInstanceWorkerChoices(site, name)
+		ClearInstanceWorkerStops(site, name)
 	}
 	return WorkerStartForSite(site.Name, cwd, phpVersion, name, w, true)
 }

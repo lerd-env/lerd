@@ -22,7 +22,7 @@ func TestInstanceShares_keysEachCheckoutsInstances(t *testing.T) {
 	if len(got) != 4 || got[":eu"].LANPort != 9107 || got[":us"].LANPort != 0 {
 		t.Errorf("shares = %+v, want eu and us on the main and in feat, eu alone on the LAN", got)
 	}
-	if url := got["feat:eu"].PublicShareURL; url != "https://acme-eu-feat.dev.example.test" {
+	if url := got["feat:eu"].PublicShareURL; url != "https://acme-eu--feat.dev.example.test" {
 		t.Errorf("feat's eu would be served on %q", url)
 	}
 	if instanceShares(siteinfo.EnrichedSite{Name: "plain"}, "") != nil {

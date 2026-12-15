@@ -6,7 +6,6 @@ import (
 	"sync"
 
 	"github.com/geodro/lerd/internal/config"
-	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/siteops"
 )
 
@@ -306,19 +305,6 @@ func PublicShareStopServer(siteName string) {
 	closePublicShareServer(siteName)
 	for _, branch := range publicWorktreeBranches(siteName) {
 		closePublicShareServer(publicWorktreeKey(siteName, branch))
-	}
-}
-
-// restoreWorktreePublicShares opens again the worktree shares a pause closed,
-// leaving out one whose worktree is gone.
-func restoreWorktreePublicShares(site *config.Site) {
-	for _, branch := range publicWorktreeBranches(site.Name) {
-		if _, err := siteops.WorktreeDomain(site, branch); err != nil {
-			continue
-		}
-		if _, err := PublicShareStartWorktree(site.Name, branch); err != nil {
-			feedback.Warn("restoring public share of worktree %s: %v", branch, err)
-		}
 	}
 }
 

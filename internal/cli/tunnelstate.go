@@ -24,6 +24,8 @@ type tunnelState struct {
 	Tool   string `json:"tool"`
 	URL    string `json:"url"`
 	PID    int    `json:"pid"`
+	// Domain is the one it sends requests to, fixed for as long as it runs.
+	Domain string `json:"domain,omitempty"`
 }
 
 func tunnelStateDir() string {

@@ -1075,7 +1075,8 @@ func (s *Site) InstanceSQLiteFile(inst Instance) string {
 }
 
 // sqliteInstancesSeparate refuses instances of a SQLite project unless each
-// names a database file of its own, since one file would be shared silently.
+// names a database file of its own, not the main's, since one file would be
+// shared silently.
 func (s *Site) sqliteInstancesSeparate(all []Instance) error {
 	dir := s.Path
 	if !onSQLite(dir) {
@@ -1086,16 +1087,23 @@ func (s *Site) sqliteInstancesSeparate(all []Instance) error {
 	if key == "" {
 		key = b.URLKey
 	}
+	// Compared as the file it names, so ./database/eu.sqlite matches database/eu.sqlite.
+	fileOf := func(db string) string {
+		if filepath.IsAbs(db) {
+			return filepath.Clean(db)
+		}
+		return filepath.Join(dir, db)
+	}
+	main := strings.TrimSpace(b.Database(envfile.Reader(filepath.Join(dir, b.File), b.Format)))
 	owner := map[string]string{}
 	for _, inst := range all {
 		db := s.InstanceSQLiteFile(inst)
 		if db == "" {
 			return fmt.Errorf("instance %s of a SQLite project names no database file of its own; set %s under its env_overrides", inst.Name, key)
 		}
-		// Compared as the file it names, so ./database/eu.sqlite matches database/eu.sqlite.
-		file := db
-		if !filepath.IsAbs(file) {
-			file = filepath.Join(dir, file)
+		file := fileOf(db)
+		if main != "" && file == fileOf(main) {
+			return fmt.Errorf("instance %s names the app's database file %s", inst.Name, db)
 		}
 		if other, ok := owner[file]; ok {
 			return fmt.Errorf("instances %s and %s name the same database file %s", other, inst.Name, db)

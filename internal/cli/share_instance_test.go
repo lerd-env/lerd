@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 )
@@ -281,5 +282,37 @@ func TestPruneInstanceShares_followsAWorktreeThatMoved(t *testing.T) {
 	}
 	if got := servedOn(t, public); got != "it-wt.acme.test" {
 		t.Errorf("the public share serves %q, want it-wt.acme.test", got)
+	}
+}
+
+// A running tunnel cannot change the domain it sends requests to, so one whose
+// worktree moved is stopped rather than left opening the main; others stay up.
+func TestPruneInstanceShares_stopsATunnelWhoseWorktreeMoved(t *testing.T) {
+	tunnelStateHome(t)
+	site := sharedInstanceSite(t)
+	for _, b := range []string{"fr", "it", "de"} {
+		worktreeOf(t, site.Path, b)
+	}
+	for _, b := range []string{"fr", "de"} {
+		cmd := shellTunnel(`echo "https://abc123.serveo.net"; sleep 30`)
+		if _, err := startTunnelProcess(tunnelKey(site.Name, b), b+".acme.test", "serveo", cmd, nil, 5*time.Second, "", ""); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = TunnelStop(site.Name, b) })
+	}
+	terminal := startSleeper(t)
+	if err := writeTunnelState(tunnelKey(site.Name, "it"), tunnelState{Site: site.Name, Branch: "it", Tool: "serveo", URL: "https://it.serveo.net", PID: terminal.Process.Pid, Domain: "it.acme.test"}); err != nil {
+		t.Fatal(err)
+	}
+	declareInstances(t, site.Path, "instances:\n  fr: {domains: [france]}\n  it: {}\n")
+	PruneInstanceShares(site.Name)
+	if TunnelActive(site.Name, "fr") {
+		t.Error("fr moved to fr-wt, yet its tunnel still sends requests to fr.acme.test")
+	}
+	if !TunnelActive(site.Name, "de") {
+		t.Error("de did not move, yet its tunnel was stopped")
+	}
+	if err := terminal.Wait(); err == nil {
+		t.Error("the share in a terminal was not signalled")
 	}
 }

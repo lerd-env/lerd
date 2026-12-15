@@ -4519,7 +4519,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	case "horizon:start":
 		phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
-		cli.ResetInstanceWorkerChoices(site, "horizon")
+		cli.ClearInstanceWorkerStops(site, "horizon")
 		go startFrameworkWorkerFn(site.Name, site.Path, phpVersion, "horizon") //nolint:errcheck
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
@@ -4565,7 +4565,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	case "queue:start":
 		phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
-		cli.ResetInstanceWorkerChoices(site, "queue")
+		cli.ClearInstanceWorkerStops(site, "queue")
 		go startFrameworkWorkerFn(site.Name, site.Path, phpVersion, "queue") //nolint:errcheck
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
@@ -4637,7 +4637,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	case "schedule:start":
 		phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
-		cli.ResetInstanceWorkerChoices(site, "schedule")
+		cli.ClearInstanceWorkerStops(site, "schedule")
 		go startFrameworkWorkerFn(site.Name, site.Path, phpVersion, "schedule") //nolint:errcheck
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
@@ -4651,7 +4651,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	case "reverb:start":
 		phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
-		cli.ResetInstanceWorkerChoices(site, "reverb")
+		cli.ClearInstanceWorkerStops(site, "reverb")
 		go startFrameworkWorkerFn(site.Name, site.Path, phpVersion, "reverb") //nolint:errcheck
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
@@ -5196,7 +5196,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 					// WorkerStartForSite appends the worktree suffix when
 					// sitePath != site.Path — pass parent name + worktree path.
 					if branch == "" {
-						cli.ResetInstanceWorkerChoices(site, workerName)
+						cli.ClearInstanceWorkerStops(site, workerName)
 					}
 					go cli.WorkerStartForSite(site.Name, targetPath, phpVersion, workerName, worker, branch == "") //nolint:errcheck
 				}

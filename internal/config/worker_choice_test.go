@@ -420,6 +420,27 @@ func TestClearInstanceWorkerOverrides(t *testing.T) {
 	}
 }
 
+// A start of the whole site keeps the copy an instance's own start turned on,
+// which stopping the site then drops.
+func TestClearInstanceWorkerStops_keepsAnInstancesStart(t *testing.T) {
+	setConfigDir(t)
+	dir := writeTeamConfig(t, "instances:\n  eu: {}\n  us:\n    workers: [queue]\n")
+	writeLocalFixture(t, dir, "", "instances:\n  eu:\n    worker_overrides: {queue: true}\n  us:\n    worker_overrides: {queue: false}\n")
+	site := &Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	if err := ClearInstanceWorkerStops(dir, "queue"); err != nil {
+		t.Fatal(err)
+	}
+	if got := queueInstances(t, site); !slices.Equal(got, []string{"eu", "us"}) {
+		t.Errorf("queue runs on %v, want eu kept and us back", got)
+	}
+	if err := ClearInstanceWorkerOverrides(dir, "queue"); err != nil {
+		t.Fatal(err)
+	}
+	if got := queueInstances(t, site); !slices.Equal(got, []string{"us"}) {
+		t.Errorf("queue runs on %v, want us alone by its list", got)
+	}
+}
+
 // A local entry holding only worker_overrides declares no instance, and the
 // save never writes the local choice into the committed file.
 func TestInstanceWorkerOverrides_declareNothing(t *testing.T) {

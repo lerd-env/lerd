@@ -336,14 +336,10 @@ func spxPassthroughEnv(environ []string) []string {
 
 // shimInstanceEnv carries the caller's LERD_INSTANCE into the container, as the
 // native runtime's host exec already does, so `LERD_INSTANCE=eu php artisan …`
-// runs as eu. Unset is the main; the test command never takes one.
+// runs as eu. Unset is the main, and where there are no instances it means nothing.
 func shimInstanceEnv(cwd string, args []string) ([]string, error) {
-	name := os.Getenv("LERD_INSTANCE")
-	if name == "" {
-		return nil, nil
-	}
 	if i := phpScriptArgIndex(args); i >= 0 {
 		args = args[i:]
 	}
-	return phpDet.InstanceEnv(cwd, name, "", args)
+	return phpDet.InstanceEnv(cwd, "", os.Getenv("LERD_INSTANCE"), args)
 }

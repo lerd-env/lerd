@@ -351,13 +351,21 @@ func startInstanceWorkers(site *config.Site, name string) {
 	startInstanceWorktreeWorkers(site, name, fw)
 }
 
-// startInstanceWorktreeWorkers starts the new instance's copy of each worker a
-// worktree already runs for the other instances, as that worktree's start would.
+// startInstanceWorktreeWorkers starts the new instance's copy of each worker its
+// list names that a worktree already runs for the other instances; one without
+// a list starts none there, as on the main checkout.
 func startInstanceWorktreeWorkers(site *config.Site, name string, fw *config.Framework) {
+	inst, err := site.Instance(name)
+	if err != nil {
+		return
+	}
 	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
 	for _, wt := range wts {
 		for _, wn := range slices.Sorted(maps.Keys(fw.Workers)) {
 			w := fw.Workers[wn]
+			if !inst.RunsWorker(wn) {
+				continue
+			}
 			running := runningInstanceWorkers(site.Name, wt.Path, wn)
 			if len(running) == 0 || slices.Contains(running, name) || !slices.Contains(workerInstances(site.Name, wt.Path, wn, w), name) {
 				continue

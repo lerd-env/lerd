@@ -540,8 +540,11 @@ func PruneInstanceShares(siteName string) {
 		}
 	}
 	for _, key := range siteTunnelKeys(siteName) {
-		if _, target, _ := strings.Cut(key, "@"); gone(target) {
+		_, target, _ := strings.Cut(key, "@")
+		if gone(target) {
 			_ = TunnelStop(siteName, target)
+		} else if domain, err := shareDomain(site, target); target != "" && err == nil {
+			stopMovedTunnels(key, domain)
 		}
 	}
 }

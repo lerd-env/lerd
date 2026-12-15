@@ -219,7 +219,7 @@ func runShare(args []string, instance string, useNgrok, useCloudflare, useExpose
 	// Record the share so the dashboard shows it like one of its own, teeing
 	// the tool's output through the recorder to catch the URL it announces.
 	key := tunnelKey(site.Name, branch)
-	state := tunnelState{Site: site.Name, Branch: branch, Tool: shareToolCanonicalName(tool), PID: os.Getpid()}
+	state := tunnelState{Site: site.Name, Branch: branch, Tool: shareToolCanonicalName(tool), PID: os.Getpid(), Domain: target.domain}
 	switch {
 	case tool.domain != "":
 		state.URL = "https://" + tool.domain

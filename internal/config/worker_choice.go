@@ -83,9 +83,19 @@ func SetProjectWorkerWanted(dir, name string, wanted bool) error {
 }
 
 // ClearInstanceWorkerOverrides drops name from every instance's worker_overrides
-// in dir's local override file, since a start or stop the user asks of the
-// whole site is the choice for every instance.
+// in dir's local override file, since a stop the user asks of the whole site is
+// the choice for every instance.
 func ClearInstanceWorkerOverrides(dir, name string) error {
+	return clearInstanceWorkerChoices(dir, name, func(*yaml.Node) bool { return true })
+}
+
+// ClearInstanceWorkerStops drops only the stops, for a start of the whole site,
+// which takes down no copy an instance started for itself.
+func ClearInstanceWorkerStops(dir, name string) error {
+	return clearInstanceWorkerChoices(dir, name, func(choice *yaml.Node) bool { return choice.Value == "false" })
+}
+
+func clearInstanceWorkerChoices(dir, name string, drop func(choice *yaml.Node) bool) error {
 	root, err := loadMapping(LocalOverridePath(dir))
 	if err != nil {
 		return err
@@ -96,7 +106,7 @@ func ClearInstanceWorkerOverrides(dir, name string) error {
 	}
 	var chose []string
 	for i := 0; i+1 < len(insts.Content); i += 2 {
-		if mappingValue(mappingValue(insts.Content[i+1], "worker_overrides"), name) != nil {
+		if choice := mappingValue(mappingValue(insts.Content[i+1], "worker_overrides"), name); choice != nil && drop(choice) {
 			chose = append(chose, insts.Content[i].Value)
 		}
 	}

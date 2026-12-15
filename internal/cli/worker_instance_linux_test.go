@@ -28,11 +28,6 @@ func (m *unitCaptureMgr) WriteServiceUnitIfChanged(name, content string) (bool, 
 	return true, nil
 }
 
-// exactListMgr lists only the units registered under the exact pattern.
-type exactListMgr struct{ stopTrackingMgr }
-
-func (m *exactListMgr) ListServiceUnits(pattern string) []string { return m.listResults[pattern] }
-
 // A per-instance worker gets a unit for each instance that runs it, carrying
 // the instance beside the site; a worker the store runs once gets one unit.
 func TestRestoreWorker_writesAUnitPerInstance(t *testing.T) {
