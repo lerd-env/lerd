@@ -2109,6 +2109,8 @@ from its root and removes it again.
 - [ ] `lerd sites` lists the apps under a row naming the project
 - [ ] A value the root declares for `server`, naming `edge`, reaches
       `server`'s instance `eu` over the instance's own URL
+- [ ] With an instance `web` declared on `edge`, `lerd link` at the root
+      refuses the app `web`, naming the instance, and links no app
 
 ## Sign-off
 

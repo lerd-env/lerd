@@ -133,6 +133,13 @@ func applyProject(dir string, root *config.ProjectRoot, link func(root *config.P
 			return fmt.Errorf("app %s takes the domain %s, which site %s at %s already serves; unlink it first", app, domains[app], s.Name, s.Path)
 		}
 	}
+	// Checked here too, as grouping refuses it only once every app is linked.
+	entrySite := config.Site{Name: entry, Domains: []string{domains[root.Entry()]}, Path: root.AppDir(dir, root.Entry())}
+	for _, app := range root.AppNames()[1:] {
+		if slices.Contains(entrySite.DeclaredInstanceDomains(), domains[app]) {
+			return fmt.Errorf("app %s takes the domain %s, which an instance of the entry app %s serves; rename one", app, domains[app], root.Entry())
+		}
+	}
 	var linked []string
 	for _, app := range root.AppNames() {
 		appDir := root.AppDir(dir, app)

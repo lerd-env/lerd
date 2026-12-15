@@ -82,4 +82,6 @@ cp /tmp/lerd-vm-project.yaml .lerd.yaml && rm -f /tmp/lerd-vm-project.yaml
 check "20.9 [partial] and puts a listed app back under the project" wait_for 60 bash -c "lerd sites | grep -Eq 'grp vmproj-web +web\.vmproj\.$t'"
 check "20.8 lerd unlink at the root unlinks every app" bash -c "lerd unlink </dev/null >/dev/null 2>&1 && ! lerd sites | grep -q vmproj-"
 check "20.8 [partial] and leaves each app's domain in its .lerd.yaml" bash -c "grep -q '^  - web.vmproj$' apps/web/.lerd.yaml"
+printf 'instances:\n  web: {}\n' >>apps/edge/.lerd.yaml
+check_out "20.14 lerd link at the root refuses an app an instance of the entry answers as, before linking any" "an instance of the entry app edge serves.* 0 ?$" bash -c 'lerd link --yes </dev/null 2>&1; lerd sites | grep -c vmproj-'
 cd "$PROJECTS" && rm -rf "$root"

@@ -174,6 +174,18 @@ func TestApplyProject_refusesADomainAnotherSiteServes(t *testing.T) {
 	}
 }
 
+// An app named as an instance of the entry would share that instance's domain,
+// so it is refused before any app links, not once grouping reaches it.
+func TestApplyProject_refusesAnAppAnInstanceOfTheEntryServes(t *testing.T) {
+	dir, root := projectFixture(t)
+	writeFile(t, filepath.Join(dir, "edge"), ".lerd.yaml", "instances:\n  web: {}\n")
+	var linked []string
+	err := applyProject(dir, root, registerApp(t, &linked, root.SiteName))
+	if err == nil || !strings.Contains(err.Error(), "app web takes the domain web.acme.test, which an instance of the entry app edge serves") || len(linked) != 0 {
+		t.Fatalf("err = %v, linked %v, want the clash refused before any link", err, linked)
+	}
+}
+
 func TestApplyProject_refusesARootRegisteredAsASite(t *testing.T) {
 	dir, root := projectFixture(t)
 	if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme-root.test"}, Path: dir}); err != nil {

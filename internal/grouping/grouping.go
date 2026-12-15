@@ -407,6 +407,9 @@ func mainLabelFree(main *config.Site, label string) error {
 	if slices.Contains(config.WorkerSubdomainHosts(*main), ComputeSecondaryDomain(main.PrimaryDomain(), label)) {
 		return fmt.Errorf("the main site %q serves a worker on the subdomain %q; pick another label", main.Name, label)
 	}
+	if slices.Contains(main.DeclaredInstanceDomains(), ComputeSecondaryDomain(main.PrimaryDomain(), label)) {
+		return fmt.Errorf("the main site %q has an instance on the subdomain %q; pick another label", main.Name, label)
+	}
 	return nil
 }
 
