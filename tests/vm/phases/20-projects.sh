@@ -70,6 +70,11 @@ check_out "20.4 lerd link inside an app keeps its name and domain" "vmproj-serve
 check_out "20.5 lerd group remove in an app refuses and names the project" 'app of project "vmproj"' bash -c 'cd apps/server && lerd group remove </dev/null 2>&1'
 check "20.6 lerd pause at the root pauses every app" bash -c "lerd pause </dev/null >/dev/null 2>&1 && [ \"\$(lerd sites | grep vmproj- | grep -c paused)\" = 3 ]"
 check "20.6 [partial] lerd unpause at the root brings them back" bash -c "lerd unpause </dev/null >/dev/null 2>&1 && [ \"\$(lerd sites | grep vmproj- | grep -c paused)\" = 0 ]"
+ui=http://127.0.0.1:7073/api/sites/web.vmproj.$t
+check_out "20.15 the dashboard's project names the entry and the full path of the root .lerd.yaml" "\"root\":\"$root/\\.lerd\\.yaml\".*\"name\":\"edge\",\"site\":\"vmproj-edge\",\"path\":\"apps/edge\",\"entry\":true" curl -s "$ui/project"
+check_out "20.15 [partial] a value saved there is written to the root and reaches the entry's .env" '"ok": ?true' curl -s -X POST -H X-Lerd-CSRF:1 -H Content-Type:application/json -d '{"values":{"WEB_ORIGIN":"{{web.url}}","EU_HOST":"{{server.eu.domain}}","API":"{{server.url}}"}}' "$ui/project:values?name=edge"
+check_out "20.15 [partial] and the link applies it" "^API=\"?http://server\\.vmproj\\.$t\"?$" grep '^API=' apps/edge/.env
+check_out "20.15 [partial] moving the entry while linked is refused as lerd link refuses it" "moved off vmproj-edge; run lerd unlink here, then lerd link" curl -s -X POST -H X-Lerd-CSRF:1 "$ui/project:entry?name=web"
 cp .lerd.yaml /tmp/lerd-vm-project.yaml
 sed -i -e '/^  web:$/,/^    path: apps\/web$/d' -e '/WEB_ORIGIN/d' .lerd.yaml
 check_out "20.7 an app taken out of apps: goes back to a domain of its own" "^vmproj-web +web\.$t" bash -c "lerd link --yes </dev/null >/dev/null 2>&1; lerd sites | grep vmproj-web"
@@ -82,6 +87,16 @@ cp /tmp/lerd-vm-project.yaml .lerd.yaml && rm -f /tmp/lerd-vm-project.yaml
 check "20.9 [partial] and puts a listed app back under the project" wait_for 60 bash -c "lerd sites | grep -Eq 'grp vmproj-web +web\.vmproj\.$t'"
 check "20.8 lerd unlink at the root unlinks every app" bash -c "lerd unlink </dev/null >/dev/null 2>&1 && ! lerd sites | grep -q vmproj-"
 check "20.8 [partial] and leaves each app's domain in its .lerd.yaml" bash -c "grep -q '^  - web.vmproj$' apps/web/.lerd.yaml"
+# The run goes on in lerd-ui, so the check waits for it to end, not for the sites.
+dashboard_link() {
+	curl -s -X POST -H X-Lerd-CSRF:1 -H Content-Type:application/json -d "{\"kind\":\"link\",\"dir\":\"$root\"}" http://127.0.0.1:7073/api/runs >/dev/null &&
+		wait_for 120 bash -c "! curl -s 'http://127.0.0.1:7073/api/runs?dir=$root' | grep -q '\"status\":\"running\"'" &&
+		curl -s "http://127.0.0.1:7073/api/runs?dir=$root" | grep -q '"status":"done"' &&
+		[ "$(lerd sites | grep -c vmproj-)" = 3 ]
+}
+check "20.16 the dashboard links the project's root as lerd link does there" dashboard_link
+check_out "20.16 [partial] with the entry on the project's domain" "^edge vmproj\\.$t$" body "vmproj.$t"
+lerd unlink </dev/null >/dev/null 2>&1
 printf 'instances:\n  web: {}\n' >>apps/edge/.lerd.yaml
 check_out "20.14 lerd link at the root refuses an app an instance of the entry answers as, before linking any" "an instance of the entry app edge serves.* 0 ?$" bash -c 'lerd link --yes </dev/null 2>&1; lerd sites | grep -c vmproj-'
 cd "$PROJECTS" && rm -rf "$root"

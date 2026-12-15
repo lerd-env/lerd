@@ -129,6 +129,30 @@ describe('SiteWizardModal', () => {
     expect(boxes[1].checked).toBe(false);
   });
 
+  // A project's root has nothing to ask: the wizard links it as lerd link does
+  // there, runs no env or setup at the root, and ends on the entry app.
+  it('links a project root without asking and ends on its entry app', async () => {
+    projectQuestions.mockResolvedValue({ dir: '/home/u/acme', kind: '', kind_choice: false, project: 'acme' });
+    startRun.mockImplementation(async (req: { kind: string }) => {
+      if (req.kind === 'link') {
+        sites.set([{ name: 'acme-edge', domain: 'acme.test', path: '/home/u/acme/apps/edge', project: 'acme' } as never]);
+      }
+      return finishedRun('run-' + req.kind);
+    });
+    render(SiteWizardModal);
+
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+    await fireEvent.click(screen.getByText('Link This Directory'));
+
+    await fireEvent.click(await screen.findByText('View in Dashboard'));
+    expect(startRun.mock.calls.map((c) => (c[0] as { kind: string }).kind)).toEqual(['link']);
+    expect(startRun.mock.calls[0][0]).toMatchObject({ dir: '/home/u/acme' });
+    expect(saveProjectAnswers).not.toHaveBeenCalled();
+    expect(screen.queryByText('PHP version')).toBeNull();
+    expect(goToTab).toHaveBeenCalledWith('sites', 'acme.test');
+  });
+
   it('names the picked directory once while browsing', async () => {
     render(SiteWizardModal);
     await fireEvent.click(await screen.findByText('Link an existing project'));

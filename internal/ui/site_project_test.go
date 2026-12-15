@@ -1,0 +1,80 @@
+package ui
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/geodro/lerd/internal/config"
+)
+
+// The project dialog reads the apps the root lists, the root's full path among
+// them, and each change writes the root and streams lerd link there, while a
+// change the link would refuse writes nothing and links nothing.
+func TestSiteProjectActions(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"edge", "web", "api"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rootFile := filepath.Join(dir, ".lerd.yaml")
+	if err := os.WriteFile(rootFile, []byte("project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n    env_overrides:\n      WEB: \"{{web.url}}\"\n  web:\n    path: web\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "acme-web", Path: filepath.Join(dir, "web"), Domains: []string{"web.acme.test"}, Project: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	var linkedAt []string
+	prev := applyProjectRootFn
+	applyProjectRootFn = func(d string, out io.Writer) error {
+		io.WriteString(out, "App edge\n") //nolint:errcheck
+		linkedAt = append(linkedAt, d)
+		return nil
+	}
+	t.Cleanup(func() { applyProjectRootFn = prev })
+
+	req := httptest.NewRequest(http.MethodGet, "/api/sites/web.acme.test/project", nil)
+	req.RemoteAddr = "127.0.0.1:54321"
+	rec := httptest.NewRecorder()
+	handleSiteAction(rec, req)
+	var got ProjectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("%v (%s)", err, rec.Body.String())
+	}
+	if got.Root != rootFile || len(got.Apps) != 2 || got.Apps[0].Name != "edge" || !got.Apps[0].Entry || got.Apps[0].Values["WEB"] != "{{web.url}}" || got.Apps[1].Site != "acme-web" {
+		t.Errorf("project = %+v, want the root's path and its apps, the entry first with its values", got)
+	}
+
+	if body := postRaw(t, "/api/sites/web.acme.test/project:app-add?name=api&path=api"); !strings.Contains(body, "App edge") || !strings.Contains(body, `"ok":true`) {
+		t.Errorf("add streamed %q, want the link's output and done", body)
+	}
+	data, _ := os.ReadFile(rootFile)
+	if !strings.Contains(string(data), "  api:\n    path: api\n") || len(linkedAt) != 1 || linkedAt[0] != dir {
+		t.Errorf("root = %s, linked at %v, want api listed and the link run at the root", data, linkedAt)
+	}
+
+	before, _ := os.ReadFile(rootFile)
+	for _, url := range []string{
+		"/api/sites/web.acme.test/project:app-remove?name=edge",
+		"/api/sites/web.acme.test/project:app-remove?name=web",
+		"/api/sites/web.acme.test/project:app-add?name=..%2Fx&path=api",
+	} {
+		if res := postSiteAction(t, url); res.Error == "" {
+			t.Errorf("%s: want it refused", url)
+		}
+	}
+	if after, _ := os.ReadFile(rootFile); string(after) != string(before) || len(linkedAt) != 1 {
+		t.Errorf("a refused change wrote the root or linked: %s", after)
+	}
+}

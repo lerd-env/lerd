@@ -79,6 +79,11 @@ var loopbackOnlySiteSubactions = []string{
 	// remove takes the instance's site and units down.
 	"/instance:add",
 	"/instance:remove",
+	// A project change writes its root .lerd.yaml and links its apps.
+	"/project:app-add",
+	"/project:app-remove",
+	"/project:entry",
+	"/project:values",
 }
 
 // isLoopbackOnlyPath reports whether the given URL path is in either the

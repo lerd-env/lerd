@@ -37,6 +37,9 @@ type ChoiceOption struct {
 type ProjectQuestions struct {
 	Dir  string `json:"dir"`
 	Kind string `json:"kind"`
+	// Project names the project dir is the root of, which asks nothing: its
+	// .lerd.yaml says how its apps link, so the wizard links it as it is.
+	Project string `json:"project,omitempty"`
 
 	// KindChoice marks a directory lerd cannot classify on its own, where the
 	// first question is how to run it at all. KindOptions is what to offer.
@@ -150,6 +153,11 @@ func projectKindFor(cwd string, defaults *config.ProjectConfig) (kind string, ch
 // declares), so re-running them shows what the project committed to rather than
 // a blank form.
 func ProjectQuestionsFor(cwd string) (*ProjectQuestions, error) {
+	if root, err := projectRootAt(cwd); err != nil {
+		return nil, err
+	} else if root != nil {
+		return &ProjectQuestions{Dir: cwd, Project: root.Project}, nil
+	}
 	gcfg, err := config.LoadGlobal()
 	if err != nil {
 		return nil, err
@@ -502,6 +510,12 @@ func keepAvailable(selected, options []string) []string {
 // terminal wizard writes, so a project configured from the dashboard is
 // portable and applies identically on the next link.
 func SaveProjectAnswers(cwd string, answers ProjectAnswers) error {
+	// A project's root is not a site, and its .lerd.yaml is not one's to rewrite.
+	if root, err := projectRootAt(cwd); err != nil {
+		return err
+	} else if root != nil {
+		return fmt.Errorf("%s is the root of project %q; run lerd link here to link its apps", cwd, root.Project)
+	}
 	gcfg, err := config.LoadGlobal()
 	if err != nil {
 		return err

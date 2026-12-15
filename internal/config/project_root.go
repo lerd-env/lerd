@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"maps"
 	"os"
@@ -179,4 +180,83 @@ func FindProjectRoot(appPath, project string) (string, *ProjectRoot) {
 func InsideDir(dir, path string) bool {
 	rel, err := filepath.Rel(CanonicalPath(dir), CanonicalPath(path))
 	return err == nil && rel != "." && filepath.IsLocal(rel)
+}
+
+// CommittedProjectApps are the apps dir's committed .lerd.yaml lists, without
+// .lerd.local.yaml over them, as a change to the project writes them back.
+func CommittedProjectApps(dir string) (ProjectApps, error) {
+	var root ProjectRoot
+	data, err := os.ReadFile(filepath.Join(dir, ".lerd.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return nil, err
+	}
+	if root.Project == "" {
+		return nil, fmt.Errorf("%s declares no project", filepath.Join(dir, ".lerd.yaml"))
+	}
+	return root.Apps, nil
+}
+
+// ProjectRootWithApps is the project at dir as lerd would read it once its
+// committed .lerd.yaml lists apps, with .lerd.local.yaml still over them.
+func ProjectRootWithApps(dir string, apps ProjectApps) (*ProjectRoot, error) {
+	var root ProjectRoot
+	data, err := os.ReadFile(filepath.Join(dir, ".lerd.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return nil, err
+	}
+	root.Apps = ProjectApps{}
+	for name, app := range apps {
+		app.EnvOverrides = maps.Clone(app.EnvOverrides)
+		root.Apps[name] = app
+	}
+	if data, err := os.ReadFile(LocalOverridePath(dir)); err == nil {
+		if err := yaml.Unmarshal(data, &root); err != nil {
+			return nil, err
+		}
+	}
+	return &root, nil
+}
+
+// SaveProjectApps writes apps as the apps: of dir's committed .lerd.yaml,
+// keeping its other keys as they were.
+func SaveProjectApps(dir string, apps ProjectApps) error {
+	path := filepath.Join(dir, ".lerd.yaml")
+	root, err := loadMapping(path)
+	if err != nil {
+		return err
+	}
+	if root == nil {
+		return fmt.Errorf("%s declares no project", path)
+	}
+	var node yaml.Node
+	if err := node.Encode(apps); err != nil {
+		return err
+	}
+	setMappingValue(root, "apps", &node)
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}); err != nil {
+		return err
+	}
+	if err := enc.Close(); err != nil {
+		return err
+	}
+	if err := writeFileAtomic(path, buf.Bytes(), 0o644); err != nil {
+		return err
+	}
+	invalidateProjectConfigCache(dir)
+	return nil
+}
+
+// LocalProjectApp reports whether dir's .lerd.local.yaml sets anything for app.
+func LocalProjectApp(dir, app string) bool {
+	local, _ := loadMapping(LocalOverridePath(dir))
+	return mappingValue(mappingValue(local, "apps"), app) != nil
 }

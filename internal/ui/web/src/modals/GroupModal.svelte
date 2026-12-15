@@ -7,9 +7,8 @@
   import Icon from '$components/Icon.svelte';
   import Toggle from '$components/Toggle.svelte';
   import { closeModal } from '$stores/modals';
-  import { sites, isGroupSecondary, siteDotColor, type Site } from '$stores/sites';
-  import StatusDot from '$components/StatusDot.svelte';
-  import { goToTab } from '$stores/route';
+  import { sites, isGroupSecondary, type Site } from '$stores/sites';
+  import ProjectApps from './ProjectApps.svelte';
   import {
     assignGroup,
     unassignGroup,
@@ -48,18 +47,8 @@
       label: s.name || s.domain
     }))
   );
-  // A project's apps, its entry first, as lerd sites lists them.
-  const projectApps = $derived(
-    $sites
-      .filter((s) => current.project && s.project === current.project)
-      .sort((a, b) => Number(isGroupSecondary(a)) - Number(isGroupSecondary(b)))
-  );
   const ungrouped = $derived(!current.group);
 
-  function openProjectApp(app: Site) {
-    closeModal();
-    goToTab('sites', app.domain);
-  }
   const pickMainSite = $derived($sites.find((x) => x.domain === pickMain));
 
   // For an ungrouped site the modal can either make it the group main (add
@@ -195,32 +184,10 @@
 
 <Modal open title={current.project ? m.group_projectTitle({ project: current.project }) : m.group_title()} onclose={closeModal}>
   {#if current.project}
-    <!-- A project's root .lerd.yaml sets its apps' group, so it is shown, not edited. -->
-    <div class="px-5 py-4 space-y-3">
-      <ul class="-mx-2 space-y-0.5">
-        {#each projectApps as app (app.name)}
-          <li>
-            <button
-              type="button"
-              onclick={() => openProjectApp(app)}
-              class="w-full flex items-center gap-2 min-w-0 rounded-md px-2 py-1.5 text-left hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
-            >
-              <StatusDot color={siteDotColor(app)} label={app.fpm_running ? m.common_running() : m.common_stopped()} />
-              <span class="text-sm font-mono text-gray-700 dark:text-gray-300 truncate">{app.domain}</span>
-              <span class="text-[10px] font-medium text-gray-500 dark:text-gray-400 truncate">{app.name}</span>
-            </button>
-          </li>
-        {/each}
-      </ul>
-      <p class="text-xs text-gray-500 dark:text-gray-400">
-        {#each m.group_projectEdit().split(/(apps:|\.lerd\.yaml)/) as part, i (i)}
-          {#if i % 2}<span class="font-mono text-gray-700 dark:text-gray-300">{part}</span>{:else}{part}{/if}
-        {/each}
-      </p>
-      {#if asSecondary}
-        {@render sharedDbRow()}
-      {/if}
-    </div>
+    <ProjectApps site={current} {action} />
+    {#if asSecondary}
+      <div class="px-5 pb-4">{@render sharedDbRow()}</div>
+    {/if}
   {:else if asSecondary}
     <div class="px-5 py-4 space-y-3">
       <p class="text-sm text-gray-600 dark:text-gray-300">

@@ -111,6 +111,43 @@ func applyProject(dir string, root *config.ProjectRoot, link func(root *config.P
 		return err
 	}
 	tld := cfg.DNS.TLD
+	if err := checkProject(dir, root, tld); err != nil {
+		return err
+	}
+	domains := projectAppDomains(root, tld)
+	var linked []string
+	for _, app := range root.AppNames() {
+		appDir := root.AppDir(dir, app)
+		err := link(root, appDir, app, domains[app], tld)
+		if errors.Is(err, errProjectAppLeft) && app != root.Entry() {
+			continue
+		}
+		if errors.Is(err, errProjectAppWaits) && app != root.Entry() {
+			feedback.Warn("app %s of project %s %v", app, root.Project, err)
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("linking app %s: %w", app, err)
+		}
+		if err := claimProjectApp(root, app, appDir, domains[app]); err != nil {
+			return err
+		}
+		linked = append(linked, app)
+	}
+	if err := groupProjectApps(root, linked); err != nil {
+		return err
+	}
+	main, err := config.FindSite(root.SiteName(root.Entry()))
+	if err != nil {
+		return err
+	}
+	RefreshProjectValues(main)
+	return nil
+}
+
+// checkProject refuses up front what would land an app of root on another
+// site's name or domain, or move its entry while its apps are linked.
+func checkProject(dir string, root *config.ProjectRoot, tld string) error {
 	if s, err := config.FindSiteByPath(dir); err == nil {
 		return fmt.Errorf("the root of project %q is registered as site %s; run lerd unlink %s first", root.Project, s.Name, s.Name)
 	}
@@ -140,33 +177,6 @@ func applyProject(dir string, root *config.ProjectRoot, link func(root *config.P
 			return fmt.Errorf("app %s takes the domain %s, which an instance of the entry app %s serves; rename one", app, domains[app], root.Entry())
 		}
 	}
-	var linked []string
-	for _, app := range root.AppNames() {
-		appDir := root.AppDir(dir, app)
-		err := link(root, appDir, app, domains[app], tld)
-		if errors.Is(err, errProjectAppLeft) && app != root.Entry() {
-			continue
-		}
-		if errors.Is(err, errProjectAppWaits) && app != root.Entry() {
-			feedback.Warn("app %s of project %s %v", app, root.Project, err)
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("linking app %s: %w", app, err)
-		}
-		if err := claimProjectApp(root, app, appDir, domains[app]); err != nil {
-			return err
-		}
-		linked = append(linked, app)
-	}
-	if err := groupProjectApps(root, linked); err != nil {
-		return err
-	}
-	main, err := config.FindSite(root.SiteName(root.Entry()))
-	if err != nil {
-		return err
-	}
-	RefreshProjectValues(main)
 	return nil
 }
 

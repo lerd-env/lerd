@@ -237,6 +237,13 @@ func TestIsLoopbackOnlyPath(t *testing.T) {
 		// does; one instance's worker toggles like any other worker.
 		{"/api/sites/myapp.test/instance:add", true},
 		{"/api/sites/myapp.test/instance:remove", true},
+		// A project change writes the root .lerd.yaml and links every app; the read
+		// stays open, its values sent only with full access.
+		{"/api/sites/myapp.test/project:app-add", true},
+		{"/api/sites/myapp.test/project:app-remove", true},
+		{"/api/sites/myapp.test/project:entry", true},
+		{"/api/sites/myapp.test/project:values", true},
+		{"/api/sites/myapp.test/project", false},
 		{"/api/sites/myapp.test/worker:queue:start", false},
 		{"/api/sites/git-status", false},
 		{"/api/sites/git-diff", true},

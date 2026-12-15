@@ -42,6 +42,8 @@ export interface ChoiceOption {
 export interface ProjectQuestions {
   dir: string;
   kind: string;
+  // The project dir is the root of: nothing to ask, its .lerd.yaml links its apps.
+  project?: string;
   kind_choice: boolean;
   kind_options?: ChoiceOption[];
   kind_title?: string;

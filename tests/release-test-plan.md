@@ -2111,6 +2111,12 @@ from its root and removes it again.
       `server`'s instance `eu` over the instance's own URL
 - [ ] With an instance `web` declared on `edge`, `lerd link` at the root
       refuses the app `web`, naming the instance, and links no app
+- [ ] The dashboard's project dialog names the entry and the full path of the
+      root `.lerd.yaml`; a value saved there is written to the root and reaches
+      `edge`'s `.env`, and moving the entry while linked is refused with the
+      message `lerd link` gives
+- [ ] Linking the project's root from the dashboard links every app, the
+      entry on the project's domain
 
 ## Sign-off
 

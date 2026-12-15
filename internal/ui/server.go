@@ -4291,6 +4291,12 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A project's apps as its root .lerd.yaml lists them; the project:* POSTs edit it.
+	if action == "project" && r.Method == http.MethodGet {
+		handleSiteProject(w, r, domain)
+		return
+	}
+
 	if action == "unlink:preview" && r.Method == http.MethodGet {
 		handleSiteUnlinkPreview(w, r, domain)
 		return
@@ -4793,6 +4799,9 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, SiteActionResponse{OK: true})
+		return
+	case "project:app-add", "project:app-remove", "project:entry", "project:values":
+		handleSiteProjectEdit(w, r, site, action)
 		return
 	case "instance:add", "instance:remove":
 		name := r.URL.Query().Get("name")

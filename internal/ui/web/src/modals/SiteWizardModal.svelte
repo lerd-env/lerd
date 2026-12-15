@@ -70,7 +70,11 @@
   let resuming = $state(true);
   let error = $state('');
   let warning = $state('');
-  const site = $derived($sites.find((s) => s.path === dir));
+  // A project's root is no site: its entry app, the group main beneath it, stands in.
+  const site = $derived(
+    $sites.find((s) => s.path === dir) ??
+      $sites.find((s) => s.project && s.path?.startsWith(dir + '/') && !s.group_subdomain)
+  );
   const domain = $derived(site?.domain ?? '');
 
   // Directories that are already sites, so the browser can mark them and the
@@ -184,6 +188,12 @@
     busy = true;
     try {
       const q = await projectQuestions(dir);
+      // A project's root asks nothing: lerd link there links every app.
+      if (q.project) {
+        busy = false;
+        await linkProjectRoot();
+        return;
+      }
       questions = q;
       answers = {
         kind: q.kind,
@@ -259,6 +269,14 @@
     await afterRun('link');
   }
 
+  // linkProjectRoot links a project's root as lerd link does there, then ends on
+  // its entry app; the setup steps are each app's, run in that app.
+  async function linkProjectRoot() {
+    if (!(await runAndWait({ kind: 'link', dir }, m.siteWizard_linking()))) return;
+    if (!alive) return;
+    await afterRun('link');
+  }
+
   // linkedSite refreshes the site list the link just added to, so the wizard can
   // end on the new site, then moves on to its steps.
   async function linkedSite() {
@@ -276,6 +294,12 @@
         await loadQuestions();
         return;
       case 'link': {
+        await loadSites();
+        if (site && site.path !== dir) {
+          step = 'done';
+          persist();
+          return;
+        }
         const envOk = await runAndWait({ kind: 'env', dir }, m.siteWizard_configuringEnv());
         if (!alive) return;
         if (!envOk) {
