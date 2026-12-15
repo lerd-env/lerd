@@ -170,6 +170,8 @@ export interface Site {
   tunnel_tool?: string;
   tunnel_external?: boolean;
   framework_workers?: FrameworkWorker[];
+  // Plugin processes run for the site, switched on and off like its workers.
+  plugin_processes?: FrameworkWorker[];
   worker_options?: Record<string, WorkerOption[]>;
   last_request_at?: number;
   request_count?: number;
@@ -257,7 +259,8 @@ export function siteWorkerFailing(s: Site): boolean {
       s.horizon_failing ||
       s.schedule_failing ||
       s.reverb_failing ||
-      (s.framework_workers || []).some((w) => w.failing)
+      (s.framework_workers || []).some((w) => w.failing) ||
+      (s.plugin_processes || []).some((w) => w.failing)
   );
 }
 
@@ -279,6 +282,7 @@ export function siteHasLogSources(s: Site): boolean {
       s.schedule_running ||
       s.reverb_running ||
       (s.framework_workers || []).some((w) => w.running) ||
+      (s.plugin_processes || []).some((w) => w.running) ||
       siteWorkerFailing(s)
   );
 }
@@ -336,7 +340,7 @@ function workerColorByName(name: string): WorkerDotColor {
 }
 
 function workerDot(s: Site, name: string): WorkerDot {
-  const fw = (s.framework_workers || []).find((w) => w.name === name);
+  const fw = [...(s.framework_workers || []), ...(s.plugin_processes || [])].find((w) => w.name === name);
   const label = builtinWorkerLabels[name]?.() ?? (fw?.label || name);
   return { color: workerColorByName(name), label };
 }
@@ -351,6 +355,7 @@ export function runningWorkerDots(s: Site): WorkerDot[] {
   if (s.schedule_running) names.push('schedule');
   if (s.reverb_running) names.push('reverb');
   for (const w of s.framework_workers || []) if (w.running) names.push(w.name);
+  for (const w of s.plugin_processes || []) if (w.running) names.push(w.name);
   return names.map((n) => workerDot(s, n));
 }
 
@@ -374,6 +379,7 @@ export function siteHasWorkers(s: Site): boolean {
       s.stripe_running ||
       s.stripe_secret_set ||
       (s.framework_workers && s.framework_workers.length > 0) ||
+      (s.plugin_processes && s.plugin_processes.length > 0) ||
       (s.idle_suspended_workers && s.idle_suspended_workers.length > 0)
   );
 }

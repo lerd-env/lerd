@@ -387,7 +387,11 @@ var permissionQuestions = map[string]permissionQuestion{
 func processSummary(p *plugins.Plugin) string {
 	parts := make([]string, 0, len(p.Processes))
 	for _, proc := range p.Processes {
-		parts = append(parts, proc.Name+" ("+proc.Run+")")
+		run := proc.Run
+		if proc.Site {
+			run += ", per site"
+		}
+		parts = append(parts, proc.Name+" ("+run+")")
 	}
 	return strings.Join(parts, ", ")
 }

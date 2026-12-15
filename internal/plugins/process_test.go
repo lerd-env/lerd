@@ -1,12 +1,16 @@
 package plugins
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 func TestReadManifest_Processes(t *testing.T) {
@@ -221,4 +225,92 @@ func TestPlace_ReportsAProcessTheUpdateLeftRunning(t *testing.T) {
 	if p == nil || p.Name != "relay" {
 		t.Errorf("the update should still be in place, got %v", p)
 	}
+}
+
+// A site process's unit carries the site after an underscore, which neither a
+// plugin nor a process name can hold, so each unit maps back to exactly one
+// plugin, process and site, whatever dashes the plugin and site names carry.
+func TestSiteProcessUnit_RoundTrips(t *testing.T) {
+	cases := []struct{ plugin, process, site string }{
+		{"relay", "server", "shop"},
+		{"my-relay", "server", "admin-shop"},
+		{"a-b", "c", "d_e-f"},
+	}
+	for _, c := range cases {
+		unit := SiteProcessUnit(c.plugin, c.process, c.site)
+		if !IsProcessUnit(unit) {
+			t.Errorf("%s: IsProcessUnit should hold", unit)
+		}
+		plugin, process, site, ok := ParseProcessUnit(unit)
+		if !ok || plugin != c.plugin || process != c.process || site != c.site {
+			t.Errorf("ParseProcessUnit(%s) = %q, %q, %q, %v", unit, plugin, process, site, ok)
+		}
+		if _, _, ok := ProcessOfUnit(unit); ok {
+			t.Errorf("%s: a site unit must not pass for a process that belongs to no site", unit)
+		}
+	}
+	plugin, process, site, ok := ParseProcessUnit(ProcessUnit("my-relay", "server"))
+	if !ok || plugin != "my-relay" || process != "server" || site != "" {
+		t.Errorf("a process that belongs to no site parses with no site, got %q, %q, %q, %v", plugin, process, site, ok)
+	}
+	for _, bad := range []string{"lerd-plugin-relay-server_", "lerd-queue-shop", "lerd-plugin-relay_shop"} {
+		if _, _, _, ok := ParseProcessUnit(bad); ok {
+			t.Errorf("ParseProcessUnit(%s) should fail", bad)
+		}
+	}
+}
+
+// A site process gets its site the way a site command does, beside its name.
+func TestSiteProcessCommand(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := writePlugin(t, t.TempDir(), "relay", "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/run, site: true}\n  - {name: hub, run: bin/run}\n")
+	p, err := ReadPlugin(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proc, _ := p.Process("server"); !proc.Site {
+		t.Fatal("site: true should mark the process as running for a site")
+	}
+	site := &config.Site{Name: "shop", Path: "/srv/shop", Domains: []string{"shop.test"}}
+	cmd, err := p.SiteProcessCommand("server", site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"LERD_PROCESS=server", "LERD_SITE=shop", "LERD_SITE_PATH=/srv/shop", "LERD_DOMAIN=shop.test"} {
+		if !slices.Contains(cmd.Env, want) {
+			t.Errorf("env lacks %s", want)
+		}
+	}
+	if _, err := p.SiteProcessCommand("hub", site); err == nil {
+		t.Error("a process that belongs to no site must refuse a site")
+	}
+	if _, err := p.ProcessCommand("server"); err == nil {
+		t.Error("a site process must refuse to run without its site")
+	}
+}
+
+// Turning a process into a site process turns one unit into one per site, so
+// an update doing it is asked again, while an answer for processes that never
+// ran per site survives the release that added the key.
+func TestProcessState_SiteFlipAsksAgain(t *testing.T) {
+	isolate(t)
+	writePlugin(t, Dir(), "relay", "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/run}\n")
+	if err := SetPermission("relay", PermissionProcess, true); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := Find("relay")
+	if got := Scope(p, PermissionProcess); got != scopeOf("server bin/run") {
+		t.Fatalf("a process that belongs to no site changed its scope: %s", got)
+	}
+	writePlugin(t, Dir(), "relay", "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/run, site: true}\n")
+	p, _ = Find("relay")
+	if got := PermissionState(p, PermissionProcess); got != PermissionPending {
+		t.Fatalf("after turning the process into a site process: %q, want pending", got)
+	}
+}
+
+func scopeOf(lines ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+	return hex.EncodeToString(sum[:])
 }

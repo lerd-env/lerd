@@ -53,7 +53,7 @@ func TestPluginProcessRun_ExecsTheDeclaredProcess(t *testing.T) {
 	dir := writeProcessPlugin(t)
 	got := swapExecPluginProcess(t)
 
-	if err := runPluginProcess("relay", "server"); err != nil {
+	if err := runPluginProcess("relay", "server", ""); err != nil {
 		t.Fatalf("runPluginProcess: %v", err)
 	}
 	if len(*got) != 1 {
@@ -75,7 +75,7 @@ func TestPluginProcessRun_GoneEndsWithoutExec(t *testing.T) {
 	got := swapExecPluginProcess(t)
 
 	for _, c := range [][2]string{{"relay", "nope"}, {"ghost", "server"}} {
-		if err := runPluginProcess(c[0], c[1]); err != nil {
+		if err := runPluginProcess(c[0], c[1], ""); err != nil {
 			t.Errorf("%v should end without an error, got %v", c, err)
 		}
 	}
@@ -244,7 +244,7 @@ func TestStartPluginProcess_WritesAndStartsItsUnit(t *testing.T) {
 	installNamedProcessPlugin(t, "relay", relayManifest)
 	f := fakeUnits(t)
 
-	if err := StartPluginProcess("relay", "server"); err != nil {
+	if err := StartPluginProcess("relay", "server", ""); err != nil {
 		t.Fatalf("StartPluginProcess: %v", err)
 	}
 	content := f.units["lerd-plugin-relay-server"]
@@ -254,7 +254,7 @@ func TestStartPluginProcess_WritesAndStartsItsUnit(t *testing.T) {
 	if f.reloads != 1 || f.states["lerd-plugin-relay-server"] != "active" {
 		t.Errorf("reloads %d, state %q", f.reloads, f.states["lerd-plugin-relay-server"])
 	}
-	if err := StartPluginProcess("relay", "server"); err != nil {
+	if err := StartPluginProcess("relay", "server", ""); err != nil {
 		t.Fatal(err)
 	}
 	if f.reloads != 1 {
@@ -265,10 +265,10 @@ func TestStartPluginProcess_WritesAndStartsItsUnit(t *testing.T) {
 func TestStartPluginProcess_RefusesWhatTheManifestDoesNotDeclare(t *testing.T) {
 	installNamedProcessPlugin(t, "relay", relayManifest)
 	f := fakeUnits(t)
-	if err := StartPluginProcess("relay", "nope"); err == nil || !strings.Contains(err.Error(), `"nope"`) {
+	if err := StartPluginProcess("relay", "nope", ""); err == nil || !strings.Contains(err.Error(), `"nope"`) {
 		t.Errorf("an undeclared process should be refused by name, got %v", err)
 	}
-	if err := StartPluginProcess("ghost", "server"); err == nil {
+	if err := StartPluginProcess("ghost", "server", ""); err == nil {
 		t.Error("a plugin that is not installed should be refused")
 	}
 	if len(f.units) != 0 {
@@ -279,16 +279,16 @@ func TestStartPluginProcess_RefusesWhatTheManifestDoesNotDeclare(t *testing.T) {
 func TestStopPluginProcess_StopsAndRemovesItsUnit(t *testing.T) {
 	installNamedProcessPlugin(t, "relay", relayManifest)
 	f := fakeUnits(t)
-	if err := StartPluginProcess("relay", "server"); err != nil {
+	if err := StartPluginProcess("relay", "server", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := StopPluginProcess("relay", "server"); err != nil {
+	if err := StopPluginProcess("relay", "server", ""); err != nil {
 		t.Fatalf("StopPluginProcess: %v", err)
 	}
 	if _, ok := f.units["lerd-plugin-relay-server"]; ok || f.states["lerd-plugin-relay-server"] != "inactive" {
 		t.Errorf("unit still there or running: %v %v", f.units, f.states)
 	}
-	if err := StopPluginProcess("relay", "bad-name"); err == nil {
+	if err := StopPluginProcess("relay", "bad-name", ""); err == nil {
 		t.Error("a name that is not a process name should be refused")
 	}
 }
@@ -298,7 +298,7 @@ func TestStopPluginProcess_StopsAndRemovesItsUnit(t *testing.T) {
 func TestStopFromCLI_InsideTheProcessGoesThroughLerdUI(t *testing.T) {
 	installNamedProcessPlugin(t, "relay", relayManifest)
 	f := fakeUnits(t)
-	if err := StartPluginProcess("relay", "server"); err != nil {
+	if err := StartPluginProcess("relay", "server", ""); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
@@ -312,7 +312,7 @@ func TestStopFromCLI_InsideTheProcessGoesThroughLerdUI(t *testing.T) {
 	t.Setenv("LERD_API_URL", srv.URL)
 	t.Setenv("LERD_API_TOKEN", "tok")
 
-	if err := stopPluginProcessFromCLI("relay", "server"); err != nil {
+	if err := stopPluginProcessFromCLI("relay", "server", ""); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(got, []string{"POST /api/plugin-processes/server/stop tok"}) {
@@ -324,7 +324,7 @@ func TestStopFromCLI_InsideTheProcessGoesThroughLerdUI(t *testing.T) {
 
 	// Another plugin's process, or lerd-ui down, stops in place.
 	t.Setenv("LERD_PLUGIN_NAME", "other")
-	if err := stopPluginProcessFromCLI("relay", "server"); err != nil {
+	if err := stopPluginProcessFromCLI("relay", "server", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := f.units["lerd-plugin-relay-server"]; ok || len(got) != 1 {
@@ -341,7 +341,7 @@ func TestStopFromCLI_ReportsWhatLerdUIRefused(t *testing.T) {
 	t.Setenv("LERD_PLUGIN_NAME", "relay")
 	t.Setenv("LERD_API_URL", srv.URL)
 	t.Setenv("LERD_API_TOKEN", "tok")
-	if err := stopPluginProcessFromCLI("relay", "nope"); err == nil || !strings.Contains(err.Error(), "declares no process nope") {
+	if err := stopPluginProcessFromCLI("relay", "nope", ""); err == nil || !strings.Contains(err.Error(), "declares no process nope") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -349,7 +349,7 @@ func TestStopFromCLI_ReportsWhatLerdUIRefused(t *testing.T) {
 func TestPluginProcessStates(t *testing.T) {
 	installNamedProcessPlugin(t, "relay", relayManifest)
 	f := fakeUnits(t)
-	if err := StartPluginProcess("relay", "server"); err != nil {
+	if err := StartPluginProcess("relay", "server", ""); err != nil {
 		t.Fatal(err)
 	}
 	p, err := plugins.Find("relay")
@@ -398,7 +398,7 @@ func TestStartPluginProcess_ArmsItForLogin(t *testing.T) {
 		setAutostart(t, on)
 		allowProcesses(t, "relay")
 		f := fakeUnits(t)
-		if err := StartPluginProcess("relay", "server"); err != nil {
+		if err := StartPluginProcess("relay", "server", ""); err != nil {
 			t.Fatal(err)
 		}
 		want := map[bool]string{true: "enable:", false: "disable:"}[on] + "lerd-plugin-relay-server"
@@ -415,7 +415,7 @@ func TestStopPluginProcess_KeepsTheUnitWhenTheStopFails(t *testing.T) {
 	f := fakeUnits(t)
 	f.units["lerd-plugin-relay-server"] = "x"
 	f.stopErrs = map[string]error{"lerd-plugin-relay-server": errors.New("job canceled")}
-	if err := StopPluginProcess("relay", "server"); err == nil {
+	if err := StopPluginProcess("relay", "server", ""); err == nil {
 		t.Error("a failed stop must be reported")
 	}
 	if err := RemovePlugin("relay"); err == nil {
@@ -459,7 +459,7 @@ func TestStartPluginProcess_NeedsTheUsersAllowance(t *testing.T) {
 		} else if err := plugins.SetPermission("relay", plugins.PermissionProcess, false); err != nil {
 			t.Fatal(err)
 		}
-		err := StartPluginProcess("relay", "server")
+		err := StartPluginProcess("relay", "server", "")
 		if !errors.Is(err, ErrProcessesNotAllowed) || !strings.Contains(err.Error(), "lerd plugin process on relay") {
 			t.Errorf("err = %v", err)
 		}
@@ -476,7 +476,7 @@ func TestPluginProcessRun_NotAllowedEndsWithoutExec(t *testing.T) {
 	if err := plugins.SetPermission("relay", plugins.PermissionProcess, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := runPluginProcess("relay", "server"); err != nil {
+	if err := runPluginProcess("relay", "server", ""); err != nil {
 		t.Fatalf("a refused process must end cleanly so its unit does not restart: %v", err)
 	}
 	if len(*execs) != 0 {
@@ -488,7 +488,7 @@ func TestPluginProcessRun_NotAllowedEndsWithoutExec(t *testing.T) {
 func TestDenyingProcesses_StopsThem(t *testing.T) {
 	installNamedProcessPlugin(t, "relay", relayManifest)
 	f := fakeUnits(t)
-	if err := StartPluginProcess("relay", "server"); err != nil {
+	if err := StartPluginProcess("relay", "server", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := plugins.SetPermission("relay", plugins.PermissionProcess, false); err != nil {
@@ -508,7 +508,7 @@ func TestRemovePlugin_WithNoSupervisorRunning(t *testing.T) {
 	prev := supervisedProcessRunning
 	supervisedProcessRunning = func(string) bool { return false }
 	t.Cleanup(func() { supervisedProcessRunning = prev })
-	if err := StopPluginProcess("relay", "server"); err != nil {
+	if err := StopPluginProcess("relay", "server", ""); err != nil {
 		t.Fatalf("StopPluginProcess: %v", err)
 	}
 	f.units["lerd-plugin-relay-server"] = "x"
@@ -562,7 +562,7 @@ func TestRemovePlugin_KeepsAProcessTheRestartingSupervisorLeftRunning(t *testing
 // A process that keeps crashing must reach failed on systemd instead of
 // restarting every few seconds forever.
 func TestPluginProcessUnit_HasAStartLimit(t *testing.T) {
-	content := pluginProcessUnitContent("relay", "server")
+	content := pluginProcessUnitContent("relay", "server", "")
 	unit, _, _ := strings.Cut(content, "[Service]")
 	if !strings.Contains(unit, "StartLimitIntervalSec=60\n") || !strings.Contains(unit, "StartLimitBurst=5\n") {
 		t.Errorf("no start limit in [Unit]:\n%s", content)
@@ -575,7 +575,7 @@ func TestStopPluginProcess_DisablesBeforeRemoving(t *testing.T) {
 	installNamedProcessPlugin(t, "relay", relayManifest)
 	f := fakeUnits(t)
 	f.units["lerd-plugin-relay-server"] = "x"
-	if err := StopPluginProcess("relay", "server"); err != nil {
+	if err := StopPluginProcess("relay", "server", ""); err != nil {
 		t.Fatal(err)
 	}
 	disable := slices.Index(f.calls, "disable:lerd-plugin-relay-server")
@@ -675,7 +675,7 @@ func TestPluginProcessUnit_QuotesTheBinary(t *testing.T) {
 	if !strings.Contains(bin, " ") {
 		t.Skipf("binary path %q has no space to quote", bin)
 	}
-	content := pluginProcessUnitContent("relay", "server")
+	content := pluginProcessUnitContent("relay", "server", "")
 	if got := services.UnitExecBinary(content); got != bin {
 		t.Errorf("unit runs %q, want %q:\n%s", got, bin, content)
 	}
@@ -704,5 +704,176 @@ func TestLastEnvWins(t *testing.T) {
 	want := []string{"PATH=/opt/lerd/bin:/usr/bin", "HOME=/h", "LERD_PROCESS=server"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+const siteRelayManifest = "api_version: 1\nname: relay\nprocesses:\n  - {name: server, run: bin/serve}\n  - {name: tunnel, run: bin/serve, site: true}\n"
+
+func addProcessSite(t *testing.T, name string, paused bool) {
+	t.Helper()
+	if err := config.AddSite(config.Site{Name: name, Path: t.TempDir(), Domains: []string{name + ".test"}, Paused: paused}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A site process runs as one unit per site the plugin starts it for, its unit
+// running the process back through lerd with the site named.
+func TestStartPluginProcess_RunsASiteProcessPerSite(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", siteRelayManifest)
+	addProcessSite(t, "shop", false)
+	addProcessSite(t, "blog-two", false)
+	f := fakeUnits(t)
+
+	for _, site := range []string{"shop", "blog-two"} {
+		if err := StartPluginProcess("relay", "tunnel", site); err != nil {
+			t.Fatalf("start for %s: %v", site, err)
+		}
+	}
+	content := f.units["lerd-plugin-relay-tunnel_shop"]
+	if !strings.Contains(content, " plugin process run relay tunnel 'shop'\n") {
+		t.Errorf("unit content:\n%s", content)
+	}
+	if f.states["lerd-plugin-relay-tunnel_shop"] != "active" || f.states["lerd-plugin-relay-tunnel_blog-two"] != "active" {
+		t.Errorf("states = %v", f.states)
+	}
+	if err := StopPluginProcess("relay", "tunnel", "shop"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.units["lerd-plugin-relay-tunnel_shop"]; ok {
+		t.Error("the stopped site's unit is still there")
+	}
+	if _, ok := f.units["lerd-plugin-relay-tunnel_blog-two"]; !ok {
+		t.Error("stopping one site's unit took another site's down")
+	}
+}
+
+// A site process needs a linked site that is not paused, and a process that
+// belongs to no site refuses one, so no unit is written for either mistake.
+func TestStartPluginProcess_RefusesAWrongSite(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", siteRelayManifest)
+	addProcessSite(t, "shop", false)
+	addProcessSite(t, "asleep", true)
+	for _, odd := range []string{"odd%name", "a$HOME", "-flag", "shop*"} {
+		addProcessSite(t, odd, false)
+	}
+	f := fakeUnits(t)
+	cases := []struct{ process, site, want string }{
+		{"tunnel", "", "runs for a site"},
+		{"server", "shop", "belongs to no site"},
+		{"tunnel", "ghost", `"ghost"`},
+		{"tunnel", "asleep", "paused"},
+		{"tunnel", "odd%name", `"odd%name"`},
+		{"tunnel", "a$HOME", `"a$HOME"`},
+		{"tunnel", "-flag", `"-flag"`},
+		{"tunnel", "shop*", `"shop*"`},
+	}
+	for _, c := range cases {
+		if err := StartPluginProcess("relay", c.process, c.site); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("start %s for %q: want %q, got %v", c.process, c.site, c.want, err)
+		}
+	}
+	if len(f.units) != 0 {
+		t.Errorf("nothing should be written, got %v", f.units)
+	}
+}
+
+// The unit's run hands the process its site the way a site command gets it,
+// and a site that went away since ends the unit cleanly.
+func TestPluginProcessRun_HandsASiteProcessItsSite(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", siteRelayManifest)
+	addProcessSite(t, "shop", false)
+	got := swapExecPluginProcess(t)
+
+	if err := runPluginProcess("relay", "tunnel", "shop"); err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != 1 || !slices.Contains((*got)[0].Env, "LERD_SITE=shop") || !slices.Contains((*got)[0].Env, "LERD_DOMAIN=shop.test") {
+		t.Fatalf("exec = %v", *got)
+	}
+	if err := runPluginProcess("relay", "tunnel", "ghost"); err != nil {
+		t.Errorf("a site that is gone should end without an error, got %v", err)
+	}
+	if len(*got) != 1 {
+		t.Errorf("nothing should run for a site that is gone, got %d", len(*got))
+	}
+}
+
+// Taking the allowance back, removing or revoking the plugin all go through
+// the same sweep, which takes the site units along with the rest.
+func TestStopPluginProcesses_TakesTheSiteUnits(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", siteRelayManifest)
+	f := fakeUnits(t)
+	for _, u := range []string{"lerd-plugin-relay-server", "lerd-plugin-relay-tunnel_shop", "lerd-plugin-relay-tunnel_blog-two", "lerd-plugin-relay-two-tunnel_shop"} {
+		f.units[u] = "x"
+		f.states[u] = "active"
+	}
+	if err := StopPluginProcesses("relay"); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{"lerd-plugin-relay-server", "lerd-plugin-relay-tunnel_shop", "lerd-plugin-relay-tunnel_blog-two"} {
+		if _, ok := f.units[u]; ok {
+			t.Errorf("%s is still there", u)
+		}
+	}
+	if _, ok := f.units["lerd-plugin-relay-two-tunnel_shop"]; !ok {
+		t.Error("another plugin's site unit was taken down")
+	}
+}
+
+// An update that turns a process into a site process, or back, stops the
+// units started the other way, which the new manifest no longer runs.
+func TestStopUndeclaredPluginProcesses_StopsUnitsOfTheOtherKind(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", siteRelayManifest)
+	f := fakeUnits(t)
+	for _, u := range []string{"lerd-plugin-relay-server", "lerd-plugin-relay-server_shop", "lerd-plugin-relay-tunnel", "lerd-plugin-relay-tunnel_shop"} {
+		f.units[u] = "x"
+		f.states[u] = "active"
+	}
+	p, err := plugins.Find("relay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := StopUndeclaredPluginProcesses(p); err != nil {
+		t.Fatal(err)
+	}
+	for u, want := range map[string]bool{"lerd-plugin-relay-server": true, "lerd-plugin-relay-server_shop": false, "lerd-plugin-relay-tunnel": false, "lerd-plugin-relay-tunnel_shop": true} {
+		if _, ok := f.units[u]; ok != want {
+			t.Errorf("%s kept = %v, want %v", u, ok, want)
+		}
+	}
+}
+
+// A site process reports one state per site it runs for, and inactive with no
+// site when it runs for none.
+func TestPluginProcessStates_ListsEachSite(t *testing.T) {
+	installNamedProcessPlugin(t, "relay", siteRelayManifest)
+	f := fakeUnits(t)
+	f.units["lerd-plugin-relay-tunnel_shop"] = "x"
+	f.states["lerd-plugin-relay-tunnel_shop"] = "active"
+	f.units["lerd-plugin-relay-tunnel_blog"] = "x"
+	f.states["lerd-plugin-relay-tunnel_blog"] = "failed"
+	p, err := plugins.Find("relay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := PluginProcessStates(p)
+	want := []PluginProcessState{{Name: "server", State: "inactive"}, {Name: "tunnel", Site: "blog", State: "failed"}, {Name: "tunnel", Site: "shop", State: "active"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("states = %+v, want %+v", got, want)
+	}
+	delete(f.units, "lerd-plugin-relay-tunnel_shop")
+	delete(f.units, "lerd-plugin-relay-tunnel_blog")
+	got = PluginProcessStates(p)
+	want = []PluginProcessState{{Name: "server", State: "inactive"}, {Name: "tunnel", State: "inactive"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("with no site: states = %+v, want %+v", got, want)
+	}
+}
+
+// The question names a site process as one, since it runs once per site.
+func TestProcessSummary_NamesSiteProcesses(t *testing.T) {
+	p := &plugins.Plugin{Manifest: plugins.Manifest{Processes: []plugins.Process{{Name: "hub", Run: "bin/serve"}, {Name: "tunnel", Run: "bin/serve", Site: true}}}}
+	if got, want := processSummary(p), "hub (bin/serve), tunnel (bin/serve, per site)"; got != want {
+		t.Errorf("processSummary = %q, want %q", got, want)
 	}
 }

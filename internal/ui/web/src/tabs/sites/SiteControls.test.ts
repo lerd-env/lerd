@@ -168,3 +168,25 @@ describe('SiteControls on an app with instances', () => {
     vi.unstubAllGlobals();
   });
 });
+
+// A site plugin process is a worker the plugin brings: a switch like the rest,
+// asleep while the site sleeps.
+describe('SiteControls plugin processes', () => {
+  it('toggles a site plugin process like a worker', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { calls.push(String(url)); return new Response('{"ok":true}'); }));
+    const page = render(SiteControls, {
+      props: {
+        site: site({
+          custom_container: false,
+          plugin_processes: [{ name: 'plugin-relay-tunnel', label: 'relay/tunnel', running: true }]
+        })
+      }
+    });
+    const tunnel = page.getAllByRole('button', { name: /relay\/tunnel/ })[0];
+    expect(tunnel.hasAttribute('disabled')).toBe(false);
+    await fireEvent.click(tunnel);
+    expect(calls.some((u) => u.includes('worker:plugin-relay-tunnel:stop'))).toBe(true);
+    vi.unstubAllGlobals();
+  });
+});

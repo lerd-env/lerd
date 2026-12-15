@@ -585,6 +585,21 @@
               : 'Start ' + shortLabel}
         />
       {/each}
+
+      {#each site.plugin_processes || [] as p (p.name)}
+        {@const label = p.label || p.name}
+        <WorkerControl
+          {label}
+          running={Boolean(p.running)}
+          asleep={asleepWorkers.has(p.name)}
+          failing={Boolean(p.failing)}
+          loading={isPending('worker:' + p.name)}
+          disabled={isPending('worker:' + p.name)}
+          onToggle={() => transition('worker:' + p.name, !p.running, () => toggleWorker(site, p))}
+          onLogs={logsFor('plugin:' + p.name)}
+          title={p.running ? m.sites_controls_workerToggle_on({ label }) : m.sites_controls_workerToggle_off({ label })}
+        />
+      {/each}
     {/if}
 
     <div class="ml-auto flex items-center gap-3 shrink-0">
