@@ -14,6 +14,9 @@ export interface WizardState {
   starter?: string;
   runId?: string;
   runKind?: string;
+  // The project the picked dir is the root of, so a reopened done step still
+  // ends on its entry app.
+  rootProject?: string;
   // Setup steps still to run, head first, so a parked setup resumes with the
   // rest of its list rather than an empty one.
   queue?: string[];

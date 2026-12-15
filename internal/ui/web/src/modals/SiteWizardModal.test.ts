@@ -447,6 +447,21 @@ describe('SiteWizardModal', () => {
     await waitFor(() => expect(goToTab).toHaveBeenCalledWith('sites', 'acme.test'));
   });
 
+  // A reload after a root link lands on the done step, which only knows the
+  // entry app through the project the root was linked as.
+  it('still ends on the entry app after a reload of a linked project root', async () => {
+    sites.set([{ name: 'acme-edge', domain: 'acme.test', path: '/home/u/acme/apps/edge', project: 'acme' } as never]);
+    localStorage.setItem(
+      'lerd.siteWizard',
+      JSON.stringify({ step: 'done', dir: '/home/u/acme', rootProject: 'acme' })
+    );
+
+    render(SiteWizardModal);
+    await fireEvent.click(await screen.findByText('View in Dashboard'));
+
+    expect(goToTab).toHaveBeenCalledWith('sites', 'acme.test');
+  });
+
   // No step is ever required, so a list with nothing ticked just finishes.
   it('offers only finishing while no setup step is ticked', async () => {
     sites.set([{ domain: 'acme.test', path: '/home/u/acme' } as never]);

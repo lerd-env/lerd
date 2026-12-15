@@ -125,7 +125,8 @@
       starter,
       queue,
       runId: runId || undefined,
-      runKind: runKind || undefined
+      runKind: runKind || undefined,
+      rootProject: rootProject || undefined
     });
   }
 
@@ -443,6 +444,7 @@
       queue = saved.queue ?? [];
       runId = saved.runId ?? '';
       runKind = saved.runKind ?? '';
+      rootProject = saved.rootProject ?? '';
 
       // A run this wizard started, still in the registry: following it replays
       // what it printed, and returns straight away when it has already ended.
