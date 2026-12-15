@@ -72,7 +72,7 @@ func runToolsUpdate(_ *cobra.Command, _ []string) error {
 var updateToolFn = updateTool
 
 // updateTool reinstalls one tool at its pinned version. fnm, mise and the
-// Laravel CLI go through their archive extract; composer is a plain binary swap.
+// shimmed tools go through their archive extract; composer is a plain binary swap.
 func updateTool(pins *pinnedTools, name string) error {
 	switch name {
 	case "nginx":
@@ -85,9 +85,10 @@ func updateTool(pins *pinnedTools, name string) error {
 			return fmt.Errorf("mise update: %w", err)
 		}
 		return installMise(pins, home, io.Discard)
-	case "laravel-cli":
-		return installLaravelCLI(pins, io.Discard)
 	default:
+		if shim, ok := tools.ShimFor(name); ok {
+			return installShimmedTool(pins, name, shim, io.Discard)
+		}
 		return replaceTool(pins, name, tools.Path(name), io.Discard)
 	}
 }

@@ -3,7 +3,6 @@ package cli
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/tools"
+	"github.com/ulikunitz/xz"
 )
 
 // laravelCLIRelease serves an archive shaped like the CLI's releases: a folder
@@ -23,8 +23,11 @@ import (
 func laravelCLIRelease(t *testing.T, version string) *pinnedTools {
 	t.Helper()
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gz)
+	xw, err := xz.NewWriter(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := tar.NewWriter(xw)
 	for name, body := range map[string]string{
 		"README.md": "readme",
 		"laravel":   "#!/bin/sh\necho \"cli $*\"\ncommand -v php\n",
@@ -37,13 +40,13 @@ func laravelCLIRelease(t *testing.T, version string) *pinnedTools {
 		}
 	}
 	tw.Close()
-	gz.Close()
+	xw.Close()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write(buf.Bytes()) }))
 	t.Cleanup(srv.Close)
 	return &pinnedTools{m: &tools.Manifest{Tools: map[string]tools.Tool{"laravel-cli": {
 		Version: version,
 		URL:     srv.URL + "/{asset}",
-		Assets:  map[string]string{runtime.GOOS + "/" + runtime.GOARCH: "cli.tar.gz"},
+		Assets:  map[string]string{runtime.GOOS + "/" + runtime.GOARCH: "cli.tar.xz"},
 	}}}}
 }
 
@@ -162,5 +165,15 @@ func TestLaravelShim_newSilencesTheSelfUpdate(t *testing.T) {
 	got, err := os.ReadFile(cache)
 	if err != nil || strings.TrimSpace(string(got)) != "0.5.5" {
 		t.Errorf("latest-version = %q (%v), want 0.5.5", got, err)
+	}
+}
+
+// A host with GNU tar but no xz cannot unpack the release with tar, so nothing
+// outside lerd may be needed.
+func TestInstallLaravelCLI_needsNoHostTools(t *testing.T) {
+	laravelCLIHome(t)
+	t.Setenv("PATH", t.TempDir())
+	if err := updateTool(laravelCLIRelease(t, "0.5.5"), "laravel-cli"); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -17,7 +17,7 @@ import (
 )
 
 // downloadBinaries fetches the host tools lerd drives that are not on disk yet:
-// composer, the Node version manager, the Laravel CLI and phpantom_lsp.
+// composer, the Node version manager, the shimmed tools and phpantom_lsp.
 func downloadBinaries(w io.Writer) error {
 	var pins pinnedTools
 
@@ -48,11 +48,15 @@ func downloadBinaries(w io.Writer) error {
 		removeFnmBinary()
 	}
 
-	// Best-effort: only `laravel new` needs it, and the laravel shim still runs a
-	// laravel/installer from composer without it.
-	if _, err := os.Stat(tools.Path("laravel-cli")); os.IsNotExist(err) {
-		if err := installLaravelCLI(&pins, w); err != nil {
-			feedback.WarnOn(w, "%v; `laravel new` needs it, run `lerd install` again to retry", err)
+	// Tools that run as a command of their own. Best-effort: nothing else in lerd
+	// needs them, and their shim falls back to a composer global of that name.
+	for _, name := range tools.ShimmedNames() {
+		if _, err := os.Stat(tools.Path(name)); !os.IsNotExist(err) {
+			continue
+		}
+		shim, _ := tools.ShimFor(name)
+		if err := installShimmedTool(&pins, name, shim, w); err != nil {
+			feedback.WarnOn(w, "%v; `%s` needs it, run `lerd install` again to retry", err, shim.Command)
 		}
 	}
 

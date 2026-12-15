@@ -31,11 +31,17 @@ tools:
       darwin/amd64: fnm-macos.zip
       darwin/arm64: fnm-macos.zip
   # The CLI behind `laravel new`. The musl build is static, so it runs on any
-  # distro; upstream ships none for arm64. Named apart from the laravel shim,
-  # which shares its directory.
+  # distro; upstream ships none for arm64. shim.command is the name it runs under
+  # on PATH, and the binary's name in its archive. It cannot turn off its own
+  # updater, so pin_cache hands it the pin as the answer to its daily check.
   laravel-cli:
     version: "0.5.5"
     url: https://github.com/laravel/cli-releases/releases/download/v{version}/{asset}
+    shim:
+      command: laravel
+      pin_cache:
+        before: new
+        file: .laravel/latest-version
     assets:
       linux/amd64: laravel-cli-x86_64-unknown-linux-musl.tar.xz
       linux/arm64: laravel-cli-aarch64-unknown-linux-gnu.tar.xz

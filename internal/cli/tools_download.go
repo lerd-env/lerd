@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"archive/tar"
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -20,6 +22,7 @@ import (
 	"github.com/geodro/lerd/internal/nativephp"
 	nodeDet "github.com/geodro/lerd/internal/node"
 	"github.com/geodro/lerd/internal/tools"
+	"github.com/ulikunitz/xz"
 )
 
 // pinnedTools resolves host-tool download URLs for the current platform,
@@ -105,35 +108,64 @@ func installMise(pins *pinnedTools, home string, w io.Writer) error {
 	return nil
 }
 
-// installLaravelCLI downloads the pinned Laravel CLI and swaps it in. It unpacks
-// in a directory of its own, since the archive's binary is called "laravel" and
-// would land on the shim.
-func installLaravelCLI(pins *pinnedTools, w io.Writer) error {
-	stage, err := os.MkdirTemp(config.BinDir(), "laravel-cli-")
+// installShimmedTool downloads a pinned .tar.xz and swaps in the binary it holds.
+// The binary can share its shim's name, so it is unpacked to a temporary file.
+func installShimmedTool(pins *pinnedTools, name string, shim tools.Shim, w io.Writer) error {
+	dest := tools.Path(name)
+	archive := dest + ".tar.xz"
+	defer os.Remove(archive)
+	v, err := pins.download(name, archive, 0644, w)
 	if err != nil {
-		return fmt.Errorf("laravel cli install: %w", err)
+		return fmt.Errorf("%s download: %w", name, err)
 	}
-	defer os.RemoveAll(stage)
-	archive := filepath.Join(stage, "archive")
-	v, err := pins.download("laravel-cli", archive, 0644, w)
-	if err != nil {
-		return fmt.Errorf("laravel cli download: %w", err)
+	defer os.Remove(dest + ".new")
+	if err := extractTarXz(archive, shim.Command, dest+".new"); err != nil {
+		return fmt.Errorf("%s extract: %w", name, err)
 	}
-	extract := exec.Command("tar", "-xf", archive, "-C", stage, "--strip-components=1")
-	extract.Stdout = w
-	extract.Stderr = w
-	if err := extract.Run(); err != nil {
-		return fmt.Errorf("laravel cli extract: %w", err)
+	if err := os.Rename(dest+".new", dest); err != nil {
+		return fmt.Errorf("%s install: %w", name, err)
 	}
-	bin := filepath.Join(stage, "laravel")
-	if err := os.Chmod(bin, 0755); err != nil {
-		return fmt.Errorf("laravel cli install: %w", err)
-	}
-	if err := os.Rename(bin, tools.Path("laravel-cli")); err != nil {
-		return fmt.Errorf("laravel cli install: %w", err)
-	}
-	_ = tools.WriteStamp("laravel-cli", v)
+	_ = tools.WriteStamp(name, v)
 	return nil
+}
+
+// extractTarXz writes the archive's file called binary to dest as an executable.
+// Done in Go because tar needs an xz on the host, which not every distro ships.
+func extractTarXz(archive, binary, dest string) error {
+	f, err := os.Open(archive)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	xr, err := xz.NewReader(bufio.NewReader(f))
+	if err != nil {
+		return err
+	}
+	tr := tar.NewReader(xr)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			return fmt.Errorf("%q not found in the archive", binary)
+		}
+		if err != nil {
+			return err
+		}
+		if hdr.Typeflag == tar.TypeReg && filepath.Base(hdr.Name) == binary {
+			return extractExecutable(dest, tr)
+		}
+	}
+}
+
+func extractExecutable(dest string, r io.Reader) error {
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0755)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, r); err != nil { //nolint:gosec // digest-checked release archive
+		out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 // removeFnmBinary drops lerd's own fnm once another manager drives Node. The

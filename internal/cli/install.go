@@ -29,6 +29,7 @@ import (
 	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/store"
 	lerdSystemd "github.com/geodro/lerd/internal/systemd"
+	"github.com/geodro/lerd/internal/tools"
 	"github.com/geodro/lerd/internal/tray"
 	"github.com/geodro/lerd/internal/version"
 	"github.com/geodro/lerd/internal/webserver"
@@ -1849,19 +1850,22 @@ func shimPreamble(lerdBin string) string {
 	return fmt.Sprintf("#!/bin/sh\nLERD=%q\n[ -x \"$LERD\" ] || LERD=lerd\n", lerdBin)
 }
 
-// laravelShimScript runs the pinned Laravel CLI on lerd's php, or a composer
-// laravel/installer while it is missing. The CLI cannot turn off its self-update,
-// so `new` is handed the pin as the answer its daily check caches in ~/.laravel.
-func laravelShimScript(lerdBin, binDir, composerHome string) string {
-	return shimPreamble(lerdBin) + fmt.Sprintf(`CLI=%q
-if [ -x "$CLI" ]; then
-  if [ "$1" = new ]; then
-    mkdir -p "$HOME/.laravel" && cp "$CLI.version" "$HOME/.laravel/latest-version"
+// toolShimScript runs a pinned tool on lerd's php and composer, or a composer
+// global of the same name while the tool is missing.
+func toolShimScript(lerdBin, binDir, composerHome, name string, shim tools.Shim) string {
+	pinCache := ""
+	if c := shim.PinCache; c.File != "" {
+		pinCache = fmt.Sprintf(`  if [ "$1" = %q ]; then
+    mkdir -p "$HOME/%s" && cp "$TOOL.version" "$HOME/%s"
   fi 2>/dev/null
-  PATH=%q:"$PATH" exec "$CLI" "$@"
+`, c.Before, filepath.Dir(c.File), c.File)
+	}
+	return shimPreamble(lerdBin) + fmt.Sprintf(`TOOL=%q
+if [ -x "$TOOL" ]; then
+%s  PATH=%q:"$PATH" exec "$TOOL" "$@"
 fi
 exec "$LERD" php %q "$@"
-`, filepath.Join(binDir, "laravel-cli"), binDir, filepath.Join(composerHome, "vendor", "bin", "laravel"))
+`, filepath.Join(binDir, name), pinCache, binDir, filepath.Join(composerHome, "vendor", "bin", shim.Command))
 }
 
 func addShellShims(manageNode bool) error {
@@ -1886,9 +1890,12 @@ func addShellShims(manageNode bool) error {
 		return fmt.Errorf("writing composer shim: %w", err)
 	}
 
-	laravelShim := laravelShimScript(lerdBin, binDir, composerHomeDir())
-	if err := os.WriteFile(filepath.Join(binDir, "laravel"), []byte(laravelShim), 0755); err != nil {
-		return fmt.Errorf("writing laravel shim: %w", err)
+	for _, name := range tools.ShimmedNames() {
+		shim, _ := tools.ShimFor(name)
+		script := toolShimScript(lerdBin, binDir, composerHomeDir(), name, shim)
+		if err := os.WriteFile(filepath.Join(binDir, shim.Command), []byte(script), 0755); err != nil {
+			return fmt.Errorf("writing %s shim: %w", shim.Command, err)
+		}
 	}
 
 	// Shims only where the manager needs them: lerd ones ahead of nvm make `nvm ls`

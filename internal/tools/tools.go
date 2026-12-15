@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -60,6 +61,23 @@ type Tool struct {
 	// phar a framework definition names in vendor_bin_tools. It is never
 	// installed up front and shows on the Tools page once it has been fetched.
 	OnDemand bool `yaml:"on_demand,omitempty"`
+	// Shim puts the tool on PATH as a command that runs with lerd's php and
+	// composer. Read from the embedded pins only, since it ends up in a script.
+	Shim *Shim `yaml:"shim,omitempty"`
+}
+
+// Shim is the command a tool runs as. The tool's archive holds a binary of the
+// same name.
+type Shim struct {
+	Command  string   `yaml:"command"`
+	PinCache PinCache `yaml:"pin_cache,omitempty"`
+}
+
+// PinCache is where a tool that updates itself remembers the latest release. The
+// shim writes the pin to File, under the home folder, ahead of the Before command.
+type PinCache struct {
+	Before string `yaml:"before"`
+	File   string `yaml:"file"`
 }
 
 // Manifest is the parsed tools.yaml.
@@ -284,7 +302,29 @@ func fetchPublished(ctx context.Context, urls []string) (map[string]Tool, []byte
 }
 
 // Names lists the managed tools in display order.
-func Names() []string { return []string{"composer", "mise", "fnm", "laravel-cli"} }
+func Names() []string {
+	return append([]string{"composer", "mise", "fnm"}, ShimmedNames()...)
+}
+
+// shims maps each embedded tool that runs as a command to that command.
+var shims = sync.OnceValue(func() map[string]Shim {
+	out := map[string]Shim{}
+	for name, t := range embeddedManifest().Tools {
+		if t.Shim != nil {
+			out[name] = *t.Shim
+		}
+	}
+	return out
+})
+
+// ShimmedNames lists the tools that run as a command, in a stable order.
+func ShimmedNames() []string { return slices.Sorted(maps.Keys(shims())) }
+
+// ShimFor returns the command the named tool runs as, when it has one.
+func ShimFor(name string) (Shim, bool) {
+	s, ok := shims()[name]
+	return s, ok
+}
 
 // Path is where the named tool lives once lerd has fetched it.
 func Path(name string) string { return binPath(name) }
@@ -514,12 +554,15 @@ func composerVersion(path string) string {
 func probeVersion(name, path string) string {
 	var arg string
 	switch name {
-	case "fnm", "mise", "laravel-cli":
+	case "fnm", "mise":
 		arg = "--version"
 	case "composer":
 		return composerVersion(path)
 	default:
-		return ""
+		if _, ok := ShimFor(name); !ok {
+			return ""
+		}
+		arg = "--version"
 	}
 	out, err := probeOutput(path, arg)
 	if err != nil {
