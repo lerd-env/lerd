@@ -334,3 +334,36 @@ func TestSiteViewStartsOnTheMain(t *testing.T) {
 		t.Errorf("status %q, want the main's own queue", m.status)
 	}
 }
+
+// A worker run once, Vite, and the Stripe listener are the main's: a picked
+// instance lists only its own copies, in its rows and its log targets.
+func TestPickedInstanceListsOnlyItsOwnWorkers(t *testing.T) {
+	m := instanceSiteModel()
+	s := &m.snap.Sites[0]
+	s.StripeSecretSet = true
+	names := func() (rows, logs []string) {
+		for _, r := range m.siteRows(s) {
+			if r.kind == kindStripe {
+				rows = append(rows, "stripe")
+			} else if r.workerName != "" {
+				rows = append(rows, r.workerName)
+			}
+		}
+		for _, t := range logTargetsForSite(s, nil, m.siteInstance(s)) {
+			logs = append(logs, t.ID)
+		}
+		return rows, logs
+	}
+	rows, logs := names()
+	if !slices.Contains(rows, "vite") || !slices.Contains(rows, "stripe") || !slices.Contains(logs, "lerd-vite-shop") {
+		t.Errorf("the main should list vite and stripe: rows %v, logs %v", rows, logs)
+	}
+	m.instancePick = "eu"
+	rows, logs = names()
+	if slices.Contains(rows, "vite") || slices.Contains(rows, "stripe") || slices.Contains(logs, "lerd-vite-shop") {
+		t.Errorf("eu should list only its own copies: rows %v, logs %v", rows, logs)
+	}
+	if !slices.Contains(logs, "lerd-queue-shop-eu") {
+		t.Errorf("eu's queue log missing: %v", logs)
+	}
+}

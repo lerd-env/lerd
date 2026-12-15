@@ -201,9 +201,12 @@ func (m *Model) siteRows(site *siteinfo.EnrichedSite) []detailRow {
 		if r.branch != branch {
 			continue
 		}
-		// A worker the checkout runs per instance has no row where the picked
-		// instance does not run it.
+		// A picked instance lists only its own copies; the Stripe listener runs
+		// once for the site, so it stays on the main.
 		if (r.kind == kindWorker || r.kind == kindWorktreeWorker) && !workerShown(site, wt, inst, r.workerName) {
+			continue
+		}
+		if r.kind == kindStripe && inst != nil {
 			continue
 		}
 		out = append(out, r)

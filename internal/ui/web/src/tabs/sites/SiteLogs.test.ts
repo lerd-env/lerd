@@ -126,14 +126,24 @@ describe('SiteLogs on an app with instances', () => {
     expect(urls.at(-1)).toMatch(/\/api\/worker\/app\/queue\/us\/logs$/);
   });
 
+  // A worker run once, such as Vite, is the main's: an instance's logs list only
+  // the instance's own copies, as its workers bar does.
+  it("lists a worker run once on the main only", async () => {
+    vi.stubGlobal('EventSource', StubEventSource);
+    const { queryByText, rerender } = render(SiteLogs, { props: { site: withInstances, instance: 'eu' } });
+    expect(queryByText('Vite')).toBeNull();
+    await rerender({ site: withInstances, instance: '' });
+    expect(queryByText('Vite')).not.toBeNull();
+  });
+
   it("streams a worker run once, and a worktree's own unit, without the instance", async () => {
     vi.stubGlobal('EventSource', StubEventSource);
     routeRest.set('app.test/logs/worker:vite');
-    const { rerender } = render(SiteLogs, { props: { site: withInstances, instance: 'eu' } });
+    const { rerender } = render(SiteLogs, { props: { site: withInstances } });
     expect(urls.at(-1)).toMatch(/\/api\/worker\/app\/vite\/logs$/);
 
     const wt = site({ ...withInstances, worktrees: [{ branch: 'feat', domain: 'feat.app.test', path: '/home/u/app-feat', unit_slug: 'app-feat', framework_workers: [{ name: 'queue', running: true }] }] });
-    await rerender({ site: wt, instance: 'eu', activeWorktreeBranch: 'feat' });
+    await rerender({ site: wt, activeWorktreeBranch: 'feat' });
     routeRest.set('feat.app.test/logs/worker:queue');
     await tick();
     expect(urls.at(-1)).toMatch(/\/api\/worker\/app-app-feat\/queue\/logs$/);

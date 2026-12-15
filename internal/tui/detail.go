@@ -924,11 +924,11 @@ func checkoutWorker(site *siteinfo.EnrichedSite, wt *siteinfo.WorktreeInfo, inst
 	return perInstance, copy
 }
 
-// workerShown reports whether the picked instance runs a worker the checkout
-// runs per instance, or the checkout runs it once.
+// workerShown reports whether the view lists a worker: every one on the main,
+// and on a picked instance only its own copies, as the dashboard does.
 func workerShown(site *siteinfo.EnrichedSite, wt *siteinfo.WorktreeInfo, inst *siteinfo.InstanceInfo, worker string) bool {
-	perInstance, copy := checkoutWorker(site, wt, inst, worker)
-	return !perInstance || copy != nil
+	_, copy := checkoutWorker(site, wt, inst, worker)
+	return inst == nil || copy != nil
 }
 
 // copyVisual is how the picked instance's copy of a worker reads.
