@@ -63,7 +63,9 @@ func SuspendWorkersForIdle(site *config.Site) []string {
 		suspended = append(suspended, w)
 	}
 	stopForIdle(site, suspended)
-	final := appendLostSuspended(site, suspended)
+	procs := runningSiteProcesses(site)
+	stopSiteProcesses(site, procs)
+	final := append(appendLostSuspended(site, suspended), procs...)
 	// A dev server whose unit was already gone stopped no request; swap for it too.
 	if !hostProxyVhostSwapApplies(site.IsHostProxy(), suspended) {
 		idleSwapDevServerToWaking(site, final)
@@ -157,7 +159,7 @@ func ResumeWorkersForIdle(site *config.Site, workers []string) {
 	if resolved, err := phpVersionForDir(site.Path); err == nil && resolved != "" {
 		phpVersion = resolved
 	}
-	resumeWorkersByName(site, workers, phpVersion)
+	resumeSiteWorkers(site, workers, phpVersion)
 	// Restore the host-proxy proxy vhost the suspend swapped to the waking page,
 	// once the dev server is listening again.
 	restoreHostProxyVhostAfterIdle(site, workers)
@@ -318,6 +320,10 @@ func IdleSuspendStateIsStale(site *config.Site) bool {
 	if len(site.IdleSuspendedWorkers) == 0 {
 		return false
 	}
+	// A plugin process runs only once something started it, so one running means awake.
+	if len(runningSiteProcesses(site)) > 0 {
+		return true
+	}
 	for _, w := range collectRunningWorkers(site) {
 		if containsString(site.IdleSuspendedWorkers, w) {
 			return true
@@ -338,7 +344,7 @@ func IdleSuspendStateIsStale(site *config.Site) bool {
 // IdleWorkersStillAsleep is the part of a site's idle-suspended set that is
 // not running, the workers a stale set must not forget.
 func IdleWorkersStillAsleep(site *config.Site) []string {
-	running := collectRunningWorkers(site)
+	running := append(collectRunningWorkers(site), runningSiteProcesses(site)...)
 	var asleep []string
 	for _, w := range site.IdleSuspendedWorkers {
 		if !containsString(running, w) {

@@ -764,11 +764,15 @@ func hasValidPluginToken(r *http.Request) bool {
 	return plugins.PluginForToken(r.Header.Get(plugins.TokenHeader)) != ""
 }
 
-// addProcessStates marks each process feature with whether it runs.
+// addProcessStates marks each process feature with whether it runs. A site
+// process has a state per site, and shows the one most worth seeing.
 func addProcessStates(p *plugins.Plugin, features []plugins.Feature) {
+	rank := map[string]int{"failed": 2, "active": 1}
 	states := map[string]string{}
 	for _, s := range lerdcli.PluginProcessStates(p) {
-		states[s.Name] = s.State
+		if cur, seen := states[s.Name]; !seen || rank[s.State] > rank[cur] {
+			states[s.Name] = s.State
+		}
 	}
 	for i, f := range features {
 		if f.Kind == "process" {
@@ -778,7 +782,8 @@ func addProcessStates(p *plugins.Plugin, features []plugins.Feature) {
 }
 
 // handlePluginProcesses lets a plugin run its own processes with its token:
-// GET lists them with their state, POST <name>/start or <name>/stop.
+// GET lists them with their state, POST <name>/start or <name>/stop, with a
+// site query parameter for a process the plugin runs per site.
 func handlePluginProcesses(w http.ResponseWriter, r *http.Request) {
 	if !isLocalControlRequest(r) {
 		http.Error(w, "forbidden", http.StatusForbidden)
@@ -804,15 +809,18 @@ func handlePluginProcesses(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "plugin "+p.Name+" declares no process "+name, http.StatusNotFound)
 			return
 		}
-		run := map[string]func(string, string) error{"start": lerdcli.StartPluginProcess, "stop": lerdcli.StopPluginProcess}[action]
+		run := map[string]func(string, string, string) error{"start": lerdcli.StartPluginProcess, "stop": lerdcli.StopPluginProcess}[action]
 		if run == nil {
 			http.NotFound(w, r)
 			return
 		}
-		if err := run(p.Name, name); err != nil {
+		if err := run(p.Name, name, r.URL.Query().Get("site")); err != nil {
 			code := http.StatusInternalServerError
-			if errors.Is(err, lerdcli.ErrProcessesNotAllowed) {
+			switch {
+			case errors.Is(err, lerdcli.ErrProcessesNotAllowed):
 				code = http.StatusForbidden
+			case errors.As(err, new(lerdcli.ProcessSiteError)):
+				code = http.StatusBadRequest
 			}
 			http.Error(w, err.Error(), code)
 			return
@@ -861,16 +869,20 @@ func watchPluginProcesses(every time.Duration, publish func()) {
 func pluginProcessServices() []ServiceResponse {
 	var out []ServiceResponse
 	for _, u := range pluginProcessUnits() {
-		plugin, process, ok := plugins.ProcessOfUnit(u)
+		plugin, process, site, ok := plugins.ParseProcessUnit(u)
 		if !ok {
 			continue
+		}
+		label := plugin + "/" + process
+		if site != "" {
+			label += "@" + site
 		}
 		state, _ := pluginProcessStatus(u)
 		out = append(out, ServiceResponse{
 			Name:          strings.TrimPrefix(u, "lerd-"),
 			Status:        cmp.Or(state, "inactive"),
 			EnvVars:       map[string]string{},
-			PluginProcess: plugin + "/" + process,
+			PluginProcess: label,
 		})
 	}
 	return out

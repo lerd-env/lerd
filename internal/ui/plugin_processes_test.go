@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	lerdcli "github.com/geodro/lerd/internal/cli"
+	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
@@ -293,5 +294,118 @@ func TestPluginProcessStateKey_ChangesWhenAProcessFails(t *testing.T) {
 	state = "failed"
 	if pluginProcessStateKey() == before {
 		t.Error("a failed process left the key as it was")
+	}
+}
+
+// A site process is started and stopped for a site named in the query, and a
+// missing or unknown site is the caller's mistake, answered 400.
+func TestPluginProcesses_SiteProcessTakesTheSiteFromTheQuery(t *testing.T) {
+	f := installProcessPlugin(t)
+	path := filepath.Join(plugins.Dir(), "echo", plugins.ManifestFile)
+	data, _ := os.ReadFile(path)
+	if err := os.WriteFile(path, append(data, "  - {name: tunnel, run: bin/say, site: true}\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := plugins.SetPermission("echo", plugins.PermissionProcess, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "shop", Path: t.TempDir(), Domains: []string{"shop.test"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	handlePluginProcesses(rec, processRequest(t, http.MethodPost, "/api/plugin-processes/tunnel/start?site=shop", "echo"))
+	if rec.Code != http.StatusNoContent || f.states["lerd-plugin-echo-tunnel_shop"] != "active" {
+		t.Fatalf("start = %d %s, states %v", rec.Code, rec.Body, f.states)
+	}
+	for _, bad := range []string{"/api/plugin-processes/tunnel/start", "/api/plugin-processes/tunnel/start?site=ghost", "/api/plugin-processes/server/start?site=shop"} {
+		rec = httptest.NewRecorder()
+		handlePluginProcesses(rec, processRequest(t, http.MethodPost, bad, "echo"))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d %s, want 400", bad, rec.Code, rec.Body)
+		}
+	}
+	rec = httptest.NewRecorder()
+	handlePluginProcesses(rec, processRequest(t, http.MethodPost, "/api/plugin-processes/tunnel/stop?site=shop", "echo"))
+	if _, ok := f.units["lerd-plugin-echo-tunnel_shop"]; rec.Code != http.StatusNoContent || ok {
+		t.Errorf("stop = %d %s, units %v", rec.Code, rec.Body, f.units)
+	}
+}
+
+// A site process runs once per site, so its feature shows the worst of them:
+// failed over active over inactive, whichever site came last.
+func TestAddProcessStates_SiteProcessShowsTheWorstSite(t *testing.T) {
+	f := installProcessPlugin(t)
+	path := filepath.Join(plugins.Dir(), "echo", plugins.ManifestFile)
+	data, _ := os.ReadFile(path)
+	if err := os.WriteFile(path, append(data, "  - {name: tunnel, run: bin/say, site: true}\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for unit, state := range map[string]string{"lerd-plugin-echo-tunnel_a": "failed", "lerd-plugin-echo-tunnel_b": "active"} {
+		f.units[unit], f.states[unit] = "x", state
+	}
+	p, err := plugins.Find("echo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	features := []plugins.Feature{{Kind: "process", Name: "tunnel"}}
+	addProcessStates(p, features)
+	if features[0].State != "failed" {
+		t.Errorf("state = %q, want failed", features[0].State)
+	}
+}
+
+// A site plugin process shows under Plugins too, its site named after an @.
+func TestPluginProcessServices_NamesTheSiteOfASiteProcess(t *testing.T) {
+	prevUnits, prevStatus := pluginProcessUnits, pluginProcessStatus
+	t.Cleanup(func() { pluginProcessUnits, pluginProcessStatus = prevUnits, prevStatus })
+	pluginProcessUnits = func() []string { return []string{"lerd-plugin-relay-tunnel_shop"} }
+	pluginProcessStatus = func(string) (string, error) { return "active", nil }
+	got := pluginProcessServices()
+	if len(got) != 1 || got[0].PluginProcess != "relay/tunnel@shop" || got[0].Status != "active" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+// The site's Workers card toggles a site plugin process the way it toggles a
+// worker, through the same worker:<name>:start|stop action.
+func TestHandleSiteAction_TogglesASitePluginProcess(t *testing.T) {
+	f := installProcessPlugin(t)
+	path := filepath.Join(plugins.Dir(), "echo", plugins.ManifestFile)
+	data, _ := os.ReadFile(path)
+	if err := os.WriteFile(path, append(data, "  - {name: tunnel, run: bin/say, site: true}\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := plugins.SetPermission("echo", plugins.PermissionProcess, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "shop", Path: t.TempDir(), Domains: []string{"shop.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ op, want string }{{"start", "active"}, {"stop", ""}} {
+		rec := httptest.NewRecorder()
+		handleSiteAction(rec, httptest.NewRequest(http.MethodPost, "/api/sites/shop.test/worker:plugin-echo-tunnel:"+step.op, nil))
+		if !strings.Contains(rec.Body.String(), `"ok":true`) {
+			t.Fatalf("%s = %s", step.op, rec.Body)
+		}
+		if _, ok := f.units["lerd-plugin-echo-tunnel_shop"]; ok != (step.want != "") {
+			t.Errorf("after %s: units %v", step.op, f.units)
+		}
+	}
+}
+
+// The Logs tab streams a site plugin process's unit, whose site follows an _.
+func TestAllowedContainer_TakesASiteProcessUnit(t *testing.T) {
+	for unit, want := range map[string]bool{
+		"lerd-plugin-relay-tunnel_my-shop": true,
+		"lerd-plugin-relay-tunnel_Shop_2":  true,
+		"lerd-queue-shop":                  true,
+		"lerd-plugin-relay-tunnel_":        false,
+		"lerd-plugin-relay-tunnel_../x":    false,
+		"lerd-plugin-relay-tunnel_a b":     false,
+	} {
+		if got := allowedContainer.MatchString(unit); got != want {
+			t.Errorf("%q allowed = %v, want %v", unit, got, want)
+		}
 	}
 }

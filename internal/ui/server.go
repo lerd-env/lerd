@@ -48,6 +48,7 @@ import (
 	phpPkg "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/phpsets"
 	"github.com/geodro/lerd/internal/platform"
+	"github.com/geodro/lerd/internal/plugins"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/profiler"
 	"github.com/geodro/lerd/internal/reqstats"
@@ -1016,6 +1017,8 @@ type SiteResponse struct {
 	HasQueueWorker     bool           `json:"has_queue_worker"`
 	HasScheduleWorker  bool           `json:"has_schedule_worker"`
 	FrameworkWorkers   []WorkerStatus `json:"framework_workers,omitempty"`
+	// PluginProcesses are the plugin processes run for the site, read only.
+	PluginProcesses []WorkerStatus `json:"plugin_processes,omitempty"`
 	// WorkerOptions maps a worker name to the values its framework definition
 	// lets a project change, so the dashboard can offer the same knobs the
 	// `lerd <worker>:start` flags expose. Only tunable workers appear.
@@ -1217,6 +1220,10 @@ func buildSites() ([]SiteResponse, error) {
 		for _, inst := range e.Instances {
 			instances = append(instances, InstanceResponse{Name: inst.Name, Domain: inst.Domain, Database: inst.Database, Workers: workerStatuses(inst.Workers)})
 		}
+		var pluginProcs []WorkerStatus
+		for _, p := range e.PluginProcesses {
+			pluginProcs = append(pluginProcs, WorkerStatus{Name: p.Name, Label: p.Label, Running: p.Running, Failing: p.Failing})
+		}
 
 		var conflicting []ConflictingDomain
 		for _, cd := range e.ConflictingDomains {
@@ -1335,6 +1342,7 @@ func buildSites() ([]SiteResponse, error) {
 			HasQueueWorker:       e.HasQueueWorker,
 			HasScheduleWorker:    e.HasScheduleWorker,
 			FrameworkWorkers:     fwWorkers,
+			PluginProcesses:      pluginProcs,
 			WorkerOptions:        e.WorkerOptions,
 			HasAppLogs:           e.HasAppLogs,
 			HasFavicon:           e.HasFavicon,
@@ -5048,6 +5056,19 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 					writeJSON(w, SiteActionResponse{OK: true})
 					return
 				}
+				// A site plugin process toggles like a worker; worker names cannot start with plugin-.
+				if plugin, process, ok := plugins.ProcessOfWorker(workerName); ok && branch == "" {
+					op := cli.StopPluginProcess
+					if parts[2] == "start" {
+						op = cli.StartPluginProcess
+					}
+					if err := op(plugin, process, site.Name); err != nil {
+						writeJSON(w, SiteActionResponse{Error: err.Error()})
+						return
+					}
+					writeJSON(w, SiteActionResponse{OK: true})
+					return
+				}
 				// A host-proxy site's dev server (the "app" worker) IS the site:
 				// nothing runs behind the proxy vhost but the dev command itself.
 				// Stopping just its unit leaves the vhost proxying to a now-dead
@@ -5723,7 +5744,8 @@ func handleInstallNodeVersion(w http.ResponseWriter, r *http.Request) {
 }
 
 // allowedContainer validates that a container name is a known lerd container.
-var allowedContainer = regexp.MustCompile(`^lerd-[a-z0-9-]+$`)
+// A site plugin process unit carries its site after an _.
+var allowedContainer = regexp.MustCompile(`^lerd-[a-z0-9-]+(_[A-Za-z0-9][A-Za-z0-9_-]*)?$`)
 
 func handleLogs(w http.ResponseWriter, r *http.Request) {
 	container := strings.TrimPrefix(r.URL.Path, "/api/logs/")

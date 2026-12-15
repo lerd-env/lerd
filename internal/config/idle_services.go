@@ -39,6 +39,30 @@ func IdleSuspendedServices() []string {
 	return out
 }
 
+func idleSuspendedPluginProcessesFile() string {
+	return filepath.Join(DataDir(), "idle-suspended-plugin-processes.yaml")
+}
+
+// IdleSuspendedPluginProcesses lists the units of the plugin processes that
+// belong to no site which idle-suspend holds asleep, sorted.
+func IdleSuspendedPluginProcesses() []string {
+	m, err := loadServiceNameSet(idleSuspendedPluginProcessesFile())
+	if err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(m))
+	for n := range m {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// SetPluginProcessIdleSuspended marks or clears a plugin process unit asleep.
+func SetPluginProcessIdleSuspended(unit string, v bool) error {
+	return serviceSetUpdate(idleSuspendedPluginProcessesFile(), unit, v)
+}
+
 func idleSleptAtFile() string {
 	return filepath.Join(DataDir(), "idle-slept-at.yaml")
 }

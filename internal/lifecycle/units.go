@@ -154,10 +154,11 @@ func RegisteredReverbUnits() []string {
 }
 
 // RegisteredPluginProcessUnits returns the units of the plugin processes that
-// were started and not stopped since, which lerd start and stop take along.
+// were started and not stopped since, site ones included, which lerd start and
+// stop take along.
 func RegisteredPluginProcessUnits() []string {
 	return slices.DeleteFunc(services.Mgr.ListServiceUnits(plugins.ProcessUnit("*", "*")), func(u string) bool {
-		_, _, ok := plugins.ProcessOfUnit(u)
+		_, _, _, ok := plugins.ParseProcessUnit(u)
 		return !ok
 	})
 }

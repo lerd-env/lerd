@@ -217,16 +217,18 @@ func TestStop_LeavesDNSAndProcessUnitsAlone(t *testing.T) {
 // the next start brings them back.
 func TestStop_StopsPluginProcesses(t *testing.T) {
 	rec := captureTeardown(t)
-	seedServiceUnits(t, "lerd-plugin-relay-server")
+	seedServiceUnits(t, "lerd-plugin-relay-server", "lerd-plugin-relay-tunnel_shop")
 
 	if err := Stop(SimpleRunner); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
-	if !rec.contains("lerd-plugin-relay-server") {
-		t.Errorf("`lerd stop` left a plugin process running; stopped %v", rec.steps)
-	}
-	if !slices.Contains(RegisteredPluginProcessUnits(), "lerd-plugin-relay-server") {
-		t.Error("the unit should stay for the next start")
+	for _, u := range []string{"lerd-plugin-relay-server", "lerd-plugin-relay-tunnel_shop"} {
+		if !rec.contains(u) {
+			t.Errorf("`lerd stop` left %s running; stopped %v", u, rec.steps)
+		}
+		if !slices.Contains(RegisteredPluginProcessUnits(), u) {
+			t.Errorf("%s should stay for the next start", u)
+		}
 	}
 }
 

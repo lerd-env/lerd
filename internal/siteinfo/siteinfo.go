@@ -176,6 +176,9 @@ type EnrichedSite struct {
 
 	// Custom framework workers
 	FrameworkWorkers []WorkerInfo
+	// PluginProcesses are the plugin processes run for the site, which the
+	// plugin starts and stops.
+	PluginProcesses []WorkerInfo
 
 	// WorkerOptions maps a worker name to the values its definition lets a
 	// project change (a tune_command placeholder each), paired with what this
@@ -335,13 +338,14 @@ func LoadAll(flags EnrichFlag) ([]EnrichedSite, error) {
 	// across sites cuts that proportionally and prevents the UI's 5s
 	// polling loop from piling up against the browser's per-host
 	// HTTP/1.1 connection limit.
+	declared := sync.OnceValue(declaredSiteProcesses) // one manifest read for the whole list
 	var wg sync.WaitGroup
 	wg.Add(len(visible))
 	for i := range visible {
 		i := i
 		go func() {
 			defer wg.Done()
-			result[i] = Enrich(visible[i], flags)
+			result[i] = enrich(visible[i], flags, declared)
 		}()
 	}
 	wg.Wait()
@@ -350,6 +354,10 @@ func LoadAll(flags EnrichFlag) ([]EnrichedSite, error) {
 
 // Enrich populates an EnrichedSite from a config.Site according to the given flags.
 func Enrich(s config.Site, flags EnrichFlag) EnrichedSite {
+	return enrich(s, flags, declaredSiteProcesses)
+}
+
+func enrich(s config.Site, flags EnrichFlag, declared func() []string) EnrichedSite {
 	e := EnrichedSite{
 		Name:                  s.Name,
 		Domains:               s.Domains,
@@ -439,6 +447,7 @@ func Enrich(s config.Site, flags EnrichFlag) EnrichedSite {
 		}
 		e.enrichWorkers(fw, hasFw)
 		e.enrichInstances(s, fw)
+		e.PluginProcesses = sitePluginProcesses(e.Name, e.IdleSuspendedWorkers, declared())
 	}
 
 	if flags&EnrichGit != 0 {

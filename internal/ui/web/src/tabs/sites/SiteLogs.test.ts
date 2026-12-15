@@ -26,6 +26,17 @@ describe('SiteLogs tabs', () => {
     expect(getByText('Vite')).toBeTruthy();
   });
 
+  it('keeps a stopped plugin process tab, as its worker control links to it', () => {
+    const { getByText } = render(SiteLogs, {
+      props: {
+        site: site({
+          plugin_processes: [{ name: 'plugin-relay-tunnel', label: 'relay/tunnel', running: false }]
+        })
+      }
+    });
+    expect(getByText('relay/tunnel')).toBeTruthy();
+  });
+
   it('marks a failing worker so it stands out from a stopped one', () => {
     const { getByText } = render(SiteLogs, {
       props: {
