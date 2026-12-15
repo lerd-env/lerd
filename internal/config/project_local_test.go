@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/feedback"
+	"gopkg.in/yaml.v3"
 )
 
 func writeLocalFixture(t *testing.T, dir, base, local string) {
@@ -251,6 +252,33 @@ func TestSaveProjectConfig_keepsAnIgnoredInstance(t *testing.T) {
 	for _, want := range []string{"Bad_Name:", "acme_bad", "us: {}", "- queue"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("expected %q in the saved .lerd.yaml:\n%s", want, data)
+		}
+	}
+}
+
+// A local file lerd emptied reads back as {}, and must not leave every later
+// write in braces, whichever writer makes it.
+func TestLocalOverride_staysInBlockStyleAfterLerdEmptiesIt(t *testing.T) {
+	name := "acme-shared"
+	isTrue := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"}
+	for want, write := range map[string]func(dir string) error{
+		"db_isolated: true\n":               func(dir string) error { return SetWorktreeDBIsolated(dir, true) },
+		"stripe:\n    project_name: acme\n": func(dir string) error { v := "acme"; return setLocalOverrideField(dir, "stripe", "project_name", &v) },
+		"instances:\n    eu:\n        worker_overrides:\n            queue: true\n": func(dir string) error {
+			return setLocalOverrideNested(dir, isTrue, "instances", "eu", "worker_overrides", "queue")
+		},
+	} {
+		dir := t.TempDir()
+		for _, v := range []*string{&name, nil} {
+			if err := setLocalOverrideField(dir, "stripe", "project_name", v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := write(dir); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(LocalOverridePath(dir)); string(got) != want {
+			t.Errorf("wrote %q, want %q", got, want)
 		}
 	}
 }
