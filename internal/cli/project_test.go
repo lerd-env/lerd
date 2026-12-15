@@ -372,6 +372,33 @@ func TestRefreshProjectValues_restartsARunningDevServerOnAChange(t *testing.T) {
 	}
 }
 
+// An instance's address reaches the apps of its project that name it once the
+// instance change is applied, as an app's own address does.
+func TestApplyInstanceChange_rewritesTheProjectValuesNamingAnInstance(t *testing.T) {
+	dir, _ := projectFixture(t)
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n    env_overrides:\n      EU: \"{{web.eu.url}}\"\n  web:\n    path: web\n")
+	writeFile(t, dir, "edge/.env", "EU=http://old.test\n")
+	writeFile(t, dir, "web/.lerd.yaml", "instances:\n  eu:\n")
+	edge := config.Site{Name: "acme-edge", Domains: []string{"acme.test"}, Path: filepath.Join(dir, "edge"), Project: "acme"}
+	web := config.Site{Name: "acme-web", Domains: []string{"web.acme.test"}, Path: filepath.Join(dir, "web"), Project: "acme"}
+	for _, s := range []config.Site{edge, web} {
+		if err := config.AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prevChange, prevPrune := instanceDomainChangeFn, pruneInstanceSharesFn
+	t.Cleanup(func() { instanceDomainChangeFn, pruneInstanceSharesFn = prevChange, prevPrune })
+	instanceDomainChangeFn = func(*config.Site, string) ([]error, error) { return nil, nil }
+	pruneInstanceSharesFn = func(*config.Site) {}
+
+	if err := applyInstanceChange(&web); err != nil {
+		t.Fatal(err)
+	}
+	if got := envfile.Unquoted(envfile.ReadValues(filepath.Join(dir, "edge/.env")))["EU"]; got != "http://eu.web.acme.test" {
+		t.Errorf("EU = %q, want http://eu.web.acme.test", got)
+	}
+}
+
 // The watcher links only an app new to apps:. One the user unlinked stays
 // unlinked, and a project with no app linked, such as one mid-unlink, is left alone.
 func TestProjectWatch_linksOnlyANewApp(t *testing.T) {

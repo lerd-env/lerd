@@ -161,7 +161,7 @@ func migrateSiteTLD(oldTLD, newTLD string, forceUnsecure bool) []string {
 			fmt.Printf("    WARN: %s: update .env: %v\n", s.Name, err)
 		}
 		_ = config.SyncProjectDomains(s.Path, s.Domains, newTLD)
-		RefreshInstanceValues(&s)
+		config.RefreshInstanceValues(&s)
 
 		feedback.Note(fmt.Sprintf("%s: %s → %s://%s", s.Name, oldPrimary, scheme, newPrimary))
 		changed = append(changed, s.Name)

@@ -84,9 +84,18 @@ func TestMigrateSiteTLD_RewritesDomainsAndEnv(t *testing.T) {
 		t.Fatalf("AddSite: %v", err)
 	}
 
+	// The values naming the site, its own instances' and its project's, follow.
+	var refreshed []string
+	prevRefresh := config.OnInstanceURLChange
+	t.Cleanup(func() { config.OnInstanceURLChange = prevRefresh })
+	config.OnInstanceURLChange = func(s *config.Site) { refreshed = append(refreshed, s.PrimaryDomain()) }
+
 	changed := migrateSiteTLD("test", "localhost", true)
 	if !slices.Equal(changed, []string{"alpha"}) {
 		t.Fatalf("changed = %v, want [alpha]", changed)
+	}
+	if !slices.Equal(refreshed, []string{"alpha.localhost"}) {
+		t.Errorf("refreshed %v, want the values rewritten once for alpha.localhost", refreshed)
 	}
 
 	site, err := config.FindSite("alpha")

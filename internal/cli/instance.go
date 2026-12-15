@@ -662,6 +662,8 @@ func applyInstanceChange(site *config.Site) error {
 	// Once the domains moved: a removed instance is no longer shared, and one
 	// whose domain changed is shared on the new one.
 	defer pruneInstanceSharesFn(site)
+	// The apps of its project that name an instance take its new address.
+	defer RefreshProjectValues(site)
 	for _, w := range siteops.RealignWorktreeDomains(site) {
 		feedback.Warn("%s", w)
 	}
