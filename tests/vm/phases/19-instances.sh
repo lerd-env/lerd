@@ -70,7 +70,13 @@ add_clones_main() {
 	[ -n "$main" ] && [ "$main" -gt 0 ] && [ "$main" = "$copy" ]
 }
 check "19.35 lerd instance add --db clone-main copies the main's database" add_clones_main
+lan_port_of() { lerd lan:share -i "$1" </dev/null 2>&1 | grep -Eo 'http://[0-9.]+:[0-9]+' | head -1 | grep -Eo '[0-9]+$'; }
+eu_port=$(lan_port_of eu)
+cm_port=$(lan_port_of cm)
+check_out "19.36 lerd lan:share -i eu serves eu on a port of its own" "^eu\|eu\|" curl -s --max-time 30 "http://127.0.0.1:$eu_port/vm-instance.php"
 lerd instance remove cm </dev/null >/dev/null 2>&1
+check "19.36 [partial] removing an instance closes its port and leaves eu's open" bash -c "[ -n '$cm_port' ] && [ '$cm_port' != '$eu_port' ] && ! curl -s --max-time 5 -o /dev/null 'http://127.0.0.1:$cm_port/' && curl -s --max-time 30 -o /dev/null 'http://127.0.0.1:$eu_port/'"
+lerd lan:unshare -i eu </dev/null >/dev/null 2>&1
 mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_cm\`"
 
 # George's bug: two instances on one Redis took each other's jobs. Each job

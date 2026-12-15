@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -595,6 +597,16 @@ func TunnelStop(siteName, branch string) error {
 // terminal. Worktrees tunnel their own domain under a key of their own, so
 // stopping the site's key alone leaves them pointed at a site that is gone.
 func StopSiteTunnels(siteName string) {
+	for _, k := range siteTunnelKeys(siteName) {
+		if !stopTunnelByKey(k) {
+			stopCLITunnel(k)
+		}
+	}
+}
+
+// siteTunnelKeys lists the site's own tunnel key and those its worktrees and
+// instances hold, the daemon's and the ones a terminal recorded.
+func siteTunnelKeys(siteName string) []string {
 	keys := map[string]bool{siteName: true}
 	tunnelsMu.Lock()
 	for k := range tunnels {
@@ -608,11 +620,7 @@ func StopSiteTunnels(siteName string) {
 			keys[k] = true
 		}
 	}
-	for k := range keys {
-		if !stopTunnelByKey(k) {
-			stopCLITunnel(k)
-		}
-	}
+	return slices.Sorted(maps.Keys(keys))
 }
 
 // tunnelKeyBelongsToSite reports whether a tunnel key is the site's own or one

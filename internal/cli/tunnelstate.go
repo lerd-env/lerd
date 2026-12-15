@@ -40,6 +40,9 @@ func tunnelStateFile(key string) string {
 			return r
 		case r == '-', r == '.', r == '@':
 			return r
+		case r == ':':
+			// An instance's separator, apart from what a branch's own characters become.
+			return '+'
 		}
 		return '_'
 	}, key)

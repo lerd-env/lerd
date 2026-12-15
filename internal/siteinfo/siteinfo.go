@@ -253,6 +253,9 @@ type EnrichedSite struct {
 
 	// LAN sharing
 	LANPort int
+	// InstanceLANPorts are the LAN ports of the site's shared instances, by
+	// config.CheckoutKey.
+	InstanceLANPorts map[string]int
 
 	// App metadata
 	HasAppLogs bool
@@ -778,6 +781,15 @@ func (e *EnrichedSite) enrichInstances(s config.Site, fw *config.Framework) {
 	for _, name := range slices.Sorted(maps.Keys(e.instanceWorkers)) {
 		for _, inst := range e.instanceWorkers[name] {
 			runs[inst.Name] = append(runs[inst.Name], name)
+		}
+	}
+	if len(insts) > 0 {
+		e.InstanceLANPorts = map[string]int{}
+		shares, _ := config.WorktreeLANsForSite(s.Name)
+		for _, share := range shares {
+			if _, instance := config.SplitCheckoutKey(share.Branch); instance != "" {
+				e.InstanceLANPorts[share.Branch] = share.Port
+			}
 		}
 	}
 	_, onServer := config.DBTargetFor(s.Path)

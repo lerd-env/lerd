@@ -961,6 +961,51 @@ type InstanceResponse struct {
 	Workers  []WorkerStatus `json:"workers,omitempty"`
 }
 
+// ShareResponse is how one instance is reachable from outside this machine.
+type ShareResponse struct {
+	LANPort        int    `json:"lan_port,omitempty"`
+	LANShareURL    string `json:"lan_share_url,omitempty"`
+	PublicShared   bool   `json:"public_shared,omitempty"`
+	PublicShareURL string `json:"public_share_url,omitempty"`
+	TunnelURL      string `json:"tunnel_url,omitempty"`
+	TunnelTool     string `json:"tunnel_tool,omitempty"`
+	TunnelExternal bool   `json:"tunnel_external,omitempty"`
+}
+
+// instanceShares is the share state of each instance, on the main checkout and
+// in every worktree that serves them.
+func instanceShares(e siteinfo.EnrichedSite, publicBase string) map[string]ShareResponse {
+	if len(e.Instances) == 0 {
+		return nil
+	}
+	branches := []string{""}
+	for _, wt := range e.Worktrees {
+		if !wt.InstancesLeftOut {
+			branches = append(branches, wt.Branch)
+		}
+	}
+	out := map[string]ShareResponse{}
+	for _, branch := range branches {
+		for _, inst := range e.Instances {
+			key := config.CheckoutKey(branch, inst.Name)
+			tunnel, _ := cli.TunnelStatus(e.Name, key)
+			share := ShareResponse{
+				LANPort:        e.InstanceLANPorts[key],
+				PublicShared:   cli.PublicShareWorktreeRunning(e.Name, key),
+				PublicShareURL: cli.PublicCheckoutURL(e.Name, key, publicBase),
+				TunnelURL:      tunnel.URL,
+				TunnelTool:     tunnel.Tool,
+				TunnelExternal: tunnel.External,
+			}
+			if share.LANPort != 0 {
+				share.LANShareURL = cli.LANShareURL(share.LANPort)
+			}
+			out[key] = share
+		}
+	}
+	return out
+}
+
 // ConflictingDomain describes a domain declared in .lerd.yaml that wasn't
 // registered for the site because another site on this machine already owns
 // it. Surfaced to the UI so the domain modal can render a warning icon next
@@ -1056,6 +1101,9 @@ type SiteResponse struct {
 	Branch               string             `json:"branch"`
 	Worktrees            []WorktreeResponse `json:"worktrees"`
 	Instances            []InstanceResponse `json:"instances,omitempty"`
+	// InstanceShares is how each instance is shared, by its config.CheckoutKey,
+	// in the fields the site and a worktree carry for themselves.
+	InstanceShares map[string]ShareResponse `json:"instance_shares,omitempty"`
 	// Services lists the service names this site uses, sourced from the
 	// project's .lerd.yaml. Used by the dashboard to render service badges
 	// on the site detail panel.
@@ -1280,7 +1328,7 @@ func buildSites() ([]SiteResponse, error) {
 				LANPort:              lanPort,
 				LANShareURL:          lanURL,
 				PublicShared:         cli.PublicShareWorktreeRunning(e.Name, wt.Branch),
-				PublicShareURL:       config.PublicShareURL(config.PublicShareWorktreeHost(e.Name, gitpkg.SanitizeBranch(wt.Branch), publicBase)),
+				PublicShareURL:       cli.PublicCheckoutURL(e.Name, wt.Branch, publicBase),
 				TunnelURL:            wtTunnel.URL,
 				TunnelTool:           wtTunnel.Tool,
 				TunnelExternal:       wtTunnel.External,
@@ -1359,6 +1407,7 @@ func buildSites() ([]SiteResponse, error) {
 			Branch:               e.Branch,
 			Worktrees:            worktreeResponses,
 			Instances:            instances,
+			InstanceShares:       instanceShares(e, publicBase),
 			Services:             e.Services,
 			ExternalDB:           e.ExternalDB,
 			OverviewCards:        e.OverviewCards,
@@ -3641,7 +3690,7 @@ func handlePublicQR(w http.ResponseWriter, r *http.Request) {
 	}
 	var shareURL string
 	if branch := r.URL.Query().Get("branch"); branch != "" {
-		shareURL = config.PublicShareURL(config.PublicShareWorktreeHost(site.Name, gitpkg.SanitizeBranch(branch), base))
+		shareURL = cli.PublicCheckoutURL(site.Name, branch, base)
 	} else {
 		shareURL = config.PublicShareURL(config.PublicShareHost(site.Name, base))
 	}
@@ -4631,6 +4680,12 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
 		}
+		writeJSON(w, SiteActionResponse{OK: true})
+		return
+	case "share:prune":
+		// After an instance change, from the CLI or the watcher: the listeners
+		// and tunnels of a removed instance live in this process.
+		cli.PruneInstanceShares(site.Name)
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "stripe:refresh":

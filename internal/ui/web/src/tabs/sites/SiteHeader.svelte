@@ -26,6 +26,8 @@
     checkoutInstances,
     toggleTLS,
     toggleLANShare,
+    shareKey,
+    shareState,
     startTunnel,
     stopTunnel
   } from '$stores/sites';
@@ -214,29 +216,25 @@
   const urlEditable = $derived(!site.paused && !activeWorktreeBranch);
   const dnsEnabled = $derived($status.dns?.enabled !== false);
   const tlsToggleable = $derived(urlEditable && dnsEnabled);
-  const lanPort = $derived(activeWorktree ? activeWorktree.lan_port ?? 0 : site.lan_port ?? 0);
-  const lanURL = $derived(activeWorktree ? activeWorktree.lan_share_url ?? '' : site.lan_share_url ?? '');
-  const lanOn = $derived(Boolean(lanPort));
+  // The picked worktree or instance is shared on its own, so the chips follow it.
+  const sharedKey = $derived(shareKey(activeWorktreeBranch, instance));
+  const share = $derived(shareState(site, sharedKey));
+  const lanURL = $derived(share.lan_share_url ?? '');
+  const lanOn = $derived(Boolean(share.lan_port));
   // QR lookup keys off the parent site's primary domain (the only one in the
-  // registry); branch carries the sanitized worktree name so the backend can
-  // resolve the worktree port.
+  // registry); branch carries the share key so the backend can resolve the
+  // worktree's or the instance's port.
   const lanQrSrc = $derived(
-    apiBase + '/api/lan-qr/' + site.domain + (activeWorktreeBranch ? '?branch=' + encodeURIComponent(activeWorktreeBranch) : '')
+    apiBase + '/api/lan-qr/' + site.domain + (sharedKey ? '?branch=' + encodeURIComponent(sharedKey) : '')
   );
-  // A worktree tunnels its own subdomain, so the chip follows the active view
-  // the same way the LAN one does.
-  const tunnelURL = $derived(activeWorktree ? activeWorktree.tunnel_url ?? '' : site.tunnel_url ?? '');
+  const tunnelURL = $derived(share.tunnel_url ?? '');
   const tunnelQrSrc = $derived(
-    apiBase + '/api/tunnel-qr/' + site.domain + (activeWorktreeBranch ? '?branch=' + encodeURIComponent(activeWorktreeBranch) : '')
+    apiBase + '/api/tunnel-qr/' + site.domain + (sharedKey ? '?branch=' + encodeURIComponent(sharedKey) : '')
   );
-  const publicShared = $derived(
-    activeWorktree ? Boolean(activeWorktree.public_shared) : Boolean(site.public_shared)
-  );
-  const publicURL = $derived(
-    activeWorktree ? activeWorktree.public_share_url ?? '' : site.public_share_url ?? ''
-  );
+  const publicShared = $derived(Boolean(share.public_shared));
+  const publicURL = $derived(share.public_share_url ?? '');
   const publicQrSrc = $derived(
-    apiBase + '/api/public-qr/' + site.domain + (activeWorktreeBranch ? '?branch=' + encodeURIComponent(activeWorktreeBranch) : '')
+    apiBase + '/api/public-qr/' + site.domain + (sharedKey ? '?branch=' + encodeURIComponent(sharedKey) : '')
   );
   let tunnelBusy = $state(false);
 
@@ -244,7 +242,7 @@
     if (tunnelBusy) return;
     tunnelBusy = true;
     try {
-      const res = await startTunnel(site, '', activeWorktreeBranch);
+      const res = await startTunnel(site, '', sharedKey);
       if (!res.ok) openErrorModal(res.error || m.common_requestFailed());
       await loadSites();
     } finally {
@@ -253,7 +251,7 @@
   }
 
   async function stopTunnelNow() {
-    await stopTunnel(site, activeWorktreeBranch);
+    await stopTunnel(site, sharedKey);
     await loadSites();
   }
 
@@ -315,7 +313,7 @@
     if (lanBusy) return;
     lanBusy = true;
     try {
-      await toggleLANShare(site, activeWorktreeBranch);
+      await toggleLANShare(site, sharedKey);
       await loadSites();
     } finally {
       lanBusy = false;
@@ -721,6 +719,7 @@
         <ShareMenu
           {site}
           {activeWorktreeBranch}
+          {instance}
           {lanOn}
           {lanBusy}
           lanUrl={lanURL}
@@ -777,6 +776,7 @@
         <ShareMenu
           {site}
           {activeWorktreeBranch}
+          {instance}
           {lanOn}
           {lanBusy}
           lanUrl={lanURL}

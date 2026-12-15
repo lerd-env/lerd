@@ -128,6 +128,8 @@ export interface Site {
     instances_left_out?: boolean;
     idle_suspended_workers?: string[];
   }>;
+  // How each instance is shared, by its share key.
+  instance_shares?: Record<string, ShareState>;
   // The instances the site runs as, each on its own domain with its own
   // database and its own copies of the site's workers.
   instances?: Array<{
@@ -808,9 +810,26 @@ export function setWorktreeDBIsolated(
 }
 
 export const toggleTLS = (s: Site) => postAction(site(s.domain, s.tls ? 'unsecure' : 'secure'));
+export interface ShareState {
+  lan_port?: number;
+  lan_share_url?: string;
+  public_shared?: boolean;
+  public_share_url?: string;
+  tunnel_url?: string;
+  tunnel_tool?: string;
+  tunnel_external?: boolean;
+}
+// What the share calls take as their branch: a worktree's branch, or with an
+// instance "<branch>:<instance>", as git allows no colon in a branch name.
+export const shareKey = (branch: string, instance: string = '') => (instance ? `${branch}:${instance}` : branch);
+// How the checkout, or the instance, that key names is shared.
+export function shareState(s: Site, key: string): ShareState {
+  if (!key) return s;
+  if (key.includes(':')) return s.instance_shares?.[key] ?? {};
+  return (s.worktrees || []).find((w) => w.branch === key) ?? {};
+}
 export const toggleLANShare = (s: Site, branch: string = '') => {
-  const wt = branch ? (s.worktrees || []).find((w) => w.branch === branch) : undefined;
-  const isOn = branch ? Boolean(wt?.lan_port) : Boolean(s.lan_port);
+  const isOn = Boolean(shareState(s, branch).lan_port);
   const action = isOn ? 'lan:unshare' : 'lan:share';
   const qs = branch ? `?branch=${encodeURIComponent(branch)}` : '';
   return postAction(site(s.domain, action) + qs);
@@ -887,8 +906,7 @@ export const stopTunnel = (s: Site, branch: string = '') =>
   postAction(site(s.domain, 'tunnel:stop') + (branch ? `?branch=${encodeURIComponent(branch)}` : ''));
 // Starts or stops the public (reverse-proxy) share for the site or a worktree.
 export const togglePublicShare = (s: Site, branch: string = '') => {
-  const wt = branch ? (s.worktrees || []).find((w) => w.branch === branch) : undefined;
-  const isOn = branch ? Boolean(wt?.public_shared) : Boolean(s.public_shared);
+  const isOn = Boolean(shareState(s, branch).public_shared);
   const action = isOn ? 'public:unshare' : 'public:share';
   const qs = branch ? `?branch=${encodeURIComponent(branch)}` : '';
   return postAction(site(s.domain, action) + qs);

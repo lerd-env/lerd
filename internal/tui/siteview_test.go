@@ -367,3 +367,36 @@ func TestPickedInstanceListsOnlyItsOwnWorkers(t *testing.T) {
 		t.Errorf("eu's queue log missing: %v", logs)
 	}
 }
+
+// The LAN row reads the picked instance's share, not the main's, which is
+// shared apart from it.
+func TestLANRowFollowsThePickedInstance(t *testing.T) {
+	m := instanceSiteModel()
+	s := &m.snap.Sites[0]
+	s.LANPort = 9100
+	s.InstanceLANPorts = map[string]int{":eu": 9107, "feat:eu": 9108}
+	for _, c := range []struct {
+		branch, instance string
+		port             int
+		args             []string
+	}{
+		{"", "", 9100, []string{"lan", "unshare"}},
+		{"", "eu", 9107, []string{"lan", "unshare", "-i", "eu"}},
+		{"", "us", 0, []string{"lan", "share", "-i", "us"}},
+		{"feat", "eu", 9108, []string{"lan", "unshare", "-i", "eu"}},
+		{"feat", "", 0, []string{"lan", "share"}},
+	} {
+		m.instancePick = c.instance
+		var wt *siteinfo.WorktreeInfo
+		if c.branch != "" {
+			wt = &s.Worktrees[0]
+		}
+		inst := m.siteInstance(s)
+		if got := lanPort(s, wt, inst); got != c.port {
+			t.Errorf("%s:%s port = %d, want %d", c.branch, c.instance, got, c.port)
+		}
+		if got := lanToggleArgs(s, wt, inst); !slices.Equal(got, c.args) {
+			t.Errorf("%s:%s toggles with %v, want %v", c.branch, c.instance, got, c.args)
+		}
+	}
+}

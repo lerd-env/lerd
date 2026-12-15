@@ -276,7 +276,7 @@ func (m *Model) siteHeader(parent *siteinfo.EnrichedSite, cw int) []string {
 		home, _ := os.UserHomeDir()
 		where = []seg{sp(shortHome(site.Path, home), colDim)}
 	}
-	out = append(out, rowLR(nil, cw, append(where, sp("   ", nil)), siteFlags(site)))
+	out = append(out, rowLR(nil, cw, append(where, sp("   ", nil)), siteFlags(site, lanPort(parent, m.siteWorktree(parent), m.siteInstance(parent)) > 0)))
 	if g := siteGroupLine(m, parent); g != "" {
 		out = append(out, row(nil, cw, sp(g, colDim)))
 	}
@@ -416,7 +416,7 @@ func siteVersions(site *siteinfo.EnrichedSite) []seg {
 	return out
 }
 
-func siteFlags(site *siteinfo.EnrichedSite) []seg {
+func siteFlags(site *siteinfo.EnrichedSite, shared bool) []seg {
 	flag := func(on bool, label string) []seg {
 		if on {
 			return []seg{sp(glyphRunning+" ", colRunning), sp(label, colDim)}
@@ -425,7 +425,7 @@ func siteFlags(site *siteinfo.EnrichedSite) []seg {
 	}
 	out := flag(site.Secured, "https")
 	out = append(out, sp("     ", nil))
-	out = append(out, flag(site.LANPort > 0, "lan")...)
+	out = append(out, flag(shared, "lan")...)
 	if site.Paused {
 		out = append(append([]seg{sp(glyphPaused+" ", colPaused), sp("paused", colPaused)}, sp("     ", nil)), out...)
 	}

@@ -87,7 +87,7 @@ Setup steps include common tasks (composer install, npm install, lerd env) plus 
 | `lerd sites:restore [backup]` | Put the site registry back from one of its automatic backups, showing what it would change and confirming first; `--list` shows what is kept, `--force` skips the prompt |
 | `lerd open [name]` | Open the site in the default browser |
 | `lerd code [name]` | Open the site's directory in your editor: the `editor` command from `~/.config/lerd/config.yaml` if set, otherwise the first known GUI editor found on PATH. Run from inside a git worktree it opens the worktree itself |
-| `lerd share [name]` | Expose the site publicly via ngrok, cloudflared, or Expose (auto-detected); `--serveo`, `--localhost-run` and `--pinggy` pick the SSH tunnels that need no signup |
+| `lerd share [name]` | Expose the site publicly via ngrok, cloudflared, or Expose (auto-detected); `--serveo`, `--localhost-run` and `--pinggy` pick the SSH tunnels that need no signup, `-i` shares one instance of an app with [instances](../usage/instances.md) |
 | `lerd share --domain <hostname>` | Expose the site on your own Cloudflare-managed hostname via a named tunnel (implies Cloudflare Tunnel); with `--ngrok` it pins the tunnel to a domain reserved on your ngrok account instead |
 | `lerd share --tool <name>` | Use the tool with this name, as `lerd share:tool` lists them, including tunnel services added by plugins |
 | `lerd share --ngrok-args "<flags>"` | Pass flags straight to ngrok for this run, overriding the stored ones |
@@ -134,8 +134,8 @@ Setup steps include common tasks (composer install, npm install, lerd env) plus 
 
 | Command | Description |
 |---|---|
-| `lerd lan:share` | Start a LAN reverse proxy for the current site on a stable port; prints the URL and a QR code |
-| `lerd lan:unshare` | Stop LAN sharing for the current site and release its port |
+| `lerd lan:share` | Start a LAN reverse proxy for the current site on a stable port; prints the URL and a QR code. `-i` shares one [instance](../usage/instances.md) |
+| `lerd lan:unshare` | Stop LAN sharing for the current site, or with `-i` one instance, and release its port |
 
 The proxy runs inside the lerd daemon (`lerd-ui`), no external tool needed and no internet access required. Any device on the same network can reach the site at `http://<your-LAN-IP>:<port>` without configuring DNS. The assigned port is stored in `sites.yaml` and reused across restarts. The proxy rewrites the Host header so nginx routes correctly, and rewrites absolute URLs in HTML/CSS/JS responses so asset and redirect URLs point to the LAN address instead of the `.test` domain. See [LAN sharing](/usage/lan-sharing) for details.
 

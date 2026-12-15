@@ -29,6 +29,24 @@ func WorktreeDomain(site *config.Site, branch string) (string, error) {
 	return "", fmt.Errorf("no worktree for branch %q on %s", branch, site.Name)
 }
 
+// CheckoutDomain is WorktreeDomain for a config.CheckoutKey, which may name an
+// instance: its own domain, or the one it answers on in the worktree.
+func CheckoutDomain(site *config.Site, key string) (string, error) {
+	branch, instance := config.SplitCheckoutKey(key)
+	domain, err := WorktreeDomain(site, branch)
+	if err != nil || instance == "" {
+		return domain, err
+	}
+	inst, err := site.Instance(instance)
+	if err != nil {
+		return "", err
+	}
+	if branch != "" {
+		inst = site.WorktreeInstance(inst, branch)
+	}
+	return inst.PrimaryDomain(), nil
+}
+
 // SiteForDomain resolves a domain to the site that owns it, accepting both a
 // registered domain (primary/alias) and a worktree's subdomain. Worktree
 // overrides are keyed by the worktree's full domain (custom.d/{wt}.conf), so

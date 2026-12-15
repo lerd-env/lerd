@@ -607,6 +607,9 @@ func stopInstanceWorkers(site *config.Site, instance string, listed []string) {
 // The primary domain is unchanged, so this rewrites the vhosts, reissues a
 // secured site's certificate for the instances' domains, and reloads nginx.
 func applyInstanceChange(site *config.Site) error {
+	// Once the domains moved: a removed instance is no longer shared, and one
+	// whose domain changed is shared on the new one.
+	defer pruneInstanceSharesFn(site)
 	if site.Paused {
 		return applyPausedInstanceChange(site)
 	}
@@ -631,7 +634,16 @@ var (
 	instanceCertFn         = certs.ReissueCertForWorktree
 	instanceHostsFn        = podman.WriteContainerHosts
 	instanceReloadFn       = webserver.ReloadAndSettle
+	pruneInstanceSharesFn  = pruneInstanceSharesInDaemon
 )
+
+// pruneInstanceSharesInDaemon has the dashboard, which holds the listeners,
+// prune the site's instance shares, or clears their records when it is down.
+func pruneInstanceSharesInDaemon(site *config.Site) {
+	if err := notifyDaemon(site.PrimaryDomain(), "share:prune"); err != nil {
+		PruneInstanceShares(site.Name)
+	}
+}
 
 // applyPausedInstanceChange keeps a paused site and its worktrees on the paused
 // page, which lists every instance domain, until the site is resumed.

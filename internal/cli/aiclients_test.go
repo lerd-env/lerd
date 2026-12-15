@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/hostbin"
 	"github.com/geodro/lerd/internal/platform"
 	toml "github.com/pelletier/go-toml/v2"
@@ -27,6 +28,8 @@ func TestMain(m *testing.M) {
 	hostbin.ExtraDirs = func() []string { return nil }
 	// A test must never ask the machine's own watcher to start its services.
 	askWatcherToEnsure = func(string, func()) (bool, error) { return false, nil }
+	// Nor ask the machine's own dashboard to drop shares.
+	pruneInstanceSharesFn = func(*config.Site) {}
 	// Nor read the machine's own PHP containers when deciding what to stop.
 	fpmRunsACommand = func(string) bool { return false }
 	// A developer running Claude Code under another profile would otherwise

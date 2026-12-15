@@ -2024,6 +2024,8 @@ began.
       worker
 - [ ] `lerd instance add --db clone-main` gives the instance a copy of the
       main's database
+- [ ] `lerd lan:share -i eu` serves eu on a port of its own, and removing an
+      instance closes the port it was shared on
 - [ ] With two instances on Redis, every job dispatched from one runs on that
       instance's own worker
 - [ ] The dashboard API and MCP's site list report the instances

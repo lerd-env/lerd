@@ -203,11 +203,11 @@ func TestPluginShareTool_exitWithoutAURLReportsWhatItSaid(t *testing.T) {
 }
 
 func TestRunShare_toolFlagStandsAlone(t *testing.T) {
-	err := runShare(nil, true, false, false, false, false, false, "", "", "", "relay:tunnel")
+	err := runShare(nil, "", true, false, false, false, false, false, "", "", "", "relay:tunnel")
 	if err == nil || !strings.Contains(err.Error(), "--tool") {
 		t.Fatalf("err = %v, want --tool refused next to a tool flag", err)
 	}
-	err = runShare(nil, false, false, false, false, false, false, "shop.example.com", "", "", "relay:tunnel")
+	err = runShare(nil, "", false, false, false, false, false, false, "shop.example.com", "", "", "relay:tunnel")
 	if err == nil || !strings.Contains(err.Error(), "--tool") {
 		t.Fatalf("err = %v, want --tool refused next to --domain", err)
 	}

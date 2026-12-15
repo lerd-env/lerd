@@ -151,6 +151,28 @@ describe('ShareMenu', () => {
     expect(screen.queryByText('https://parent.trycloudflare.com')).not.toBeInTheDocument();
   });
 
+  // An instance is shared apart from the main, so the menu shows and acts on its
+  // own share, and the main's LAN share does not block its tunnel.
+  it('shows and stops the picked instance\'s tunnel, not the site\'s', async () => {
+    const s = { ...withWorktree(), instances: [{ name: 'eu', domain: 'eu.app.test' }], tunnel_url: 'https://parent.trycloudflare.com',
+      instance_shares: { ':eu': { tunnel_url: 'https://eu.serveo.net', tunnel_tool: 'serveo' } } } as unknown as Site;
+    const { container } = render(Harness, { props: { site: s, instance: 'eu' } });
+    await openMenu(container);
+    expect(screen.getByText('https://eu.serveo.net')).toBeInTheDocument();
+    expect(screen.queryByText('https://parent.trycloudflare.com')).not.toBeInTheDocument();
+    await fireEvent.click(screen.getByText('Stop'));
+    await waitFor(() => expect(fetchCalls.some((u) => u.includes('tunnel:stop?branch=%3Aeu'))).toBe(true));
+  });
+
+  it('starts an instance tunnel in a worktree against both', async () => {
+    const s = { ...withWorktree(), instances: [{ name: 'eu', domain: 'eu.app.test' }] } as unknown as Site;
+    const { container } = render(Harness, { props: { site: s, activeWorktreeBranch: 'feat', instance: 'eu' } });
+    await openMenu(container);
+    await waitFor(() => expect(screen.getByText('Serveo')).toBeInTheDocument());
+    await fireEvent.click(screen.getByText('Serveo').closest('button')!);
+    await waitFor(() => expect(fetchCalls.some((u) => u.includes('tunnel:start?tool=serveo&branch=feat%3Aeu'))).toBe(true));
+  });
+
   it('stops a worktree tunnel against its branch', async () => {
     const s = withWorktree({ tunnel_url: 'https://branch.serveo.net', tunnel_tool: 'serveo' });
     const { container } = render(Harness, { props: { site: s, activeWorktreeBranch: 'feat' } });

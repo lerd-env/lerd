@@ -53,7 +53,7 @@ It reuses the LAN share proxy, so nginx serves the site's normal `.test` vhost w
 
 One thing a public share deliberately does **not** carry is the loopback dev-server forwarding described above. On a LAN share, `/__lerd_vite__/<port>/` reaches any port on this machine's loopback, which is what makes Vite HMR work for a phone on your WiFi. A public share answers the internet, so that route would hand every visitor your mailpit inbox, your database admin dashboard, and anything else you happen to have listening. It is closed there: the prefix is not a route on a public share, and loopback URLs in response bodies are left alone rather than rewritten into it. Build your assets before sharing publicly, or use a LAN share or a tunnel while you are working on the front end.
 
-Worktrees share independently, served on the flat `<site>-<branch>.<base>` so a single `*.<base>` wildcard covers them. A site (or worktree) can be exposed only one way at a time: starting a public share is refused while a tunnel or LAN share is live for it, and vice versa.
+Worktrees share independently, served on the flat `<site>-<branch>.<base>` so a single `*.<base>` wildcard covers them, and so do [instances](sharing.md#sharing-an-instance), on `<site>-<instance>.<base>`. A site (or worktree) can be exposed only one way at a time: starting a public share is refused while a tunnel or LAN share is live for it, and vice versa.
 
 ## When to use LAN sharing vs full LAN exposure
 
