@@ -51,16 +51,18 @@ describe('SitesTab workspace sections', () => {
     expect(current[0]).toContain('a.test');
   });
 
-  it("names a project on its entry's row, not on its other apps'", () => {
-    sites.set([
-      site({ domain: 'acme.test', name: 'acme-edge', group: 'acme-edge', project: 'acme' }),
-      site({ domain: 'web.acme.test', name: 'acme-web', group: 'acme-edge', group_subdomain: 'web', project: 'acme' })
-    ]);
-    const { getAllByTitle } = render(SitesTab);
-    const chips = getAllByTitle('Project acme');
-    expect(chips).toHaveLength(1);
-    expect(chips[0].closest('button')?.textContent).toContain('acme.test');
-    expect(chips[0].closest('button')?.textContent).not.toContain('web.acme.test');
+  it("opens a project's dialog from an app's project icon without selecting the row", async () => {
+    const web = site({ domain: 'web.acme.test', name: 'acme-web', group: 'acme-edge', group_subdomain: 'web', project: 'acme' });
+    sites.set([site({ domain: 'acme.test', name: 'acme-edge', group: 'acme-edge', project: 'acme' }), web]);
+    location.hash = '#sites';
+    const { getAllByRole } = render(SitesTab);
+    const icons = getAllByRole('img', { name: 'project acme' });
+    expect(icons).toHaveLength(2);
+    await fireEvent.click(icons[1]);
+    const opened = get(modal);
+    expect(opened.kind).toBe('group');
+    expect((opened as { site: Site }).site.name).toBe('acme-web');
+    expect(location.hash).toBe('#sites');
   });
 
   it('renders no section headers when no workspace is configured', () => {

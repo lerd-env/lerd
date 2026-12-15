@@ -5,6 +5,7 @@
   import CoffeeMark from '$components/CoffeeMark.svelte';
   import { runningWorkerDots, idleWorkerDots, siteWorkerFailing, siteHasWorkers, type Site, type WorkerDot } from '$stores/sites';
   import { idleEnabled } from '$stores/idle';
+  import { openGroupModal } from '$stores/modals';
   import { tooltip } from '$lib/tooltip';
   import { m } from '../paraglide/messages.js';
 
@@ -42,6 +43,20 @@
   </span>
 {/if}
 
+{#if site.project}
+  <!-- Mouse-only, like the site row's drag grip: keyboard users open it with the site header's Manage group. -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <span
+    title={m.sites_project({ project: site.project })}
+    role="img"
+    aria-label={m.sites_project({ project: site.project })}
+    onclick={(e) => (e.stopPropagation(), openGroupModal(site))}
+    onkeydown={(e) => e.stopPropagation()}
+    class="inline-flex shrink-0 cursor-pointer text-indigo-500 dark:text-indigo-400 hover:text-lerd-red transition-colors"
+  >
+    <Icon name="project" class="w-3 h-3" />
+  </span>
+{/if}
 {#if site.instances?.length}
   <span title={m.sites_instances()} role="img" aria-label={m.sites_instances()} class="inline-flex shrink-0 text-sky-500 dark:text-sky-400">
     <Icon name="layers" class="w-3 h-3" />
