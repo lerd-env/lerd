@@ -73,7 +73,7 @@ Moving `entry: true` to another app is refused while the project is linked, sinc
 
 The root itself is never a site. `lerd park` and the watcher skip it even when it has a `composer.json` of its own, and `lerd init` there refuses and points to `lerd link`.
 
-Before it links anything, `lerd link` at the root refuses a root that is registered as a site an app whose name or domain another site already holds, and an app directory already registered under a name of its own, naming that site so you can unlink it by name first. An app that fails to link stops the run, and the apps linked before it stay in the project, so `lerd unlink` at the root still reaches them.
+Before it links anything, `lerd link` at the root refuses a root that is registered as a site, an app whose name or domain another site already holds, and an app directory already registered under a name of its own, naming that site so you can unlink it by name first. An app that fails to link stops the run, and the apps linked before it stay in the project, so `lerd unlink` at the root still reaches them.
 
 `lerd sites` lists the apps under a row naming the project, and the dashboard's site list marks every app of a project with a project icon, whose tooltip names the project. The dashboard's group dialog for an app lists the project's apps and their domains read-only, and keeps the switch to share the entry's database.
 
