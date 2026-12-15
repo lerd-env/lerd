@@ -15,9 +15,33 @@ import (
 // links as one project: the entry app answers the project's domain and every
 // other app sits under it, as a site group's secondaries do.
 type ProjectRoot struct {
-	Project string                `yaml:"project"`
-	Domain  string                `yaml:"domain,omitempty"`
-	Apps    map[string]ProjectApp `yaml:"apps,omitempty"`
+	Project string      `yaml:"project"`
+	Domain  string      `yaml:"domain,omitempty"`
+	Apps    ProjectApps `yaml:"apps,omitempty"`
+}
+
+// ProjectApps are a project's apps by name.
+type ProjectApps map[string]ProjectApp
+
+// UnmarshalYAML merges each app over the one already read, so .lerd.local.yaml
+// can set one of its values without restating its path, as instances do.
+func (m *ProjectApps) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return fmt.Errorf("apps: expected a mapping of names, got %s", nodeKindName(n.Kind))
+	}
+	if *m == nil {
+		*m = ProjectApps{}
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		name := n.Content[i].Value
+		app := (*m)[name]
+		app.EnvOverrides = maps.Clone(app.EnvOverrides)
+		if err := n.Content[i+1].Decode(&app); err != nil {
+			return fmt.Errorf("apps.%s: %w", name, err)
+		}
+		(*m)[name] = app
+	}
+	return nil
 }
 
 // ProjectApp is one app of a project: its directory, relative to the root, and

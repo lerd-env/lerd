@@ -101,6 +101,8 @@ apps:
 | <code v-pre>{{&lt;app&gt;.&lt;instance&gt;.url}}</code> | The instance's scheme and domain |
 | <code v-pre>{{&lt;app&gt;.&lt;instance&gt;.domain}}</code> | The instance's domain |
 
+`.lerd.local.yaml` at the root can change single values of an app, such as one key under its `env_overrides`, and the committed fields stay, as it does for an [instance](instances.md).
+
 A value may also take the app's own <code v-pre>{{domain}}</code>, <code v-pre>{{scheme}}</code> and <code v-pre>{{parent}}</code>, as an app's own `env_overrides` do. `lerd link` at the root refuses a value that names an app or an instance the project does not have, or any other placeholder, and names the key.
 
 Every URL names the app's domain, which the host and lerd's containers both reach through nginx, so one value serves an app on the host and one in a container alike.

@@ -124,6 +124,22 @@ func TestProjectRoot_validateFollowsSymlinks(t *testing.T) {
 	}
 }
 
+// .lerd.local.yaml changes only the values of an app it names, as it does an instance's.
+func TestLoadProjectRoot_localFileSetsOneValueOfAnApp(t *testing.T) {
+	dir := writeProjectRoot(t, "project: acme\napps:\n  web:\n    path: apps/web\n    entry: true\n    env_overrides: {A: one, B: two}\n", "apps/web")
+	if err := os.WriteFile(LocalOverridePath(dir), []byte("apps:\n  web:\n    env_overrides: {B: mine}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root, err := LoadProjectRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ProjectApp{Path: "apps/web", Entry: true, EnvOverrides: map[string]string{"A": "one", "B": "mine"}}
+	if got := root.Apps["web"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("web = %+v, want %+v", got, want)
+	}
+}
+
 func TestFindProjectRoot_walksUpToTheProjectThatNamesIt(t *testing.T) {
 	dir := writeProjectRoot(t, "project: acme\napps:\n  server: {path: apps/server, entry: true}\n", "apps/server")
 	got, root := FindProjectRoot(filepath.Join(dir, "apps", "server"), "acme")
