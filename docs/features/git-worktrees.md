@@ -1,6 +1,6 @@
 # Git Worktrees
 
-Lerd treats every [git worktree](https://git-scm.com/docs/git-worktree) as a first-class scope: each branch checkout gets its own subdomain, its own optional database, its own PHP and Node versions, and its own slot in the dashboard. Branch names are sanitised to be subdomain-safe, `/`, `_`, and `.` are replaced with `-`, and non-alphanumeric characters are stripped.
+Lerd treats every [git worktree](https://git-scm.com/docs/git-worktree) as a first-class scope: each branch checkout gets its own subdomain, its own optional database, its own PHP and Node versions, and its own slot in the dashboard. Branch names are sanitised to be subdomain-safe, `/`, `_`, and `.` are replaced with `-`, and non-alphanumeric characters are stripped. When an [instance](../usage/instances.md), a [group secondary](../usage/site-groups.md) or a worker of the site already answers on that subdomain, the worktree is served on `<branch>-wt.<domain>` instead.
 
 ```bash
 cd ~/Lerd/myapp                                    # parent site, branch: main

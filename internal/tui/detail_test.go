@@ -393,7 +393,7 @@ func assertKindCount(t *testing.T, kinds []detailKind, want detailKind, count in
 }
 
 // One target per worker, as the dashboard keeps one Queue tab: its unit is the
-// picked instance's copy, and a worker run once stays the site's.
+// picked instance's copy, and a worker run once is the main's, so it has none.
 func TestLogTargetsForSite_FollowThePickedInstance(t *testing.T) {
 	s := &siteinfo.EnrichedSite{
 		Name: "alpha", Path: "/tmp/missing-so-no-app-logs", PHPVersion: "8.3", HasQueueWorker: true,
@@ -412,10 +412,10 @@ func TestLogTargetsForSite_FollowThePickedInstance(t *testing.T) {
 		}
 		return ids
 	}
-	if got, want := journals(&s.Instances[1]), []string{"lerd-queue-alpha-us", "lerd-vite-alpha"}; !slices.Equal(got, want) {
+	if got, want := journals(&s.Instances[1]), []string{"lerd-queue-alpha-us"}; !slices.Equal(got, want) {
 		t.Errorf("targets for us = %v, want %v", got, want)
 	}
-	if got, want := journals(&s.Instances[0]), []string{"lerd-queue-alpha-eu", "lerd-vite-alpha"}; !slices.Equal(got, want) {
+	if got, want := journals(&s.Instances[0]), []string{"lerd-queue-alpha-eu"}; !slices.Equal(got, want) {
 		t.Errorf("targets for eu = %v, want %v", got, want)
 	}
 }

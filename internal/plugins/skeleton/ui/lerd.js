@@ -47,6 +47,9 @@ window.lerd = (() => {
       site: params.get('site') || '',
       domain: params.get('domain') || '',
       branch: params.get('branch') || '',
+      // The instance picked on a site that runs as several, empty for the main
+      // one; send it on with the branch.
+      instance: params.get('instance') || '',
       // What a link to this site tab points at, the <open> of
       // #sites/<domain>/plugin:<name>/<open>, such as a notification's.
       open: params.get('open') || '',

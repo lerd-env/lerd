@@ -36,7 +36,8 @@ describe('CommandRunModal Run Anyway', () => {
       'acme.test',
       expect.objectContaining({ name: 'migrate:fresh' }),
       'feat-x',
-      true
+      true,
+      ''
     );
   });
 
@@ -50,6 +51,6 @@ describe('CommandRunModal Run Anyway', () => {
     });
     await new Promise((r) => setTimeout(r, 0));
     screen.getByText(/Run anyway/i).click();
-    expect(executeCommand).toHaveBeenCalledWith('acme.test', expect.anything(), '', true);
+    expect(executeCommand).toHaveBeenCalledWith('acme.test', expect.anything(), '', true, '');
   });
 });

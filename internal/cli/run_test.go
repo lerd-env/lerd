@@ -69,7 +69,7 @@ func TestListCommands_FormatsConfirmMarker(t *testing.T) {
 }
 
 func TestRunNamedCommand_NotFound(t *testing.T) {
-	err := runNamedCommand(t.TempDir(), nil, "missing", true)
+	err := runNamedCommand(t.TempDir(), nil, "missing", true, "")
 	if err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("want not-found error, got: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestRunNamedCommand_NotFound(t *testing.T) {
 
 func TestRunNamedCommand_EmptyCommand(t *testing.T) {
 	cmds := []config.FrameworkCommand{{Name: "noop"}}
-	err := runNamedCommand(t.TempDir(), cmds, "noop", true)
+	err := runNamedCommand(t.TempDir(), cmds, "noop", true, "")
 	if err == nil || !strings.Contains(err.Error(), "no shell invocation") {
 		t.Errorf("want empty-cmd error, got: %v", err)
 	}
@@ -138,5 +138,58 @@ func TestNewCommandExec_PutsShimDirOnPath(t *testing.T) {
 	}
 	if !strings.HasSuffix(got, "/usr/bin:/bin") {
 		t.Errorf("PATH = %q, want the inherited entries kept", got)
+	}
+}
+
+// lerd run and lerd site:doctor act as the instance named, then the one the
+// shell exports, and refuse one the site does not declare.
+func TestPickedInstance(t *testing.T) {
+	dir := projectWithCommands(t, "instances:\n  eu: {}\n")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("LERD_INSTANCE", "")
+	if err := config.AddSite(config.Site{Name: "shop", Domains: []string{"shop.test"}, Path: dir, PHPVersion: "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		dir, name, shell, want string
+		refused                bool
+	}{
+		{dir: dir},
+		{dir: dir, name: "eu", want: "eu"},
+		{dir: dir, shell: "eu", want: "eu"},
+		{dir: dir, name: "zz", refused: true},
+		{dir: t.TempDir(), shell: "eu"},
+		{dir: t.TempDir(), name: "eu", refused: true},
+	} {
+		t.Setenv("LERD_INSTANCE", c.shell)
+		got, err := pickedInstance(c.dir, c.name)
+		if got != c.want || (err != nil) != c.refused {
+			t.Errorf("%+v: got %q, %v", c, got, err)
+		}
+	}
+}
+
+func TestRunNamedCommand_runsAsTheInstance(t *testing.T) {
+	dir := projectWithCommands(t, "commands:\n  - name: who\n    command: printf \"$LERD_INSTANCE\" > ran\ninstances:\n  eu: {}\n")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("LERD_INSTANCE", "")
+	if err := config.AddSite(config.Site{Name: "shop", Domains: []string{"shop.test"}, Path: dir, PHPVersion: "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	cmds := resolveCommandsForCwd(dir)
+	if err := runNamedCommand(dir, cmds, "who", true, "eu"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "ran")); string(got) != "eu" {
+		t.Errorf("ran as %q, want eu", got)
+	}
+	_ = os.Remove(filepath.Join(dir, "ran"))
+	if err := runNamedCommand(dir, cmds, "who", true, "zz"); err == nil {
+		t.Error("an undeclared instance should be refused")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ran")); err == nil {
+		t.Error("the refused run still ran the command")
 	}
 }

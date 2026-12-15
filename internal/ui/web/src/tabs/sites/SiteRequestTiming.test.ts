@@ -234,7 +234,7 @@ describe('SiteRequestTiming on a worktree', () => {
     });
 
     await waitFor(() => {
-      expect(loadSiteAnalytics).toHaveBeenCalledWith('whitewaters.test', '1h', 'feature-x', 20);
+      expect(loadSiteAnalytics).toHaveBeenCalledWith('whitewaters.test', '1h', 'feature-x', 20, '');
     });
 
     // The slow route's own row is the profile trigger; its accessible name is the
@@ -383,6 +383,7 @@ describe('SiteRequestTiming removing recorded traffic', () => {
       expect(removeRecorded).toHaveBeenCalledWith('whitewaters.test', {
         route: 'GET /reports/:id',
         branch: '',
+        instance: '',
         exclude: false
       });
     });
@@ -400,6 +401,7 @@ describe('SiteRequestTiming removing recorded traffic', () => {
       expect(removeRecorded).toHaveBeenCalledWith('whitewaters.test', {
         route: 'GET /reports/:id',
         branch: '',
+        instance: '',
         exclude: true
       });
     });
@@ -423,6 +425,7 @@ describe('SiteRequestTiming removing recorded traffic', () => {
       expect(removeRecorded).toHaveBeenCalledWith('whitewaters.test', {
         route: 'POST /broadcasting/auth',
         branch: '',
+        instance: '',
         exclude: false,
         uri: '/broadcasting/auth',
         at_millis: 1783501663287
@@ -473,7 +476,7 @@ describe('SiteRequestTiming live updates', () => {
       props: { site: { domain: 'whitewaters', can_profile: true }, activeWorktreeBranch: 'feature' }
     });
     await findByText(m.sites_timing_recent());
-    expect(watchRequests).toHaveBeenLastCalledWith('whitewaters', 'feature');
+    expect(watchRequests).toHaveBeenLastCalledWith('whitewaters', 'feature', '');
 
     loadSiteAnalytics.mockClear();
     wsMessage.set({ type: 'requests', domain: 'other', branch: 'feature' });
@@ -499,5 +502,17 @@ describe('SiteRequestTiming live updates', () => {
 
     expect(loadSiteAnalytics).not.toHaveBeenCalled();
     expect(watchRequests).not.toHaveBeenCalled();
+  });
+});
+
+// Each instance's requests are timed apart, so the panel loads and follows the
+// picked instance's alone.
+describe('SiteRequestTiming on a picked instance', () => {
+  it('loads and watches the picked instance', async () => {
+    loadSiteAnalytics.mockClear();
+    vi.mocked(watchRequests).mockClear();
+    render(SiteRequestTiming, { props: { site: { domain: 'acme.test' }, instance: 'eu' } });
+    await waitFor(() => expect((loadSiteAnalytics.mock.calls as unknown[][]).at(-1)?.[4]).toBe('eu'));
+    expect(watchRequests).toHaveBeenCalledWith('acme.test', '', 'eu');
   });
 });

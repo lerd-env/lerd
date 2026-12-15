@@ -20,11 +20,12 @@ import (
 // diagnoses the lerd environment).
 func NewSiteDoctorCmd() *cobra.Command {
 	var asJSON, fix bool
+	var instance string
 	cmd := &cobra.Command{
 		Use:          "site:doctor [site]",
 		Short:        "Run app-level health checks for a site",
 		Long:         "Run app-level health checks (env, dependencies, security audit, framework specifics) for a site. Defaults to the site in the current directory; pass a domain to target another.",
-		Example:      "  lerd site:doctor\n  lerd site:doctor acme.test\n  lerd site:doctor --json\n  lerd site:doctor --fix",
+		Example:      "  lerd site:doctor\n  lerd site:doctor acme.test\n  lerd site:doctor -i eu\n  lerd site:doctor --json\n  lerd site:doctor --fix",
 		Args:         cobra.MaximumNArgs(1),
 		SilenceUsage: true,
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -32,22 +33,30 @@ func NewSiteDoctorCmd() *cobra.Command {
 			if len(args) == 1 {
 				domain = args[0]
 			}
-			return runSiteDoctor(domain, asJSON, fix)
+			return runSiteDoctor(domain, instance, asJSON, fix)
 		},
 	}
+	cmd.Flags().StringVarP(&instance, "instance", "i", "", "Check this instance of the site, instead of the main")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output the report as JSON")
 	cmd.Flags().BoolVar(&fix, "fix", false, "Apply the findings lerd can resolve on its own (a drifted nginx vhost, a stale worker unit), then re-check")
 	return cmd
 }
 
-func runSiteDoctor(domain string, asJSON, fix bool) error {
+func runSiteDoctor(domain, instance string, asJSON, fix bool) error {
 	path, fwName, label, err := resolveSiteDoctorTarget(domain)
 	if err != nil {
 		return err
 	}
-	resp := sitedoctor.RunForPath(context.Background(), path, fwName)
+	if instance, err = pickedInstance(path, instance); err != nil {
+		return err
+	}
+	if instance != "" {
+		label += " (" + instance + ")"
+	}
+	opts := sitedoctor.Options{Instance: instance}
+	resp := sitedoctor.RunForPathWith(context.Background(), path, fwName, opts)
 	if fix {
-		resp = applySiteDoctorFixes(path, fwName, resp, asJSON)
+		resp = applySiteDoctorFixes(path, fwName, opts, resp, asJSON)
 	}
 
 	if asJSON {
@@ -168,7 +177,7 @@ func createMissingBuckets(path string, quiet bool) (bool, error) {
 // connection written. The composer and npm ones are left out;
 // they run in the site's container behind a run lock and stream their output,
 // which belongs to the surfaces that can show it.
-func applySiteDoctorFixes(path, fwName string, resp sitedoctor.Response, quiet bool) sitedoctor.Response {
+func applySiteDoctorFixes(path, fwName string, opts sitedoctor.Options, resp sitedoctor.Response, quiet bool) sitedoctor.Response {
 	fixed := false
 	for _, c := range resp.Checks {
 		switch c.Fix {
@@ -260,7 +269,21 @@ func applySiteDoctorFixes(path, fwName string, resp sitedoctor.Response, quiet b
 	if !fixed {
 		return resp
 	}
-	return sitedoctor.RunForPath(context.Background(), path, fwName)
+	return sitedoctor.RunForPathWith(context.Background(), path, fwName, opts)
+}
+
+// pickedInstance is the instance a command on the checkout at path acts as: the
+// one named, else the one LERD_INSTANCE names, else the main, "".
+func pickedInstance(path, name string) (string, error) {
+	site, ok := siteForCheckout(path)
+	if !ok {
+		if name != "" {
+			return "", fmt.Errorf("instance %s was named, and %s is no lerd site", name, path)
+		}
+		return "", nil
+	}
+	inst, _, err := site.ResolveInstanceOr(name, os.Getenv("LERD_INSTANCE"))
+	return inst.Name, err
 }
 
 // resolveSiteDoctorTarget returns the project path, framework name, and a label

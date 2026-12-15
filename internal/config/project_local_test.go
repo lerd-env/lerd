@@ -249,7 +249,7 @@ func TestSaveProjectConfig_keepsAnIgnoredInstance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Bad_Name:", "acme_bad", "us: {}", "- queue"} {
+	for _, want := range []string{"Bad_Name:", "acme_bad", "  us:\n", "- queue"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("expected %q in the saved .lerd.yaml:\n%s", want, data)
 		}

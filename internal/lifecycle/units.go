@@ -233,7 +233,7 @@ func RegisteredWorktreeWorkerUnits() []string {
 		if s.Ignored {
 			continue
 		}
-		wts, err := gitpkg.ServableWorktrees(s.Path, s.PrimaryDomain())
+		wts, err := gitpkg.DetectWorktrees(s.Path, s.PrimaryDomain())
 		if err != nil {
 			continue
 		}

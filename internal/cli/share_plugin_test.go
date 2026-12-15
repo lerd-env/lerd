@@ -160,7 +160,7 @@ wait
 		t.Fatal(err)
 	}
 	key := "plugin-share-test"
-	url, err := startTunnelProcess(key, shareToolCanonicalName(tool), cmd, stop, 5*time.Second, "", "")
+	url, err := startTunnelProcess(key, "", shareToolCanonicalName(tool), cmd, stop, 5*time.Second, "", "")
 	t.Cleanup(func() { stopTunnelByKey(key) })
 	if err != nil {
 		t.Fatal(err)
@@ -196,18 +196,18 @@ func TestPluginShareTool_exitWithoutAURLReportsWhatItSaid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = startTunnelProcess("plugin-share-fail", "relay:tunnel", cmd, stop, 5*time.Second, "", "")
+	_, err = startTunnelProcess("plugin-share-fail", "", "relay:tunnel", cmd, stop, 5*time.Second, "", "")
 	if err == nil || !strings.Contains(err.Error(), "not logged in") {
 		t.Fatalf("err = %v, want the plugin's own message", err)
 	}
 }
 
 func TestRunShare_toolFlagStandsAlone(t *testing.T) {
-	err := runShare(nil, true, false, false, false, false, false, "", "", "", "relay:tunnel")
+	err := runShare(nil, "", true, false, false, false, false, false, "", "", "", "relay:tunnel")
 	if err == nil || !strings.Contains(err.Error(), "--tool") {
 		t.Fatalf("err = %v, want --tool refused next to a tool flag", err)
 	}
-	err = runShare(nil, false, false, false, false, false, false, "shop.example.com", "", "", "relay:tunnel")
+	err = runShare(nil, "", false, false, false, false, false, false, "shop.example.com", "", "", "relay:tunnel")
 	if err == nil || !strings.Contains(err.Error(), "--tool") {
 		t.Fatalf("err = %v, want --tool refused next to --domain", err)
 	}
@@ -270,7 +270,7 @@ func TestPluginShareTool_getsItsOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := "plugin-share-options"
-	url, err := startTunnelProcess(key, "relay:tunnel", cmd, stop, 5*time.Second, "", "")
+	url, err := startTunnelProcess(key, "", "relay:tunnel", cmd, stop, 5*time.Second, "", "")
 	t.Cleanup(func() { stopTunnelByKey(key) })
 	if err != nil || url != "https://eu.relay.example/s3cret" {
 		t.Fatalf("url = %q, err = %v", url, err)

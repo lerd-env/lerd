@@ -28,6 +28,7 @@ import (
 	"github.com/geodro/lerd/internal/serviceops"
 	"github.com/geodro/lerd/internal/servicewake"
 	"github.com/geodro/lerd/internal/sitedoctor"
+	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/sitetpl"
 	"github.com/spf13/cobra"
 )
@@ -1747,7 +1748,7 @@ func worktreeEnvTarget(site *config.Site, branch string) (dbName, domain string)
 	if e, ok := config.WorktreeDBInUse(site.Name, branch); ok {
 		dbName = e.DBName
 	}
-	return dbName, branch + "." + site.PrimaryDomain()
+	return dbName, siteops.WorktreeDomainOr(site, branch)
 }
 
 // carriedToWorktrees is the parent's env values, less the keys its overrides

@@ -32,7 +32,7 @@ func init() {
 		// that collectRunningWorkers (parent-only) misses. On unlink the site is
 		// going away, so stop every worktree's workers too — a host-proxy
 		// Restart=always dev server would otherwise loop against a removed dir.
-		if wts, err := gitpkg.ServableWorktrees(site.Path, site.PrimaryDomain()); err == nil {
+		if wts, err := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain()); err == nil {
 			for _, wt := range wts {
 				StopAllWorkersForWorktree(site.Name, filepath.Base(wt.Path)) //nolint:errcheck
 			}

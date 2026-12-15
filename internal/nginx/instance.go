@@ -2,7 +2,6 @@ package nginx
 
 import (
 	"fmt"
-	"html"
 	"maps"
 	"os"
 	"path/filepath"
@@ -24,18 +23,10 @@ func servedInstances(site config.Site) []config.Instance {
 	return insts
 }
 
-// renderServedFPMVhost renders what the site's own domain serves: the app, or
-// for a site run as instances, the page that lists them.
+// renderServedFPMVhost renders what the site's own domain serves: the app, as
+// its main checkout, whether or not it also runs instances.
 func renderServedFPMVhost(site config.Site, phpVersion string, ssl bool) ([]byte, error) {
-	if len(servedInstances(site)) == 0 {
-		return renderFPMVhost(site, phpVersion, ssl)
-	}
-	page, err := instancesPageFile(site.PrimaryDomain())
-	if err != nil {
-		return nil, err
-	}
-	site.Secured = ssl
-	return []byte(landingVhostConf(site, config.PausedDir(), page)), nil
+	return renderFPMVhost(site, phpVersion, ssl)
 }
 
 // withInstanceDomains adds the instances' domains to the site's own, for the
@@ -54,30 +45,26 @@ func syncSubVhosts(site config.Site, phpVersion string, ssl bool) {
 	syncInstanceVhosts(site, phpVersion, ssl)
 }
 
-// removeSubVhosts drops every vhost lerd writes beside the site's own, and the
-// page that lists its instances.
+// removeSubVhosts drops every vhost lerd writes beside the site's own.
 func removeSubVhosts(primary string) {
 	removeSubVhostsOf(primary, "worker")
 	removeInstanceVhosts(primary)
 }
 
-// removeInstanceVhosts drops the instances' vhosts written beside primary's
-// own and the page listing them.
+// removeInstanceVhosts drops the instances' vhosts written beside primary's own.
 func removeInstanceVhosts(primary string) {
-	page, err := instancesPageFile(primary)
-	if err != nil {
+	if checkVhostPrimary(primary) != nil {
 		return
 	}
 	removeSubVhostsOf(primary, "instance")
-	_ = os.Remove(filepath.Join(config.PausedDir(), page))
 }
 
-// syncInstanceVhosts writes one vhost per instance and the page listing them,
-// and drops what no longer is declared. A worktree vhost on an instance's
+// syncInstanceVhosts writes one vhost per instance and drops what no longer
+// is declared. A worktree vhost on an instance's
 // host is removed, since nginx would keep answering from it.
 func syncInstanceVhosts(site config.Site, phpVersion string, ssl bool) {
 	primary := site.PrimaryDomain()
-	if _, err := instancesPageFile(primary); err != nil {
+	if err := checkVhostPrimary(primary); err != nil {
 		fmt.Fprintf(os.Stderr, "lerd: instances of %s not served: %v\n", site.Name, err)
 		return
 	}
@@ -89,9 +76,6 @@ func syncInstanceVhosts(site config.Site, phpVersion string, ssl bool) {
 	insts := servedInstances(site)
 	if len(insts) == 0 {
 		return
-	}
-	if err := writeInstancesPage(primary, insts); err != nil {
-		fmt.Fprintf(os.Stderr, "lerd: page listing the instances of %s not written: %v\n", site.Name, err)
 	}
 	for _, inst := range insts {
 		if _, ok := vhosts[inst.Name]; !ok {
@@ -132,7 +116,7 @@ func instanceVhosts(site config.Site, phpVersion string, ssl bool) (map[string][
 
 // instanceVhostDrift is workerVhostDrift for the instances' vhosts.
 func instanceVhostDrift(site config.Site) (path, detail string) {
-	if _, err := instancesPageFile(site.PrimaryDomain()); err != nil {
+	if checkVhostPrimary(site.PrimaryDomain()) != nil {
 		return "", ""
 	}
 	want, _ := instanceVhosts(site, sitePHPVersion(site), site.Secured)
@@ -152,7 +136,7 @@ func MissingInstanceVhost(site config.Site) string {
 	if _, ok, err := renderSiteVhost(site); err != nil || !ok {
 		return ""
 	}
-	if _, err := instancesPageFile(site.PrimaryDomain()); err != nil {
+	if checkVhostPrimary(site.PrimaryDomain()) != nil {
 		return ""
 	}
 	want, _ := instanceVhosts(site, sitePHPVersion(site), site.Secured)
@@ -182,16 +166,14 @@ func confExists(name string) bool {
 }
 
 // writeWorktreeInstanceVhosts serves a worktree of an app with instances as the
-// app is served: its own domain lists the instances, and each answers on its
-// own domain with the worktree's label in front, <label>.<instance domain>.
-func writeWorktreeInstanceVhosts(tmpl *template.Template, data VhostData, parent config.Site, insts []config.Instance) error {
+// app is served: its own domain serves the worktree as the main checkout, rendered,
+// and each instance answers with the worktree's label in front, <label>.<instance domain>.
+func writeWorktreeInstanceVhosts(tmpl *template.Template, data VhostData, rendered []byte, parent config.Site, insts []config.Instance) error {
 	domain := data.Domain
-	page, err := instancesPageFile(domain)
-	if err != nil {
+	if err := checkVhostPrimary(domain); err != nil {
 		return err
 	}
 	removeSubVhostsOf(domain, "instance")
-	served := make([]config.Instance, 0, len(insts))
 	for _, inst := range insts {
 		inst = parent.WorktreeInstance(inst, data.LerdBranch)
 		host := inst.PrimaryDomain()
@@ -200,19 +182,16 @@ func writeWorktreeInstanceVhosts(tmpl *template.Template, data VhostData, parent
 		}
 		vh := data
 		vh.Domain, vh.ServerNames, vh.LerdInstance = host, host+" *."+host, inst.Name
-		rendered, err := renderVhost(tmpl, vh)
+		vh.PageInjectConf = pageInjectConf(parent.Name, data.LerdBranch, inst.Name)
+		conf, err := renderVhost(tmpl, vh)
 		if err != nil {
 			return err
 		}
-		if err := writeSiteConf(subVhostConf(domain, "instance", inst.Name), rendered); err != nil {
+		if err := writeSiteConf(subVhostConf(domain, "instance", inst.Name), conf); err != nil {
 			return err
 		}
-		served = append(served, inst)
 	}
-	if err := writeInstancesPage(domain, served); err != nil {
-		return err
-	}
-	return writeConfD(domain, []byte(landingVhostConfFor(domain+" *."+domain, data.CertDomain, data.CertDomain != "", config.PausedDir(), page)))
+	return writeConfD(domain, rendered)
 }
 
 // pausedWorktreeInstanceHosts drops the vhosts of the instances a worktree on
@@ -223,10 +202,16 @@ func pausedWorktreeInstanceHosts(domain, parentDomain string) []string {
 	if err != nil {
 		return nil
 	}
-	label := strings.TrimSuffix(domain, "."+parentDomain)
+	branch := strings.TrimSuffix(domain, "."+parentDomain)
+	wts, _ := gitpkg.DetectWorktrees(parent.Path, parentDomain)
+	for _, wt := range wts {
+		if wt.Domain == domain {
+			branch = wt.Branch
+		}
+	}
 	var names []string
 	for _, inst := range servedInstances(*parent) {
-		host := inst.WorktreeDomain(label)
+		host := inst.WorktreeDomain(branch)
 		if !hostServedBySite(host) {
 			names = append(names, host, "*."+host)
 		}
@@ -234,67 +219,11 @@ func pausedWorktreeInstanceHosts(domain, parentDomain string) []string {
 	return names
 }
 
-// instancesPageFile names the page listing a site's instances, beside its paused
-// and waking pages. It refuses a domain that could name a path elsewhere, as
+// checkVhostPrimary refuses a domain that could name a path outside conf.d, as
 // applog.ResolveLogFilePath refuses a log name, and every instance file needs it.
-func instancesPageFile(primary string) (string, error) {
+func checkVhostPrimary(primary string) error {
 	if primary == "" || strings.ContainsAny(primary, "/\\") || strings.Contains(primary, "..") {
-		return "", fmt.Errorf("domain %q cannot name a file", primary)
+		return fmt.Errorf("domain %q cannot name a file", primary)
 	}
-	return "instances-" + primary + ".html", nil
-}
-
-func writeInstancesPage(primary string, insts []config.Instance) error {
-	page, err := instancesPageFile(primary)
-	if err != nil {
-		return err
-	}
-	dir := config.PausedDir()
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
-	path := filepath.Join(dir, page)
-	config.GuardRealWrite(path)
-	return WriteFileAtomic(path, []byte(instancesPageHTML(primary, insts)), 0644)
-}
-
-// instancesPageHTML lists the instances as links. The script keeps the scheme
-// and port the visitor came in on, which nginx may publish off 80 and 443.
-func instancesPageHTML(primary string, insts []config.Instance) string {
-	var items strings.Builder
-	for _, inst := range insts {
-		host := html.EscapeString(inst.PrimaryDomain())
-		fmt.Fprintf(&items, "      <a class=\"btn-secondary\" data-host=\"%s\" href=\"//%s/\">%s <span>%s</span></a>\n",
-			host, host, html.EscapeString(inst.Name), host)
-	}
-	return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Instances — Lerd</title>
-  <style>
-` + StatusPageFrameCSS + StatusPageTextCSS + `    .instances { display: flex; flex-direction: column; gap: 0.5rem; }
-    .btn-secondary { display: flex; justify-content: space-between; padding: 0.6rem 0.9rem; border-radius: 6px; text-decoration: none; background: #262a36; color: #e5e7eb; border: 1px solid #2d3142; }
-    .btn-secondary:hover { background: #2d3142; }
-    .btn-secondary span { color: #9ca3af; font-size: 0.8rem; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    ` + StatusPageLogo + `
-    <h1>Instances</h1>
-    <p class="host">` + html.EscapeString(primary) + `</p>
-    <p>This app runs as several instances. Open one:</p>
-    <div class="instances">
-` + items.String() + `    </div>
-  </div>
-  <script>
-    for (const a of document.querySelectorAll('a[data-host]')) {
-      a.href = location.protocol + '//' + a.dataset.host + (location.port ? ':' + location.port : '') + '/';
-    }
-  </script>
-</body>
-</html>
-`
+	return nil
 }

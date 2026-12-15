@@ -155,7 +155,7 @@ func workerDisplayName(name string, w config.FrameworkWorker) string {
 func newGeneratedWorkerStartCmd(use, name string, w config.FrameworkWorker) *cobra.Command {
 	flags := config.WorkerTuneFlags(w)
 	values := make(map[string]*string, len(flags))
-	var instance *string
+	var target *workerTarget
 
 	cmd := &cobra.Command{
 		Use:   use,
@@ -171,7 +171,7 @@ func newGeneratedWorkerStartCmd(use, name string, w config.FrameworkWorker) *cob
 					tuned[f.Name] = *values[f.Name]
 				}
 			}
-			return runWorkerStart(name, *instance, tuned)
+			return runWorkerStart(name, *target, tuned)
 		},
 	}
 	for _, f := range flags {
@@ -179,7 +179,7 @@ func newGeneratedWorkerStartCmd(use, name string, w config.FrameworkWorker) *cob
 		cmd.Flags().StringVar(v, f.Name, f.Default, "Value substituted for {"+f.Name+"} in the worker command")
 		values[f.Name] = v
 	}
-	instance = addWorkerInstanceFlag(cmd)
+	target = addWorkerInstanceFlag(cmd)
 	return cmd
 }
 
@@ -189,8 +189,8 @@ func newGeneratedWorkerStopCmd(use, name string, w config.FrameworkWorker) *cobr
 		Short: "Stop " + workerDisplayName(name, w) + " for the current site",
 		Args:  cobra.NoArgs,
 	}
-	instance := addWorkerInstanceFlag(cmd)
-	cmd.RunE = func(_ *cobra.Command, _ []string) error { return runWorkerStop(name, *instance) }
+	target := addWorkerInstanceFlag(cmd)
+	cmd.RunE = func(_ *cobra.Command, _ []string) error { return runWorkerStop(name, *target) }
 	return cmd
 }
 
@@ -262,7 +262,7 @@ func parseOnOff(arg string) (bool, error) {
 // runWorkerStart is the one start path behind `lerd worker start <name>` and
 // every generated `<name>:start`. tuned carries the placeholder values the user
 // overrode, empty when none were.
-func runWorkerStart(name, instance string, tuned map[string]string) error {
+func runWorkerStart(name string, target workerTarget, tuned map[string]string) error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -271,8 +271,11 @@ func runWorkerStart(name, instance string, tuned map[string]string) error {
 	if err != nil {
 		return err
 	}
-	if instance != "" {
-		return StartInstanceWorker(site, cwd, instance, name, tuned)
+	if target.instance != "" && target.main {
+		return fmt.Errorf("-i and --main each name one copy, so take one of them")
+	}
+	if target.one() {
+		return StartInstanceWorker(site, cwd, target.instance, name, tuned)
 	}
 	w, err := frameworkWorkerFrom(fw, name)
 	if err != nil {
@@ -282,7 +285,7 @@ func runWorkerStart(name, instance string, tuned map[string]string) error {
 		return err
 	}
 	if _, wt := config.ParentSiteForWorktreeDir(cwd); !wt {
-		ResetInstanceWorkerChoices(site, name)
+		ClearInstanceWorkerStops(site, name)
 	}
 	return WorkerStartForSite(site.Name, cwd, phpVersion, name, w, true)
 }
@@ -290,7 +293,7 @@ func runWorkerStart(name, instance string, tuned map[string]string) error {
 // runWorkerStop is the stop path behind `lerd worker stop` and every `<name>:stop`.
 // A running worker the definition dropped still stops, so a store change never
 // strands a process.
-func runWorkerStop(name, instance string) error {
+func runWorkerStop(name string, target workerTarget) error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
@@ -299,8 +302,11 @@ func runWorkerStop(name, instance string) error {
 	if err != nil {
 		return err
 	}
-	if instance != "" {
-		return StopInstanceWorker(site, cwd, instance, name)
+	if target.instance != "" && target.main {
+		return fmt.Errorf("-i and --main each name one copy, so take one of them")
+	}
+	if target.one() {
+		return StopInstanceWorker(site, cwd, target.instance, name)
 	}
 	if _, ok := fw.Workers[name]; !ok {
 		if !isServiceActiveOrRestarting(WorkerUnitName(site.Name, cwd, name)) {

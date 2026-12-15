@@ -155,7 +155,7 @@ func repointHostProxySite(s config.Site) bool {
 			rebindHostProxyDevServer(proxy, s.Name, s.Path, w)
 		}
 	}
-	if wts, wErr := gitpkg.ServableWorktrees(s.Path, s.PrimaryDomain()); wErr == nil {
+	if wts, wErr := gitpkg.DetectWorktrees(s.Path, s.PrimaryDomain()); wErr == nil {
 		for _, wt := range wts {
 			_ = certs.RegenerateHostProxyWorktreeVhost(s, wt.Path, wt.Domain, s.Secured)
 			if proxy != nil {
@@ -563,7 +563,7 @@ func siteHostPorts(exceptSite string) (ports map[int]bool, exceptPort int) {
 			continue
 		}
 		key := hostProxyPortEnvKey(proxy)
-		wts, _ := gitpkg.ServableWorktrees(s.Path, s.PrimaryDomain())
+		wts, _ := gitpkg.DetectWorktrees(s.Path, s.PrimaryDomain())
 		for _, wt := range wts {
 			if p, _ := strconv.Atoi(envfile.ReadKey(filepath.Join(wt.Path, ".env"), key)); p > 0 {
 				ports[p] = true

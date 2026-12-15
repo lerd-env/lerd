@@ -5,12 +5,9 @@ import (
 	gitpkg "github.com/geodro/lerd/internal/git"
 )
 
-// SyncEnvIfPrimaryChanged updates APP_URL and the VITE_REVERB_* keys in the
-// site's project .env and the same keys in each worktree .env for the new
-// <branch>.<newPrimary> subdomain, but only when the primary domain has
-// actually changed since oldPrimary. Returns the first non-nil error so
-// callers can warn; a worktree-detection failure is treated as no worktrees
-// rather than as a fatal error because the parent sync has already landed.
+// SyncEnvIfPrimaryChanged points the env URL keys of the site and its worktrees
+// at a changed primary domain, and returns the first error to warn of. Failing to
+// read the worktrees is not one, as the parent's sync already landed.
 func SyncEnvIfPrimaryChanged(site *config.Site, oldPrimary string) error {
 	newPrimary := site.PrimaryDomain()
 	if newPrimary == oldPrimary {
@@ -25,7 +22,7 @@ func SyncEnvIfPrimaryChanged(site *config.Site, oldPrimary string) error {
 	}
 	var firstErr error
 	for _, wt := range worktrees {
-		newWTDomain := wt.Branch + "." + newPrimary
+		newWTDomain := wt.Label + "." + newPrimary
 		if err := gitpkg.SyncWorktreeURL(site.Path, wt.Path, newWTDomain, site.Secured); err != nil && firstErr == nil {
 			firstErr = err
 		}

@@ -42,8 +42,8 @@ func newWorkerStartCmd() *cobra.Command {
 		Short: "Start a framework worker as a systemd service",
 		Args:  cobra.ExactArgs(1),
 	}
-	instance := addWorkerInstanceFlag(cmd)
-	cmd.RunE = func(_ *cobra.Command, args []string) error { return runWorkerStart(args[0], *instance, nil) }
+	target := addWorkerInstanceFlag(cmd)
+	cmd.RunE = func(_ *cobra.Command, args []string) error { return runWorkerStart(args[0], *target, nil) }
 	return cmd
 }
 
@@ -53,33 +53,53 @@ func newWorkerStopCmd() *cobra.Command {
 		Short: "Stop a framework worker",
 		Args:  cobra.ExactArgs(1),
 	}
-	instance := addWorkerInstanceFlag(cmd)
-	cmd.RunE = func(_ *cobra.Command, args []string) error { return runWorkerStop(args[0], *instance) }
+	target := addWorkerInstanceFlag(cmd)
+	cmd.RunE = func(_ *cobra.Command, args []string) error { return runWorkerStop(args[0], *target) }
 	return cmd
 }
 
-// addWorkerInstanceFlag gives a worker command -i, unless the definition took
-// the name for a tune flag, since a store must never make cobra panic.
-func addWorkerInstanceFlag(cmd *cobra.Command) *string {
-	instance := new(string)
+// workerTarget is the copy of a worker a start or stop acts on: one instance,
+// the main checkout's own unit alone, or with neither every copy.
+type workerTarget struct {
+	instance string
+	main     bool
+}
+
+// one reports whether the target names a single copy, an instance or the main.
+func (t workerTarget) one() bool { return t.instance != "" || t.main }
+
+// addWorkerInstanceFlag gives a worker command -i and --main, unless the
+// definition took a name for a tune flag, since a store must never make cobra panic.
+func addWorkerInstanceFlag(cmd *cobra.Command) *workerTarget {
+	t := new(workerTarget)
 	if cmd.Flags().Lookup("instance") == nil {
-		cmd.Flags().StringVarP(instance, "instance", "i", "", "act on one instance of an app with instances, instead of all of them")
+		cmd.Flags().StringVarP(&t.instance, "instance", "i", "", "act on one instance of an app with instances, instead of all of them")
 	}
-	return instance
+	if cmd.Flags().Lookup("main") == nil {
+		cmd.Flags().BoolVar(&t.main, "main", false, "act on the main checkout's own copy alone, on an app with instances")
+	}
+	return t
 }
 
 // checkWorkerInstance refuses an instance -i names that does not run the
 // worker on this checkout, so a start or stop never misses quietly.
 func checkWorkerInstance(site *config.Site, cwd, name string, w config.FrameworkWorker, instance string) error {
+	// No instance is the main checkout's own unit, which every worker has.
+	if instance == "" {
+		return nil
+	}
 	if !w.IsPerInstance() {
 		return fmt.Errorf("%s runs once for %s, so it takes no -i", name, site.Name)
 	}
 	if _, ok, err := site.ResolveInstance(instance); !ok {
 		return err
 	}
+	// On the main checkout any instance may start its own copy, which records it;
+	// a worktree runs only what its instances list.
 	insts := workerInstances(site.Name, cwd, name, w)
 	if cwd == "" || config.SamePath(site.Path, cwd) {
-		insts = config.InstanceNames(site.InstancesChoosingWorker(name))
+		offered, _ := site.InstancesOfferingWorker(name, w)
+		insts = config.InstanceNames(offered)
 	}
 	if !slices.Contains(insts, instance) {
 		return fmt.Errorf("instance %s does not run %s, its workers: list, or the site's when it has none, leaves it out", instance, name)
@@ -361,8 +381,8 @@ func restoreWorker(siteName, sitePath, phpVersion, workerName string, w config.F
 }
 
 // retireStrayWorkerUnits removes the units of a worker that insts no longer
-// run it as: the site's own once it runs per instance, which would boot the app
-// as no instance, and those of instances whose workers: list dropped it.
+// run it as: the checkout's own once its list dropped it, and those of
+// instances whose workers: list dropped it.
 func retireStrayWorkerUnits(siteName, sitePath, workerName string, insts []string) {
 	// A left-out worktree's own unit name is an instance's, which is not its to stop.
 	if leftOutWorktree(siteName, sitePath).Taken() {
@@ -380,18 +400,19 @@ func retireStrayWorkerUnits(siteName, sitePath, workerName string, insts []strin
 }
 
 // workerInstances lists the instances a worker runs as on the checkout at
-// sitePath, the site's own or a worktree's, or one empty name for a worker
-// that runs once there.
+// sitePath, the site's own or a worktree's, with an empty name for the
+// checkout itself, which keeps running as no instance beside them.
 func workerInstances(siteName, sitePath, workerName string, w config.FrameworkWorker) []string {
 	site, _ := config.FindSite(siteName)
 	if site == nil {
 		return []string{""}
 	}
 	var insts []config.Instance
-	ok := false
+	ok, own := false, true
 	switch {
 	case sitePath == "" || config.SamePath(site.Path, sitePath):
 		insts, ok = site.WorkerInstances(workerName, w)
+		own = site.MainRunsWorker(workerName)
 	case isWorktreeOf(siteName, sitePath):
 		if c := leftOutWorktree(siteName, sitePath); c.OwnUnits || (c.Taken() && w.IsPerInstance()) {
 			return nil
@@ -401,7 +422,11 @@ func workerInstances(siteName, sitePath, workerName string, w config.FrameworkWo
 	if !ok {
 		return []string{""}
 	}
-	return config.InstanceNames(insts)
+	names := config.InstanceNames(insts)
+	if own {
+		names = append([]string{""}, names...)
+	}
+	return names
 }
 
 // isWorktreeOf reports whether dir is a worktree checkout of the named site.
@@ -963,16 +988,17 @@ func instanceWorkerUnits(siteName, sitePath, workerName string) []string {
 type workerUnitRef struct{ unit, label string }
 
 // checkoutWorkerUnits lists the units a worker runs as on the checkout at
-// sitePath: one per instance whose unit is written, else the checkout's own.
+// sitePath: the checkout's own, unless only instances' units are written, and
+// one per instance whose unit is.
 func checkoutWorkerUnits(siteName, sitePath, workerName string) []workerUnitRef {
 	var refs []workerUnitRef
 	for _, inst := range runningInstanceWorkers(siteName, sitePath, workerName) {
 		unit, _ := instanceWorkerNames(siteName, sitePath, inst, workerName)
 		refs = append(refs, workerUnitRef{unit, instanceWorkerLabel(workerName, inst)})
 	}
-	if len(refs) == 0 {
-		unit, _ := workerNames(siteName, sitePath, workerName)
-		refs = append(refs, workerUnitRef{unit, workerName})
+	own, _ := workerNames(siteName, sitePath, workerName)
+	if len(refs) == 0 || len(services.Mgr.ListServiceUnits(own)) > 0 {
+		refs = append([]workerUnitRef{{own, workerName}}, refs...)
 	}
 	return refs
 }
@@ -1343,15 +1369,15 @@ func RecordWorkerStopped(site *config.Site, name string) {
 		return
 	}
 	_ = config.SetProjectWorkerWanted(site.Path, name, false)
-	ResetInstanceWorkerChoices(site, name)
+	_ = config.ClearInstanceWorkerOverrides(site.Path, name)
 }
 
-// ResetInstanceWorkerChoices drops each instance's own start or stop of the
-// worker, for a start or stop the user asks of the whole site. A restore, such
-// as after a PHP runtime switch, keeps them.
-func ResetInstanceWorkerChoices(site *config.Site, name string) {
+// ClearInstanceWorkerStops drops each instance's own stop of the worker, for a
+// start the user asks of the whole site. A restore, such as after a PHP runtime
+// switch, keeps them.
+func ClearInstanceWorkerStops(site *config.Site, name string) {
 	if ensureLocalOverrideExcluded(site.Path) == nil {
-		_ = config.ClearInstanceWorkerOverrides(site.Path, name)
+		_ = config.ClearInstanceWorkerStops(site.Path, name)
 	}
 }
 

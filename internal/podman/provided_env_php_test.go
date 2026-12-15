@@ -195,4 +195,19 @@ func TestDumpBridge_LoadsTheInstanceFile(t *testing.T) {
 			t.Errorf("instance %q branch %q in %s: REGION = %s (%v), want %s", c.instance, c.branch, filepath.Base(c.checkout), got, err, c.want)
 		}
 	}
+
+	// lerd shell names the test command, which then runs as no instance and
+	// hands none down, so a suite typed there never reaches eu's database.
+	for args, want := range map[string]string{"test": `"site"|`, "test --filter=x": `"site"|`, "tests": `"eu"|eu`} {
+		script := filepath.Join(main, "console")
+		if err := os.WriteFile(script, []byte(probe+` echo '|'.getenv('LERD_INSTANCE');`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(php, append([]string{"-n", "-d", "auto_prepend_file=" + bridgePath, "-d", "lerd.provided_env_dir=" + envDir, "console"}, strings.Fields(args)...)...)
+		cmd.Dir = main
+		cmd.Env = append(os.Environ(), "LERD_SITE=app", "LERD_INSTANCE=eu", "LERD_TEST_COMMAND=console test")
+		if out, err := cmd.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != want {
+			t.Errorf("console %s: %s (%v), want %s", args, out, err, want)
+		}
+	}
 }

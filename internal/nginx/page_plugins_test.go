@@ -78,3 +78,29 @@ func TestGenerateVhost_PagePluginNeedsOptInAndInstall(t *testing.T) {
 		})
 	}
 }
+
+// A plugin's script on an instance's page calls its endpoints as that instance,
+// and nginx sets the header on every page, so a client cannot name one itself.
+func TestGenerateVhost_PagePluginNamesTheInstance(t *testing.T) {
+	confD := setupConfD(t)
+	pageSite(t, "hello")
+	site := instanceSite(t, twoInstances)
+	site.Name, site.PagePlugins = "app", []string{"hello"}
+	if err := config.AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateVhost(site, "8.4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateWorktreeVhost("feat.app.test", t.TempDir(), "8.4", "app", "feat"); err != nil {
+		t.Fatal(err)
+	}
+	for file, inst := range map[string]string{
+		"app.test.conf": "", "app.test.instance-eu.conf": "eu",
+		"feat.app.test.conf": "", "feat.app.test.instance-eu.conf": "eu",
+	} {
+		if want := `proxy_set_header X-Lerd-Instance "` + inst + `";`; !strings.Contains(readConf(t, filepath.Join(confD, file)), want) {
+			t.Errorf("%s: missing %s", file, want)
+		}
+	}
+}

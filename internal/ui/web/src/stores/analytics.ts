@@ -74,10 +74,12 @@ export async function loadSiteAnalytics(
   domain: string,
   range: TimeRange,
   branch = '',
-  recent = 20
+  recent = 20,
+  instance = ''
 ): Promise<Analytics> {
   const params = new URLSearchParams({ range });
   if (branch) params.set('branch', branch);
+  if (instance) params.set('instance', instance);
   if (recent !== 20) params.set('recent', String(recent));
   return apiJson<Analytics>(`/api/sites/${encodeURIComponent(domain)}/analytics?${params.toString()}`);
 }
@@ -87,7 +89,7 @@ export async function loadSiteAnalytics(
 // exclude also stops lerd recording the route from here on.
 export async function removeRecorded(
   domain: string,
-  body: { route: string; branch?: string; at_millis?: number; uri?: string; exclude?: boolean }
+  body: { route: string; branch?: string; instance?: string; at_millis?: number; uri?: string; exclude?: boolean }
 ): Promise<void> {
   const res = await apiFetch(`/api/sites/${encodeURIComponent(domain)}/analytics/remove`, {
     method: 'POST',

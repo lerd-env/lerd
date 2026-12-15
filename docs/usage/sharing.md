@@ -112,6 +112,12 @@ A worktree tunnel is independent of the parent's. Both can run at once, each on 
 
 Naming a site explicitly (`lerd share myapp`) always means the site itself, never one of its branches.
 
+## Sharing an instance
+
+On a site with [instances](instances.md), `lerd share -i eu` tunnels instance `eu`'s own domain, and `lerd lan:share -i eu` puts it on the LAN on a port of its own. Without `-i` both act on the main. Inside a worktree, `-i` shares the instance as that worktree serves it. In the dashboard and the TUI, pick the instance and the share menu acts on it.
+
+The main and each instance are shared apart: each has its own address, several can be up at once, and stopping one leaves the others alone. `lerd instance remove` ends that instance's shares. When an instance takes a worktree's name and the worktree moves to another address, its LAN and public shares follow, and its tunnel stops, since a running tunnel cannot change the domain it opens: start it again.
+
 ## Default tunnel tool
 
 Auto-detection picks the first installed tool, which may not be the one you want. `lerd share:tool cloudflare` pins the default; from then on a bare `lerd share` uses Cloudflare Tunnel even with ngrok installed. A tool flag still overrides the default per run, and `lerd share:tool auto` restores auto-detection.

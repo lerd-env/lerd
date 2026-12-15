@@ -2,12 +2,15 @@
   import {
     type Site,
     type ShareToolsInfo,
+    activeWorktreeDomain,
     loadShareTools,
     loadSites,
     saveShareDomain,
     saveShareNgrok,
     saveShareToolOptions,
     type ShareToolStatus,
+    shareKey,
+    shareState,
     startTunnel,
     stopTunnel
   } from '$stores/sites';
@@ -23,6 +26,8 @@
   interface Props {
     site: Site;
     activeWorktreeBranch?: string;
+    // The picked instance, shared apart from the main and the other instances.
+    instance?: string;
     lanOn: boolean;
     lanBusy: boolean;
     lanUrl?: string;
@@ -35,6 +40,7 @@
   let {
     site,
     activeWorktreeBranch = '',
+    instance = '',
     lanOn,
     lanBusy,
     lanUrl = '',
@@ -57,31 +63,20 @@
   let errorTool = $state('');
   let cancelRequested = false;
 
-  // A worktree is served on its own subdomain and tunnels it separately, so
-  // the section reads and acts on the active branch's tunnel, not the site's.
-  const activeWorktree = $derived(
-    activeWorktreeBranch
-      ? (site.worktrees || []).find((w) => w.branch === activeWorktreeBranch)
-      : undefined
-  );
-  const tunnelUrl = $derived(
-    (activeWorktreeBranch ? activeWorktree?.tunnel_url : site.tunnel_url) ?? ''
-  );
-  const tunnelTool = $derived(
-    (activeWorktreeBranch ? activeWorktree?.tunnel_tool : site.tunnel_tool) ?? ''
-  );
+  // A worktree and an instance are each served on a domain of their own and
+  // shared apart, so the menu reads and acts on the picked one, not the site.
+  const key = $derived(shareKey(activeWorktreeBranch, instance));
+  const share = $derived(shareState(site, key));
+  const tunnelUrl = $derived(share.tunnel_url ?? '');
+  const tunnelTool = $derived(share.tunnel_tool ?? '');
   const tunnelOn = $derived(Boolean(tunnelUrl));
-  const tunnelExternal = $derived(
-    Boolean(activeWorktreeBranch ? activeWorktree?.tunnel_external : site.tunnel_external)
-  );
+  const tunnelExternal = $derived(Boolean(share.tunnel_external));
   const autoTool = $derived(toolsInfo?.tools.find((t) => t.name === toolsInfo?.auto));
 
   // The label a Cloudflare named tunnel serves the site on, mirroring the
   // hostname the backend composes: the site's own domain without the TLD, so
   // it follows the domain the user picked rather than the project folder.
-  const hostLabel = $derived(
-    labelFor((activeWorktreeBranch ? activeWorktree?.domain : site.domain) || site.domain)
-  );
+  const hostLabel = $derived(labelFor(activeWorktreeDomain(site, activeWorktreeBranch, instance)));
 
   function labelFor(domain: string): string {
     const parts = domain.toLowerCase().split('.').filter(Boolean);
@@ -228,7 +223,7 @@
     tunnelError = '';
     cancelRequested = false;
     try {
-      const res = await startTunnel(site, tool, activeWorktreeBranch, domain);
+      const res = await startTunnel(site, tool, key, domain);
       if (!res.ok && !cancelRequested) {
         tunnelError = res.error || m.common_requestFailed();
         errorTool = label;
@@ -241,7 +236,7 @@
 
   async function cancelStart() {
     cancelRequested = true;
-    await stopTunnel(site, activeWorktreeBranch);
+    await stopTunnel(site, key);
   }
 
   let stopBusy = $state(false);
@@ -250,7 +245,7 @@
     if (stopBusy) return;
     stopBusy = true;
     try {
-      await stopTunnel(site, activeWorktreeBranch);
+      await stopTunnel(site, key);
       await loadSites();
     } finally {
       stopBusy = false;
@@ -272,12 +267,8 @@
   // user points their own proxy at "<site>.<base>" -> that port. Runtime share,
   // start/stop, per site and per active worktree.
   const publicBase = $derived(toolsInfo?.public_base_domain ?? '');
-  const publicShared = $derived(
-    Boolean(activeWorktreeBranch ? activeWorktree?.public_shared : site.public_shared)
-  );
-  const publicUrl = $derived(
-    (activeWorktreeBranch ? activeWorktree?.public_share_url : site.public_share_url) ?? ''
-  );
+  const publicShared = $derived(Boolean(share.public_shared));
+  const publicUrl = $derived(share.public_share_url ?? '');
   let publicBusy = $state(false);
   // A site is shared one way at a time. Each section can still stop its own
   // share, but starting one is blocked while any other is live or opening.
@@ -293,7 +284,7 @@
     if (publicBusy) return;
     publicBusy = true;
     try {
-      await togglePublicShare(site, activeWorktreeBranch);
+      await togglePublicShare(site, key);
       await loadSites();
     } finally {
       publicBusy = false;

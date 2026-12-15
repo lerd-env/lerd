@@ -83,7 +83,7 @@ func TestApplySiteDoctorFixes_regeneratesADriftedVhost(t *testing.T) {
 		t.Fatal("the report did not flag the drifted vhost to begin with")
 	}
 
-	after := applySiteDoctorFixes(site.Path, "", before, true)
+	after := applySiteDoctorFixes(site.Path, "", sitedoctor.Options{}, before, true)
 	if hasVhostWarning(after) {
 		t.Error("the vhost is still reported as drifted after --fix")
 	}

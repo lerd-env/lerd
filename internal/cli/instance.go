@@ -42,7 +42,7 @@ func NewInstanceCmd() *cobra.Command {
 
 func newInstanceAddCmd() *cobra.Command {
 	var domains, env []string
-	var database string
+	var database, db string
 	cmd := &cobra.Command{
 		Use:   "add <name>",
 		Short: "Add an instance to the current site's .lerd.yaml and serve it",
@@ -59,11 +59,12 @@ func newInstanceAddCmd() *cobra.Command {
 				}
 				inst.EnvOverrides[k] = v
 			}
-			return runInstanceAdd(args[0], inst)
+			return runInstanceAdd(args[0], inst, db)
 		},
 	}
 	cmd.Flags().StringArrayVar(&domains, "domain", nil, "a domain of the instance, without the TLD (repeatable; default <name>.<site domain>)")
 	cmd.Flags().StringVar(&database, "database", "", "the instance's database name")
+	cmd.Flags().StringVar(&db, "db", "empty", "empty, migrated by the setup, or clone-main, a copy of the main's database")
 	cmd.Flags().StringArrayVar(&env, "env", nil, "a value for the instance's env_overrides, as KEY=VALUE (repeatable)")
 	return cmd
 }
@@ -101,28 +102,48 @@ func newInstanceListCmd() *cobra.Command {
 	}
 }
 
-func runInstanceAdd(name string, inst config.InstanceConfig) error {
+func runInstanceAdd(name string, inst config.InstanceConfig, db string) error {
 	site, err := resolveSiteForCwd()
 	if err != nil {
 		return err
 	}
-	_, err = AddInstance(site, name, inst, os.Stdout)
+	_, err = AddInstance(site, name, inst, db, os.Stdout)
 	return err
 }
 
 // AddInstance declares the instance in the site's .lerd.yaml, serves it, sets it
 // up and starts its workers: lerd instance add, for the dashboard too. A failed
 // setup warns to log and keeps the instance; the "[WARN]" lines are returned.
-func AddInstance(site *config.Site, name string, inst config.InstanceConfig, log io.Writer) ([]string, error) {
+func AddInstance(site *config.Site, name string, inst config.InstanceConfig, db string, log io.Writer) ([]string, error) {
 	capturer := &warningCapturingWriter{w: log}
 	log = capturer
+	switch db {
+	case "", "empty", "clone-main":
+	default:
+		return capturer.warnings, fmt.Errorf("unknown database choice %q: use empty or clone-main", db)
+	}
+	if _, onServer := config.DBTargetFor(site.Path); db == "clone-main" && !onServer {
+		return capturer.warnings, errors.New("clone-main copies the main's database on a database server, and this site has none")
+	}
 	tld := config.EffectiveTLD()
 	for _, d := range inst.Domains {
 		if linker.IsReservedDomain(config.ProjectDomainKey(d, tld) + "." + tld) {
 			return capturer.warnings, fmt.Errorf("domain %q is reserved for internal Lerd use", d)
 		}
 	}
+	if err := worktreeAddressFree(site, name, inst); err != nil {
+		return capturer.warnings, err
+	}
+	undoCopy := func() {}
+	if db == "clone-main" {
+		drop, err := cloneMainDatabase(site, name, inst, log)
+		if err != nil {
+			return capturer.warnings, err
+		}
+		undoCopy = drop
+	}
 	if err := site.AddInstance(name, inst); err != nil {
+		undoCopy()
 		return capturer.warnings, err
 	}
 	if err := refreshProvidedEnv(*site, false); err != nil {
@@ -145,6 +166,23 @@ func AddInstance(site *config.Site, name string, inst config.InstanceConfig, log
 	feedback.Begin()
 	feedback.Done("added instance " + feedback.Val(name) + " to " + site.Name + " at " + feedback.Val(added.PrimaryDomain()))
 	return capturer.warnings, nil
+}
+
+// worktreeAddressFree refuses an instance on the name or the address of a worktree.
+// One that arrives in .lerd.yaml by a pull takes it, and the worktree moves.
+func worktreeAddressFree(site *config.Site, name string, inst config.InstanceConfig) error {
+	domains := []string{name + "." + site.PrimaryDomain()}
+	tld := config.EffectiveTLD()
+	for _, d := range inst.Domains {
+		domains = append(domains, config.ProjectDomainKey(d, tld)+"."+tld)
+	}
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	for _, wt := range wts {
+		if slices.Contains(domains, wt.Domain) {
+			return fmt.Errorf("worktree %s already answers on %s, so instance %s cannot take it: pick another", wt.Branch, wt.Domain, name)
+		}
+	}
+	return nil
 }
 
 func runInstanceRemove(name string) error {
@@ -233,7 +271,8 @@ func StopInstanceWorker(site *config.Site, sitePath, instance, name string) erro
 }
 
 // recordInstanceWorker keeps one instance's start or stop in its local
-// worker_overrides, so lerd start honours it. A worktree runs its list as is.
+// worker_overrides, so lerd start honours it; instance "" is the main's, kept
+// in the site's own. A worktree runs its list as is.
 func recordInstanceWorker(site *config.Site, sitePath, instance, name string, wanted bool) error {
 	if !config.SamePath(site.Path, sitePath) {
 		return nil
@@ -241,7 +280,28 @@ func recordInstanceWorker(site *config.Site, sitePath, instance, name string, wa
 	if err := ensureLocalOverrideExcluded(sitePath); err != nil {
 		return err
 	}
+	if instance == "" {
+		return recordMainWorker(site, name, wanted)
+	}
 	return config.SetInstanceWorkerWanted(sitePath, instance, name, wanted)
+}
+
+// recordMainWorker keeps the main's own start or stop. Instances without a
+// list inherit the site's, so each whose worker that would flip is pinned to
+// what it ran before, and the choice reaches the main alone.
+func recordMainWorker(site *config.Site, name string, wanted bool) error {
+	before, _ := site.Instances()
+	if err := config.SetProjectWorkerWanted(site.Path, name, wanted); err != nil {
+		return err
+	}
+	after, _ := site.Instances()
+	var errs []error
+	for i, inst := range after {
+		if i < len(before) && before[i].Name == inst.Name && before[i].RunsWorker(name) != inst.RunsWorker(name) {
+			errs = append(errs, config.SetInstanceWorkerWanted(site.Path, inst.Name, name, before[i].RunsWorker(name)))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // instanceAdded creates a newly declared instance's database on a database
@@ -291,13 +351,21 @@ func startInstanceWorkers(site *config.Site, name string) {
 	startInstanceWorktreeWorkers(site, name, fw)
 }
 
-// startInstanceWorktreeWorkers starts the new instance's copy of each worker a
-// worktree already runs for the other instances, as that worktree's start would.
+// startInstanceWorktreeWorkers starts the new instance's copy of each worker its
+// list names that a worktree already runs for the other instances; one without
+// a list starts none there, as on the main checkout.
 func startInstanceWorktreeWorkers(site *config.Site, name string, fw *config.Framework) {
+	inst, err := site.Instance(name)
+	if err != nil {
+		return
+	}
 	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
 	for _, wt := range wts {
 		for _, wn := range slices.Sorted(maps.Keys(fw.Workers)) {
 			w := fw.Workers[wn]
+			if !inst.RunsWorker(wn) {
+				continue
+			}
 			running := runningInstanceWorkers(site.Name, wt.Path, wn)
 			if len(running) == 0 || slices.Contains(running, name) || !slices.Contains(workerInstances(site.Name, wt.Path, wn, w), name) {
 				continue
@@ -325,6 +393,40 @@ func instanceServerDatabase(site *config.Site, name string) (db, service string)
 		return "", ""
 	}
 	return site.InstanceDatabase(inst), target.Service
+}
+
+var cloneDatabaseFn = CloneDatabase
+
+// cloneMainDatabase copies the main's database for the new instance before it is
+// declared, so a failed copy leaves nothing behind. It never copies over one
+// already there, such as a removed instance's; drop takes the copy back.
+func cloneMainDatabase(site *config.Site, name string, inst config.InstanceConfig, log io.Writer) (drop func(), err error) {
+	if err := site.CheckNewInstance(name, inst); err != nil {
+		return nil, err
+	}
+	main, _ := config.DBTargetFor(site.Path)
+	db := site.InstanceDatabase(config.Instance{Name: name, DB: inst.DB})
+	if err := ensureServiceRunning(main.Service); err != nil {
+		return nil, fmt.Errorf("%s did not start, so the main's database was not copied: %w", main.Service, err)
+	}
+	created, err := createDatabase(main.Service, db)
+	if err != nil {
+		return nil, fmt.Errorf("database %q: %w", db, err)
+	}
+	if !created {
+		return nil, fmt.Errorf("database %s already exists, so the main's was not copied over it: add the instance without clone-main to use it, or drop it first", db)
+	}
+	drop = func() {
+		if _, err := dropDatabaseFn(main.Service, db); err != nil {
+			feedback.Warn("dropping %s: %v", db, err)
+		}
+	}
+	logf(log, "Copying the main's database %s into %s.", main.Database, db)
+	if err := cloneDatabaseFn(main.Service, main.Database, db); err != nil {
+		drop()
+		return nil, fmt.Errorf("copying database %q into %q: %w", main.Database, db, err)
+	}
+	return drop, nil
 }
 
 // createInstanceDatabase creates a new instance's database, as lerd env does,
@@ -557,6 +659,12 @@ func stopInstanceWorkers(site *config.Site, instance string, listed []string) {
 // The primary domain is unchanged, so this rewrites the vhosts, reissues a
 // secured site's certificate for the instances' domains, and reloads nginx.
 func applyInstanceChange(site *config.Site) error {
+	// Once the domains moved: a removed instance is no longer shared, and one
+	// whose domain changed is shared on the new one.
+	defer pruneInstanceSharesFn(site)
+	for _, w := range siteops.RealignWorktreeDomains(site) {
+		feedback.Warn("%s", w)
+	}
 	if site.Paused {
 		return applyPausedInstanceChange(site)
 	}
@@ -581,7 +689,16 @@ var (
 	instanceCertFn         = certs.ReissueCertForWorktree
 	instanceHostsFn        = podman.WriteContainerHosts
 	instanceReloadFn       = webserver.ReloadAndSettle
+	pruneInstanceSharesFn  = pruneInstanceSharesInDaemon
 )
+
+// pruneInstanceSharesInDaemon has the dashboard, which holds the listeners,
+// prune the site's instance shares, or clears their records when it is down.
+func pruneInstanceSharesInDaemon(site *config.Site) {
+	if err := notifyDaemon(site.PrimaryDomain(), "share:prune"); err != nil {
+		PruneInstanceShares(site.Name)
+	}
+}
 
 // applyPausedInstanceChange keeps a paused site and its worktrees on the paused
 // page, which lists every instance domain, until the site is resumed.

@@ -8,14 +8,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/reqstats"
 	"github.com/geodro/lerd/internal/sitedoctor"
 	"github.com/geodro/lerd/internal/siteinfo"
 )
 
-// doctorResultMsg carries a finished doctor run back into the model. site keys
-// the result to the site it was run for, so a result that lands after the user
-// has moved on to another site is discarded rather than shown against the wrong
-// site.
+// doctorResultMsg carries a finished doctor run back into the model. site is
+// the doctorRun key it ran for, the instance included, so a result that lands after
+// the user moved on is discarded.
 type doctorResultMsg struct {
 	site string
 	resp sitedoctor.Response
@@ -24,10 +24,10 @@ type doctorResultMsg struct {
 // doctorCmd runs the site doctor checks off the main loop. Command and audit
 // checks exec in the container (up to ~25s each), so this must never run inline
 // in Update — it returns a message the handler folds into the model when done.
-func doctorCmd(siteName, fwName, path string) tea.Cmd {
+func doctorCmd(run doctorRun, fwName string) tea.Cmd {
 	return func() tea.Msg {
-		fw, _ := config.GetFrameworkForDir(fwName, path)
-		return doctorResultMsg{site: siteName, resp: sitedoctor.Run(context.Background(), path, fw)}
+		fw, _ := config.GetFrameworkForDir(fwName, run.path)
+		return doctorResultMsg{site: run.key, resp: sitedoctor.RunWith(context.Background(), run.path, fw, sitedoctor.Options{Instance: run.instance})}
 	}
 }
 
@@ -43,16 +43,41 @@ func (m *Model) openDoctorTab() tea.Cmd {
 	m.siteTab = tabSiteDoctor
 	m.detailScroll = 0
 	m.focus = paneDetail
-	if m.doctorLoading {
+	return m.runDoctor(refresh)
+}
+
+// runDoctor runs the checks for the focused site as the picked instance, unless
+// they are on hand or running; refresh runs them again.
+func (m *Model) runDoctor(refresh bool) tea.Cmd {
+	s := m.currentSite()
+	scope := m.doctorScope(s)
+	if m.doctorSite == scope.key && (m.doctorLoading || !refresh) {
 		return nil
 	}
-	if refresh || m.doctorSite != s.Name {
-		m.doctorLoading = true
-		m.doctorChecks = nil
-		m.doctorSite = s.Name
-		return doctorCmd(s.Name, s.FrameworkName, s.Path)
+	m.doctorLoading = true
+	m.doctorChecks = nil
+	m.doctorSite = scope.key
+	return doctorCmd(scope, s.FrameworkName)
+}
+
+// doctorRun is one run of the checks: the checkout folder and the instance they
+// look at, and the key their result is kept under.
+type doctorRun struct {
+	key, path, instance string
+}
+
+// doctorScope is the run the panel shows for the site: that of the selected
+// checkout, as the picked instance.
+func (m *Model) doctorScope(s *siteinfo.EnrichedSite) doctorRun {
+	run, branch := doctorRun{path: m.sitePath(s)}, ""
+	if wt := m.siteWorktree(s); wt != nil {
+		branch = wt.Branch
 	}
-	return nil
+	if inst := m.siteInstance(s); inst != nil {
+		run.instance = inst.Name
+	}
+	run.key = reqstats.InstanceKey(s.Name, branch, run.instance)
+	return run
 }
 
 // doctorStatusVisual maps a check status to its style, dot glyph, and label in
@@ -86,14 +111,15 @@ func siteDoctorContentLines(m *Model, site *siteinfo.EnrichedSite, innerW int) [
 		return out
 	}
 
-	add(sectionStyle.Render("Doctor") + dimStyle.Render("  ·  "+site.PrimaryDomain()))
+	key := m.doctorScope(site).key
+	add(sectionStyle.Render("Doctor") + dimStyle.Render("  ·  "+m.siteURLDomain(site)))
 	add("")
 
-	if m.doctorLoading && m.doctorSite == site.Name {
+	if m.doctorLoading && m.doctorSite == key {
 		add(dimStyle.Render("  running checks… (migrations may take a moment)"))
 		return out
 	}
-	if m.doctorSite != site.Name {
+	if m.doctorSite != key {
 		add(dimStyle.Render("  press ") + accentStyle.Render("5") + dimStyle.Render(" to run the checks"))
 		return out
 	}

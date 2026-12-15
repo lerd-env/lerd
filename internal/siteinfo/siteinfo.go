@@ -60,8 +60,10 @@ type WorkerInfo struct {
 // InstanceInfo describes one instance of a site: the domain it answers on, its
 // database on a database server, and the workers it runs, each its own unit.
 type InstanceInfo struct {
-	Name     string
-	Domain   string
+	Name   string
+	Domain string
+	// Domains is every domain it answers on, set when there is more than one.
+	Domains  []string
 	Database string
 	Workers  []WorkerInfo
 }
@@ -204,6 +206,8 @@ type EnrichedSite struct {
 	// HasDatabase says the site points at a database, for plugin tabs shown
 	// only where there is one.
 	HasDatabase bool
+	// HasServerDatabase says that database is on a server, so it can be copied.
+	HasServerDatabase bool
 	// Databases are the ones the site points at, for plugins that open them.
 	Databases []config.DBTarget
 
@@ -253,6 +257,9 @@ type EnrichedSite struct {
 
 	// LAN sharing
 	LANPort int
+	// InstanceLANPorts are the LAN ports of the site's shared instances, by
+	// config.CheckoutKey.
+	InstanceLANPorts map[string]int
 
 	// App metadata
 	HasAppLogs bool
@@ -763,22 +770,11 @@ func (e *EnrichedSite) enrichWorkers(fw *config.Framework, hasFw bool) {
 	}
 }
 
-// workerStatus is the state of a worker's unit, suffix naming its timer, with
-// each instance's unit folded in: an app with instances runs a worker once per
-// instance, so it runs while any copy runs and fails when one failed.
+// workerStatus is the state of the main checkout's unit of a worker, suffix
+// naming its timer; each instance's copy is reported on its own instance.
 func (e *EnrichedSite) workerStatus(name, suffix string) string {
 	status, _ := unitStatusFn(config.WorkerUnit(name, e.Name, "") + suffix)
-	for _, inst := range e.instanceNames {
-		if st, _ := unitStatusFn(config.InstanceWorkerUnit(name, e.Name, inst) + suffix); statusRank(st) > statusRank(status) {
-			status = st
-		}
-	}
 	return status
-}
-
-// statusRank orders unit states by how much of the worker is up.
-func statusRank(status string) int {
-	return map[string]int{"failed": 1, "activating": 2, "active": 3}[status]
 }
 
 // enrichInstances lists the site's instances, each with the state of its own
@@ -791,11 +787,25 @@ func (e *EnrichedSite) enrichInstances(s config.Site, fw *config.Framework) {
 			runs[inst.Name] = append(runs[inst.Name], name)
 		}
 	}
-	_, onServer := config.DBTargetFor(s.Path)
+	if len(insts) > 0 {
+		e.InstanceLANPorts = map[string]int{}
+		shares, _ := config.WorktreeLANsForSite(s.Name)
+		for _, share := range shares {
+			if _, instance := config.SplitCheckoutKey(share.Branch); instance != "" {
+				e.InstanceLANPorts[share.Branch] = share.Port
+			}
+		}
+	}
+	_, e.HasServerDatabase = config.DBTargetFor(s.Path)
 	for _, inst := range insts {
 		info := InstanceInfo{Name: inst.Name, Domain: inst.PrimaryDomain()}
-		if onServer {
+		if len(inst.Domains) > 1 {
+			info.Domains = inst.Domains
+		}
+		if e.HasServerDatabase {
 			info.Database = s.InstanceDatabase(inst)
+		} else {
+			info.Database = s.InstanceSQLiteFile(inst)
 		}
 		for _, name := range runs[inst.Name] {
 			w := fw.Workers[name]
@@ -938,7 +948,7 @@ func enrichWorktreeInstanceWorkers(s config.Site, wtPath string, fw *config.Fram
 
 func (e *EnrichedSite) enrichGit() {
 	e.Branch = gitpkg.MainBranch(e.Path)
-	if wts, err := gitpkg.ServableWorktrees(e.Path, e.PrimaryDomain()); err == nil {
+	if wts, err := gitpkg.DetectWorktrees(e.Path, e.PrimaryDomain()); err == nil {
 		var site *config.Site
 		if len(wts) > 0 {
 			site, _ = config.FindSite(e.Name)

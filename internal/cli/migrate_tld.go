@@ -251,7 +251,7 @@ func adjustSitesSecuredForDNS(tld string, enabling bool) {
 func migrateWorktreeVhosts(sitePath string, worktrees []gitpkg.Worktree, newPrimary, phpVersion, siteName string, secured bool, proxy *config.ProxyConfig) {
 	for _, wt := range worktrees {
 		removeStaleVhosts(wt.Domain)
-		newWTDomain := wt.Branch + "." + newPrimary
+		newWTDomain := wt.Label + "." + newPrimary
 		// Host-proxy worktrees keep their dev server (the unit is keyed by site
 		// and branch, not domain); only the proxy vhost domain changes. Mirror
 		// the parent's proxy config rather than the worktree's .lerd.yaml, which

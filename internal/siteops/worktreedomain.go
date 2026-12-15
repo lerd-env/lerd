@@ -2,17 +2,16 @@ package siteops
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
 )
 
-// WorktreeDomain resolves a site plus an optional branch to the domain whose
-// custom nginx override applies: the site's primary domain when branch is
-// empty, or the worktree's subdomain otherwise. It is the single source of
-// truth for "branch -> {branch}.{primary}", shared by the CLI and MCP so they
-// can't drift from how the daemon derives worktree domains.
+// WorktreeDomain is the domain of the site, or of its worktree on branch: the one
+// place "branch -> {label}.{primary}" is resolved, so the CLI and MCP cannot
+// drift from where the daemon serves it.
 func WorktreeDomain(site *config.Site, branch string) (string, error) {
 	if branch == "" {
 		return site.PrimaryDomain(), nil
@@ -27,6 +26,79 @@ func WorktreeDomain(site *config.Site, branch string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("no worktree for branch %q on %s", branch, site.Name)
+}
+
+// WorktreeDomainOr is WorktreeDomain, or the branch's own subdomain for a
+// worktree git does not list.
+func WorktreeDomainOr(site *config.Site, branch string) string {
+	if d, err := WorktreeDomain(site, branch); err == nil {
+		return d
+	}
+	return branch + "." + site.PrimaryDomain()
+}
+
+// RealignWorktreeDomains follows the worktrees whose address an instance took
+// or gave back: it drops the old vhost and moves the nginx override and env URL.
+func RealignWorktreeDomains(site *config.Site) []string {
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	entries, err := os.ReadDir(config.NginxConfD())
+	if len(wts) == 0 || err != nil {
+		return nil
+	}
+	served := map[string]bool{}
+	for _, e := range entries {
+		served[e.Name()] = true
+	}
+	var keep []string
+	var moved []gitpkg.Worktree
+	for _, wt := range wts {
+		keep = append(keep, wt.Domain)
+		// A worktree without a vhost yet is a new one or one that moved here.
+		if !served[wt.Domain+".conf"] {
+			moved = append(moved, wt)
+		}
+	}
+	if len(moved) == 0 {
+		return nil
+	}
+	removed := RemoveWorktreeVhosts(site.PrimaryDomain(), keep...)
+	var warnings []string
+	for _, wt := range moved {
+		for _, old := range removed {
+			label := strings.TrimSuffix(old, "."+site.PrimaryDomain())
+			if label != wt.Branch && !strings.HasPrefix(label, wt.Branch+"-wt") {
+				continue
+			}
+			for _, scope := range nginxScopes {
+				if err := moveFile(CustomNginxPath(old, scope), CustomNginxPath(wt.Domain, scope), false); err != nil {
+					warnings = append(warnings, fmt.Sprintf("worktree %s: moving its nginx override: %v", wt.Branch, err))
+				}
+			}
+			warnings = append(warnings, fmt.Sprintf("worktree %s now answers on %s, no longer on %s", wt.Branch, wt.Domain, old))
+		}
+		if err := gitpkg.SyncWorktreeURL(site.Path, wt.Path, wt.Domain, site.Secured); err != nil {
+			warnings = append(warnings, fmt.Sprintf("worktree %s: updating its env: %v", wt.Branch, err))
+		}
+	}
+	return warnings
+}
+
+// CheckoutDomain is WorktreeDomain for a config.CheckoutKey, which may name an
+// instance: its own domain, or the one it answers on in the worktree.
+func CheckoutDomain(site *config.Site, key string) (string, error) {
+	branch, instance := config.SplitCheckoutKey(key)
+	domain, err := WorktreeDomain(site, branch)
+	if err != nil || instance == "" {
+		return domain, err
+	}
+	inst, err := site.Instance(instance)
+	if err != nil {
+		return "", err
+	}
+	if branch != "" {
+		inst = site.WorktreeInstance(inst, branch)
+	}
+	return inst.PrimaryDomain(), nil
 }
 
 // SiteForDomain resolves a domain to the site that owns it, accepting both a

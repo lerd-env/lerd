@@ -184,7 +184,11 @@ func analyticsRoute(w http.ResponseWriter, r *http.Request, domain string, rest 
 		writeJSON(w, map[string]any{"error": "site not found: " + domain})
 		return true
 	}
-	key := reqstats.Key(site.Name, r.URL.Query().Get("branch"))
+	key, err := statsKey(site, r.URL.Query().Get("branch"), r.URL.Query().Get("instance"))
+	if err != nil {
+		writeJSON(w, map[string]any{"error": err.Error()})
+		return true
+	}
 	dur, rangeLabel := analyticsRange(r.URL.Query().Get("range"))
 
 	store, err := getAnalyticsStore()
@@ -309,6 +313,7 @@ func emptyAnalytics(key, rangeLabel string) analyticsResponse {
 // identifies a row), and whether to stop recording the route from now on.
 type removeRequest struct {
 	Branch   string `json:"branch"`
+	Instance string `json:"instance"`
 	Route    string `json:"route"`
 	AtMillis int64  `json:"at_millis"`
 	URI      string `json:"uri"`
@@ -364,7 +369,11 @@ func analyticsMutateRoute(w http.ResponseWriter, r *http.Request, domain, action
 		http.Error(w, "route is required", http.StatusBadRequest)
 		return true
 	}
-	key := reqstats.Key(site.Name, req.Branch)
+	key, err := statsKey(site, req.Branch, req.Instance)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return true
+	}
 
 	// A recent row names one request, so only that row goes; the route lists name
 	// the whole route, so its history goes. Excluding is independent of either, and
@@ -394,4 +403,15 @@ func analyticsMutateRoute(w http.ResponseWriter, r *http.Request, domain, action
 	rebuildSlowestKeep()
 	writeJSON(w, map[string]any{"ok": true, "removed": removed})
 	return true
+}
+
+// statsKey is the request-timing key of a checkout's picked instance; no
+// instance is the checkout itself, and one the site lacks is refused.
+func statsKey(site *config.Site, branch, instance string) (string, error) {
+	if instance != "" {
+		if _, ok, err := site.ResolveInstance(instance); !ok {
+			return "", err
+		}
+	}
+	return reqstats.InstanceKey(site.Name, branch, instance), nil
 }

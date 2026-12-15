@@ -25,17 +25,17 @@ export function removeDomain(site: Site, name: string) {
 
 // Manage Domains adds and removes an instance through lerd instance add and
 // remove. The add runs setup and migrations, so it streams their lines to onLine.
+// db is empty, a new database the setup migrates, or clone-main, a copy of the main's.
 export async function addInstance(
   site: Site,
   name: string,
-  database: string = '',
+  db: 'empty' | 'clone-main' = 'empty',
   onLine: (line: string) => void = () => {}
 ): Promise<{ ok: boolean; error?: string; warnings?: string[] }> {
-  const db = database ? `&database=${encodeURIComponent(database)}` : '';
   let result: { ok: boolean; error?: string; warnings?: string[] } = { ok: false, error: m.common_requestFailed() };
   try {
     await streamSteps(
-      `/api/sites/${encodeURIComponent(site.domain)}/instance:add?name=${encodeURIComponent(name)}${db}`,
+      `/api/sites/${encodeURIComponent(site.domain)}/instance:add?name=${encodeURIComponent(name)}&db=${db}`,
       (ev) => {
         if (ev.done) result = { ok: Boolean(ev.ok), error: ev.error, warnings: ev.warnings };
         else if (ev.line) onLine(ev.line);

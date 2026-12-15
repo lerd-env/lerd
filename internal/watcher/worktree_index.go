@@ -8,6 +8,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
+	"github.com/geodro/lerd/internal/reqstats"
 )
 
 // worktreeIndexInterval is how often the index re-detects worktrees. Worktrees
@@ -27,6 +28,8 @@ type worktreeRef struct {
 	Base   string
 	Path   string
 	Domain string
+	// Instance is the instance a host entry serves there, "" for the main.
+	Instance string
 }
 
 // worktreeIndex is the daemon's view of every site's worktrees, keyed by domain.
@@ -54,13 +57,9 @@ var wtIndex = newWorktreeIndex()
 // attributed from its first request rather than from the next scheduled refresh.
 func RefreshWorktreeIndex() { wtIndex.refresh() }
 
-// refresh re-detects every site's worktrees. A site whose detection fails keeps
-// its previous entries: dropping them on a transient git error would make a live
-// worktree unresolvable and silently discard its requests.
-//
-// Host lookups see only the servable worktrees, matching what nginx serves, so a
-// subdomain reserved by a group secondary resolves to that secondary rather than
-// to a same-named worktree that has no vhost.
+// refresh re-detects every site's worktrees and swaps the index, keeping a site's
+// last good entries when its detection fails. A worktree's host is the one nginx
+// serves it on, so a subdomain a group secondary holds resolves to that secondary.
 func (x *worktreeIndex) refresh() {
 	reg, err := config.LoadSites()
 	if err != nil {
@@ -84,7 +83,7 @@ func (x *worktreeIndex) refresh() {
 			bySite[s.Name] = append(bySite[s.Name], refFor(s.Name, wt))
 		}
 		insts, _ := s.Instances()
-		for _, wt := range gitpkg.FilterReservedWorktrees(wts) {
+		for _, wt := range wts {
 			if wt.Domain != "" {
 				byHost[strings.ToLower(wt.Domain)] = refFor(s.Name, wt)
 			}
@@ -93,7 +92,9 @@ func (x *worktreeIndex) refresh() {
 			for _, inst := range insts {
 				host := inst.WorktreeDomain(wt.Branch)
 				if _, err := config.FindSiteByHost(host); err != nil {
-					byHost[strings.ToLower(host)] = refFor(s.Name, wt)
+					ref := refFor(s.Name, wt)
+					ref.Domain, ref.Instance = host, inst.Name
+					byHost[strings.ToLower(host)] = ref
 				}
 			}
 		}
@@ -162,13 +163,16 @@ func (x *worktreeIndex) pathFor(site, base string) string {
 	return ""
 }
 
-// domainFor resolves a worktree's domain from the branch its store key carries,
-// "" when no such worktree is known.
-func (x *worktreeIndex) domainFor(site, branch string) string {
-	for _, ref := range x.forSite(site) {
-		if ref.Branch == branch {
+// domainFor resolves the domain a worktree's store key was timed on, "" when no
+// such worktree is known.
+func (x *worktreeIndex) domainFor(key string) string {
+	for _, ref := range x.hosts() {
+		if ref.statsKey() == key {
 			return ref.Domain
 		}
 	}
 	return ""
 }
+
+// statsKey is the request-store key of what the ref serves.
+func (r worktreeRef) statsKey() string { return reqstats.InstanceKey(r.Site, r.Branch, r.Instance) }

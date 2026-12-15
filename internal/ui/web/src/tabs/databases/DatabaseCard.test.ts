@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import DatabaseCard from './DatabaseCard.svelte';
 import type { DatabaseEngine, DatabaseEntry } from '$stores/databases';
 import { autoSnapshot } from '$stores/autoSnapshot';
+import { sites, type Site } from '$stores/sites';
 
 const { toggleSchedule } = vi.hoisted(() => ({
   toggleSchedule: vi.fn(async () => ({ ok: true }))
@@ -198,6 +199,17 @@ describe('DatabaseCard', () => {
       props: { engine, entry: db('havenly_staging', 2048, 'havenly.test', 'staging') }
     });
     expect(getByRole('button', { name: 'staging.havenly.test' })).toBeInTheDocument();
+  });
+
+  it('labels it with the address the worktree answers on when an instance holds the branch name', () => {
+    sites.set([
+      { domain: 'havenly.test', worktrees: [{ branch: 'staging', domain: 'staging-wt.havenly.test' }] }
+    ] as unknown as Site[]);
+    const { getByRole } = render(DatabaseCard, {
+      props: { engine, entry: db('havenly_staging_wt', 2048, 'havenly.test', 'staging') }
+    });
+    expect(getByRole('button', { name: 'staging-wt.havenly.test' })).toBeInTheDocument();
+    sites.set([]);
   });
 
   it('reports the import as it progresses and confirms it when it lands', async () => {

@@ -35,6 +35,14 @@ namespace {
         // a name that is no instance or branch slug loads nothing at all.
         $lerdInstance = isset($_SERVER['LERD_INSTANCE']) ? $_SERVER['LERD_INSTANCE'] : \getenv('LERD_INSTANCE');
         $lerdBranch = isset($_SERVER['LERD_BRANCH']) ? $_SERVER['LERD_BRANCH'] : \getenv('LERD_BRANCH');
+        // The test command typed in an instance's shell runs as none, as lerd's
+        // own does, so a suite never reaches an instance's database.
+        $lerdTest = \PHP_SAPI === 'cli' ? (string) \getenv('LERD_TEST_COMMAND') : '';
+        if ($lerdTest !== '' && isset($_SERVER['argv']) && \strpos(\implode(' ', $_SERVER['argv']).' ', $lerdTest.' ') === 0) {
+            $lerdInstance = '';
+            \putenv('LERD_INSTANCE');
+            unset($_SERVER['LERD_INSTANCE'], $_ENV['LERD_INSTANCE']);
+        }
         $lerdEnvFile = $lerdEnvDir.'/'.$lerdSite.'.env';
         if (\is_string($lerdInstance) && $lerdInstance !== '') {
             $lerdBranch = \is_string($lerdBranch) && $lerdBranch !== '' ? $lerdBranch : null;
@@ -105,7 +113,7 @@ namespace {
         if (\is_string($lerdInstance) && $lerdInstance !== '' && !$lerdAllowed) {
             throw new \RuntimeException('lerd: instance "'.$lerdInstance.'" has no values for '.(\is_string($lerdBranch) ? 'worktree "'.$lerdBranch.'"' : 'this checkout').' of site "'.$lerdSite.'"; run `lerd env` in it');
         }
-        unset($lerdEnvDir, $lerdInstance, $lerdBranch, $lerdEnvFile, $lerdEnv, $lerdScript, $lerdCwd, $lerdInRoot, $lerdIsTool, $lerdAllowed, $lerdHead, $lerdPairs, $lerdMatches, $lerdMatch, $lerdLine, $root, $k, $v, $q);
+        unset($lerdEnvDir, $lerdTest, $lerdInstance, $lerdBranch, $lerdEnvFile, $lerdEnv, $lerdScript, $lerdCwd, $lerdInRoot, $lerdIsTool, $lerdAllowed, $lerdHead, $lerdPairs, $lerdMatches, $lerdMatch, $lerdLine, $root, $k, $v, $q);
     }
     unset($lerdSite);
 

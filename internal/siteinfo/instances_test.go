@@ -9,10 +9,10 @@ import (
 	"github.com/geodro/lerd/internal/config"
 )
 
-// An app with instances runs its workers as one unit per instance: the site's
-// queue reads as running while any instance's runs, and each instance lists
-// its own copies, leaving out a worker it does not run or that runs once.
-func TestEnrichInstances_foldsAndListsEachInstancesWorkers(t *testing.T) {
+// The site's queue reads as the main's alone, and each instance offers its own
+// copy of every worker run per instance, stopped where it does not run it,
+// leaving out one that runs once.
+func TestEnrichInstances_keepsTheMainsStateAndListsEachInstancesWorkers(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	dir := t.TempDir()
@@ -42,11 +42,11 @@ func TestEnrichInstances_foldsAndListsEachInstancesWorkers(t *testing.T) {
 	e.enrichWorkers(fw, true)
 	e.enrichInstances(site, fw)
 
-	if !e.QueueRunning || e.QueueFailing {
-		t.Errorf("queue running=%v failing=%v, want running from eu's copy", e.QueueRunning, e.QueueFailing)
+	if e.QueueRunning || e.QueueFailing {
+		t.Errorf("queue running=%v failing=%v, want the main's stopped queue, not eu's copy", e.QueueRunning, e.QueueFailing)
 	}
-	if !e.ScheduleFailing {
-		t.Error("us's failed schedule should read as the site's schedule failing")
+	if e.ScheduleFailing {
+		t.Error("us's failed schedule should not read as the main's schedule failing")
 	}
 	want := []InstanceInfo{
 		{Name: "eu", Domain: "eu.acme.test", Workers: []WorkerInfo{
@@ -54,6 +54,7 @@ func TestEnrichInstances_foldsAndListsEachInstancesWorkers(t *testing.T) {
 			{Name: "schedule", Label: "Schedule"},
 		}},
 		{Name: "us", Domain: "us.acme.test", Workers: []WorkerInfo{
+			{Name: "queue", Label: "Queue"},
 			{Name: "schedule", Label: "Schedule", Failing: true},
 		}},
 	}
@@ -207,12 +208,28 @@ func TestEnrichInstances_listsAStoppedCopy(t *testing.T) {
 	e.enrichInstances(site, fw)
 	want := []InstanceInfo{
 		{Name: "eu", Domain: "eu.acme.test", Workers: []WorkerInfo{{Name: "queue", Label: "Queue"}, {Name: "schedule", Label: "Schedule"}}},
-		{Name: "us", Domain: "us.acme.test", Workers: []WorkerInfo{{Name: "schedule", Label: "Schedule"}}},
+		{Name: "us", Domain: "us.acme.test", Workers: []WorkerInfo{{Name: "queue", Label: "Queue"}, {Name: "schedule", Label: "Schedule"}}},
 	}
 	if !reflect.DeepEqual(e.Instances, want) {
 		t.Errorf("instances = %+v\nwant %+v", e.Instances, want)
 	}
 	if !e.HasQueueWorker || e.QueueRunning {
 		t.Errorf("site queue has=%v running=%v, want offered and stopped", e.HasQueueWorker, e.QueueRunning)
+	}
+}
+
+// An instance answering on several domains lists them all, so whoever matches a
+// host to an instance, such as a mail's sender, does not miss one.
+func TestEnrichInstances_listsEveryDomain(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("instances:\n  eu:\n    domains: [europe, emea]\n  us:\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	site := config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	e := &EnrichedSite{Name: site.Name, Path: dir, Domains: site.Domains, instanceNames: config.DeclaredInstanceNames(dir)}
+	e.enrichInstances(site, nil)
+	if len(e.Instances) != 2 || !reflect.DeepEqual(e.Instances[0].Domains, []string{"europe.test", "emea.test"}) || e.Instances[1].Domains != nil {
+		t.Errorf("instances = %+v", e.Instances)
 	}
 }

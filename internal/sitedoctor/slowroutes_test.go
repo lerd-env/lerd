@@ -130,3 +130,14 @@ func seedWorktree(t *testing.T, parent, branch string) string {
 	}
 	return checkout
 }
+
+// An instance's slow routes are its own, so the main's never show on its report.
+func TestCheckSlowRoutes_readsThePickedInstance(t *testing.T) {
+	dir := seedSlowSnapshot(t)
+	if _, ok := checkSlowRoutesFor(dir, "eu"); ok {
+		t.Error("eu has no traffic of its own, yet the main's slow route was reported for it")
+	}
+	if _, ok := checkSlowRoutesFor(dir, ""); !ok {
+		t.Error("the main's slow route went missing")
+	}
+}

@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -42,8 +43,8 @@ func TestApplyInstanceChange_keepsAPausedSitePaused(t *testing.T) {
 }
 
 // lerd instance add makes the instance's database, serves it, and runs its
-// default-on per_instance setup before it starts the workers. A failed setup
-// warns, points at lerd setup, and keeps the instance served with its workers.
+// default-on per_instance setup; it starts no worker, since a new instance's
+// workers wait to be started. A failed setup warns and keeps the instance served.
 func TestRunInstanceAdd_servesThenSetsUpBeforeWorkers(t *testing.T) {
 	for _, c := range []struct {
 		name     string
@@ -60,7 +61,7 @@ func TestRunInstanceAdd_servesThenSetsUpBeforeWorkers(t *testing.T) {
 			if err := os.WriteFile(def, append(body, "workers:\n  queue:\n    command: php artisan queue:work\n"...), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(site.Path, ".lerd.yaml"), []byte("framework: acme\nworkers: [queue]\ninstances:\n  eu: {}\n"), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(site.Path, ".lerd.yaml"), []byte("framework: acme\nworkers: [queue]\ninstances:\n  eu:\n    workers: [queue]\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			t.Chdir(site.Path)
@@ -83,11 +84,11 @@ func TestRunInstanceAdd_servesThenSetsUpBeforeWorkers(t *testing.T) {
 				t.Fatal(err)
 			}
 			var log bytes.Buffer
-			warnings, err := AddInstance(resolved, "ap", config.InstanceConfig{}, &log)
+			warnings, err := AddInstance(resolved, "ap", config.InstanceConfig{}, "", &log)
 			if err != nil {
 				t.Fatalf("err = %v, want the add to keep the instance and warn instead", err)
 			}
-			if want := []string{"db mysql/acme_ap", "apply", "setup ap", "worker ap queue"}; !slices.Equal(steps, want) {
+			if want := []string{"db mysql/acme_ap", "apply", "setup ap"}; !slices.Equal(steps, want) {
 				t.Errorf("steps = %v, want %v", steps, want)
 			}
 			var want []string
@@ -101,6 +102,84 @@ func TestRunInstanceAdd_servesThenSetsUpBeforeWorkers(t *testing.T) {
 				t.Error("the instance is no longer in .lerd.yaml")
 			}
 		})
+	}
+}
+
+// clone-main fills the new instance's database with a copy of the main's before
+// its setup, so the setup migrates only what the copy lacks; an unknown choice
+// is refused before the instance is declared.
+func TestAddInstance_cloneMainCopiesTheMainsDatabase(t *testing.T) {
+	site := isolateInstanceSite(t)
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	t.Chdir(site.Path)
+	var steps []string
+	prevRun, prevDB, prevClone, prevSetup, prevApply := ensureServiceRunning, createDatabase, cloneDatabaseFn, instanceSetupFn, applyInstanceChangeFn
+	t.Cleanup(func() {
+		ensureServiceRunning, createDatabase, cloneDatabaseFn, instanceSetupFn, applyInstanceChangeFn = prevRun, prevDB, prevClone, prevSetup, prevApply
+	})
+	ensureServiceRunning = func(string) error { return nil }
+	createDatabase = func(svc, name string) (bool, error) { steps = append(steps, "db "+svc+"/"+name); return true, nil }
+	cloneDatabaseFn = func(svc, src, dst string) error { steps = append(steps, "clone "+svc+" "+src+">"+dst); return nil }
+	instanceSetupFn = func(_ *config.Site, name string) error { steps = append(steps, "setup "+name); return nil }
+	applyInstanceChangeFn = func(*config.Site) error { steps = append(steps, "apply"); return nil }
+
+	resolved, err := resolveSiteForCwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddInstance(resolved, "zz", config.InstanceConfig{}, "copy-everything", io.Discard); err == nil || !strings.Contains(err.Error(), "copy-everything") {
+		t.Errorf("err = %v, want the unknown choice named", err)
+	}
+	if proj, _ := os.ReadFile(filepath.Join(site.Path, ".lerd.yaml")); strings.Contains(string(proj), "zz:") {
+		t.Error("a refused choice still declared the instance")
+	}
+	if _, err := AddInstance(resolved, "ap", config.InstanceConfig{}, "clone-main", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"db mysql/acme_ap", "clone mysql acme>acme_ap", "db mysql/acme_ap", "apply", "setup ap"}; !slices.Equal(steps, want) {
+		t.Errorf("steps = %v, want %v", steps, want)
+	}
+}
+
+// A copy never lands on a database that is already there, such as one kept from
+// a removed instance, and one that fails leaves neither instance nor database.
+func TestAddInstance_cloneMainLeavesNothingBehindWhenItCannotCopy(t *testing.T) {
+	site := isolateInstanceSite(t)
+	var exists bool
+	var cloned, dropped []string
+	prevRun, prevDB, prevClone, prevDrop, prevApply := ensureServiceRunning, createDatabase, cloneDatabaseFn, dropDatabaseFn, applyInstanceChangeFn
+	t.Cleanup(func() {
+		ensureServiceRunning, createDatabase, cloneDatabaseFn, dropDatabaseFn, applyInstanceChangeFn = prevRun, prevDB, prevClone, prevDrop, prevApply
+	})
+	ensureServiceRunning = func(string) error { return nil }
+	createDatabase = func(string, string) (bool, error) { return !exists, nil }
+	cloneDatabaseFn = func(_, _, dst string) error { cloned = append(cloned, dst); return errors.New("pipe broke") }
+	dropDatabaseFn = func(_, name string) (bool, error) { dropped = append(dropped, name); return true, nil }
+	applyInstanceChangeFn = func(*config.Site) error { return nil }
+
+	for _, c := range []struct {
+		name            string
+		exists          bool
+		inst            config.InstanceConfig
+		want            string
+		cloned, dropped []string
+	}{
+		{"ap", true, config.InstanceConfig{}, "acme_ap already exists", nil, nil},
+		{"ap", false, config.InstanceConfig{}, "pipe broke", []string{"acme_ap"}, []string{"acme_ap"}},
+		{"Bad_Name", false, config.InstanceConfig{}, "Bad_Name", nil, nil},
+		{"eu", false, config.InstanceConfig{}, "eu", nil, nil},
+	} {
+		exists, cloned, dropped = c.exists, nil, nil
+		_, err := AddInstance(&site, c.name, c.inst, "clone-main", io.Discard)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want %q", c.name, err, c.want)
+		}
+		if !slices.Equal(cloned, c.cloned) || !slices.Equal(dropped, c.dropped) {
+			t.Errorf("%s: cloned %v, dropped %v; want %v, %v", c.name, cloned, dropped, c.cloned, c.dropped)
+		}
+		if proj, _ := os.ReadFile(filepath.Join(site.Path, ".lerd.yaml")); strings.Contains(string(proj), "ap:") {
+			t.Errorf("%s: the instance was declared without its copy:\n%s", c.name, proj)
+		}
 	}
 }
 
@@ -132,9 +211,9 @@ func TestRunInstanceSetup_runsTheNewInstancesDefaultSteps(t *testing.T) {
 	}
 }
 
-// lerd setup runs a per_instance step once per instance with its LERD_INSTANCE,
-// and not on the checkout; any other step runs once on the checkout with none.
-func TestPlanSetupSteps_perInstanceRunsAsEachInstanceNotTheCheckout(t *testing.T) {
+// lerd setup runs a per_instance step on the main checkout and then once per
+// instance with its LERD_INSTANCE; any other step runs once on the checkout.
+func TestPlanSetupSteps_perInstanceRunsOnTheMainAndEachInstance(t *testing.T) {
 	site := isolateInstanceSite(t)
 	def := filepath.Join(config.StoreFrameworksDir(), "acme.yaml")
 	body, _ := os.ReadFile(def)
@@ -159,7 +238,7 @@ func TestPlanSetupSteps_perInstanceRunsAsEachInstanceNotTheCheckout(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	want := []string{"php artisan storage:link", "php artisan migrate LERD_SITE=acme LERD_INSTANCE=eu", "php artisan migrate LERD_SITE=acme LERD_INSTANCE=us"}
+	want := []string{"php artisan storage:link", "php artisan migrate", "php artisan migrate LERD_SITE=acme LERD_INSTANCE=eu", "php artisan migrate LERD_SITE=acme LERD_INSTANCE=us"}
 	if !slices.Equal(ran, want) {
 		t.Errorf("ran %q, want %q", ran, want)
 	}
@@ -226,5 +305,27 @@ func TestSettledRegistration_otherVhostDriftStaysSettled(t *testing.T) {
 	}
 	if _, settled := settledRegistration(dir); !settled {
 		t.Error("a drifted vhost on a site without instances made lerd setup link")
+	}
+}
+
+// An instance on a worktree's name or address is refused, by its default domain
+// or a declared one, before anything is declared; another name is not.
+func TestWorktreeAddressFree(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	sitePath, _ := makeFakeWorktree(t, "feature")
+	site := &config.Site{Name: "acme", Path: sitePath, Domains: []string{"acme.test"}}
+	if _, err := AddInstance(site, "feature", config.InstanceConfig{}, "", io.Discard); err == nil || !strings.Contains(err.Error(), "worktree feature already answers on feature.acme.test") {
+		t.Errorf("err = %v, want the worktree and its address named", err)
+	}
+	if err := worktreeAddressFree(site, "eu", config.InstanceConfig{Domains: []string{"feature.acme"}}); err == nil {
+		t.Error("a declared domain the worktree answers on was accepted")
+	}
+	if err := worktreeAddressFree(site, "eu", config.InstanceConfig{}); err != nil {
+		t.Errorf("a free name was refused: %v", err)
+	}
+	// Its database and public address are named for it, whatever its domain.
+	if err := worktreeAddressFree(site, "feature", config.InstanceConfig{Domains: []string{"elsewhere"}}); err == nil {
+		t.Error("the worktree's name on another domain was accepted")
 	}
 }

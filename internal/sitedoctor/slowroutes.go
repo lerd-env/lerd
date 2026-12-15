@@ -21,9 +21,19 @@ const slowRoutesInDetail = 3
 // healthy or quiet site adds nothing to the report. The remedy is investigation,
 // not a command, so no Fix is set.
 func checkSlowRoutes(path string) (Check, bool) {
+	return checkSlowRoutesFor(path, "")
+}
+
+// checkSlowRoutesFor is checkSlowRoutes for the checkout's instance, whose
+// requests are timed apart from the main's; empty is the checkout itself.
+func checkSlowRoutesFor(path, instance string) (Check, bool) {
 	key, ok := storeKeyForPath(path)
 	if !ok {
 		return Check{}, false
+	}
+	if instance != "" {
+		site, branch := reqstats.SplitKey(key)
+		key = reqstats.InstanceKey(site, branch, instance)
 	}
 	stats, ok := reqstats.LoadSite(config.RequestStatsFile(), key)
 	if !ok || len(stats.Slow) == 0 {

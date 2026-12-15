@@ -38,7 +38,7 @@ func SecureSite(site config.Site) error {
 	}
 
 	// Regenerate SSL vhosts and sync APP_URL + VITE_REVERB_* for worktrees.
-	if worktrees, err := gitpkg.ServableWorktrees(site.Path, site.PrimaryDomain()); err == nil {
+	if worktrees, err := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain()); err == nil {
 		for _, wt := range worktrees {
 			if site.IsHostProxy() {
 				// Host-proxy worktrees have no PHP/FPM; render the proxy vhost
@@ -83,7 +83,7 @@ func EnsureCert(site config.Site) error {
 func siteCertDomains(site config.Site) (certsDir string, domains []string) {
 	certsDir = filepath.Join(config.CertsDir(), "sites")
 	extra := site.InstanceDomains()
-	if worktrees, err := gitpkg.ServableWorktrees(site.Path, site.PrimaryDomain()); err == nil {
+	if worktrees, err := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain()); err == nil {
 		for _, wt := range worktrees {
 			extra = append(extra, wt.Domain)
 		}
@@ -126,7 +126,7 @@ func UnsecureSite(site config.Site) error {
 	}
 
 	// Switch any worktree SSL vhosts back to plain HTTP and sync env.
-	if worktrees, err := gitpkg.ServableWorktrees(site.Path, site.PrimaryDomain()); err == nil {
+	if worktrees, err := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain()); err == nil {
 		for _, wt := range worktrees {
 			if site.IsHostProxy() {
 				if RegenerateHostProxyWorktreeVhost != nil {

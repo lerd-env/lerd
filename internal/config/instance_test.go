@@ -130,6 +130,7 @@ func TestSiteInstances_ownDatabase(t *testing.T) {
 	}{
 		{"no file named", "DB_CONNECTION=sqlite\n", "instances:\n  eu: {}\n", "names no database file"},
 		{"one file for two", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n  us:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n", "the same database file"},
+		{"the main's file", "DB_CONNECTION=sqlite\nDB_DATABASE=database/database.sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: ./database/database.sqlite}\n", "names the app's database file"},
 		{"one file written two ways", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n  us:\n    env_overrides: {DB_DATABASE: ./database/one.sqlite}\n", "the same database file"},
 		{"one file through a placeholder", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: \"database/{{instance}}.sqlite\"}\n  us:\n    env_overrides: {DB_DATABASE: database/eu.sqlite}\n", "the same database file"},
 		{"a file each through a placeholder", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: \"database/{{instance}}.sqlite\"}\n  us:\n    env_overrides: {DB_DATABASE: \"database/{{instance}}.sqlite\"}\n", ""},
@@ -152,6 +153,23 @@ func TestSiteInstances_ownDatabase(t *testing.T) {
 				t.Errorf("err = %v, want %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// An instance of a SQLite project names the file it opens, as a server's names
+// its database, so a database plugin never opens the main's file for it.
+func TestInstanceSQLiteFile(t *testing.T) {
+	setConfigDir(t)
+	installStoreFramework(t, acmeWithSQLite())
+	for env, want := range map[string]string{"DB_CONNECTION=sqlite\n": "database/eu.sqlite", "DB_CONNECTION=mysql\nDB_DATABASE=acme\n": ""} {
+		dir := t.TempDir()
+		writeProjectFile(t, dir, "acme.lock", "")
+		writeProjectFile(t, dir, ".env", env)
+		site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+		inst := Instance{Name: "eu", EnvOverrides: map[string]string{"DB_DATABASE": "database/{{instance}}.sqlite"}}
+		if got := site.InstanceSQLiteFile(inst); got != want {
+			t.Errorf("%q: file = %q, want %q", env, got, want)
+		}
 	}
 }
 
@@ -531,9 +549,8 @@ func TestSiteResolveInstance(t *testing.T) {
 	if inst, ok, err := site.ResolveInstance("eu"); err != nil || !ok || inst.Name != "eu" {
 		t.Errorf("ResolveInstance(eu) = %v, %v, %v", inst, ok, err)
 	}
-	var required *InstanceRequiredError
-	if _, _, err := site.ResolveInstance(""); !errors.As(err, &required) || !reflect.DeepEqual(required.Names, []string{"eu", "us"}) {
-		t.Errorf("no name: err = %v, want an InstanceRequiredError listing eu and us", err)
+	if _, ok, err := site.ResolveInstance(""); ok || err != nil {
+		t.Errorf("no name runs as the main checkout: ok = %v, err = %v", ok, err)
 	}
 	var unknown *UnknownInstanceError
 	if _, _, err := site.ResolveInstance("ap"); !errors.As(err, &unknown) {
@@ -606,14 +623,14 @@ func TestInstanceWorkerUnit_splitsBackToWorkerAndInstance(t *testing.T) {
 	}
 }
 
-// An instance's workers: list replaces the site's; one without a list runs
-// exactly the site's, so a worker only another instance lists stays off it.
+// An instance runs its own workers: list alone; one without a list runs none
+// until a worker is started on it, so adding an instance starts nothing.
 func TestSiteWorkerInstances_listReplacesTheSites(t *testing.T) {
 	setConfigDir(t)
 	dir := t.TempDir()
 	writeProjectFile(t, dir, ".lerd.yaml", "workers: [queue]\ninstances:\n  eu:\n    workers: [horizon]\n  us: {}\n")
 	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
-	for worker, want := range map[string][]string{"queue": {"us"}, "horizon": {"eu"}, "reverb": nil} {
+	for worker, want := range map[string][]string{"queue": nil, "horizon": {"eu"}, "reverb": nil} {
 		insts, ok := site.WorkerInstances(worker, FrameworkWorker{})
 		if got := InstanceNames(insts); !ok || !slices.Equal(got, want) {
 			t.Errorf("%s runs on %v (%v), want %v", worker, got, ok, want)
@@ -901,7 +918,7 @@ func TestSiteWorktreeUnitsFree_twoSitesOwningOneUnitKeepTheInstance(t *testing.T
 func TestFindSiteByHost_resolvesAnInstanceWorkerSubdomain(t *testing.T) {
 	setConfigDir(t)
 	dir := t.TempDir()
-	proj := &ProjectConfig{Framework: "laravel", Workers: []string{"ws"}, Instances: Instances{"us": {}, "eu": {Domains: []string{"europe"}}},
+	proj := &ProjectConfig{Framework: "laravel", Workers: []string{"ws"}, Instances: Instances{"us": {Workers: &[]string{"ws"}}, "eu": {Domains: []string{"europe"}, Workers: &[]string{"ws"}}},
 		CustomWorkers: map[string]FrameworkWorker{"ws": {Command: "php artisan ws:serve", Proxy: &WorkerProxy{Subdomain: "ws"}}}}
 	if err := SaveProjectConfig(dir, proj); err != nil {
 		t.Fatal(err)
@@ -970,8 +987,8 @@ func TestSiteInstanceValues_nameTheInstancesDatabase(t *testing.T) {
 	}
 }
 
-// An instance's explicit workers: [] runs no worker, where a left-out list
-// takes the project's, and a save keeps the difference.
+// An instance's explicit workers: [] and a left-out list both run no worker,
+// and a save keeps each as written.
 func TestSiteInstances_emptyWorkersListRunsNone(t *testing.T) {
 	setConfigDir(t)
 	dir := t.TempDir()
@@ -979,7 +996,7 @@ func TestSiteInstances_emptyWorkersListRunsNone(t *testing.T) {
 	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
 	check := func(when string) {
 		t.Helper()
-		for name, want := range map[string][]string{"eu": {}, "us": {"queue"}} {
+		for name, want := range map[string][]string{"eu": {}, "us": {}} {
 			inst, err := site.Instance(name)
 			if err != nil {
 				t.Fatal(err)
@@ -1041,7 +1058,7 @@ func urlInstanceSite(t *testing.T) (Site, Instance) {
 }
 
 // A db command in a worktree of an app with instances acts as the main checkout
-// does: it needs an instance, and -i reaches that instance's database as the
+// does: without -i it keeps the database the checkout names, and -i reaches that instance's database as the
 // worktree serves it, its isolated copy when the worktree has a database.
 func TestInstanceDatabaseFor_worktreeActsAsTheCheckout(t *testing.T) {
 	setConfigDir(t)
@@ -1060,9 +1077,8 @@ func TestInstanceDatabaseFor_worktreeActsAsTheCheckout(t *testing.T) {
 	WorktreeOf = func(dir string) (*Site, string, bool) { return &site, "feat", SamePath(dir, wt) }
 	t.Cleanup(func() { WorktreeOf = prev })
 
-	var required *InstanceRequiredError
-	if _, err := InstanceDatabaseFor(wt, "", ""); !errors.As(err, &required) {
-		t.Errorf("err = %v, want an instance required", err)
+	if db, err := InstanceDatabaseFor(wt, "", ""); err != nil || db != "" {
+		t.Errorf("no -i = %q, %v; want the checkout's own database", db, err)
 	}
 	if db, err := InstanceDatabaseFor(wt, "eu", ""); err != nil || db != "acme_eu" {
 		t.Errorf("shared = %q, %v; want acme_eu", db, err)
@@ -1075,5 +1091,25 @@ func TestInstanceDatabaseFor_worktreeActsAsTheCheckout(t *testing.T) {
 	}
 	if db, err := InstanceDatabaseFor(main, "eu", ""); err != nil || db != "acme_eu" {
 		t.Errorf("main = %q, %v; want acme_eu", db, err)
+	}
+}
+
+// An instance that sets nothing is written as its bare name, with no {}, the
+// block style the rest of .lerd.yaml uses, and still reads back as declared.
+func TestSiteAddInstance_writesAnEmptyInstanceBare(t *testing.T) {
+	setConfigDir(t)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, ".lerd.yaml", "framework: laravel\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+
+	if err := site.AddInstance("test", InstanceConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	committed := readProjectFile(t, dir, ".lerd.yaml")
+	if !strings.Contains(committed, "instances:\n    test:\n") && !strings.Contains(committed, "instances:\n  test:\n") || strings.Contains(committed, "{}") {
+		t.Errorf("committed .lerd.yaml = %q, want test: with no {}", committed)
+	}
+	if names := instanceNamesOf(t, &site); !reflect.DeepEqual(names, []string{"test"}) {
+		t.Errorf("instances = %v, want test", names)
 	}
 }

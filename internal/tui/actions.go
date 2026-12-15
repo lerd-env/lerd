@@ -51,6 +51,26 @@ func runShellIn(container, workDir string) tea.Cmd {
 	})
 }
 
+// instanceShellArgs is the lerd shell that runs everything typed in it as the
+// instance, its PHP version and worktree included.
+func instanceShellArgs(instance string) []string { return []string{"shell", "-i", instance} }
+
+// runInstanceShell suspends bubbletea and opens that shell in the checkout at dir.
+func runInstanceShell(dir, instance string) tea.Cmd {
+	self, err := os.Executable()
+	if err != nil {
+		self = "lerd"
+	}
+	cmd := exec.Command(self, instanceShellArgs(instance)...)
+	cmd.Dir = dir
+	return tea.ExecProcess(cmd, func(err error) tea.Msg {
+		if err != nil {
+			return ActionResult{Summary: "shell as " + instance, Err: err, Detail: err.Error()}
+		}
+		return ActionResult{Summary: "shell as " + instance + " exited"}
+	})
+}
+
 // containerForSite picks the right container to exec into for a site: the
 // custom container if the site is a non-PHP project, otherwise the shared
 // FPM image for that site's PHP version. Returns "" if neither exists yet

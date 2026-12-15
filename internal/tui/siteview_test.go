@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/geodro/lerd/internal/siteinfo"
 )
@@ -160,17 +161,22 @@ func instanceSiteModel() *Model {
 	return m
 }
 
-// The view follows one instance, its first until i picks another: the URL,
-// the worker rows and their units read as that instance's.
+// The view follows the main until i picks an instance: the URL, the worker
+// rows and their units then read as that instance's.
 func TestSiteViewFollowsThePickedInstance(t *testing.T) {
 	m := instanceSiteModel()
 	out := ansi.Strip(m.renderSiteView(160, 45))
-	for _, want := range []string{"https://eu.shop.test", "instances   ◆ eu   ◆ us", "lerd-queue-shop-eu"} {
+	for _, want := range []string{"https://shop.test", "instances   ◆ main   ◆ eu   ◆ us"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q before picking:\n%s", want, out)
 		}
 	}
 
+	m.cycleSiteInstance(1)
+	out = ansi.Strip(m.renderSiteView(160, 45))
+	if !strings.Contains(out, "https://eu.shop.test") || !strings.Contains(out, "lerd-queue-shop-eu") {
+		t.Fatalf("after i the view should follow eu:\n%s", out)
+	}
 	m.cycleSiteInstance(1)
 	out = ansi.Strip(m.renderSiteView(160, 45))
 	if !strings.Contains(out, "https://us.shop.test") || !strings.Contains(out, "lerd-queue-shop-us") {
@@ -190,6 +196,7 @@ func TestSiteViewFollowsThePickedInstance(t *testing.T) {
 // instance's queue, rather than streaming the old one or leaving the queue.
 func TestPickingAnInstanceMovesTheOpenWorkerLog(t *testing.T) {
 	m := instanceSiteModel()
+	m.instancePick = "eu"
 	m.showLogs = true
 	defer m.logTail.Stop()
 	targets := m.currentLogTargets()
@@ -256,14 +263,14 @@ func TestWorktreeTabFollowsThePickedInstancesCopy(t *testing.T) {
 	}
 }
 
-// One instance is nothing to pick: no pill row, as one checkout draws no branch
-// pills, while the view still follows it.
-func TestSiteViewWithOneInstanceDrawsNoPills(t *testing.T) {
+// One instance is still a pick beside the main, the branch's pill, so the row draws both and the
+// view follows the main until i picks the instance.
+func TestSiteViewWithOneInstanceDrawsTheMainAndIt(t *testing.T) {
 	m := instanceSiteModel()
 	m.snap.Sites[0].Instances = m.snap.Sites[0].Instances[:1]
 	out := ansi.Strip(m.renderSiteView(160, 45))
-	if strings.Contains(out, "instances   ◆") || !strings.Contains(out, "https://eu.shop.test") {
-		t.Errorf("one instance should draw no pills yet follow eu:\n%s", out)
+	if !strings.Contains(out, "instances   ◆ main   ◆ eu") || !strings.Contains(out, "https://shop.test") {
+		t.Errorf("one instance should draw the main's pill and eu's, following the main:\n%s", out)
 	}
 }
 
@@ -304,5 +311,160 @@ func TestLeftOutWorktreeShowsNoInstances(t *testing.T) {
 	m.timingScope = 0
 	if !slices.ContainsFunc(m.footChips(), func(c footChip) bool { return c.label == "instance" }) {
 		t.Error("the main checkout still offers i")
+	}
+}
+
+// With none picked the view follows the main, as no instance, on the site's own
+// URL; i steps from the main through the instances and back, and the main's
+// toggle reaches its own unit alone.
+func TestSiteViewStartsOnTheMain(t *testing.T) {
+	m := instanceSiteModel()
+	s := m.currentSite()
+	if got := m.siteURLDomain(s); got != "shop.test" {
+		t.Errorf("URL = %q, want the main's shop.test", got)
+	}
+	var picks []string
+	for range 3 {
+		m.cycleSiteInstance(1)
+		picks = append(picks, m.instancePick)
+	}
+	if want := []string{"eu", "us", ""}; !slices.Equal(picks, want) {
+		t.Errorf("i picked %q, want %q", picks, want)
+	}
+	if cmd := m.toggleWorker(s, "queue"); cmd == nil || !strings.Contains(m.status, "queue worker for shop (main)") {
+		t.Errorf("status %q, want the main's own queue", m.status)
+	}
+}
+
+// A worker run once, Vite, and the Stripe listener are the main's: a picked
+// instance lists only its own copies, in its rows and its log targets.
+func TestPickedInstanceListsOnlyItsOwnWorkers(t *testing.T) {
+	m := instanceSiteModel()
+	s := &m.snap.Sites[0]
+	s.StripeSecretSet = true
+	names := func() (rows, logs []string) {
+		for _, r := range m.siteRows(s) {
+			if r.kind == kindStripe {
+				rows = append(rows, "stripe")
+			} else if r.workerName != "" {
+				rows = append(rows, r.workerName)
+			}
+		}
+		for _, t := range logTargetsForSite(s, nil, m.siteInstance(s)) {
+			logs = append(logs, t.ID)
+		}
+		return rows, logs
+	}
+	rows, logs := names()
+	if !slices.Contains(rows, "vite") || !slices.Contains(rows, "stripe") || !slices.Contains(logs, "lerd-vite-shop") {
+		t.Errorf("the main should list vite and stripe: rows %v, logs %v", rows, logs)
+	}
+	m.instancePick = "eu"
+	rows, logs = names()
+	if slices.Contains(rows, "vite") || slices.Contains(rows, "stripe") || slices.Contains(logs, "lerd-vite-shop") {
+		t.Errorf("eu should list only its own copies: rows %v, logs %v", rows, logs)
+	}
+	if !slices.Contains(logs, "lerd-queue-shop-eu") {
+		t.Errorf("eu's queue log missing: %v", logs)
+	}
+}
+
+// The LAN row reads the picked instance's share, not the main's, which is
+// shared apart from it.
+func TestLANRowFollowsThePickedInstance(t *testing.T) {
+	m := instanceSiteModel()
+	s := &m.snap.Sites[0]
+	s.LANPort = 9100
+	s.InstanceLANPorts = map[string]int{":eu": 9107, "feat:eu": 9108}
+	for _, c := range []struct {
+		branch, instance string
+		port             int
+		args             []string
+	}{
+		{"", "", 9100, []string{"lan", "unshare"}},
+		{"", "eu", 9107, []string{"lan", "unshare", "-i", "eu"}},
+		{"", "us", 0, []string{"lan", "share", "-i", "us"}},
+		{"feat", "eu", 9108, []string{"lan", "unshare", "-i", "eu"}},
+		{"feat", "", 0, []string{"lan", "share"}},
+	} {
+		m.instancePick = c.instance
+		var wt *siteinfo.WorktreeInfo
+		if c.branch != "" {
+			wt = &s.Worktrees[0]
+		}
+		inst := m.siteInstance(s)
+		if got := lanPort(s, wt, inst); got != c.port {
+			t.Errorf("%s:%s port = %d, want %d", c.branch, c.instance, got, c.port)
+		}
+		if got := lanToggleArgs(s, wt, inst); !slices.Equal(got, c.args) {
+			t.Errorf("%s:%s toggles with %v, want %v", c.branch, c.instance, got, c.args)
+		}
+	}
+}
+
+// Requests on an instance's domain are timed apart, so the panel reads the
+// picked instance's rows, in the site's checkout and in a worktree.
+func TestTimingFollowsThePickedInstance(t *testing.T) {
+	m := instanceSiteModel()
+	m.instancePick = "eu"
+	scope, _ := m.currentTimingScope()
+	if scope.key != "shop/@eu" || !strings.Contains(scope.label, "eu") {
+		t.Errorf("scope = %+v, want eu's own key and label", scope)
+	}
+	if got := m.timingHosts(m.currentSite()); !slices.Equal(got, []string{"eu.shop.test"}) {
+		t.Errorf("hosts = %v, want eu's domain", got)
+	}
+	m.timingScope = 1
+	if scope, _ = m.currentTimingScope(); scope.key != "shop/feat@eu" {
+		t.Errorf("worktree key = %q", scope.key)
+	}
+	if got := m.timingHosts(m.currentSite()); !slices.Equal(got, []string{"feat.eu.shop.test"}) {
+		t.Errorf("worktree hosts = %v", got)
+	}
+}
+
+// Picking an instance with the Doctor open runs the checks as it, and the
+// main's result that lands late is dropped.
+func TestDoctorFollowsThePickedInstance(t *testing.T) {
+	m := instanceSiteModel()
+	m.openDoctorTab()
+	if m.doctorSite != "shop" {
+		t.Fatalf("doctor ran for %q, want the main", m.doctorSite)
+	}
+	if m.pickSiteInstance("eu") == nil || m.doctorSite != "shop/@eu" || !m.doctorLoading {
+		t.Fatalf("picking eu should run the doctor as it, key %q loading %v", m.doctorSite, m.doctorLoading)
+	}
+	m.Update(doctorResultMsg{site: "shop"})
+	if !m.doctorLoading {
+		t.Error("the main's late result was taken for eu's")
+	}
+	out := ansi.Strip(strings.Join(siteDoctorContentLines(m, m.currentSite(), 100), "\n"))
+	if !strings.Contains(out, "eu.shop.test") {
+		t.Errorf("the panel should name eu's domain:\n%s", out)
+	}
+}
+
+// One instance beside the main is already two to step between.
+func TestInstanceKeyWorksWithASingleInstance(t *testing.T) {
+	m := instanceSiteModel()
+	m.snap.Sites[0].Instances = m.snap.Sites[0].Instances[:1]
+	m.activeTab, m.detailMode = tabSites, detailSite
+	m.Update(tea.KeyPressMsg{Code: 'i', Text: "i"})
+	if m.instancePick != "eu" {
+		t.Errorf("i picked %q, want eu", m.instancePick)
+	}
+}
+
+// Every instance action is reachable from ctrl+p, as every other is.
+func TestQuickMenuOffersTheInstances(t *testing.T) {
+	m := instanceSiteModel()
+	var labels []string
+	for _, a := range m.siteActions(m.currentSite()) {
+		labels = append(labels, a.label)
+	}
+	for _, want := range []string{"Add an instance", "Pick instance eu", "Pick the main instance"} {
+		if !slices.Contains(labels, want) {
+			t.Errorf("quick menu lacks %q: %v", want, labels)
+		}
 	}
 }

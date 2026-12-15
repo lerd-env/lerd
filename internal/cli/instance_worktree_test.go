@@ -313,3 +313,32 @@ func TestEnsureWorktreeInstanceDBs_retriesACopyItCouldNotMake(t *testing.T) {
 		t.Errorf("made %v, recorded %v; want shop_us_feat made and recorded on the retry", made, recorded())
 	}
 }
+
+// A new instance starts in a worktree only the workers its list names, as on
+// the main checkout, so one without a list starts none there either.
+func TestStartInstanceWorktreeWorkers_onlyWhatTheListNames(t *testing.T) {
+	s, wt := instanceWorktree(t)
+	mgr := &exactListMgr{stopTrackingMgr{listResults: map[string][]string{}}}
+	swapMgr(t, mgr)
+	if err := os.WriteFile(filepath.Join(s.Path, ".lerd.yaml"), []byte("framework: testfw\ninstances:\n  de: {}\n  eu: {}\n  us:\n    workers: [horizon]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"queue", "horizon"} {
+		unit, _ := instanceWorkerNames(s.Name, wt, "de", w)
+		mgr.listResults[unit] = []string{unit}
+	}
+	var started []string
+	prev := startInstanceWorkerFn
+	startInstanceWorkerFn = func(_, _, inst, _, worker string, _ config.FrameworkWorker, _ bool) error {
+		started = append(started, inst+" "+worker)
+		return nil
+	}
+	t.Cleanup(func() { startInstanceWorkerFn = prev })
+	fw, _ := config.GetFrameworkForDir("testfw", s.Path)
+	for _, name := range []string{"eu", "us"} {
+		startInstanceWorktreeWorkers(s, name, fw)
+	}
+	if want := []string{"us horizon"}; !slices.Equal(started, want) {
+		t.Errorf("started %v, want %v", started, want)
+	}
+}

@@ -248,7 +248,8 @@ func TestInstanceEnv(t *testing.T) {
 		// A worktree's run names its branch, which picks that checkout's values.
 		{wt, "eu", "", migrate, "LERD_SITE=app LERD_INSTANCE=eu LERD_BRANCH=feat", false},
 		{filepath.Join(app, "sub"), "", "us", migrate, "LERD_SITE=app LERD_INSTANCE=us", false},
-		{app, "", "", migrate, "", true},
+		// No name and none in the shell runs as the main checkout, as no instance.
+		{app, "", "", migrate, "", false},
 		{app, "ap", "", migrate, "", true},
 		{app, "", "us", test, "", false},
 		{app, "eu", "", test, "", true},
