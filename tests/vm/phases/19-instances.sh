@@ -39,12 +39,12 @@ fi
 check_out "19.8 the console without -i runs as the main" "^main:$" bash -c "lerd artisan tinker --execute 'echo \"main:\".getenv(\"LERD_INSTANCE\");' </dev/null 2>/dev/null | tail -1"
 check "19.9 lerd artisan -i eu migrate reaches the eu database" bash -c "lerd artisan -i eu migrate --force </dev/null >/dev/null 2>&1 && podman exec '$dbc' mysql -h127.0.0.1 -uroot -plerd -N -e \"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${site//./_}_eu' AND table_name='migrations'\" 2>/dev/null | grep -qx 1"
 check_out "19.10 the framework's test command takes no instance" "test" bash -c 'lerd artisan -i eu test </dev/null 2>&1 | head -5'
-check_out "19.33 php runs as the instance LERD_INSTANCE names" "^eu$" bash -c "LERD_INSTANCE=eu php -r 'echo getenv(\"LERD_INSTANCE\");' </dev/null 2>/dev/null | tail -1"
-check_out "19.34 the doctor checks the picked instance" '"checks":' curl -s "http://127.0.0.1:7073/api/sites/$host/doctor?instance=eu"
-check_out "19.34 [partial] and refuses one the site lacks" '"error":.*zz' curl -s "http://127.0.0.1:7073/api/sites/$host/doctor?instance=zz"
+check_out "19.34 php runs as the instance LERD_INSTANCE names" "^eu$" bash -c "LERD_INSTANCE=eu php -r 'echo getenv(\"LERD_INSTANCE\");' </dev/null 2>/dev/null | tail -1"
+check_out "19.35 the doctor checks the picked instance" '"checks":' curl -s "http://127.0.0.1:7073/api/sites/$host/doctor?instance=eu"
+check_out "19.35 [partial] and refuses one the site lacks" '"error":.*zz' curl -s "http://127.0.0.1:7073/api/sites/$host/doctor?instance=zz"
 
-check_out "19.40 lerd site:doctor -i checks the instance" "\"checks\":" bash -c 'lerd site:doctor -i eu --json </dev/null 2>/dev/null'
-check_out "19.40 [partial] and refuses one the site lacks" 'no instance "zz"' bash -c 'lerd site:doctor -i zz </dev/null 2>&1'
+check_out "19.41 lerd site:doctor -i checks the instance" "\"checks\":" bash -c 'lerd site:doctor -i eu --json </dev/null 2>/dev/null'
+check_out "19.41 [partial] and refuses one the site lacks" 'no instance "zz"' bash -c 'lerd site:doctor -i zz </dev/null 2>&1'
 
 check "lerd worker start queue" bash -c 'lerd worker start queue </dev/null >/dev/null 2>&1'
 check "19.11 lerd worker start queue starts the main's queue and leaves the instances' stopped" bash -c "systemctl --user is-active -q 'lerd-queue-$site' && ! systemctl --user is-active -q 'lerd-queue-$site-eu' && ! systemctl --user is-active -q 'lerd-queue-$site-us'"
@@ -72,13 +72,13 @@ add_clones_main() {
 	copy=$(mysql_q "SELECT COUNT(*) FROM \`${site//./_}_cm\`.migrations")
 	[ -n "$main" ] && [ "$main" -gt 0 ] && [ "$main" = "$copy" ]
 }
-check "19.35 lerd instance add --db clone-main copies the main's database" add_clones_main
+check "19.36 lerd instance add --db clone-main copies the main's database" add_clones_main
 lan_port_of() { lerd lan:share -i "$1" </dev/null 2>&1 | grep -Eo 'http://[0-9.]+:[0-9]+' | head -1 | grep -Eo '[0-9]+$'; }
 eu_port=$(lan_port_of eu)
 cm_port=$(lan_port_of cm)
-check_out "19.36 lerd lan:share -i eu serves eu on a port of its own" "^eu\|eu\|" curl -s --max-time 30 "http://127.0.0.1:$eu_port/vm-instance.php"
+check_out "19.37 lerd lan:share -i eu serves eu on a port of its own" "^eu\|eu\|" curl -s --max-time 30 "http://127.0.0.1:$eu_port/vm-instance.php"
 lerd instance remove cm </dev/null >/dev/null 2>&1
-check "19.36 [partial] removing an instance closes its port and leaves eu's open" bash -c "[ -n '$cm_port' ] && [ '$cm_port' != '$eu_port' ] && ! curl -s --max-time 5 -o /dev/null 'http://127.0.0.1:$cm_port/' && curl -s --max-time 30 -o /dev/null 'http://127.0.0.1:$eu_port/'"
+check "19.37 [partial] removing an instance closes its port and leaves eu's open" bash -c "[ -n '$cm_port' ] && [ '$cm_port' != '$eu_port' ] && ! curl -s --max-time 5 -o /dev/null 'http://127.0.0.1:$cm_port/' && curl -s --max-time 30 -o /dev/null 'http://127.0.0.1:$eu_port/'"
 lerd lan:unshare -i eu </dev/null >/dev/null 2>&1
 mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_cm\`"
 
@@ -90,11 +90,11 @@ cat >"$HOME/.local/share/lerd/plugins/vminst/bin/greet" <<'SH'
 echo 'SELECT DATABASE();' | "$LERD_BIN" db:shell 2>/dev/null | tail -1
 SH
 plugin_db() { curl -s --max-time 60 "http://127.0.0.1:7073/api/plugins/vminst/greet?site=$site&instance=$1"; }
-check_out "19.37 a plugin called for eu reaches eu's database" "^${site//./_}_eu$" plugin_db eu
-check_out "19.37 [partial] and one called for no instance the app's own" "^${site//./_}$" plugin_db ""
-check_out "19.37 [partial] an instance the site does not declare is refused" 'no instance "zz"' plugin_db zz
+check_out "19.38 a plugin called for eu reaches eu's database" "^${site//./_}_eu$" plugin_db eu
+check_out "19.38 [partial] and one called for no instance the app's own" "^${site//./_}$" plugin_db ""
+check_out "19.38 [partial] an instance the site does not declare is refused" 'no instance "zz"' plugin_db zz
 lerd plugin remove vminst </dev/null >/dev/null 2>&1
-check_out "19.38 lerd shell -i eu runs what is typed in it as eu" "as:eu" pty_answers '❯=echo as:$LERD_INSTANCE' 'as:[a-z]*\r=exit' -- lerd shell -i eu
+check_out "19.39 lerd shell -i eu runs what is typed in it as eu" "as:eu" pty_answers '❯=echo as:$LERD_INSTANCE' 'as:[a-z]*\r=exit' -- lerd shell -i eu
 
 # George's bug: two instances on one Redis took each other's jobs. Each job
 # leaves a file named for the instance whose worker ran it.
@@ -150,7 +150,7 @@ mcp_instance() {
 	mcp_call site "{\"action\":\"instance_remove\",\"site\":\"$site\",\"name\":\"mc\"}" >/dev/null
 	! lerd instance list | grep -q '^  mc '
 }
-check "19.41 MCP adds and removes an instance as lerd instance does" mcp_instance
+check "19.42 MCP adds and removes an instance as lerd instance does" mcp_instance
 mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_mc\`"
 ui="curl -s -X POST -H X-Lerd-CSRF:1 http://127.0.0.1:7073/api/sites/$host"
 check "19.17 the dashboard starts one instance's queue and leaves the other's stopped" bash -c "$ui/'worker:queue:start?instance=eu' | grep -q '\"ok\":true' && sleep 3 && systemctl --user is-active -q 'lerd-queue-$site-eu' && ! systemctl --user is-active -q 'lerd-queue-$site-us' && ! systemctl --user is-active -q 'lerd-queue-$site'"
@@ -188,11 +188,11 @@ slug=$(basename "$wt" | tr . -)
 # told of it. Vite answers once it has booted.
 vite_serves() { wait_for 60 bash -c "[ \"\$(curl -ks --max-time 10 -o /dev/null -w '%{http_code}' '$scheme://$1/@lerd-vite/@vite/client')\" = 200 ]"; }
 (cd "$wt" && lerd worker start vite) </dev/null >/dev/null 2>&1
-check "19.39 [partial] a worktree's Vite serves its assets to <branch>.eu" vite_serves "$b.eu.$host"
+check "19.40 [partial] a worktree's Vite serves its assets to <branch>.eu" vite_serves "$b.eu.$host"
 (cd "$wt" && lerd worker stop vite) </dev/null >/dev/null 2>&1
 lerd worker start vite </dev/null >/dev/null 2>&1
 lerd instance add vo --domain "vm-own-$tag" </dev/null >/dev/null 2>&1
-check "19.39 a running Vite serves its assets to an instance added on a domain of its own" vite_serves "vm-own-$tag.$(tld)"
+check "19.40 a running Vite serves its assets to an instance added on a domain of its own" vite_serves "vm-own-$tag.$(tld)"
 lerd worker stop vite </dev/null >/dev/null 2>&1
 lerd instance remove vo </dev/null >/dev/null 2>&1
 mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_vo\`"

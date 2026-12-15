@@ -8,10 +8,9 @@ import (
 	"github.com/geodro/lerd/internal/config"
 )
 
-// On the native runtime a console command in an app with instances refuses to
-// run as no instance, as it does on the container runtime, rather than booting
-// on the checkout's own database.
-func TestInstanceEnv_nativeRefusesNoInstance(t *testing.T) {
+// On the native runtime a console command without an instance runs as the main,
+// as it does on the container runtime, and one named with -i as that instance.
+func TestInstanceEnv_nativeRunsAsTheMainOrTheInstance(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfg, _ := config.LoadGlobal()
@@ -29,8 +28,8 @@ func TestInstanceEnv_nativeRefusesNoInstance(t *testing.T) {
 	if err := config.AddSite(config.Site{Name: "app", Domains: []string{"app.test"}, Path: app}); err != nil {
 		t.Fatal(err)
 	}
-	if env, err := InstanceEnv(app, "", "", []string{"artisan", "migrate"}); err == nil {
-		t.Errorf("InstanceEnv without -i = %v, want a refusal naming the instances", env)
+	if env, err := InstanceEnv(app, "", "", []string{"artisan", "migrate"}); err != nil || len(env) != 0 {
+		t.Errorf("InstanceEnv without -i = %v, %v; want the main, with no env", env, err)
 	}
 	if env, err := InstanceEnv(app, "eu", "", []string{"artisan", "migrate"}); err != nil || len(env) != 2 || env[0] != "LERD_SITE=app" || env[1] != "LERD_INSTANCE=eu" {
 		t.Errorf("InstanceEnv -i eu = %v, %v; want LERD_SITE=app LERD_INSTANCE=eu", env, err)

@@ -5091,9 +5091,13 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 				// ?branch= names when set.
 				if instance, main := r.URL.Query().Get("instance"), r.URL.Query().Get("main") == "1"; instance != "" || main {
 					// It names the unit started or stopped, so it is matched where it enters.
-					if instance != "" && !config.InstanceNamePattern.MatchString(instance) {
-						writeJSON(w, SiteActionResponse{Error: config.ValidateInstanceName(instance).Error()})
-						return
+					target := ""
+					if instance != "" {
+						if !config.InstanceNamePattern.MatchString(instance) {
+							writeJSON(w, SiteActionResponse{Error: config.ValidateInstanceName(instance).Error()})
+							return
+						}
+						target = instance
 					}
 					targetPath := resolveSitePath(site, branch)
 					if targetPath == "" {
@@ -5102,12 +5106,12 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 					}
 					if parts[2] == "start" {
 						// What can refuse runs here, so the toggle shows it; the start runs on.
-						if err := checkInstanceWorkerStartFn(site, targetPath, instance, workerName); err != nil {
+						if err := checkInstanceWorkerStartFn(site, targetPath, target, workerName); err != nil {
 							writeJSON(w, SiteActionResponse{Error: err.Error()})
 							return
 						}
-						go startInstanceWorkerFn(site, targetPath, instance, workerName, nil) //nolint:errcheck
-					} else if err := stopInstanceWorkerFn(site, targetPath, instance, workerName); err != nil {
+						go startInstanceWorkerFn(site, targetPath, target, workerName, nil) //nolint:errcheck
+					} else if err := stopInstanceWorkerFn(site, targetPath, target, workerName); err != nil {
 						writeJSON(w, SiteActionResponse{Error: err.Error()})
 						return
 					}

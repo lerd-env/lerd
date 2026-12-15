@@ -147,6 +147,11 @@ func TestInstanceShares_surviveARestart(t *testing.T) {
 	if err != nil || host != "acme-us.dev.example.test" {
 		t.Fatalf("public host = %q, %v", host, err)
 	}
+	// A server closed before it began serving still holds its port, so wait for both.
+	saved, err := config.FindSite(site.Name)
+	if err != nil || servedOn(t, lan) == "" || servedOn(t, saved.WorktreePublicPorts[":us"]) == "" {
+		t.Fatalf("the shares should serve before the restart: %v", err)
+	}
 	closeLANShareServer(tunnelKey(site.Name, ":eu"))
 	closePublicShareServer(tunnelKey(site.Name, ":us"))
 	RestoreLANShareProxies()

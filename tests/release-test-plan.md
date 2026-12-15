@@ -2013,29 +2013,15 @@ began.
 - [ ] The console without `-i` runs as the main, with no instance
 - [ ] `lerd artisan -i eu migrate` migrates the eu database
 - [ ] The framework's test command is refused with `-i`
-- [ ] `LERD_INSTANCE=eu php` runs as eu
-- [ ] The doctor with eu picked checks eu, and refuses an instance the site
-      lacks
 - [ ] `lerd worker start queue` starts the main's queue and leaves the
       instances' stopped; `-i eu` starts eu's own copy
 - [ ] `lerd worker stop queue -i eu` leaves the us queue and the main's running
 - [ ] `lerd worker stop queue` stops the main's queue and every instance's
 - [ ] `lerd instance add` migrates the new instance's database and starts no
       worker
-- [ ] `lerd instance add --db clone-main` gives the instance a copy of the
-      main's database
-- [ ] `lerd lan:share -i eu` serves eu on a port of its own, and removing an
-      instance closes the port it was shared on
-- [ ] A plugin called with an instance reaches that instance's database, the
-      app's own without one, and one the site does not declare is refused
-- [ ] `lerd shell -i eu` runs everything typed in it as eu
-- [ ] With Vite running, an instance added on a domain of its own gets its
-      assets from it, and so does `<branch>.eu` from the worktree's Vite
 - [ ] With two instances on Redis, every job dispatched from one runs on that
       instance's own worker
 - [ ] The dashboard API and MCP's site list report the instances
-- [ ] `lerd site:doctor -i eu` checks eu, and refuses an instance the site lacks
-- [ ] MCP's `instance_add` and `instance_remove` do what `lerd instance` does
 - [ ] The dashboard's queue toggle with eu picked starts eu's queue and leaves
       us's and the main's stopped
 - [ ] After that start, `.lerd.local.yaml` holds `queue: true` under
@@ -2070,6 +2056,20 @@ began.
 - [ ] From another address without full access, the dashboard's instance add
       and remove answer **403** and leave `.lerd.yaml` as it was
 - [ ] The site answers **200** after all of it
+- [ ] `LERD_INSTANCE=eu php` runs as eu
+- [ ] The doctor with eu picked checks eu, and refuses an instance the site
+      lacks
+- [ ] `lerd instance add --db clone-main` gives the instance a copy of the
+      main's database
+- [ ] `lerd lan:share -i eu` serves eu on a port of its own, and removing an
+      instance closes the port it was shared on
+- [ ] A plugin called with an instance reaches that instance's database, the
+      app's own without one, and one the site does not declare is refused
+- [ ] `lerd shell -i eu` runs everything typed in it as eu
+- [ ] With Vite running, an instance added on a domain of its own gets its
+      assets from it, and so does `<branch>.eu` from the worktree's Vite
+- [ ] `lerd site:doctor -i eu` checks eu, and refuses an instance the site lacks
+- [ ] MCP's `instance_add` and `instance_remove` do what `lerd instance` does
 
 ## Sign-off
 
