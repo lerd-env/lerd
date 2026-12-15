@@ -139,3 +139,44 @@ func TestSiteInstanceValues_takeTheProjectValues(t *testing.T) {
 		t.Errorf("web's instance API = %q, want server's URL", got)
 	}
 }
+
+// A SQLite app checks each instance's file through its values, which may name
+// one of its own instances or, through another SQLite app, come back to it, so
+// naming an instance's address must not run those checks again.
+func TestProjectAppValues_nameASQLiteInstanceWithoutRecursing(t *testing.T) {
+	for name, values := range map[string][2]string{
+		"its own instance":       {"      EU: \"{{server.eu.url}}\"\n", ""},
+		"each other's instances": {"      WEB_US: \"{{web.us.url}}\"\n", "      EU: \"{{server.eu.url}}\"\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setConfigDir(t)
+			installStoreFramework(t, acmeWithSQLite())
+			root := "project: acme\napps:\n" +
+				"  server:\n    path: apps/server\n    entry: true\n    env_overrides:\n      KEEP: x\n" + values[0] +
+				"  web:\n    path: apps/web\n    env_overrides:\n      KEEP: x\n" + values[1]
+			dir := writeProjectRoot(t, root, "apps/server", "apps/web")
+			var sites []Site
+			for _, app := range []string{"server", "web"} {
+				appDir := filepath.Join(dir, "apps", app)
+				writeProjectFile(t, appDir, "acme.lock", "")
+				writeProjectFile(t, appDir, ".env", "DB_CONNECTION=sqlite\n")
+				writeProjectFile(t, appDir, ".lerd.yaml", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: \"database/{{instance}}.sqlite\"}\n  us:\n    env_overrides: {DB_DATABASE: \"database/{{instance}}.sqlite\"}\n")
+				s := Site{Name: "acme-" + app, Domains: []string{app + ".acme.test"}, Path: appDir, Project: "acme"}
+				if err := AddSite(s); err != nil {
+					t.Fatal(err)
+				}
+				sites = append(sites, s)
+			}
+			for _, s := range sites {
+				all, err := s.Instances()
+				if err != nil || len(all) != 2 {
+					t.Fatalf("%s: instances = %v, err = %v", s.Name, InstanceNames(all), err)
+				}
+				got := s.InstanceValues(all[0])
+				if got["EU"] != "" && got["EU"] != "http://eu.server.acme.test" || got["WEB_US"] != "" && got["WEB_US"] != "http://us.web.acme.test" {
+					t.Errorf("%s's eu: EU = %q, WEB_US = %q", s.Name, got["EU"], got["WEB_US"])
+				}
+			}
+		})
+	}
+}

@@ -1035,6 +1035,22 @@ func (s *Site) DeclaredInstanceDomains() []string {
 	return out
 }
 
+// DeclaredInstance is the named instance as .lerd.yaml declares it, one lerd
+// refuses to serve too, so naming its address needs none of Instances' checks.
+func (s *Site) DeclaredInstance(name string) (Instance, error) {
+	proj, err := LoadProjectConfig(s.Path)
+	if err != nil {
+		return Instance{}, err
+	}
+	all := s.resolveInstances(proj)
+	for _, inst := range all {
+		if inst.Name == name {
+			return inst, nil
+		}
+	}
+	return Instance{}, &UnknownInstanceError{Site: s.Name, Name: name, Names: InstanceNames(all)}
+}
+
 // InstanceNames lists the names of instances, in their order.
 func InstanceNames(all []Instance) []string {
 	names := make([]string, len(all))

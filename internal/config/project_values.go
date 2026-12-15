@@ -94,7 +94,9 @@ func resolveProjectRefs(root *ProjectRoot, v string, known []Site) (string, erro
 		}
 		domain := app.PrimaryDomain()
 		if m[2] != "" {
-			inst, err := app.Instance(m[2])
+			// Declared, not checked: Instances reads each SQLite instance's
+			// values, which resolve these references, so checking would recurse.
+			inst, err := app.DeclaredInstance(m[2])
 			if err != nil {
 				return "", fmt.Errorf("%s: %w", m[0], err)
 			}
