@@ -313,7 +313,7 @@ func (m *Model) footChips() []footChip {
 		return []footChip{back, nav("↑↓", "nav"), act("space", "toggle"), nav("esc", "back"), nav("?", "help")}
 	}
 	site := m.currentSite()
-	pickInstance, pickCheckout := len(m.siteInstances(site)) > 1, len(timingScopes(site)) > 1
+	pickInstance, pickCheckout := len(m.siteInstances(site)) > 0, len(timingScopes(site)) > 1
 	chips := []footChip{back, nav("1-5", "tabs")}
 	if pickInstance {
 		chips = append(chips, nav("i", "instance"))

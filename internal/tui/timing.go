@@ -102,13 +102,13 @@ func timingCmd(cacheKey, key string, dur time.Duration, hosts []string) tea.Cmd 
 }
 
 // timingHosts are the domains whose SPX captures belong to the timing scope:
-// the site's own, or the selected worktree's.
+// the site's own, or the selected worktree's or picked instance's.
 func (m *Model) timingHosts(s *siteinfo.EnrichedSite) []string {
 	if s == nil {
 		return nil
 	}
-	if m.timingScope > 0 && m.timingScope <= len(s.Worktrees) {
-		return []string{s.Worktrees[m.timingScope-1].Domain}
+	if m.siteInstance(s) != nil || m.siteWorktree(s) != nil {
+		return []string{m.siteURLDomain(s)}
 	}
 	return s.Domains
 }
@@ -121,7 +121,8 @@ func (m *Model) timingActive() bool {
 }
 
 // currentTimingScope returns the focused branch scope, clamping the cycle index
-// against the focused site's worktrees, which differ from site to site.
+// against the focused site's worktrees, which differ from site to site, and
+// narrowed to the picked instance, whose requests are timed apart.
 func (m *Model) currentTimingScope() (timingScope, bool) {
 	scopes := timingScopes(m.currentSite())
 	if len(scopes) == 0 {
@@ -130,7 +131,17 @@ func (m *Model) currentTimingScope() (timingScope, bool) {
 	if m.timingScope >= len(scopes) {
 		m.timingScope = 0
 	}
-	return scopes[m.timingScope], true
+	scope := scopes[m.timingScope]
+	s := m.currentSite()
+	if inst := m.siteInstance(s); inst != nil {
+		branch := ""
+		if wt := m.siteWorktree(s); wt != nil {
+			branch = wt.Branch
+		}
+		scope.key = reqstats.InstanceKey(s.Name, branch, inst.Name)
+		scope.label += " (" + inst.Name + ")"
+	}
+	return scope, true
 }
 
 // timingCacheKey identifies the figures currently held: which site, which branch,
@@ -202,7 +213,7 @@ func timingSectionLines(m *Model, site *siteinfo.EnrichedSite, innerW int) []str
 
 	head := sectionStyle.Render("Request timing")
 	head += "  " + accentStyle.Render(rng)
-	if len(timingScopes(site)) > 1 {
+	if len(timingScopes(site)) > 1 || m.siteInstance(site) != nil {
 		head += dimStyle.Render(" · ") + scope.label
 	}
 	head += "  " + dimStyle.Render("[ ] window · b branch")

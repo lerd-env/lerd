@@ -28,5 +28,5 @@ func execSiteDoctor(args map[string]any) (any, *rpcError) {
 			path = cwd
 		}
 	}
-	return toolJSON(sitedoctor.RunForPath(context.Background(), path, fwName)), nil
+	return toolJSON(sitedoctor.RunForPathWith(context.Background(), path, fwName, sitedoctor.Options{Instance: strArg(args, "instance")})), nil
 }

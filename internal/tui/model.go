@@ -905,7 +905,7 @@ func (m *Model) handleMainKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "i":
 		// On a site with instances i walks them; the URL, the workers and the
 		// logs follow the one picked.
-		if m.activeTab == tabSites && m.detailMode == detailSite && len(m.siteInstances(m.currentSite())) > 1 {
+		if m.activeTab == tabSites && m.detailMode == detailSite && len(m.siteInstances(m.currentSite())) > 0 {
 			return m, m.cycleSiteInstance(1)
 		}
 		return m, nil
@@ -2049,6 +2049,9 @@ func (m *Model) actionShell() tea.Cmd {
 		if s == nil {
 			return nil
 		}
+		if inst := m.siteInstance(s); inst != nil {
+			return runInstanceShell(m.sitePath(s), inst.Name)
+		}
 		container := containerForSite(s)
 		if container == "" {
 			m.setStatus("no container to shell into for "+s.Name, 3*time.Second)
@@ -2073,6 +2076,9 @@ func (m *Model) actionShell() tea.Cmd {
 			if site == nil {
 				m.setStatus("owner site "+svc.WorkerSite+" not loaded", 3*time.Second)
 				return nil
+			}
+			if svc.WorkerInstance != "" {
+				return runInstanceShell(site.Path, svc.WorkerInstance)
 			}
 			container := containerForSite(site)
 			if container == "" {

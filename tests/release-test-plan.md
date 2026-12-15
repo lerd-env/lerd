@@ -2034,6 +2034,8 @@ began.
 - [ ] With two instances on Redis, every job dispatched from one runs on that
       instance's own worker
 - [ ] The dashboard API and MCP's site list report the instances
+- [ ] `lerd site:doctor -i eu` checks eu, and refuses an instance the site lacks
+- [ ] MCP's `instance_add` and `instance_remove` do what `lerd instance` does
 - [ ] The dashboard's queue toggle with eu picked starts eu's queue and leaves
       us's and the main's stopped
 - [ ] After that start, `.lerd.local.yaml` holds `queue: true` under

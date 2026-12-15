@@ -33,9 +33,10 @@ Read `diag` `action: "status"` for `dns.tld` and `dns.enabled` instead of assumi
 ### MCP tools
 
 #### `site` — sites and their configuration
-Actions: `list` (discover sites — CALL FIRST), `link`, `unlink`, `domain_add`, `domain_remove`, `group_assign`, `group_unassign`, `group_label`, `group_db`, `group_list`, `tls_enable`, `tls_disable`, `tls_renew`, `php`, `node`, `pause`, `unpause`, `restart`, `rebuild`, `runtime`, `nginx_read`, `nginx_write`, `nginx_reset`, `park`, `unpark`. `unlink` never deletes files (`--delete-files` is the user's call).
+Actions: `list` (discover sites — CALL FIRST), `link`, `unlink`, `domain_add`, `domain_remove`, `instance_add`, `instance_remove`, `group_assign`, `group_unassign`, `group_label`, `group_db`, `group_list`, `tls_enable`, `tls_disable`, `tls_renew`, `php`, `node`, `pause`, `unpause`, `restart`, `rebuild`, `runtime`, `nginx_read`, `nginx_write`, `nginx_reset`, `park`, `unpark`. `unlink` never deletes files (`--delete-files` is the user's call).
 - `container_build_failed`: still on the old image, `rebuild`
-- `instances`: an app with `instances:` runs as the main plus instances, each with its own domain, db, and workers; app-booting and database tools take `instance`
+- `instances`: an app with `instances:` runs as the main plus instances, each with its own domain, db, and workers; app-booting, database, doctor and timing tools take `instance` (none = main)
+- `instance_add` serves the checkout again as `name`, on `domain` or `<name>.<site domain>`, with `env` values of its own; `instance_db: clone-main` starts it from a copy of the main's database, the default is an empty one it migrates. `instance_remove` keeps the instance's databases
 - `link` registers a directory; a non-PHP project without a definition needs `.lerd.yaml` `container.port` + a Containerfile, or it registers as PHP
 - `link` runs `lerd link` and returns its output verbatim, so read the reply. It will NOT start a `proxy.command` dev server (`command not approved`); ask the user to run `lerd link --yes`
 - `domain_*` take a domain without the `.test` TLD; you can't remove the last domain
@@ -99,7 +100,7 @@ Actions: `versions`, `node_install`, `node_uninstall`, `node_manager`, `php_list
 #### `worker` — background workers
 Actions: `list` (CALL FIRST), `start`, `stop`, `add`, `remove`, `health`, `heal`, `mode_get`, `mode_set`, and the framework workers `queue_start`, `queue_stop`, `horizon_start`, `horizon_stop`, `reverb_start`, `reverb_stop`, `schedule_start`, `schedule_stop`, `stripe_start`, `stripe_stop`, `stripe_config`.
 - call `list` to discover a site's workers before `start`; pass `branch` to target a per-worktree unit
-- with instances, `start`/`stop` reach every instance unless `instance` names one
+- with instances, `start`/`stop` reach every copy unless `instance` names one, or `main: true` the app's own
 - `queue_*`, `horizon_*`, `reverb_*` and `schedule_*` are `start`/`stop` of that worker, as its framework definition allows; Horizon needs a Redis queue
 - `list` reports each worker's tunable `options` (name, definition default, project value); `start`/`queue_start` take them back as `options: ["name=value"]`, persisted to `.lerd.yaml`, so pass one only to change it; an undeclared name is refused
 - `add` saves a custom worker to `.lerd.yaml` (or the user overlay with `global: true`); does not auto-start
@@ -111,7 +112,7 @@ Actions: `list` (CALL FIRST), `start`, `stop`, `add`, `remove`, `health`, `heal`
 
 #### `exec` — run tooling in the PHP-FPM container
 Actions: `artisan` (Laravel), `console` (other frameworks), `composer`, `vendor_bins`, `vendor_run`, `commands_list`, `commands_run`, `command_add`, `command_remove`.
-- `artisan`/`console`/`composer` take `args` (array); tinker needs `--execute=<code>`. With instances, `artisan`/`console` take `instance` (none: main); the `test` tool takes none
+- `artisan`/`console`/`composer` take `args` (array); tinker needs `--execute=<code>`. With instances, `artisan`/`console`/`commands_run` take `instance` (none: main); the `test` tool takes none
 - **Tests: the `test` tool**, not vendor_run or a shell: no arguments runs all; `file`, `filter` narrow
 - `vendor_run` runs other tooling (pint, phpstan): `vendor_bins`, then `bin` + `args`. `lerd cpx <package>` (CLI-only) runs a package's binary without adding it
 - `commands_*`/`command_*` list, run, add and remove the on-demand commands in a site's `.lerd.yaml` `commands:` block; `commands_run` needs `force: true` for confirm-gated commands
@@ -165,7 +166,7 @@ Actions: `list`, `add`, `remove`, `wait`, `db_isolate`, `db_share`.
 - SQLite project: `add` copies the parent's file; pass `db: share`, as isolating a file database errors
 - `db_isolate` gives a worktree its own database (seed via `source`: empty|main|<branch>); `db_share` points it back at the main; `remove` keeps an isolated DB unless `keep_db: false`
 - a framework definition can declare what its worktrees need (an isolated database, its source, setup commands), and `add` does that work
-- request timing is recorded per worktree; pass `branch` to `route_timing`, `optimize_route` and `dumps_recent` to read one branch's traffic
+- request timing is recorded per worktree; pass `branch` to `route_timing`, `optimize_route` and `dumps_recent` to read one branch's traffic. Each instance is timed apart too: pass `instance` to `route_timing`, `optimize_route` and the `request` tool's `list`
 
 #### `workspace` — group sites for display
 Actions: `list`, `create`, `rename`, `delete`, `assign`, `move`.

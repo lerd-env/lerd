@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/geodro/lerd/internal/siteinfo"
 )
@@ -397,6 +398,73 @@ func TestLANRowFollowsThePickedInstance(t *testing.T) {
 		}
 		if got := lanToggleArgs(s, wt, inst); !slices.Equal(got, c.args) {
 			t.Errorf("%s:%s toggles with %v, want %v", c.branch, c.instance, got, c.args)
+		}
+	}
+}
+
+// Requests on an instance's domain are timed apart, so the panel reads the
+// picked instance's rows, in the site's checkout and in a worktree.
+func TestTimingFollowsThePickedInstance(t *testing.T) {
+	m := instanceSiteModel()
+	m.instancePick = "eu"
+	scope, _ := m.currentTimingScope()
+	if scope.key != "shop/@eu" || !strings.Contains(scope.label, "eu") {
+		t.Errorf("scope = %+v, want eu's own key and label", scope)
+	}
+	if got := m.timingHosts(m.currentSite()); !slices.Equal(got, []string{"eu.shop.test"}) {
+		t.Errorf("hosts = %v, want eu's domain", got)
+	}
+	m.timingScope = 1
+	if scope, _ = m.currentTimingScope(); scope.key != "shop/feat@eu" {
+		t.Errorf("worktree key = %q", scope.key)
+	}
+	if got := m.timingHosts(m.currentSite()); !slices.Equal(got, []string{"feat.eu.shop.test"}) {
+		t.Errorf("worktree hosts = %v", got)
+	}
+}
+
+// Picking an instance with the Doctor open runs the checks as it, and the
+// main's result that lands late is dropped.
+func TestDoctorFollowsThePickedInstance(t *testing.T) {
+	m := instanceSiteModel()
+	m.openDoctorTab()
+	if m.doctorSite != "shop" {
+		t.Fatalf("doctor ran for %q, want the main", m.doctorSite)
+	}
+	if m.pickSiteInstance("eu") == nil || m.doctorSite != "shop/@eu" || !m.doctorLoading {
+		t.Fatalf("picking eu should run the doctor as it, key %q loading %v", m.doctorSite, m.doctorLoading)
+	}
+	m.Update(doctorResultMsg{site: "shop"})
+	if !m.doctorLoading {
+		t.Error("the main's late result was taken for eu's")
+	}
+	out := ansi.Strip(strings.Join(siteDoctorContentLines(m, m.currentSite(), 100), "\n"))
+	if !strings.Contains(out, "eu.shop.test") {
+		t.Errorf("the panel should name eu's domain:\n%s", out)
+	}
+}
+
+// One instance beside the main is already two to step between.
+func TestInstanceKeyWorksWithASingleInstance(t *testing.T) {
+	m := instanceSiteModel()
+	m.snap.Sites[0].Instances = m.snap.Sites[0].Instances[:1]
+	m.activeTab, m.detailMode = tabSites, detailSite
+	m.Update(tea.KeyPressMsg{Code: 'i', Text: "i"})
+	if m.instancePick != "eu" {
+		t.Errorf("i picked %q, want eu", m.instancePick)
+	}
+}
+
+// Every instance action is reachable from ctrl+p, as every other is.
+func TestQuickMenuOffersTheInstances(t *testing.T) {
+	m := instanceSiteModel()
+	var labels []string
+	for _, a := range m.siteActions(m.currentSite()) {
+		labels = append(labels, a.label)
+	}
+	for _, want := range []string{"Add an instance", "Pick instance eu", "Pick the main instance"} {
+		if !slices.Contains(labels, want) {
+			t.Errorf("quick menu lacks %q: %v", want, labels)
 		}
 	}
 }

@@ -89,6 +89,7 @@ func execRouteTiming(args map[string]any) (any, *rpcError) {
 	path := queryPath("/api/queries/route-timing", [][2]string{
 		{"site", strArg(args, "site")},
 		{"branch", strArg(args, "branch")},
+		{"instance", strArg(args, "instance")},
 	})
 	body, status, err := uiGET(path)
 	if err != nil {
@@ -108,6 +109,7 @@ func execOptimizeRoute(args map[string]any) (any, *rpcError) {
 	params := [][2]string{
 		{"site", strArg(args, "site")},
 		{"branch", strArg(args, "branch")},
+		{"instance", strArg(args, "instance")},
 	}
 	if v, ok := args["min_repeat"]; ok {
 		params = append(params, [2]string{"min_repeat", fmt.Sprintf("%v", v)})

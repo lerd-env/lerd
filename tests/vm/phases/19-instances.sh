@@ -43,6 +43,9 @@ check_out "19.33 php runs as the instance LERD_INSTANCE names" "^eu$" bash -c "L
 check_out "19.34 the doctor checks the picked instance" '"checks":' curl -s "http://127.0.0.1:7073/api/sites/$host/doctor?instance=eu"
 check_out "19.34 [partial] and refuses one the site lacks" '"error":.*zz' curl -s "http://127.0.0.1:7073/api/sites/$host/doctor?instance=zz"
 
+check_out "19.40 lerd site:doctor -i checks the instance" "\"checks\":" bash -c 'lerd site:doctor -i eu --json </dev/null 2>/dev/null'
+check_out "19.40 [partial] and refuses one the site lacks" 'no instance "zz"' bash -c 'lerd site:doctor -i zz </dev/null 2>&1'
+
 check "lerd worker start queue" bash -c 'lerd worker start queue </dev/null >/dev/null 2>&1'
 check "19.11 lerd worker start queue starts the main's queue and leaves the instances' stopped" bash -c "systemctl --user is-active -q 'lerd-queue-$site' && ! systemctl --user is-active -q 'lerd-queue-$site-eu' && ! systemctl --user is-active -q 'lerd-queue-$site-us'"
 check "19.11 [partial] -i starts each instance's own copy" bash -c "lerd worker start queue -i eu </dev/null >/dev/null 2>&1 && lerd worker start queue -i us </dev/null >/dev/null 2>&1 && systemctl --user is-active -q 'lerd-queue-$site-eu' && systemctl --user is-active -q 'lerd-queue-$site-us'"
@@ -97,7 +100,8 @@ check_out "19.38 lerd shell -i eu runs what is typed in it as eu" "as:eu" pty_an
 # leaves a file named for the instance whose worker ran it.
 jobs_stay_home() {
 	# Both queues up, so a dead qa worker cannot pass for qb's jobs staying home.
-	systemctl --user is-active -q "lerd-queue-$site-qa" && systemctl --user is-active -q "lerd-queue-$site-qb" || return 1
+	# The add rewrote .lerd.yaml, which restarts the queues once, five seconds apart.
+	wait_for 30 bash -c "systemctl --user is-active -q 'lerd-queue-$site-qa' && systemctl --user is-active -q 'lerd-queue-$site-qb'" || return 1
 	rm -f storage/logs/vm-ran-*
 	lerd artisan -i qb tinker --execute 'foreach (range(1, 6) as $n) { App\Jobs\VmMark::dispatch($n); }' >/dev/null 2>&1 || return 1
 	for _ in $(seq 30); do
@@ -140,6 +144,14 @@ rmdir app/Jobs 2>/dev/null
 
 check_out "19.16 the dashboard lists the instances" '"instances":\[\{"name":"eu"' curl -s http://127.0.0.1:7073/api/sites
 check_out "19.16 [partial] MCP site list reports them" 'instances' mcp_call site '{"action":"list"}'
+mcp_instance() {
+	mcp_call site "{\"action\":\"instance_add\",\"site\":\"$site\",\"name\":\"mc\"}" >/dev/null
+	lerd instance list | grep -q '^  mc ' || return 1
+	mcp_call site "{\"action\":\"instance_remove\",\"site\":\"$site\",\"name\":\"mc\"}" >/dev/null
+	! lerd instance list | grep -q '^  mc '
+}
+check "19.41 MCP adds and removes an instance as lerd instance does" mcp_instance
+mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_mc\`"
 ui="curl -s -X POST -H X-Lerd-CSRF:1 http://127.0.0.1:7073/api/sites/$host"
 check "19.17 the dashboard starts one instance's queue and leaves the other's stopped" bash -c "$ui/'worker:queue:start?instance=eu' | grep -q '\"ok\":true' && sleep 3 && systemctl --user is-active -q 'lerd-queue-$site-eu' && ! systemctl --user is-active -q 'lerd-queue-$site-us' && ! systemctl --user is-active -q 'lerd-queue-$site'"
 check "19.17 [partial] eu's start is kept in its worker_overrides, so lerd start runs eu's queue and not us's" bash -c "grep -q 'queue: true' .lerd.local.yaml && lerd start </dev/null >/dev/null 2>&1 && sleep 3 && systemctl --user is-active -q 'lerd-queue-$site-eu' && ! systemctl --user is-active -q 'lerd-queue-$site-us'"
@@ -151,7 +163,7 @@ mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_dash\`"
 # sites on .test, so only the toggle's own HTTPS drop and restore rewrite them.
 envdir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/lerd/env"
 dns_round_trip() {
-	pty_answers 'Rewrite domains.*\?=n' 'desktop app.*\?=n' -- lerd dns:disable >/dev/null 2>&1 || return 1
+	pty_answers 'Rewrite domains.*\?=n' 'desktop app.*\?=n' 'MCP.*\?=n' -- lerd dns:disable >/dev/null 2>&1 || return 1
 	grep -Eq "^APP_URL=\"?http://eu\.$host\"?$" "$envdir/$site@eu.env" || return 1
 	lerd dns:enable </dev/null >/dev/null 2>&1 || return 1
 	grep -Eq "^APP_URL=\"?https://eu\.$host\"?$" "$envdir/$site@eu.env" &&

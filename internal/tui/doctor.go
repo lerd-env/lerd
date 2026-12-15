@@ -8,14 +8,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/reqstats"
 	"github.com/geodro/lerd/internal/sitedoctor"
 	"github.com/geodro/lerd/internal/siteinfo"
 )
 
-// doctorResultMsg carries a finished doctor run back into the model. site keys
-// the result to the site it was run for, so a result that lands after the user
-// has moved on to another site is discarded rather than shown against the wrong
-// site.
+// doctorResultMsg carries a finished doctor run back into the model. site is
+// the doctorKey it ran for, the instance included, so a result that lands after
+// the user moved on is discarded.
 type doctorResultMsg struct {
 	site string
 	resp sitedoctor.Response
@@ -24,10 +24,10 @@ type doctorResultMsg struct {
 // doctorCmd runs the site doctor checks off the main loop. Command and audit
 // checks exec in the container (up to ~25s each), so this must never run inline
 // in Update — it returns a message the handler folds into the model when done.
-func doctorCmd(siteName, fwName, path string) tea.Cmd {
+func doctorCmd(key, fwName, path, instance string) tea.Cmd {
 	return func() tea.Msg {
 		fw, _ := config.GetFrameworkForDir(fwName, path)
-		return doctorResultMsg{site: siteName, resp: sitedoctor.Run(context.Background(), path, fw)}
+		return doctorResultMsg{site: key, resp: sitedoctor.RunWith(context.Background(), path, fw, sitedoctor.Options{Instance: instance})}
 	}
 }
 
@@ -43,16 +43,30 @@ func (m *Model) openDoctorTab() tea.Cmd {
 	m.siteTab = tabSiteDoctor
 	m.detailScroll = 0
 	m.focus = paneDetail
-	if m.doctorLoading {
+	return m.runDoctor(refresh)
+}
+
+// runDoctor runs the checks for the focused site as the picked instance, unless
+// they are on hand or running; refresh runs them again.
+func (m *Model) runDoctor(refresh bool) tea.Cmd {
+	s := m.currentSite()
+	key, instance := m.doctorKey(s)
+	if m.doctorSite == key && (m.doctorLoading || !refresh) {
 		return nil
 	}
-	if refresh || m.doctorSite != s.Name {
-		m.doctorLoading = true
-		m.doctorChecks = nil
-		m.doctorSite = s.Name
-		return doctorCmd(s.Name, s.FrameworkName, s.Path)
+	m.doctorLoading = true
+	m.doctorChecks = nil
+	m.doctorSite = key
+	return doctorCmd(key, s.FrameworkName, s.Path, instance)
+}
+
+// doctorKey names the run the panel shows for the site, the picked instance's
+// when one is picked, and that instance.
+func (m *Model) doctorKey(s *siteinfo.EnrichedSite) (key, instance string) {
+	if inst := m.siteInstance(s); inst != nil {
+		instance = inst.Name
 	}
-	return nil
+	return reqstats.InstanceKey(s.Name, "", instance), instance
 }
 
 // doctorStatusVisual maps a check status to its style, dot glyph, and label in
@@ -86,14 +100,19 @@ func siteDoctorContentLines(m *Model, site *siteinfo.EnrichedSite, innerW int) [
 		return out
 	}
 
-	add(sectionStyle.Render("Doctor") + dimStyle.Render("  ·  "+site.PrimaryDomain()))
+	key, instance := m.doctorKey(site)
+	domain := site.PrimaryDomain()
+	if instance != "" {
+		domain = m.siteInstance(site).Domain
+	}
+	add(sectionStyle.Render("Doctor") + dimStyle.Render("  ·  "+domain))
 	add("")
 
-	if m.doctorLoading && m.doctorSite == site.Name {
+	if m.doctorLoading && m.doctorSite == key {
 		add(dimStyle.Render("  running checks… (migrations may take a moment)"))
 		return out
 	}
-	if m.doctorSite != site.Name {
+	if m.doctorSite != key {
 		add(dimStyle.Render("  press ") + accentStyle.Render("5") + dimStyle.Render(" to run the checks"))
 		return out
 	}

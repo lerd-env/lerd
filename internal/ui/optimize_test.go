@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -98,7 +101,7 @@ func TestAttachProfiles_HangsHotspotsOnMatchingRoute(t *testing.T) {
 		{RouteStat: reqstats.RouteStat{Route: "GET /users/:id", Method: "GET"}},
 		{RouteStat: reqstats.RouteStat{Route: "POST /nope", Method: "POST"}},
 	}}
-	attachProfiles(&report, "acme", "")
+	attachProfiles(&report, "acme", "", "")
 
 	if report.Routes[0].Profile == nil {
 		t.Fatal("expected a profile attached to the captured route")
@@ -115,8 +118,36 @@ func TestAttachProfiles_HangsHotspotsOnMatchingRoute(t *testing.T) {
 	wtReport := OptimizeReport{Routes: []RouteOptimization{
 		{RouteStat: reqstats.RouteStat{Route: "GET /users/:id", Method: "GET"}},
 	}}
-	attachProfiles(&wtReport, "acme", "feature-x")
+	attachProfiles(&wtReport, "acme", "feature-x", "")
 	if wtReport.Routes[0].Profile != nil {
 		t.Error("the parent's capture leaked into the worktree's report")
+	}
+}
+
+// Both timing reads address an instance's own rows, and refuse one the site
+// does not declare instead of answering with an empty table.
+func TestRouteTimingAndOptimize_readTheInstance(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("instances:\n  eu: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "acme", Path: dir, Domains: []string{"acme.test"}, PHPVersion: "8.4"}); err != nil {
+		t.Fatal(err)
+	}
+	for path, h := range map[string]http.HandlerFunc{"route-timing": handleRouteTiming, "optimize": handleOptimize} {
+		for instance, want := range map[string]string{"eu": `"site":"acme/@eu"`, "": `"site":"acme"`} {
+			rec := httptest.NewRecorder()
+			h(rec, httptest.NewRequest(http.MethodGet, "/api/queries/"+path+"?site=acme.test&instance="+instance, nil))
+			if !strings.Contains(rec.Body.String(), want) {
+				t.Errorf("%s as %q answered %s", path, instance, rec.Body)
+			}
+		}
+		rec := httptest.NewRecorder()
+		h(rec, httptest.NewRequest(http.MethodGet, "/api/queries/"+path+"?site=acme&instance=zz", nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s as zz answered %d", path, rec.Code)
+		}
 	}
 }

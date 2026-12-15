@@ -16,13 +16,14 @@ func requestTool() mcpTool {
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"action": {Type: "string", Enum: []string{"list", "lenses", "lens"}},
-				"rid":    {Type: "string"},
-				"lens":   {Type: "string", Enum: requestLensNames()},
-				"site":   {Type: "string"},
-				"branch": {Type: "string"},
-				"offset": {Type: "integer"},
-				"limit":  {Type: "integer"},
+				"action":   {Type: "string", Enum: []string{"list", "lenses", "lens"}},
+				"rid":      {Type: "string"},
+				"lens":     {Type: "string", Enum: requestLensNames()},
+				"site":     {Type: "string"},
+				"branch":   {Type: "string"},
+				"instance": {Type: "string"},
+				"offset":   {Type: "integer"},
+				"limit":    {Type: "integer"},
 			},
 			Required: []string{"action"},
 		},
@@ -104,7 +105,7 @@ func execRequestList(args map[string]any) (any, *rpcError) {
 	if errOut != nil {
 		return errOut, nil
 	}
-	path := queryPath("/api/sites/"+url.PathEscape(site.PrimaryDomain())+"/analytics", [][2]string{{"range", "1h"}, {"branch", branchFromArgs(args, site)}})
+	path := queryPath("/api/sites/"+url.PathEscape(site.PrimaryDomain())+"/analytics", [][2]string{{"range", "1h"}, {"branch", branchFromArgs(args, site)}, {"instance", strArg(args, "instance")}})
 	body, status, err := uiGET(path)
 	if err != nil {
 		return toolErr("lerd-ui not reachable: " + err.Error()), nil

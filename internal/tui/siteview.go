@@ -144,23 +144,27 @@ func (m *Model) cycleSiteInstance(delta int) tea.Cmd {
 	return m.pickSiteInstance(names[((slices.Index(names, cur)+delta)%n+n)%n])
 }
 
-// pickSiteInstance follows the named instance, the log tail included: an open
-// worker log moves to the picked instance's copy of the same worker.
+// pickSiteInstance follows the named instance: an open worker log moves to its
+// copy of the same worker, and the timing panel or the doctor reads it.
 func (m *Model) pickSiteInstance(name string) tea.Cmd {
 	label := m.logTail.Target().Label
 	m.instancePick = name
+	follow := m.ensureTiming()
+	if m.siteTab == tabSiteDoctor && m.currentSite() != nil {
+		follow = m.runDoctor(false)
+	}
 	if m.showLogs || m.logsInDetail() {
 		for i, t := range m.currentLogTargets() {
 			if label != "" && t.Label == label {
 				m.logCursor = i
 				if t.ID == m.logTail.Source() {
-					return nil
+					return follow
 				}
-				return m.logTail.Start(t)
+				return tea.Batch(follow, m.logTail.Start(t))
 			}
 		}
 	}
-	return m.syncLogs()
+	return tea.Batch(follow, m.syncLogs())
 }
 
 // siteURLDomain is the domain the site view shows and opens: the checkout's,

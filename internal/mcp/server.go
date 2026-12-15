@@ -3063,6 +3063,11 @@ func execCommandsRun(args map[string]any) (any, *rpcError) {
 	if target.Output == config.CommandOutputTerminal {
 		return toolErr(fmt.Sprintf("command %q has output: terminal — only runnable from the dashboard or `lerd run`, not via MCP", name)), nil
 	}
+	if inst := strArg(args, "instance"); inst != "" {
+		if _, ok, err := site.ResolveInstance(inst); !ok {
+			return toolErr(err.Error()), nil
+		}
+	}
 	cwd := site.Path
 	if target.CWD != "" && target.CWD != "." {
 		cwd = filepath.Join(site.Path, target.CWD)
@@ -3070,6 +3075,9 @@ func execCommandsRun(args map[string]any) (any, *rpcError) {
 	cmd := exec.Command("sh", "-c", target.Command)
 	cmd.Dir = cwd
 	cmd.Env = hostCommandEnv()
+	if inst := strArg(args, "instance"); inst != "" {
+		cmd.Env = append(cmd.Env, "LERD_INSTANCE="+inst)
+	}
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
@@ -3194,9 +3202,7 @@ func execWorkerStart(args map[string]any) (any, *rpcError) {
 		// rather than a second implementation of it.
 		argv = append([]string{workerName + ":start"}, flags...)
 	}
-	if inst := strArg(args, "instance"); inst != "" {
-		argv = append(argv, "-i", inst)
-	}
+	argv = append(argv, workerTargetArgs(args)...)
 	out, err := runIn(cwd, lerdSelf(), argv...)
 	if err != nil {
 		msg := strings.TrimSpace(out)
@@ -3206,6 +3212,18 @@ func execWorkerStart(args map[string]any) (any, *rpcError) {
 		return toolErr(fmt.Sprintf("starting worker %q: %s", workerName, msg)), nil
 	}
 	return toolOK(out), nil
+}
+
+// workerTargetArgs names the one copy of a worker to act on: an instance's, or
+// with main the app's own. With neither the CLI decides.
+func workerTargetArgs(args map[string]any) []string {
+	if inst := strArg(args, "instance"); inst != "" {
+		return []string{"-i", inst}
+	}
+	if boolArg(args, "main") {
+		return []string{"--main"}
+	}
+	return nil
 }
 
 func execWorkerStop(args map[string]any) (any, *rpcError) {
@@ -3226,9 +3244,7 @@ func execWorkerStop(args map[string]any) (any, *rpcError) {
 		return errResp, nil
 	}
 	argv := []string{"worker", "stop", workerName}
-	if inst := strArg(args, "instance"); inst != "" {
-		argv = append(argv, "-i", inst)
-	}
+	argv = append(argv, workerTargetArgs(args)...)
 	out, err := runIn(cwd, lerdSelf(), argv...)
 	if err != nil {
 		msg := strings.TrimSpace(out)
