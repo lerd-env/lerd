@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -169,15 +170,19 @@ func TestUnpauseSite_reopensAWorktreesPublicShare(t *testing.T) {
 		t.Fatal(err)
 	}
 	addWorktree(t, dir, "feature")
+	free, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := free.Addr().(*net.TCPAddr).Port
+	free.Close()
+	if err := setWorktreePublicPort("myapp", "feature", port); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := PublicShareStartWorktree("myapp", "feature"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { PublicShareStopServer("myapp") })
-	shared, err := config.FindSite("myapp")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := shared.WorktreePublicPorts["feature"]
 	// A share whose worktree is gone must not be what resuming trips over.
 	if err := setWorktreePublicPort("myapp", "gone", port+1); err != nil {
 		t.Fatal(err)
@@ -193,7 +198,7 @@ func TestUnpauseSite_reopensAWorktreesPublicShare(t *testing.T) {
 	if !PublicShareWorktreeRunning("myapp", "feature") {
 		t.Error("the worktree's public share stayed closed")
 	}
-	if site, _ := config.FindSite("myapp"); port == 0 || site.WorktreePublicPorts["feature"] != port {
+	if site, _ := config.FindSite("myapp"); site.WorktreePublicPorts["feature"] != port {
 		t.Errorf("port = %d, want the one it was shared on, %d", site.WorktreePublicPorts["feature"], port)
 	}
 	if PublicShareWorktreeRunning("myapp", "gone") {
