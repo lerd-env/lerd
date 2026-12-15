@@ -378,6 +378,7 @@ func UnpauseSite(name string) error {
 			feedback.Warn("restoring public share: %v", err)
 		}
 	}
+	restoreWorktreePublicShares(site)
 
 	// The shared paused.html is left in place for other paused sites.
 

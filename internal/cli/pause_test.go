@@ -150,3 +150,53 @@ func TestUnpauseSite_keepsPortOfWorktreeAddedWhilePaused(t *testing.T) {
 		t.Errorf("the port claimed for the worktree during unpause was lost: %v", site.WorktreeHostPorts)
 	}
 }
+
+// Pausing a site closes the public share of each worktree too, so resuming must
+// open them again on the same port, as it does the site's own.
+func TestUnpauseSite_reopensAWorktreesPublicShare(t *testing.T) {
+	xdg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	t.Setenv("XDG_DATA_HOME", xdg)
+	savedRefresh, savedReload := hostProxyEnvRefresh, pauseNginxReload
+	t.Cleanup(func() { hostProxyEnvRefresh, pauseNginxReload = savedRefresh, savedReload })
+	hostProxyEnvRefresh = func(string) error { return nil }
+	pauseNginxReload = func(string) {}
+	if _, err := SetPublicBaseDomain("dev.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	dir := gitRepo(t, "/node_modules\n")
+	if err := config.AddSite(config.Site{Name: "myapp", Path: dir, Domains: []string{"myapp.test"}, HostPort: 3000}); err != nil {
+		t.Fatal(err)
+	}
+	addWorktree(t, dir, "feature")
+	if _, err := PublicShareStartWorktree("myapp", "feature"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { PublicShareStopServer("myapp") })
+	shared, err := config.FindSite("myapp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := shared.WorktreePublicPorts["feature"]
+	// A share whose worktree is gone must not be what resuming trips over.
+	if err := setWorktreePublicPort("myapp", "gone", port+1); err != nil {
+		t.Fatal(err)
+	}
+	PublicShareStopServer("myapp")
+	if err := config.SetSitePaused("myapp", true, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := UnpauseSite("myapp"); err != nil {
+		t.Fatal(err)
+	}
+	if !PublicShareWorktreeRunning("myapp", "feature") {
+		t.Error("the worktree's public share stayed closed")
+	}
+	if site, _ := config.FindSite("myapp"); port == 0 || site.WorktreePublicPorts["feature"] != port {
+		t.Errorf("port = %d, want the one it was shared on, %d", site.WorktreePublicPorts["feature"], port)
+	}
+	if PublicShareWorktreeRunning("myapp", "gone") {
+		t.Error("a worktree that is gone was shared")
+	}
+}
