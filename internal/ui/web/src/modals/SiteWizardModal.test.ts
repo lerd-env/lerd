@@ -160,6 +160,19 @@ describe('SiteWizardModal', () => {
     expect(await screen.findAllByText('/home/u/acme')).toHaveLength(1);
   });
 
+  // Only the root the server names stands in for its entry app: a folder above a
+  // linked project is not that project, so it is offered for linking, not opened.
+  it('offers to link a folder above a linked project, not to open that project', async () => {
+    sites.set([{ name: 'shop-store', domain: 'shop.test', path: '/home/u/acme/clients/shop/apps/store', project: 'shop' } as never]);
+    render(SiteWizardModal);
+
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+
+    expect(await screen.findByText('Link This Directory')).toBeTruthy();
+    expect(screen.queryByText(/shop\.test/)).toBeNull();
+  });
+
   it('opens the next link in the folder it was told to remember', async () => {
     const first = render(SiteWizardModal);
     await fireEvent.click(await screen.findByText('Link an existing project'));

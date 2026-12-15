@@ -71,9 +71,14 @@
   let error = $state('');
   let warning = $state('');
   // A project's root is no site: its entry app, the group main beneath it, stands in.
+  // The project dir is the root of, as the questions endpoint names it; only
+  // then does the project's entry app, the group main beneath it, stand in.
+  let rootProject = $state('');
   const site = $derived(
     $sites.find((s) => s.path === dir) ??
-      $sites.find((s) => s.project && s.path?.startsWith(dir + '/') && !s.group_subdomain)
+      (rootProject
+        ? $sites.find((s) => s.project === rootProject && !s.group_subdomain && s.path?.startsWith(dir + '/'))
+        : undefined)
   );
   const domain = $derived(site?.domain ?? '');
 
@@ -189,6 +194,7 @@
     try {
       const q = await projectQuestions(dir);
       // A project's root asks nothing: lerd link there links every app.
+      rootProject = q.project ?? '';
       if (q.project) {
         busy = false;
         await linkProjectRoot();
@@ -295,6 +301,8 @@
         return;
       case 'link': {
         await loadSites();
+        // A wizard reopened after the run has not asked yet whether dir is a root.
+        if (!rootProject) rootProject = (await projectQuestions(dir).catch(() => null))?.project ?? '';
         if (site && site.path !== dir) {
           step = 'done';
           persist();
