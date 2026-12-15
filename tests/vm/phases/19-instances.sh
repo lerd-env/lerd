@@ -386,9 +386,16 @@ clash_db_apart() {
 	mysql_q 'SHOW DATABASES' | grep -qx "${site//./_}_$cl"
 }
 check "19.43 [partial] its isolated database is not the instance's, which outlives it" clash_db_apart
+(cd "$cwt" && lerd db:isolate </dev/null >/dev/null 2>&1)
 lerd instance remove "$cl" </dev/null >/dev/null 2>&1
 check "19.45 [partial] the worktree moves back once the instance is removed" on_worktree "$cl.$host"
 check "19.45 [partial] with its env URL" wt_url_is "$cl.$host"
+clash_db_kept() {
+	(cd "$cwt" && lerd db:isolate </dev/null >/dev/null 2>&1) || return 1
+	grep -Eq "^DB_DATABASE=\"?${site//./_}_${cl}_wt\"?\$" "$cwt/.env"
+}
+check "19.45 [partial] and isolating it again keeps the database it has" clash_db_kept
+(cd "$cwt" && lerd db:share </dev/null >/dev/null 2>&1)
 check_out "19.44 an instance on a name a worktree answers on is refused" "already answers on $cl\.$host" lerd instance add "$cl"
 cp .lerd.yaml /tmp/lerd-vm-clash.yaml
 sed -i '/^instances:/d' .lerd.yaml && printf 'instances:\n  %s: {}\n' "$cl" >>.lerd.yaml

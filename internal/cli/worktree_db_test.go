@@ -298,4 +298,16 @@ func TestSetWorktreeDBIsolated_keepsOffTheInstancesDatabase(t *testing.T) {
 	if len(created) == 0 || created[0] != "acme_feature_wt" || slices.Contains(created, "acme_feature") {
 		t.Errorf("created %v, want acme_feature_wt first and never the instance's acme_feature", created)
 	}
+
+	// With the instance gone the branch has its label back, and keeps its database.
+	if err := os.Remove(filepath.Join(sitePath, ".lerd.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	created = nil
+	if err := SetWorktreeDBIsolated(&site, "feature", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if entry, _, _ := config.FindWorktreeDB("acme", "feature"); entry.DBName != "acme_feature_wt" || slices.Contains(created, "acme_feature") {
+		t.Errorf("isolating again moved the worktree to %q (created %v), want its own acme_feature_wt", entry.DBName, created)
+	}
 }

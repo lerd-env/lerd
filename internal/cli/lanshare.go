@@ -509,32 +509,30 @@ func shareDomain(site *config.Site, key string) (string, error) {
 	return siteops.CheckoutDomain(site, key)
 }
 
-// PruneInstanceShares stops every share of an instance the site no longer
-// declares and re-binds the ones left running, whose domain may have changed.
-// Only the daemon holds the listeners, so lerd instance asks it to run this.
+// PruneInstanceShares stops the shares of instances no longer declared and
+// re-binds the site's running ones, whose domain may have changed. Only the
+// daemon holds the listeners, so lerd instance asks it to run this.
 func PruneInstanceShares(siteName string) {
 	site, err := config.FindSite(siteName)
 	if err != nil {
 		return
 	}
 	live := liveWorktreeBranches(site)
+	gone := func(key string) bool {
+		_, instance := config.SplitCheckoutKey(key)
+		return instance != "" && orphanedCheckout(site, key, live)
+	}
 	entries, _ := config.WorktreeLANsForSite(siteName)
 	for _, e := range entries {
-		if _, instance := config.SplitCheckoutKey(e.Branch); instance == "" {
-			continue
-		}
-		if orphanedCheckout(site, e.Branch, live) {
+		if gone(e.Branch) {
 			_ = LANShareStopWorktree(siteName, e.Branch)
-		} else if key := worktreeLANServerKey(siteName, e.Branch); LANShareWorktreeRunning(siteName, e.Branch) {
-			closeLANShareServer(key)
+		} else if LANShareWorktreeRunning(siteName, e.Branch) {
+			closeLANShareServer(worktreeLANServerKey(siteName, e.Branch))
 			_, _ = LANShareStartWorktree(siteName, e.Branch)
 		}
 	}
 	for _, key := range publicWorktreeBranches(siteName) {
-		if _, instance := config.SplitCheckoutKey(key); instance == "" {
-			continue
-		}
-		if orphanedCheckout(site, key, live) {
+		if gone(key) {
 			_ = PublicShareStopWorktree(siteName, key)
 		} else if PublicShareWorktreeRunning(siteName, key) {
 			closePublicShareServer(publicWorktreeKey(siteName, key))
@@ -542,8 +540,7 @@ func PruneInstanceShares(siteName string) {
 		}
 	}
 	for _, key := range siteTunnelKeys(siteName) {
-		_, target, _ := strings.Cut(key, "@")
-		if _, instance := config.SplitCheckoutKey(target); instance != "" && orphanedCheckout(site, target, live) {
+		if _, target, _ := strings.Cut(key, "@"); gone(target) {
 			_ = TunnelStop(siteName, target)
 		}
 	}

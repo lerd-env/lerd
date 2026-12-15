@@ -91,6 +91,11 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 	}
 	// Named for the label, since an instance called as the branch owns the other.
 	dbName := config.WorktreeDBName(parentDB, wt.Label)
+	// The label changes with the site's instances; the database the worktree has does not.
+	kept, isKept, _ := config.FindWorktreeDB(site.Name, branch)
+	if isKept && kept.Provider == "" && kept.Service == service {
+		dbName = kept.DBName
+	}
 	wtEnv := filepath.Join(wt.Path, binding.File)
 	readWorktree := config.WorktreeEnvReader(binding, site.Path, wt.Path)
 
@@ -99,7 +104,7 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 			return err
 		}
 		p := plugins.ProviderOf(plugins.JobWorktreeDatabase)
-		if kept, ok, _ := config.FindWorktreeDB(site.Name, branch); ok && (kept.Provider != "" || p != nil) {
+		if isKept && (kept.Provider != "" || p != nil) {
 			return reconnectKeptDB(p, site, wt.Path, kept)
 		}
 		if p != nil {

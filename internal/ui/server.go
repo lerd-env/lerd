@@ -994,7 +994,7 @@ func instanceShares(e siteinfo.EnrichedSite, publicBase string) map[string]Share
 			share := ShareResponse{
 				LANPort:        e.InstanceLANPorts[key],
 				PublicShared:   cli.PublicShareWorktreeRunning(e.Name, key),
-				PublicShareURL: cli.PublicCheckoutURL(e.Name, key, publicBase),
+				PublicShareURL: cli.PublicCheckoutURL(e.Name, key, inst.Domain, publicBase),
 				TunnelURL:      tunnel.URL,
 				TunnelTool:     tunnel.Tool,
 				TunnelExternal: tunnel.External,
@@ -1117,6 +1117,9 @@ type SiteResponse struct {
 	HiddenTabs []string `json:"hidden_tabs,omitempty"`
 	// HasDatabase drops the tabs of plugins that show only on sites with one.
 	HasDatabase bool `json:"has_database,omitempty"`
+	// HasServerDatabase says a server holds the main's database, so a new
+	// instance can start on a copy of it.
+	HasServerDatabase bool `json:"has_server_database,omitempty"`
 	// Databases are the server databases the site points at, for plugins.
 	Databases []siteDatabase `json:"databases,omitempty"`
 	// DeclaredServices are the Services listed in .lerd.yaml, which the site
@@ -1330,7 +1333,7 @@ func buildSites() ([]SiteResponse, error) {
 				LANPort:              lanPort,
 				LANShareURL:          lanURL,
 				PublicShared:         cli.PublicShareWorktreeRunning(e.Name, wt.Branch),
-				PublicShareURL:       cli.PublicCheckoutURL(e.Name, wt.Branch, publicBase),
+				PublicShareURL:       cli.PublicCheckoutURL(e.Name, wt.Branch, wt.Domain, publicBase),
 				TunnelURL:            wtTunnel.URL,
 				TunnelTool:           wtTunnel.Tool,
 				TunnelExternal:       wtTunnel.External,
@@ -1415,6 +1418,7 @@ func buildSites() ([]SiteResponse, error) {
 			OverviewCards:        e.OverviewCards,
 			HiddenTabs:           e.HiddenTabs,
 			HasDatabase:          e.HasDatabase,
+			HasServerDatabase:    e.HasServerDatabase,
 			Databases:            siteDatabases(e.Databases),
 
 			DeclaredServices:     e.DeclaredServices,
@@ -3692,7 +3696,12 @@ func handlePublicQR(w http.ResponseWriter, r *http.Request) {
 	}
 	var shareURL string
 	if branch := r.URL.Query().Get("branch"); branch != "" {
-		shareURL = cli.PublicCheckoutURL(site.Name, branch, base)
+		domain, err := siteops.CheckoutDomain(site, branch)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		shareURL = cli.PublicCheckoutURL(site.Name, branch, domain, base)
 	} else {
 		shareURL = config.PublicShareURL(config.PublicShareHost(site.Name, base))
 	}

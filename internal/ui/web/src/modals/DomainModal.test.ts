@@ -52,14 +52,24 @@ describe('DomainModal instances', () => {
     expect(addInstance).toHaveBeenCalledWith(plain, 'eu', 'empty', expect.any(Function));
   });
 
-  it("adds an instance on a copy of the main's database when picked", async () => {
+  // A copy needs a database server to be made on, so a site without one, such
+  // as on SQLite, is not offered what the add would refuse.
+  it('offers no database copy on a site without a database server', async () => {
     render(DomainModal, { props: { site: plain } });
+    await fireEvent.click(instanceKind());
+    expect(screen.getByLabelText('Add instance')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: "Copy of the main's" })).toBeNull();
+  });
+
+  it("adds an instance on a copy of the main's database when picked", async () => {
+    const onServer = { ...plain, has_server_database: true } as unknown as Site;
+    render(DomainModal, { props: { site: onServer } });
     expect(screen.queryByRole('button', { name: "Copy of the main's" })).toBeNull();
     await fireEvent.click(instanceKind());
     await fireEvent.click(screen.getByRole('button', { name: "Copy of the main's" }));
     await fireEvent.input(screen.getByLabelText('Add instance'), { target: { value: 'test' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(addInstance).toHaveBeenCalledWith(plain, 'test', 'clone-main', expect.any(Function));
+    expect(addInstance).toHaveBeenCalledWith(onServer, 'test', 'clone-main', expect.any(Function));
   });
 
   // A failed migration warns and the add still succeeds, so its lines stay to read why.

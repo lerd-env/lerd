@@ -195,7 +195,7 @@ func (m *Model) cycleTimingScope(delta int) tea.Cmd {
 	}
 	n := len(scopes)
 	m.timingScope = ((m.timingScope+delta)%n + n) % n
-	return m.ensureTiming()
+	return m.followScope()
 }
 
 // timingSectionLines renders the request-timing panel appended to the site

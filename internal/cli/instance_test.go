@@ -308,8 +308,8 @@ func TestSettledRegistration_otherVhostDriftStaysSettled(t *testing.T) {
 	}
 }
 
-// An instance on an address a worktree answers on is refused, by its default
-// domain or a declared one, before anything is declared; another name is not.
+// An instance on a worktree's name or address is refused, by its default domain
+// or a declared one, before anything is declared; another name is not.
 func TestWorktreeAddressFree(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -324,7 +324,8 @@ func TestWorktreeAddressFree(t *testing.T) {
 	if err := worktreeAddressFree(site, "eu", config.InstanceConfig{}); err != nil {
 		t.Errorf("a free name was refused: %v", err)
 	}
-	if err := worktreeAddressFree(site, "feature", config.InstanceConfig{Domains: []string{"elsewhere"}}); err != nil {
-		t.Errorf("the worktree's name on a free domain was refused: %v", err)
+	// Its database and public address are named for it, whatever its domain.
+	if err := worktreeAddressFree(site, "feature", config.InstanceConfig{Domains: []string{"elsewhere"}}); err == nil {
+		t.Error("the worktree's name on another domain was accepted")
 	}
 }

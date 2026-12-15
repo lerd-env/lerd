@@ -14,7 +14,7 @@ import (
 )
 
 // doctorResultMsg carries a finished doctor run back into the model. site is
-// the doctorKey it ran for, the instance included, so a result that lands after
+// the doctorRun key it ran for, the instance included, so a result that lands after
 // the user moved on is discarded.
 type doctorResultMsg struct {
 	site string
@@ -24,10 +24,10 @@ type doctorResultMsg struct {
 // doctorCmd runs the site doctor checks off the main loop. Command and audit
 // checks exec in the container (up to ~25s each), so this must never run inline
 // in Update — it returns a message the handler folds into the model when done.
-func doctorCmd(key, fwName, path, instance string) tea.Cmd {
+func doctorCmd(run doctorRun, fwName string) tea.Cmd {
 	return func() tea.Msg {
-		fw, _ := config.GetFrameworkForDir(fwName, path)
-		return doctorResultMsg{site: key, resp: sitedoctor.RunWith(context.Background(), path, fw, sitedoctor.Options{Instance: instance})}
+		fw, _ := config.GetFrameworkForDir(fwName, run.path)
+		return doctorResultMsg{site: run.key, resp: sitedoctor.RunWith(context.Background(), run.path, fw, sitedoctor.Options{Instance: run.instance})}
 	}
 }
 
@@ -50,23 +50,34 @@ func (m *Model) openDoctorTab() tea.Cmd {
 // they are on hand or running; refresh runs them again.
 func (m *Model) runDoctor(refresh bool) tea.Cmd {
 	s := m.currentSite()
-	key, instance := m.doctorKey(s)
-	if m.doctorSite == key && (m.doctorLoading || !refresh) {
+	scope := m.doctorScope(s)
+	if m.doctorSite == scope.key && (m.doctorLoading || !refresh) {
 		return nil
 	}
 	m.doctorLoading = true
 	m.doctorChecks = nil
-	m.doctorSite = key
-	return doctorCmd(key, s.FrameworkName, s.Path, instance)
+	m.doctorSite = scope.key
+	return doctorCmd(scope, s.FrameworkName)
 }
 
-// doctorKey names the run the panel shows for the site, the picked instance's
-// when one is picked, and that instance.
-func (m *Model) doctorKey(s *siteinfo.EnrichedSite) (key, instance string) {
-	if inst := m.siteInstance(s); inst != nil {
-		instance = inst.Name
+// doctorRun is one run of the checks: the checkout folder and the instance they
+// look at, and the key their result is kept under.
+type doctorRun struct {
+	key, path, instance string
+}
+
+// doctorScope is the run the panel shows for the site: that of the selected
+// checkout, as the picked instance.
+func (m *Model) doctorScope(s *siteinfo.EnrichedSite) doctorRun {
+	run, branch := doctorRun{path: m.sitePath(s)}, ""
+	if wt := m.siteWorktree(s); wt != nil {
+		branch = wt.Branch
 	}
-	return reqstats.InstanceKey(s.Name, "", instance), instance
+	if inst := m.siteInstance(s); inst != nil {
+		run.instance = inst.Name
+	}
+	run.key = reqstats.InstanceKey(s.Name, branch, run.instance)
+	return run
 }
 
 // doctorStatusVisual maps a check status to its style, dot glyph, and label in
@@ -100,12 +111,8 @@ func siteDoctorContentLines(m *Model, site *siteinfo.EnrichedSite, innerW int) [
 		return out
 	}
 
-	key, instance := m.doctorKey(site)
-	domain := site.PrimaryDomain()
-	if instance != "" {
-		domain = m.siteInstance(site).Domain
-	}
-	add(sectionStyle.Render("Doctor") + dimStyle.Render("  ·  "+domain))
+	key := m.doctorScope(site).key
+	add(sectionStyle.Render("Doctor") + dimStyle.Render("  ·  "+m.siteURLDomain(site)))
 	add("")
 
 	if m.doctorLoading && m.doctorSite == key {

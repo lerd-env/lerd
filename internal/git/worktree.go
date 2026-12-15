@@ -107,6 +107,11 @@ func reservedLabels(sitePath string) map[string]bool {
 			labels[label] = true
 		}
 	}
+	// By name too: an instance on a domain of its own still names its database
+	// and its public address for the label.
+	for _, name := range config.DeclaredInstanceNames(sitePath) {
+		labels[name] = true
+	}
 	reg, err := config.LoadSites()
 	if err != nil {
 		return labels

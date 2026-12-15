@@ -29,7 +29,8 @@ func resolveInstance(path, name string) (instanceRun, error) {
 		return instanceRun{}, err
 	}
 	site, err := config.FindSiteByPath(path)
-	if _, parent, ok := phpDet.WorktreeRootFor(path); ok {
+	root, parent, inWorktree := phpDet.WorktreeRootFor(path)
+	if inWorktree {
 		site, err = parent, nil
 	}
 	if err != nil || site == nil {
@@ -43,6 +44,7 @@ func resolveInstance(path, name string) (instanceRun, error) {
 	for _, e := range env {
 		if branch, ok := strings.CutPrefix(e, "LERD_BRANCH="); ok {
 			run.domain = site.WorktreeInstance(inst, branch).PrimaryDomain()
+			run.values = site.WorktreeInstanceValues(inst, branch, root)
 		}
 	}
 	return run, nil

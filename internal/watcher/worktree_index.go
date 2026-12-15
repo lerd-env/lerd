@@ -8,6 +8,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
+	"github.com/geodro/lerd/internal/reqstats"
 )
 
 // worktreeIndexInterval is how often the index re-detects worktrees. Worktrees
@@ -27,6 +28,8 @@ type worktreeRef struct {
 	Base   string
 	Path   string
 	Domain string
+	// Instance is the instance a host entry serves there, "" for the main.
+	Instance string
 }
 
 // worktreeIndex is the daemon's view of every site's worktrees, keyed by domain.
@@ -89,7 +92,9 @@ func (x *worktreeIndex) refresh() {
 			for _, inst := range insts {
 				host := inst.WorktreeDomain(wt.Branch)
 				if _, err := config.FindSiteByHost(host); err != nil {
-					byHost[strings.ToLower(host)] = refFor(s.Name, wt)
+					ref := refFor(s.Name, wt)
+					ref.Domain, ref.Instance = host, inst.Name
+					byHost[strings.ToLower(host)] = ref
 				}
 			}
 		}
@@ -158,13 +163,16 @@ func (x *worktreeIndex) pathFor(site, base string) string {
 	return ""
 }
 
-// domainFor resolves a worktree's domain from the branch its store key carries,
-// "" when no such worktree is known.
-func (x *worktreeIndex) domainFor(site, branch string) string {
-	for _, ref := range x.forSite(site) {
-		if ref.Branch == branch {
+// domainFor resolves the domain a worktree's store key was timed on, "" when no
+// such worktree is known.
+func (x *worktreeIndex) domainFor(key string) string {
+	for _, ref := range x.hosts() {
+		if ref.statsKey() == key {
 			return ref.Domain
 		}
 	}
 	return ""
 }
+
+// statsKey is the request-store key of what the ref serves.
+func (r worktreeRef) statsKey() string { return reqstats.InstanceKey(r.Site, r.Branch, r.Instance) }

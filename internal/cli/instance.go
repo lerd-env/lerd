@@ -168,21 +168,18 @@ func AddInstance(site *config.Site, name string, inst config.InstanceConfig, db 
 	return capturer.warnings, nil
 }
 
-// worktreeAddressFree refuses an instance on the address a worktree answers on.
+// worktreeAddressFree refuses an instance on the name or the address of a worktree.
 // One that arrives in .lerd.yaml by a pull takes it, and the worktree moves.
 func worktreeAddressFree(site *config.Site, name string, inst config.InstanceConfig) error {
 	domains := []string{name + "." + site.PrimaryDomain()}
-	if len(inst.Domains) > 0 {
-		tld := config.EffectiveTLD()
-		domains = nil
-		for _, d := range inst.Domains {
-			domains = append(domains, config.ProjectDomainKey(d, tld)+"."+tld)
-		}
+	tld := config.EffectiveTLD()
+	for _, d := range inst.Domains {
+		domains = append(domains, config.ProjectDomainKey(d, tld)+"."+tld)
 	}
 	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
 	for _, wt := range wts {
 		if slices.Contains(domains, wt.Domain) {
-			return fmt.Errorf("worktree %s already answers on %s, so instance %s needs another name or domain", wt.Branch, wt.Domain, name)
+			return fmt.Errorf("worktree %s already answers on %s, so instance %s cannot take it: pick another", wt.Branch, wt.Domain, name)
 		}
 	}
 	return nil

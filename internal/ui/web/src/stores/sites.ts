@@ -74,6 +74,8 @@ export interface Site {
   overview_cards?: string[];
   hidden_tabs?: string[];
   has_database?: boolean;
+  // A server holds the main's database, so an instance can start on a copy.
+  has_server_database?: boolean;
   databases?: { service: string; database: string }[];
   declared_services?: string[];
   suggested_services?: ServiceSuggestion[];

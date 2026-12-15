@@ -206,6 +206,8 @@ type EnrichedSite struct {
 	// HasDatabase says the site points at a database, for plugin tabs shown
 	// only where there is one.
 	HasDatabase bool
+	// HasServerDatabase says that database is on a server, so it can be copied.
+	HasServerDatabase bool
 	// Databases are the ones the site points at, for plugins that open them.
 	Databases []config.DBTarget
 
@@ -794,13 +796,13 @@ func (e *EnrichedSite) enrichInstances(s config.Site, fw *config.Framework) {
 			}
 		}
 	}
-	_, onServer := config.DBTargetFor(s.Path)
+	_, e.HasServerDatabase = config.DBTargetFor(s.Path)
 	for _, inst := range insts {
 		info := InstanceInfo{Name: inst.Name, Domain: inst.PrimaryDomain()}
 		if len(inst.Domains) > 1 {
 			info.Domains = inst.Domains
 		}
-		if onServer {
+		if e.HasServerDatabase {
 			info.Database = s.InstanceDatabase(inst)
 		} else {
 			info.Database = s.InstanceSQLiteFile(inst)

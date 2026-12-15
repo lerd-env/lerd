@@ -58,3 +58,24 @@ func TestRunWith_refusesAnUndeclaredInstance(t *testing.T) {
 		t.Errorf("checks = %+v, want one failing check naming the refusal", r.Checks)
 	}
 }
+
+// In a worktree the checks read the values the instance runs with there, the
+// worktree's address and branch among them.
+func TestResolveInstance_readsTheWorktreesValues(t *testing.T) {
+	site := registerSite(t, config.Site{Name: "acme", Domains: []string{"acme.test"}})
+	yaml := "env_overrides:\n  WIDGET_HOST: \"{{branch}}-{{domain}}\"\ninstances:\n  eu: {}\n"
+	if err := os.WriteFile(filepath.Join(site.Path, ".lerd.yaml"), []byte(yaml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	checkout := seedWorktree(t, site.Path, "feat")
+	if err := os.WriteFile(filepath.Join(checkout, ".git"), []byte("gitdir: "+filepath.Join(site.Path, ".git", "worktrees", "feat")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run, err := resolveInstance(checkout, "eu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := run.values["WIDGET_HOST"]; run.domain != "feat.eu.acme.test" || got != "feat-feat.eu.acme.test" {
+		t.Errorf("domain %q, WIDGET_HOST %q; want the worktree's feat.eu.acme.test in both", run.domain, got)
+	}
+}

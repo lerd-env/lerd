@@ -144,15 +144,21 @@ func (m *Model) cycleSiteInstance(delta int) tea.Cmd {
 	return m.pickSiteInstance(names[((slices.Index(names, cur)+delta)%n+n)%n])
 }
 
+// followScope reads the picked checkout or instance in whichever of the timing
+// panel and the doctor is open.
+func (m *Model) followScope() tea.Cmd {
+	if m.siteTab == tabSiteDoctor && m.currentSite() != nil {
+		return m.runDoctor(false)
+	}
+	return m.ensureTiming()
+}
+
 // pickSiteInstance follows the named instance: an open worker log moves to its
 // copy of the same worker, and the timing panel or the doctor reads it.
 func (m *Model) pickSiteInstance(name string) tea.Cmd {
 	label := m.logTail.Target().Label
 	m.instancePick = name
-	follow := m.ensureTiming()
-	if m.siteTab == tabSiteDoctor && m.currentSite() != nil {
-		follow = m.runDoctor(false)
-	}
+	follow := m.followScope()
 	if m.showLogs || m.logsInDetail() {
 		for i, t := range m.currentLogTargets() {
 			if label != "" && t.Label == label {

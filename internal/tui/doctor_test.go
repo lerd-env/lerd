@@ -58,3 +58,35 @@ func TestOpenDoctorTab_OpensForAnyFramework(t *testing.T) {
 		t.Error("siteTab should switch to Doctor for any framework")
 	}
 }
+
+// In a worktree the doctor checks that worktree's folder, and its result never
+// shows under the main checkout.
+func TestRunDoctor_checksTheSelectedWorktree(t *testing.T) {
+	m := NewModel("test")
+	m.activeTab = tabSites
+	m.snap.Sites = []siteinfo.EnrichedSite{{
+		Name: "acme", Path: "/srv/acme", Domains: []string{"acme.test"},
+		Instances: []siteinfo.InstanceInfo{{Name: "eu", Domain: "eu.acme.test"}},
+		Worktrees: []siteinfo.WorktreeInfo{{Branch: "feat", Path: "/srv/acme-feat", Domain: "feat.acme.test"}},
+	}}
+	m.focus = paneSites
+	m.siteCursor = 0
+	s := m.currentSite()
+	main := m.doctorScope(s)
+	m.timingScope = 1
+	worktree := m.doctorScope(s)
+	if main.path != "/srv/acme" || worktree.path != "/srv/acme-feat" || main.key == worktree.key {
+		t.Errorf("main %+v, worktree %+v; want each its own folder and key", main, worktree)
+	}
+	m.instancePick = "eu"
+	if inst := m.doctorScope(s); inst.path != "/srv/acme-feat" || inst.instance != "eu" || inst.key == worktree.key {
+		t.Errorf("eu in the worktree = %+v", inst)
+	}
+	m.instancePick = ""
+	m.siteTab = tabSiteDoctor
+	m.doctorSite = main.key
+	m.timingScope = 0
+	if cmd := m.cycleTimingScope(1); cmd == nil || m.doctorSite != worktree.key {
+		t.Errorf("stepping to the worktree left the doctor on %q", m.doctorSite)
+	}
+}

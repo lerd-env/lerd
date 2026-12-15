@@ -304,16 +304,18 @@ type shareTarget struct {
 }
 
 // checkoutLabel is the one DNS label a CheckoutKey is shared under beside the
-// site's name, in the order its worker units name it: "eu", "feat" or "eu-feat".
-func checkoutLabel(key string) string {
+// site's name: "eu", "eu--feat" for eu in a worktree, whose two dashes no branch
+// slug holds, or a worktree's own label, which domain starts with.
+func checkoutLabel(key, domain string) string {
 	branch, instance := config.SplitCheckoutKey(key)
 	if branch == "" {
 		return instance
 	}
 	if instance == "" {
-		return gitpkg.SanitizeBranch(branch)
+		label, _, _ := strings.Cut(domain, ".")
+		return label
 	}
-	return instance + "-" + gitpkg.SanitizeBranch(branch)
+	return instance + "--" + gitpkg.SanitizeBranch(branch)
 }
 
 // shareTargetFor resolves a site, or the worktree or instance a
@@ -326,7 +328,7 @@ func shareTargetFor(site *config.Site, key string) (shareTarget, error) {
 	branch, _ := config.SplitCheckoutKey(key)
 	name, path := site.Name, site.Path
 	if key != "" {
-		name = site.Name + "-" + checkoutLabel(key)
+		name = site.Name + "-" + checkoutLabel(key, domain)
 	}
 	if branch != "" {
 		// a worktree keeps its own env file, and with it a bucket of its own

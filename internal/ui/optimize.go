@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -81,6 +82,7 @@ func optimizeSite(site, branch, instance string, minRepeat int, slowMS float64) 
 	var events []dumps.Event
 	if srv := dumpsServer.Load(); srv != nil {
 		events = srv.Filter(dumps.FilterOpts{Site: site, Branch: branch, Kind: dumps.KindQuery})
+		events = slices.DeleteFunc(events, func(e dumps.Event) bool { return e.Ctx.Instance != instance })
 	}
 	report := joinOptimize(stats, events, minRepeat, slowMS)
 	attachProfiles(&report, site, branch, instance)

@@ -69,6 +69,22 @@ func declareInstances(t *testing.T, dir, body string) {
 	}
 }
 
+// worktreeOf lists a worktree on branch under the site, as git does.
+func worktreeOf(t *testing.T, sitePath, branch string) {
+	t.Helper()
+	meta, checkout := filepath.Join(sitePath, ".git", "worktrees", branch), filepath.Join(t.TempDir(), branch)
+	for _, dir := range []string{meta, checkout} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, body := range map[string]string{"HEAD": "ref: refs/heads/" + branch, "gitdir": filepath.Join(checkout, ".git")} {
+		if err := os.WriteFile(filepath.Join(meta, name), []byte(body+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func servedOn(t *testing.T, port int) string {
 	t.Helper()
 	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/", port))
@@ -184,5 +200,86 @@ func TestPruneInstanceShares_dropsARemovedInstance(t *testing.T) {
 	}
 	if s, _ := config.FindSite(site.Name); len(s.WorktreePublicPorts) != 0 {
 		t.Errorf("public ports left: %v", s.WorktreePublicPorts)
+	}
+}
+
+// A worktree and an instance of one name answer on addresses of their own, so
+// their shares and tunnels do too.
+func TestShares_worktreeBesideAnInstanceOfItsName(t *testing.T) {
+	site := sharedInstanceSite(t)
+	worktreeOf(t, site.Path, "eu")
+	worktree, err := PublicShareStartWorktree(site.Name, "eu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = PublicShareStopWorktree(site.Name, "eu") })
+	instance, err := PublicShareStartWorktree(site.Name, ":eu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if worktree != "acme-eu-wt.dev.example.test" || instance != "acme-eu.dev.example.test" {
+		t.Errorf("worktree on %q and instance on %q, want acme-eu-wt and acme-eu", worktree, instance)
+	}
+	wt, err := shareTargetFor(site, "eu")
+	if err != nil || wt.name != "acme-eu-wt" {
+		t.Errorf("worktree tunnel = %+v, %v; want it named acme-eu-wt", wt, err)
+	}
+}
+
+// An instance in a worktree and a worktree named for both answer on addresses
+// of their own too.
+func TestShares_instanceInAWorktreeBesideABranchOfBothNames(t *testing.T) {
+	site := sharedInstanceSite(t)
+	names := map[string]bool{}
+	for _, b := range []string{"feat", "eu-feat"} {
+		worktreeOf(t, site.Path, b)
+	}
+	for _, key := range []string{"feat:eu", "eu-feat"} {
+		target, err := shareTargetFor(site, key)
+		if err != nil || names[target.name] {
+			t.Errorf("%s is shared as %q, %v; want a name of its own", key, target.name, err)
+		}
+		names[target.name] = true
+	}
+}
+
+// A worktree whose address an instance took keeps serving itself on its running
+// share, never the instance that now has the old address.
+func TestPruneInstanceShares_followsAWorktreeThatMoved(t *testing.T) {
+	site := sharedInstanceSite(t)
+	worktreeOf(t, site.Path, "fr")
+	worktreeOf(t, site.Path, "it")
+	if err := config.AddWorktreeLAN(config.WorktreeLANEntry{Site: site.Name, Branch: "fr", Port: unusedPort(t)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := setWorktreePublicPort(site.Name, "it", unusedPort(t)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		closeLANShareServer(worktreeLANServerKey(site.Name, "fr"))
+		closePublicShareServer(publicWorktreeKey(site.Name, "it"))
+	})
+	lan, err := LANShareStartWorktree(site.Name, "fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PublicShareStartWorktree(site.Name, "it"); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := config.FindSite(site.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	public := saved.WorktreePublicPorts["it"]
+	if servedOn(t, lan) != "fr.acme.test" || servedOn(t, public) != "it.acme.test" {
+		t.Fatal("the worktrees should be shared on their own names first")
+	}
+	declareInstances(t, site.Path, "instances:\n  fr: {}\n  it: {}\n")
+	PruneInstanceShares(site.Name)
+	if got := servedOn(t, lan); got != "fr-wt.acme.test" {
+		t.Errorf("the LAN share serves %q, want fr-wt.acme.test", got)
+	}
+	if got := servedOn(t, public); got != "it-wt.acme.test" {
+		t.Errorf("the public share serves %q, want it-wt.acme.test", got)
 	}
 }

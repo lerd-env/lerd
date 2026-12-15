@@ -125,15 +125,15 @@ func PublicShareStop(siteName string) error {
 }
 
 // publicCheckoutHost is the host a worktree or an instance, named by its
-// config.CheckoutKey, is served on under the public base.
-func publicCheckoutHost(siteName, key, base string) string {
-	return config.PublicShareWorktreeHost(siteName, checkoutLabel(key), base)
+// config.CheckoutKey and answering on domain, is served on under the public base.
+func publicCheckoutHost(siteName, key, domain, base string) string {
+	return config.PublicShareWorktreeHost(siteName, checkoutLabel(key, domain), base)
 }
 
 // PublicCheckoutURL is the address the public share of a worktree or an instance
 // answers on, or empty while no base is set.
-func PublicCheckoutURL(siteName, key, base string) string {
-	return config.PublicShareURL(publicCheckoutHost(siteName, key, base))
+func PublicCheckoutURL(siteName, key, domain, base string) string {
+	return config.PublicShareURL(publicCheckoutHost(siteName, key, domain, base))
 }
 
 // PublicShareStartWorktree starts the public share for a worktree, or for the
@@ -163,7 +163,7 @@ func PublicShareStartWorktree(siteName, branch string) (string, error) {
 		return "", err
 	}
 
-	host := publicCheckoutHost(siteName, branch, base)
+	host := publicCheckoutHost(siteName, branch, worktreeDomain, base)
 	key := publicWorktreeKey(siteName, branch)
 	publicShareMu.Lock()
 	if _, running := publicShareServers[key]; running {

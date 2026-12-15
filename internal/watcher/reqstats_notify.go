@@ -122,7 +122,7 @@ func siteDomainResolver() func(string) string {
 		}
 		site, branch := reqstats.SplitKey(key)
 		if branch != "" {
-			if d := wtIndex.domainFor(site, branch); d != "" {
+			if d := wtIndex.domainFor(key); d != "" {
 				return d
 			}
 		}

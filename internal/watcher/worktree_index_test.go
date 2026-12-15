@@ -117,7 +117,7 @@ func TestWorktreeIndex_ReservedSubdomainResolvesToTheSecondary(t *testing.T) {
 }
 
 // A worktree of an app with instances serves each instance under its label, so
-// that traffic is the worktree's too, for request stats and idle tracking.
+// timed as that instance's there, and it keeps the worktree awake.
 func TestWorktreeIndex_ResolvesAWorktreeInstanceHost(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -136,8 +136,11 @@ func TestWorktreeIndex_ResolvesAWorktreeInstanceHost(t *testing.T) {
 	t.Cleanup(func() { detectWorktrees, wtIndex = prevDetect, prevIndex })
 	wtIndex.refresh()
 
-	if got, ok := resolveHostToStatsKey("feat.eu.myapp.test"); !ok || got != reqstats.Key("myapp", "feat") {
-		t.Errorf("stats key = %q (ok=%v), want %q", got, ok, reqstats.Key("myapp", "feat"))
+	if got, ok := resolveHostToStatsKey("feat.eu.myapp.test"); !ok || got != reqstats.InstanceKey("myapp", "feat", "eu") {
+		t.Errorf("stats key = %q (ok=%v), want %q", got, ok, reqstats.InstanceKey("myapp", "feat", "eu"))
+	}
+	if got := siteDomainResolver()(reqstats.InstanceKey("myapp", "feat", "eu")); got != "feat.eu.myapp.test" {
+		t.Errorf("a slow route there links to %q, want feat.eu.myapp.test", got)
 	}
 	if got, ok := resolveHostToSite("feat.eu.myapp.test"); !ok || got != wtKey("myapp", "myapp-feat") {
 		t.Errorf("idle key = %q (ok=%v), want %q", got, ok, wtKey("myapp", "myapp-feat"))
