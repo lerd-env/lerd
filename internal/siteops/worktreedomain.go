@@ -3,7 +3,6 @@ package siteops
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
@@ -42,12 +41,20 @@ func WorktreeDomainOr(site *config.Site, branch string) string {
 // or gave back: it drops the old vhost and moves the nginx override and env URL.
 func RealignWorktreeDomains(site *config.Site) []string {
 	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	entries, err := os.ReadDir(config.NginxConfD())
+	if len(wts) == 0 || err != nil {
+		return nil
+	}
+	served := map[string]bool{}
+	for _, e := range entries {
+		served[e.Name()] = true
+	}
 	var keep []string
 	var moved []gitpkg.Worktree
 	for _, wt := range wts {
 		keep = append(keep, wt.Domain)
 		// A worktree without a vhost yet is a new one or one that moved here.
-		if _, err := os.Stat(filepath.Join(config.NginxConfD(), wt.Domain+".conf")); os.IsNotExist(err) {
+		if !served[wt.Domain+".conf"] {
 			moved = append(moved, wt)
 		}
 	}
