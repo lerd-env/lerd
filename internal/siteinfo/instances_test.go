@@ -217,3 +217,19 @@ func TestEnrichInstances_listsAStoppedCopy(t *testing.T) {
 		t.Errorf("site queue has=%v running=%v, want offered and stopped", e.HasQueueWorker, e.QueueRunning)
 	}
 }
+
+// An instance answering on several domains lists them all, so whoever matches a
+// host to an instance, such as a mail's sender, does not miss one.
+func TestEnrichInstances_listsEveryDomain(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("instances:\n  eu:\n    domains: [europe, emea]\n  us:\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	site := config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	e := &EnrichedSite{Name: site.Name, Path: dir, Domains: site.Domains, instanceNames: config.DeclaredInstanceNames(dir)}
+	e.enrichInstances(site, nil)
+	if len(e.Instances) != 2 || !reflect.DeepEqual(e.Instances[0].Domains, []string{"europe.test", "emea.test"}) || e.Instances[1].Domains != nil {
+		t.Errorf("instances = %+v", e.Instances)
+	}
+}

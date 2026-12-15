@@ -8,7 +8,7 @@
     plugin: string;
     url: string;
     title: string;
-    // Handed to the page as query parameters (site, domain, branch on a site tab).
+    // Handed to the page as query parameters (site, domain, branch, instance on a site tab).
     context?: Record<string, string>;
     // autoHeight sizes the frame to the page inside, which reports its height
     // through ui/lerd.js; an Overview card has no space of its own to fill.

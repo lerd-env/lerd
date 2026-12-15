@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
+import { checkoutOfDomain, siteOfDomain, type Site } from './sites';
 
 describe('sites store', () => {
   beforeEach(() => {
@@ -439,5 +440,26 @@ describe('sites store', () => {
       plugin_processes: [{ name: 'plugin-relay-tunnel', label: 'relay/tunnel', running: false }]
     };
     expect(idleWorkerDots(asleep).map((d) => d.label)).toEqual(['relay/tunnel']);
+  });
+});
+
+// A link can name an instance by its domain, on a worktree too, even one that
+// is not under the site's own.
+describe('an instance domain', () => {
+  const shop = {
+    domain: 'shop.test',
+    instances: [{ name: 'eu', domain: 'europe.test' }],
+    worktrees: [
+      { branch: 'feat', domain: 'feat.shop.test' },
+      { branch: 'old', domain: 'old.shop.test', instances_left_out: true }
+    ]
+  } as unknown as Site;
+  it('finds its site, checkout and instance', () => {
+    expect(siteOfDomain([{ domain: 'a.test' } as Site, shop], 'europe.test')).toBe(shop);
+    expect(checkoutOfDomain(shop, 'shop.test')).toEqual({ branch: '', instance: '' });
+    expect(checkoutOfDomain(shop, 'europe.test')).toEqual({ branch: '', instance: 'eu' });
+    expect(checkoutOfDomain(shop, 'feat.shop.test')).toEqual({ branch: 'feat', instance: '' });
+    expect(checkoutOfDomain(shop, 'feat.europe.test')).toEqual({ branch: 'feat', instance: 'eu' });
+    expect(checkoutOfDomain(shop, 'old.europe.test')).toEqual({ branch: '', instance: '' });
   });
 });

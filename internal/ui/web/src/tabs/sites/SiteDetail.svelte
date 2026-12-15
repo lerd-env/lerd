@@ -10,7 +10,7 @@
   import SiteEnvTab from './SiteEnvTab.svelte';
   import SiteNginxModal from '../../modals/SiteNginxModal.svelte';
   import SiteDebugTab from '$tabs/sites/SiteDebugTab.svelte';
-  import { resumeSite, loadSites, activeWorktreeDomain, checkoutInstances, siteHasLogSources, type Site } from '$stores/sites';
+  import { resumeSite, loadSites, activeWorktreeDomain, checkoutInstances, checkoutOfDomain, siteHasLogSources, type Site } from '$stores/sites';
   import { routeRest, goToTab } from '$stores/route';
   import { debugLens, isDebugLens, type DebugLens } from '$stores/debugLens';
   import { status as dumpsStatus, refreshStatus } from '$stores/dumps';
@@ -94,8 +94,6 @@
   // and the tab row marks it, without forgetting the choice for when it returns.
   const shown = $derived((active.startsWith('plugin:') && !activePlugin) || (active === 'build' && !canBuild) ? 'overview' : active);
 
-  const branchOf = (domain: string) => site.worktrees?.find((w) => w.domain === domain)?.branch ?? '';
-
   // A percent sign that escapes nothing is part of the id itself.
   function unescape(id: string): string {
     try {
@@ -109,7 +107,8 @@
   // #sites/<domain>/plugin:<name>/<open>.
   const pluginOpen = $derived.by(() => {
     const [domain, seg, ...open] = $routeRest.split('/');
-    return seg === active && branchOf(domain) === activeWorktreeBranch ? unescape(open.join('/')) : '';
+    const at = checkoutOfDomain(site, domain);
+    return seg === active && at.branch === activeWorktreeBranch && at.instance === activeInstance ? unescape(open.join('/')) : '';
   });
 
   // The route can deep-link a sub-tab (e.g. dump notifications go to
@@ -127,11 +126,14 @@
     } else if (seg.startsWith('plugin:')) {
       active = seg as TabId;
     }
-    // A worktree's domain picks that worktree, and a plugin tab's hash always
-    // names its checkout, so the site's own domain picks the main one. Untracked,
-    // so the sites poll does not undo a later pick.
-    const branch = untrack(() => branchOf(parts[0]));
-    if (branch || seg.startsWith('plugin:')) activeWorktreeBranch = branch;
+    // A worktree's or an instance's domain picks it, and a plugin tab's hash
+    // always names its checkout, so the site's own domain picks the main.
+    // Untracked, so the sites poll does not undo a later pick.
+    const at = untrack(() => checkoutOfDomain(site, parts[0]));
+    if (at.branch || at.instance || seg.startsWith('plugin:')) {
+      activeWorktreeBranch = at.branch;
+      pickedInstance = at.instance;
+    }
     if (seg === 'dumps' && isDebugLens(parts[2])) debugLens.set(parts[2] as DebugLens);
   });
 
@@ -162,14 +164,23 @@
   // appeared to do nothing.
   function selectTab(t: TabId) {
     active = t;
-    const domain = t.startsWith('plugin:') ? activeWorktreeDomain(site, activeWorktreeBranch) : site.domain;
+    const domain = t.startsWith('plugin:') ? activeWorktreeDomain(site, activeWorktreeBranch, activeInstance) : site.domain;
     goToTab('sites', `${domain}/${t}`);
   }
 
-  // Picking another checkout leaves the one the hash names, so it is rewritten.
+  // Picking another checkout or instance leaves the one the hash names, so it
+  // is rewritten.
+  function followPick() {
+    const at = checkoutOfDomain(site, $routeRest.split('/')[0]);
+    if (active.startsWith('plugin:') || at.branch || at.instance) selectTab(active);
+  }
   function pickWorktree(branch: string) {
     activeWorktreeBranch = branch;
-    if (active.startsWith('plugin:') || branchOf($routeRest.split('/')[0])) selectTab(active);
+    followPick();
+  }
+  function pickInstance(name: string) {
+    pickedInstance = name;
+    followPick();
   }
 
   const tabBtn = (tab: TabId, isActive: boolean) =>
@@ -209,7 +220,7 @@
     {activeWorktreeBranch}
     onWorktreeChange={pickWorktree}
     instance={activeInstance}
-    onInstanceChange={(name) => (pickedInstance = name)}
+    onInstanceChange={pickInstance}
     onOpenNginx={() => (nginxOpen = true)}
   />
   {#if site.paused}
@@ -255,7 +266,7 @@
         plugin={activePlugin.name}
         url={activePlugin.site_tab.url}
         title={activePlugin.site_tab.title}
-        context={{ site: site.name ?? '', domain: activeWorktreeDomain(site, activeWorktreeBranch), branch: activeWorktreeBranch, ...(pluginOpen && { open: pluginOpen }) }}
+        context={{ site: site.name ?? '', domain: activeWorktreeDomain(site, activeWorktreeBranch, activeInstance), branch: activeWorktreeBranch, instance: activeInstance, ...(pluginOpen && { open: pluginOpen }) }}
       />
     </div>
   {/if}

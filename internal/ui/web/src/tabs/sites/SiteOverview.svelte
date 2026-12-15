@@ -89,7 +89,7 @@
           plugin={p.name}
           url={p.overview_card!.url}
           title={p.overview_card!.title}
-          context={{ site: site.name ?? '', domain: activeWorktreeDomain(site, activeWorktreeBranch), branch: activeWorktreeBranch }}
+          context={{ site: site.name ?? '', domain: activeWorktreeDomain(site, activeWorktreeBranch, instance), branch: activeWorktreeBranch, instance }}
           autoHeight
         />
       </div>

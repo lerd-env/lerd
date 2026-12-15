@@ -66,7 +66,7 @@ func TestShellWorkDir_PlainSiteOpensTheSiteRoot(t *testing.T) {
 // A version shell has no project, so pinning the container to a working
 // directory would drop it somewhere arbitrary; the image's own default is right.
 func TestPhpShellExecArgs_OmitsWorkDirWhenThereIsNoProject(t *testing.T) {
-	args := phpShellExecArgs("lerd-php86-fpm", "", "s1")
+	args := phpShellExecArgs("lerd-php86-fpm", "", "s1", nil)
 	for i, a := range args {
 		if a == "-w" {
 			t.Fatalf("args = %v, want no -w for a project-less shell (found at %d)", args, i)
@@ -76,7 +76,7 @@ func TestPhpShellExecArgs_OmitsWorkDirWhenThereIsNoProject(t *testing.T) {
 		t.Errorf("args = %v, want the container script last", args)
 	}
 
-	withDir := phpShellExecArgs("lerd-php86-fpm", "/srv/app", "s1")
+	withDir := phpShellExecArgs("lerd-php86-fpm", "/srv/app", "s1", nil)
 	if !slices.Contains(withDir, "-w") || !slices.Contains(withDir, "/srv/app") {
 		t.Errorf("args = %v, want the project directory kept", withDir)
 	}
@@ -89,7 +89,7 @@ func TestPhpShellExecArgsForwardsPassthroughEnv(t *testing.T) {
 	t.Setenv("APP_KEY", "base64:abc")
 	t.Setenv("DB_PASSWORD", "secret")
 
-	args := phpShellExecArgs("lerd-php86-fpm", "/srv/app", "s1")
+	args := phpShellExecArgs("lerd-php86-fpm", "/srv/app", "s1", nil)
 	joined := strings.Join(args, " ")
 	if !strings.Contains(joined, "--env APP_KEY --env DB_PASSWORD") {
 		t.Errorf("phpShellExecArgs() = %q, missing the forwarded variables", joined)
@@ -104,7 +104,7 @@ func TestPhpShellExecArgsForwardsPassthroughEnv(t *testing.T) {
 // The shell is marked with its session, which everything it starts inherits,
 // so lerd can find it in the container again to hang up on it.
 func TestPhpShellExecArgs_MarksTheSession(t *testing.T) {
-	args := phpShellExecArgs("lerd-php86-fpm", "/srv/app", "abc123")
+	args := phpShellExecArgs("lerd-php86-fpm", "/srv/app", "abc123", nil)
 	mark := slices.Index(args, "LERD_SHELL_SESSION=abc123")
 	if mark < 1 || args[mark-1] != "--env" || mark > slices.Index(args, "lerd-php86-fpm") {
 		t.Errorf("args = %v, want --env LERD_SHELL_SESSION=abc123 before the container", args)
@@ -148,5 +148,40 @@ func TestShellHangUpScript_HangsUpOnlyItsSession(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
 			t.Errorf("%s belongs to another session but was hung up on", f)
 		}
+	}
+}
+
+// A shell opened for an instance runs everything typed in it as that instance,
+// so `php artisan migrate` there never reaches the main's database.
+func TestPhpShellExecArgs_RunsAsTheInstance(t *testing.T) {
+	args := phpShellExecArgs("lerd-php86-fpm", "/srv/app", "s1", []string{"LERD_INSTANCE=eu"})
+	at := slices.Index(args, "LERD_INSTANCE=eu")
+	if at < 1 || args[at-1] != "--env" || at > slices.Index(args, "lerd-php86-fpm") {
+		t.Errorf("args = %v, want --env LERD_INSTANCE=eu before the container", args)
+	}
+}
+
+// The shell follows -i, then LERD_INSTANCE, which is how a plugin's terminal
+// opens one, and refuses an instance the site does not declare.
+func TestShellInstanceEnv(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("instances:\n  eu:\n  us:\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ flag, shell, want string }{
+		{"", "", ""}, {"eu", "", "LERD_SITE=acme LERD_INSTANCE=eu"}, {"", "us", "LERD_SITE=acme LERD_INSTANCE=us"}, {"eu", "us", "LERD_SITE=acme LERD_INSTANCE=eu"},
+	} {
+		t.Setenv("LERD_INSTANCE", c.shell)
+		if got, err := shellInstanceEnv(dir, c.flag); err != nil || strings.Join(got, " ") != c.want {
+			t.Errorf("-i %q with LERD_INSTANCE=%q = %v, %v; want %q", c.flag, c.shell, got, err, c.want)
+		}
+	}
+	if _, err := shellInstanceEnv(dir, "zz"); err == nil {
+		t.Error("an undeclared instance must be refused")
 	}
 }

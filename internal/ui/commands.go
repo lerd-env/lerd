@@ -194,6 +194,10 @@ func runPluginCommand(w http.ResponseWriter, r *http.Request, site *config.Site,
 			return
 		}
 	}
+	if _, err := requestInstanceEnv(site, r); err != nil {
+		writeJSON(w, map[string]any{"error": err.Error()})
+		return
+	}
 	release, busyWith, ok := tryAcquireRun(siteRunLockKey(site), target.Name)
 	if !ok {
 		w.WriteHeader(http.StatusConflict)
@@ -201,7 +205,7 @@ func runPluginCommand(w http.ResponseWriter, r *http.Request, site *config.Site,
 		return
 	}
 	defer release()
-	cmd, err := pluginCommandProcess(target, site, branch, cwd)
+	cmd, err := pluginCommandProcess(target, site, branch, r.URL.Query().Get("instance"), cwd)
 	if err != nil {
 		writeJSON(w, map[string]any{"error": err.Error()})
 		return
@@ -235,7 +239,7 @@ func pluginSiteCommand(target *config.FrameworkCommand) plugins.SiteCommand {
 
 // pluginCommandProcess builds the process for a plugin site command, run in cwd
 // with the site handed over the way every plugin surface does it.
-func pluginCommandProcess(target *config.FrameworkCommand, site *config.Site, branch, cwd string) (*exec.Cmd, error) {
+func pluginCommandProcess(target *config.FrameworkCommand, site *config.Site, branch, instance, cwd string) (*exec.Cmd, error) {
 	p, err := plugins.Find(target.Plugin)
 	if err != nil {
 		return nil, err
@@ -245,7 +249,7 @@ func pluginCommandProcess(target *config.FrameworkCommand, site *config.Site, br
 		return nil, err
 	}
 	payload := plugins.SitePayload(site)
-	payload["branch"] = branch
+	payload["branch"], payload["instance"] = branch, instance
 	cmd, err := p.Command(run, plugins.SurfaceSiteCommand, nil, plugins.Env(payload))
 	if err != nil {
 		return nil, err

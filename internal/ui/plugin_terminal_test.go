@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/plugins"
 )
@@ -547,5 +548,31 @@ func TestPluginTerminal_IsHostOnly(t *testing.T) {
 	}
 	if !isLoopbackOnlyPluginPath("/api/plugins/shell/term") {
 		t.Error("a terminal endpoint should count as loopback only, which also keeps it off page scripts")
+	}
+}
+
+// A terminal belongs to the instance it was opened on: coming back to the tab
+// with another one picked must not land in a shell on the first one's database.
+func TestPluginTerminal_BelongsToItsInstance(t *testing.T) {
+	installTerminalPlugin(t)
+	withDashboard(t)
+	sitePath := t.TempDir()
+	writeProjectYAML(t, sitePath, "instances:\n  eu:\n")
+	if err := config.AddSite(config.Site{Name: "shop", Domains: []string{"shop.test"}, Path: sitePath}); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(handlePluginAPI))
+	defer srv.Close()
+	_, c := dialTerminal(t, srv, "/api/plugins/shell/term?site=shop&instance=eu", "")
+	c.send(0x2, "hello\r")
+	c.waitFor("got:hello")
+	if got := listTerminals("shell", "term", "shop", config.CheckoutKey("", "eu")); len(got) != 1 {
+		t.Errorf("eu lists %d terminals, want its own", len(got))
+	}
+	if got := listTerminals("shell", "term", "shop", ""); len(got) != 0 {
+		t.Errorf("the main lists %d terminals, want none of eu's", len(got))
+	}
+	if status, _ := dialTerminal(t, srv, "/api/plugins/shell/term?site=shop&session="+c.session, ""); status != http.StatusNotFound {
+		t.Errorf("the main went back to eu's terminal: %d", status)
 	}
 }

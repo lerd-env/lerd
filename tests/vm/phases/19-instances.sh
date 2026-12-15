@@ -79,6 +79,20 @@ check "19.36 [partial] removing an instance closes its port and leaves eu's open
 lerd lan:unshare -i eu </dev/null >/dev/null 2>&1
 mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_cm\`"
 
+# A plugin is told which instance its tab is on, and the lerd commands it runs follow.
+lerd plugin remove vminst </dev/null >/dev/null 2>&1
+lerd plugin new vminst </dev/null >/dev/null 2>&1
+cat >"$HOME/.local/share/lerd/plugins/vminst/bin/greet" <<'SH'
+#!/bin/sh
+echo 'SELECT DATABASE();' | "$LERD_BIN" db:shell 2>/dev/null | tail -1
+SH
+plugin_db() { curl -s --max-time 60 "http://127.0.0.1:7073/api/plugins/vminst/greet?site=$site&instance=$1"; }
+check_out "19.37 a plugin called for eu reaches eu's database" "^${site//./_}_eu$" plugin_db eu
+check_out "19.37 [partial] and one called for no instance the app's own" "^${site//./_}$" plugin_db ""
+check_out "19.37 [partial] an instance the site does not declare is refused" 'no instance "zz"' plugin_db zz
+lerd plugin remove vminst </dev/null >/dev/null 2>&1
+check_out "19.38 lerd shell -i eu runs what is typed in it as eu" "as:eu" pty_answers '❯=echo as:$LERD_INSTANCE' 'as:[a-z]*\r=exit' -- lerd shell -i eu
+
 # George's bug: two instances on one Redis took each other's jobs. Each job
 # leaves a file named for the instance whose worker ran it.
 jobs_stay_home() {
@@ -137,7 +151,7 @@ mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_dash\`"
 # sites on .test, so only the toggle's own HTTPS drop and restore rewrite them.
 envdir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/lerd/env"
 dns_round_trip() {
-	pty_answers 'Rewrite domains.*\?=n' -- lerd dns:disable >/dev/null 2>&1 || return 1
+	pty_answers 'Rewrite domains.*\?=n' 'desktop app.*\?=n' -- lerd dns:disable >/dev/null 2>&1 || return 1
 	grep -Eq "^APP_URL=\"?http://eu\.$host\"?$" "$envdir/$site@eu.env" || return 1
 	lerd dns:enable </dev/null >/dev/null 2>&1 || return 1
 	grep -Eq "^APP_URL=\"?https://eu\.$host\"?$" "$envdir/$site@eu.env" &&

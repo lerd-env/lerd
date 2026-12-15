@@ -60,8 +60,10 @@ type WorkerInfo struct {
 // InstanceInfo describes one instance of a site: the domain it answers on, its
 // database on a database server, and the workers it runs, each its own unit.
 type InstanceInfo struct {
-	Name     string
-	Domain   string
+	Name   string
+	Domain string
+	// Domains is every domain it answers on, set when there is more than one.
+	Domains  []string
 	Database string
 	Workers  []WorkerInfo
 }
@@ -795,8 +797,13 @@ func (e *EnrichedSite) enrichInstances(s config.Site, fw *config.Framework) {
 	_, onServer := config.DBTargetFor(s.Path)
 	for _, inst := range insts {
 		info := InstanceInfo{Name: inst.Name, Domain: inst.PrimaryDomain()}
+		if len(inst.Domains) > 1 {
+			info.Domains = inst.Domains
+		}
 		if onServer {
 			info.Database = s.InstanceDatabase(inst)
+		} else {
+			info.Database = s.InstanceSQLiteFile(inst)
 		}
 		for _, name := range runs[inst.Name] {
 			w := fw.Workers[name]

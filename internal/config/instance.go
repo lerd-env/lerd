@@ -1035,16 +1035,36 @@ func (s *Site) instancesSupported() error {
 	return nil
 }
 
+// onSQLite reports whether the project in dir keeps its database in a file.
+func onSQLite(dir string) bool {
+	fw := frameworkFor(dir)
+	if fw == nil || fw.Env.SQLite == nil {
+		return false
+	}
+	file, format := fw.Env.Resolve(dir)
+	return serviceDetectedIn(fw.Env.SQLite.Detect, envfile.Values(filepath.Join(dir, file), format))
+}
+
+// InstanceSQLiteFile is the database file inst names, as PHP gets it, so
+// database/{{instance}}.sqlite is a file per instance; "" on a database server.
+func (s *Site) InstanceSQLiteFile(inst Instance) string {
+	if !onSQLite(s.Path) {
+		return ""
+	}
+	vals := envfile.Unquoted(s.InstanceValues(inst))
+	return strings.TrimSpace(DBEnvBindingFor(s.Path).Database(func(k string) string {
+		if _, own := inst.EnvOverrides[k]; !own {
+			return ""
+		}
+		return vals[k]
+	}))
+}
+
 // sqliteInstancesSeparate refuses instances of a SQLite project unless each
 // names a database file of its own, since one file would be shared silently.
 func (s *Site) sqliteInstancesSeparate(all []Instance) error {
 	dir := s.Path
-	fw := frameworkFor(dir)
-	if fw == nil || fw.Env.SQLite == nil {
-		return nil
-	}
-	file, format := fw.Env.Resolve(dir)
-	if !serviceDetectedIn(fw.Env.SQLite.Detect, envfile.Values(filepath.Join(dir, file), format)) {
+	if !onSQLite(dir) {
 		return nil
 	}
 	b := DBEnvBindingFor(dir)
@@ -1054,14 +1074,7 @@ func (s *Site) sqliteInstancesSeparate(all []Instance) error {
 	}
 	owner := map[string]string{}
 	for _, inst := range all {
-		// Read as PHP gets it, so database/{{instance}}.sqlite is a file per instance.
-		vals := envfile.Unquoted(s.InstanceValues(inst))
-		db := strings.TrimSpace(b.Database(func(k string) string {
-			if _, own := inst.EnvOverrides[k]; !own {
-				return ""
-			}
-			return vals[k]
-		}))
+		db := s.InstanceSQLiteFile(inst)
 		if db == "" {
 			return fmt.Errorf("instance %s of a SQLite project names no database file of its own; set %s under its env_overrides", inst.Name, key)
 		}

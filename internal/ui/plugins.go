@@ -196,12 +196,12 @@ func handlePluginAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site, _ := config.FindSite(r.URL.Query().Get("site"))
-	runPluginEndpoint(w, r, p, e, site, r.URL.Query().Get("branch"))
+	runPluginEndpoint(w, r, p, e, site, r.URL.Query().Get("branch"), r.URL.Query().Get("instance"))
 }
 
 // runPluginEndpoint answers one call to a plugin endpoint, for the site it
-// concerns when there is one.
-func runPluginEndpoint(w http.ResponseWriter, r *http.Request, p *plugins.Plugin, e *plugins.Endpoint, site *config.Site, branch string) {
+// concerns when there is one, as the worktree and instance the page is on.
+func runPluginEndpoint(w http.ResponseWriter, r *http.Request, p *plugins.Plugin, e *plugins.Endpoint, site *config.Site, branch, instance string) {
 	if !slices.Contains(endpointMethods(e), r.Method) {
 		w.Header().Set("Allow", strings.Join(endpointMethods(e), ", "))
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -211,8 +211,12 @@ func runPluginEndpoint(w http.ResponseWriter, r *http.Request, p *plugins.Plugin
 	env := map[string]string{"LERD_METHOD": r.Method, "LERD_QUERY": r.URL.RawQuery}
 	dir := p.Dir
 	if site != nil {
+		if _, _, err := site.ResolveInstance(instance); err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
 		payload := plugins.SitePayload(site)
-		payload["branch"] = branch
+		payload["branch"], payload["instance"] = branch, instance
 		for k, v := range plugins.Env(payload) {
 			env[k] = v
 		}
@@ -222,7 +226,7 @@ func runPluginEndpoint(w http.ResponseWriter, r *http.Request, p *plugins.Plugin
 		}
 	}
 	if e.PTY {
-		runPluginTerminal(w, r, p, e, env, dir)
+		runPluginTerminal(w, r, p, e, env, dir, config.CheckoutKey(branch, instance))
 		return
 	}
 	cmd, err := p.Command(e.Run, plugins.SurfaceAPI, nil, env)
@@ -325,7 +329,7 @@ func withPluginPages(next http.Handler) http.Handler {
 		case e.HostOnly() || !fromSitePage(r):
 			http.Error(w, "Forbidden", http.StatusForbidden)
 		default:
-			runPluginEndpoint(w, r, p, e, site, r.Header.Get("X-Lerd-Branch"))
+			runPluginEndpoint(w, r, p, e, site, r.Header.Get("X-Lerd-Branch"), r.Header.Get("X-Lerd-Instance"))
 		}
 	})
 }

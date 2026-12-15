@@ -955,8 +955,10 @@ func workerStatuses(workers []siteinfo.WorkerInfo) []WorkerStatus {
 // InstanceResponse is one instance of a site: where it answers, its database,
 // and its own copies of the site's workers.
 type InstanceResponse struct {
-	Name     string         `json:"name"`
-	Domain   string         `json:"domain"`
+	Name   string `json:"name"`
+	Domain string `json:"domain"`
+	// Domains is every domain it answers on, sent when there is more than one.
+	Domains  []string       `json:"domains,omitempty"`
 	Database string         `json:"database,omitempty"`
 	Workers  []WorkerStatus `json:"workers,omitempty"`
 }
@@ -1266,7 +1268,7 @@ func buildSites() ([]SiteResponse, error) {
 		fwWorkers := workerStatuses(e.FrameworkWorkers)
 		var instances []InstanceResponse
 		for _, inst := range e.Instances {
-			instances = append(instances, InstanceResponse{Name: inst.Name, Domain: inst.Domain, Database: inst.Database, Workers: workerStatuses(inst.Workers)})
+			instances = append(instances, InstanceResponse{Name: inst.Name, Domain: inst.Domain, Domains: inst.Domains, Database: inst.Database, Workers: workerStatuses(inst.Workers)})
 		}
 		var pluginProcs []WorkerStatus
 		for _, p := range e.PluginProcesses {

@@ -309,9 +309,9 @@ Every surface runs the file the same way. Context arrives in environment variabl
 Per surface:
 
 - **CLI commands** get their arguments on argv and the terminal's stdin, stdout and exit code. Run inside a linked project, they also get the site.
-- **Site commands** run in the site's directory with `LERD_BRANCH` set when a worktree is selected, and stream their output to the dashboard's run modal like any other command.
+- **Site commands** run in the site's directory with `LERD_BRANCH` set when a worktree is selected and `LERD_INSTANCE` when an [instance](../usage/instances.md) is, and stream their output to the dashboard's run modal like any other command.
 - **MCP tools** get the tool's arguments as JSON on stdin; stdout is the result, and a non-zero exit is reported to the assistant as an error. A `site` argument hands over the site.
-- **API endpoints** get the request body on stdin and `LERD_METHOD` and `LERD_QUERY`; a `site` query parameter hands over the site, and a `branch` beside it runs the call in that worktree's checkout with `LERD_BRANCH` set, answering 404 for a branch the site has no worktree of. `LERD_SITE_PATH` stays the main folder. lerd before 1.40 ignores `branch` and runs in the main folder. A zero exit answers 200 with stdout, served as JSON when it parses as JSON, and any other exit answers 500 with stderr.
+- **API endpoints** get the request body on stdin and `LERD_METHOD` and `LERD_QUERY`; a `site` query parameter hands over the site, and a `branch` beside it runs the call in that worktree's checkout with `LERD_BRANCH` set, answering 404 for a branch the site has no worktree of. An `instance` beside it sets `LERD_INSTANCE`, answering 404 for one the site does not declare. Every lerd command the plugin runs then follows that instance: `lerd db:shell` opens its database unless `--database` names another, and `lerd php`, `lerd shell` and the console boot the app as it. `LERD_SITE_PATH` stays the main folder and `LERD_DOMAIN` the site's own domain. lerd before 1.40 ignores `branch` and runs in the main folder, and lerd before 2.1 ignores `instance` and runs as the main. A zero exit answers 200 with stdout, served as JSON when it parses as JSON, and any other exit answers 500 with stderr.
 - **Terminals**, endpoints with `pty: true`, run on a pseudo terminal with `TERM=xterm-256color`, in the same folder and with the same variables as any endpoint. What they print goes to the page and what the page types reaches their stdin. One the page has typed into keeps running when the page goes away, so leaving the tab or reloading the dashboard comes back to it; it ends when it exits, when the page closes it, or ten seconds after the last dashboard window closes. Ending hangs up on it and everything it started, as closing a terminal window does.
 - **Hooks** get `LERD_EVENT` and the event's payload, both as JSON on stdin and as `LERD_<KEY>` variables.
 - **Schedules** get `LERD_SCHEDULE`, the schedule's name, and nothing on stdin. Their output goes to `schedule.log` in the plugin's data folder.
@@ -451,7 +451,7 @@ It is delivered like every other notification, to the dashboard, Web Push or the
 
 ## Dashboard pages and tabs
 
-A rail page opens in the dashboard's panel, the same place service dashboards open, under its own rule on the rail below lerd's launchers; a site tab sits beside Overview, Logs and the rest, and receives `site`, `domain` and `branch` as query parameters. A tab shows on every site until hidden for one from the plugin icon in the site's header or with `lerd plugin tab <name> off` in the project. An Overview card is a section of its own on a site's Overview, below the services, and receives the same parameters. It is off on every site until switched on from the plugin icon in the site's header or with `lerd plugin card <name> on` in the project, and it grows to the height of its page, which the boilerplate's `ui/lerd.js` reports for it.
+A rail page opens in the dashboard's panel, the same place service dashboards open, under its own rule on the rail below lerd's launchers; a site tab sits beside Overview, Logs and the rest, and receives `site`, `domain`, `branch` and `instance` as query parameters, `domain` being the one the picked worktree and instance answer on. The last two are empty on the main checkout and the main, and a page hands them on with every call, or it shows the main's data while an instance is picked. A tab shows on every site until hidden for one from the plugin icon in the site's header or with `lerd plugin tab <name> off` in the project. An Overview card is a section of its own on a site's Overview, below the services, and receives the same parameters. It is off on every site until switched on from the plugin icon in the site's header or with `lerd plugin card <name> on` in the project, and it grows to the height of its page, which the boilerplate's `ui/lerd.js` reports for it.
 
 Plugin pages run in a sandboxed frame with no access to the dashboard, so a plugin page can never act with the dashboard's standing. It reaches its own API endpoints through the bridge in the boilerplate's `ui/lerd.js`:
 
@@ -507,7 +507,7 @@ A page that wants more room, such as a terminal, can cover the whole dashboard w
 
 ### Linking to a site tab
 
-A link can open a site tab, and one thing inside it: `#sites/<domain>/plugin:<name>/<id>` shows the tab on that site, or on a worktree when the domain is the worktree's, and hands the page `<id>` as `open`, `lerd.context.open` in the boilerplate's `ui/lerd.js`. Escape an id that is not plain letters and digits with `encodeURIComponent`; the page gets it unescaped. Use it as the `url` of a notification about one item, and let the page open that item when it loads. Lerd before 2.1 opens the tab and drops the id.
+A link can open a site tab, and one thing inside it: `#sites/<domain>/plugin:<name>/<id>` shows the tab on that site, or on a worktree or an instance when the domain is its own, and hands the page `<id>` as `open`, `lerd.context.open` in the boilerplate's `ui/lerd.js`. Escape an id that is not plain letters and digits with `encodeURIComponent`; the page gets it unescaped. Use it as the `url` of a notification about one item, and let the page open that item when it loads. Lerd before 2.1 opens the tab and drops the id.
 
 ### Speaking the user's language
 
@@ -546,7 +546,7 @@ The script runs in the site's origin, so it reaches its plugin's endpoints with 
 const res = await fetch('/_lerd/plugins/hello/api/greet');
 ```
 
-Those calls hand the endpoint the site, and when the page is a worktree's they run in that worktree's checkout with `LERD_BRANCH` set. They are only answered for a site the plugin is switched on for, only from that site's own pages, and never for a `loopback_only` endpoint, since a phone on the LAN may be the one showing the page. The script shares the page with the app, so draw inside a shadow root as the boilerplate's `ui/page.js` does.
+Those calls hand the endpoint the site, and when the page is a worktree's they run in that worktree's checkout with `LERD_BRANCH` set, and an instance's page sets `LERD_INSTANCE`. They are only answered for a site the plugin is switched on for, only from that site's own pages, and never for a `loopback_only` endpoint, since a phone on the LAN may be the one showing the page. The script shares the page with the app, so draw inside a shadow root as the boilerplate's `ui/page.js` does.
 
 ---
 

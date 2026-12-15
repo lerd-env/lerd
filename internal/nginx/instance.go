@@ -182,6 +182,7 @@ func writeWorktreeInstanceVhosts(tmpl *template.Template, data VhostData, render
 		}
 		vh := data
 		vh.Domain, vh.ServerNames, vh.LerdInstance = host, host+" *."+host, inst.Name
+		vh.PageInjectConf = pageInjectConf(parent.Name, data.LerdBranch, inst.Name)
 		conf, err := renderVhost(tmpl, vh)
 		if err != nil {
 			return err

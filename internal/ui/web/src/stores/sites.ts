@@ -135,6 +135,8 @@ export interface Site {
   instances?: Array<{
     name: string;
     domain: string;
+    // Every domain it answers on, sent when there is more than one.
+    domains?: string[];
     database?: string;
     workers?: FrameworkWorker[];
   }>;
@@ -407,6 +409,7 @@ export function siteOfDomain(all: Site[], domain: string): Site | undefined {
   return (
     all.find((s) => s.domain === domain) ??
     all.find((s) => s.worktrees?.some((w) => w.domain === domain)) ??
+    all.find((s) => checkoutOfDomain(s, domain).instance) ??
     all.filter((s) => domain.endsWith('.' + s.domain)).sort((a, b) => b.domain.length - a.domain.length)[0]
   );
 }
@@ -426,6 +429,17 @@ export function activeWorktreeDomain(s: Site, branch: string, instance: string =
   if (!branch) return s.domain;
   const wt = (s.worktrees || []).find((w) => w.branch === branch);
   return wt?.domain || s.domain;
+}
+
+// The checkout and instance one of the site's domains names, the main checkout
+// as no instance when it names neither.
+export function checkoutOfDomain(s: Site, domain: string): { branch: string; instance: string } {
+  for (const branch of ['', ...(s.worktrees ?? []).map((w) => w.branch ?? '')]) {
+    if (branch && activeWorktreeDomain(s, branch) === domain) return { branch, instance: '' };
+    const inst = checkoutInstances(s, branch).find((i) => activeWorktreeDomain(s, branch, i.name) === domain);
+    if (inst) return { branch, instance: inst.name };
+  }
+  return { branch: '', instance: '' };
 }
 
 // The picked instance's copy of worker in a checkout's tab; perInstance says the

@@ -141,3 +141,33 @@ it('opens a link on the main checkout and not in a worktree', async () => {
   await pick();
   await waitFor(() => expect([params().get('branch'), params().get('open')]).toEqual(['feat', null]));
 });
+
+// A plugin's tab follows the picked instance: its page gets the instance and
+// its domain, and a link naming an instance's domain opens that instance.
+it('hands the page the picked instance, and opens a link to one on it', async () => {
+  globalThis.fetch = vi.fn(
+    async (url: string) => new Response(String(url).includes('git-status') ? '{"checkouts":[]}' : '{}')
+  ) as unknown as typeof fetch;
+  routeRest.set('shop.test/plugin:sync');
+  const instances = [{ name: 'eu', domain: 'europe.test' }];
+  const { container, findByTitle, findByRole } = render(SiteDetail, {
+    props: { site: site({ branch: 'main', instances, worktrees: [{ branch: 'feat', domain: 'feat.shop.test' }] } as Partial<Site>) }
+  });
+  await findByTitle('Sync');
+  const at = () => {
+    const q = new URL(container.querySelector('iframe')!.src).searchParams;
+    return [q.get('domain'), q.get('branch'), q.get('instance'), q.get('open')];
+  };
+  expect(at()).toEqual(['shop.test', '', '', null]);
+
+  await fireEvent.click(await findByRole('button', { name: 'eu' }));
+  await waitFor(() => expect(at()).toEqual(['europe.test', '', 'eu', null]));
+  expect(location.hash).toBe('#sites/europe.test/plugin:sync');
+
+  routeRest.set('shop.test/plugin:sync/41');
+  await waitFor(() => expect(at()).toEqual(['shop.test', '', '', '41']));
+  routeRest.set('europe.test/plugin:sync/42');
+  await waitFor(() => expect(at()).toEqual(['europe.test', '', 'eu', '42']));
+  routeRest.set('feat.europe.test/plugin:sync/43');
+  await waitFor(() => expect(at()).toEqual(['feat.europe.test', 'feat', 'eu', '43']));
+});

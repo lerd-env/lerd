@@ -3,9 +3,11 @@ package cli
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/geodro/lerd/internal/config"
@@ -17,7 +19,7 @@ import (
 
 // NewPhpShellCmd returns the shell command — opens an interactive sh session in the PHP-FPM container.
 func NewPhpShellCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:          "shell [version]",
 		Short:        "Open a shell in the project's PHP-FPM container",
 		Long:         "Opens an interactive shell in the PHP-FPM container serving the current project.\nPass a version to open one in that version's shared container instead, from anywhere.",
@@ -25,6 +27,22 @@ func NewPhpShellCmd() *cobra.Command {
 		SilenceUsage: true,
 		RunE:         runPhpShell,
 	}
+	cmd.Flags().StringP("instance", "i", "", "open it as one instance of an app with instances, instead of the main")
+	return cmd
+}
+
+// shellInstanceEnv is the env that runs everything typed in the shell as the
+// named instance, or as the one LERD_INSTANCE names, and none for the main. It
+// names the test command, which the prepend then runs as no instance.
+func shellInstanceEnv(dir, instance string) ([]string, error) {
+	env, err := phpDet.InstanceEnv(dir, instance, os.Getenv("LERD_INSTANCE"), nil)
+	if err != nil || len(env) == 0 {
+		return nil, err
+	}
+	if r, _ := config.TestRunnerForDir(dir); r != nil {
+		env = append(env, "LERD_TEST_COMMAND="+strings.Join(strings.Fields(r.Command)[1:], " "))
+	}
+	return env, nil
 }
 
 // shellWorkDir resolves the directory the shell opens in: the worktree checkout
@@ -41,7 +59,7 @@ func shellWorkDir(cwd string) string {
 // terminal's colour capability so starship and the tools run in the session
 // render as they do on the host. An empty workDir leaves the container on its
 // own default, which is what a version shell with no project behind it wants.
-func phpShellExecArgs(container, workDir, session string) []string {
+func phpShellExecArgs(container, workDir, session string, env []string) []string {
 	args := append([]string{"exec", "-it"}, terminalColorEnvArgs()...)
 	args = append(args, "--env", shellSessionVar+"="+session)
 	if workDir != "" {
@@ -51,6 +69,9 @@ func phpShellExecArgs(container, workDir, session string) []string {
 		if path := phpDet.WithContainerNode(workDir, podman.ContainerPath); path != podman.ContainerPath {
 			args = append(args, "--env", "PATH="+path)
 		}
+	}
+	for _, kv := range env {
+		args = append(args, "--env", kv)
 	}
 	return append(args, container, "sh", "-c", podman.InteractiveShellScript())
 }
@@ -72,7 +93,7 @@ func runVersionShell(input string) error {
 	if !handled {
 		return notInstalledErr(version)
 	}
-	return runPhpShellExec(container, "")
+	return runPhpShellExec(container, "", nil)
 }
 
 // shellSessionVar marks the processes of one lerd shell in the container.
@@ -87,7 +108,7 @@ func shellHangUpScript(session string) string {
 
 // runPhpShellExec hands the terminal over to the container shell, exiting with
 // its status so a shell that ends on an error is not reported as a clean run.
-func runPhpShellExec(container, workDir string) error {
+func runPhpShellExec(container, workDir string, env []string) error {
 	if workDir != "" {
 		ensureContainerNode(workDir, cliReporter{})
 		ensureContainerBindings(workDir)
@@ -95,7 +116,7 @@ func runPhpShellExec(container, workDir string) error {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	session := hex.EncodeToString(b)
-	cmd := podman.Cmd(phpShellExecArgs(container, workDir, session)...)
+	cmd := podman.Cmd(phpShellExecArgs(container, workDir, session, env)...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -122,8 +143,12 @@ func runPhpShellExec(container, workDir string) error {
 	return nil
 }
 
-func runPhpShell(_ *cobra.Command, args []string) error {
+func runPhpShell(cmd *cobra.Command, args []string) error {
+	instance, _ := cmd.Flags().GetString("instance")
 	if len(args) == 1 {
+		if instance != "" {
+			return fmt.Errorf("a version's shell belongs to no site, so it takes no -i")
+		}
 		if err := nativeVersionShellRefusal(); err != nil {
 			return err
 		}
@@ -144,6 +169,11 @@ func runPhpShell(_ *cobra.Command, args []string) error {
 		return err
 	}
 
+	env, err := shellInstanceEnv(cwd, instance)
+	if err != nil {
+		return err
+	}
+
 	container := fpmContainerForDir(cwd, version)
 
 	version, container, err = ensureFPMRunning(cwd, version, container)
@@ -156,5 +186,5 @@ func runPhpShell(_ *cobra.Command, args []string) error {
 	podman.EnsurePathMounted(workDir, version)
 	ensureServicesForCwd(workDir)
 
-	return runPhpShellExec(container, workDir)
+	return runPhpShellExec(container, workDir, env)
 }

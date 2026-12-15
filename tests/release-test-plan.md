@@ -2026,6 +2026,9 @@ began.
       main's database
 - [ ] `lerd lan:share -i eu` serves eu on a port of its own, and removing an
       instance closes the port it was shared on
+- [ ] A plugin called with an instance reaches that instance's database, the
+      app's own without one, and one the site does not declare is refused
+- [ ] `lerd shell -i eu` runs everything typed in it as eu
 - [ ] With two instances on Redis, every job dispatched from one runs on that
       instance's own worker
 - [ ] The dashboard API and MCP's site list report the instances

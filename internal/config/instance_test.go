@@ -155,6 +155,23 @@ func TestSiteInstances_ownDatabase(t *testing.T) {
 	}
 }
 
+// An instance of a SQLite project names the file it opens, as a server's names
+// its database, so a database plugin never opens the main's file for it.
+func TestInstanceSQLiteFile(t *testing.T) {
+	setConfigDir(t)
+	installStoreFramework(t, acmeWithSQLite())
+	for env, want := range map[string]string{"DB_CONNECTION=sqlite\n": "database/eu.sqlite", "DB_CONNECTION=mysql\nDB_DATABASE=acme\n": ""} {
+		dir := t.TempDir()
+		writeProjectFile(t, dir, "acme.lock", "")
+		writeProjectFile(t, dir, ".env", env)
+		site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+		inst := Instance{Name: "eu", EnvOverrides: map[string]string{"DB_DATABASE": "database/{{instance}}.sqlite"}}
+		if got := site.InstanceSQLiteFile(inst); got != want {
+			t.Errorf("%q: file = %q, want %q", env, got, want)
+		}
+	}
+}
+
 // lerd instance add refuses an instance on a server whose database another
 // instance or the app already names, before it writes .lerd.yaml.
 func TestSiteAddInstance_refusesADatabaseAnotherOwnerNames(t *testing.T) {
