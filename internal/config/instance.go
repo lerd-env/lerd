@@ -677,21 +677,36 @@ func (s *Site) Instance(name string) (Instance, error) {
 // checking it as lerd would resolve it, so nothing is written that would then
 // be ignored or refused.
 func (s *Site) AddInstance(name string, inst InstanceConfig) error {
-	if err := validateInstance(name, inst); err != nil {
-		return err
-	}
-	if err := s.instancesSupported(); err != nil {
-		return err
-	}
-	if err := committedInstancesValid(s.Path); err != nil {
-		return err
-	}
-	cfg, err := LoadProjectConfig(s.Path)
+	cfg, err := s.withNewInstance(name, inst)
 	if err != nil {
 		return err
 	}
+	return SaveProjectConfig(s.Path, cfg)
+}
+
+// CheckNewInstance is AddInstance's refusals without the write.
+func (s *Site) CheckNewInstance(name string, inst InstanceConfig) error {
+	_, err := s.withNewInstance(name, inst)
+	return err
+}
+
+// withNewInstance is the project config with the instance in it, checked.
+func (s *Site) withNewInstance(name string, inst InstanceConfig) (*ProjectConfig, error) {
+	if err := validateInstance(name, inst); err != nil {
+		return nil, err
+	}
+	if err := s.instancesSupported(); err != nil {
+		return nil, err
+	}
+	if err := committedInstancesValid(s.Path); err != nil {
+		return nil, err
+	}
+	cfg, err := LoadProjectConfig(s.Path)
+	if err != nil {
+		return nil, err
+	}
 	if _, exists := cfg.Instances[name]; exists {
-		return &InstanceExistsError{Site: s.Name, Name: name}
+		return nil, &InstanceExistsError{Site: s.Name, Name: name}
 	}
 	cfg.Instances = cfg.Instances.clone()
 	if cfg.Instances == nil {
@@ -704,25 +719,25 @@ func (s *Site) AddInstance(name string, inst InstanceConfig) error {
 			continue
 		}
 		if err := s.InstanceDomainsFree(resolved); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if err := s.sqliteInstancesSeparate(all); err != nil {
-		return err
+		return nil, err
 	}
 	if err := serverInstancesKeepDB(s.Path, all); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.serverInstancesSeparate(all); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.instanceDatabasesFree(all); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.instanceUnitsFree(all, s.worktreeCheckouts(), s.otherSitesUnits(false), true); err != nil {
-		return err
+		return nil, err
 	}
-	return SaveProjectConfig(s.Path, cfg)
+	return cfg, nil
 }
 
 // InstanceDomainsFree refuses an instance whose domain a site serves, its own

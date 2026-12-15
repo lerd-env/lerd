@@ -136,8 +136,50 @@ func TestAddInstance_cloneMainCopiesTheMainsDatabase(t *testing.T) {
 	if _, err := AddInstance(resolved, "ap", config.InstanceConfig{}, "clone-main", io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"db mysql/acme_ap", "clone mysql acme>acme_ap", "apply", "setup ap"}; !slices.Equal(steps, want) {
+	if want := []string{"db mysql/acme_ap", "clone mysql acme>acme_ap", "db mysql/acme_ap", "apply", "setup ap"}; !slices.Equal(steps, want) {
 		t.Errorf("steps = %v, want %v", steps, want)
+	}
+}
+
+// A copy never lands on a database that is already there, such as one kept from
+// a removed instance, and one that fails leaves neither instance nor database.
+func TestAddInstance_cloneMainLeavesNothingBehindWhenItCannotCopy(t *testing.T) {
+	site := isolateInstanceSite(t)
+	var exists bool
+	var cloned, dropped []string
+	prevRun, prevDB, prevClone, prevDrop, prevApply := ensureServiceRunning, createDatabase, cloneDatabaseFn, dropDatabaseFn, applyInstanceChangeFn
+	t.Cleanup(func() {
+		ensureServiceRunning, createDatabase, cloneDatabaseFn, dropDatabaseFn, applyInstanceChangeFn = prevRun, prevDB, prevClone, prevDrop, prevApply
+	})
+	ensureServiceRunning = func(string) error { return nil }
+	createDatabase = func(string, string) (bool, error) { return !exists, nil }
+	cloneDatabaseFn = func(_, _, dst string) error { cloned = append(cloned, dst); return errors.New("pipe broke") }
+	dropDatabaseFn = func(_, name string) (bool, error) { dropped = append(dropped, name); return true, nil }
+	applyInstanceChangeFn = func(*config.Site) error { return nil }
+
+	for _, c := range []struct {
+		name            string
+		exists          bool
+		inst            config.InstanceConfig
+		want            string
+		cloned, dropped []string
+	}{
+		{"ap", true, config.InstanceConfig{}, "acme_ap already exists", nil, nil},
+		{"ap", false, config.InstanceConfig{}, "pipe broke", []string{"acme_ap"}, []string{"acme_ap"}},
+		{"Bad_Name", false, config.InstanceConfig{}, "Bad_Name", nil, nil},
+		{"eu", false, config.InstanceConfig{}, "eu", nil, nil},
+	} {
+		exists, cloned, dropped = c.exists, nil, nil
+		_, err := AddInstance(&site, c.name, c.inst, "clone-main", io.Discard)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want %q", c.name, err, c.want)
+		}
+		if !slices.Equal(cloned, c.cloned) || !slices.Equal(dropped, c.dropped) {
+			t.Errorf("%s: cloned %v, dropped %v; want %v, %v", c.name, cloned, dropped, c.cloned, c.dropped)
+		}
+		if proj, _ := os.ReadFile(filepath.Join(site.Path, ".lerd.yaml")); strings.Contains(string(proj), "ap:") {
+			t.Errorf("%s: the instance was declared without its copy:\n%s", c.name, proj)
+		}
 	}
 }
 

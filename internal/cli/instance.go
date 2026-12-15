@@ -131,18 +131,22 @@ func AddInstance(site *config.Site, name string, inst config.InstanceConfig, db 
 			return capturer.warnings, fmt.Errorf("domain %q is reserved for internal Lerd use", d)
 		}
 	}
+	undoCopy := func() {}
+	if db == "clone-main" {
+		drop, err := cloneMainDatabase(site, name, inst, log)
+		if err != nil {
+			return capturer.warnings, err
+		}
+		undoCopy = drop
+	}
 	if err := site.AddInstance(name, inst); err != nil {
+		undoCopy()
 		return capturer.warnings, err
 	}
 	if err := refreshProvidedEnv(*site, false); err != nil {
 		feedback.Warn("%v", err)
 	}
 	instanceAdded(site, name)
-	if db == "clone-main" {
-		if err := cloneMainIntoInstance(site, name, log); err != nil {
-			return capturer.warnings, err
-		}
-	}
 	if err := applyInstanceChangeFn(site); err != nil {
 		return capturer.warnings, err
 	}
@@ -365,16 +369,36 @@ func instanceServerDatabase(site *config.Site, name string) (db, service string)
 
 var cloneDatabaseFn = CloneDatabase
 
-// cloneMainIntoInstance copies the main's database into the instance's new one,
-// before its setup, so the setup migrates only what the copy lacks.
-func cloneMainIntoInstance(site *config.Site, name string, log io.Writer) error {
-	main, _ := config.DBTargetFor(site.Path)
-	db, service := instanceServerDatabase(site, name)
-	logf(log, "Copying the main's database %s into %s.", main.Database, db)
-	if err := cloneDatabaseFn(service, main.Database, db); err != nil {
-		return fmt.Errorf("copying database %q into %q: %w", main.Database, db, err)
+// cloneMainDatabase copies the main's database for the new instance before it is
+// declared, so a failed copy leaves nothing behind. It never copies over one
+// already there, such as a removed instance's; drop takes the copy back.
+func cloneMainDatabase(site *config.Site, name string, inst config.InstanceConfig, log io.Writer) (drop func(), err error) {
+	if err := site.CheckNewInstance(name, inst); err != nil {
+		return nil, err
 	}
-	return nil
+	main, _ := config.DBTargetFor(site.Path)
+	db := site.InstanceDatabase(config.Instance{Name: name, DB: inst.DB})
+	if err := ensureServiceRunning(main.Service); err != nil {
+		return nil, fmt.Errorf("%s did not start, so the main's database was not copied: %w", main.Service, err)
+	}
+	created, err := createDatabase(main.Service, db)
+	if err != nil {
+		return nil, fmt.Errorf("database %q: %w", db, err)
+	}
+	if !created {
+		return nil, fmt.Errorf("database %s already exists, so the main's was not copied over it: add the instance without clone-main to use it, or drop it first", db)
+	}
+	drop = func() {
+		if _, err := dropDatabaseFn(main.Service, db); err != nil {
+			feedback.Warn("dropping %s: %v", db, err)
+		}
+	}
+	logf(log, "Copying the main's database %s into %s.", main.Database, db)
+	if err := cloneDatabaseFn(main.Service, main.Database, db); err != nil {
+		drop()
+		return nil, fmt.Errorf("copying database %q into %q: %w", main.Database, db, err)
+	}
+	return drop, nil
 }
 
 // createInstanceDatabase creates a new instance's database, as lerd env does,
