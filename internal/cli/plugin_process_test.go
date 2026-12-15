@@ -753,8 +753,11 @@ func TestStartPluginProcess_RefusesAWrongSite(t *testing.T) {
 	installNamedProcessPlugin(t, "relay", siteRelayManifest)
 	addProcessSite(t, "shop", false)
 	addProcessSite(t, "asleep", true)
-	for _, odd := range []string{"odd%name", "a$HOME", "-flag", "shop*"} {
-		addProcessSite(t, odd, false)
+	// Registered by hand, as a domain may not carry what these names do.
+	for i, odd := range []string{"odd%name", "a$HOME", "-flag", "shop*"} {
+		if err := config.AddSite(config.Site{Name: odd, Path: t.TempDir(), Domains: []string{fmt.Sprintf("odd%d.test", i)}}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	f := fakeUnits(t)
 	cases := []struct{ process, site, want string }{

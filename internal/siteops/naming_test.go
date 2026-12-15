@@ -39,6 +39,13 @@ func TestSiteNameAndDomain(t *testing.T) {
 		{"app\nExecStartPre=evil", "test", "appexecstartpre=evil", "appexecstartpre=evil.test"},
 		{"a/b", "test", "ab", "ab.test"},
 		{"x\x00y", "test", "xy", "xy.test"},
+
+		// A folder name holding characters no domain may carry still links.
+		{"Shop (copy)", "test", "shop-copy", "shop-copy.test"},
+		{"a&b", "test", "ab", "ab.test"},
+		{"bob's shop", "test", "bobs-shop", "bobs-shop.test"},
+		{"x$(id>marker)", "test", "xidmarker", "xidmarker.test"},
+		{"$()", "test", "site", "site.test"},
 	}
 
 	for _, c := range cases {
