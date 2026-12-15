@@ -187,15 +187,22 @@ func TestApplyProject_refusesARootRegisteredAsASite(t *testing.T) {
 }
 
 // An app that fails leaves the apps before it in the project, so lerd unlink
-// at the root still finds them.
+// at the root still finds them, and not an app of another clone of the project.
 func TestApplyProject_keepsTheAppsLinkedBeforeAFailure(t *testing.T) {
 	dir, root := projectFixture(t)
 	var linked []string
 	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName, "web")); err == nil {
 		t.Fatal("want the failed app reported")
 	}
+	clone, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "acme-web", Domains: []string{"web.acme.test"}, Path: filepath.Join(clone, "web"), Project: "acme"}); err != nil {
+		t.Fatal(err)
+	}
 	var unlinked []string
-	if err := eachProjectSite(root, func(name string) error { unlinked = append(unlinked, name); return nil }); err != nil {
+	if err := eachProjectSite(dir, root, func(name string) error { unlinked = append(unlinked, name); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(unlinked, ","); got != "acme-edge" {

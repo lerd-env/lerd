@@ -87,6 +87,43 @@ func TestProjectRoot_validateRefusesWhatItCannotLink(t *testing.T) {
 	}
 }
 
+// The checks on an app's path follow symlinks, so one cannot lead outside the
+// project or onto another app's directory.
+func TestProjectRoot_validateFollowsSymlinks(t *testing.T) {
+	dir := writeProjectRoot(t, "project: acme\napps:\n  web: {path: web, entry: true}\n  api: {path: apps/api}\n", "web", "apps")
+	if err := os.Symlink(t.TempDir(), filepath.Join(dir, "apps", "api")); err != nil {
+		t.Fatal(err)
+	}
+	root, err := LoadProjectRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Validate(dir); err == nil || !strings.Contains(err.Error(), `apps.api: path "apps/api" must name a directory inside the project`) {
+		t.Errorf("Validate = %v, want apps/api refused", err)
+	}
+	if err := os.Remove(filepath.Join(dir, "apps", "api")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "web"), filepath.Join(dir, "apps", "api")); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Validate(dir); err == nil || !strings.Contains(err.Error(), "apps.api and apps.web both name web") {
+		t.Errorf("Validate = %v, want two apps on one directory refused", err)
+	}
+	if err := os.Remove(filepath.Join(dir, "apps", "api")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "src", "api"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dir, "src", "api"), filepath.Join(dir, "apps", "api")); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Validate(dir); err != nil {
+		t.Errorf("Validate = %v, want a symlink inside the project accepted", err)
+	}
+}
+
 func TestFindProjectRoot_walksUpToTheProjectThatNamesIt(t *testing.T) {
 	dir := writeProjectRoot(t, "project: acme\napps:\n  server: {path: apps/server, entry: true}\n", "apps/server")
 	got, root := FindProjectRoot(filepath.Join(dir, "apps", "server"), "acme")

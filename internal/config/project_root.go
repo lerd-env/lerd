@@ -74,12 +74,16 @@ func (r *ProjectRoot) Validate(dir string) error {
 		if app.Path == "" || !filepath.IsLocal(clean) || clean == "." {
 			return fmt.Errorf("apps.%s: path %q must name a directory inside the project", name, app.Path)
 		}
-		if other, ok := paths[clean]; ok {
+		resolved := CanonicalPath(filepath.Join(dir, clean))
+		if other, ok := paths[resolved]; ok {
 			return fmt.Errorf("apps.%s and apps.%s both name %s", other, name, clean)
 		}
-		paths[clean] = name
+		paths[resolved] = name
 		if info, err := os.Stat(filepath.Join(dir, clean)); err != nil || !info.IsDir() {
 			return fmt.Errorf("apps.%s: %s is not a directory", name, clean)
+		}
+		if !InsideDir(dir, filepath.Join(dir, clean)) {
+			return fmt.Errorf("apps.%s: path %q must name a directory inside the project", name, app.Path)
 		}
 		if app.Entry {
 			entries = append(entries, name)
@@ -145,4 +149,10 @@ func FindProjectRoot(appPath, project string) (string, *ProjectRoot) {
 			return "", nil
 		}
 	}
+}
+
+// InsideDir reports whether path lies under dir once symlinks in both are resolved.
+func InsideDir(dir, path string) bool {
+	rel, err := filepath.Rel(CanonicalPath(dir), CanonicalPath(path))
+	return err == nil && rel != "." && filepath.IsLocal(rel)
 }

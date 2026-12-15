@@ -88,7 +88,7 @@ func runUnlink(args []string, opts UnlinkOptions) error {
 			return fmt.Errorf("--delete-files unlinks one site; at the root of project %q, delete the apps' directories yourself", root.Project)
 		}
 		feedback.Begin()
-		return eachProjectSite(root, func(name string) error { return UnlinkSiteWith(name, opts) })
+		return eachProjectSite(cwd, root, func(name string) error { return UnlinkSiteWith(name, opts) })
 	}
 	site, err := config.FindSiteByPath(cwd)
 	if err != nil {

@@ -31,15 +31,16 @@ func projectRootAt(dir string) (*config.ProjectRoot, error) {
 
 // projectRootAtCwd is projectRootAt for a command run with no site named, at
 // the current directory; naming a site always acts on that site alone.
-func projectRootAtCwd(args []string) (*config.ProjectRoot, error) {
+func projectRootAtCwd(args []string) (string, *config.ProjectRoot, error) {
 	if len(args) > 0 {
-		return nil, nil
+		return "", nil, nil
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	return projectRootAt(cwd)
+	root, err := projectRootAt(cwd)
+	return cwd, root, err
 }
 
 // projectSites lists the registered sites that belong to project, its group's
@@ -303,14 +304,20 @@ func groupProjectApps(root *config.ProjectRoot, linked []string) error {
 	return nil
 }
 
-// eachProjectSite runs fn on every registered app of the project.
-func eachProjectSite(root *config.ProjectRoot, fn func(name string) error) error {
-	sites := projectSites(root.Project)
-	if len(sites) == 0 {
-		return fmt.Errorf("project %q has no linked apps; run lerd link here first", root.Project)
+// eachProjectSite runs fn on every registered app of the project at dir, so a
+// clone of the project elsewhere is left alone.
+func eachProjectSite(dir string, root *config.ProjectRoot, fn func(name string) error) error {
+	var names []string
+	for _, s := range projectSites(root.Project) {
+		if config.InsideDir(dir, s.Path) {
+			names = append(names, s.Name)
+		}
 	}
-	for _, s := range sites {
-		if err := fn(s.Name); err != nil {
+	if len(names) == 0 {
+		return fmt.Errorf("project %q has no linked apps here; run lerd link here first", root.Project)
+	}
+	for _, name := range names {
+		if err := fn(name); err != nil {
 			return err
 		}
 	}
