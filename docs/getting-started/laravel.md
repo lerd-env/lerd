@@ -21,7 +21,7 @@ Run `lerd mcp:enable-global` once and your AI assistant (Claude Code, Cursor, Ju
 
 ## 1. Create the project
 
-Lerd ships with the official Laravel installer, available in your shell after `lerd install`:
+Lerd ships with the official [Laravel CLI](https://github.com/laravel/cli), available in your shell after `lerd install`:
 
 ::: code-group
 
@@ -43,7 +43,7 @@ git clone git@github.com:you/myapp.git
 
 :::
 
-The `laravel new` installer walks you through starter kit, auth, and database choices interactively. `lerd new` is the framework-agnostic alternative: it runs the bare `composer create-project` so you skip the installer's prompts, or, with a [starter](/usage/frameworks#starters), begins from the React, Vue or Livewire starter kit or from a Laravel app with Filament installed (`lerd new myapp --framework=laravel --starter=filament`).
+`laravel new` walks you through starter kit, auth, and database choices interactively, using lerd's PHP and Composer. It writes `APP_URL=http://localhost:8000`, which the steps below replace with your site's address. `lerd new` is the framework-agnostic alternative: it runs the bare `composer create-project` so you skip the prompts, or, with a [starter](/usage/frameworks#starters), begins from the React, Vue or Livewire starter kit or from a Laravel app with Filament installed (`lerd new myapp --framework=laravel --starter=filament`).
 
 ---
 

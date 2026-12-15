@@ -105,6 +105,37 @@ func installMise(pins *pinnedTools, home string, w io.Writer) error {
 	return nil
 }
 
+// installLaravelCLI downloads the pinned Laravel CLI and swaps it in. It unpacks
+// in a directory of its own, since the archive's binary is called "laravel" and
+// would land on the shim.
+func installLaravelCLI(pins *pinnedTools, w io.Writer) error {
+	stage, err := os.MkdirTemp(config.BinDir(), "laravel-cli-")
+	if err != nil {
+		return fmt.Errorf("laravel cli install: %w", err)
+	}
+	defer os.RemoveAll(stage)
+	archive := filepath.Join(stage, "archive")
+	v, err := pins.download("laravel-cli", archive, 0644, w)
+	if err != nil {
+		return fmt.Errorf("laravel cli download: %w", err)
+	}
+	extract := exec.Command("tar", "-xf", archive, "-C", stage, "--strip-components=1")
+	extract.Stdout = w
+	extract.Stderr = w
+	if err := extract.Run(); err != nil {
+		return fmt.Errorf("laravel cli extract: %w", err)
+	}
+	bin := filepath.Join(stage, "laravel")
+	if err := os.Chmod(bin, 0755); err != nil {
+		return fmt.Errorf("laravel cli install: %w", err)
+	}
+	if err := os.Rename(bin, tools.Path("laravel-cli")); err != nil {
+		return fmt.Errorf("laravel cli install: %w", err)
+	}
+	_ = tools.WriteStamp("laravel-cli", v)
+	return nil
+}
+
 // removeFnmBinary drops lerd's own fnm once another manager drives Node. The
 // copy in BinDir is lerd's, so it goes rather than lingering as a tool nothing
 // runs. fnm is retired, so there is no way back to it from here.

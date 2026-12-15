@@ -45,7 +45,7 @@ func validShimName(name string) bool {
 // could repoint the host php or composer at a database client container.
 var reservedShimNames = map[string]bool{
 	"php": true, "composer": true, "composer.phar": true, "laravel": true,
-	"node": true, "npm": true, "npx": true, "fnm": true,
+	"node": true, "npm": true, "npx": true, "fnm": true, "laravel-cli": true,
 }
 
 // isReservedShimName reports whether name is an installer-owned shim the client

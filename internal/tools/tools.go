@@ -284,7 +284,7 @@ func fetchPublished(ctx context.Context, urls []string) (map[string]Tool, []byte
 }
 
 // Names lists the managed tools in display order.
-func Names() []string { return []string{"composer", "mise", "fnm"} }
+func Names() []string { return []string{"composer", "mise", "fnm", "laravel-cli"} }
 
 // Path is where the named tool lives once lerd has fetched it.
 func Path(name string) string { return binPath(name) }
@@ -514,7 +514,7 @@ func composerVersion(path string) string {
 func probeVersion(name, path string) string {
 	var arg string
 	switch name {
-	case "fnm", "mise":
+	case "fnm", "mise", "laravel-cli":
 		arg = "--version"
 	case "composer":
 		return composerVersion(path)

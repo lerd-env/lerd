@@ -13,10 +13,11 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/phpantom"
+	"github.com/geodro/lerd/internal/tools"
 )
 
 // downloadBinaries fetches the host tools lerd drives that are not on disk yet:
-// composer, the Node version manager and phpantom_lsp.
+// composer, the Node version manager, the Laravel CLI and phpantom_lsp.
 func downloadBinaries(w io.Writer) error {
 	var pins pinnedTools
 
@@ -45,6 +46,14 @@ func downloadBinaries(w io.Writer) error {
 			return err
 		}
 		removeFnmBinary()
+	}
+
+	// Best-effort: only `laravel new` needs it, and the laravel shim still runs a
+	// laravel/installer from composer without it.
+	if _, err := os.Stat(tools.Path("laravel-cli")); os.IsNotExist(err) {
+		if err := installLaravelCLI(&pins, w); err != nil {
+			feedback.WarnOn(w, "%v; `laravel new` needs it, run `lerd install` again to retry", err)
+		}
 	}
 
 	// phpantom_lsp powers tinker autocomplete in the web UI. Best-effort:

@@ -1105,6 +1105,8 @@ NativePHP is supported end to end, and both halves need a look:
 - [ ] The mobile half builds and its commands are offered on Laravel only
 - [ ] `lerd site:doctor` runs the package's own checks and names what is missing
 - [ ] A framework definition's `nginx.fastcgi_params` reach PHP as server variables, `{{root}}` expanded to the site's path, and an entry carrying `$` is dropped with a warning instead of breaking nginx
+- [ ] `laravel --version` answers with the pinned Laravel CLI, `laravel new`
+      creates an app with lerd's PHP, and it never offers to update itself
 
 ---
 
@@ -1439,7 +1441,7 @@ Other surfaces:
 - [ ] `sites.bkp` beside the registry holds the last ten versions, a save that
       changes nothing takes no slot, and `lerd sites:restore` lists them and
       puts one back with every site serving **200** afterwards
-- [ ] `lerd tools:update` brings Composer, the Node manager and mkcert to the current pins
+- [ ] `lerd tools:update` brings Composer, the Node manager and the Laravel CLI to the current pins
 - [ ] `lerd env:check`, `lerd env:override`, `lerd env:restore` round trip,
       and the override file stays out of git without an edit to `.gitignore`;
       an `APP_URL` it pins keeps its value through `lerd unsecure` and `lerd secure`

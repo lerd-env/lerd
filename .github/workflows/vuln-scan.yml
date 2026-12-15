@@ -83,6 +83,7 @@ jobs:
               curl -fsSL -o "${dir}/${url##*/}" "$url"
               case "$url" in
                 *.tar.gz) tar -xzf "${dir}/${url##*/}" -C "$dir" ;;
+                *.tar.xz) tar -xJf "${dir}/${url##*/}" -C "$dir" ;;
                 *.zip) unzip -qo "${dir}/${url##*/}" -d "$dir" ;;
               esac
             done
