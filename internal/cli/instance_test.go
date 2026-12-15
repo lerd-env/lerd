@@ -307,3 +307,24 @@ func TestSettledRegistration_otherVhostDriftStaysSettled(t *testing.T) {
 		t.Error("a drifted vhost on a site without instances made lerd setup link")
 	}
 }
+
+// An instance on an address a worktree answers on is refused, by its default
+// domain or a declared one, before anything is declared; another name is not.
+func TestWorktreeAddressFree(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	sitePath, _ := makeFakeWorktree(t, "feature")
+	site := &config.Site{Name: "acme", Path: sitePath, Domains: []string{"acme.test"}}
+	if _, err := AddInstance(site, "feature", config.InstanceConfig{}, "", io.Discard); err == nil || !strings.Contains(err.Error(), "worktree feature already answers on feature.acme.test") {
+		t.Errorf("err = %v, want the worktree and its address named", err)
+	}
+	if err := worktreeAddressFree(site, "eu", config.InstanceConfig{Domains: []string{"feature.acme"}}); err == nil {
+		t.Error("a declared domain the worktree answers on was accepted")
+	}
+	if err := worktreeAddressFree(site, "eu", config.InstanceConfig{}); err != nil {
+		t.Errorf("a free name was refused: %v", err)
+	}
+	if err := worktreeAddressFree(site, "feature", config.InstanceConfig{Domains: []string{"elsewhere"}}); err != nil {
+		t.Errorf("the worktree's name on a free domain was refused: %v", err)
+	}
+}

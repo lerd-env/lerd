@@ -49,7 +49,14 @@ check_out "19.41 [partial] and refuses one the site lacks" 'no instance "zz"' ba
 check "lerd worker start queue" bash -c 'lerd worker start queue </dev/null >/dev/null 2>&1'
 check "19.11 lerd worker start queue starts the main's queue and leaves the instances' stopped" bash -c "systemctl --user is-active -q 'lerd-queue-$site' && ! systemctl --user is-active -q 'lerd-queue-$site-eu' && ! systemctl --user is-active -q 'lerd-queue-$site-us'"
 check "19.11 [partial] -i starts each instance's own copy" bash -c "lerd worker start queue -i eu </dev/null >/dev/null 2>&1 && lerd worker start queue -i us </dev/null >/dev/null 2>&1 && systemctl --user is-active -q 'lerd-queue-$site-eu' && systemctl --user is-active -q 'lerd-queue-$site-us'"
-check "19.12 stopping one instance's queue leaves the other and the main's running" bash -c "lerd worker stop queue -i eu </dev/null >/dev/null 2>&1 && ! systemctl --user is-active -q 'lerd-queue-$site-eu' && systemctl --user is-active -q 'lerd-queue-$site-us' && systemctl --user is-active -q 'lerd-queue-$site'"
+# Starting them rewrote the overrides, which restarts the queues once, so the
+# two left running get the time to come back.
+stop_one_queue() {
+	lerd worker stop queue -i eu </dev/null >/dev/null 2>&1 || return 1
+	wait_for 30 bash -c "systemctl --user is-active -q 'lerd-queue-$site-us' && systemctl --user is-active -q 'lerd-queue-$site'" || return 1
+	! systemctl --user is-active -q "lerd-queue-$site-eu"
+}
+check "19.12 stopping one instance's queue leaves the other and the main's running" stop_one_queue
 check "19.13 lerd worker stop queue stops the main's queue and every instance's copy" bash -c "lerd worker stop queue </dev/null >/dev/null 2>&1 && ! systemctl --user is-active -q 'lerd-queue-$site-us' && ! systemctl --user is-active -q 'lerd-queue-$site'"
 
 # The add migrates the new database and starts no worker: a new instance's
@@ -356,3 +363,39 @@ else
 	skip "19.31 a remote session without full access cannot add an instance" "the guest has no LAN address"
 fi
 expect_200 19.32 "$scheme://$host/"
+
+# A worktree and an instance on one name. The watcher is what serves a worktree
+# and applies a changed .lerd.yaml, so each step waits for the page to answer.
+cl="cl$tag"
+cwt="$DEMO_DIR/$(basename "$DEMO_DIR")-$cl"
+on_worktree() { wait_for 60 bash -c "curl -k -s --max-time 10 '$scheme://$1/vm-instance.php' | grep -Eq '^\|.*\|$cl\$'"; }
+on_instance() { wait_for 60 bash -c "curl -k -s --max-time 10 '$scheme://$1/vm-instance.php' | grep -Eq '^$cl\|.*\|\$'"; }
+wt_url_is() { wait_for 60 grep -Eq "^APP_URL=\"?$scheme://$1\"?\$" "$cwt/.env"; }
+printf '<?php echo getenv("LERD_INSTANCE"), "|", getenv("DB_DATABASE"), "|", getenv("LERD_BRANCH");\n' >public/vm-instance.php
+git add -A >/dev/null 2>&1 && git -c user.email=t@t -c user.name=t commit -qm "vm clash" >/dev/null 2>&1
+lerd instance add "$cl" </dev/null >/dev/null 2>&1
+check_out "19.43 [partial] a worktree on an instance's name says where it answers" "$cl-wt\.$host" lerd worktree add -b "$cl"
+lerd worktree wait "$cwt" --timeout 10m </dev/null >/dev/null 2>&1
+check "19.43 a worktree on an instance's name answers on <branch>-wt" on_worktree "$cl-wt.$host"
+check "19.43 [partial] the instance keeps its own address" on_instance "$cl.$host"
+check_out "19.43 [partial] the dashboard lists the worktree on that address" "\"domain\":\"$cl-wt\.$host\"" curl -s http://127.0.0.1:7073/api/sites
+clash_db_apart() {
+	(cd "$cwt" && lerd db:isolate </dev/null >/dev/null 2>&1) || return 1
+	grep -Eq "^DB_DATABASE=\"?${site//./_}_${cl}_wt\"?\$" "$cwt/.env" || return 1
+	(cd "$cwt" && lerd db:share </dev/null >/dev/null 2>&1) || return 1
+	mysql_q 'SHOW DATABASES' | grep -qx "${site//./_}_$cl"
+}
+check "19.43 [partial] its isolated database is not the instance's, which outlives it" clash_db_apart
+lerd instance remove "$cl" </dev/null >/dev/null 2>&1
+check "19.45 [partial] the worktree moves back once the instance is removed" on_worktree "$cl.$host"
+check "19.45 [partial] with its env URL" wt_url_is "$cl.$host"
+check_out "19.44 an instance on a name a worktree answers on is refused" "already answers on $cl\.$host" lerd instance add "$cl"
+cp .lerd.yaml /tmp/lerd-vm-clash.yaml
+sed -i '/^instances:/d' .lerd.yaml && printf 'instances:\n  %s: {}\n' "$cl" >>.lerd.yaml
+check "19.45 [partial] a pulled instance takes the worktree's address" on_instance "$cl.$host"
+check "19.45 the worktree moves to <branch>-wt" on_worktree "$cl-wt.$host"
+check "19.45 [partial] with its env URL" wt_url_is "$cl-wt.$host"
+lerd instance remove "$cl" </dev/null >/dev/null 2>&1
+lerd worktree remove --force "$cwt" </dev/null >/dev/null 2>&1
+cp /tmp/lerd-vm-clash.yaml .lerd.yaml && rm -f /tmp/lerd-vm-clash.yaml public/vm-instance.php
+mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_$cl\`"

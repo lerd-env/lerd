@@ -2070,6 +2070,13 @@ began.
       assets from it, and so does `<branch>.eu` from the worktree's Vite
 - [ ] `lerd site:doctor -i eu` checks eu, and refuses an instance the site lacks
 - [ ] MCP's `instance_add` and `instance_remove` do what `lerd instance` does
+- [ ] A worktree on an instance's name is listed and answers on
+      `<branch>-wt.<host>`, the instance keeps its own address, and the worktree's
+      isolated database is not the instance's
+- [ ] `lerd instance add` refuses a name whose address a worktree answers on
+- [ ] An instance that arrives in a pulled `.lerd.yaml` takes the address a
+      worktree had: the worktree moves with its env URL, and moves back once the
+      instance is removed
 
 ## Sign-off
 

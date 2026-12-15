@@ -500,12 +500,11 @@ func orphanedCheckout(site *config.Site, key string, liveBranches map[string]boo
 	return errors.As(err, &gone)
 }
 
-// shareDomain is the domain a share of key fronts: a worktree's without
-// asking git, as its callers check it is live, and an instance's own.
+// shareDomain is the domain a share of key fronts: a worktree's, which its
+// callers check is live, or an instance's own.
 func shareDomain(site *config.Site, key string) (string, error) {
-	branch, instance := config.SplitCheckoutKey(key)
-	if instance == "" {
-		return branch + "." + site.PrimaryDomain(), nil
+	if branch, instance := config.SplitCheckoutKey(key); instance == "" {
+		return siteops.WorktreeDomainOr(site, branch), nil
 	}
 	return siteops.CheckoutDomain(site, key)
 }

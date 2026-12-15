@@ -54,13 +54,9 @@ var wtIndex = newWorktreeIndex()
 // attributed from its first request rather than from the next scheduled refresh.
 func RefreshWorktreeIndex() { wtIndex.refresh() }
 
-// refresh re-detects every site's worktrees. A site whose detection fails keeps
-// its previous entries: dropping them on a transient git error would make a live
-// worktree unresolvable and silently discard its requests.
-//
-// Host lookups see only the servable worktrees, matching what nginx serves, so a
-// subdomain reserved by a group secondary resolves to that secondary rather than
-// to a same-named worktree that has no vhost.
+// refresh re-detects every site's worktrees and swaps the index, keeping a site's
+// last good entries when its detection fails. A worktree's host is the one nginx
+// serves it on, so a subdomain a group secondary holds resolves to that secondary.
 func (x *worktreeIndex) refresh() {
 	reg, err := config.LoadSites()
 	if err != nil {
@@ -84,7 +80,7 @@ func (x *worktreeIndex) refresh() {
 			bySite[s.Name] = append(bySite[s.Name], refFor(s.Name, wt))
 		}
 		insts, _ := s.Instances()
-		for _, wt := range gitpkg.FilterReservedWorktrees(wts) {
+		for _, wt := range wts {
 			if wt.Domain != "" {
 				byHost[strings.ToLower(wt.Domain)] = refFor(s.Name, wt)
 			}

@@ -202,10 +202,16 @@ func pausedWorktreeInstanceHosts(domain, parentDomain string) []string {
 	if err != nil {
 		return nil
 	}
-	label := strings.TrimSuffix(domain, "."+parentDomain)
+	branch := strings.TrimSuffix(domain, "."+parentDomain)
+	wts, _ := gitpkg.DetectWorktrees(parent.Path, parentDomain)
+	for _, wt := range wts {
+		if wt.Domain == domain {
+			branch = wt.Branch
+		}
+	}
 	var names []string
 	for _, inst := range servedInstances(*parent) {
-		host := inst.WorktreeDomain(label)
+		host := inst.WorktreeDomain(branch)
 		if !hostServedBySite(host) {
 			names = append(names, host, "*."+host)
 		}

@@ -946,7 +946,7 @@ func enrichWorktreeInstanceWorkers(s config.Site, wtPath string, fw *config.Fram
 
 func (e *EnrichedSite) enrichGit() {
 	e.Branch = gitpkg.MainBranch(e.Path)
-	if wts, err := gitpkg.ServableWorktrees(e.Path, e.PrimaryDomain()); err == nil {
+	if wts, err := gitpkg.DetectWorktrees(e.Path, e.PrimaryDomain()); err == nil {
 		var site *config.Site
 		if len(wts) > 0 {
 			site, _ = config.FindSite(e.Name)

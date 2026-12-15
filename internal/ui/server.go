@@ -7389,7 +7389,7 @@ func handleSiteWorktreeAdd(w http.ResponseWriter, r *http.Request) {
 		done(map[string]any{"ok": false, "error": addErr.Error(), "warnings": warnings})
 		return
 	}
-	done(map[string]any{"ok": true, "branch": branch, "domain": branch + "." + site.PrimaryDomain(), "warnings": warnings})
+	done(map[string]any{"ok": true, "branch": branch, "domain": siteops.WorktreeDomainOr(site, branch), "warnings": warnings})
 }
 
 // handleSiteBranchPlan answers GET /api/sites/branch-plan?domain=&branch= with

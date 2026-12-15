@@ -95,12 +95,7 @@ func init() {
 
 // worktreeCheckoutPaths lists the paths of the site's worktree checkouts.
 func worktreeCheckoutPaths(site *config.Site) []string {
-	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
-	paths := make([]string, len(wts))
-	for i, wt := range wts {
-		paths[i] = wt.Path
-	}
-	return paths
+	return gitpkg.WorktreePaths(site.Path)
 }
 
 // addDBInstanceFlag gives a db command -i, which points it at an instance's

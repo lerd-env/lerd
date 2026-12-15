@@ -64,7 +64,9 @@ A secured app covers its instances with its own certificate. After you add an in
 
 The instances share one dev server and one set of built assets, as they share the checkout. Vite answers every instance's domain, one of its own too, and lerd restarts a running one when adding or removing an instance changes that list. Values the frontend reads at build time, Vite's `import.meta.env.VITE_*`, come from the checkout's `.env` and are the main's on every instance, so have the page pass JavaScript a value that differs per instance, such as a Reverb host.
 
-A worktree cannot take an instance's name as its branch label, since both would answer on the same domain. Pausing the app pauses every instance. An instance domain that another linked site already serves stays with that site. lerd refuses one of the app's own domains, which serve the main, and a domain that another instance, of this app or another, already declares.
+A worktree whose branch has an instance's name runs beside it. The instance keeps the address, and the worktree answers on `<branch>-wt.<domain>`: with an instance `test`, a worktree on branch `test` is at `test-wt.myapp.test`. A database of its own is named the same way, `myapp_test_wt`. `lerd instance add` refuses a name whose address a worktree already answers on. When such an instance arrives in a pulled `.lerd.yaml` instead, it takes the address and the worktree moves, with its env URL and its nginx override, and moves back when the instance is removed.
+
+Pausing the app pauses every instance. An instance domain that another linked site already serves stays with that site. lerd refuses one of the app's own domains, which serve the main, and a domain that another instance, of this app or another, already declares.
 
 ## Values of an instance
 

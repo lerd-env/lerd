@@ -131,6 +131,9 @@ func AddInstance(site *config.Site, name string, inst config.InstanceConfig, db 
 			return capturer.warnings, fmt.Errorf("domain %q is reserved for internal Lerd use", d)
 		}
 	}
+	if err := worktreeAddressFree(site, name, inst); err != nil {
+		return capturer.warnings, err
+	}
 	undoCopy := func() {}
 	if db == "clone-main" {
 		drop, err := cloneMainDatabase(site, name, inst, log)
@@ -163,6 +166,26 @@ func AddInstance(site *config.Site, name string, inst config.InstanceConfig, db 
 	feedback.Begin()
 	feedback.Done("added instance " + feedback.Val(name) + " to " + site.Name + " at " + feedback.Val(added.PrimaryDomain()))
 	return capturer.warnings, nil
+}
+
+// worktreeAddressFree refuses an instance on the address a worktree answers on.
+// One that arrives in .lerd.yaml by a pull takes it, and the worktree moves.
+func worktreeAddressFree(site *config.Site, name string, inst config.InstanceConfig) error {
+	domains := []string{name + "." + site.PrimaryDomain()}
+	if len(inst.Domains) > 0 {
+		tld := config.EffectiveTLD()
+		domains = nil
+		for _, d := range inst.Domains {
+			domains = append(domains, config.ProjectDomainKey(d, tld)+"."+tld)
+		}
+	}
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	for _, wt := range wts {
+		if slices.Contains(domains, wt.Domain) {
+			return fmt.Errorf("worktree %s already answers on %s, so instance %s needs another name or domain", wt.Branch, wt.Domain, name)
+		}
+	}
+	return nil
 }
 
 func runInstanceRemove(name string) error {
@@ -634,6 +657,9 @@ func applyInstanceChange(site *config.Site) error {
 	// Once the domains moved: a removed instance is no longer shared, and one
 	// whose domain changed is shared on the new one.
 	defer pruneInstanceSharesFn(site)
+	for _, w := range siteops.RealignWorktreeDomains(site) {
+		feedback.Warn("%s", w)
+	}
 	if site.Paused {
 		return applyPausedInstanceChange(site)
 	}

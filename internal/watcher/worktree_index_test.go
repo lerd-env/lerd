@@ -86,15 +86,13 @@ func TestWorktreeIndex_KeepsLastGoodViewOnDetectError(t *testing.T) {
 	}
 }
 
-// A worktree whose subdomain is reserved by a group secondary is served by that
-// secondary's vhost, so its host must resolve to the secondary's site rather than
-// to the worktree. The worktree stays in the per-site view, since idle-suspend
-// still owns its workers.
+// A worktree whose branch a group secondary serves as its subdomain answers on
+// another, so that host resolves to the secondary and the worktree's to itself.
 func TestWorktreeIndex_ReservedSubdomainResolvesToTheSecondary(t *testing.T) {
 	idx := seedSiteWithWorktree(t, []gitpkg.Worktree{{
 		Branch: "admin",
 		Path:   "/srv/myapp/myapp-admin",
-		Domain: "admin.myapp.test",
+		Domain: "admin-wt.myapp.test",
 	}}, nil)
 	if err := config.AddSite(config.Site{
 		Name: "myapp-admin", Path: "/srv/admin", PHPVersion: "8.4",
@@ -106,6 +104,9 @@ func TestWorktreeIndex_ReservedSubdomainResolvesToTheSecondary(t *testing.T) {
 
 	if _, ok := idx.lookup("admin.myapp.test"); ok {
 		t.Error("reserved subdomain resolved to the worktree, stealing the secondary's traffic")
+	}
+	if ref, ok := idx.lookup("admin-wt.myapp.test"); !ok || ref.Branch != "admin" {
+		t.Errorf("the worktree's own host resolved to %+v (ok=%v)", ref, ok)
 	}
 	if got, ok := resolveHostToStatsKey("admin.myapp.test"); !ok || got != "myapp-admin" {
 		t.Errorf("stats key = %q (ok=%v), want the secondary site %q", got, ok, "myapp-admin")

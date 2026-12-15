@@ -1010,6 +1010,20 @@ func (s *Site) InstanceDomains() []string {
 	return out
 }
 
+// DeclaredInstanceDomains lists every domain .lerd.yaml gives an instance, one
+// lerd refuses to serve too, so a worktree's address holds while it is fixed.
+func (s *Site) DeclaredInstanceDomains() []string {
+	proj, err := LoadProjectConfig(s.Path)
+	if err != nil || len(proj.Instances) == 0 {
+		return nil
+	}
+	var out []string
+	for _, inst := range s.resolveInstances(proj) {
+		out = append(out, inst.Domains...)
+	}
+	return out
+}
+
 // InstanceNames lists the names of instances, in their order.
 func InstanceNames(all []Instance) []string {
 	names := make([]string, len(all))
