@@ -27,11 +27,7 @@ func setLocalOverride(dir, key string, val *yaml.Node) error {
 		root = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	}
 	setMappingValue(root, key, val)
-	data, err := yaml.Marshal(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}})
-	if err != nil {
-		return err
-	}
-	return replaceLocalOverride(dir, data)
+	return writeLocalMapping(dir, root)
 }
 
 // setLocalOverrideField sets one string field of the section key in dir's local
@@ -69,11 +65,7 @@ func setLocalOverrideFieldNode(dir, key, field string, value *yaml.Node) error {
 	if len(section.Content) == 0 {
 		deleteMappingKey(root, key)
 	}
-	data, err := yaml.Marshal(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}})
-	if err != nil {
-		return err
-	}
-	return replaceLocalOverride(dir, data)
+	return writeLocalMapping(dir, root)
 }
 
 // setLocalOverrideNested sets the value at path in dir's local override file,
@@ -96,6 +88,9 @@ func setLocalOverrideNested(dir string, value *yaml.Node, path ...string) error 
 
 // writeLocalMapping writes root as dir's local override file.
 func writeLocalMapping(dir string, root *yaml.Node) error {
+	// An emptied file reads back as {}, a flow mapping, which would put every
+	// key written into it in braces.
+	root.Style &^= yaml.FlowStyle
 	data, err := yaml.Marshal(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}})
 	if err != nil {
 		return err
