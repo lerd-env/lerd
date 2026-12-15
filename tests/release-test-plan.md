@@ -933,6 +933,8 @@ lerd worktree add -b feat-x
 - [ ] With a site at `<name>.test` and another at `admin.<name>.test`, removing a
       worktree of the first and then unlinking it leaves the second site's worktree
       vhost in place, still serving its own branch
+- [ ] A worktree's `.lerd.local.yaml` that lerd emptied to `{}` is written back as
+      plain YAML on the next change, not in braces
 
 ---
 
@@ -1017,6 +1019,8 @@ lerd worktree add -b feat-x
 - [ ] With `lerd lan:expose` on, a dashboard claim issued on `127.0.0.1:7073`
       and redeemed on `lerd.localhost` redirects to the requested page on
       `http://lerd.localhost`
+- [ ] Pausing a site from the dashboard closes the public share of its worktree,
+      and resuming opens it again on the same port
 
 ---
 
