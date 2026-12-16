@@ -7,6 +7,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/hostbin"
+	"github.com/geodro/lerd/internal/pfredirect"
 	"github.com/geodro/lerd/internal/portforward"
 )
 
@@ -17,8 +18,8 @@ var (
 )
 
 // HostModeBlocker returns why nginx stays in its container, or "" when it runs on
-// the host. Every leg must hold: without the forward it answers nothing on 80 and
-// 443, and beside a containerised site it cannot resolve that site's backend.
+// the host. Every leg must hold: without the forward it answers nothing on a port
+// below 1024, and beside a containerised site it cannot resolve its backend.
 func HostModeBlocker() string {
 	cfg, err := config.LoadGlobal()
 	if err != nil || cfg.NginxRuntimeMode() != config.NginxRuntimeHost {
@@ -27,7 +28,7 @@ func HostModeBlocker() string {
 	if _, ok := hostNginxBinary(); !ok {
 		return "nginx is not installed on the host: brew install nginx"
 	}
-	if !portsForwarded() {
+	if len(pfredirect.Ports()) > 0 && !portsForwarded() {
 		return "ports 80 and 443 are not forwarded to loopback: run lerd install in a terminal, it asks for your password to forward them"
 	}
 	return HostLayoutBlocker()

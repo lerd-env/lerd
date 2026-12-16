@@ -1685,6 +1685,9 @@ skipped rather than quietly passing it.
 - [ ] With a second PHP version installed that no site uses and that is not
       the default, `lerd start` leaves its pool stopped and `lerd status`
       shows it as idle, not as a pool that is not running
+- [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443` and no
+      `com.lerd.port-forward-*` job, `lerd php:runtime native` moves nginx to the
+      host without a password, and a site answers **200** on 18443
 
 ## Phase 15 — plugins
 
