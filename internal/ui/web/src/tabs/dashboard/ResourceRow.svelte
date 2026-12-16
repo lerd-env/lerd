@@ -23,8 +23,10 @@
     hint?: string;
     onnavigate?: () => void;
     trailing?: Snippet;
+    /** Listed under a header naming its site, so a worker row names the worker instead. */
+    underSite?: boolean;
   }
-  let { c, linked = true, hint, onnavigate, trailing }: Props = $props();
+  let { c, linked = true, hint, onnavigate, trailing, underSite = false }: Props = $props();
 
   // The page that manages what a row is, or null for a row lerd cannot place.
   const LERD_PAGES: Record<string, string> = { nginx: 'nginx', watcher: 'watcher', dns: 'dns' };
@@ -46,7 +48,11 @@
 
   // A worker's icon already says which worker it is, so its row names only the
   // site (and worktree) it runs for; the worker's name moves to the tooltip.
-  const label = $derived(!c.worker || !c.site ? shortName(c.name) : c.worktree ? `${c.site}-${c.worktree}` : c.site);
+  const label = $derived.by(() => {
+    if (!c.worker || !c.site) return shortName(c.name);
+    if (underSite) return c.worktree ? `${c.worker} (${c.worktree})` : c.worker;
+    return c.worktree ? `${c.site}-${c.worktree}` : c.site;
+  });
 
   // The row is a button, so its name has to carry the figures it holds too.
   const name = $derived(
@@ -69,7 +75,7 @@
   role={target ? 'button' : undefined}
   data-resource-row={shortName(c.name)}
   aria-label={target ? name : undefined}
-  use:tooltip={c.worker ? { label: c.worker, anchor: iconEl } : null}
+  use:tooltip={c.worker && !underSite ? { label: c.worker, anchor: iconEl } : null}
   onclick={target ? open : undefined}
   class="w-full flex items-center gap-2 px-3 py-1 text-xs text-left odd:bg-gray-50/50 dark:odd:bg-white/[0.015] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors {target ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lerd-red/40' : ''}"
 >

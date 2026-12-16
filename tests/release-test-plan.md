@@ -1385,6 +1385,12 @@ Other surfaces:
       200, and its unread count goes past 50
 - [ ] The dashboard Sites card shows the sidebar's workspace headers, order,
       nested group secondaries and collapse state, with empty workspaces left off
+- [ ] Show all filtered to Sites groups its rows under each site with that
+      site's memory and CPU total, sites ranked by the sorted column and the
+      shared PHP runtimes in a Shared group last, each worker named by the
+      worker under its site, with a note that a site's total leaves out its
+      share of services; a pinned moment groups the same
+      way, and All and the other filters stay one flat list
 
 ---
 

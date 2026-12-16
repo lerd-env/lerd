@@ -156,6 +156,8 @@
   "dashboard_resources_allTitle": "Mọi thứ đang chạy",
   "dashboard_resources_byKind": "Theo loại",
   "dashboard_resources_kindAll": "Tất cả",
+  "dashboard_resources_shared": "Dùng chung",
+  "dashboard_resources_siteTotalHint": "Tổng của một trang web chỉ tính worker và runtime riêng của nó, không tính phần nó dùng ở các dịch vụ hay pool PHP dùng chung.",
   "dashboard_resources_kindVmHint": "Phần VM dùng ngoài các container chạy bên trong nó",
   "dashboard_resources_historyKindVm": "Máy ảo Podman",
   "dashboard_resources_title": "Tài nguyên",

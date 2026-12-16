@@ -156,6 +156,8 @@
   "dashboard_resources_allTitle": "Alles, was läuft",
   "dashboard_resources_byKind": "Nach Art",
   "dashboard_resources_kindAll": "Alle",
+  "dashboard_resources_shared": "Gemeinsam",
+  "dashboard_resources_siteTotalHint": "Die Summe einer Site zählt ihre eigenen Worker und ihre Laufzeit, nicht ihren Anteil an Diensten oder einem gemeinsamen PHP-Pool.",
   "dashboard_resources_kindVmHint": "Was die VM über die Container hinaus belegt, die in ihr laufen",
   "dashboard_resources_historyKindVm": "Podman-VM",
   "dashboard_resources_title": "Ressourcen",

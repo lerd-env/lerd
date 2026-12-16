@@ -120,6 +120,14 @@ describe('ResourceRow', () => {
   });
 
   // An orphan is listed but has no page to open; its trash button is the only action.
+  // Under its site's header the site is already named, so a worker row names the worker.
+  it('names the worker when listed under its site', () => {
+    const label = (c: ContainerStat) => render(ResourceRow, { c, underSite: true }).container.querySelector('[data-resource-row]')?.textContent?.trim();
+    expect(label(row('lerd-vite-shop', { kind: 'worker', site: 'shop', worker: 'vite' }))).toBe('vite 0 B 0.00%');
+    expect(label(row('lerd-vite-shop-feature-x', { kind: 'worker', site: 'shop', worker: 'vite', worktree: 'feature-x' }))).toMatch(/^vite \(feature-x\)/);
+    expect(label(row('lerd-fp-shop', { kind: 'site_runtime', site: 'shop' }))).toMatch(/^fp-shop/);
+  });
+
   it('stays a plain row when not linked', () => {
     const { container } = render(ResourceRow, { c: row('lerd-phpmyadmin', { kind: 'orphaned' }), linked: false });
     expect(container.querySelector('[data-resource-row="phpmyadmin"]')?.tagName).not.toBe('BUTTON');
