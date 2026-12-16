@@ -47,7 +47,7 @@ func (s *Site) databaseOwners(insts []Instance, entries []WorktreeDBEntry) []Dat
 		out = append(out, DatabaseOwner{Service: e.Service, Database: e.DBName, Branch: e.Branch})
 		for _, inst := range insts {
 			if !e.Leftover {
-				out = append(out, DatabaseOwner{Service: svc, Database: WorktreeDBName(s.InstanceDatabase(inst), e.Branch), Branch: e.Branch, Instance: inst.Name})
+				out = append(out, DatabaseOwner{Service: svc, Database: e.InstanceCopy(s.InstanceDatabase(inst)), Branch: e.Branch, Instance: inst.Name})
 			}
 		}
 		for _, d := range e.InstanceDBs {

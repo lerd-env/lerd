@@ -31,12 +31,9 @@ type WorktreeDBEntry struct {
 	InstanceDBs []string `yaml:"instance_dbs,omitempty"`
 }
 
-// Names up to MySQL's 64 were always accepted, so they stay as they are; a longer
-// one is cut to PostgreSQL's 63, which fits either engine.
-const (
-	worktreeDBNameMax = 64
-	worktreeDBNameCut = 63
-)
+// worktreeDBNameMax is PostgreSQL's identifier limit, one under MySQL's, so the
+// name a worktree gets works on either engine.
+const worktreeDBNameMax = 63
 
 // WorktreeDBName mirrors the projectDBName convention ("acme_app" + "feat-x" is
 // "acme_app_feat_x"). A name past the limit is cut and ends in a hash of the
@@ -48,7 +45,16 @@ func WorktreeDBName(parentDB, branch string) string {
 	}
 	sum := sha256.Sum256([]byte(name))
 	suffix := "_" + hex.EncodeToString(sum[:4])
-	return strings.TrimRight(name[:worktreeDBNameCut-len(suffix)], "_") + suffix
+	return strings.TrimRight(name[:worktreeDBNameMax-len(suffix)], "_") + suffix
+}
+
+// InstanceCopy names the entry's copy of the instance database db. A copy made
+// before names were capped keeps its recorded 64 character name.
+func (e WorktreeDBEntry) InstanceCopy(db string) string {
+	if old := db + "_" + SiteSlug(e.Branch); slices.Contains(e.InstanceDBs, old) {
+		return old
+	}
+	return WorktreeDBName(db, e.Branch)
 }
 
 type worktreeDBRegistry struct {
@@ -212,7 +218,7 @@ func WorktreeInstanceCopies(site, instance, db string) ([]DatabaseOwner, error) 
 	}
 	var copies []DatabaseOwner
 	for _, e := range entries {
-		if c := WorktreeDBName(db, e.Branch); slices.Contains(e.InstanceDBs, c) {
+		if c := e.InstanceCopy(db); slices.Contains(e.InstanceDBs, c) {
 			copies = append(copies, DatabaseOwner{Service: e.Service, Database: c, Branch: e.Branch, Instance: instance})
 		}
 	}

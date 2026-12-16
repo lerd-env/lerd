@@ -2,8 +2,23 @@ package config
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
+
+// A copy made while 64 characters still passed keeps its recorded name; a new
+// one of the same length is cut so PostgreSQL does not cut it differently.
+func TestWorktreeDBEntry_InstanceCopy(t *testing.T) {
+	branch := strings.Repeat("x", 64-len("acme_eu_"))
+	old := "acme_eu_" + branch
+	kept := WorktreeDBEntry{Branch: branch, InstanceDBs: []string{old}}
+	if got := kept.InstanceCopy("acme_eu"); got != old {
+		t.Errorf("recorded copy = %q, want %q", got, old)
+	}
+	if got := (WorktreeDBEntry{Branch: branch}).InstanceCopy("acme_eu"); len(got) > 63 {
+		t.Errorf("new copy %q is %d characters, want at most 63", got, len(got))
+	}
+}
 
 func TestWorktreeDBRegistry_emptyByDefault(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
