@@ -234,7 +234,9 @@ type VhostData struct {
 // publishes something other than 443. The plain-HTTP vhost redirects to it, and
 // without the port that redirect lands on 443, where a host that moved its ports
 // has nothing listening (#1544).
-func (d VhostData) HTTPSRedirectHost() string {
+func (d VhostData) HTTPSRedirectHost() string { return httpsRedirectHost() }
+
+func httpsRedirectHost() string {
 	if _, httpsPort := config.NginxPorts(); httpsPort != 443 {
 		return "$host:" + strconv.Itoa(httpsPort)
 	}
@@ -1148,7 +1150,7 @@ func landingVhostConfFor(serverNames, certDomain string, secured bool, pausedDir
     listen 80;
     listen [::]:80;
     server_name %s;
-    return 302 https://$host$request_uri;
+    return 302 https://%s$request_uri;
 }
 
 server {
@@ -1160,7 +1162,7 @@ server {
     root %s;
 %s
 }
-`, serverNames, serverNames, certDomain, certDomain, nginxQuote(pausedDir), location)
+`, serverNames, httpsRedirectHost(), serverNames, certDomain, certDomain, nginxQuote(pausedDir), location)
 	}
 	return fmt.Sprintf(`server {
     listen 80;
@@ -1266,7 +1268,7 @@ func GeneratePausedWorktreeVhost(domain, certDomain, pausedDir string, secured b
     listen 80;
     listen [::]:80;
     server_name %s;
-    return 302 https://$host$request_uri;
+    return 302 https://%s$request_uri;
 }
 
 server {
@@ -1281,7 +1283,7 @@ server {
         default_type text/html;
     }
 }
-`, names, names, certDomain, certDomain, nginxQuote(pausedDir))
+`, names, httpsRedirectHost(), names, certDomain, certDomain, nginxQuote(pausedDir))
 	} else {
 		conf = fmt.Sprintf(`server {
     listen 80;
@@ -1325,6 +1327,8 @@ type proxyVhostData struct {
 	CORS       bool
 	CORSOrigin string
 }
+
+func (proxyVhostData) HTTPSRedirectHost() string { return httpsRedirectHost() }
 
 // tldLabel is what a TLD may look like before it is interpolated into the CORS
 // origin regex. It comes from user config, and a value that was never a TLD

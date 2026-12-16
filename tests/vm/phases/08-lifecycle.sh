@@ -537,3 +537,20 @@ sed -i 's/- x$(id>marker)\./- vmolddomain./' "$HOME/.local/share/lerd/sites.yaml
 (cd "$old_dir" && lerd unlink </dev/null >/dev/null 2>&1)
 rm -f "$old_fw"
 rm -rf "${PROJECTS:?}/vmolddomain"
+
+# A port someone else holds is refused before nginx is touched.
+python3 -m http.server 18443 --bind 127.0.0.1 >/dev/null 2>&1 &
+holder=$!
+wait_for 10 curl -s -o /dev/null http://127.0.0.1:18443/
+check_out "8.44 a taken port is refused and nginx stays on its ports" 'already in use.*HTTPS: 443' bash -c 'lerd nginx:ports 18080 18443 2>&1; lerd nginx:ports'
+kill "$holder"
+wait "$holder" 2>/dev/null
+check "lerd nginx:ports moves nginx to high ports" lerd nginx:ports 18080 18443
+port_suffix=:18443
+[ "${url%%:*}" = http ] && port_suffix=:18080
+expect_200 "8.44" "$url$port_suffix"
+if [ "${url%%:*}" = https ]; then
+	check_out "8.44 plain HTTP redirects to the new HTTPS port" "https://$host_name:18443" curl -s --max-time 10 -o /dev/null -w '%{redirect_url}' "http://$host_name:18080"
+fi
+check "lerd nginx:ports default brings 80 and 443 back" lerd nginx:ports default
+expect_200 "$url"

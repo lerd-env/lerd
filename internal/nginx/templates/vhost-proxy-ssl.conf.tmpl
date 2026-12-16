@@ -3,7 +3,7 @@ server {
     listen [::]:80;
     server_name {{.Domain}};
 
-    return 301 https://$host$request_uri;
+    return 301 https://{{.HTTPSRedirectHost}}$request_uri;
 }
 
 server {

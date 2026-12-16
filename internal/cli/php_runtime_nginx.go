@@ -202,19 +202,25 @@ func rewriteHostNginxForLAN() error {
 	if err != nil {
 		return fmt.Errorf("reading the sites: %w", err)
 	}
-	for i := range reg.Sites {
-		if switchableToNative(&reg.Sites[i]) {
-			if err := webserver.ApplySite(reg.Sites[i]); err != nil {
-				feedback.Warn("rewriting the vhost for %s: %v", reg.Sites[i].Name, err)
+	rewriteAllNginxConfigs(reg.Sites)
+	return lanReloadFn()
+}
+
+// rewriteAllNginxConfigs rewrites every config lerd generates for nginx, the
+// sites' vhosts and the server-wide ones. The caller reloads or restarts it.
+func rewriteAllNginxConfigs(sites []config.Site) {
+	for i := range sites {
+		if switchableToNative(&sites[i]) {
+			if err := webserver.ApplySite(sites[i]); err != nil {
+				feedback.Warn("rewriting the vhost for %s: %v", sites[i].Name, err)
 			}
 		}
 	}
-	followNginxMove(reg.Sites)
+	followNginxMove(sites)
 	// The profiler's vhost belongs to no site, so no sweep above reaches it.
 	if err := webserver.EnsureProfiler(); err != nil {
 		feedback.Warn("rewriting the profiler vhost: %v", err)
 	}
-	return lanReloadFn()
 }
 
 // followNginxMove rewrites what install's own site loop leaves behind when it
