@@ -1,9 +1,12 @@
 package config
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"gopkg.in/yaml.v3"
@@ -28,10 +31,22 @@ type WorktreeDBEntry struct {
 	InstanceDBs []string `yaml:"instance_dbs,omitempty"`
 }
 
+// worktreeDBNameMax is PostgreSQL's identifier limit, one under MySQL's, so the
+// name a worktree gets works on either engine.
+const worktreeDBNameMax = 63
+
 // WorktreeDBName mirrors the projectDBName convention so a parent named
-// "acme_app" with branch "feat-x" becomes "acme_app_feat_x".
+// "acme_app" with branch "feat-x" becomes "acme_app_feat_x". A name past the
+// identifier limit is cut and ends in a hash of the full one, so long branches
+// sharing a prefix still get databases of their own.
 func WorktreeDBName(parentDB, branch string) string {
-	return parentDB + "_" + SiteSlug(branch)
+	name := parentDB + "_" + SiteSlug(branch)
+	if len(name) <= worktreeDBNameMax {
+		return name
+	}
+	sum := sha256.Sum256([]byte(name))
+	suffix := "_" + hex.EncodeToString(sum[:4])
+	return strings.TrimRight(name[:worktreeDBNameMax-len(suffix)], "_") + suffix
 }
 
 type worktreeDBRegistry struct {
