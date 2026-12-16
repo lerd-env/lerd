@@ -2095,6 +2095,12 @@ began.
 - [ ] An instance that arrives in a pulled `.lerd.yaml` takes the address a
       worktree had: the worktree moves with its env URL, and moves back once the
       instance is removed
+- [ ] On a new app on SQLite, `lerd instance add eu` needs nothing set: eu gets
+      a database file of its own beside the main's
+- [ ] `lerd instance add` refuses an app whose database is set in a PHP file,
+      such as `wp-config.php`, and names the file
+- [ ] On CodeIgniter, whose setting names hold dots, an instance reads its own
+      database name
 
 ## Sign-off
 
