@@ -644,6 +644,8 @@ Database operations:
 - [ ] `lerd db:snapshot before-change`, change data, `lerd db:restore
       before-change` puts it back, `lerd db:snapshots` lists it,
       `lerd db:snapshot:rm` removes it
+- [ ] MCP `db restore` answers, `db restore_status` says done, and killing the
+      MCP server during a restore does not stop the load
 - [ ] Settings > Snapshots lists every engine's snapshots with a Service
       column, filters by service, and acts on the right engine
 - [ ] `lerd db:snapshot:auto` schedules snapshots globally and per site,

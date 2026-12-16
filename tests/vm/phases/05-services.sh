@@ -303,6 +303,12 @@ lerd db:snapshot before-change </dev/null >/dev/null 2>&1
 check_out "5.35 Settings > Snapshots lists it with the engine it lives on" 'before-change-[0-9-]*","created":"[^"]*","service":"[a-z0-9-]+"' api GET /api/snapshots
 lerd artisan tinker --execute='DB::table("migrations")->delete();' </dev/null >/dev/null 2>&1
 check_out "5.34 snapshot, change, restore, list and rm" 'restored=[1-9].*listed.*removed' bash -c 'lerd db:restore before-change --force >/dev/null 2>&1; echo restored=$(lerd artisan tinker --execute="echo DB::table(\"migrations\")->count();" | tail -1); lerd db:snapshots | grep -q before-change && echo listed; lerd db:snapshot:rm before-change >/dev/null 2>&1; lerd db:snapshots | grep -q before-change || echo removed'
+lerd db:snapshot mcp-restore </dev/null >/dev/null 2>&1
+lerd artisan tinker --execute='DB::table("migrations")->delete();' </dev/null >/dev/null 2>&1
+mcp_call db "{\"action\":\"restore\",\"path\":\"$PWD\",\"name\":\"mcp-restore\"}" >/dev/null 2>&1
+check_out "5.34 MCP restore puts the rows back" '^[1-9]' bash -c 'lerd artisan tinker --execute="echo DB::table(\"migrations\")->count();" </dev/null | tail -1'
+check_out "5.34 MCP restore_status says done" 'done: restore of snapshot' mcp_call db "{\"action\":\"restore_status\",\"path\":\"$PWD\"}"
+lerd db:snapshot:rm mcp-restore </dev/null >/dev/null 2>&1
 check_out "5.36 [partial] db:snapshot:auto on, per site, and keep" 'enabled' bash -c "lerd db:snapshot:auto on >/dev/null 2>&1; lerd db:snapshot:auto site '$name' on >/dev/null 2>&1; lerd db:snapshot:auto status; lerd db:snapshot vm-keep >/dev/null 2>&1; lerd db:snapshot:keep vm-keep >/dev/null 2>&1 && echo kept"
 db_name=$(grep -E '^DB_DATABASE=' .env | cut -d= -f2)
 check_out "5.37 a database no site points at opts in by itself" '^- +vmlegacy +mysql' bash -c "lerd db:snapshot:auto database mysql vmlegacy on >/dev/null 2>&1; lerd db:snapshot:auto status"

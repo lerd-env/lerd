@@ -4482,14 +4482,7 @@ func execDBRestore(args map[string]any) (any, *rpcError) {
 	if !target.AllDatabases && target.Database == "" {
 		return toolErr("database is required — pass database, or all_databases:true"), nil
 	}
-	rep, err := serviceops.RestoreSnapshot(target, name, nil)
-	if err != nil {
-		return toolErr(err.Error()), nil
-	}
-	if rep.Errors > 0 {
-		return toolOK(fmt.Sprintf("Restored snapshot %q, but %s", name, rep.Summary())), nil
-	}
-	return toolOK(fmt.Sprintf("Restored snapshot %q", name)), nil
+	return startDBRestore(target, name), nil
 }
 
 func execDBSnapshotDelete(args map[string]any) (any, *rpcError) {
