@@ -35,10 +35,9 @@ type WorktreeDBEntry struct {
 // name a worktree gets works on either engine.
 const worktreeDBNameMax = 63
 
-// WorktreeDBName mirrors the projectDBName convention so a parent named
-// "acme_app" with branch "feat-x" becomes "acme_app_feat_x". A name past the
-// identifier limit is cut and ends in a hash of the full one, so long branches
-// sharing a prefix still get databases of their own.
+// WorktreeDBName mirrors the projectDBName convention ("acme_app" + "feat-x" is
+// "acme_app_feat_x"). A name past the limit is cut and ends in a hash of the
+// full one, so long branches sharing a prefix still get databases of their own.
 func WorktreeDBName(parentDB, branch string) string {
 	name := parentDB + "_" + SiteSlug(branch)
 	if len(name) <= worktreeDBNameMax {
