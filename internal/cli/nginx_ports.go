@@ -223,10 +223,16 @@ func followNginxPorts(oldHTTP, oldHTTPS int) {
 		if err := config.MoveSiteURL(s.Path, s.PrimaryDomain(), s.Secured, oldPort); err != nil {
 			feedback.Warn("moving the URL of %s: %v", s.Name, err)
 		}
+		if err := config.MoveServiceURLs(s.Path, oldHTTPS); err != nil {
+			feedback.Warn("moving the service URLs of %s: %v", s.Name, err)
+		}
 		wts, _ := switchWorktreesFor(s.Path, s.PrimaryDomain())
 		for _, wt := range wts {
 			if err := gitpkg.SyncWorktreeURL(s.Path, wt.Path, wt.Domain, s.Secured); err != nil {
 				feedback.Warn("moving the URL of %s: %v", wt.Domain, err)
+			}
+			if err := config.MoveServiceURLs(wt.Path, oldHTTPS); err != nil {
+				feedback.Warn("moving the service URLs of %s: %v", wt.Domain, err)
 			}
 		}
 		RefreshInstanceValues(s)

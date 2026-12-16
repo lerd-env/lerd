@@ -241,11 +241,7 @@ func RunWorktreeAdd(site *config.Site, req WorktreeAddRequest, log io.Writer) (s
 		}
 	}
 
-	scheme := "http"
-	if site.Secured {
-		scheme = "https"
-	}
-	logf(log, "Worktree ready: %s://%s.%s", scheme, branch, site.PrimaryDomain())
+	logf(log, "Worktree ready: %s", config.SiteURL(branch+"."+site.PrimaryDomain(), site.Secured))
 	return branch, checkoutPath, capturer.warnings, nil
 }
 

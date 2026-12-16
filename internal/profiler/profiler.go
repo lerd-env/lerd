@@ -19,7 +19,7 @@ import (
 // SpxUIURL is the standalone SPX profiler web UI, served by the
 // profiler.localhost nginx vhost. The dashboard embeds the same UI same-origin
 // under /_spx/; this URL opens it directly (lerd profile open, MCP status).
-const SpxUIURL = "http://profiler.localhost/?SPX_UI_URI=/"
+func SpxUIURL() string { return config.SiteURL("profiler.localhost", false) + "/?SPX_UI_URI=/" }
 
 // nginxReloadFn is the nginx reload hook, and servedStateFn the readiness probe.
 // Both are swapped out in tests.

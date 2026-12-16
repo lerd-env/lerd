@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/dashboard"
 	"github.com/geodro/lerd/internal/envfile"
 	"github.com/geodro/lerd/internal/feedback"
 	gitpkg "github.com/geodro/lerd/internal/git"
@@ -685,7 +686,7 @@ var pausedPageHTML = `<!DOCTYPE html>
     <p>This site has been paused. Resume it to restore the application and restart any workers.</p>
     <div class="actions">
       <button id="btn" class="btn-primary" onclick="resume()">Resume</button>
-      <a href="http://lerd.localhost" class="btn-secondary">Dashboard</a>
+      <a href="` + dashboard.DirectURL + `" class="btn-secondary">Dashboard</a>
     </div>
   </div>
   <script>

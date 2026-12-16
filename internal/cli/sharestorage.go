@@ -60,9 +60,9 @@ func siteShareStorage(sitePath string) *shareStorage {
 	}
 	domains := config.ServiceDomains()
 	for name, port := range serviceDomainPorts(domains) {
-		if domains[name] == u.Host && port > 0 {
+		if domains[name] == u.Hostname() && port > 0 {
 			s.port = strconv.Itoa(port)
-			s.domain = serviceDomainURLRe(u.Host)
+			s.domain = serviceDomainURLRe(u.Hostname())
 			return s
 		}
 	}

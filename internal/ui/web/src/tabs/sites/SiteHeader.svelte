@@ -29,7 +29,8 @@
     shareKey,
     shareState,
     startTunnel,
-    stopTunnel
+    stopTunnel,
+    siteURL
   } from '$stores/sites';
   import {
     openDomainModal,
@@ -273,7 +274,7 @@
   const showLanToggle = $derived(!site.paused && ($accessMode.localControl || lanOn));
 
   function openTarget() {
-    const instanceURL = instance ? scheme + activeDomain : undefined;
+    const instanceURL = instance ? siteURL(site, activeDomain) : undefined;
     openSiteInBrowser(site, activeWorktreeBranch, remoteView && lanOn && lanURL ? lanURL : instanceURL);
   }
 
@@ -353,6 +354,14 @@
     document.removeEventListener('keydown', onDocKey);
   });
 </script>
+
+{#snippet address()}
+  <span class="text-sm text-gray-500 dark:text-gray-400 shrink-0 leading-none">{scheme}</span>
+  <span class="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate leading-none">{activeDomain}</span>
+  {#if site.url_port}
+    <span class="text-sm text-gray-500 dark:text-gray-400 shrink-0 leading-none">:{site.url_port}</span>
+  {/if}
+{/snippet}
 
 <div class="border-b border-gray-100 dark:border-lerd-border shrink-0 @container flex flex-col">
   {#if showWorktreeTabs}
@@ -632,13 +641,11 @@
           aria-label={m.sites_manageDomains()}
           class="flex items-center min-w-0 flex-1 font-mono cursor-text text-left pt-1.5"
         >
-          <span class="text-sm text-gray-500 dark:text-gray-400 shrink-0 leading-none">{scheme}</span>
-          <span class="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate leading-none">{activeDomain}</span>
+          {@render address()}
         </button>
       {:else}
-        <span title={scheme + activeDomain} class="flex items-baseline min-w-0 flex-1 font-mono pt-1.5">
-          <span class="text-sm text-gray-500 dark:text-gray-400 shrink-0 leading-none">{scheme}</span>
-          <span class="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate leading-none">{activeDomain}</span>
+        <span title={siteURL(site, activeDomain)} class="flex items-baseline min-w-0 flex-1 font-mono pt-1.5">
+          {@render address()}
         </span>
       {/if}
 

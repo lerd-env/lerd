@@ -41,23 +41,8 @@ func siteURLOn(domain string, secured bool, port int) string {
 // when they still name the site on oldPort. An address the user chose, or one the
 // checkout's .env.lerd_override sets, stays as it is. env_overrides come last.
 func MoveSiteURL(projectPath, domain string, secured bool, oldPort int) error {
-	file, urlKey := URLTargetFor(projectPath)
-	format, keys := "", []string{urlKey}
-	if name, ok := DetectFrameworkForDir(projectPath); ok {
-		if fw, ok := GetFrameworkForDir(name, projectPath); ok && fw != nil {
-			// WordPress keeps its address in wp-config.php, not a dotenv file.
-			file, format = fw.Env.ResolveWrite(projectPath)
-			keys = append(keys, fw.Env.WorktreeURLKeys...)
-		}
-	}
-	if !filepath.IsLocal(file) {
-		return nil
-	}
-	path := filepath.Join(projectPath, file)
-	if _, err := os.Stat(path); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
+	path, format, keys, err := siteEnvFile(projectPath)
+	if path == "" || err != nil {
 		return err
 	}
 	values := envfile.Unquoted(envfile.Values(path, format))
@@ -85,4 +70,29 @@ func MoveSiteURL(projectPath, domain string, secured bool, oldPort int) error {
 		scheme = "https"
 	}
 	return syncMainEnvOverrides(projectPath, domain, scheme)
+}
+
+// siteEnvFile is the env file a checkout's addresses live in and the keys that
+// hold them, with an empty path when it has none.
+func siteEnvFile(projectPath string) (path, format string, keys []string, err error) {
+	file, urlKey := URLTargetFor(projectPath)
+	keys = []string{urlKey}
+	if name, ok := DetectFrameworkForDir(projectPath); ok {
+		if fw, ok := GetFrameworkForDir(name, projectPath); ok && fw != nil {
+			// WordPress keeps its address in wp-config.php, not a dotenv file.
+			file, format = fw.Env.ResolveWrite(projectPath)
+			keys = append(keys, fw.Env.WorktreeURLKeys...)
+		}
+	}
+	if !filepath.IsLocal(file) {
+		return "", "", nil, nil
+	}
+	path = filepath.Join(projectPath, file)
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", "", nil, nil
+		}
+		return "", "", nil, err
+	}
+	return path, format, keys, nil
 }

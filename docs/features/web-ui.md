@@ -1,6 +1,6 @@
 # Web UI
 
-Lerd includes a browser dashboard available at **`http://lerd.localhost`**, served by the `lerd-ui` systemd service (started automatically with `lerd install`).
+Lerd includes a browser dashboard available at **`http://lerd.localhost`**, served by the `lerd-ui` systemd service (started automatically with `lerd install`). When [`lerd nginx:ports`](../reference/commands.md) has moved nginx off port 80, the address names the port, as in `http://lerd.localhost:18080`, and so do the links to your sites. `lerd dashboard` always opens the right one.
 
 ```bash
 lerd dashboard   # open the dashboard in its own window

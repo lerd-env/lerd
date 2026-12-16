@@ -555,6 +555,8 @@ fi
 moved_url=$(sed -n 's/^APP_URL=//p' "$DEMO_DIR/.env" | tr -d '"')
 check "8.44 APP_URL names the new port" test "$moved_url" = "$url$port_suffix"
 check_out "8.44 the site's own PHP reaches it at that address" '^200' lerd php -r 'stream_context_set_default(["ssl" => ["verify_peer" => false, "verify_peer_name" => false]]); echo substr(get_headers($argv[1])[0], 9, 3);' "$url$port_suffix"
+check_out "8.44 the dashboard answers on the new port" '^200$' curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://lerd.localhost:18080/
+check_out "8.44 and gives sites the port to open on" '"url_port":18' curl -s --max-time 10 http://127.0.0.1:7073/api/sites
 check "lerd nginx:ports default brings 80 and 443 back" lerd nginx:ports default
 check "8.44 APP_URL drops the port again" grep -qE "^APP_URL=\"?$url\"?\$" "$DEMO_DIR/.env"
 expect_200 "$url"

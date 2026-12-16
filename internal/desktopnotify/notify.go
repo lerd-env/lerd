@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/geodro/lerd/internal/dashboard"
 )
 
 //go:embed icon.png
@@ -81,7 +83,7 @@ func pwaSchemeURL(route string) string {
 // installed: the friendly nginx vhost the rest of lerd opens (lerd dashboard),
 // not the raw loopback address.
 func browserURL(route string) string {
-	return "http://lerd.localhost/" + strings.TrimPrefix(route, "/")
+	return dashboard.VhostURL() + "/" + strings.TrimPrefix(route, "/")
 }
 
 // UrgencyFromString maps lerd's notification urgency strings to the DBus hint.

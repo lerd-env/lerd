@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -59,5 +60,44 @@ func TestSiteAddress_NamesTheMovedPort(t *testing.T) {
 	}
 	if got := siteAddress(config.Site{Domains: []string{"a.test"}, Secured: true}); got != "https://a.test:18443" {
 		t.Errorf("siteAddress = %s", got)
+	}
+}
+
+// lerd env writes a service's address for the app and the browser alike, so on
+// moved ports it names nginx's, never the container's own.
+func TestApplyServiceDomainEnv_NamesAMovedPort(t *testing.T) {
+	moveShareNginxPorts(t)
+	updates := map[string]string{
+		"AWS_ENDPOINT": "http://lerd-rustfs:9000",
+		"AWS_URL":      "http://localhost:9000/shop",
+		"ALREADY":      "https://rustfs.test:18443/shop",
+	}
+	applyServiceDomainEnv(updates, map[string]string{"rustfs": "rustfs.test"}, map[string]int{"rustfs": 9000}, map[string]int{"rustfs": 9000})
+	want := map[string]string{
+		"AWS_ENDPOINT": "https://rustfs.test:18443",
+		"AWS_URL":      "https://rustfs.test:18443/shop",
+		"ALREADY":      "https://rustfs.test:18443/shop",
+	}
+	if !reflect.DeepEqual(updates, want) {
+		t.Errorf("got %v, want %v", updates, want)
+	}
+}
+
+// A shared page's file URLs carry the moved port too, and have to be rewritten
+// all the same.
+func TestServiceDomainURLRe_MatchesAMovedPort(t *testing.T) {
+	moveShareNginxPorts(t)
+	s := &shareStorage{bucket: "shop", host: "rustfs.test:18443", port: "9000", domain: serviceDomainURLRe("rustfs.test")}
+	got := string(s.rewrite([]byte(`<img src="https://rustfs.test:18443/shop/a.png">`), "demo.example.com"))
+	if strings.Contains(got, "rustfs.test") {
+		t.Errorf("the file URL stayed local: %s", got)
+	}
+}
+
+func moveShareNginxPorts(t *testing.T) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := saveNginxPorts(18080, 18443); err != nil {
+		t.Fatal(err)
 	}
 }

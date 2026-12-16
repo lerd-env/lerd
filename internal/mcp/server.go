@@ -469,6 +469,7 @@ func execSites() (any, *rpcError) {
 		PHPVersion      string         `json:"php_version"`
 		NodeVersion     string         `json:"node_version"`
 		TLS             bool           `json:"tls"`
+		URL             string         `json:"url"`
 		Framework       string         `json:"framework,omitempty"`
 		CustomContainer bool           `json:"custom_container,omitempty"`
 		ContainerPort   int            `json:"container_port,omitempty"`
@@ -532,6 +533,7 @@ func execSites() (any, *rpcError) {
 			PHPVersion:      e.PHPVersion,
 			NodeVersion:     e.NodeVersion,
 			TLS:             e.Secured,
+			URL:             config.SiteURL(e.PrimaryDomain(), e.Secured),
 			Framework:       e.FrameworkName,
 			CustomContainer: e.ContainerPort > 0,
 			ContainerPort:   e.ContainerPort,
@@ -2459,13 +2461,11 @@ func execToggleSecure(args map[string]any, secured bool) (any, *rpcError) {
 	if err := siteops.SetSecured(site, secured); err != nil {
 		return toolErr(err.Error()), nil
 	}
-	scheme := "http"
 	state := "Unsecured"
 	if secured {
-		scheme = "https"
 		state = "Secured"
 	}
-	return toolOK(fmt.Sprintf("%s: %s://%s", state, scheme, site.PrimaryDomain())), nil
+	return toolOK(fmt.Sprintf("%s: %s", state, config.SiteURL(site.PrimaryDomain(), secured))), nil
 }
 
 func execXdebugToggle(args map[string]any, enable bool) (any, *rpcError) {

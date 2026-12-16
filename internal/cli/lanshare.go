@@ -1164,7 +1164,8 @@ func rewriteLoopbackURLs(body []byte, origin string, forwards func(port string) 
 // with the terminators of the loopback patterns, so rewriting it to the
 // loopback port the service is published on hands it to rewriteLoopbackURLs.
 func serviceDomainURLRe(domain string) *regexp.Regexp {
-	d := regexp.QuoteMeta(domain)
+	// With nginx off 443 the address names its port.
+	d := regexp.QuoteMeta(domain) + "(?:" + regexp.QuoteMeta(strings.TrimPrefix(config.SiteURL(domain, true), "https://"+domain)) + ")?"
 	return regexp.MustCompile(`https?:(?:(//)` + d + `([/"'<>?#;)\s])|(\\/\\/)` + d + `(\\/|["'<>&]))`)
 }
 

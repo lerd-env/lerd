@@ -153,17 +153,13 @@ func migrateSiteTLD(oldTLD, newTLD string, forceUnsecure bool) []string {
 			removeStaleCerts(oldPrimary)
 		}
 
-		scheme := "http"
-		if s.Secured {
-			scheme = "https"
-		}
 		if err := config.SyncSiteURL(s.Path, newPrimary, s.Secured); err != nil {
 			fmt.Printf("    WARN: %s: update .env: %v\n", s.Name, err)
 		}
 		_ = config.SyncProjectDomains(s.Path, s.Domains, newTLD)
 		RefreshInstanceValues(&s)
 
-		feedback.Note(fmt.Sprintf("%s: %s → %s://%s", s.Name, oldPrimary, scheme, newPrimary))
+		feedback.Note(fmt.Sprintf("%s: %s → %s", s.Name, oldPrimary, config.SiteURL(newPrimary, s.Secured)))
 		changed = append(changed, s.Name)
 	}
 	return changed

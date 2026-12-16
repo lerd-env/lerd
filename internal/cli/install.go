@@ -14,6 +14,7 @@ import (
 	"github.com/geodro/lerd/internal/certs"
 	"github.com/geodro/lerd/internal/composer"
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/dashboard"
 	"github.com/geodro/lerd/internal/desktopapp"
 	"github.com/geodro/lerd/internal/dns"
 	"github.com/geodro/lerd/internal/feedback"
@@ -1170,7 +1171,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	feedback.Begin()
 	feedback.Done("lerd installation complete")
 	feedback.Begin()
-	feedback.Note("Dashboard: " + feedback.Val("http://lerd.localhost"))
+	feedback.Note("Dashboard: " + feedback.Val(dashboard.VhostURL()))
 	feedback.Note("Terminal:  " + feedback.Val("lerd tui"))
 	feedback.Begin()
 	return nil

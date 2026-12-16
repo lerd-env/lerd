@@ -49,7 +49,7 @@ func DefaultServiceDomain(name string) string {
 // the app container and the browser, empty when the service has no domain.
 func ServiceDomainURL(name string) string {
 	if domain := config.ServiceDomain(name); domain != "" {
-		return "https://" + domain
+		return config.SiteURL(domain, true)
 	}
 	return ""
 }
@@ -255,7 +255,7 @@ func waitDomainServed(domain string, timeout time.Duration) bool {
 	}
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		resp, err := client.Get("https://" + domain + "/") //nolint:noctx
+		resp, err := client.Get(config.SiteURL(domain, true) + "/") //nolint:noctx
 		if resp != nil {
 			_ = resp.Body.Close()
 		}

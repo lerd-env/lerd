@@ -163,3 +163,39 @@ func TestMoveSiteURL_FollowsInTheFrameworksOwnFile(t *testing.T) {
 		t.Errorf("WP_HOME kept the old port:\n%s", b)
 	}
 }
+
+// A bucket's URLs live in the site's env, under whatever keys the framework uses.
+func TestMoveServiceURLs_FollowTheHTTPSPort(t *testing.T) {
+	isolateConfig(t)
+	cfg, err := LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Services == nil {
+		cfg.Services = map[string]ServiceConfig{}
+	}
+	cfg.Services["rustfs"] = ServiceConfig{Domain: "s3.test"}
+	if err := SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	home := "AWS_ENDPOINT=https://s3.test\nAWS_URL=https://s3.test/shop\nCDN=https://s3.test.example.com/x\nCONSOLE=https://s3.test:9443\nAWS_BUCKET=shop\n"
+	env := writeEnv(t, dir, home)
+	useNginxPorts(t, 18080, 18443)
+	if err := MoveServiceURLs(dir, 443); err != nil {
+		t.Fatal(err)
+	}
+	wantEnvLines(t, env, "AWS_ENDPOINT=https://s3.test:18443", "AWS_URL=https://s3.test:18443/shop",
+		"CDN=https://s3.test.example.com/x", "CONSOLE=https://s3.test:9443", "AWS_BUCKET=shop")
+
+	useNginxPorts(t, 80, 443)
+	if err := MoveServiceURLs(dir, 18443); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(env); string(b) != home {
+		t.Errorf("env did not come back:\n%s", b)
+	}
+	if err := MoveServiceURLs(t.TempDir(), 18443); err != nil {
+		t.Errorf("a checkout without an env file: %v", err)
+	}
+}

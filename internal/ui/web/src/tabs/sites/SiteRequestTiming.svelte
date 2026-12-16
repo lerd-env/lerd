@@ -20,7 +20,7 @@
   import { debugCaptureEnabled, setDebugCapture } from '$stores/queries';
   import { debugLens, debugSearch } from '$stores/debugLens';
   import { goToTab } from '$stores/route';
-  import { activeWorktreeDomain, type Site } from '$stores/sites';
+  import { activeWorktreeDomain, siteURL, type Site } from '$stores/sites';
   import { tooltip } from '$lib/tooltip';
   import { watchRequests, wsMessage } from '$lib/ws';
   import { m } from '../../paraglide/messages.js';
@@ -233,7 +233,7 @@
   let profileFailed = $state(false);
   function routeUrl(r: RouteStat): string {
     if (r.method !== 'GET' || !r.example) return '';
-    return `${site.tls ? 'https' : 'http'}://${targetDomain}${r.example}`;
+    return siteURL(site, targetDomain) + r.example;
   }
   // Profiling a route hands over to SPX once the capture is on disk, so the
   // report the user lands on is the request they just triggered. A route with
@@ -542,7 +542,7 @@
   {/if}
 </section>
 
-<RequestInspectModal {site} request={inspecting} origin={canProfile ? `${site.tls ? 'https' : 'http'}://${targetDomain}` : ''} onclose={() => (inspecting = null)} />
+<RequestInspectModal {site} request={inspecting} origin={canProfile ? siteURL(site, targetDomain) : ''} onclose={() => (inspecting = null)} />
 
 <Modal open={excludesOpen} title={m.sites_timing_excluded()} onclose={() => (excludesOpen = false)}>
   <div class="px-5 py-4">
