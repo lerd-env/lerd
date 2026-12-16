@@ -109,20 +109,24 @@ func installMise(pins *pinnedTools, home string, w io.Writer) error {
 }
 
 // installShimmedTool downloads a pinned .tar.xz and swaps in the binary it holds.
-// The binary can share its shim's name, so it is unpacked to a temporary file.
+// It works in a directory of its own, so two updates at once cannot touch each
+// other's files.
 func installShimmedTool(pins *pinnedTools, name string, shim tools.Shim, w io.Writer) error {
-	dest := tools.Path(name)
-	archive := dest + ".tar.xz"
-	defer os.Remove(archive)
+	stage, err := os.MkdirTemp(config.BinDir(), name+"-")
+	if err != nil {
+		return fmt.Errorf("%s install: %w", name, err)
+	}
+	defer os.RemoveAll(stage)
+	archive := filepath.Join(stage, "archive.tar.xz")
 	v, err := pins.download(name, archive, 0644, w)
 	if err != nil {
 		return fmt.Errorf("%s download: %w", name, err)
 	}
-	defer os.Remove(dest + ".new")
-	if err := extractTarXz(archive, shim.Command, dest+".new"); err != nil {
+	bin := filepath.Join(stage, shim.Command)
+	if err := extractTarXz(archive, shim.Command, bin); err != nil {
 		return fmt.Errorf("%s extract: %w", name, err)
 	}
-	if err := os.Rename(dest+".new", dest); err != nil {
+	if err := os.Rename(bin, tools.Path(name)); err != nil {
 		return fmt.Errorf("%s install: %w", name, err)
 	}
 	_ = tools.WriteStamp(name, v)

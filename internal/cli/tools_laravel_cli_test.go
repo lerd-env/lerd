@@ -3,6 +3,7 @@ package cli
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -175,5 +176,28 @@ func TestInstallLaravelCLI_needsNoHostTools(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if err := updateTool(laravelCLIRelease(t, "0.5.5"), "laravel-cli"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The dashboard and tools:update can install the same tool at once. A second
+// install that runs while the first is about to unpack must not take its files.
+func TestInstallLaravelCLI_overlappingInstallsBothFinish(t *testing.T) {
+	laravelCLIHome(t)
+	orig := verifiedDownload
+	t.Cleanup(func() { verifiedDownload = orig })
+	var second error
+	overlapped := false
+	verifiedDownload = func(ctx context.Context, url, dest string, mode os.FileMode, digest string, w io.Writer) error {
+		err := orig(ctx, url, dest, mode, digest, w)
+		if !overlapped {
+			overlapped = true
+			second = updateTool(laravelCLIRelease(t, "0.5.5"), "laravel-cli")
+		}
+		return err
+	}
+
+	first := updateTool(laravelCLIRelease(t, "0.5.5"), "laravel-cli")
+	if first != nil || second != nil {
+		t.Errorf("overlapping installs: first = %v, second = %v", first, second)
 	}
 }
