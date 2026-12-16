@@ -1,0 +1,110 @@
+package cli
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+
+	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
+	"github.com/spf13/cobra"
+)
+
+// nginxPair is the HTTP and HTTPS host ports an install was told to use.
+type nginxPair struct{ http, https int }
+
+// installPortFlags reads --http-port and --https-port, nil when neither is given.
+// One alone keeps the other port as it is. A port to move to has to be free, one
+// that stays is left to the port check every install makes.
+func installPortFlags(cmd *cobra.Command) (*nginxPair, error) {
+	if !cmd.Flags().Changed("http-port") && !cmd.Flags().Changed("https-port") {
+		return nil, nil
+	}
+	oldHTTP, oldHTTPS := config.NginxPorts()
+	pair := nginxPair{oldHTTP, oldHTTPS}
+	if cmd.Flags().Changed("http-port") {
+		pair.http, _ = cmd.Flags().GetInt("http-port")
+	}
+	if cmd.Flags().Changed("https-port") {
+		pair.https, _ = cmd.Flags().GetInt("https-port")
+	}
+	if _, _, err := parseNginxPorts([]string{strconv.Itoa(pair.http), strconv.Itoa(pair.https)}); err != nil {
+		return nil, err
+	}
+	var moved []int
+	for _, p := range []int{pair.http, pair.https} {
+		if p != oldHTTP && p != oldHTTPS {
+			moved = append(moved, p)
+		}
+	}
+	if err := refuseTakenNginxPorts(portsNginxRunningFn(), moved...); err != nil {
+		return nil, err
+	}
+	return &pair, nil
+}
+
+// mayOfferHighPorts is true on a first install only. install.sh can have written
+// config.yaml by then, so it goes by the record a finished install leaves.
+func mayOfferHighPorts(fromUpdate bool) bool { return !fromUpdate && readInstalledVersion() == "" }
+
+// offerHighPorts asks whether to serve on high ports when another program holds
+// 80 or 443, nil when there is nothing to ask or the answer is no.
+func offerHighPorts(conflicts []PortCheck, portList string, ask func(question string, defaultYes bool) (yes, answered bool)) *nginxPair {
+	if !slices.ContainsFunc(conflicts, func(c PortCheck) bool { return c.Container == podman.WebServerUnit }) {
+		return nil
+	}
+	pair := freeHighPorts(portList)
+	yes, _ := ask(fmt.Sprintf("Or serve sites on ports %d and %d instead, as in https://myapp.test:%d?", pair.http, pair.https, pair.https), false)
+	if !yes {
+		return nil
+	}
+	return &pair
+}
+
+// freeHighPorts is 18080 and 18443, or the next pair up nothing listens on.
+func freeHighPorts(portList string) nginxPair {
+	pair := nginxPair{18080, 18443}
+	for PortInUseIn(strconv.Itoa(pair.http), portList) || PortInUseIn(strconv.Itoa(pair.https), portList) {
+		pair.http, pair.https = pair.http+1, pair.https+1
+	}
+	return pair
+}
+
+// withoutMovedPorts drops the conflicts on ports nginx no longer wants.
+func withoutMovedPorts(conflicts []PortCheck, pair *nginxPair) []PortCheck {
+	if pair == nil {
+		return conflicts
+	}
+	var left []PortCheck
+	for _, c := range conflicts {
+		if c.Container != podman.WebServerUnit || c.Port == strconv.Itoa(pair.http) || c.Port == strconv.Itoa(pair.https) {
+			left = append(left, c)
+		}
+	}
+	return left
+}
+
+// saveInstallPorts records the ports before the root step, which reads them. That
+// creates config.yaml, and its presence makes the next run skip the DNS question,
+// so a first install cut short there keeps the answer already given.
+func saveInstallPorts(pair nginxPair, firstInstall, wantDNS bool) error {
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		return err
+	}
+	cfg.Nginx.HTTPPort, cfg.Nginx.HTTPSPort = pair.http, pair.https
+	if firstInstall {
+		cfg.DNS.Enabled, cfg.DNS.TLD = wantDNS, "test"
+		if !wantDNS {
+			cfg.DNS.TLD = "localhost"
+		}
+	}
+	return config.SaveGlobal(cfg)
+}
+
+// followInstallPorts moves the sites' URLs when a reinstall changed the ports.
+func followInstallPorts(ports *nginxPair, old nginxPair) {
+	if ports != nil && *ports != old {
+		portsFollowFn(old.http, old.https)
+	}
+}

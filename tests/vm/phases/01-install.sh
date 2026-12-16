@@ -161,3 +161,11 @@ lerd stop </dev/null >/dev/null 2>&1
 mv "$cfg.ports" "$cfg"
 # Back on 80 and 443, this install lowers the limit and writes the drop-in again.
 check_out "lerd install puts nginx back on 443 for the phases after this" '(127\.0\.0\.1|0\.0\.0\.0):443' bash -c 'lerd install && podman port lerd-nginx'
+
+check_out "the same port given twice is refused" 'two different ports' lerd install --http-port 18080 --https-port 18080
+check_out "1.23 and the ports stay as they were" 'HTTPS: 443' lerd nginx:ports
+check "lerd install takes the ports as options" lerd install --http-port 18080 --https-port 18443
+check_out "1.23 nginx is published on them" ':18443' podman port lerd-nginx
+check "lerd nginx:ports default puts 80 and 443 back" lerd nginx:ports default
+# The offer needs a person at a terminal, as the desktop app's does.
+skip "1.24 a first install offers high ports when 80 is taken" "by hand, at a terminal on a guest without lerd"

@@ -1187,6 +1187,91 @@ _macos_apps() {
   grep -q "^asked=$" "$d/calls"
 }
 
+# ── --http-port / --https-port ────────────────────────────────────────────────
+
+# _install_with runs main against a fake binary that records its arguments, with
+# every question and prerequisite out of the way.
+_install_with() {
+  local d="$BATS_TMPDIR/ports-$$"
+  mkdir -p "$d"
+  printf '#!/usr/bin/env bash\n[ "$1" = install ] && echo "$*" >> "%s/calls"\nexit 0\n' "$d" > "$d/new-lerd"
+  chmod +x "$d/new-lerd"
+  INSTALL_DIR="$d/bin"
+  installed_version() { echo "${ALREADY_INSTALLED:-}"; }
+  have_tty() { return 1; }
+  ask_dns_mode() { :; }
+  ask_php_runtime() { :; }
+  check_prerequisites() { :; }
+  podman() { :; }
+  add_to_path() { :; }
+  star_note() { :; }
+  setup_omarchy() { :; }
+  apply_php_runtime() { :; }
+  run main --local "$d/new-lerd" "$@"
+  calls="$(cat "$d/calls" 2>/dev/null || true)"
+  rm -rf "$d"
+}
+
+@test "the port options reach lerd install" {
+  _install_with --http-port 18080 --https-port=18443
+  [ "$status" -eq 0 ]
+  [ "$calls" = "install --dns managed --http-port 18080 --https-port 18443" ]
+}
+
+@test "one port option is passed on alone" {
+  _install_with --https-port 18443
+  [ "$status" -eq 0 ]
+  [ "$calls" = "install --dns managed --https-port 18443" ]
+}
+
+@test "no port option leaves lerd install to its defaults" {
+  _install_with
+  [ "$status" -eq 0 ]
+  [ "$calls" = "install --dns managed" ]
+}
+
+@test "a bad port is refused before anything is installed" {
+  local bad
+  for bad in "--http-port abc" "--http-port 0" "--https-port 65536" "--http-port 18080 --https-port 18080" "--http-port 443" "--http-port="; do
+    # shellcheck disable=SC2086
+    _install_with $bad
+    [ "$status" -eq 1 ]
+    [ -z "$calls" ]
+    [[ "$output" == *"expected a number"* || "$output" == *"two different ports"* || "$output" == *"requires a port number"* ]]
+  done
+}
+
+@test "a port that belongs to the other protocol is refused before anything is installed" {
+  _install_with --http-port 443 --https-port 18443
+  [ "$status" -eq 1 ]
+  [ -z "$calls" ]
+  [[ "$output" == *"port 443 is for HTTPS"* ]]
+  _install_with --http-port 18080 --https-port 80
+  [ "$status" -eq 1 ]
+  [ -z "$calls" ]
+  [[ "$output" == *"port 80 is for HTTP"* ]]
+}
+
+@test "a port option without a value names the option" {
+  run bash "$INSTALLER" --http-port
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"--http-port requires a port number"* ]]
+}
+
+@test "the port options are refused on an update" {
+  run bash "$INSTALLER" --update --http-port 18080 --https-port 18443
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"lerd nginx:ports"* ]]
+}
+
+@test "the port options point an installed lerd at nginx:ports" {
+  ALREADY_INSTALLED=2.0.0
+  _install_with --http-port 18080 --https-port 18443
+  [ "$status" -eq 1 ]
+  [ -z "$calls" ]
+  [[ "$output" == *"lerd nginx:ports 18080 18443"* ]]
+}
+
 @test "apply_php_runtime leaves a container install alone" {
   local d; d="$(_fake_lerd_dir)"
   INSTALL_DIR="$d"; BINARY="lerd"; PHP_RUNTIME="container"

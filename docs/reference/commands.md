@@ -4,7 +4,7 @@
 
 | Command | Description |
 |---|---|
-| `lerd install` | One-time setup: directories, network, binaries, DNS, nginx, watcher |
+| `lerd install` | One-time setup: directories, network, binaries, DNS, nginx, watcher. `--http-port` and `--https-port` serve sites on other host ports, and a first install offers high ones when another program holds 80 or 443 |
 | `lerd start` | Start DNS, nginx, PHP-FPM containers, and all installed services; warns about port conflicts, and discloses every image it is about to pull or rebuild with its download size before building or pulling any that are missing |
 | `lerd start --dry-run` | Report the images a start would pull or rebuild, with their sizes, and exit without downloading or starting anything |
 | `lerd --no-pull <command>` | Global flag: skip image pulls and rebuilds unless the image is missing outright, so a metered connection is never spent refreshing something that already works. `LERD_OFFLINE=1` does the same for the dashboard, the watcher and the MCP server. Deferred PHP image rebuilds are picked up by the next `lerd php:rebuild` |

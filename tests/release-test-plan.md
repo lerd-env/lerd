@@ -328,6 +328,10 @@ Then the ways in that are not a terminal:
 - [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443`, no
       `/etc/sysctl.d/99-lerd-ports.conf` and the limit back at 1024, `lerd install`
       leaves both alone and nginx is published on 18443
+- [ ] `lerd install --http-port 18080 --https-port 18443` publishes nginx there,
+      and the same port given twice is refused with the ports unchanged
+- [ ] A first install with another program on port 80 asks whether to serve on
+      18080 and 18443: yes publishes nginx there, Enter keeps 80 and 443
 
 ---
 

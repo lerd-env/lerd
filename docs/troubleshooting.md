@@ -265,6 +265,8 @@ cat "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/networks/aardvark-dns/ler
 
 Another web server, often a distro Apache or nginx, or XAMPP, already holds port 80 or 443, so lerd's nginx cannot start and Podman reports `listen tcp 0.0.0.0:80: bind: address already in use`. During `lerd install` the same conflict ends the run with `lerd-nginx did not start, so no site is served: port 80/443 is already in use by …`, naming the process when lerd can see it, or a running system nginx, httpd, apache2, caddy or lighttpd service as the likely cause. A listener owned by root is hidden from `ss` without sudo, so the message always gives the `sudo` command that shows the real owner.
 
+To leave the other server running, move lerd instead: `lerd nginx:ports 18080 18443`, and open sites at `https://myapp.test:18443`. A first install offers this itself when it finds 80 or 443 taken.
+
 `lerd start` checks for port conflicts before starting containers. If another process is already using a required port, you'll see a warning:
 
 ```
