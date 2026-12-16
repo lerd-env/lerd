@@ -160,4 +160,4 @@ check_out "1.22 with nginx on high ports, lerd install leaves the port limit alo
 lerd stop </dev/null >/dev/null 2>&1
 mv "$cfg.ports" "$cfg"
 # Back on 80 and 443, this install lowers the limit and writes the drop-in again.
-lerd install </dev/null >/dev/null 2>&1
+check_out "lerd install puts nginx back on 443 for the phases after this" '(127\.0\.0\.1|0\.0\.0\.0):443' bash -c 'lerd install && podman port lerd-nginx'
