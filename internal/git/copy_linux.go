@@ -1,6 +1,12 @@
 package git
 
-import "os/exec"
+import (
+	"errors"
+	"os/exec"
+)
+
+// cloneTree has no whole-tree clone on Linux; cp --reflink=auto covers it.
+func cloneTree(string, string) error { return errors.ErrUnsupported }
 
 // reflinkCopyCmd copies src to dst with GNU cp, sharing blocks where the
 // filesystem supports it.

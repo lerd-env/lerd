@@ -19,11 +19,14 @@ import (
 	nodeDet "github.com/geodro/lerd/internal/node"
 )
 
-// CopyTree copies src to dst recursively. It first tries a reflink-aware
-// fast path via cp, which is near-instant on btrfs, XFS with reflink=1,
-// and APFS. Falls back to a plain recursive Go copy elsewhere. dst must
-// not already exist.
+// CopyTree copies src to dst recursively. On macOS it first clones the whole
+// tree with one clonefile call, then tries a reflink-aware cp, which is
+// near-instant on btrfs, XFS with reflink=1, and APFS. Falls back to a plain
+// recursive Go copy elsewhere. dst must not already exist.
 func CopyTree(src, dst string) error {
+	if err := cloneTree(src, dst); err == nil {
+		return nil
+	}
 	if err := copyTreeCP(src, dst); err == nil {
 		return nil
 	}
