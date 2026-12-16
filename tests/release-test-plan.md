@@ -940,6 +940,8 @@ lerd worktree add -b feat-x
       vhost in place, still serving its own branch
 - [ ] A worktree's `.lerd.local.yaml` that lerd emptied to `{}` is written back as
       plain YAML on the next change, not in braces
+- [ ] A plain `git worktree add` is named by its branch in the watcher log from
+      the first `Worktree added` line, never `detached-0000000`
 
 ---
 

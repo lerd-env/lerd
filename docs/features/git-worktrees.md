@@ -62,7 +62,7 @@ In the dashboard, a worktree tab's remove button asks for confirmation first. On
 
 Whether you use `lerd worktree add` or the bare `git` command, the daemon's watcher (`lerd-watcher`) sees the new entry under `.git/worktrees/` and runs the same setup steps in this order:
 
-1. Wait for `HEAD` to be a final ref or SHA, git writes `gitdir`/`HEAD` over multiple steps and the watcher must avoid acting on a half-written detached state.
+1. Wait for `HEAD` to be a final ref or SHA, git writes `gitdir`/`HEAD` over multiple steps and the watcher must avoid acting on a half-written detached state, including the all-zero placeholder git writes into `HEAD` before it points it at the branch.
 2. Copy main's SQLite database into the worktree when the project runs on one, together with its `-wal` file when present. The file is gitignored, so git never brings it along, and without it the site fails its first request. The path comes from the framework's declared env keys, the same way `lerd doctor` finds it; an absolute or in-memory path is left alone, and a worktree that already has its file keeps it.
 3. Seed `vendor/` and `node_modules/` from the main repo when the worktree's `composer.lock` / JS lockfile matches main's, using reflinks where the filesystem supports them (btrfs, xfs-reflink, APFS) and a plain copy elsewhere.
 4. Copy any path the main repo's `.lerd.yaml` lists in `worktree_include`, for gitignored files the app needs that git doesn't check out (see [extra files](#extra-files-in-a-worktree) below).
