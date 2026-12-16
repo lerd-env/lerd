@@ -36,7 +36,9 @@ func Apply(s string, ctx Ctx) string {
 	if ctx.Bucket != "" {
 		s = strings.ReplaceAll(s, "{{bucket}}", ctx.Bucket)
 	}
-	if ctx.Domain != "" {
+	// A registry entry older than AddSite's check can hold a domain the shell
+	// would run part of, so that one is never expanded.
+	if ctx.Domain != "" && config.StripDomainForbidden(ctx.Domain) == ctx.Domain {
 		s = strings.ReplaceAll(s, "{{domain}}", ctx.Domain)
 	}
 	if ctx.Scheme != "" {

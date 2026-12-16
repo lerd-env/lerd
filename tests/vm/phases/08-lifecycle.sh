@@ -510,3 +510,30 @@ check_out "and leaves them out of its domain" '^vm-odd-copy\.' site_host "$odd_d
 expect_200 8.42 "$(site_url "$odd_dir")"
 (cd "$odd_dir" && lerd unlink </dev/null >/dev/null 2>&1)
 rm -rf "${PROJECTS:?}/vm odd (copy)"
+
+# A site linked before lerd refused such a domain keeps it in the registry.
+old_dir=$PROJECTS/vmolddomain
+old_fw=$HOME/.config/lerd/frameworks/vmolddomain.yaml
+mkdir -p "$old_dir/public" && echo "<?php echo 'ok';" >"$old_dir/public/index.php"
+touch "$old_dir/vmolddomain.txt"
+cat >"$old_fw" <<'EOF'
+name: vmolddomain
+label: Old domain
+public_dir: public
+detect:
+  - file: vmolddomain.txt
+commands:
+  - name: hello
+    label: Hello
+    command: echo ran for {{domain}}
+EOF
+(cd "$old_dir" && lerd link </dev/null >/dev/null 2>&1)
+check_out "a command gets the site's domain" 'ran for vmolddomain\.' bash -c "cd '$old_dir' && lerd run hello"
+sed -i 's/- vmolddomain\.\(test\|localhost\)$/- x$(id>marker).\1/' "$HOME/.local/share/lerd/sites.yaml"
+check_out "an older lerd's domain is in the registry" 'id>marker' grep -F 'x$(id>marker)' "$HOME/.local/share/lerd/sites.yaml"
+check_out "the command still runs" 'ran for' bash -c "cd '$old_dir' && lerd run hello"
+check "8.43 without running what the domain holds" test ! -e "$old_dir/marker"
+sed -i 's/- x$(id>marker)\./- vmolddomain./' "$HOME/.local/share/lerd/sites.yaml"
+(cd "$old_dir" && lerd unlink </dev/null >/dev/null 2>&1)
+rm -f "$old_fw"
+rm -rf "${PROJECTS:?}/vmolddomain"
