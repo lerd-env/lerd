@@ -701,6 +701,8 @@ Removing a service and what it leaves behind:
       lerd's redis
 - [ ] The MCP `service` tool has no `external` action, and its `use`
       points a site at a server added with `lerd service external`
+- [ ] MCP `db restore` answers, `db restore_status` says done, and killing the
+      MCP server during a restore does not stop the load
 
 ---
 
