@@ -73,6 +73,59 @@ func TestHandleNewEntry_DedupsConcurrentCalls(t *testing.T) {
 	}
 }
 
+// git worktree add writes a null object id into HEAD as a placeholder before
+// pointing it at the branch; a worktree set up from that is named detached-0000000.
+func TestHandleNewEntry_waitsPastGitsNullHEADPlaceholder(t *testing.T) {
+	site := t.TempDir()
+	checkout := t.TempDir()
+	entryDir := filepath.Join(site, ".git", "worktrees", "feat")
+	if err := os.MkdirAll(entryDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(entryDir, "gitdir"), []byte(filepath.Join(checkout, ".git")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	headPath := filepath.Join(entryDir, "HEAD")
+	if err := os.WriteFile(headPath, []byte("0000000000000000000000000000000000000000\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(700*time.Millisecond, func() {
+		_ = os.WriteFile(headPath, []byte("ref: refs/heads/feat\n"), 0o644)
+	})
+
+	var seen string
+	handleNewEntry(entryDir, site, "feat", func(_, _ string) {
+		data, _ := os.ReadFile(headPath)
+		seen = string(data)
+	})
+
+	if seen != "ref: refs/heads/feat\n" {
+		t.Errorf("onAdded saw HEAD %q, want the branch ref git writes after its placeholder", seen)
+	}
+}
+
+func TestHandleNewEntry_acceptsARealDetachedHEAD(t *testing.T) {
+	site := t.TempDir()
+	checkout := t.TempDir()
+	entryDir := filepath.Join(site, ".git", "worktrees", "feat")
+	if err := os.MkdirAll(entryDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(entryDir, "gitdir"), []byte(filepath.Join(checkout, ".git")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(entryDir, "HEAD"), []byte("00a0222d04e0222d04e0222d04e0222d04e02220\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	handleNewEntry(entryDir, site, "feat", func(_, _ string) {})
+
+	if waited := time.Since(start); waited > 400*time.Millisecond {
+		t.Errorf("a real detached commit waited %s, want onAdded right away", waited)
+	}
+}
+
 func TestWatchWorktrees_HEADWriteTriggersChangedForExistingWorktree(t *testing.T) {
 	site := t.TempDir()
 	checkout := t.TempDir()
