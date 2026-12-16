@@ -1,6 +1,10 @@
 package cli
 
 import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -99,5 +103,42 @@ func moveShareNginxPorts(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if err := saveNginxPorts(18080, 18443); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A share in a terminal is its own process, so nothing restarts it when nginx moves.
+func TestStartHostProxy_FollowsNginxToAnotherPort(t *testing.T) {
+	serve := func(name string) int {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, name) }))
+		t.Cleanup(srv.Close)
+		return proxyPort(t, srv.URL)
+	}
+	before, after := serve("old"), serve("new")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := saveNginxPorts(before, 1); err != nil {
+		t.Fatal(err)
+	}
+	port, stop, err := startHostProxy("mysite.test", config.NginxPorts, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	get := func() string {
+		resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/", port))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	if got := get(); got != "old" {
+		t.Fatalf("before the move = %q", got)
+	}
+	if err := saveNginxPorts(after, 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(); got != "new" {
+		t.Errorf("after the move = %q", got)
 	}
 }

@@ -155,7 +155,7 @@ wait
 		t.Fatal(err)
 	}
 	target := shareTarget{name: "acme", domain: "acme.test"}
-	cmd, stop, err := buildTunnelCommand(tool, "", target, 80, 443, true)
+	cmd, stop, err := buildTunnelCommand(tool, "", target, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestPluginShareTool_exitWithoutAURLReportsWhatItSaid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd, stop, err := buildTunnelCommand(tool, "", shareTarget{name: "acme", domain: "acme.test"}, 80, 443, true)
+	cmd, stop, err := buildTunnelCommand(tool, "", shareTarget{name: "acme", domain: "acme.test"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestPluginShareTool_getsItsOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd, stop, err := buildTunnelCommand(tool, "", shareTarget{name: "acme", domain: "acme.test"}, 80, 443, true)
+	cmd, stop, err := buildTunnelCommand(tool, "", shareTarget{name: "acme", domain: "acme.test"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}

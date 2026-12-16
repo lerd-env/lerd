@@ -29,8 +29,9 @@ and 443. Sites are then reached with the port, as in https://myapp.test:18443.
   lerd nginx:ports 18080 18443  Move to these HTTP and HTTPS ports
   lerd nginx:ports default      Go back to 80 and 443
 
-A port another program already holds is refused. If nginx does not start on the
-new ports, the old ones are put back. A port below 1024 can ask for sudo.`,
+A port another program already holds is refused, and so is 443 for HTTP or 80 for
+HTTPS. If nginx does not start on the new ports, the old ones are put back. A
+port below 1024 can ask for sudo.`,
 		Args: cobra.MaximumNArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			if len(args) == 0 {
@@ -74,6 +75,13 @@ func parseNginxPorts(args []string) (httpPort, httpsPort int, err error) {
 	}
 	if ports[0] == ports[1] {
 		return 0, 0, errors.New("HTTP and HTTPS need two different ports")
+	}
+	// Containers reach nginx directly, where 80 and 443 always keep their own protocol.
+	if ports[0] == 443 {
+		return 0, 0, errors.New("port 443 is for HTTPS, give another port for HTTP")
+	}
+	if ports[1] == 80 {
+		return 0, 0, errors.New("port 80 is for HTTP, give another port for HTTPS")
 	}
 	return ports[0], ports[1], nil
 }
@@ -176,7 +184,8 @@ func applyNginxPorts(running bool) error {
 	if err := moveContainerHostsFn(); err != nil {
 		feedback.Warn("pointing containers at nginx: %v", err)
 	}
-	// LAN and public shares live in lerd-ui and keep the ports they started with.
+	// LAN and public shares live in lerd-ui and keep the ports they started with. A
+	// lerd share in a terminal looks them up itself.
 	if services.Mgr.IsActive("lerd-ui") {
 		if err := services.Mgr.Restart("lerd-ui"); err != nil {
 			feedback.Warn("restarting lerd-ui, shares keep the old ports until it restarts: %v", err)

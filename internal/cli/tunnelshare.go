@@ -451,7 +451,6 @@ func TunnelStart(siteName, branch, toolName, baseDomain string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	httpPort, httpsPort := config.NginxPorts()
 	tool, err := resolveTunnelTool(toolName, cfg.Share.DefaultTool, cfg.Share.NgrokToken, cfg.Share.PinggyToken)
 	if err != nil {
 		return "", err
@@ -478,7 +477,7 @@ func TunnelStart(siteName, branch, toolName, baseDomain string) (string, error) 
 		known = "https://" + hostname
 	}
 
-	cmd, stopProxy, err := buildTunnelCommand(tool, tunnelName, target, httpPort, httpsPort, true)
+	cmd, stopProxy, err := buildTunnelCommand(tool, tunnelName, target, true)
 	if err != nil {
 		return "", err
 	}

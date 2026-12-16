@@ -169,11 +169,6 @@ func runShare(args []string, instance string, useNgrok, useCloudflare, useExpose
 	if err != nil {
 		return err
 	}
-	port := cfg.Nginx.HTTPPort
-	if port == 0 {
-		port = 80
-	}
-
 	ngrokToken, pinggyToken := shareTokens(cfg.Share.NgrokToken, cfg.Share.PinggyToken, token, usePinggy || toolName == "pinggy")
 
 	var tool *shareTool
@@ -209,8 +204,7 @@ func runShare(args []string, instance string, useNgrok, useCloudflare, useExpose
 		fmt.Printf("Public URL: https://%s\n\n", tool.domain)
 	}
 
-	_, httpsPort := config.NginxPorts()
-	cmd, stop, err := buildTunnelCommand(tool, tunnelName, target, port, httpsPort, false)
+	cmd, stop, err := buildTunnelCommand(tool, tunnelName, target, false)
 	if err != nil {
 		return err
 	}
@@ -416,12 +410,12 @@ func shareHostname(domain, tld, baseDomain string) (string, error) {
 // func for the local helper proxy the cloudflare/ssh modes need. headless
 // swaps interactive output for parseable logs so a caller can scrape the
 // public URL.
-func buildTunnelCommand(tool *shareTool, tunnelName string, target shareTarget, httpPort, httpsPort int, headless bool) (*exec.Cmd, func(), error) {
+func buildTunnelCommand(tool *shareTool, tunnelName string, target shareTarget, headless bool) (*exec.Cmd, func(), error) {
 	stop := func() {}
 	var cmd *exec.Cmd
 	switch tool.mode {
 	case shareModeNgrok:
-		proxyPort, stopProxy, err := startHostProxy(target.domain, httpPort, httpsPort, target.secured, target.storage)
+		proxyPort, stopProxy, err := startHostProxy(target.domain, config.NginxPorts, target.secured, target.storage)
 		if err != nil {
 			return nil, nil, fmt.Errorf("starting local proxy: %w", err)
 		}
@@ -434,7 +428,7 @@ func buildTunnelCommand(tool *shareTool, tunnelName string, target shareTarget, 
 		}
 		cmd = tool.ngrok.cmd(proxyPort, tool.ngrokToken, headless, name)
 	case shareModeExpose:
-		proxyPort, stopProxy, err := startHostProxy(target.domain, httpPort, httpsPort, target.secured, target.storage)
+		proxyPort, stopProxy, err := startHostProxy(target.domain, config.NginxPorts, target.secured, target.storage)
 		if err != nil {
 			return nil, nil, fmt.Errorf("starting local proxy: %w", err)
 		}
@@ -447,7 +441,7 @@ func buildTunnelCommand(tool *shareTool, tunnelName string, target shareTarget, 
 		}
 		cmd = exec.Command(hostbin.Path("expose"), args...)
 	case shareModeCloudflare:
-		proxyPort, stopProxy, err := startHostProxy(target.domain, httpPort, httpsPort, target.secured, target.storage)
+		proxyPort, stopProxy, err := startHostProxy(target.domain, config.NginxPorts, target.secured, target.storage)
 		if err != nil {
 			return nil, nil, fmt.Errorf("starting local proxy: %w", err)
 		}
@@ -461,12 +455,13 @@ func buildTunnelCommand(tool *shareTool, tunnelName string, target shareTarget, 
 		}
 	case shareModeSSH:
 		// Start a local reverse proxy that rewrites Host so nginx routes correctly.
-		proxyPort, stopProxy, err := startHostProxy(target.domain, httpPort, httpsPort, target.secured, target.storage)
+		proxyPort, stopProxy, err := startHostProxy(target.domain, config.NginxPorts, target.secured, target.storage)
 		if err != nil {
 			return nil, nil, fmt.Errorf("starting local proxy: %w", err)
 		}
 		stop = stopProxy
 		if !headless {
+			httpPort, _ := config.NginxPorts()
 			fmt.Printf("Local proxy started on port %d (Host: %s → nginx:%d)\n\n", proxyPort, target.domain, httpPort)
 		}
 		args := []string{
@@ -485,7 +480,7 @@ func buildTunnelCommand(tool *shareTool, tunnelName string, target shareTarget, 
 		args = append(args, "-R", fmt.Sprintf("%s:localhost:%d", tool.ssh.remotePort, proxyPort), "--", dest)
 		cmd = exec.Command(hostbin.Path("ssh"), args...)
 	case shareModePlugin:
-		proxyPort, stopProxy, err := startHostProxy(target.domain, httpPort, httpsPort, target.secured, target.storage)
+		proxyPort, stopProxy, err := startHostProxy(target.domain, config.NginxPorts, target.secured, target.storage)
 		if err != nil {
 			return nil, nil, fmt.Errorf("starting local proxy: %w", err)
 		}
@@ -766,23 +761,19 @@ func credentialsMissing(name string) bool {
 	return err != nil
 }
 
-// startHostProxy starts a local HTTP reverse proxy on a random loopback port.
-// It rewrites the Host header to domain before forwarding to nginx,
-// so nginx can route the request to the correct vhost.
-// For secured (TLS) sites it connects to the HTTPS port to avoid the HTTP→HTTPS
-// redirect loop; for plain HTTP sites it connects to httpPort.
-// It also rewrites Location response headers, replacing the local domain with the
-// tunnel host so browser redirects don't escape to the local .test URL.
-// Returns the chosen port and a stop function.
-func startHostProxy(domain string, httpPort, httpsPort int, secured bool, storage *shareStorage) (int, func(), error) {
-	var target *url.URL
-	if secured {
-		target = &url.URL{Scheme: "https", Host: fmt.Sprintf("localhost:%d", httpsPort)}
-	} else {
-		target = &url.URL{Scheme: "http", Host: fmt.Sprintf("localhost:%d", httpPort)}
+// startHostProxy serves domain from nginx on a random loopback port, rewriting the
+// site's own URLs to the tunnel host on the way out. A secured site is dialled on
+// the HTTPS port, as the HTTP one would only redirect in a loop.
+func startHostProxy(domain string, ports func() (httpPort, httpsPort int), secured bool, storage *shareStorage) (int, func(), error) {
+	target := func() *url.URL {
+		httpPort, httpsPort := ports()
+		if secured {
+			return &url.URL{Scheme: "https", Host: fmt.Sprintf("localhost:%d", httpsPort)}
+		}
+		return &url.URL{Scheme: "http", Host: fmt.Sprintf("localhost:%d", httpPort)}
 	}
 
-	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy := httputil.NewSingleHostReverseProxy(target())
 
 	// For secured sites the upstream uses a local mkcert cert — clone the default
 	// transport (preserving connection pooling/timeouts) and add TLS skip-verify.
@@ -797,6 +788,8 @@ func startHostProxy(domain string, httpPort, httpsPort int, secured bool, storag
 		// Save the incoming tunnel host before overwriting.
 		tunnelHost := tunnelPublicHost(req)
 		orig(req)
+		// Looked up each time, as lerd nginx:ports can move nginx while we run.
+		req.URL.Host = target().Host
 		// Tell Laravel (and any other framework) the real public host/scheme.
 		req.Header.Set("X-Forwarded-Host", tunnelHost)
 		req.Header.Set("X-Forwarded-Proto", "https")
