@@ -1066,8 +1066,9 @@ lerd worktree add -b feat-x
       that refusal, is not run by a framework command naming `{{domain}}`
 - [ ] `lerd nginx:ports 18080 18443` moves nginx at once, a secured site answers
       **200** on 18443 and its plain HTTP address redirects there, a port another
-      program holds is refused with nothing changed, and `lerd nginx:ports default`
-      brings 80 and 443 back
+      program holds is refused with nothing changed, the site's `APP_URL` names
+      the new port and its PHP container reaches the site there, and
+      `lerd nginx:ports default` brings 80 and 443 and the old `APP_URL` back
 
 ---
 

@@ -612,11 +612,7 @@ func resumeWorkersByName(site *config.Site, workers []string, phpVersion string)
 			continue
 		}
 		if name == "stripe" {
-			scheme := "http"
-			if site.Secured {
-				scheme = "https"
-			}
-			changed, start, err := prepareStripeStart(site.Name, site.Path, scheme+"://"+site.PrimaryDomain())
+			changed, start, err := prepareStripeStart(site.Name, site.Path, config.SiteURL(site.PrimaryDomain(), site.Secured))
 			if err != nil {
 				continue
 			}

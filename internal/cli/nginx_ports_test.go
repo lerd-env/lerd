@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -15,8 +17,11 @@ import (
 func fakeNginxPorts(t *testing.T, listening string, running bool, applyErrs ...error) *[]string {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	prevList, prevRunning, prevApply := portsListFn, portsNginxRunningFn, portsApplyFn
-	t.Cleanup(func() { portsListFn, portsNginxRunningFn, portsApplyFn = prevList, prevRunning, prevApply })
+	prevList, prevRunning, prevApply, prevFollow := portsListFn, portsNginxRunningFn, portsApplyFn, portsFollowFn
+	t.Cleanup(func() {
+		portsListFn, portsNginxRunningFn, portsApplyFn, portsFollowFn = prevList, prevRunning, prevApply, prevFollow
+	})
+	portsFollowFn = func(int, int) {}
 	portsListFn = func() string { return listening }
 	portsNginxRunningFn = func() bool { return running }
 	var applied []string
@@ -128,4 +133,58 @@ func TestSetNginxPorts_SaysWhenGoingBackFailsToo(t *testing.T) {
 		t.Fatalf("error = %v, want both causes", err)
 	}
 	wantNginxPorts(t, 80, 443)
+}
+
+// Site URLs follow only a move that worked, from the ports they were written with.
+func TestSetNginxPorts_SiteURLsFollowASuccessfulMoveOnly(t *testing.T) {
+	var from []string
+	record := func(h, s int) { from = append(from, fmt.Sprintf("%d/%d", h, s)) }
+	fakeNginxPorts(t, "", true)
+	portsFollowFn = record
+	if err := SetNginxPorts(18080, 18443); err != nil {
+		t.Fatal(err)
+	}
+	fakeNginxPorts(t, "", true, errors.New("bind failed"))
+	portsFollowFn = record
+	if err := SetNginxPorts(19080, 19443); err == nil {
+		t.Fatal("want an error")
+	}
+	if want := []string{"80/443"}; !reflect.DeepEqual(from, want) {
+		t.Errorf("URLs moved from %v, want %v", from, want)
+	}
+}
+
+// A site's .env names its address, so it has to follow nginx there and back, and
+// an address the user wrote stays theirs.
+func TestFollowNginxPorts_MovesTheSitesURL(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	env := filepath.Join(dir, ".env")
+	if err := os.WriteFile(env, []byte("APP_URL=https://ports-follow.test\nOTHER_URL=https://elsewhere.test\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	site := config.Site{Name: "ports-follow", Path: dir, Domains: []string{"ports-follow.test"}, Secured: true}
+	if err := config.AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	for _, move := range []struct {
+		http, https, oldHTTP, oldHTTPS int
+		want                           string
+	}{
+		{18080, 18443, 80, 443, "https://ports-follow.test:18443"},
+		{80, 443, 18080, 18443, "https://ports-follow.test"},
+	} {
+		if err := saveNginxPorts(move.http, move.https); err != nil {
+			t.Fatal(err)
+		}
+		followNginxPorts(move.oldHTTP, move.oldHTTPS)
+		got, err := os.ReadFile(env)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "APP_URL=" + move.want + "\nOTHER_URL=https://elsewhere.test\n"; string(got) != want {
+			t.Errorf("env is\n%swant\n%s", got, want)
+		}
+	}
 }

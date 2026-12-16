@@ -4578,11 +4578,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "stripe:start":
-		scheme := "http"
-		if site.Secured {
-			scheme = "https"
-		}
-		go cli.StripeStartForSite(site.Name, site.Path, scheme+"://"+site.PrimaryDomain()) //nolint:errcheck
+		go cli.StripeStartForSite(site.Name, site.Path, config.SiteURL(site.PrimaryDomain(), site.Secured)) //nolint:errcheck
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "stripe:stop":

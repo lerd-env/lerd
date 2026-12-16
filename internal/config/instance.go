@@ -932,7 +932,7 @@ func (s *Site) instanceValues(inst Instance, branch, wtPath string) map[string]s
 	}
 	values := map[string]string{}
 	if _, key := URLTargetFor(s.Path); key != "" {
-		values[key] = scheme + "://" + domain
+		values[key] = SiteURL(domain, s.Secured)
 	}
 	if _, onServer := DBTargetFor(s.Path); onServer {
 		b := DBEnvBindingFor(s.Path)

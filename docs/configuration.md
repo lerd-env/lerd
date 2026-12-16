@@ -58,7 +58,8 @@ nginx:
                        # 80/443 inside its container, so only the host side
                        # moves and sites are then reached at
                        # https://myapp.test:10443. Change them with
-                       # `lerd nginx:ports`, which applies them at once. An
+                       # `lerd nginx:ports`, which applies them at once and
+                       # moves each site's APP_URL along. An
                        # edit here is applied by the next `lerd start`, or
                        # by `lerd install` when going back below 1024 on
                        # Linux, which can need sudo.

@@ -41,7 +41,7 @@ func URLTargetFor(path string) (envFile, urlKey string) {
 // Securing or renaming a site goes through this, never envfile directly.
 func SyncSiteURL(projectPath, domain string, secured bool) error {
 	file, key := URLTargetFor(projectPath)
-	if err := envfile.SyncPrimaryDomain(projectPath, file, key, domain, secured); err != nil {
+	if err := envfile.SyncPrimaryDomain(projectPath, file, key, domain, secured, PublicPort(secured)); err != nil {
 		return err
 	}
 	scheme := "http"

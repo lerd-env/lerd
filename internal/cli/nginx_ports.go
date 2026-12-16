@@ -9,6 +9,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/services"
 	"github.com/geodro/lerd/internal/webserver"
@@ -82,6 +83,7 @@ var (
 	portsListFn         = PortListOutput
 	portsNginxRunningFn = webserver.Running
 	portsApplyFn        = applyNginxPorts
+	portsFollowFn       = followNginxPorts
 )
 
 // SetNginxPorts moves nginx to these host ports and puts the old ones back when
@@ -97,6 +99,7 @@ func SetNginxPorts(httpPort, httpsPort int) error {
 	}
 	err := portsApplyFn(running)
 	if err == nil {
+		portsFollowFn(oldHTTP, oldHTTPS)
 		return nil
 	}
 	err = fmt.Errorf("moving nginx to %d and %d: %w", httpPort, httpsPort, err)
@@ -196,5 +199,41 @@ func answersOn(port int, timeout time.Duration) bool {
 			return false
 		}
 		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// followNginxPorts moves what names a site's address on the old ports: the env of
+// the site and its worktrees, its dev server's config and its Stripe listener.
+// One site failing must not leave the rest behind, so each is only warned about.
+func followNginxPorts(oldHTTP, oldHTTPS int) {
+	reg, err := config.LoadSites()
+	if err != nil {
+		feedback.Warn("reading the sites, their URLs keep the old port: %v", err)
+		return
+	}
+	for i := range reg.Sites {
+		s := &reg.Sites[i]
+		if s.Ignored {
+			continue
+		}
+		oldPort := oldHTTP
+		if s.Secured {
+			oldPort = oldHTTPS
+		}
+		if err := config.MoveSiteURL(s.Path, s.PrimaryDomain(), s.Secured, oldPort); err != nil {
+			feedback.Warn("moving the URL of %s: %v", s.Name, err)
+		}
+		wts, _ := switchWorktreesFor(s.Path, s.PrimaryDomain())
+		for _, wt := range wts {
+			if err := gitpkg.SyncWorktreeURL(s.Path, wt.Path, wt.Domain, s.Secured); err != nil {
+				feedback.Warn("moving the URL of %s: %v", wt.Domain, err)
+			}
+		}
+		RefreshInstanceValues(s)
+		if s.Paused {
+			continue
+		}
+		RefreshDevServers(s)
+		restartStripeIfActive(s)
 	}
 }

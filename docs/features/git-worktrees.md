@@ -148,6 +148,7 @@ Values can use template placeholders or be plain static strings. When a worktree
 |-------------|-------------|---------|
 | <code v-pre>{{domain}}</code> | Worktree domain | `feature-branch.myapp.test` |
 | <code v-pre>{{scheme}}</code> | `http` or `https` | `https` |
+| <code v-pre>{{scheme}}://{{domain}}</code>, or a subdomain of it | The address, with the port when [`lerd nginx:ports`](../reference/commands.md) moved nginx off 80 and 443 | `https://feature-branch.myapp.test:18443` |
 | <code v-pre>{{branch}}</code> | Worktree branch slug (no parent) | `feature-branch` |
 | <code v-pre>{{parent}}</code> | Parent site name, slugified | `myapp` |
 | <code v-pre>{{site}}</code> | Database-safe slug of the *full* worktree domain. Prefer <code v-pre>{{branch}}</code> / <code v-pre>{{parent}}</code> for clarity | `feature_branch_myapp_test` |

@@ -638,6 +638,7 @@ func startLANShareProxy(domain string, port, httpPort, httpsPort int, secured bo
 		// honored X-Forwarded-Host but forced an https scheme) so the browser
 		// doesn't TLS-handshake the plain-HTTP proxy (ERR_SSL_PROTOCOL_ERROR).
 		if loc := resp.Header.Get("Location"); loc != "" {
+			loc = dropMovedPort(loc, domain)
 			loc = strings.ReplaceAll(loc, "https://"+domain, scheme+"://"+lanHost)
 			loc = strings.ReplaceAll(loc, "http://"+domain, scheme+"://"+lanHost)
 			loc = strings.ReplaceAll(loc, "https://"+lanHost, scheme+"://"+lanHost)
@@ -1060,6 +1061,7 @@ func PrintLANShareQR(rawURL string) {
 // through the share proxy's Vite prefix so LAN devices can reach them.
 func rewriteLANShareBody(body []byte, domain, lanHost string, reach shareReach) []byte {
 	scheme := reach.scheme()
+	body = []byte(dropMovedPort(string(body), domain))
 	// json_encode escapes slashes, so Ziggy routes and Inertia payloads carry
 	// every URL as https:\/\/host and each pass runs on that form too.
 	replace := func(from, to string) {

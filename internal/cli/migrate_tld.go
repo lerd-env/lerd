@@ -223,7 +223,7 @@ func adjustSitesSecuredForDNS(tld string, enabling bool) {
 			_ = config.SyncSiteURL(s.Path, s.PrimaryDomain(), true)
 			config.RefreshInstanceValues(&s)
 			regenWorktrees(s)
-			feedback.Note(fmt.Sprintf("%s: restored https://%s", s.Name, s.PrimaryDomain()))
+			feedback.Note(fmt.Sprintf("%s: restored %s", s.Name, config.SiteURL(s.PrimaryDomain(), true)))
 		} else {
 			if !s.Secured {
 				continue
@@ -238,7 +238,7 @@ func adjustSitesSecuredForDNS(tld string, enabling bool) {
 			_ = config.SyncSiteURL(s.Path, s.PrimaryDomain(), false)
 			config.RefreshInstanceValues(&s)
 			regenWorktrees(s)
-			feedback.Note(fmt.Sprintf("%s: dropped to http://%s (HTTPS unavailable with DNS off)", s.Name, s.PrimaryDomain()))
+			feedback.Note(fmt.Sprintf("%s: dropped to %s (HTTPS unavailable with DNS off)", s.Name, config.SiteURL(s.PrimaryDomain(), false)))
 		}
 	}
 }

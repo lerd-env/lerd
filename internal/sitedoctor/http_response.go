@@ -4,9 +4,7 @@ import (
 	"cmp"
 	"crypto/tls"
 	"fmt"
-	"net"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
@@ -120,14 +118,5 @@ func siteURLAt(site config.Site, domain string) string {
 	if domain == "" {
 		return ""
 	}
-	httpPort, httpsPort := config.NginxPorts()
-	scheme, bind, standard := "http", httpPort, 80
-	if site.Secured {
-		scheme, bind, standard = "https", httpsPort, 443
-	}
-	host := domain
-	if bind != standard {
-		host = net.JoinHostPort(domain, strconv.Itoa(bind))
-	}
-	return scheme + "://" + host
+	return config.SiteURL(domain, site.Secured)
 }

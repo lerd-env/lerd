@@ -771,7 +771,7 @@ func overviewDomains(m *Model, site *siteinfo.EnrichedSite, rows []detailRow, se
 		switch row.kind {
 		case kindDomain:
 			s := sel(i)
-			label := scheme + "://" + row.domain
+			label := config.SiteURL(row.domain, site.Secured)
 			b.add(renderDetailRow(s, accentStyle.Render("⊙"), label, dimStyle.Render(domainRole(site, row.domain))), s)
 		case kindDomainAdd:
 			s := sel(i)

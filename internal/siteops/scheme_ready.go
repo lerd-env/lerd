@@ -40,10 +40,6 @@ func waitSchemeServed(domain string, secured bool, timeout time.Duration) {
 	if domain == "" {
 		return
 	}
-	scheme := "http"
-	if secured {
-		scheme = "https"
-	}
 	client := &http.Client{
 		Timeout: 2 * time.Second,
 		// The certificate is lerd's own and the redirect is the signal being
@@ -51,7 +47,7 @@ func waitSchemeServed(domain string, secured bool, timeout time.Duration) {
 		Transport:     &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, //nolint:gosec
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	url := scheme + "://" + domain + "/"
+	url := config.SiteURL(domain, secured) + "/"
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		resp, err := client.Get(url) //nolint:noctx

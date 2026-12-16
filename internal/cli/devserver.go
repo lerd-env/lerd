@@ -189,10 +189,12 @@ func devServerAddrFor(secured bool, primary string, domains []string) devServerA
 	if secured {
 		scheme = "https"
 	}
-	addr := devServerAddr{Origin: scheme + "://" + primary}
+	addr := devServerAddr{Origin: config.SiteURL(primary, secured)}
+	// The page's origin names the port when nginx is off the scheme's own.
+	port := regexp.QuoteMeta(strings.TrimPrefix(addr.Origin, scheme+"://"+primary))
 	for _, d := range domains {
 		addr.Hosts = append(addr.Hosts, "."+d)
-		addr.OriginPatterns = append(addr.OriginPatterns, "^"+scheme+`://([a-z0-9-]+\.)*`+regexp.QuoteMeta(d)+"$")
+		addr.OriginPatterns = append(addr.OriginPatterns, "^"+scheme+`://([a-z0-9-]+\.)*`+regexp.QuoteMeta(d)+port+"$")
 	}
 	return addr
 }

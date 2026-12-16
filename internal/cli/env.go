@@ -1428,7 +1428,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	url := resolveAppURL(cwd, site)
 	declaredURL := false
 	if branch != "" {
-		url = scheme + "://" + domain
+		url = config.SiteURL(domain, site.Secured)
 		// Mirrors the watcher's EnsureWorktreeEnv: the map reaches dotenv files
 		// only, and a key it declares wins even when empty.
 		if envFormat == envfile.FormatDotenv {
@@ -2042,11 +2042,7 @@ func siteURL(path string) string {
 	}
 	for _, s := range reg.Sites {
 		if config.SamePath(s.Path, path) {
-			scheme := "http"
-			if s.Secured {
-				scheme = "https"
-			}
-			return scheme + "://" + s.PrimaryDomain()
+			return config.SiteURL(s.PrimaryDomain(), s.Secured)
 		}
 	}
 	return ""
@@ -2310,11 +2306,10 @@ func reverbEnvUpdates(envMap map[string]string, domain string, secured bool, sit
 
 	// VITE_ vars — browser-side (Echo → nginx → Reverb).
 	// Use the site's domain and external port so the browser can connect via nginx.
-	externalPort := "80"
+	externalPort := strconv.Itoa(config.PublicPort(secured))
 	externalScheme := "http"
 	if secured {
 		externalScheme = "https"
-		externalPort = "443"
 	}
 	appKey := envMap["REVERB_APP_KEY"]
 	if v, ok := updates["REVERB_APP_KEY"]; ok {

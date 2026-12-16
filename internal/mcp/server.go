@@ -695,11 +695,7 @@ func execStripeListen(args map[string]any) (any, *rpcError) {
 	if err != nil {
 		return toolErr(err.Error()), nil
 	}
-	scheme := "http"
-	if site.Secured {
-		scheme = "https"
-	}
-	forward, err := config.ResolveStripeForward(site.Path, scheme+"://"+site.PrimaryDomain(), webhookPath)
+	forward, err := config.ResolveStripeForward(site.Path, config.SiteURL(site.PrimaryDomain(), site.Secured), webhookPath)
 	if err != nil {
 		return toolErr(err.Error()), nil
 	}
@@ -2444,7 +2440,7 @@ func execRenew(args map[string]any) (any, *rpcError) {
 	if err := siteops.RenewCert(site); err != nil {
 		return toolErr(err.Error()), nil
 	}
-	return toolOK(fmt.Sprintf("Renewed certificate: https://%s", site.PrimaryDomain())), nil
+	return toolOK(fmt.Sprintf("Renewed certificate: %s", config.SiteURL(site.PrimaryDomain(), true))), nil
 }
 
 // execToggleSecure is the MCP entry-point shared by site_secure / site_unsecure.

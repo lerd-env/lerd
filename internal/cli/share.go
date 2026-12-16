@@ -899,10 +899,23 @@ func tunnelPublicHost(req *http.Request) string {
 	return req.Host
 }
 
+// dropMovedPort takes the port nginx moved to off the site's own addresses, as an
+// app's links name it and a share's visitor reaches another host and port.
+func dropMovedPort(v, domain string) string {
+	httpPort, httpsPort := config.NginxPorts()
+	for _, p := range []int{httpPort, httpsPort} {
+		if p != 80 && p != 443 {
+			v = strings.ReplaceAll(v, fmt.Sprintf("%s:%d", domain, p), domain)
+		}
+	}
+	return v
+}
+
 // rewriteTunnelURL swaps the site's own domain for the public one in a single
 // URL. The tunnel is always TLS, so a plain-http local URL is upgraded rather
 // than handed back as the mixed content a browser refuses to load.
 func rewriteTunnelURL(v, domain, tunnelHost string) string {
+	v = dropMovedPort(v, domain)
 	v = strings.ReplaceAll(v, "://"+domain, "://"+tunnelHost)
 	if strings.HasPrefix(v, "http://"+tunnelHost) {
 		v = "https://" + v[len("http://"):]
@@ -914,6 +927,7 @@ func rewriteTunnelURL(v, domain, tunnelHost string) string {
 // slashes, so the same URL also reaches the browser as https:\/\/domain\/x, and
 // a payload embedded in a page or returned from an XHR only carries that form.
 func rewriteTunnelBody(body []byte, domain, tunnelHost string) []byte {
+	body = []byte(dropMovedPort(string(body), domain))
 	for _, sep := range []string{"://", `:\/\/`} {
 		for _, scheme := range []string{"https", "http"} {
 			body = bytes.ReplaceAll(body,
