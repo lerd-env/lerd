@@ -697,6 +697,8 @@ A framework whose fresh project is unusable until its own installer runs declare
 
 A placeholder whose value is empty, or one lerd does not recognise, is left in the command verbatim rather than being replaced with an empty string, so a half-resolved context can never quietly produce `--base-url=://`.
 
+<code v-pre>{{domain}}</code> is also left verbatim when the site's domain holds a character [`domains`](../configuration.md) refuses, such as `$` or `(`, since a command runs through a shell that would act on it. Only a site linked by a version of lerd that still accepted the domain can have one. To correct it, run `lerd unlink` in the project, remove the character from `domains` in its `.lerd.yaml` if it is listed there, and run `lerd link` again.
+
 ## Custom commands
 
 The `commands:` list is the framework's own verbs: the things you would otherwise type into a console by hand. Each entry shows up on the site's dashboard, in the command palette, and as an argument to `lerd run`, and can be named as the `fix:` of a doctor check.
