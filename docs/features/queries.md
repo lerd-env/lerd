@@ -1,3 +1,7 @@
+---
+description: "Find N+1 and slow SQL queries in a local PHP app. Lerd's query viewer shows each query with its bindings, its duration and the line that ran it."
+---
+
 # Query viewer
 
 The dump viewer catches `dump()` / `dd()`, but most of what slows a request down never passes through either: the database queries. lerd's query viewer records every SQL statement a request (or an artisan command) runs, with its bindings, duration, and the exact line that fired it, and streams them to the same **Debug** view as dumps, grouped per request with N+1 detection and slow-query flags.

@@ -1,3 +1,7 @@
+---
+description: "Lerd works with Laravel, Symfony, WordPress, Drupal and many others, including some that aren't PHP. See the full list and start a project with lerd new."
+---
+
 # Frameworks
 
 Lerd uses **framework definitions** to describe how a project type behaves: where the document root is, how to detect it automatically, which env file to use, and which background workers it supports.

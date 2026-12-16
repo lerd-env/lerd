@@ -1,3 +1,7 @@
+---
+description: "Profile a slow PHP request locally with SPX flame graphs. The profiler is already in Lerd's PHP images, so there's no extension to install."
+---
+
 # Profiler
 
 The profiler answers the question dumps and logs can't: where is a request actually spending its time. lerd bundles [SPX](https://github.com/NoiseByNorthwest/php-spx), a low-overhead PHP profiler, into every PHP-FPM image and surfaces its flame graphs through a single global **Profiler** entry in the dashboard.

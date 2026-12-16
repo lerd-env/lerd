@@ -1,3 +1,7 @@
+---
+description: "Run Node, Python or Go apps next to your PHP sites, each on a local .test domain with HTTPS. All you add to the project is a Containerfile.lerd."
+---
+
 # Containers walkthrough
 
 End-to-end: from an empty Node, Python, or Go project to an HTTPS site running at `https://myapp.test` with services, workers, and automatic rebuilds on Containerfile changes.

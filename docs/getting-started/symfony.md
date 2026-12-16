@@ -1,3 +1,7 @@
+---
+description: "Run Symfony locally on Linux or macOS without the Symfony CLI server. Sets up Doctrine with MySQL, HTTPS and a Messenger worker."
+---
+
 # Symfony walkthrough
 
 End-to-end: from `lerd install` to a Symfony app running on `https://myapp.test` with Doctrine, MySQL, and a Messenger worker.

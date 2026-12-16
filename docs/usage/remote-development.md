@@ -1,3 +1,7 @@
+---
+description: "Run your PHP projects on a Linux box at home and open them from your laptop at the same .test addresses, with HTTPS and no /etc/hosts edits."
+---
+
 # Remote / LAN Development
 
 Lerd supports two remote workflows: per-site LAN sharing (quick demos to someone on the same wifi) via [`lerd lan:share`](lan-sharing.md), and full LAN exposure where a laptop browses `https://myapp.test` against a remote lerd server. This page covers the full setup.

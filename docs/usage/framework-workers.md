@@ -1,3 +1,7 @@
+---
+description: "Run schedulers, WebSocket servers and your own long-running commands as background workers. Lerd starts them per project and restarts them if they crash."
+---
+
 # Framework Workers
 
 Every framework can define long-running workers (queue consumers, schedulers, WebSocket servers). This page covers the worker commands, conditional rules, conflicts, proxy wiring, project-specific custom workers, and orphan cleanup.

@@ -1,3 +1,7 @@
+---
+description: "Check that your Linux distro or Mac can run Lerd. On Linux you need systemd and Podman 4.5 or newer, and most installs pull Podman in for you."
+---
+
 # Requirements
 
 ## Linux

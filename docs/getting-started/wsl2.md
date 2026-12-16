@@ -1,3 +1,7 @@
+---
+description: "Set up PHP development in WSL2 by hand, from enabling systemd to getting .test domains working in Windows browsers. Works on Ubuntu and Debian."
+---
+
 # Windows (WSL2)
 
 Lerd runs on Windows through WSL2. There is no native Windows build, the architecture leans on systemd user services and rootless Podman, both of which only exist on Linux. WSL2 with systemd enabled gives you a real Linux user session where the standard Linux build runs unchanged, install script, Quadlets, watcher and all.

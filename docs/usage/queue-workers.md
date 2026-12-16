@@ -1,3 +1,7 @@
+---
+description: "Keep php artisan queue:work or Laravel Horizon running in the background while you develop. Lerd restarts the worker if it fails."
+---
+
 # Queue Workers & Framework Workers
 
 Lerd can run framework-defined workers as persistent systemd user services. Workers run inside the project's PHP-FPM container and restart automatically on failure.

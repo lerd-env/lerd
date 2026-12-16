@@ -1,3 +1,7 @@
+---
+description: "Laravel queue worker stuck in a failed state? Run lerd worker heal to reset it and start it again, and find out why it stopped in the first place."
+---
+
 # Healing failed workers
 
 Framework workers (queue, schedule, horizon, reverb, custom) run as systemd user units on Linux and under lerd-supervisor on macOS. Both restart a worker that crashes. systemd stops trying after enough rapid failures and parks the unit in `failed` until something resets it; lerd-supervisor keeps retrying with a 15 second backoff and reports the worker `failed` while it waits.

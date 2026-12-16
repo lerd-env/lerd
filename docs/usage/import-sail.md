@@ -1,3 +1,7 @@
+---
+description: "Move a Laravel Sail database into Lerd with lerd sail:import. It copies your S3 or MinIO files too and leaves docker-compose.yml alone."
+---
+
 # Importing from Laravel Sail
 
 The **sail** plugin migrates a Laravel Sail project's data into lerd, database and S3/MinIO storage included. For the wider picture, why you would move and what changes day to day, see the [Laravel Sail alternative](../getting-started/sail.md) guide.

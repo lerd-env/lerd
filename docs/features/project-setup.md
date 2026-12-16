@@ -1,3 +1,7 @@
+---
+description: "Set up an existing PHP project with lerd init or lerd setup. Also explains how to bring over a project from Laravel Herd, DDEV or Lando."
+---
+
 # Project Setup
 
 Two commands cover project bootstrap:

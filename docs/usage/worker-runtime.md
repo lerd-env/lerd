@@ -1,3 +1,7 @@
+---
+description: "On macOS, Lerd can run queue workers inside the PHP container or give each its own. Sharing saves memory, and this page helps you pick."
+---
+
 # Worker runtime (macOS)
 
 On macOS, lerd can launch framework workers (queue, schedule, horizon, reverb, and any custom framework workers) in one of two shapes. The choice is a memory-versus-supervision tradeoff.

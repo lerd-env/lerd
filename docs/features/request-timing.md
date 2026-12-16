@@ -1,3 +1,7 @@
+---
+description: "Find the slowest routes in your local PHP site. Lerd reads response times from nginx, so you don't have to install or enable a debug tool."
+---
+
 # Request Timing
 
 The Overview of a PHP site carries a **Request timing** section that reads the always-on nginx access feed to show how the site is responding as you work, no debug bridge needed. A range picker (15 minutes up to 7 days) drives the whole view: headline figures for the typical and p95 response times, the request count and error rate, a response-time distribution, a throughput chart, the slowest routes, and a table of every route with its p50 and p95. A **Recent requests** tab lists the latest calls with their time, method, path, status, and duration, twenty at a time, with **Show more** reaching further back. The view updates within about a second of a new request reaching the site, and only while its Overview is open: the dashboard follows only the site on screen, switches when you pick another and stops when you leave, so a quiet site costs nothing.

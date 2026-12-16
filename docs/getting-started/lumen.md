@@ -1,3 +1,7 @@
+---
+description: "Keep an existing Lumen API running locally, with its queue worker and scheduler. Lumen isn't recommended for new projects, so there's a Laravel path too."
+---
+
 # Lumen walkthrough
 
 End-to-end: from `lerd install` to a [Lumen](https://lumen.laravel.com/) API running on `https://api.test` with a queue worker and a scheduler.

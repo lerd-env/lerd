@@ -1,3 +1,7 @@
+---
+description: "Get trusted HTTPS on local .test sites with no browser warnings. Lerd runs its own certificate authority and renews the certificates for you."
+---
+
 # HTTPS / TLS
 
 Lerd runs its own local certificate authority, trusted by your system and browsers, so `.test` sites load over HTTPS without warnings. The CA lives where [mkcert](https://github.com/FiloSottile/mkcert) keeps one (`~/.local/share/mkcert` on Linux, `~/Library/Application Support/mkcert` on macOS, or `$CAROOT`) and uses mkcert's format, so a CA mkcert made, including one an older lerd install made through it, keeps signing and nothing is trusted again. Lerd signs the certificates itself and no longer downloads mkcert.

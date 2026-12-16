@@ -1,3 +1,7 @@
+---
+description: "How .test domains resolve on Linux and macOS without editing /etc/hosts, and what to change if you'd rather not let Lerd manage your local DNS."
+---
+
 # DNS
 
 By default lerd runs `lerd-dns`, a small DNS server built into the lerd binary since 1.37 that runs as a user service, and points the host resolver at it so every site under `*.test` resolves to `127.0.0.1` without any `/etc/hosts` editing. This is the recommended setup and the only mode that supports HTTPS.

@@ -1,3 +1,7 @@
+---
+description: "Use Laravel Tinker in the browser. Lerd's dashboard has a PHP REPL for every local site, with autocomplete and snippets you can share with your team."
+---
+
 # Tinker tab
 
 Every PHP site in the lerd dashboard has a **Tinker** tab pinned to the bottom-right of the site header, next to **Overview**. It is an in-browser PHP REPL with autocomplete, live syntax checking, and an editor-like output panel: write code, hit Run, see the value of every statement instantly.

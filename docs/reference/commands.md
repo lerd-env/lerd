@@ -1,3 +1,7 @@
+---
+description: "Every lerd command and its flags in one list. Look up the syntax for linking sites, switching PHP versions, managing databases or running workers."
+---
+
 # Command Reference
 
 ## Setup & lifecycle

@@ -1,3 +1,7 @@
+---
+description: "Add a PHP project to Lerd with lerd link, or use lerd park to serve a whole folder of them. Also covers static sites and removing a site."
+---
+
 # Site Management
 
 This page covers getting a project registered and served: the init wizard, linking and parking, and how unattended registration differs from a link you type. The topics that used to share this page now have their own: [Domains](domains.md), [Workspaces](workspaces.md), [Pausing Sites](pausing.md), [Sharing Sites](sharing.md), and [Request Timing](../features/request-timing.md).

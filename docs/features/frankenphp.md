@@ -1,3 +1,7 @@
+---
+description: "Run Laravel Octane or Symfony on FrankenPHP locally. Switch a single site to its own FrankenPHP container and leave the others on PHP-FPM."
+---
+
 # FrankenPHP Runtime
 
 Lerd can serve a PHP site through a per-site [FrankenPHP](https://frankenphp.dev/) container instead of the shared PHP-FPM container. FrankenPHP keeps PHP resident in memory, serves HTTP directly, and supports a worker mode that reuses a single PHP process across requests.

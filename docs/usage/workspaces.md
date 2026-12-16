@@ -1,3 +1,7 @@
+---
+description: "Too many local sites in one list? Group them into workspaces, for example one per client. Nothing changes about how the sites are served."
+---
+
 # Workspaces
 
 Once you have more than a handful of sites, one flat list stops being useful. Workspaces let you group sites the way you actually think about them, separating client work from experiments.

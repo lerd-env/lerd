@@ -1,3 +1,7 @@
+---
+description: "Test a local site on your phone. Run lerd lan:share, scan the QR code and the site opens on any device on the same Wi-Fi."
+---
+
 # LAN sharing
 
 The quickest way to let another device on the same network reach one of your sites, no DNS setup, no external tools, no internet access required:

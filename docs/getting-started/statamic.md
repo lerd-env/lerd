@@ -1,3 +1,7 @@
+---
+description: "Install Statamic 6 locally and log in to its control panel on a .test domain. The queue worker and scheduler run in the background."
+---
+
 # Statamic walkthrough
 
 End-to-end: from `lerd install` to a Statamic 6 site running on `https://mysite.test` with its control panel, a queue worker and a scheduler.

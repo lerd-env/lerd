@@ -1,3 +1,7 @@
+---
+description: "How much RAM and CPU does Lerd use? Run tools/bench to measure it on your own machine and compare the result with your last run."
+---
+
 # Measuring performance
 
 `tools/bench` measures what the installed lerd costs on the machine it runs on, so a change can be checked against the last version before it ships. It reads the live install rather than building one, works on Linux and macOS, and keeps every run in a local history.

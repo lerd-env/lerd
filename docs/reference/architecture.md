@@ -1,3 +1,7 @@
+---
+description: "How Lerd runs PHP-FPM and nginx in rootless Podman containers, what happens to a request for a .test domain, and why it was designed that way."
+---
+
 # Architecture
 
 All containers join the rootless Podman network `lerd`. Communication between Nginx and PHP-FPM uses container names as hostnames.

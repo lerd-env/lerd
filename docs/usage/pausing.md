@@ -1,3 +1,7 @@
+---
+description: "Pause a local site you're not working on with lerd pause. Its workers stop and the URL shows a Resume button until you need it again."
+---
+
 # Pausing Sites
 
 Pausing a site frees up resources without removing it from lerd. It is useful when you're switching focus between projects and want to stop workers and silence a site without fully unlinking it.
