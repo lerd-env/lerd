@@ -594,6 +594,8 @@ func SQLiteDSNPath(value string) string {
 			return ""
 		}
 	}
+	// Connection options, such as ?mode=rw, are no part of the file's name.
+	rest, _, _ = strings.Cut(rest, "?")
 	rest = strings.TrimPrefix(rest, "/")
 	rest = strings.ReplaceAll(rest, "%kernel.project_dir%/", "")
 	rest = strings.ReplaceAll(rest, "%kernel.project_dir%", "")

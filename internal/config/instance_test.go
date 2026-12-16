@@ -235,9 +235,12 @@ func TestSiteInstances_defaultSQLiteFileInAURL(t *testing.T) {
 	if got := site.InstanceSQLiteFile(all[0]); got != "var/data_eu.db" {
 		t.Errorf("file = %q, want var/data_eu.db", got)
 	}
-	err = site.CheckNewInstance("ap", InstanceConfig{EnvOverrides: map[string]string{"DATABASE_URL": "sqlite:///%kernel.project_dir%/var/data.db"}})
-	if err == nil || !strings.Contains(err.Error(), "names the app's database file") {
-		t.Errorf("err = %v, want the main's file refused", err)
+	// Connection options name no other file.
+	for _, url := range []string{"sqlite:///%kernel.project_dir%/var/data.db", "sqlite:///%kernel.project_dir%/var/data.db?mode=rw"} {
+		err := site.CheckNewInstance("ap", InstanceConfig{EnvOverrides: map[string]string{"DATABASE_URL": url}})
+		if err == nil || !strings.Contains(err.Error(), "names the app's database file") {
+			t.Errorf("%s: err = %v, want the main's file refused", url, err)
+		}
 	}
 }
 

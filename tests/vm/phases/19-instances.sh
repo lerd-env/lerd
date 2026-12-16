@@ -422,7 +422,7 @@ scratch_instance() { # name, files written by the caller in the current dir
 }
 mkdir -p "$PROJECTS/vminstsqlite" && cd "$PROJECTS/vminstsqlite" && touch artisan && printf '{"require":{"laravel/framework":"^13.0"}}' >composer.json && printf 'DB_CONNECTION=sqlite\n' >.env
 scratch_instance vminstsqlite >/dev/null
-check_out "19.46 an instance of a new SQLite app gets a file of its own" '^eu\|database/database_eu\.sqlite\|' curl -s --max-time 30 "http://eu.vminstsqlite.$(tld)/"
+check_out "19.46 an instance of a new SQLite app gets a file of its own" '^eu\|database/database_eu\.sqlite\|' sh -c "test -f database/database_eu.sqlite && curl -s --max-time 30 http://eu.vminstsqlite.$(tld)/"
 lerd unlink </dev/null >/dev/null 2>&1
 mkdir -p "$PROJECTS/vminstwp" && cd "$PROJECTS/vminstwp" && touch wp-login.php && printf "<?php\ndefine( 'DB_NAME', 'vminstwp' );\ndefine( 'DB_HOST', 'lerd-mysql' );\n" >wp-config.php
 check_out "19.47 an app whose database is set in a PHP file is refused" 'the database is set in wp-config\.php' scratch_instance vminstwp

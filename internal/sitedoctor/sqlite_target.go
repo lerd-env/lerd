@@ -194,7 +194,16 @@ func SQLiteCreationTarget(projectPath string, fw *config.Framework, dbFile strin
 func ProjectSQLiteFile(path string, fw *config.Framework) (string, bool) {
 	envFile, envFormat, _ := envSetup(fw, path)
 	dbFile, ok := declaredSQLiteFile(filepath.Join(path, envFile), envFormat, fw)
-	if !ok || dbFile == ":memory:" || filepath.IsAbs(dbFile) {
+	if !ok {
+		return "", false
+	}
+	return ExistingSQLiteFile(path, fw, dbFile)
+}
+
+// ExistingSQLiteFile returns where the project at path keeps the SQLite file
+// dbFile names, relative to path, when the name is relative and the file exists.
+func ExistingSQLiteFile(path string, fw *config.Framework, dbFile string) (string, bool) {
+	if dbFile == ":memory:" || filepath.IsAbs(dbFile) {
 		return "", false
 	}
 	for _, abs := range sqliteFilePaths(path, publicDirOf(fw), filepath.FromSlash(dbFile)) {

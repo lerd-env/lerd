@@ -158,6 +158,7 @@ func AddInstance(site *config.Site, name string, inst config.InstanceConfig, db 
 		logf(log, "[WARN] setup failed: %v", err)
 		logf(log, "Fix the failure, then rerun 'lerd setup' to set up instance %s.", name)
 	}
+	fillInstanceWorktrees(site)
 	added, err := site.Instance(name)
 	if err != nil {
 		return capturer.warnings, err
@@ -304,9 +305,54 @@ func recordMainWorker(site *config.Site, name string, wanted bool) error {
 	return errors.Join(errs...)
 }
 
-// instanceAdded creates a newly declared instance's database on a database
-// server, and each worktree's copy of it, so the instance answers at once.
+// instanceSQLiteFiles are the database files the site's instances name, none on
+// a database server.
+func instanceSQLiteFiles(site *config.Site) []string {
+	all, _ := site.Instances()
+	var files []string
+	for _, inst := range all {
+		if f := site.InstanceSQLiteFile(inst); f != "" {
+			files = append(files, f)
+		}
+	}
+	return files
+}
+
+// instanceWorktrees are the checkouts of the site's worktrees that serve its
+// instances on SQLite, none on a database server.
+func instanceWorktrees(site *config.Site) []string {
+	if len(instanceSQLiteFiles(site)) == 0 {
+		return nil
+	}
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	var dirs []string
+	for _, wt := range wts {
+		if !site.WorktreeInstanceClash(wt.Path).Taken() {
+			dirs = append(dirs, wt.Path)
+		}
+	}
+	return dirs
+}
+
+// fillInstanceWorktrees copies the instances' SQLite files into the worktrees
+// that have none or an empty one. It runs after setup, which makes the tables.
+func fillInstanceWorktrees(site *config.Site) {
+	for _, wt := range instanceWorktrees(site) {
+		if _, err := seedInstanceSQLite(site, wt); err != nil {
+			feedback.Warn("%v", err)
+		}
+	}
+}
+
+// instanceAdded creates a newly declared instance's database, and each
+// worktree's copy of it, so the instance answers at once. On SQLite the copies
+// start empty: its setup may still be writing the file they would come from.
 func instanceAdded(site *config.Site, name string) {
+	for _, dir := range append([]string{site.Path}, instanceWorktrees(site)...) {
+		for _, err := range createInstanceSQLiteFiles(site, dir) {
+			feedback.Warn("%v", err)
+		}
+	}
 	if db, service := instanceServerDatabase(site, name); db != "" {
 		if err := createInstanceDatabase(service, db); err != nil {
 			feedback.Warn("%v", err)
