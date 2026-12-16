@@ -1716,9 +1716,6 @@ skipped rather than quietly passing it.
       naming `lerd php:runtime container`
 - [ ] With nginx on the host, after `lerd service port mailpit 18026 --container 8025`
       the mailpit domain still answers **200**
-- [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443` and no
-      `com.lerd.port-forward-*` job, `lerd php:runtime native` moves nginx to the
-      host without a password, and a site answers **200** on 18443
 - [ ] With nginx on the host and `nginx.http_port: 8080`, `lerd lan:unexpose`
       leaves `lsof -nP -iTCP:8080 -sTCP:LISTEN` on 127.0.0.1 only, and
       `lerd lan:expose` puts it back on every interface
@@ -1751,6 +1748,9 @@ skipped rather than quietly passing it.
       their add button, the PHP runtime switch is hidden, and
       `lerd service preset redis` and `lerd php:runtime container` are
       refused with a pointer to `lerd machine auto-stop off`
+- [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443` and no
+      `com.lerd.port-forward-*` job, `lerd php:runtime native` moves nginx to the
+      host without a password, and a site answers **200** on 18443
 
 ## Phase 15 — plugins
 
