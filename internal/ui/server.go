@@ -4807,8 +4807,9 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			// migrations, which can take minutes, and reports through the feedback
 			// package, so it refuses in the stream while another handler holds it.
 			inst := config.InstanceConfig{DB: config.ProjectDB{Database: r.URL.Query().Get("database")}}
-			// A copy taken after the match, so the closure reads the checked name.
-			checked, choice := name, r.URL.Query().Get("db")
+			// Copies taken after the match, so the closure reads the checked name, and
+			// the site as it was looked up, not one another action here has edited.
+			target, checked, choice := site, name, r.URL.Query().Get("db")
 			// A failed setup step warns and the add still succeeds, so the warnings
 			// go in the done event, as a worktree add's do, for the modal to keep.
 			var warnings []string
@@ -4819,7 +4820,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 				defer feedbackStreaming.Store(false)
 				defer feedback.Redirect(out)()
 				var err error
-				warnings, err = addInstanceFn(site, checked, inst, choice, out)
+				warnings, err = addInstanceFn(target, checked, inst, choice, out)
 				return "", err
 			}, func(payload map[string]any) {
 				payload["warnings"] = warnings
