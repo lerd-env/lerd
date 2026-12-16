@@ -1,6 +1,7 @@
 package git
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -41,9 +42,11 @@ func assertSeeded(t *testing.T, dst string) {
 
 func TestCopyTree_clonesTheWholeTreeInOneCall(t *testing.T) {
 	calls := 0
+	var cloneErr error
 	stubClonefile(t, func(src, dst string, flags int) error {
 		calls++
-		return unix.Clonefile(src, dst, flags)
+		cloneErr = unix.Clonefile(src, dst, flags)
+		return cloneErr
 	})
 	dst := filepath.Join(t.TempDir(), "out")
 
@@ -51,8 +54,11 @@ func TestCopyTree_clonesTheWholeTreeInOneCall(t *testing.T) {
 		t.Fatalf("CopyTree: %v", err)
 	}
 
-	if calls != 1 {
-		t.Errorf("clonefile called %d times, want 1", calls)
+	if errors.Is(cloneErr, unix.ENOTSUP) || errors.Is(cloneErr, unix.EXDEV) {
+		t.Skipf("temp dir cannot clone: %v", cloneErr)
+	}
+	if calls != 1 || cloneErr != nil {
+		t.Errorf("clonefile called %d times, last error %v, want one successful clone", calls, cloneErr)
 	}
 	assertSeeded(t, dst)
 }
