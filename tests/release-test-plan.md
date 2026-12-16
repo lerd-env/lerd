@@ -1021,6 +1021,10 @@ lerd worktree add -b feat-x
       `http://lerd.localhost`
 - [ ] Pausing a site from the dashboard closes the public share of its worktree,
       and resuming opens it again on the same port
+- [ ] A domain holding a shell character, such as `x$y`, is refused by `lerd
+      domain add` and by `lerd link` when `.lerd.yaml` declares it, and neither
+      registers it
+- [ ] A folder called `vm odd (copy)` links as `vm-odd-copy`, **200**
 
 ---
 

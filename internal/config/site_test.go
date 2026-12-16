@@ -110,6 +110,22 @@ func TestAddSite_RejectsQuotesInDomains(t *testing.T) {
 	}
 }
 
+// A domain is expanded into a framework's setup and command lines, which run
+// through sh on the host, so one cloned with a project must not carry a command.
+func TestDomainsRejectShellCharacters(t *testing.T) {
+	setDataDir(t)
+	for _, domain := range []string{"x$(id>marker).test", "x`id`.test", "x$home.test", "x|id.test", "x&id.test", "x<in.test", "x>out.test"} {
+		if err := AddSite(Site{Name: "app", Domains: []string{domain}, Path: "/srv/app"}); err == nil {
+			t.Errorf("AddSite(domain %q) should have been rejected", domain)
+		}
+	}
+	for _, domain := range []string{"my-app.test", "my_app.test", "münchen.test", "api.my-app.test"} {
+		if err := AddSite(Site{Name: "app", Domains: []string{domain}, Path: "/srv/app"}); err != nil {
+			t.Errorf("AddSite(domain %q) should succeed: %v", domain, err)
+		}
+	}
+}
+
 // A site at the filesystem root would be bind-mounted as /:/:rw into every
 // container, shadowing its rootfs so it cannot start (issue #884). AddSite must
 // refuse it.

@@ -483,3 +483,19 @@ share_base ""
 lerd worktree remove --force "$swt_dir" </dev/null >/dev/null 2>&1
 git branch -q -D "$swt" 2>/dev/null
 expect_200 "$url"
+
+check_out "lerd domain add refuses a shell character" 'invalid domain' lerd domain add 'x$y'
+odd_yaml=$PROJECTS/vmoddyaml
+mkdir -p "$odd_yaml/public" && echo "<?php echo 'ok';" >"$odd_yaml/public/index.php"
+printf 'domains:\n  - x$y\n' >"$odd_yaml/.lerd.yaml"
+check_out "lerd link refuses one declared in .lerd.yaml" 'invalid domain' bash -c "cd '$odd_yaml' && lerd link"
+check_not "8.41 neither domain is registered" 'x\$y' grep -F 'x$y' "$HOME/.local/share/lerd/sites.yaml"
+rm -rf "${PROJECTS:?}/vmoddyaml"
+
+odd_dir="$PROJECTS/vm odd (copy)"
+mkdir -p "$odd_dir/public" && echo "<?php echo 'ok';" >"$odd_dir/public/index.php"
+check "a folder with parentheses in its name links" bash -c "cd '$odd_dir' && lerd link"
+check_out "and leaves them out of its domain" '^vm-odd-copy\.' site_host "$odd_dir"
+expect_200 8.42 "$(site_url "$odd_dir")"
+(cd "$odd_dir" && lerd unlink </dev/null >/dev/null 2>&1)
+rm -rf "${PROJECTS:?}/vm odd (copy)"
