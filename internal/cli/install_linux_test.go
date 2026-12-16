@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 // stubSystemSetup drives the three preflight conditions and captures both the
@@ -13,6 +15,7 @@ import (
 // real kernel, login manager, or sudo.
 func stubSystemSetup(t *testing.T, portsNeeded, lingerOff, sudoersReady bool) (*[][]string, *[]bool) {
 	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	origPorts, origLinger, origSudoers := unprivPortsNeeded, lingerNeeded, dnsSudoersReady
 	origRunner, origLegacy, origRecord := sudoSelfRunner, legacySystemSetup, recordDNSSudoers
 	t.Cleanup(func() {
@@ -132,5 +135,61 @@ func TestRunSystemSetupFallsBackWhenSudoFails(t *testing.T) {
 	}
 	if len(*legacy) != 1 || !(*legacy)[0] {
 		t.Errorf("fallback runs = %v, want one call with DNS managed", *legacy)
+	}
+}
+
+func setNginxPorts(t *testing.T, http, https int) {
+	t.Helper()
+	cfg := &config.GlobalConfig{}
+	cfg.Nginx.HTTPPort, cfg.Nginx.HTTPSPort = http, https
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Podman publishes a port at 1024 or above without root, so only a lower one
+// is a reason to lower the kernel's limit.
+func TestUnprivPortsNeeded_followsNginxPorts(t *testing.T) {
+	cases := []struct {
+		name               string
+		http, https, start int
+		readable, want     bool
+	}{
+		{"default ports", 0, 0, 1024, true, true},
+		{"both high", 18080, 18443, 1024, true, false},
+		{"first unprivileged port", 1024, 1025, 1024, true, false},
+		{"http privileged", 80, 18443, 1024, true, true},
+		{"https privileged", 18080, 443, 1024, true, true},
+		{"limit already lowered", 80, 443, 80, true, false},
+		{"kernel without the limit", 80, 443, 0, false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			setNginxPorts(t, c.http, c.https)
+			prev := unprivilegedPortStart
+			t.Cleanup(func() { unprivilegedPortStart = prev })
+			unprivilegedPortStart = func() (int, bool) { return c.start, c.readable }
+			if got := defaultUnprivPortsNeeded(); got != c.want {
+				t.Errorf("defaultUnprivPortsNeeded() = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// The root pass runs under root's own HOME and cannot read the user's ports, so
+// one needed for linger alone has to be told to leave the limit as it is.
+func TestRunSystemSetupSkipsPortsWhenNginxUsesHighOnes(t *testing.T) {
+	runs, _ := stubSystemSetup(t, false, true, true)
+	setNginxPorts(t, 18080, 18443)
+
+	if err := runSystemSetup(true); err != nil {
+		t.Fatalf("runSystemSetup: %v", err)
+	}
+	if len(*runs) != 1 {
+		t.Fatalf("sudo calls = %d, want 1 (%v)", len(*runs), *runs)
+	}
+	if got := strings.Join((*runs)[0], " "); got != "bootstrap --system --skip-ports" {
+		t.Errorf("sudo args = %q, want the port limit left out", got)
 	}
 }

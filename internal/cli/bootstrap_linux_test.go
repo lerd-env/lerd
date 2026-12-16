@@ -42,7 +42,7 @@ func stubBootstrapSystem(t *testing.T) (*[][]string, *[]string) {
 func TestRunBootstrapSystemWritesSudoers(t *testing.T) {
 	runs, users := stubBootstrapSystem(t)
 
-	if err := runBootstrapSystem("george", false); err != nil {
+	if err := runBootstrapSystem("george", false, false); err != nil {
 		t.Fatalf("runBootstrapSystem: %v", err)
 	}
 	if len(*runs) != 2 || (*runs)[0][0] != "sysctl" || (*runs)[1][0] != "loginctl" {
@@ -58,7 +58,7 @@ func TestRunBootstrapSystemWritesSudoers(t *testing.T) {
 func TestRunBootstrapSystemSkipsSudoers(t *testing.T) {
 	runs, users := stubBootstrapSystem(t)
 
-	if err := runBootstrapSystem("george", true); err != nil {
+	if err := runBootstrapSystem("george", true, false); err != nil {
 		t.Fatalf("runBootstrapSystem: %v", err)
 	}
 	if len(*users) != 0 {
@@ -69,6 +69,24 @@ func TestRunBootstrapSystemSkipsSudoers(t *testing.T) {
 	}
 }
 
+// nginx on high ports needs no lowered limit, whatever else the pass is run for.
+func TestRunBootstrapSystemSkipsPorts(t *testing.T) {
+	runs, users := stubBootstrapSystem(t)
+
+	if err := runBootstrapSystem("george", false, true); err != nil {
+		t.Fatalf("runBootstrapSystem: %v", err)
+	}
+	if len(*runs) != 1 || (*runs)[0][0] != "loginctl" {
+		t.Errorf("commands = %v, want linger only", *runs)
+	}
+	if _, err := os.Stat(unprivPortDropIn); !os.IsNotExist(err) {
+		t.Errorf("port drop-in written despite --skip-ports: %v", err)
+	}
+	if len(*users) != 1 {
+		t.Errorf("sudoers written for %v, want it still installed", *users)
+	}
+}
+
 // NixOS owns systemd-resolved from configuration.nix. Writing the DNS sudoers
 // grant there lets a later start or watcher apply lerd0 and empty FallbackDNS
 // without a prompt, which takes down all name resolution.
@@ -76,7 +94,7 @@ func TestRunBootstrapSystemSkipsSudoersOnNixOS(t *testing.T) {
 	runs, users := stubBootstrapSystem(t)
 	dns.HostOwnsResolver = func() bool { return true }
 
-	if err := runBootstrapSystem("george", false); err != nil {
+	if err := runBootstrapSystem("george", false, false); err != nil {
 		t.Fatalf("runBootstrapSystem: %v", err)
 	}
 	if len(*users) != 0 {
@@ -90,7 +108,7 @@ func TestRunBootstrapSystemSkipsSudoersOnNixOS(t *testing.T) {
 func TestRunBootstrapSystemNoTargetUser(t *testing.T) {
 	runs, users := stubBootstrapSystem(t)
 
-	if err := runBootstrapSystem("", false); err != nil {
+	if err := runBootstrapSystem("", false, false); err != nil {
 		t.Fatalf("runBootstrapSystem: %v", err)
 	}
 	// Ports are machine-global and still apply; linger and sudoers are per-user

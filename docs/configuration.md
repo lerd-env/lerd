@@ -58,7 +58,9 @@ nginx:
                        # 80/443 inside its container, so only the host side
                        # moves and sites are then reached at
                        # https://myapp.test:10443. Applied on the next
-                       # `lerd start` or `lerd install`.
+                       # `lerd start` or `lerd install`. On Linux, going
+                       # back below 1024 needs `lerd install`, which asks
+                       # for sudo if the system doesn't allow that port yet.
   request_timeout: 60   # optional, default 60. Seconds nginx waits on a slow
                         # request before returning 504. Maps to
                         # fastcgi_read_timeout/fastcgi_send_timeout for PHP-FPM
