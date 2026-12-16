@@ -130,8 +130,17 @@ check_not "9.10 and a Symfony package stays out of Laravel" 'messenger' bash -c 
 sail=$PROJECTS/sailapp
 skip "9.11 lerd sail / lerd import sail" "skipped by the maintainer for this release"
 
-check "lerd composer global require laravel/installer" lerd composer global require laravel/installer --no-interaction
-check_out "9.15 [partial] the global binary runs on the host" 'Laravel Installer' bash -ic 'laravel --version'
+check "lerd composer global require psy/psysh" lerd composer global require psy/psysh --no-interaction
+check_out "9.15 [partial] the global binary runs on the host" 'Psy Shell' bash -ic 'psysh --version'
+
+# The Laravel CLI lerd pins, through the laravel shim.
+check_out "9.20 laravel is the pinned CLI" 'Laravel CLI' bash -ic 'laravel --version'
+rm -rf "${PROJECTS:?}/vmlaravelcli"
+new_out=$(cd "$PROJECTS" && bash -ic 'laravel new vmlaravelcli --php --no-node --no-boost' </dev/null 2>&1)
+check "9.20 laravel new creates an app" test -f "$PROJECTS/vmlaravelcli/vendor/autoload.php"
+check_not "9.20 and does not offer its own update" 'new version of the Laravel CLI' echo "$new_out"
+(cd "$PROJECTS/vmlaravelcli" && lerd unlink </dev/null >/dev/null 2>&1)
+rm -rf "${PROJECTS:?}/vmlaravelcli"
 
 # NativePHP: desktop and mobile are package layers on Laravel.
 nat=$PROJECTS/natvm

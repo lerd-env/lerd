@@ -21,6 +21,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/services"
+	"github.com/geodro/lerd/internal/tools"
 	"gopkg.in/yaml.v3"
 )
 
@@ -44,14 +45,22 @@ func validShimName(name string) bool {
 // marker, so a store-declared client tool must never claim one, else a preset
 // could repoint the host php or composer at a database client container.
 var reservedShimNames = map[string]bool{
-	"php": true, "composer": true, "composer.phar": true, "laravel": true,
+	"php": true, "composer": true, "composer.phar": true,
 	"node": true, "npm": true, "npx": true, "fnm": true,
 }
 
 // isReservedShimName reports whether name is an installer-owned shim the client
 // reconcile must not generate over.
 func isReservedShimName(name string) bool {
-	return reservedShimNames[name]
+	if reservedShimNames[name] {
+		return true
+	}
+	for _, tool := range tools.ShimmedNames() {
+		if shim, _ := tools.ShimFor(tool); name == tool || name == shim.Command {
+			return true
+		}
+	}
+	return false
 }
 
 // validBinaries keeps only the candidate binary names safe to pass to

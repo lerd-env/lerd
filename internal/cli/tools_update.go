@@ -71,8 +71,8 @@ func runToolsUpdate(_ *cobra.Command, _ []string) error {
 // can be tested without a network.
 var updateToolFn = updateTool
 
-// updateTool reinstalls one tool at its pinned version. fnm and mise go through
-// their archive extract; composer is a plain binary swap.
+// updateTool reinstalls one tool at its pinned version. fnm, mise and the
+// shimmed tools go through their archive extract; composer is a plain binary swap.
 func updateTool(pins *pinnedTools, name string) error {
 	switch name {
 	case "nginx":
@@ -86,6 +86,9 @@ func updateTool(pins *pinnedTools, name string) error {
 		}
 		return installMise(pins, home, io.Discard)
 	default:
+		if shim, ok := tools.ShimFor(name); ok {
+			return installShimmedTool(pins, name, shim, io.Discard)
+		}
 		return replaceTool(pins, name, tools.Path(name), io.Discard)
 	}
 }
