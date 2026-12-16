@@ -970,7 +970,7 @@ lerd worktree add -b feat-x
 - [ ] A plain `git worktree add` is named by its branch in the watcher log from
       the first `Worktree added` line, never `detached-0000000`
 - [ ] On a site whose database name is 13 characters or longer, `lerd db:isolate`
-      in a worktree with a long branch creates a schema of at most 63 characters
+      in a worktree with a long branch creates a schema of at most 64 characters
 
 ---
 

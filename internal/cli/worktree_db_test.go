@@ -158,6 +158,14 @@ func TestWorktreeDBName_fitsTheIdentifierLimit(t *testing.T) {
 	}
 }
 
+// A 64 character name was always accepted, so a database made before keeps it.
+func TestWorktreeDBName_keepsANameThatAlwaysFit(t *testing.T) {
+	label := strings.Repeat("x", 64-len("acme_app_"))
+	if got := config.WorktreeDBName("acme_app", label); got != "acme_app_"+label {
+		t.Errorf("WorktreeDBName = %q, want the 64 character name unchanged", got)
+	}
+}
+
 // A worktree's running workers hold the database connection they started with,
 // so moving the worktree to another database restarts them onto the new one.
 func TestSetWorktreeDBIsolated_restartsTheWorktreesWorkers(t *testing.T) {

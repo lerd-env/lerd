@@ -31,9 +31,12 @@ type WorktreeDBEntry struct {
 	InstanceDBs []string `yaml:"instance_dbs,omitempty"`
 }
 
-// worktreeDBNameMax is PostgreSQL's identifier limit, one under MySQL's, so the
-// name a worktree gets works on either engine.
-const worktreeDBNameMax = 63
+// Names up to MySQL's 64 were always accepted, so they stay as they are; a longer
+// one is cut to PostgreSQL's 63, which fits either engine.
+const (
+	worktreeDBNameMax = 64
+	worktreeDBNameCut = 63
+)
 
 // WorktreeDBName mirrors the projectDBName convention ("acme_app" + "feat-x" is
 // "acme_app_feat_x"). A name past the limit is cut and ends in a hash of the
@@ -45,7 +48,7 @@ func WorktreeDBName(parentDB, branch string) string {
 	}
 	sum := sha256.Sum256([]byte(name))
 	suffix := "_" + hex.EncodeToString(sum[:4])
-	return strings.TrimRight(name[:worktreeDBNameMax-len(suffix)], "_") + suffix
+	return strings.TrimRight(name[:worktreeDBNameCut-len(suffix)], "_") + suffix
 }
 
 type worktreeDBRegistry struct {

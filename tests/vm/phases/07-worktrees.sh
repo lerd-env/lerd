@@ -107,7 +107,7 @@ todo "7.24 a SQLite project's worktree gets its own database file" "needs the SQ
 check_out "7.25 MCP worktree add returns ready with setup done" 'ready\\?": ?true' mcp_call worktree "{\"action\":\"add\",\"site\":\"$name\",\"branch\":\"vmm$tag\",\"base\":\"HEAD\"}"
 expect_200 "$(wt_url "vmm$tag")"
 todo "7.26 worktree.migrations picks share / clone / empty with its reason" "needs branches that add or lack migrations"
-todo "7.34 a long branch's isolated schema fits 63 characters" "needs a site whose database name is 13 characters or longer"
+todo "7.34 a long branch's isolated schema stays within the identifier limit" "needs a site whose database name is 13 characters or longer"
 
 for b in "$x" "vmm$tag" "vmw$tag"; do lerd worktree remove --force "$(wt "$b")" </dev/null >/dev/null 2>&1; done
 git branch -q -D "$x" "$y" "$i" "vmm$tag" "vmw$tag" 2>/dev/null
