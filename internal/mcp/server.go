@@ -2495,6 +2495,9 @@ func execDBExport(args map[string]any) (any, *rpcError) {
 	}
 
 	svc := mcpDBService(env)
+	if res := refuseDuringRestore(svc); res != nil {
+		return res, nil
+	}
 	output := strArg(args, "output")
 	if output == "" {
 		output = filepath.Join(projectPath, serviceops.ExportFilename(svc, env.database))
@@ -4185,6 +4188,9 @@ func execDBImport(args map[string]any) (any, *rpcError) {
 	defer f.Close()
 
 	svc := mcpDBService(env)
+	if res := refuseDuringRestore(svc); res != nil {
+		return res, nil
+	}
 	rep, err := serviceops.ImportDatabase(svc, env.database, f, serviceops.ImportOptions{Fresh: boolArg(args, "fresh")})
 	if err != nil {
 		return toolErr(fmt.Sprintf("import failed: %v", err)), nil
@@ -4242,6 +4248,9 @@ func execDBSnapshot(args map[string]any) (any, *rpcError) {
 	}
 	if !target.AllDatabases && target.Database == "" {
 		return toolErr("database is required — pass database, or all_databases:true"), nil
+	}
+	if res := refuseDuringRestore(target.Service); res != nil {
+		return res, nil
 	}
 	snap, err := serviceops.CreateSnapshot(target, strArg(args, "name"), snapshotMetaFor(resolvedPath(args)), nil)
 	if err != nil {
@@ -4322,14 +4331,7 @@ func execDBRestore(args map[string]any) (any, *rpcError) {
 	if !target.AllDatabases && target.Database == "" {
 		return toolErr("database is required — pass database, or all_databases:true"), nil
 	}
-	rep, err := serviceops.RestoreSnapshot(target, name, nil)
-	if err != nil {
-		return toolErr(err.Error()), nil
-	}
-	if rep.Errors > 0 {
-		return toolOK(fmt.Sprintf("Restored snapshot %q, but %s", name, rep.Summary())), nil
-	}
-	return toolOK(fmt.Sprintf("Restored snapshot %q", name)), nil
+	return startDBRestore(target, name), nil
 }
 
 func execDBSnapshotDelete(args map[string]any) (any, *rpcError) {

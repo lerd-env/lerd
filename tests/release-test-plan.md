@@ -674,6 +674,8 @@ Removing a service and what it leaves behind:
       runs `lerd service domain mysql` starts, setting and removing it
 - [ ] `lerd service remove` and `lerd service stop` on a name lerd never
       installed fail with `unknown service`, and neither records the name
+- [ ] MCP `db restore` answers, `db restore_status` says done, and killing the
+      MCP server during a restore does not stop the load
 
 ---
 

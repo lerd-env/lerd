@@ -276,6 +276,12 @@ check_out "5.33 Settings > Snapshots lists it with the engine it lives on" 'befo
 lerd artisan tinker --execute='DB::table("migrations")->delete();' </dev/null >/dev/null 2>&1
 check_out "5.33 snapshot, change, restore, list and rm" 'restored=[1-9].*listed.*removed' bash -c 'lerd db:restore before-change --force >/dev/null 2>&1; echo restored=$(lerd artisan tinker --execute="echo DB::table(\"migrations\")->count();" | tail -1); lerd db:snapshots | grep -q before-change && echo listed; lerd db:snapshot:rm before-change >/dev/null 2>&1; lerd db:snapshots | grep -q before-change || echo removed'
 check_out "5.34 [partial] db:snapshot:auto on, per site, and keep" 'enabled' bash -c "lerd db:snapshot:auto on >/dev/null 2>&1; lerd db:snapshot:auto site '$name' on >/dev/null 2>&1; lerd db:snapshot:auto status; lerd db:snapshot vm-keep >/dev/null 2>&1; lerd db:snapshot:keep vm-keep >/dev/null 2>&1 && echo kept"
+lerd db:snapshot mcp-restore </dev/null >/dev/null 2>&1
+lerd artisan tinker --execute='DB::table("migrations")->delete();' </dev/null >/dev/null 2>&1
+mcp_call db "{\"action\":\"restore\",\"path\":\"$PWD\",\"name\":\"mcp-restore\"}" >/dev/null 2>&1
+check_out "5.56 [partial] MCP restore puts the rows back" '^[1-9]' bash -c 'lerd artisan tinker --execute="echo DB::table(\"migrations\")->count();" </dev/null | tail -1'
+check_out "5.56 [partial] MCP restore_status says done" 'done: restore of snapshot' mcp_call db "{\"action\":\"restore_status\",\"path\":\"$PWD\"}"
+lerd db:snapshot:rm mcp-restore </dev/null >/dev/null 2>&1
 lerd db:snapshot:auto off </dev/null >/dev/null 2>&1
 shell_out=$(pty_run 8 'SELECT 42 AS vm_answer;\nexit\n' lerd db:shell)
 check_out "5.35 lerd db:shell opens an interactive shell" 'vm_answer' printf '%s' "$shell_out"
