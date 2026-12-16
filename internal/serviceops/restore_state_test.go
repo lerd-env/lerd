@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // seedRestorable stores an all-databases snapshot and puts a podman on PATH
@@ -111,6 +112,8 @@ func TestARunningRestoreRefusesAnotherRestoreAndASnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
+	// Whoever holds the process lock must not make a refusal wait its turn.
+	defer lockService("mysql")()
 	if _, err := RestoreSnapshot(target, "big", nil); !errors.Is(err, ErrRestoreRunning) {
 		t.Errorf("second restore: got %v, want ErrRestoreRunning", err)
 	}
@@ -119,12 +122,106 @@ func TestARunningRestoreRefusesAnotherRestoreAndASnapshot(t *testing.T) {
 	}
 }
 
+// A dump reads for minutes, so the lock has to cover all of it and not only
+// its first moment.
+func TestARestoreIsRefusedWhileASnapshotIsBeingTaken(t *testing.T) {
+	target := seedRestorable(t, "cat >/dev/null")
+	release, err := lockSnapshot("mysql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RestoreSnapshot(target, "big", nil); !errors.Is(err, ErrSnapshotRunning) {
+		t.Errorf("got %v, want ErrSnapshotRunning", err)
+	}
+	if st := mustRestoreStatus(t, "mysql"); st.State != RestoreNone {
+		t.Errorf("a snapshot being taken reads as a restore: %+v", st)
+	}
+	second, err := lockSnapshot("mysql")
+	if err != nil {
+		t.Fatalf("two snapshots at once: %v", err)
+	}
+	second()
+	release()
+	if _, err := RestoreSnapshot(target, "big", nil); err != nil {
+		t.Errorf("restore after the snapshot ended: %v", err)
+	}
+}
+
+func TestCreateSnapshotHoldsTheLockWhileDumping(t *testing.T) {
+	target := seedRestorable(t, "cat >/dev/null")
+	started, finish := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "finish")
+	bin := t.TempDir()
+	script := "#!/bin/sh\ntouch " + started + "\nwhile [ ! -e " + finish + " ]; do sleep 0.02; done\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "podman"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = CreateSnapshot(target, "slow", SnapshotMeta{}, nil)
+	}()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(started); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the dump never started")
+		}
+	}
+	if _, err := lockRestore("mysql"); !errors.Is(err, ErrSnapshotRunning) {
+		t.Errorf("restore during the dump: got %v, want ErrSnapshotRunning", err)
+	}
+	if err := os.WriteFile(finish, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+}
+
+// The lock is taken before the record is written, so the record found then is
+// still the previous restore's.
+func TestLastRestoreDoesNotShowThePreviousRestoreAsRunning(t *testing.T) {
+	target := seedRestorable(t, "cat >/dev/null")
+	if _, err := RestoreSnapshot(target, "big", nil); err != nil {
+		t.Fatal(err)
+	}
+	release, err := lockRestore("mysql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if st := mustRestoreStatus(t, "mysql"); st.State != RestoreRunning || st.Snapshot != "" {
+		t.Errorf("got %+v, want a running restore with no details yet", st)
+	}
+}
+
+func TestRestoreStateRefusesAServiceNameThatIsAPath(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	for _, name := range []string{"", "..", "../../etc/x", "a/b"} {
+		if _, err := LastRestore(name); err == nil {
+			t.Errorf("LastRestore(%q) was accepted", name)
+		}
+		if _, err := lockRestore(name); err == nil {
+			t.Errorf("lockRestore(%q) was accepted", name)
+		}
+	}
+}
+
 func TestLastRestoreRefusesAnUnreadableRecord(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	release, err := lockRestore("mysql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
 	if err := writeRestoreRecord("mysql", RestoreRecord{Snapshot: "big"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(restoreFile("mysql", ".json"), []byte("{"), 0o600); err != nil {
+	path, err := restoreFile("mysql", ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := LastRestore("mysql"); err == nil {

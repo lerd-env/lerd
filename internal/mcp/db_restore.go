@@ -137,6 +137,9 @@ func restoreStatusText(service string, st serviceops.RestoreStatus, now time.Tim
 	case serviceops.RestoreNone:
 		return "no restore has run on " + service, nil
 	case serviceops.RestoreRunning:
+		if st.Snapshot == "" {
+			return "running: a restore on " + service + " is starting", nil
+		}
 		return fmt.Sprintf("running: %s, started %s ago. The data is incomplete until it is done.", what, now.Sub(st.Started).Round(time.Second)), nil
 	case serviceops.RestoreDone:
 		text := fmt.Sprintf("done: %s, ended %s ago after %s", what, now.Sub(st.Finished).Round(time.Second), st.Finished.Sub(st.Started).Round(time.Second))

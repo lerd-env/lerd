@@ -16,6 +16,10 @@ import (
 // the same service.
 var ErrRestoreRunning = errors.New("a snapshot restore is already running on this service")
 
+// ErrSnapshotRunning is returned when a restore would change the data under a
+// snapshot being taken.
+var ErrSnapshotRunning = errors.New("a snapshot of this service is being taken, restore once it is done")
+
 // RestoreRecord is what a restore writes about itself before it touches the
 // data, and again when it ends.
 type RestoreRecord struct {
@@ -45,40 +49,64 @@ type RestoreStatus struct {
 	State RestoreState
 }
 
-func restoreFile(service, ext string) string {
-	return filepath.Join(config.DataDir(), "restores", service+ext)
+func restoreFile(service, ext string) (string, error) {
+	if !config.IsValidServiceName(service) {
+		return "", fmt.Errorf("%q is not a valid service name", service)
+	}
+	return filepath.Join(config.DataDir(), "restores", service+ext), nil
 }
 
 // LastRestore reports the last restore on service, whichever process ran it.
 func LastRestore(service string) (RestoreStatus, error) {
-	// Asked before the record is read: a restore ending in between then reads
-	// as running for one more check, never as interrupted.
-	running, err := restoreRunning(service)
+	// Held while the record is read, so no restore starts or ends in between.
+	release, err := lockSnapshot(service)
+	if errors.Is(err, ErrRestoreRunning) {
+		rec, _, err := readRestoreRecord(service)
+		if err != nil {
+			return RestoreStatus{}, err
+		}
+		if !rec.Finished.IsZero() {
+			rec = RestoreRecord{} // the previous restore's, this one has yet to write its own
+		}
+		return RestoreStatus{RestoreRecord: rec, State: RestoreRunning}, nil
+	}
 	if err != nil {
 		return RestoreStatus{}, err
 	}
-	data, err := os.ReadFile(restoreFile(service, ".json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return RestoreStatus{State: RestoreNone}, nil
-	}
+	defer release()
+
+	rec, found, err := readRestoreRecord(service)
 	if err != nil {
-		return RestoreStatus{}, fmt.Errorf("reading the last restore on %s: %w", service, err)
+		return RestoreStatus{}, err
 	}
-	var st RestoreStatus
-	if err := json.Unmarshal(data, &st.RestoreRecord); err != nil {
-		return RestoreStatus{}, fmt.Errorf("reading the last restore on %s: %w", service, err)
-	}
+	st := RestoreStatus{RestoreRecord: rec, State: RestoreDone}
 	switch {
-	case running:
-		st.State = RestoreRunning
-	case st.Finished.IsZero():
+	case !found:
+		st.State = RestoreNone
+	case rec.Finished.IsZero():
 		st.State = RestoreInterrupted
-	case st.Error != "":
+	case rec.Error != "":
 		st.State = RestoreFailed
-	default:
-		st.State = RestoreDone
 	}
 	return st, nil
+}
+
+func readRestoreRecord(service string) (rec RestoreRecord, found bool, err error) {
+	path, err := restoreFile(service, ".json")
+	if err != nil {
+		return rec, false, err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return rec, false, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &rec)
+	}
+	if err != nil {
+		return rec, false, fmt.Errorf("reading the last restore on %s: %w", service, err)
+	}
+	return rec, true, nil
 }
 
 func writeRestoreRecord(service string, rec RestoreRecord) error {
@@ -86,7 +114,10 @@ func writeRestoreRecord(service string, rec RestoreRecord) error {
 	if err != nil {
 		return err
 	}
-	path := restoreFile(service, ".json")
+	path, err := restoreFile(service, ".json")
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -100,41 +131,41 @@ func writeRestoreRecord(service string, rec RestoreRecord) error {
 // lockRestore marks a restore as running on service for every lerd process.
 // The kernel drops the lock with the process, however it dies.
 func lockRestore(service string) (release func(), err error) {
-	path := restoreFile(service, ".lock")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, err
-	}
 	// A status check holds the lock shared for an instant, so one refusal is
-	// not yet another restore.
-	for try := 0; ; try++ {
-		release, err = flockNow(path, syscall.LOCK_EX)
+	// not yet somebody working on the service.
+	for range 10 {
+		release, err = flockRestore(service, syscall.LOCK_EX)
 		if !errors.Is(err, syscall.EWOULDBLOCK) {
 			return release, err
 		}
-		if try == 10 {
-			return nil, ErrRestoreRunning
-		}
 		time.Sleep(20 * time.Millisecond)
 	}
-}
-
-func restoreRunning(service string) (bool, error) {
-	path := restoreFile(service, ".lock")
-	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	release, err := flockNow(path, syscall.LOCK_SH)
-	if errors.Is(err, syscall.EWOULDBLOCK) {
-		return true, nil
-	}
+	shared, err := lockSnapshot(service)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	release()
-	return false, nil
+	shared()
+	return nil, ErrSnapshotRunning
 }
 
-func flockNow(path string, how int) (release func(), err error) {
+// lockSnapshot keeps restores off service while its data is read. Any number
+// of snapshots hold it together.
+func lockSnapshot(service string) (release func(), err error) {
+	release, err = flockRestore(service, syscall.LOCK_SH)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return nil, ErrRestoreRunning
+	}
+	return release, err
+}
+
+func flockRestore(service string, how int) (release func(), err error) {
+	path, err := restoreFile(service, ".lock")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err

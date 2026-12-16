@@ -298,7 +298,7 @@ A custom-format archive (`pg_dump -Fc`) is not a SQL file at all, and `psql` say
 
 ### Large dumps and `max_allowed_packet`
 
-A snapshot restore may run for up to 6 hours. While one runs, lerd refuses a second restore or a new snapshot on the same service, from any surface.
+A snapshot restore may run for up to 6 hours. While one runs, lerd refuses a second restore or a new snapshot on the same service, from any surface. A restore is also refused while a snapshot of that service is being taken.
 
 A big restore that dies partway with "Lost connection to MySQL server during query" is almost always a single SQL statement exceeding `max_allowed_packet`, which is enforced on both the client and the server. `lerd db:import`, `lerd db:restore`, and a cross-version `service migrate` all raise the client ceiling to 1G automatically, so the client is never the bottleneck, and the bundled MySQL config ships a `max_allowed_packet` of 256M on the server. If a dump has an even larger single statement, raise the server ceiling in the service **Config** tab (or the `zz-*.cnf` tuning file) under `[mysqld]` and run `lerd service restart <name>`:
 

@@ -353,18 +353,15 @@ func CreateSnapshot(t SnapshotTarget, name string, ctx SnapshotMeta, emit func(P
 		return nil, err
 	}
 
-	unlock := lockService(t.Service)
-	defer unlock()
-
-	// lockService only covers this process, and a dump taken while another one
-	// is loading would keep half a database under a good name.
-	running, err := restoreRunning(t.Service)
+	// lockService only covers this process. Taken before it, so that a running
+	// restore refuses the snapshot instead of making it wait its turn.
+	release, err := lockSnapshot(t.Service)
 	if err != nil {
 		return nil, err
 	}
-	if running {
-		return nil, ErrRestoreRunning
-	}
+	defer release()
+	unlock := lockService(t.Service)
+	defer unlock()
 
 	dir := snapshotDir(t.Service, t.Database, clean, t.AllDatabases)
 	if _, err := os.Stat(dir); err == nil {
@@ -475,13 +472,15 @@ func RestoreSnapshot(t SnapshotTarget, name string, emit func(PhaseEvent)) (Impo
 		return ImportReport{}, err
 	}
 
-	unlock := lockService(t.Service)
-	defer unlock()
+	// Before lockService, or a second restore here would wait for the first to
+	// end and then run over it.
 	release, err := lockRestore(t.Service)
 	if err != nil {
 		return ImportReport{}, err
 	}
 	defer release()
+	unlock := lockService(t.Service)
+	defer unlock()
 
 	dir := snapshotDir(t.Service, t.Database, clean, t.AllDatabases)
 	snap, err := readSnapshotMeta(dir)
