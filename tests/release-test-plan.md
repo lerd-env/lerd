@@ -1754,6 +1754,9 @@ skipped rather than quietly passing it.
       their add button, the PHP runtime switch is hidden, and
       `lerd service preset redis` and `lerd php:runtime container` are
       refused with a pointer to `lerd machine auto-stop off`
+- [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443` and no
+      `com.lerd.port-forward-*` job, `lerd php:runtime native` moves nginx to the
+      host without a password, and a site answers **200** on 18443
 
 ## Phase 15 — plugins
 
