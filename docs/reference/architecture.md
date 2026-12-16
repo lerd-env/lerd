@@ -1,4 +1,5 @@
 ---
+title: "Architecture: rootless Podman, nginx and PHP-FPM"
 description: "How Lerd runs PHP-FPM and nginx in rootless Podman containers, what happens to a request for a .test domain, and why it was designed that way."
 ---
 

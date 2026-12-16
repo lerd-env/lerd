@@ -1,4 +1,5 @@
 ---
+title: "Git worktrees with a local URL for each branch"
 description: "Work on several git branches at once, each with its own local URL. Lerd gives every worktree a .test subdomain and, if you want it, a separate database."
 ---
 

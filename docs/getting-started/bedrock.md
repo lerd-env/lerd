@@ -1,4 +1,5 @@
 ---
+title: "Roots Bedrock local development setup"
 description: "Install Roots Bedrock on your own machine and run it at a local HTTPS address. Covers the database, the .env file and when plain WordPress is enough."
 ---
 

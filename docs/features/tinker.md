@@ -1,4 +1,5 @@
 ---
+title: "Laravel Tinker in the browser"
 description: "Use Laravel Tinker in the browser. Lerd's dashboard has a PHP REPL for every local site, with autocomplete and snippets you can share with your team."
 ---
 

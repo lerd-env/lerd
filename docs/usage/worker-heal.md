@@ -1,4 +1,5 @@
 ---
+title: "Fix failed Laravel queue workers"
 description: "Laravel queue worker stuck in a failed state? Run lerd worker heal to reset it and start it again, and find out why it stopped in the first place."
 ---
 

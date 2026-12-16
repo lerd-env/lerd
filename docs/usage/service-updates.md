@@ -1,4 +1,5 @@
 ---
+title: "Upgrade MySQL and PostgreSQL versions locally"
 description: "Upgrade a local MySQL, MariaDB or PostgreSQL server to a newer version. Lerd dumps your databases first and restores them into the new one."
 ---
 

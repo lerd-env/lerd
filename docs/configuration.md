@@ -1,4 +1,5 @@
 ---
+title: "Configuration files: config.yaml and .lerd.yaml"
 description: "Reference for Lerd's two config files, the global config.yaml and the .lerd.yaml you commit with a project, with every field and an example of each."
 ---
 

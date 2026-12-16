@@ -1,4 +1,5 @@
 ---
+title: "Statamic 6 local development setup"
 description: "Install Statamic 6 locally and log in to its control panel on a .test domain. The queue worker and scheduler run in the background."
 ---
 

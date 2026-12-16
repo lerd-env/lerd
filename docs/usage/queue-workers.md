@@ -1,4 +1,5 @@
 ---
+title: "Laravel queue workers and Horizon in development"
 description: "Keep php artisan queue:work or Laravel Horizon running in the background while you develop. Lerd restarts the worker if it fails."
 ---
 

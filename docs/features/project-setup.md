@@ -1,4 +1,5 @@
 ---
+title: "Set up a PHP project with lerd init"
 description: "Set up an existing PHP project with lerd init or lerd setup. Also explains how to bring over a project from Laravel Herd, DDEV or Lando."
 ---
 

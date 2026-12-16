@@ -1,4 +1,5 @@
 ---
+title: "Local MySQL, PostgreSQL, Redis and Mailpit"
 description: "Run MySQL, PostgreSQL, Redis and Mailpit for local development, or point your project at a database server you already have somewhere else."
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "Run PHP natively on macOS without the Podman VM"
 description: "Speed up PHP on macOS by running PHP-FPM and nginx directly on your Mac instead of inside the Podman VM. Includes benchmarks and the known gaps."
 ---
 

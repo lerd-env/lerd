@@ -1,5 +1,5 @@
 ---
-title: "PHP"
+title: "PHP versions, extensions and settings"
 description: "How Lerd runs PHP on Linux and macOS: per-project PHP versions, extensions, php.ini overrides, Xdebug and Composer, plus the php and composer shims and PHP shells."
 ---
 

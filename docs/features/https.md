@@ -1,4 +1,5 @@
 ---
+title: "Trusted local HTTPS for .test domains"
 description: "Get trusted HTTPS on local .test sites with no browser warnings. Lerd runs its own certificate authority and renews the certificates for you."
 ---
 

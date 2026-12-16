@@ -1,4 +1,5 @@
 ---
+title: "Tempest PHP framework local setup"
 description: "Try the Tempest PHP framework on your own machine. Create a Tempest 3 app, connect it to MySQL and open it on a .test domain with HTTPS."
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "Symfony local development setup"
 description: "Run Symfony locally on Linux or macOS without the Symfony CLI server. Sets up Doctrine with MySQL, HTTPS and a Messenger worker."
 ---
 

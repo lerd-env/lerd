@@ -1,4 +1,5 @@
 ---
+title: "Group local sites into workspaces"
 description: "Too many local sites in one list? Group them into workspaces, for example one per client. Nothing changes about how the sites are served."
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "Web dashboard for local PHP development"
 description: "Lerd's dashboard runs at lerd.localhost and manages your local PHP sites and services from the browser. You can also install it as an app."
 ---
 

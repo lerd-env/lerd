@@ -1,4 +1,5 @@
 ---
+title: "Measuring RAM, CPU and request performance"
 description: "How much RAM and CPU does Lerd use? Run tools/bench to measure it on your own machine and compare the result with your last run."
 ---
 

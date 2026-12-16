@@ -1,4 +1,5 @@
 ---
+title: "Stop idle queue workers automatically"
 description: "Lerd stops queue workers on local sites you haven't used for a while and starts them again on the next visit. You can pin a site or turn this off."
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "Add and manage local PHP sites"
 description: "Add a PHP project to Lerd with lerd link, or use lerd park to serve a whole folder of them. Also covers static sites and removing a site."
 ---
 

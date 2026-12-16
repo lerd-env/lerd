@@ -1,4 +1,5 @@
 ---
+title: "Building from source on Linux and macOS"
 description: "Build Lerd from source on Linux or macOS. Lists the packages you need, the make targets, and how to go back to a release binary afterwards."
 ---
 

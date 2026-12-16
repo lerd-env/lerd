@@ -1,4 +1,5 @@
 ---
+title: "Extending the plugin system with new events"
 description: "For when a Lerd plugin needs an event or a job that Lerd doesn't offer yet. Shows where to add it in the Go code without breaking existing plugins."
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "Background workers for PHP frameworks"
 description: "Run schedulers, WebSocket servers and your own long-running commands as background workers. Lerd starts them per project and restarts them if they crash."
 ---
 

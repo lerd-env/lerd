@@ -1,5 +1,5 @@
 ---
-title: Host-Proxy Sites
+title: "Put a local dev server on a .test domain"
 description: Run any dev server on the host with nginx reverse-proxying the domain to it
 ---
 

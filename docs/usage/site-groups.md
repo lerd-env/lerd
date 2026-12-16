@@ -1,5 +1,5 @@
 ---
-title: Site Groups
+title: "Group local sites on subdomains of one domain"
 description: Group related sites so one main site owns a base domain and secondaries live on subdomains of it
 ---
 

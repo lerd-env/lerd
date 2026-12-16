@@ -1,4 +1,5 @@
 ---
+title: "Queue worker memory use on macOS"
 description: "On macOS, Lerd can run queue workers inside the PHP container or give each its own. Sharing saves memory, and this page helps you pick."
 ---
 

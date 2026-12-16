@@ -1,4 +1,5 @@
 ---
+title: "Share a local site with ngrok or Cloudflare"
 description: "Share a local site over the internet with lerd share. It works with ngrok, Cloudflare Tunnel and Expose, and you can use your own domain."
 ---
 

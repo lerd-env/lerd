@@ -1,4 +1,5 @@
 ---
+title: "SQL query viewer with N+1 detection for PHP"
 description: "Find N+1 and slow SQL queries in a local PHP app. Lerd's query viewer shows each query with its bindings, its duration and the line that ran it."
 ---
 

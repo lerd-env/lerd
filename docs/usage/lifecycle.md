@@ -1,4 +1,5 @@
 ---
+title: "Start, stop and autostart your PHP environment"
 description: "What lerd start, lerd stop and lerd quit each do, how to turn autostart on or off, and how to work offline without pulling any images."
 ---
 

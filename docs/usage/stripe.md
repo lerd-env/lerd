@@ -1,4 +1,5 @@
 ---
+title: "Test Stripe webhooks on localhost"
 description: "Test Stripe webhooks on localhost. Lerd runs the Stripe CLI in a container and forwards events to your Laravel, NestJS or Node app."
 ---
 

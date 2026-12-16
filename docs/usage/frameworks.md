@@ -1,4 +1,5 @@
 ---
+title: "Supported PHP frameworks and how to add one"
 description: "Lerd works with Laravel, Symfony, WordPress, Drupal and many others, including some that aren't PHP. See the full list and start a project with lerd new."
 ---
 

@@ -1,5 +1,5 @@
 ---
-title: Instances
+title: "Run one project as several local sites"
 description: Run one checkout as several full sites, each with its own domain, database, workers and values
 ---
 

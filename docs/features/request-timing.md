@@ -1,4 +1,5 @@
 ---
+title: "Find slow routes with request timing"
 description: "Find the slowest routes in your local PHP site. Lerd reads response times from nginx, so you don't have to install or enable a debug tool."
 ---
 

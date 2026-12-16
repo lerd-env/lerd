@@ -1,5 +1,5 @@
 ---
-title: "Site logs for AI assistants"
+title: "Site logs for Claude Code, Cursor and other AI"
 description: "Lerd's logs MCP tool gives Claude Code, Cursor and other AI assistants one filtered view over a site's application, PHP-FPM, worker, nginx and service logs."
 ---
 

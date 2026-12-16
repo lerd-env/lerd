@@ -1,4 +1,5 @@
 ---
+title: "Desktop notifications for workers and email"
 description: "Get a desktop notification when a queue worker crashes or your local app sends an email, even if the Lerd dashboard is closed."
 ---
 

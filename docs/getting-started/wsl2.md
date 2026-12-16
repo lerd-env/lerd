@@ -1,4 +1,5 @@
 ---
+title: "PHP development on Windows with WSL2"
 description: "Set up PHP development in WSL2 by hand, from enabling systemd to getting .test domains working in Windows browsers. Works on Ubuntu and Debian."
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "Import a Laravel Sail database and S3 files"
 description: "Move a Laravel Sail database into Lerd with lerd sail:import. It copies your S3 or MinIO files too and leaves docker-compose.yml alone."
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "Add MongoDB, phpMyAdmin and other services"
 description: "Run MongoDB, phpMyAdmin, pgAdmin, Elasticsearch or RabbitMQ for local PHP development, with a copy-and-paste recipe for each one."
 ---
 

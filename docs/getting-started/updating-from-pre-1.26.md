@@ -1,4 +1,5 @@
 ---
+title: "Fix \"unexpected release URL format\" on update"
 description: "Does lerd update fail with \"unexpected release URL format\"? Versions before 1.26 look in the wrong place for releases. Run the installer once to fix it."
 ---
 

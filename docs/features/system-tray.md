@@ -1,4 +1,5 @@
 ---
+title: "System tray app for Linux and macOS"
 description: "Start and stop your local PHP environment from the Linux or macOS system tray. Has the build requirements and notes on desktop support."
 ---
 

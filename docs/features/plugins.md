@@ -1,4 +1,5 @@
 ---
+title: "Community plugins and how to write your own"
 description: "Write your own Lerd plugin in shell, Python, Node or anything else that runs on your machine, or install one from the community catalog."
 ---
 

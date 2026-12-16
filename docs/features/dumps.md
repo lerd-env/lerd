@@ -1,4 +1,5 @@
 ---
+title: "Dump viewer for PHP dump() and dd() calls"
 description: "Laravel dump() and dd() output that gets lost in a queue job or XHR response shows up in Lerd's dump viewer. Works for any PHP site served by PHP-FPM."
 ---
 

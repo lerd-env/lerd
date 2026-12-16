@@ -1,4 +1,5 @@
 ---
+title: "TYPO3 14 local development setup"
 description: "Install TYPO3 14 locally with MySQL and open the backend on a .test domain. There are notes for older TYPO3 versions as well."
 ---
 

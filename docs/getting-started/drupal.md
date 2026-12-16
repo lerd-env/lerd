@@ -1,4 +1,5 @@
 ---
+title: "Drupal 11 local development setup"
 description: "Install Drupal 11 locally on Linux or macOS with Drush and MySQL. By the end you have a site on a .test domain with cron running."
 ---
 

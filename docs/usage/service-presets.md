@@ -1,4 +1,5 @@
 ---
+title: "Service presets: MySQL, Redis, MongoDB and more"
 description: "All the services you can add to Lerd with one command, such as MongoDB, Valkey and Typesense and the default logins to use."
 ---
 

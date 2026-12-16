@@ -1,4 +1,5 @@
 ---
+title: "Run Laravel and Symfony on FrankenPHP locally"
 description: "Run Laravel Octane or Symfony on FrankenPHP locally. Switch a single site to its own FrankenPHP container and leave the others on PHP-FPM."
 ---
 

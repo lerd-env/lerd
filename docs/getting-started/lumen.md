@@ -1,4 +1,5 @@
 ---
+title: "Run an existing Lumen API locally"
 description: "Keep an existing Lumen API running locally, with its queue worker and scheduler. Lumen isn't recommended for new projects, so there's a Laravel path too."
 ---
 

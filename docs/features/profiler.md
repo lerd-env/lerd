@@ -1,4 +1,5 @@
 ---
+title: "PHP profiler with SPX flame graphs"
 description: "Profile a slow PHP request locally with SPX flame graphs. The profiler is already in Lerd's PHP images, so there's no extension to install."
 ---
 

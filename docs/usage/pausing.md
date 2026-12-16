@@ -1,4 +1,5 @@
 ---
+title: "Pause and resume local sites"
 description: "Pause a local site you're not working on with lerd pause. Its workers stop and the URL shows a Resume button until you need it again."
 ---
 

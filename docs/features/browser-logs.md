@@ -1,4 +1,5 @@
 ---
+title: "JavaScript error logs for local PHP sites"
 description: "See JavaScript errors from your local PHP sites without opening the browser console. Lerd collects them per site, and AI assistants can read them too."
 ---
 

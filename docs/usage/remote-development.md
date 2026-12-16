@@ -1,4 +1,5 @@
 ---
+title: "Remote PHP development over your local network"
 description: "Run your PHP projects on a Linux box at home and open them from your laptop at the same .test addresses, with HTTPS and no /etc/hosts edits."
 ---
 

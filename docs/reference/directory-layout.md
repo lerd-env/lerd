@@ -1,4 +1,5 @@
 ---
+title: "Directory layout: where Lerd stores its files"
 description: "Where does Lerd store its files? Find your nginx configs, certificates, logs and database data under ~/.config/lerd and ~/.local/share/lerd."
 ---
 

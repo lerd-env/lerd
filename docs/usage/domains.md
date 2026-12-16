@@ -1,4 +1,5 @@
 ---
+title: "Add and change .test domains for a local site"
 description: "Add a second .test domain to a local site or change the one it has. Also explains what Lerd does when two projects want the same name."
 ---
 

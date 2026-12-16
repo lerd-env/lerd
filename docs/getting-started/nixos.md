@@ -1,4 +1,5 @@
 ---
+title: "PHP development on NixOS with a flake"
 description: "Local PHP development on NixOS using the community lerd-nixos flake. Has the system config you need and fixes for the errors people run into."
 ---
 

@@ -1,4 +1,5 @@
 ---
+title: "Local DNS for .test domains on Linux and macOS"
 description: "How .test domains resolve on Linux and macOS without editing /etc/hosts, and what to change if you'd rather not let Lerd manage your local DNS."
 ---
 

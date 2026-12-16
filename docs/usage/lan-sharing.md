@@ -1,4 +1,5 @@
 ---
+title: "Open a local site on your phone over Wi-Fi"
 description: "Test a local site on your phone. Run lerd lan:share, scan the QR code and the site opens on any device on the same Wi-Fi."
 ---
 

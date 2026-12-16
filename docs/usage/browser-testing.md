@@ -1,4 +1,5 @@
 ---
+title: "Laravel Dusk and Pest browser testing"
 description: "Run Laravel Dusk or Pest browser tests against local .test sites. Dusk uses Chromium in a container, so you don't install Chrome or ChromeDriver."
 ---
 
