@@ -228,3 +228,17 @@ func TestLastRestoreRefusesAnUnreadableRecord(t *testing.T) {
 		t.Error("a corrupt record was read as a state")
 	}
 }
+
+func TestRestoreStatusKnowsItsOwnSnapshotAndTarget(t *testing.T) {
+	target := seedRestorable(t, "cat >/dev/null")
+	st := RestoreStatus{RestoreRecord: RestoreRecord{Snapshot: "big", AllDatabases: true}}
+	if !st.Covers(target, "big") {
+		t.Error("the same restore was not recognised")
+	}
+	if st.Covers(target, "other") {
+		t.Error("another snapshot passed as the same restore")
+	}
+	if st.Covers(SnapshotTarget{Service: "mysql", Database: "shop"}, "big") {
+		t.Error("another database passed as the same restore")
+	}
+}

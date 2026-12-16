@@ -225,7 +225,7 @@ Installed [plugins](plugins.md) add tools of their own, named `<plugin>_<tool>`,
 
 ### Restoring a large snapshot
 
-A `db restore` runs outside the MCP server, so an assistant that gives up on the call, or closes the server, does not cut the load off halfway. A restore that ends within 45 seconds answers as usual. A longer one answers that it is still running, and `db restore_status` then says whether it is running, done, failed or was interrupted.
+A `db restore` runs outside the MCP server, so an assistant that gives up on the call, or closes the server, does not cut the load off halfway. A restore that ends within 45 seconds answers as usual. A longer one answers that it is still running, and `db restore_status` then says whether it is running, done, failed or was interrupted. Asking for the same restore again, from any session, joins the one that is running and waits for it, so a second one is never started. A different restore, a snapshot, an import or an export through MCP on that service is refused until it ends, with what is running and how to check it.
 
 ### Switching branches from an assistant
 

@@ -49,6 +49,13 @@ type RestoreStatus struct {
 	State RestoreState
 }
 
+// Covers reports whether this is a restore of snapshot name into t. The name
+// may leave out the timestamp, as it may when asking for a restore.
+func (st RestoreStatus) Covers(t SnapshotTarget, name string) bool {
+	clean, err := resolveSnapshotName(t.Service, t.Database, name, t.AllDatabases)
+	return err == nil && clean == st.Snapshot && t.AllDatabases == st.AllDatabases && (t.AllDatabases || t.Database == st.Database)
+}
+
 func restoreFile(service, ext string) (string, error) {
 	if !config.IsValidServiceName(service) {
 		return "", fmt.Errorf("%q is not a valid service name", service)

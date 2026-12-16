@@ -79,13 +79,13 @@ func TestRestoreStatusTextSaysWhetherTheDataIsWhole(t *testing.T) {
 		serviceops.RestoreInterrupted: "restore it again",
 	}
 	for state, want := range cases {
-		got, err := restoreStatusText("mysql", serviceops.RestoreStatus{RestoreRecord: rec, State: state}, now)
-		if err != nil || !strings.Contains(got, want) {
-			t.Errorf("%s: got %q, %v", state, got, err)
+		got := restoreStatusText("mysql", serviceops.RestoreStatus{RestoreRecord: rec, State: state}, now)
+		if !strings.Contains(got, want) {
+			t.Errorf("%s: got %q", state, got)
 		}
 	}
-	if _, err := restoreStatusText("mysql", serviceops.RestoreStatus{State: "odd"}, now); err == nil {
-		t.Error("an unknown state was described as if it were known")
+	if got := restoreStatusText("mysql", serviceops.RestoreStatus{State: "odd"}, now); !strings.Contains(got, "unknown state, odd") {
+		t.Errorf("an unknown state was described as if it were known: %q", got)
 	}
 }
 
@@ -152,5 +152,97 @@ func TestDBRestoreOutlivesAKilledServer(t *testing.T) {
 	}
 	if !waitForFile(filepath.Join(dir, "finished")) {
 		t.Error("killing the server cut the restore off")
+	}
+}
+
+// runningRestore has another process's restore of mysql's all-databases
+// snapshot "big" under way, with a podman whose load ends on finish().
+func runningRestore(t *testing.T) (finish func()) {
+	t.Helper()
+	stubRestore(t, "echo a second restore was started; exit 1")
+	bin, gate := t.TempDir(), filepath.Join(t.TempDir(), "gate")
+	script := "#!/bin/sh\nif [ \"$1\" = exec ] && [ \"$2\" = -i ]; then while [ ! -e " + gate + " ]; do sleep 0.02; done; fi\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "podman"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	dir := filepath.Join(os.Getenv("XDG_DATA_HOME"), "lerd", "snapshots", "mysql", "all", "big")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dump := []byte(strings.Repeat("CREATE TABLE a (id int);\n", 20))
+	if err := os.WriteFile(filepath.Join(dir, "dump.sql"), dump, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	meta := `{"name":"big","service":"mysql","family":"mysql","all_databases":true,"dump_file":"dump.sql"}`
+	if err := os.WriteFile(filepath.Join(dir, "meta.json"), []byte(meta), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ended := make(chan error, 1)
+	go func() {
+		_, err := serviceops.RestoreSnapshot(serviceops.SnapshotTarget{Service: "mysql", Family: "mysql", AllDatabases: true}, "big", nil)
+		ended <- err
+	}()
+	open := func() { _ = os.WriteFile(gate, nil, 0o600) }
+	t.Cleanup(func() {
+		open()
+		if err := <-ended; err != nil {
+			t.Errorf("the running restore failed: %v", err)
+		}
+	})
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if st, err := serviceops.LastRestore("mysql"); err == nil && st.Snapshot != "" {
+			return open
+		}
+	}
+	t.Fatal("the restore never started")
+	return nil
+}
+
+func TestDBRestoreJoinsTheSameRestoreAlreadyRunning(t *testing.T) {
+	finish := runningRestore(t)
+	time.AfterFunc(300*time.Millisecond, finish)
+	got, isErr := restoreText(t, map[string]any{"service": "mysql", "all_databases": true, "name": "big"})
+	if isErr || !strings.Contains(got, "Joined") || !strings.Contains(got, "done:") {
+		t.Errorf("got %q (error %v)", got, isErr)
+	}
+}
+
+func TestDBRestoreJoiningALongRestoreAnswersStillRunning(t *testing.T) {
+	runningRestore(t)
+	restoreWait = 50 * time.Millisecond
+	got, isErr := restoreText(t, map[string]any{"service": "mysql", "all_databases": true, "name": "big"})
+	if isErr || !strings.Contains(got, "still running") {
+		t.Errorf("got %q (error %v)", got, isErr)
+	}
+}
+
+func TestDBActionsAreRefusedWhileADifferentRestoreRuns(t *testing.T) {
+	runningRestore(t)
+	got, isErr := restoreText(t, map[string]any{"service": "mysql", "database": "shop", "name": "other"})
+	if !isErr || !strings.Contains(got, `"big"`) || !strings.Contains(got, "restore_status") {
+		t.Errorf("another restore: got %q (error %v)", got, isErr)
+	}
+
+	project := t.TempDir()
+	env := "DB_CONNECTION=mysql\nDB_HOST=lerd-mysql\nDB_DATABASE=shop\n"
+	if err := os.WriteFile(filepath.Join(project, ".env"), []byte(env), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dump := filepath.Join(project, "dump.sql")
+	if err := os.WriteFile(dump, []byte("keep me"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{"path": project, "file": dump, "output": dump}
+	for name, act := range map[string]func(map[string]any) (any, *rpcError){"import": execDBImport, "export": execDBExport, "snapshot": execDBSnapshot} {
+		res, _ := act(args)
+		text := res.(map[string]any)["content"].([]map[string]any)[0]["text"].(string)
+		if !strings.Contains(text, "restore_status") {
+			t.Errorf("%s: got %q", name, text)
+		}
+	}
+	if data, _ := os.ReadFile(dump); string(data) != "keep me" {
+		t.Error("a refused export emptied the file it would have written")
 	}
 }
