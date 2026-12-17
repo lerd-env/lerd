@@ -36,14 +36,17 @@ apps:
 
 | Key | What it does |
 | --- | --- |
-| `project` | The project's name, a DNS label. Each app is linked as `<project>-<app>`, such as `acme-server` |
+| `project` | The project's name, a DNS label. Each app lerd links for the project is named `<project>-<app>`, such as `acme-server`; an app that was already linked keeps its name |
 | `domain` | The project's domain, without the TLD. Defaults to the project name |
 | `apps` | The apps, keyed by a name that is also their label under the project's domain |
-| `apps.<app>.path` | The app's directory, relative to the root |
+| `apps.<app>.path` | The app's directory, relative to the root. The entry app may be the root itself, `.` |
 | `apps.<app>.entry` | `true` on exactly one app, which answers the project's domain |
+| `apps.<app>.site` | The name of a site the project took over, which lerd writes itself, see [below](#linking-and-unlinking) |
 | `apps.<app>.env_overrides` | Values written into the app's env file, which may name another app or instance, see [below](#values-that-name-other-apps) |
 
-lerd refuses a project with no entry or with two, an app whose path leaves the repository or names no directory, and two apps on one directory, and names the key at fault.
+lerd refuses a project with no entry or with two, an app whose path leaves the repository or names no directory, an app other than the entry at the root, and two apps on one directory, and names the key at fault.
+
+When the entry app is the root, the root `.lerd.yaml` is that app's own file too: it holds `project:`, `domain:` and `apps:` beside the app's own keys, such as its framework and workers, and lerd keeps the project's keys at the top of the file whenever it writes the app's.
 
 Every app has a domain. An app that only runs a dev server another app proxies to, such as a Vite frontend behind a router, is an ordinary [host-proxy app](host-proxy.md) with a `proxy:` block, and it answers on its name under the project as well.
 
@@ -71,9 +74,11 @@ lerd's watcher applies an edit to `apps:` it did not make, such as a pull, as `l
 
 Moving `entry: true` to another app is refused while the project is linked, since the old entry still holds the project's domain. Run `lerd unlink` at the root, then `lerd link`.
 
-The root itself is never a site. `lerd park` and the watcher skip it even when it has a `composer.json` of its own, and `lerd init` there refuses and points to `lerd link`.
+The root is a site only when it is the entry app. `lerd park` and the watcher skip it either way, as `lerd link` there links the project, and `lerd init` there refuses and points to `lerd link`.
 
-Before it links anything, `lerd link` at the root refuses a root that is registered as a site, an app whose name or domain another site already holds, an app directory already registered under a name of its own, naming that site so you can unlink it by name first, and an app whose name is that of an [instance](instances.md) of the entry app, since both would answer on the same subdomain. An app that fails to link stops the run, and the apps linked before it stay in the project, so `lerd unlink` at the root still reaches them.
+An app whose directory is already linked on its own is taken over: it keeps its site name, and so its database and workers, and moves under the project's domain the way `lerd group add` moves a site into a group, dropping its old primary domain. lerd writes that name into the root as the app's `site:`, so a link after `lerd unlink` at the root registers it under the same name again.
+
+Before it links anything, `lerd link` at the root refuses a root that is registered as a site and is not the entry app, an app whose name or domain another site already holds, an app linked as a site of another project or of a site group, naming that site so you can take it out first, and an app whose name is that of an [instance](instances.md) of the entry app, since both would answer on the same subdomain. An app that fails to link stops the run, and the apps linked before it stay in the project, so `lerd unlink` at the root still reaches them.
 
 `lerd sites` lists the apps under a row naming the project, and the dashboard's site list marks every app of a project with a project icon, whose tooltip names the project. Clicking an app's project icon opens the project dialog. It lists the apps the root `.lerd.yaml` declares, the entry first and marked, each with its domain and its path from the root, and it shows the full path of that root `.lerd.yaml`. Clicking an app opens it. The switch to share the entry's database stays.
 

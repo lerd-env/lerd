@@ -230,7 +230,7 @@ func TestGroupProjectApps_releasesAnAppNoLongerListed(t *testing.T) {
 	}
 	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n")
 	root, _ = projectRootAt(dir)
-	if err := groupProjectApps(root, []string{"edge"}); err != nil {
+	if err := groupProjectApps(dir, root, []string{"edge"}); err != nil {
 		t.Fatal(err)
 	}
 	web, _ := config.FindSite("acme-web")
@@ -476,20 +476,92 @@ func TestRegisterProjectApp_leavesAWaitingAppsFileAlone(t *testing.T) {
 	}
 }
 
-// An app directory registered under a name of its own is refused before any
-// app links or any domain is written, naming the site to unlink.
-func TestApplyProject_refusesAnAppRegisteredUnderAnotherName(t *testing.T) {
+// An app already linked under a name of its own is taken over as it is, so its
+// database and workers keep that name, as lerd group add regroups a site.
+func TestApplyProject_takesOverAnAppLinkedUnderItsOwnName(t *testing.T) {
 	dir, root := projectFixture(t)
 	if err := config.AddSite(config.Site{Name: "web", Domains: []string{"web.test"}, Path: filepath.Join(dir, "web")}); err != nil {
 		t.Fatal(err)
 	}
 	var linked []string
-	err := applyProject(dir, root, registerApp(t, &linked, root.SiteName))
-	if err == nil || !strings.Contains(err.Error(), "registered as site web, not acme-web; run lerd unlink web first") || len(linked) != 0 {
-		t.Fatalf("err = %v, linked %v, want a refusal naming web before any link", err, linked)
+	if err := applyProject(dir, root, registerApp(t, &linked, func(app string) string { return root.AppSiteName(root.AppDir(dir, app), app) })); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "web/.lerd.yaml")); err == nil {
-		t.Error("web's .lerd.yaml was written")
+	web, err := config.FindSiteByPath(filepath.Join(dir, "web"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if web.Name != "web" || web.Project != "acme" || web.PrimaryDomain() != "web.acme.test" {
+		t.Errorf("web = %+v, want site web kept by name under acme.test in project acme", web)
+	}
+	if _, err := config.FindSite("acme-web"); err == nil {
+		t.Error("a second site acme-web was registered")
+	}
+	// The root records the name, so a link after an unlink registers it again.
+	if r, _ := projectRootAt(dir); r.Apps["web"].Site != "web" {
+		t.Errorf("apps.web.site = %q, want web recorded", r.Apps["web"].Site)
+	}
+	if err := config.RemoveSite("web"); err != nil {
+		t.Fatal(err)
+	}
+	root, _ = projectRootAt(dir)
+	if err := applyProject(dir, root, registerApp(t, &linked, func(app string) string { return root.AppSiteName(root.AppDir(dir, app), app) })); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := config.FindSiteByPath(filepath.Join(dir, "web")); err != nil || again.Name != "web" {
+		t.Errorf("relinked as %+v, %v, want site web again", again, err)
+	}
+}
+
+// A site another project or a site group holds is left to them, refused before
+// anything links.
+func TestApplyProject_refusesAnAppAnotherProjectOrGroupHolds(t *testing.T) {
+	for name, held := range map[string]config.Site{
+		"another project": {Name: "web", Project: "shop"},
+		"a group":         {Name: "web", Group: "portal", GroupSubdomain: "web"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, root := projectFixture(t)
+			held.Domains, held.Path = []string{"web.test"}, filepath.Join(dir, "web")
+			if err := config.AddSite(held); err != nil {
+				t.Fatal(err)
+			}
+			var linked []string
+			err := applyProject(dir, root, registerApp(t, &linked, root.SiteName))
+			if err == nil || !strings.Contains(err.Error(), "app web is site web") || len(linked) != 0 {
+				t.Fatalf("err = %v, linked %v, want a refusal naming site web before any link", err, linked)
+			}
+		})
+	}
+}
+
+// The root can be the entry app: its own site stays registered at the root and
+// answers the project's domain, with the other apps under it.
+func TestApplyProject_linksARootThatIsTheEntry(t *testing.T) {
+	dir, _ := projectFixture(t)
+	writeFile(t, dir, ".lerd.yaml", "project: acme\nphp_version: \"8.4\"\napps:\n  acme:\n    path: .\n    entry: true\n  web:\n    path: web\n")
+	root, err := projectRootAt(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}); err != nil {
+		t.Fatal(err)
+	}
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, func(app string) string { return root.AppSiteName(root.AppDir(dir, app), app) })); err != nil {
+		t.Fatal(err)
+	}
+	main, _ := config.FindSiteByPath(dir)
+	web, _ := config.FindSite("acme-web")
+	if main == nil || main.Name != "acme" || main.Project != "acme" || web == nil || web.PrimaryDomain() != "web.acme.test" {
+		t.Errorf("main = %+v, web = %+v, want acme at the root with web under it", main, web)
+	}
+	var reached []string
+	if err := eachProjectSite(dir, root, func(name string) error { reached = append(reached, name); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(reached, ","); got != "acme-web,acme" {
+		t.Errorf("the root reaches %s, want acme-web then the entry at the root itself", got)
 	}
 }
 

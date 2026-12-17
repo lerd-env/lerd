@@ -54,7 +54,7 @@ func handleSiteProject(w http.ResponseWriter, r *http.Request, domain string) {
 	committed, _ := config.CommittedProjectApps(dir)
 	full := hasHostActionAuthority(r)
 	for _, name := range root.AppNames() {
-		app := ProjectAppResponse{Name: name, Site: root.SiteName(name), Path: root.Apps[name].Path, Entry: root.Apps[name].Entry, Local: config.LocalProjectApp(dir, name)}
+		app := ProjectAppResponse{Name: name, Site: root.AppSiteName(root.AppDir(dir, name), name), Path: root.Apps[name].Path, Entry: root.Apps[name].Entry, Local: config.LocalProjectApp(dir, name)}
 		if full {
 			app.Values = maps.Clone(committed[name].EnvOverrides)
 		}

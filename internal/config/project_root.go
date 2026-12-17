@@ -50,6 +50,9 @@ func (m *ProjectApps) UnmarshalYAML(n *yaml.Node) error {
 type ProjectApp struct {
 	Path  string `yaml:"path"`
 	Entry bool   `yaml:"entry,omitempty"`
+	// Site is the name of a site the project took over, which a later link
+	// registers the app under again rather than <project>-<app>.
+	Site string `yaml:"site,omitempty"`
 	// EnvOverrides are values written into the app's env file, which may name
 	// another app or instance of the project, such as {{web.url}}.
 	EnvOverrides map[string]string `yaml:"env_overrides,omitempty"`
@@ -89,15 +92,18 @@ func (r *ProjectRoot) Validate(dir string) error {
 		return fmt.Errorf("project %q lists no apps", r.Project)
 	}
 	var entries []string
-	paths := map[string]string{}
+	paths, sites := map[string]string{}, map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(r.Apps)) {
 		app := r.Apps[name]
 		if !InstanceNamePattern.MatchString(name) {
 			return fmt.Errorf("apps.%s: the name is not a valid host label (use lowercase letters, digits and hyphens)", name)
 		}
 		clean := filepath.Clean(app.Path)
-		if app.Path == "" || !filepath.IsLocal(clean) || clean == "." {
+		if app.Path == "" || !filepath.IsLocal(clean) && clean != "." {
 			return fmt.Errorf("apps.%s: path %q must name a directory inside the project", name, app.Path)
+		}
+		if clean == "." && !app.Entry {
+			return fmt.Errorf("apps.%s: path %q is the project's root, which only the entry app can be", name, app.Path)
 		}
 		resolved := CanonicalPath(filepath.Join(dir, clean))
 		if other, ok := paths[resolved]; ok {
@@ -107,11 +113,20 @@ func (r *ProjectRoot) Validate(dir string) error {
 		if info, err := os.Stat(filepath.Join(dir, clean)); err != nil || !info.IsDir() {
 			return fmt.Errorf("apps.%s: %s is not a directory", name, clean)
 		}
-		if !InsideDir(dir, filepath.Join(dir, clean)) {
+		if clean != "." && !InsideDir(dir, filepath.Join(dir, clean)) {
 			return fmt.Errorf("apps.%s: path %q must name a directory inside the project", name, app.Path)
 		}
 		if app.Entry {
 			entries = append(entries, name)
+		}
+		if site := app.Site; site != "" {
+			if !InstanceNamePattern.MatchString(site) {
+				return fmt.Errorf("apps.%s: site %q is not a valid site name", name, site)
+			}
+			if other, ok := sites[site]; ok {
+				return fmt.Errorf("apps.%s and apps.%s both name site %s", other, name, site)
+			}
+			sites[site] = name
 		}
 	}
 	if len(entries) != 1 {
@@ -143,9 +158,27 @@ func (r *ProjectRoot) AppNames() []string {
 	return names
 }
 
-// SiteName is the name lerd registers an app under.
+// SiteName is the name lerd registers a new app under.
 func (r *ProjectRoot) SiteName(app string) string {
 	return r.Project + "-" + app
+}
+
+// AppSiteName is the name the app at appDir has in the project: the site
+// already registered there, which the project takes over as it is, else the
+// site it took over before, else SiteName.
+func (r *ProjectRoot) AppSiteName(appDir, app string) string {
+	if s, err := FindSiteByPath(appDir); err == nil {
+		return s.Name
+	}
+	if site := r.Apps[app].Site; site != "" {
+		return site
+	}
+	return r.SiteName(app)
+}
+
+// RootIsEntry reports whether the entry app is the project's root directory.
+func (r *ProjectRoot) RootIsEntry() bool {
+	return filepath.Clean(r.Apps[r.Entry()].Path) == "."
 }
 
 // AppDir is the app's directory under the project root dir.
@@ -163,10 +196,10 @@ func (r *ProjectRoot) PrimaryDomain(tld string) string {
 	return strings.TrimSuffix(strings.ToLower(name), "."+tld) + "." + tld
 }
 
-// FindProjectRoot walks up from an app's directory to the root that declares
-// project, returning "" when there is none.
+// FindProjectRoot walks up from an app's directory, itself included for an
+// entry at the root, to the root that declares project, or "" when none does.
 func FindProjectRoot(appPath, project string) (string, *ProjectRoot) {
-	for dir := filepath.Dir(appPath); ; dir = filepath.Dir(dir) {
+	for dir := appPath; ; dir = filepath.Dir(dir) {
 		if root, err := LoadProjectRoot(dir); err == nil && root != nil && root.Project == project {
 			return dir, root
 		}

@@ -116,8 +116,10 @@ func applyProject(dir string, root *config.ProjectRoot, link func(root *config.P
 	}
 	domains := projectAppDomains(root, tld)
 	var linked []string
+	taken := map[string]string{}
 	for _, app := range root.AppNames() {
 		appDir := root.AppDir(dir, app)
+		name := root.AppSiteName(appDir, app)
 		err := link(root, appDir, app, domains[app], tld)
 		if errors.Is(err, errProjectAppLeft) && app != root.Entry() {
 			continue
@@ -129,15 +131,19 @@ func applyProject(dir string, root *config.ProjectRoot, link func(root *config.P
 		if err != nil {
 			return fmt.Errorf("linking app %s: %w", app, err)
 		}
-		if err := claimProjectApp(root, app, appDir, domains[app]); err != nil {
+		if err := claimProjectApp(root, app, appDir, name, domains[app]); err != nil {
 			return err
 		}
 		linked = append(linked, app)
+		taken[app] = name
 	}
-	if err := groupProjectApps(root, linked); err != nil {
+	if err := recordTakenSites(dir, root, taken); err != nil {
 		return err
 	}
-	main, err := config.FindSite(root.SiteName(root.Entry()))
+	if err := groupProjectApps(dir, root, linked); err != nil {
+		return err
+	}
+	main, err := config.FindSiteByPath(root.AppDir(dir, root.Entry()))
 	if err != nil {
 		return err
 	}
@@ -146,12 +152,13 @@ func applyProject(dir string, root *config.ProjectRoot, link func(root *config.P
 }
 
 // checkProject refuses up front what would land an app of root on another
-// site's name or domain, or move its entry while its apps are linked.
+// site's name or domain, or move its entry while its apps are linked. An app
+// already linked on its own is taken over under its name, as group add does.
 func checkProject(dir string, root *config.ProjectRoot, tld string) error {
-	if s, err := config.FindSiteByPath(dir); err == nil {
+	if s, err := config.FindSiteByPath(dir); err == nil && !root.RootIsEntry() {
 		return fmt.Errorf("the root of project %q is registered as site %s; run lerd unlink %s first", root.Project, s.Name, s.Name)
 	}
-	entry := root.SiteName(root.Entry())
+	entry := root.AppSiteName(root.AppDir(dir, root.Entry()), root.Entry())
 	for _, s := range projectSites(root.Project) {
 		if s.IsGroupMain() && s.Name != entry {
 			return fmt.Errorf("the entry app of project %q moved off %s; run lerd unlink here, then lerd link", root.Project, s.Name)
@@ -160,11 +167,16 @@ func checkProject(dir string, root *config.ProjectRoot, tld string) error {
 	domains := projectAppDomains(root, tld)
 	for _, app := range root.AppNames() {
 		appDir := root.AppDir(dir, app)
-		if s, err := config.FindSite(root.SiteName(app)); err == nil && !config.SamePath(s.Path, appDir) {
+		if s, err := config.FindSite(root.AppSiteName(appDir, app)); err == nil && !config.SamePath(s.Path, appDir) {
 			return fmt.Errorf("app %s takes the name %s, which site %s at %s already has; unlink it first", app, s.Name, s.Name, s.Path)
 		}
-		if s, err := config.FindSiteByPath(appDir); err == nil && s.Name != root.SiteName(app) {
-			return fmt.Errorf("app %s is registered as site %s, not %s; run lerd unlink %s first", app, s.Name, root.SiteName(app), s.Name)
+		if s, err := config.FindSiteByPath(appDir); err == nil && s.Project != root.Project {
+			if s.Project != "" {
+				return fmt.Errorf("app %s is site %s of project %q; take it out of that project first", app, s.Name, s.Project)
+			}
+			if s.Group != "" {
+				return fmt.Errorf("app %s is site %s, which is in a site group; take it out with lerd group remove or dissolve first", app, s.Name)
+			}
 		}
 		if s, _ := config.IsDomainUsed(domains[app]); s != nil && !config.SamePath(s.Path, appDir) {
 			return fmt.Errorf("app %s takes the domain %s, which site %s at %s already serves; unlink it first", app, domains[app], s.Name, s.Path)
@@ -180,6 +192,29 @@ func checkProject(dir string, root *config.ProjectRoot, tld string) error {
 	return nil
 }
 
+// recordTakenSites writes into the root's apps: the name of each site the
+// project took over, so a link after lerd unlink registers it under it again.
+func recordTakenSites(dir string, root *config.ProjectRoot, names map[string]string) error {
+	apps, err := config.CommittedProjectApps(dir)
+	if err != nil {
+		return err
+	}
+	changed := false
+	for app, name := range names {
+		committed, listed := apps[app]
+		if !listed || name == root.SiteName(app) || committed.Site == name || config.LocalProjectApp(dir, app) {
+			continue
+		}
+		committed.Site = name
+		apps[app] = committed
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	return config.SaveProjectApps(dir, apps)
+}
+
 // projectAppDomains is the domain each app takes within the project.
 func projectAppDomains(root *config.ProjectRoot, tld string) map[string]string {
 	projectDomain := root.PrimaryDomain(tld)
@@ -193,15 +228,16 @@ func projectAppDomains(root *config.ProjectRoot, tld string) map[string]string {
 	return out
 }
 
-// claimProjectApp checks the link registered the app under the project's name
-// for it, and the entry on the project's domain, then records its project.
-func claimProjectApp(root *config.ProjectRoot, app, appDir, domain string) error {
+// claimProjectApp checks the link registered the app under name, the name it
+// had in the project before the link, and the entry on the project's domain,
+// then records its project.
+func claimProjectApp(root *config.ProjectRoot, app, appDir, name, domain string) error {
 	s, err := config.FindSiteByPath(appDir)
 	if err != nil {
 		return fmt.Errorf("app %s is not registered after its link: %w", app, err)
 	}
-	if s.Name != root.SiteName(app) {
-		return fmt.Errorf("app %s was registered as %s, not %s", app, s.Name, root.SiteName(app))
+	if s.Name != name {
+		return fmt.Errorf("app %s was registered as %s, not %s", app, s.Name, name)
 	}
 	if app == root.Entry() && s.PrimaryDomain() != domain {
 		owner := "another site"
@@ -232,7 +268,7 @@ func linkProjectApp(root *config.ProjectRoot, appDir, app, domain, tld string) e
 	}
 	defer os.Chdir(prevDir) //nolint:errcheck
 	prevName := linkSiteName
-	linkSiteName = root.SiteName(app)
+	linkSiteName = root.AppSiteName(appDir, app)
 	defer func() { linkSiteName = prevName }()
 	fmt.Printf("App %s (%s)\n", app, appDir)
 	return runLink(nil)
@@ -277,20 +313,20 @@ var assignSecondaryFn, unassignSecondaryFn = grouping.AssignSecondary, grouping.
 // groupProjectApps puts every linked app but the entry under the entry's
 // domain, then lets an app the project no longer lists go, as lerd group
 // remove does.
-func groupProjectApps(root *config.ProjectRoot, linked []string) error {
+func groupProjectApps(dir string, root *config.ProjectRoot, linked []string) error {
 	names := map[string]bool{}
 	for _, app := range root.AppNames() {
-		names[root.SiteName(app)] = true
+		names[root.AppSiteName(root.AppDir(dir, app), app)] = true
 	}
 	for _, app := range linked {
 		if app == root.Entry() {
 			continue
 		}
-		main, err := config.FindSite(root.SiteName(root.Entry()))
+		main, err := config.FindSiteByPath(root.AppDir(dir, root.Entry()))
 		if err != nil {
 			return err
 		}
-		sec, err := config.FindSite(root.SiteName(app))
+		sec, err := config.FindSiteByPath(root.AppDir(dir, app))
 		if err != nil {
 			return err
 		}
@@ -326,7 +362,7 @@ func groupProjectApps(root *config.ProjectRoot, linked []string) error {
 func eachProjectSite(dir string, root *config.ProjectRoot, fn func(name string) error) error {
 	var names []string
 	for _, s := range projectSites(root.Project) {
-		if config.InsideDir(dir, s.Path) {
+		if config.SamePath(dir, s.Path) || config.InsideDir(dir, s.Path) {
 			names = append(names, s.Name)
 		}
 	}

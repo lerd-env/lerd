@@ -64,13 +64,15 @@ func TestProjectRoot_validateRefusesWhatItCannotLink(t *testing.T) {
 		"no entry":       {"project: acme\napps:\n  web: {path: web}\n  api: {path: api}\n", "exactly one app with entry: true, found 0"},
 		"two entries":    {"project: acme\napps:\n  web: {path: web, entry: true}\n  api: {path: api, entry: true}\n", "found 2"},
 		"outside":        {"project: acme\napps:\n  web: {path: ../web, entry: true}\n", "apps.web: path \"../web\""},
-		"the root":       {"project: acme\napps:\n  web: {path: ., entry: true}\n", "apps.web: path \".\""},
+		"the root":       {"project: acme\napps:\n  web: {path: web, entry: true}\n  api: {path: .}\n", "apps.api: path \".\" is the project's root, which only the entry app can be"},
 		"missing dir":    {"project: acme\napps:\n  web: {path: web, entry: true}\n  ui: {path: ui}\n", "apps.ui: ui is not a directory"},
 		"shared path":    {"project: acme\napps:\n  web: {path: web, entry: true}\n  www: {path: ./web}\n", "both name web"},
 		"bad app name":   {"project: acme\napps:\n  Web: {path: web, entry: true}\n", "apps.Web"},
 		"bad project":    {"project: Acme Co\napps:\n  web: {path: web, entry: true}\n", "project \"Acme Co\""},
 		"no apps":        {"project: acme\n", "lists no apps"},
 		"slashed domain": {"project: acme\ndomain: a/b\napps:\n  web: {path: web, entry: true}\n", "domain \"a/b\""},
+		"bad site":       {"project: acme\napps:\n  web: {path: web, entry: true, site: Web Site}\n", "apps.web: site \"Web Site\""},
+		"shared site":    {"project: acme\napps:\n  web: {path: web, entry: true, site: shop}\n  api: {path: api, site: shop}\n", "both name site shop"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -148,5 +150,28 @@ func TestFindProjectRoot_walksUpToTheProjectThatNamesIt(t *testing.T) {
 	}
 	if got, _ := FindProjectRoot(filepath.Join(dir, "apps", "server"), "other"); got != "" {
 		t.Errorf("FindProjectRoot for another project = %q, want none", got)
+	}
+}
+
+// A root that is its entry app's directory keeps the project's keys, ahead of
+// the app's own, through every save of the app's config, and is found as the
+// project's root from the entry itself.
+func TestSaveProjectConfig_keepsTheKeysOfARootThatIsTheEntry(t *testing.T) {
+	dir := writeProjectRoot(t, "php_version: \"8.4\"\nproject: acme\napps:\n  acme: {path: ., entry: true}\n  web: {path: web}\n", "web")
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Domains = []string{"acme"}
+	if err := SaveProjectConfig(dir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, ".lerd.yaml"))
+	if !strings.HasPrefix(string(data), "project: acme\napps:\n") || !strings.Contains(string(data), "domains:\n  - acme\n") {
+		t.Errorf(".lerd.yaml =\n%s\nwant the project's keys first and the domain saved", data)
+	}
+	got, root := FindProjectRoot(dir, "acme")
+	if got != dir || root == nil || root.Validate(dir) != nil {
+		t.Errorf("FindProjectRoot from the entry = %q, %v, want the root itself, valid", got, root)
 	}
 }

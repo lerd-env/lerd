@@ -67,7 +67,7 @@ func ProjectAppValues(site Site, known ...Site) (map[string]string, error) {
 	out := make(map[string]string, len(values))
 	var firstErr error
 	for _, k := range slices.Sorted(maps.Keys(values)) {
-		v, err := resolveProjectRefs(root, values[k], known)
+		v, err := resolveProjectRefs(dir, root, values[k], known)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = fmt.Errorf("%s: %w", k, err)
@@ -81,11 +81,12 @@ func ProjectAppValues(site Site, known ...Site) (map[string]string, error) {
 
 // resolveProjectRefs replaces each reference in v to an app or instance with
 // its URL or domain, stopping at the first one that is not linked.
-func resolveProjectRefs(root *ProjectRoot, v string, known []Site) (string, error) {
+func resolveProjectRefs(dir string, root *ProjectRoot, v string, known []Site) (string, error) {
 	for _, m := range projectRefPattern.FindAllStringSubmatch(v, -1) {
-		app, err := FindSite(root.SiteName(m[1]))
+		appDir := root.AppDir(dir, m[1])
+		app, err := FindSiteByPath(appDir)
 		for i := range known {
-			if known[i].Name == root.SiteName(m[1]) {
+			if SamePath(known[i].Path, appDir) {
 				app, err = &known[i], nil
 			}
 		}

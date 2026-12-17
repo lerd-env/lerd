@@ -609,6 +609,9 @@ func SaveProjectConfig(dir string, cfg *ProjectConfig) error {
 	if err := keepIgnoredInstances(dir, &doc); err != nil {
 		return err
 	}
+	if err := keepProjectRootKeys(dir, &doc); err != nil {
+		return err
+	}
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
