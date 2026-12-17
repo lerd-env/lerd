@@ -44,6 +44,9 @@ check_out "8.1 [partial] lerd pause swaps in the landing page" 'paused' bash -c 
 check "pause stops both workers with one daemon-reload" at_most_one_reload "$t"
 expect_200 "$url"
 check_not "pause stops the site's workers" '^active$' systemctl --user is-active "lerd-queue-$name"
+# The page runs on the site's address, and reloads only when it may read this answer.
+check_out "8.2 [partial] the landing page may read the answer to its Resume" "allow-origin: $url.*\"ok\":true" curl -s -i -X POST -H "Origin: $url" -H 'Sec-Fetch-Site: cross-site' "http://127.0.0.1:7073/api/sites/$(site_host "$DEMO_DIR")/unpause"
+lerd pause "$name" </dev/null >/dev/null 2>&1
 t=$(journal_now)
 check "lerd unpause" lerd unpause "$name"
 check "unpause starts both workers with one daemon-reload" at_most_one_reload "$t"
