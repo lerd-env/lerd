@@ -155,7 +155,7 @@ The `workers` field is maintained automatically. You do not need to edit it by h
 
 The lerd watcher daemon monitors `.env`, `composer.json`, `composer.lock`, and `.php-version` for every registered site. When any of those files change it:
 
-- Signals `php artisan queue:restart` inside the PHP-FPM container (debounced to 2 seconds)
+- Asks the running queue worker to finish its current job and exit (debounced to 2 seconds), and starts it again with the new values. This covers a switch of `QUEUE_CONNECTION` or `CACHE_STORE` too. A worker that does not handle the stop signal, one without PHP's `pcntl` extension for instance, gets the framework's own restart command instead, such as `php artisan queue:restart`
 - If `.php-version` changed: updates the site registry and regenerates the nginx vhost automatically, no manual reload needed
 
 This ensures queue workers and nginx stay in sync after deploys or PHP version changes without manual intervention.

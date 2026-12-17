@@ -36,6 +36,19 @@ func inContainerReapSnippet(unitName, workerCmd, sitePath string) string {
 		`for p in $(left); do kill -KILL "$p" 2>/dev/null; done`
 }
 
+// gracefulStopSnippet asks unitName's worker in the container to finish its job and
+// exit, and prints the pids it asked: only one that handles SIGTERM, as any other
+// would die mid-job, and only the topmost, as those below it are a job's own.
+func gracefulStopSnippet(unitName string) string {
+	tag := podman.ShellQuote(workerTagEnv + "=" + unitName)
+	return `c=" "; for f in $(grep -lsF ` + tag + ` /proc/[0-9]*/environ); do p=${f#/proc/}; p=${p%/environ}; ` +
+		`tr "\0" "\n" 2>/dev/null < "$f" | grep -qxF ` + tag + ` || continue; ` +
+		// SIGTERM is bit 0x4000 of SigCgt, held by the mask's fourth hex digit from the end.
+		`grep -qsE "^SigCgt:.*[4-7c-f][0-9a-f]{3}$" /proc/$p/status && c="$c$p "; done; ` +
+		`for p in $c; do q=$p; while q=$(awk "/^PPid:/{print \$2}" /proc/$q/status 2>/dev/null); [ "${q:-0}" -gt 1 ]; do ` +
+		`case "$c" in *" $q "*) continue 2;; esac; done; kill -TERM "$p" 2>/dev/null && echo "$p"; done; :`
+}
+
 // longestWord is the most telling word of a command that a process running it
 // holds verbatim. A word with a quote in it is skipped, since the shell removed
 // that quote; with none left the empty word matches every process.
