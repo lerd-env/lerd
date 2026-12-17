@@ -460,6 +460,32 @@ func FindSiteByHost(host string) (*Site, error) {
 	return nil, fmt.Errorf("site with host %q not found", host)
 }
 
+// HostAndParents lists host, then each domain above it, closest first: the order
+// nginx tries a request's host against exact names and *.<domain> wildcards.
+func HostAndParents(host string) []string {
+	out := []string{host}
+	for {
+		_, parent, ok := strings.Cut(host, ".")
+		if !ok || parent == "" {
+			return out
+		}
+		out = append(out, parent)
+		host = parent
+	}
+}
+
+// FindSiteServingHost returns the site nginx serves host from, a subdomain only
+// its *.<domain> wildcard answers included. FindSiteByHost stays exact, for
+// callers asking whether a host is already taken.
+func FindSiteServingHost(host string) (*Site, error) {
+	for _, h := range HostAndParents(host) {
+		if s, err := FindSiteByHost(h); err == nil {
+			return s, nil
+		}
+	}
+	return nil, fmt.Errorf("no site serves host %q", host)
+}
+
 // OnHost reports whether the worker's server listens on the host rather than
 // inside the site's FPM container.
 func (p *WorkerProxy) OnHost() bool { return p != nil && p.Upstream == "host" }

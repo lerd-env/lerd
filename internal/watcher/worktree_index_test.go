@@ -146,3 +146,43 @@ func TestWorktreeIndex_ResolvesAWorktreeInstanceHost(t *testing.T) {
 		t.Errorf("idle key = %q (ok=%v), want %q", got, ok, wtKey("myapp", "myapp-feat"))
 	}
 }
+
+// Traffic to a subdomain only nginx's wildcard serves counts as its site's, or
+// its worktree's under a worktree's domain, so it keeps that one awake and timed.
+func TestResolveHost_wildcardSubdomains(t *testing.T) {
+	seedSiteWithWorktree(t, []gitpkg.Worktree{{
+		Branch: "feat", Path: "/srv/myapp-feat", Domain: "feat.myapp.test",
+	}}, nil).refresh()
+
+	for host, want := range map[string][2]string{
+		"tenant.myapp.test":      {"myapp", "myapp"},
+		"tenant.feat.myapp.test": {wtKey("myapp", "myapp-feat"), reqstats.Key("myapp", "feat")},
+	} {
+		if got, ok := resolveHostToSite(host); !ok || got != want[0] {
+			t.Errorf("idle key of %s = %q (ok=%v), want %q", host, got, ok, want[0])
+		}
+		if got, ok := resolveHostToStatsKey(host); !ok || got != want[1] {
+			t.Errorf("stats key of %s = %q (ok=%v), want %q", host, got, ok, want[1])
+		}
+	}
+}
+
+// A service's own domain may sit under a site's, and nginx serves its exact name
+// ahead of the site's wildcard, so it stays the service's traffic.
+func TestResolveHostToSite_serviceDomainUnderASite(t *testing.T) {
+	seedSiteWithWorktree(t, nil, nil).refresh()
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Services = map[string]config.ServiceConfig{"mailpit": {Domain: "mail.myapp.test"}}
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := resolveHostToSite("mail.myapp.test"); !ok || got != svcKey("mailpit") {
+		t.Errorf("idle key = %q (ok=%v), want %q", got, ok, svcKey("mailpit"))
+	}
+	if got, ok := resolveHostToStatsKey("mail.myapp.test"); ok {
+		t.Errorf("stats key = %q, want the service's traffic left out of the site's timing", got)
+	}
+}

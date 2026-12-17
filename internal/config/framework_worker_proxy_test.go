@@ -87,3 +87,35 @@ func TestWorkerSubdomainHosts_onlyAnFPMSiteClaimsThem(t *testing.T) {
 		t.Errorf("FrankenPHP site: hosts = %v, want none", got)
 	}
 }
+
+// nginx serves *.<domain> for every domain of a site, so a host under one is the
+// site's, and the closest registered domain wins as it does in nginx.
+func TestFindSiteServingHost_followsNginxWildcards(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, s := range []Site{
+		{Name: "app", Domains: []string{"app.test", "other.test"}, Path: t.TempDir()},
+		{Name: "app-admin", Domains: []string{"admin.app.test"}, Path: t.TempDir()},
+	} {
+		if err := AddSite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for host, want := range map[string]string{
+		"app.test":          "app",
+		"tenant.app.test":   "app",
+		"a.b.app.test":      "app",
+		"tenant.other.test": "app",
+		"admin.app.test":    "app-admin",
+		"eu.admin.app.test": "app-admin",
+	} {
+		if s, err := FindSiteServingHost(host); err != nil || s.Name != want {
+			t.Errorf("FindSiteServingHost(%q) = %v, %v, want %s", host, s, err, want)
+		}
+	}
+	for _, host := range []string{"", "test", "stranger.test", "myapp.test", "app.test.example"} {
+		if s, err := FindSiteServingHost(host); err == nil {
+			t.Errorf("FindSiteServingHost(%q) = %s, want not found", host, s.Name)
+		}
+	}
+}

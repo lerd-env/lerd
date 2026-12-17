@@ -49,6 +49,14 @@ r=$(cold -X POST -d a=1 "$url")
 echo "--- cold POST: $r"
 case ${r%% *} in 200 | 405 | 419) _pass "6.13 a cold POST reaches the app (${r%% *})" ;; *) _fail "6.13 a cold POST reaches the app" "got $r" ;; esac
 
+# An unregistered subdomain only the vhost's wildcard serves. --resolve keeps the
+# check off the guest's DNS, which on a .localhost install has no such name.
+wait_for 240 asleep mysql
+sub=tenant.$(site_host "$DEMO_DIR")
+r=$(cold --resolve "$sub:443:127.0.0.1" --resolve "$sub:80:127.0.0.1" "$scheme://$sub")
+echo "--- cold GET on a wildcard subdomain: $r"
+check "6.12 a cold GET on an unregistered subdomain wakes mysql (${r%% *})" unit_active lerd-mysql
+
 # 6.14 races the stop: the request goes out the moment mysql is listed asleep.
 lerd artisan migrate:status </dev/null >/dev/null 2>&1
 for _ in $(seq 1500); do flagged mysql && break; sleep 0.2; done

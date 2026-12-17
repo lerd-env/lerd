@@ -732,7 +732,8 @@ and `lerd idle timeout 1m` so each round takes a couple of minutes:
       dns and php-fpm, and the dashboard shows the moon and "N/M suspended"
 - [ ] A cold request to a sleeping site answers the app's own response in the
       wake time, **https → 200**, with no redirect: `curl -sk` without `-L`.
-      Record the time; mysql lands around 1.3–1.6s, redis around 0.5s
+      Record the time; mysql lands around 1.3–1.6s, redis around 0.5s.
+      An unregistered subdomain (`tenant.<site>.test`) wakes the site the same way
 - [ ] A cold `curl -X POST -d a=1` reaches the app with its body and gets the
       app's own answer (a 405 or 419 is fine), not a 307 and not the waking page
 - [ ] Fire a request the instant `lerd idle status` lists mysql, while its stop
