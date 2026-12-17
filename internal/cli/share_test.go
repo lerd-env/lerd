@@ -681,6 +681,9 @@ func TestEnsureCloudflareTunnel_routeFailurePropagates(t *testing.T) {
 // ── startHostProxy ────────────────────────────────────────────────────────────
 
 // proxyPort parses the port from a URL string like "http://127.0.0.1:PORT".
+// onPort is an nginx that stays on one plain HTTP port.
+func onPort(port int) func() (int, int) { return func() (int, int) { return port, 0 } }
+
 func proxyPort(t *testing.T, rawURL string) int {
 	t.Helper()
 	_, portStr, err := net.SplitHostPort(strings.TrimPrefix(strings.TrimPrefix(rawURL, "http://"), "https://"))
@@ -715,7 +718,7 @@ func TestStartHostProxy_rewritesHostHeader(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -738,7 +741,7 @@ func TestStartHostProxy_setsForwardedHeaders(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -767,7 +770,7 @@ func TestStartHostProxy_keepsTunnelForwardedHost(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -801,7 +804,7 @@ func TestStartHostProxy_ignoresSpoofedForwardedHost(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -828,7 +831,7 @@ func TestStartHostProxy_rewritesLocationHeader(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -861,7 +864,7 @@ func TestStartHostProxy_rewritesLocationHeader_httpToHttps(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -892,7 +895,7 @@ func TestStartHostProxy_rewritesEveryLinkHeader(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -923,7 +926,7 @@ func TestStartHostProxy_rewritesHTMLBody(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -949,7 +952,7 @@ func TestStartHostProxy_doesNotRewriteBinaryBody(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -970,7 +973,7 @@ func TestStartHostProxy_listensOnLoopback(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -992,7 +995,7 @@ func TestStartHostProxy_requestsIdentityEncoding(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -1023,7 +1026,7 @@ func TestStartHostProxy_rewritesGzippedHTMLBody(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -1054,7 +1057,7 @@ func TestStartHostProxy_rewritesEscapedURLsInJSONBody(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -1081,7 +1084,7 @@ func TestStartHostProxy_upgradesRewrittenBodyURLsToHTTPS(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -1107,7 +1110,7 @@ func TestStartHostProxy_rewritesRedirectHeadersBesidesLocation(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -1129,7 +1132,7 @@ func TestStartHostProxy_stopClosesListener(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, nil)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, nil)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}
@@ -1194,7 +1197,7 @@ func TestShareTargetFor_unknownBranchErrors(t *testing.T) {
 // rewrites that Location header back to the tunnel host.
 func TestBuildTunnelCommand_ngrokGoesThroughTheLocalProxy(t *testing.T) {
 	target := shareTarget{name: "rapids-feature", domain: "feature.rapids.test", secured: true}
-	cmd, stop, err := buildTunnelCommand(&shareTool{mode: shareModeNgrok}, "", target, 80, 443, true)
+	cmd, stop, err := buildTunnelCommand(&shareTool{mode: shareModeNgrok}, "", target, true)
 	if err != nil {
 		t.Fatalf("buildTunnelCommand: %v", err)
 	}
@@ -1213,7 +1216,7 @@ func TestBuildTunnelCommand_ngrokGoesThroughTheLocalProxy(t *testing.T) {
 
 func TestBuildTunnelCommand_exposeGoesThroughTheLocalProxy(t *testing.T) {
 	target := shareTarget{name: "rapids-feature", domain: "feature.rapids.test", secured: true}
-	cmd, stop, err := buildTunnelCommand(&shareTool{mode: shareModeExpose}, "", target, 80, 443, true)
+	cmd, stop, err := buildTunnelCommand(&shareTool{mode: shareModeExpose}, "", target, true)
 	if err != nil {
 		t.Fatalf("buildTunnelCommand: %v", err)
 	}
@@ -1231,7 +1234,7 @@ func TestBuildTunnelCommand_exposeGoesThroughTheLocalProxy(t *testing.T) {
 // explicit subdomain a share claims the proxy's port number as its public name.
 func TestBuildTunnelCommand_exposeAsksForTheSiteSubdomain(t *testing.T) {
 	target := shareTarget{name: "rapids-feature", domain: "feature.rapids.test", secured: true}
-	cmd, stop, err := buildTunnelCommand(&shareTool{mode: shareModeExpose}, "", target, 80, 443, true)
+	cmd, stop, err := buildTunnelCommand(&shareTool{mode: shareModeExpose}, "", target, true)
 	if err != nil {
 		t.Fatalf("buildTunnelCommand: %v", err)
 	}
@@ -1250,7 +1253,7 @@ func TestBuildTunnelCommand_serveoKeepsTheClassicSSHForm(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pickShareTool: %v", err)
 	}
-	cmd, stop, err := buildTunnelCommand(tool, "", target, 80, 443, true)
+	cmd, stop, err := buildTunnelCommand(tool, "", target, true)
 	if err != nil {
 		t.Fatalf("buildTunnelCommand: %v", err)
 	}
@@ -1286,7 +1289,7 @@ func TestBuildTunnelCommand_pinggyUsesItsOwnSSHShape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pickShareTool: %v", err)
 	}
-	cmd, stop, err := buildTunnelCommand(tool, "", target, 80, 443, true)
+	cmd, stop, err := buildTunnelCommand(tool, "", target, true)
 	if err != nil {
 		t.Fatalf("buildTunnelCommand: %v", err)
 	}
@@ -1308,7 +1311,7 @@ func TestBuildTunnelCommand_pinggyTokenBecomesTheSSHUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pickShareTool: %v", err)
 	}
-	cmd, stop, err := buildTunnelCommand(tool, "", target, 80, 443, true)
+	cmd, stop, err := buildTunnelCommand(tool, "", target, true)
 	if err != nil {
 		t.Fatalf("buildTunnelCommand: %v", err)
 	}

@@ -1,3 +1,8 @@
+---
+title: "Node.js version per project with mise, nvm or fnm"
+description: "Use a different Node.js version for each project. Lerd works with mise, nvm or fnm and reads .node-version, and it can run a project on Bun instead."
+---
+
 # Node
 
 ## Commands

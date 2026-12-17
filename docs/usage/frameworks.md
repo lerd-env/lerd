@@ -1,3 +1,8 @@
+---
+title: "Supported PHP frameworks and how to add one"
+description: "Lerd works with Laravel, Symfony, WordPress, Drupal and many others, including some that aren't PHP. See the full list and start a project with lerd new."
+---
+
 # Frameworks
 
 Lerd uses **framework definitions** to describe how a project type behaves: where the document root is, how to detect it automatically, which env file to use, and which background workers it supports.
@@ -121,9 +126,9 @@ Submit a pull request to [lerd-env/frameworks](https://github.com/lerd-env/frame
 
 ## Creating new projects
 
-### Laravel installer
+### Laravel CLI
 
-Lerd ships with the [Laravel installer](https://laravel.com/docs/installation#creating-a-laravel-application); it's already available in your CLI after `lerd install`:
+Lerd ships with the [Laravel CLI](https://github.com/laravel/cli); `laravel` is already available in your terminal after `lerd install`:
 
 ```bash
 laravel new myapp
@@ -132,7 +137,9 @@ lerd link
 lerd setup
 ```
 
-The installer walks you through starter kit selection, database setup, and other options interactively.
+It walks you through starter kit selection, database setup, and other options interactively. Inside an app, `laravel <command>` runs the matching artisan command.
+
+Lerd runs the CLI with its own PHP and Composer, and pins its version like the other [host tools](/usage/lifecycle#where-the-pins-come-from), so the CLI does not offer to update itself; `lerd tools:update` does that. A `laravel/installer` you installed through Composer is left in place and only used when the CLI could not be downloaded. If you install the Laravel CLI yourself, whichever `laravel` comes first on your `PATH` runs.
 
 ### lerd new
 

@@ -137,7 +137,7 @@ func Script(s config.BrowserLogsSettings, lensURL string) string {
 // LensURL is the dashboard's Browser lens for a site, which the script names
 // in the line it logs on load.
 func LensURL(site config.Site) string {
-	return dashboard.VhostURL + "/#sites/" + site.PrimaryDomain() + "/dumps/browser"
+	return dashboard.VhostURL() + "/#sites/" + site.PrimaryDomain() + "/dumps/browser"
 }
 
 // ignoreListMap is an inline source map that marks the script as library code,

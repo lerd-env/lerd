@@ -203,7 +203,7 @@ The server also sends short instructions when a client connects, telling the ass
 |---|---|
 | `site` | `list` (discover sites, call first), `link`, `unlink`, `domain_add`, `domain_remove`, `instance_add`, `instance_remove`, `project_add`, `project_remove`, `group_assign`, `group_unassign`, `group_label`, `group_db`, `group_list`, `tls_enable`, `tls_disable`, `tls_renew`, `php`, `node`, `pause`, `unpause`, `restart`, `rebuild`, `runtime`, `nginx_read`, `nginx_write`, `nginx_reset`, `park`, `unpark` |
 | `service` | `start`, `stop`, `restart`, `pin`, `unpin`, `update`, `rollback`, `migrate`, `remove`, `reinstall`, `add`, `expose`, `port`, `env`, `config_read`, `config_write`, `config_restore`, `config_reset`, `config_list_backups`, `preset_list`, `preset_search`, `preset_install`, `check_updates`, `entities`, `entity_action`, `use` (point the project at a server added with `lerd service external`) |
-| `db` | `list`, `set`, `move`, `create`, `export`, `import`, `snapshot`, `snapshots`, `restore`, `snapshot_delete`, `snapshot_keep`, `auto`, `auto_set`, `extension_list`, `extension_add` |
+| `db` | `list`, `set`, `move`, `create`, `export`, `import`, `snapshot`, `snapshots`, `restore`, `restore_status`, `snapshot_delete`, `snapshot_keep`, `auto`, `auto_set`, `extension_list`, `extension_add` |
 | `env` | `setup`, `check`, `override` |
 | `runtime` | `versions`, `node_install`, `node_uninstall`, `node_manager`, `php_list`, `ext_list`, `ext_add`, `ext_remove`, `ports_list`, `ports_add`, `ports_remove`, `ini_read`, `ini_write`, `ini_reset`, `lang_list`, `lang_install`, `lang_use`, `updates`, `update`, `trust_host_ca` |
 | `worker` | `list` (call first), `start`, `stop`, `add`, `remove`, `health`, `heal`, `mode_get`, `mode_set`, `queue_start`, `queue_stop`, `horizon_start`, `horizon_stop`, `reverb_start`, `reverb_stop`, `schedule_start`, `schedule_stop`, `stripe_start`, `stripe_stop`, `stripe_config` |
@@ -222,6 +222,10 @@ The server also sends short instructions when a client connects, telling the ass
 The injected context files document each action's arguments and the key conventions in full.
 
 Installed [plugins](plugins.md) add tools of their own, named `<plugin>_<tool>`, and `lerd mcp:inject` writes each plugin's skill beside lerd's as `.claude/skills/lerd-<plugin>/SKILL.md`. Run it again after installing a plugin. To have an assistant build one, see [building a plugin with an AI assistant](plugins.md#building-one-with-an-ai-assistant).
+
+### Restoring a large snapshot
+
+A `db restore` runs outside the MCP server, so an assistant that gives up on the call, or closes the server, does not cut the load off halfway. A restore that ends within 45 seconds answers as usual. A longer one answers that it is still running, and `db restore_status` then says whether it is running, done, failed or was interrupted. Asking for the same restore again, from any session, joins the one that is running and waits for it, so a second one is never started. A different restore, a snapshot, an import or an export through MCP on that service is refused until it ends, with what is running and how to check it.
 
 ### Switching branches from an assistant
 

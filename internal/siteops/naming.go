@@ -3,6 +3,8 @@ package siteops
 import (
 	"regexp"
 	"strings"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 // gTLDs lists multi-letter gTLDs stripped from directory names when deriving
@@ -37,11 +39,11 @@ func SiteNameAndDomain(dirName, tld string) (string, string) {
 		name = name[:m[0]]
 	}
 	name = strings.ReplaceAll(name, ".", "-")
-	// Strip characters that would be unsafe in a systemd unit name/body derived
-	// from this handle (newline/NUL inject a directive, slash escapes the path).
-	name = unsafeNameChars.ReplaceAllString(name, "")
 	// A folder named with spaces still has to produce a valid DNS label.
 	name = nameSpaces.ReplaceAllString(name, "-")
+	// Nothing a domain may not carry is left in: those characters would also
+	// inject a directive into, or escape the path of, a unit named after the site.
+	name = config.StripDomainForbidden(name)
 	if name == "" {
 		name = "site"
 	}
@@ -55,10 +57,6 @@ func QualifyDomain(arg, tld string) string {
 	name := strings.TrimSuffix(strings.ToLower(arg), "."+tld)
 	return name + "." + tld
 }
-
-// unsafeNameChars matches characters that must never reach a site handle used
-// in systemd unit names and bodies.
-var unsafeNameChars = regexp.MustCompile(`[\n\r\x00/]`)
 
 var nameSpaces = regexp.MustCompile(`[ \t]+`)
 

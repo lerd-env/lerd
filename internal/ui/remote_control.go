@@ -11,6 +11,7 @@ import (
 
 	lerdcli "github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/dashboard"
 	"github.com/geodro/lerd/internal/lanip"
 	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/webserver"
@@ -229,7 +230,7 @@ func passesCSRF(r *http.Request) bool {
 	case "same-origin", "same-site", "none":
 		return true
 	case "cross-site":
-		return allowedCORSOrigins[r.Header.Get("Origin")]
+		return isDashboardOrigin(r.Header.Get("Origin"))
 	}
 	return r.Header.Get(csrfHeader) != ""
 }
@@ -394,6 +395,7 @@ func handleAccessMode(w http.ResponseWriter, r *http.Request) {
 		"local_control": hasHostActionAuthority(r),
 		"local":         isLocalControlRequest(r),
 		"lan_exposed":   lanExposed,
+		"dashboard_url": dashboard.VhostURL(),
 	})
 }
 

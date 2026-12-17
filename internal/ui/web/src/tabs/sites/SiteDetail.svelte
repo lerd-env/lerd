@@ -10,7 +10,7 @@
   import SiteEnvTab from './SiteEnvTab.svelte';
   import SiteNginxModal from '../../modals/SiteNginxModal.svelte';
   import SiteDebugTab from '$tabs/sites/SiteDebugTab.svelte';
-  import { resumeSite, loadSites, activeWorktreeDomain, checkoutInstances, checkoutOfDomain, siteHasLogSources, type Site } from '$stores/sites';
+  import { resumeSite, loadSites, activeWorktreeDomain, checkoutInstances, checkoutOfDomain, siteHasLogSources, siteURL, type Site } from '$stores/sites';
   import { routeRest, goToTab } from '$stores/route';
   import { debugLens, isDebugLens, type DebugLens } from '$stores/debugLens';
   import { status as dumpsStatus, refreshStatus } from '$stores/dumps';
@@ -259,7 +259,7 @@
       <SiteTinkerTab {site} branch={activeWorktreeBranch} instance={activeInstance} />
     {/key}
   {:else if shown === 'dumps'}
-    <SiteDebugTab siteName={site.name} framework={site.framework} domain={site.domain} branch={activeWorktreeBranch} phpLenses={Boolean(site.uses_php)} origin={site.can_profile ? `${site.tls ? 'https' : 'http'}://${activeWorktreeDomain(site, activeWorktreeBranch, activeInstance)}` : ''} />
+    <SiteDebugTab siteName={site.name} framework={site.framework} domain={site.domain} branch={activeWorktreeBranch} phpLenses={Boolean(site.uses_php)} origin={site.can_profile ? siteURL(site, activeWorktreeDomain(site, activeWorktreeBranch, activeInstance)) : ''} />
   {:else if activePlugin?.site_tab}
     <div class="flex-1 min-h-0 flex flex-col">
       <PluginFrame

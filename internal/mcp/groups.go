@@ -150,6 +150,7 @@ var groupDispatch = map[string]map[string]handlerFn{
 		"snapshot":        execDBSnapshot,
 		"snapshots":       execDBSnapshots,
 		"restore":         execDBRestore,
+		"restore_status":  execDBRestoreStatus,
 		"snapshot_delete": execDBSnapshotDelete,
 		"snapshot_keep":   execDBSnapshotKeep,
 		"auto":            execDBAuto,
@@ -425,11 +426,11 @@ func serviceTool() mcpTool {
 func dbTool() mcpTool {
 	return mcpTool{
 		Name:        "db",
-		Description: "Database operations. action: list (an engine's databases), set (pick sqlite/mysql/postgres/alternate), move (same-family services), create, export, import, snapshot, snapshots, restore (destructive), snapshot_delete, snapshot_keep, auto, auto_set, extension_list, extension_add. auto reads the snapshot schedule and what it covers; auto_set writes it (selection opt-out covers every site, opt-in none), or opts in a site (site+mode), siteless db (+service+database). snapshot_keep exempts a snapshot from retention, which only drops automatic ones. extension_* are postgres-only; an import already creates what a dump reaches for, so use these to inspect or to add one up front.",
+		Description: "Database operations. action: list (an engine's databases), set (pick sqlite/mysql/postgres/alternate), move (same-family services), create, export, import, snapshot, snapshots, restore (destructive; repeat to rejoin one), restore_status, snapshot_delete, snapshot_keep, auto, auto_set, extension_list, extension_add. auto reads the snapshot schedule and what it covers; auto_set writes it (selection opt-out covers every site, opt-in none), or opts in a site (site+mode), siteless db (+service+database). snapshot_keep exempts a snapshot from retention, which only drops automatic ones. extension_* are postgres-only; an import already creates what a dump reaches for, so use these to inspect or to add one up front.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"action":        {Type: "string", Enum: []string{"list", "set", "move", "create", "export", "import", "snapshot", "snapshots", "restore", "snapshot_delete", "snapshot_keep", "auto", "auto_set", "extension_list", "extension_add"}},
+				"action":        {Type: "string", Enum: []string{"list", "set", "move", "create", "export", "import", "snapshot", "snapshots", "restore", "restore_status", "snapshot_delete", "snapshot_keep", "auto", "auto_set", "extension_list", "extension_add"}},
 				"path":          {Type: "string", Description: "Project root. Defaults to cwd."},
 				"database":      {Type: "string", Description: "set: db engine. Others: db name (default DB_DATABASE)."},
 				"from":          {Type: "string", Description: "move: source service."},

@@ -1,3 +1,8 @@
+---
+title: "Magento 2 local development setup"
+description: "Install Magento 2 locally on Linux or macOS, including the OpenSearch server it won't run without. Cron and the queue consumers are set up as well."
+---
+
 # Magento walkthrough
 
 End-to-end: from `lerd install` to a Magento 2 store running on `https://mysite.test` with MySQL, OpenSearch, a cron worker and queue consumers.

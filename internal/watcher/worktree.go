@@ -274,7 +274,7 @@ func handleNewEntry(entryDir, sitePath, name string, onAdded func(string, string
 		data, err := os.ReadFile(headPath)
 		if err == nil {
 			line := strings.TrimSpace(string(data))
-			if strings.HasPrefix(line, "ref: refs/heads/") || len(line) >= 7 {
+			if strings.HasPrefix(line, "ref: refs/heads/") || len(line) >= 7 && !isNullOID(line) {
 				onAdded(sitePath, name)
 				return
 			}
@@ -286,6 +286,10 @@ func handleNewEntry(entryDir, sitePath, name string, onAdded func(string, string
 	// the user can resync after.
 	logger.Warn("timed out waiting for HEAD to settle in worktree entry", "entry", entryDir)
 	onAdded(sitePath, name)
+}
+
+func isNullOID(s string) bool {
+	return strings.Trim(s, "0") == ""
 }
 
 // checkoutPathFromGitdir reads the gitdir file and returns the checkout path.

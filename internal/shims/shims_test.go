@@ -93,7 +93,7 @@ func TestRemoveIfShim(t *testing.T) {
 // preset can't have the client reconcile generate over them, so it can never
 // repoint the host php or composer at a database client container.
 func TestReservedShimNames(t *testing.T) {
-	for _, name := range []string{"php", "composer", "composer.phar", "laravel", "node", "npm", "npx", "fnm"} {
+	for _, name := range []string{"php", "composer", "composer.phar", "laravel", "laravel-cli", "node", "npm", "npx", "fnm"} {
 		if !isReservedShimName(name) {
 			t.Errorf("%q should be reserved for the installer", name)
 		}

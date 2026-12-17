@@ -153,17 +153,13 @@ func migrateSiteTLD(oldTLD, newTLD string, forceUnsecure bool) []string {
 			removeStaleCerts(oldPrimary)
 		}
 
-		scheme := "http"
-		if s.Secured {
-			scheme = "https"
-		}
 		if err := config.SyncSiteURL(s.Path, newPrimary, s.Secured); err != nil {
 			fmt.Printf("    WARN: %s: update .env: %v\n", s.Name, err)
 		}
 		_ = config.SyncProjectDomains(s.Path, s.Domains, newTLD)
 		config.RefreshInstanceValues(&s)
 
-		feedback.Note(fmt.Sprintf("%s: %s → %s://%s", s.Name, oldPrimary, scheme, newPrimary))
+		feedback.Note(fmt.Sprintf("%s: %s → %s", s.Name, oldPrimary, config.SiteURL(newPrimary, s.Secured)))
 		changed = append(changed, s.Name)
 	}
 	return changed
@@ -223,7 +219,7 @@ func adjustSitesSecuredForDNS(tld string, enabling bool) {
 			_ = config.SyncSiteURL(s.Path, s.PrimaryDomain(), true)
 			config.RefreshInstanceValues(&s)
 			regenWorktrees(s)
-			feedback.Note(fmt.Sprintf("%s: restored https://%s", s.Name, s.PrimaryDomain()))
+			feedback.Note(fmt.Sprintf("%s: restored %s", s.Name, config.SiteURL(s.PrimaryDomain(), true)))
 		} else {
 			if !s.Secured {
 				continue
@@ -238,7 +234,7 @@ func adjustSitesSecuredForDNS(tld string, enabling bool) {
 			_ = config.SyncSiteURL(s.Path, s.PrimaryDomain(), false)
 			config.RefreshInstanceValues(&s)
 			regenWorktrees(s)
-			feedback.Note(fmt.Sprintf("%s: dropped to http://%s (HTTPS unavailable with DNS off)", s.Name, s.PrimaryDomain()))
+			feedback.Note(fmt.Sprintf("%s: dropped to %s (HTTPS unavailable with DNS off)", s.Name, config.SiteURL(s.PrimaryDomain(), false)))
 		}
 	}
 }

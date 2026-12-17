@@ -1,3 +1,8 @@
+---
+title: "Git worktrees with a local URL for each branch"
+description: "Work on several git branches at once, each with its own local URL. Lerd gives every worktree a .test subdomain and, if you want it, a separate database."
+---
+
 # Git Worktrees
 
 Lerd treats every [git worktree](https://git-scm.com/docs/git-worktree) as a first-class scope: each branch checkout gets its own subdomain, its own optional database, its own PHP and Node versions, and its own slot in the dashboard. Branch names are sanitised to be subdomain-safe, `/`, `_`, and `.` are replaced with `-`, and non-alphanumeric characters are stripped. When an [instance](../usage/instances.md), a [group secondary](../usage/site-groups.md) or a worker of the site already answers on that subdomain, the worktree is served on `<branch>-wt.<domain>` instead.
@@ -62,7 +67,7 @@ In the dashboard, a worktree tab's remove button asks for confirmation first. On
 
 Whether you use `lerd worktree add` or the bare `git` command, the daemon's watcher (`lerd-watcher`) sees the new entry under `.git/worktrees/` and runs the same setup steps in this order:
 
-1. Wait for `HEAD` to be a final ref or SHA, git writes `gitdir`/`HEAD` over multiple steps and the watcher must avoid acting on a half-written detached state.
+1. Wait for `HEAD` to be a final ref or SHA, git writes `gitdir`/`HEAD` over multiple steps and the watcher must avoid acting on a half-written detached state, including the all-zero placeholder git writes into `HEAD` before it points it at the branch.
 2. Copy main's SQLite database into the worktree when the project runs on one, together with its `-wal` file when present. The file is gitignored, so git never brings it along, and without it the site fails its first request. The path comes from the framework's declared env keys, the same way `lerd doctor` finds it; an absolute or in-memory path is left alone, and a worktree that already has its file keeps it.
 3. Seed `vendor/` and `node_modules/` from the main repo when the worktree's `composer.lock` / JS lockfile matches main's, using reflinks where the filesystem supports them (btrfs, xfs-reflink, APFS) and a plain copy elsewhere.
 4. Copy any path the main repo's `.lerd.yaml` lists in `worktree_include`, for gitignored files the app needs that git doesn't check out (see [extra files](#extra-files-in-a-worktree) below).
@@ -148,6 +153,7 @@ Values can use template placeholders or be plain static strings. When a worktree
 |-------------|-------------|---------|
 | <code v-pre>{{domain}}</code> | Worktree domain | `feature-branch.myapp.test` |
 | <code v-pre>{{scheme}}</code> | `http` or `https` | `https` |
+| <code v-pre>{{scheme}}://{{domain}}</code>, or a subdomain of it | The address, with the port when [`lerd nginx:ports`](../reference/commands.md) moved nginx off 80 and 443 | `https://feature-branch.myapp.test:18443` |
 | <code v-pre>{{branch}}</code> | Worktree branch slug (no parent) | `feature-branch` |
 | <code v-pre>{{parent}}</code> | Parent site name, slugified | `myapp` |
 | <code v-pre>{{site}}</code> | Database-safe slug of the *full* worktree domain. Prefer <code v-pre>{{branch}}</code> / <code v-pre>{{parent}}</code> for clarity | `feature_branch_myapp_test` |
@@ -255,7 +261,7 @@ On an app with [instances](../usage/instances.md#worktrees-of-an-app-with-instan
 
 ### Per-worktree LAN share
 
-LAN share has a separate toggle that's worktree-aware: when a worktree is active in the dashboard, the toggle controls a proxy bound to a per-worktree port (next free `>= 9100` across all sites and worktrees). The proxy targets the worktree's vhost domain so devices on your network reach the worktree's URL directly, no DNS setup on the client. Removing the worktree releases the port via the watcher's cleanup pass; the dashboard QR-code popover honours `?branch=` so the QR encodes the worktree's URL. Running `lerd lan:share` from inside the checkout does the same thing from the CLI.
+LAN share has a separate toggle that's worktree-aware: when a worktree is active in the dashboard, the toggle controls a proxy bound to a per-worktree port (next free `>= 9100` across all sites and worktrees). The proxy targets the worktree's vhost domain so devices on your network reach the worktree's URL directly, no DNS setup on the client. Removing the worktree releases the port via the watcher's cleanup pass; the dashboard QR-code popover honours `?branch=` so the QR encodes the worktree's URL. Running `lerd lan:share` from inside the checkout does the same thing from the CLI. A branch that has no worktree is refused.
 
 ### Per-worktree public tunnel
 

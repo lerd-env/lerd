@@ -152,8 +152,10 @@ func applyServiceDomainEnv(updates map[string]string, domains map[string]string,
 			}
 		}
 		// The container port survives the host swap ("https://rustfs.test:9000"),
-		// and nginx serves the domain on 443; strip what the scheme now implies.
-		rewritten = stripServiceDomainPorts(rewritten, domains)
+		// while the domain is served on nginx's.
+		for _, name := range names {
+			rewritten = config.SetServiceURLPort(rewritten, domains[name])
+		}
 		if rewritten != value {
 			updates[key] = rewritten
 		}
@@ -172,31 +174,6 @@ func rewriteContainerURL(value, name, target string, served int) string {
 		}
 		return target + sub[1] + sub[3]
 	})
-}
-
-// stripServiceDomainPorts removes an explicit port left on a service domain by
-// the rewrite above. Scoped to the domains lerd itself just substituted, so a
-// port on any other host in the value is untouched.
-func stripServiceDomainPorts(value string, domains map[string]string) string {
-	for _, domain := range domains {
-		prefix := "https://" + domain + ":"
-		for {
-			i := strings.Index(value, prefix)
-			if i < 0 {
-				break
-			}
-			rest := value[i+len(prefix):]
-			j := 0
-			for j < len(rest) && rest[j] >= '0' && rest[j] <= '9' {
-				j++
-			}
-			if j == 0 {
-				break
-			}
-			value = value[:i+len("https://"+domain)] + rest[j:]
-		}
-	}
-	return value
 }
 
 // followPublishedPort points a localhost URL a preset declares at the port the
@@ -1428,7 +1405,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	url := resolveAppURL(cwd, site)
 	declaredURL := false
 	if branch != "" {
-		url = scheme + "://" + domain
+		url = config.SiteURL(domain, site.Secured)
 		// Mirrors the watcher's EnsureWorktreeEnv: the map reaches dotenv files
 		// only, and a key it declares wins even when empty.
 		if envFormat == envfile.FormatDotenv {
@@ -1496,15 +1473,8 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	// Where it lands follows the doctor's own resolution rules.
 	if sqliteWired {
 		if rel, ok := sitedoctor.SQLiteFileFromValues(updates, fw); ok {
-			if target, create := sitedoctor.SQLiteCreationTarget(cwd, fw, filepath.FromSlash(rel)); create {
-				if err := os.MkdirAll(filepath.Dir(target), 0o755); err == nil {
-					if f, err := os.Create(target); err == nil {
-						_ = f.Close()
-						if shown, relErr := filepath.Rel(cwd, target); relErr == nil {
-							envInfo("  Created %s\n", shown)
-						}
-					}
-				}
+			if made, _ := createSQLiteFile(cwd, fw, rel); made != "" {
+				envInfo("  Created %s\n", made)
 			}
 		}
 	}
@@ -1853,6 +1823,35 @@ func CloneDatabase(svc, src, dst string) error { return serviceops.CloneDatabase
 // DropDatabase delegates to serviceops.DropDatabase for cli-package callers.
 func DropDatabase(svc, name string) (bool, error) { return serviceops.DropDatabase(svc, name) }
 
+// createSQLiteFile makes the empty SQLite file rel names in the checkout at dir,
+// unless the app already has one there, and returns its path from dir.
+func createSQLiteFile(dir string, fw *config.Framework, rel string) (made string, err error) {
+	target, create := sitedoctor.SQLiteCreationTarget(dir, fw, filepath.FromSlash(rel))
+	if !create {
+		return "", nil
+	}
+	if made, err := makeEmptyFile(target); err != nil || !made {
+		return "", err
+	}
+	return filepath.Rel(dir, target)
+}
+
+// makeEmptyFile creates file and its directory, and reports whether it did. One
+// the watcher or the app made meanwhile may hold data by now, so it is kept.
+func makeEmptyFile(file string) (bool, error) {
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return false, err
+	}
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, f.Close()
+}
+
 // envWithUpdates is env as it reads once updates are written.
 func envWithUpdates(env, updates map[string]string) map[string]string {
 	out := make(map[string]string, len(env)+len(updates))
@@ -1866,6 +1865,9 @@ func envWithUpdates(env, updates map[string]string) map[string]string {
 // server that did not start was reported when the site's own was created.
 func createInstanceDatabases(cwd string) []error {
 	var errs []error
+	if site, err := config.FindSiteByPath(cwd); err == nil {
+		errs = createInstanceSQLiteFiles(site, cwd)
+	}
 	for _, t := range config.InstanceDBTargets(cwd) {
 		if ensureServiceRunning(t.Service) != nil {
 			continue
@@ -1877,6 +1879,20 @@ func createInstanceDatabases(cwd string) []error {
 			envInfo("  Created database %q\n", t.Database)
 		} else {
 			envInfo("  Database %q already exists\n", t.Database)
+		}
+	}
+	return errs
+}
+
+// createInstanceSQLiteFiles makes the file of each of the site's instances on
+// SQLite in the checkout at dir, so one whose setup runs no migration still
+// opens a database.
+func createInstanceSQLiteFiles(site *config.Site, dir string) []error {
+	fw, _ := config.GetFrameworkForDir(site.Framework, site.Path)
+	var errs []error
+	for _, file := range instanceSQLiteFilesIn(site, dir) {
+		if _, err := createSQLiteFile(dir, fw, file); err != nil {
+			errs = append(errs, fmt.Errorf("database file %s: %w", file, err))
 		}
 	}
 	return errs
@@ -2053,11 +2069,7 @@ func siteURL(path string) string {
 	}
 	for _, s := range reg.Sites {
 		if config.SamePath(s.Path, path) {
-			scheme := "http"
-			if s.Secured {
-				scheme = "https"
-			}
-			return scheme + "://" + s.PrimaryDomain()
+			return config.SiteURL(s.PrimaryDomain(), s.Secured)
 		}
 	}
 	return ""
@@ -2321,11 +2333,10 @@ func reverbEnvUpdates(envMap map[string]string, domain string, secured bool, sit
 
 	// VITE_ vars — browser-side (Echo → nginx → Reverb).
 	// Use the site's domain and external port so the browser can connect via nginx.
-	externalPort := "80"
+	externalPort := strconv.Itoa(config.PublicPort(secured))
 	externalScheme := "http"
 	if secured {
 		externalScheme = "https"
-		externalPort = "443"
 	}
 	appKey := envMap["REVERB_APP_KEY"]
 	if v, ok := updates["REVERB_APP_KEY"]; ok {

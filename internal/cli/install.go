@@ -14,6 +14,7 @@ import (
 	"github.com/geodro/lerd/internal/certs"
 	"github.com/geodro/lerd/internal/composer"
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/dashboard"
 	"github.com/geodro/lerd/internal/desktopapp"
 	"github.com/geodro/lerd/internal/dns"
 	"github.com/geodro/lerd/internal/feedback"
@@ -29,6 +30,7 @@ import (
 	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/store"
 	lerdSystemd "github.com/geodro/lerd/internal/systemd"
+	"github.com/geodro/lerd/internal/tools"
 	"github.com/geodro/lerd/internal/tray"
 	"github.com/geodro/lerd/internal/version"
 	"github.com/geodro/lerd/internal/webserver"
@@ -474,18 +476,6 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		feedback.Warn("could not reach the framework store, framework detection uses the built-in definitions until the next refresh")
 	} else {
 		ok()
-	}
-
-	// Ask before RunParallel steals stdin. Only offer the Laravel installer
-	// when at least one PHP version is already installed — composer needs a
-	// PHP runtime, and asking the question on a fresh install (where no
-	// lerd-php*-fpm container exists) would just lead to a confusing failure.
-	// Skip the prompt entirely when laravel/installer is already present in
-	// the user's composer global vendor dir, since re-running install should
-	// not pester the user about something that is already set up.
-	var wantLaravelInstaller bool
-	if installedPHP, _ := phpDet.ListInstalled(); len(installedPHP) > 0 && !laravelInstallerPresent() {
-		wantLaravelInstaller = confirmInstallPrompt("Install Laravel installer (laravel new)?")
 	}
 
 	// Apply what the DNS answer resolved above implies for existing sites and
@@ -1113,15 +1103,6 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	// have its restart undone by a unit written after it.
 	refreshPresetsThenReconcile()
 
-	if wantLaravelInstaller {
-		step("installing Laravel installer")
-		if err := installLaravelInstaller(); err != nil {
-			feedback.Warn("%v", err)
-		} else {
-			ok()
-		}
-	}
-
 	killTray()
 	if trayEnabled() {
 		_ = launchTray()
@@ -1190,7 +1171,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	feedback.Begin()
 	feedback.Done("lerd installation complete")
 	feedback.Begin()
-	feedback.Note("Dashboard: " + feedback.Val("http://lerd.localhost"))
+	feedback.Note("Dashboard: " + feedback.Val(dashboard.VhostURL()))
 	feedback.Note("Terminal:  " + feedback.Val("lerd tui"))
 	feedback.Begin()
 	return nil
@@ -1479,7 +1460,7 @@ func currentUserName() string {
 
 // unprivilegedPortStart reads the sysctl gating rootless binds of 80/443. ok is
 // false on a kernel that does not expose it, where there is nothing to set.
-func unprivilegedPortStart() (int, bool) {
+var unprivilegedPortStart = func() (int, bool) {
 	data, err := os.ReadFile("/proc/sys/net/ipv4/ip_unprivileged_port_start")
 	if err != nil {
 		return 0, false
@@ -1489,9 +1470,16 @@ func unprivilegedPortStart() (int, bool) {
 	return val, true
 }
 
+// nginxUsesPrivilegedPorts reports whether rootless Podman needs the lowered
+// limit at all: it publishes a port at 1024 or above without it.
+func nginxUsesPrivilegedPorts() bool {
+	httpPort, httpsPort := config.NginxPorts()
+	return httpPort < 1024 || httpsPort < 1024
+}
+
 func defaultUnprivPortsNeeded() bool {
 	val, available := unprivilegedPortStart()
-	return available && val > 80
+	return available && val > 80 && nginxUsesPrivilegedPorts()
 }
 
 // defaultLingerNeeded acts only on a clear "Linger=no". A missing or
@@ -1514,10 +1502,10 @@ func defaultLingerNeeded() bool {
 // ensureUnprivilegedPorts checks net.ipv4.ip_unprivileged_port_start and
 // offers to set it to 80 so rootless Podman can bind to ports 80 and 443.
 func ensureUnprivilegedPorts() error {
-	val, available := unprivilegedPortStart()
-	if !available || val <= 80 {
+	if !defaultUnprivPortsNeeded() {
 		return nil
 	}
+	val, _ := unprivilegedPortStart()
 
 	feedback.Warn("port 80/443 require net.ipv4.ip_unprivileged_port_start ≤ 80 (current: %d)", val)
 	feedback.Note("this is needed for rootless Podman to run Nginx on standard HTTP/HTTPS ports")
@@ -1542,76 +1530,6 @@ func ensureUnprivilegedPorts() error {
 }
 
 // downloadBinaries is implemented per-platform in install_linux.go / install_darwin.go.
-
-// laravelInstallerPresent returns true if laravel/installer is already
-// installed in the user's composer global vendor directory. The composer
-// home is bind-mounted into the FPM container, so the package files live
-// on the host and can be detected with a plain stat.
-func laravelInstallerPresent() bool {
-	composerHome := composerHomeDir()
-	_, err := os.Stat(filepath.Join(composerHome, "vendor", "laravel", "installer"))
-	return err == nil
-}
-
-// installLaravelInstaller runs composer global require laravel/installer
-// directly inside an installed PHP-FPM container so the `laravel` CLI is
-// available for scaffolding new apps. It bypasses the composer shim because
-// the shim relies on cwd-based PHP detection, which does not work when
-// install is invoked from a directory with no project metadata.
-func installLaravelInstaller() error {
-	installed, err := phpDet.ListInstalled()
-	if err != nil || len(installed) == 0 {
-		return fmt.Errorf("no PHP version installed — install one with `lerd php:install <version>` first")
-	}
-
-	// Prefer the configured default PHP, otherwise use the highest installed.
-	version := installed[len(installed)-1]
-	if cfg, _ := config.LoadGlobal(); cfg != nil && cfg.PHP.DefaultVersion != "" {
-		for _, v := range installed {
-			if v == cfg.PHP.DefaultVersion {
-				version = v
-				break
-			}
-		}
-	}
-
-	short := strings.ReplaceAll(version, ".", "")
-	container := "lerd-php" + short + "-fpm"
-
-	if running, _ := podman.ContainerRunning(container); !running {
-		if err := podman.StartUnit(container); err != nil {
-			return fmt.Errorf("starting %s: %w", container, err)
-		}
-		// Wait for the container to be ready for exec (launchd starts the
-		// podman run -d asynchronously, so the container may not exist yet).
-		deadline := time.Now().Add(30 * time.Second)
-		for time.Now().Before(deadline) {
-			if r, _ := podman.ContainerRunning(container); r {
-				break
-			}
-			time.Sleep(500 * time.Millisecond)
-		}
-		if r, _ := podman.ContainerRunning(container); !r {
-			return fmt.Errorf("%s did not become ready within 30s", container)
-		}
-	}
-
-	home := os.Getenv("HOME")
-	composerHome := composerHomeDir()
-
-	composerPhar := composer.PharPath()
-	// --no-interaction prevents composer from blocking on plugin trust prompts
-	// (e.g. "Do you trust 'symfony/flex' to execute code?") which would hang
-	// the installer with no visible output.
-	cmd := podman.Cmd("exec", "-i",
-		"--env", "HOME="+home,
-		"--env", "COMPOSER_HOME="+composerHome,
-		container, "php", composerPhar, "global", "require", "--no-interaction", "laravel/installer",
-	)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
-}
 
 // lerdManagesNode reports whether lerd is managing Node for this host
 // (persisted node.managed preference, or the historical node PATH shim).
@@ -1781,11 +1699,6 @@ func detectUserManager() string {
 	return ""
 }
 
-// confirmInstallPrompt asks a [Y/n] question.
-func confirmInstallPrompt(question string) bool {
-	return confirmInstallPromptDefault(question, true)
-}
-
 // parseDNSMode maps the --dns flag to a wantDNS bool. It lets the installer
 // script ask the .test/.localhost question up front (so it can skip the
 // HTTPS-only prerequisites for localhost mode) and hand the answer to
@@ -1852,10 +1765,9 @@ func resolveDNSChoice(fromUpdate, configExisted bool, dnsFlag string) (want, hav
 	return want, true, prevEnabled, prevTLD
 }
 
-// confirmInstallPromptDefault is like confirmInstallPrompt but lets the caller
-// pick the default for an empty answer, so re-running install can mirror the
-// user's previous choice. Falls back to /dev/tty when stdin is not a TTY so
-// prompts still work when lerd is piped, e.g. `curl ... | bash` -> `lerd install`.
+// confirmInstallPromptDefault asks a yes/no question with a default for an empty
+// answer, so a re-run can mirror the previous choice. It falls back to /dev/tty
+// when lerd is piped, e.g. `curl ... | bash` -> `lerd install`.
 func confirmInstallPromptDefault(question string, defaultYes bool) bool {
 	src, closer, ok := promptSource()
 	if !ok {
@@ -1946,6 +1858,24 @@ func shimPreamble(lerdBin string) string {
 	return fmt.Sprintf("#!/bin/sh\nLERD=%q\n[ -x \"$LERD\" ] || LERD=lerd\n", lerdBin)
 }
 
+// toolShimScript runs a pinned tool on lerd's php and composer, or a composer
+// global of the same name while the tool is missing.
+func toolShimScript(lerdBin, binDir, composerHome, name string, shim tools.Shim) string {
+	pinCache := ""
+	if c := shim.PinCache; c.File != "" {
+		pinCache = fmt.Sprintf(`  if [ "$1" = %q ]; then
+    mkdir -p "$HOME/%s" && cp "$TOOL.version" "$HOME/%s"
+  fi 2>/dev/null
+`, c.Before, filepath.Dir(c.File), c.File)
+	}
+	return shimPreamble(lerdBin) + fmt.Sprintf(`TOOL=%q
+if [ -x "$TOOL" ]; then
+%s  PATH=%q:"$PATH" exec "$TOOL" "$@"
+fi
+exec "$LERD" php %q "$@"
+`, filepath.Join(binDir, name), pinCache, binDir, filepath.Join(composerHome, "vendor", "bin", shim.Command))
+}
+
 func addShellShims(manageNode bool) error {
 	home, _ := os.UserHomeDir()
 	binDir := config.BinDir()
@@ -1968,11 +1898,12 @@ func addShellShims(manageNode bool) error {
 		return fmt.Errorf("writing composer shim: %w", err)
 	}
 
-	// Write laravel shim (laravel/installer global package)
-	composerHome := composerHomeDir()
-	laravelShim := shimPreamble(lerdBin) + fmt.Sprintf("exec \"$LERD\" php %s/vendor/bin/laravel \"$@\"\n", composerHome)
-	if err := os.WriteFile(filepath.Join(binDir, "laravel"), []byte(laravelShim), 0755); err != nil {
-		return fmt.Errorf("writing laravel shim: %w", err)
+	for _, name := range tools.ShimmedNames() {
+		shim, _ := tools.ShimFor(name)
+		script := toolShimScript(lerdBin, binDir, composerHomeDir(), name, shim)
+		if err := os.WriteFile(filepath.Join(binDir, shim.Command), []byte(script), 0755); err != nil {
+			return fmt.Errorf("writing %s shim: %w", shim.Command, err)
+		}
 	}
 
 	// Shims only where the manager needs them: lerd ones ahead of nvm make `nvm ls`

@@ -329,3 +329,37 @@ func TestWorktreeAddressFree(t *testing.T) {
 		t.Error("the worktree's name on another domain was accepted")
 	}
 }
+
+// A framework that declares no database, such as CodeIgniter 3 with its own in
+// a PHP file, may give every instance the main's, so the add has to say so.
+func TestAddInstance_warnsWhenLerdCannotGiveItADatabase(t *testing.T) {
+	for _, c := range []struct {
+		name, env string
+		warns     bool
+	}{
+		{"declares no database", "env:\n  format: none\n", true},
+		{"declares one it is not using yet", "env:\n  file: .env\n  services:\n    mysql:\n      detect:\n        - key: DB_CONNECTION\n          value_prefix: mysql\n", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			site, _ := sqliteParent(t, "")
+			site.Framework, site.Domains = "plain", []string{"shop.test"}
+			writeFixture(t, filepath.Join(config.StoreFrameworksDir(), "plain.yaml"), "name: plain\nlabel: Plain\npublic_dir: .\n"+c.env)
+			writeFixture(t, filepath.Join(site.Path, ".lerd.yaml"), "framework: plain\n")
+			if err := config.AddSite(*site); err != nil {
+				t.Fatal(err)
+			}
+			prevSetup, prevApply := instanceSetupFn, applyInstanceChangeFn
+			t.Cleanup(func() { instanceSetupFn, applyInstanceChangeFn = prevSetup, prevApply })
+			instanceSetupFn = func(*config.Site, string) error { return nil }
+			applyInstanceChangeFn = func(*config.Site) error { return nil }
+
+			warnings, err := AddInstance(site, "eu", config.InstanceConfig{}, "", io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(strings.Join(warnings, "\n"), "main's database"); got != c.warns {
+				t.Errorf("warnings = %q, want one about the main's database: %v", warnings, c.warns)
+			}
+		})
+	}
+}

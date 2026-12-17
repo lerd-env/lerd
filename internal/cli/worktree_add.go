@@ -111,15 +111,11 @@ func newWorktreeAddCmd() *cobra.Command {
 				promptWorktreeSetup(site, worktreePath, branch)
 			}
 
-			scheme := "http"
-			if site.Secured {
-				scheme = "https"
-			}
 			domain := siteops.WorktreeDomainOr(site, branch)
 			if note := yieldedDomainNote(site, branch, domain); note != "" {
 				feedback.Note(note)
 			}
-			feedback.Done("worktree ready: " + feedback.Val(scheme+"://"+domain))
+			feedback.Done("worktree ready: " + feedback.Val(config.SiteURL(domain, site.Secured)))
 			return nil
 		},
 	}

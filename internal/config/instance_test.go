@@ -128,7 +128,9 @@ func TestSiteInstances_ownDatabase(t *testing.T) {
 	cases := []struct {
 		name, env, yaml, wantErr string
 	}{
-		{"no file named", "DB_CONNECTION=sqlite\n", "instances:\n  eu: {}\n", "names no database file"},
+		{"no file named, one each by default", "DB_CONNECTION=sqlite\n", "instances:\n  eu: {}\n  us: {}\n", ""},
+		{"a server database name on SQLite", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    db: {database: shop}\n", "names no database file"},
+		{"the default taken by another", "DB_CONNECTION=sqlite\n", "instances:\n  eu: {}\n  us:\n    env_overrides: {DB_DATABASE: database/database_eu.sqlite}\n", "the same database file"},
 		{"one file for two", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n  us:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n", "the same database file"},
 		{"the main's file", "DB_CONNECTION=sqlite\nDB_DATABASE=database/database.sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: ./database/database.sqlite}\n", "names the app's database file"},
 		{"one file written two ways", "DB_CONNECTION=sqlite\n", "instances:\n  eu:\n    env_overrides: {DB_DATABASE: database/one.sqlite}\n  us:\n    env_overrides: {DB_DATABASE: ./database/one.sqlite}\n", "the same database file"},
@@ -170,6 +172,115 @@ func TestInstanceSQLiteFile(t *testing.T) {
 		if got := site.InstanceSQLiteFile(inst); got != want {
 			t.Errorf("%q: file = %q, want %q", env, got, want)
 		}
+	}
+}
+
+// An instance that names no file gets one beside the main's, named for it, so
+// the first instance of a new app on SQLite needs nothing set, and a project
+// that moves to a database server later leaves no file name behind.
+func TestInstanceSQLiteFile_defaultsBesideTheMains(t *testing.T) {
+	setConfigDir(t)
+	installStoreFramework(t, acmeWithSQLite())
+	for env, want := range map[string]string{
+		"DB_CONNECTION=sqlite\n":                                 "database/database_eu.sqlite",
+		"DB_CONNECTION=sqlite\nDB_DATABASE=\"storage/app.db\"\n": "storage/app_eu.db",
+		"DB_CONNECTION=sqlite\nDB_DATABASE=:memory:\n":           "",
+	} {
+		dir := t.TempDir()
+		writeProjectFile(t, dir, "acme.lock", "")
+		writeProjectFile(t, dir, ".env", env)
+		site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+		inst := Instance{Name: "eu", Domains: []string{"eu.acme.test"}}
+		if got := site.InstanceSQLiteFile(inst); got != want {
+			t.Errorf("%q: file = %q, want %q", env, got, want)
+		}
+		if got := site.InstanceValues(inst)["DB_DATABASE"]; got != want {
+			t.Errorf("%q: DB_DATABASE = %q, want %q", env, got, want)
+		}
+	}
+}
+
+// A connection URL keeps all but the file's name.
+func TestInstanceSQLiteFile_defaultsInAURL(t *testing.T) {
+	if got, want := siblingSQLiteFile("sqlite:///%kernel.project_dir%/var/data.db?mode=rw", "eu"), "sqlite:///%kernel.project_dir%/var/data_eu.db?mode=rw"; got != want {
+		t.Errorf("url = %q, want %q", got, want)
+	}
+}
+
+// Symfony names its database in a URL, whose file is moved beside the main's.
+func TestSiteInstances_defaultSQLiteFileInAURL(t *testing.T) {
+	setConfigDir(t)
+	fw := acmeWithSQLite()
+	fw.Env.Services = map[string]FrameworkServiceDef{"mysql": {
+		Detect: []FrameworkServiceDetect{{Key: "DATABASE_URL", ValuePrefix: "mysql://"}},
+		Vars:   []string{"DATABASE_URL=mysql://root:lerd@lerd-mysql:3306/{{site}}"},
+	}}
+	fw.Env.SQLite = &FrameworkServiceDef{
+		Detect: []FrameworkServiceDetect{{Key: "DATABASE_URL", ValuePrefix: "sqlite://"}},
+		Vars:   []string{"DATABASE_URL=sqlite:///%kernel.project_dir%/var/data.db"},
+	}
+	installStoreFramework(t, fw)
+	dir := t.TempDir()
+	writeProjectFile(t, dir, "acme.lock", "")
+	writeProjectFile(t, dir, ".env", "DATABASE_URL=\"sqlite:///%kernel.project_dir%/var/data.db\"\n")
+	writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n  us:\n    env_overrides: {app.region: us}\n")
+	site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+	all, err := site.Instances()
+	if err != nil || len(all) != 2 {
+		t.Fatalf("instances = %v, err = %v", InstanceNames(all), err)
+	}
+	if got := site.InstanceValues(all[0])["DATABASE_URL"]; got != "sqlite:///%kernel.project_dir%/var/data_eu.db" {
+		t.Errorf("DATABASE_URL = %q", got)
+	}
+	if got := site.InstanceSQLiteFile(all[0]); got != "var/data_eu.db" {
+		t.Errorf("file = %q, want var/data_eu.db", got)
+	}
+	// Connection options name no other file.
+	for _, url := range []string{"sqlite:///%kernel.project_dir%/var/data.db", "sqlite:///%kernel.project_dir%/var/data.db?mode=rw"} {
+		err := site.CheckNewInstance("ap", InstanceConfig{EnvOverrides: map[string]string{"DATABASE_URL": url}})
+		if err == nil || !strings.Contains(err.Error(), "names the app's database file") {
+			t.Errorf("%s: err = %v, want the main's file refused", url, err)
+		}
+	}
+}
+
+// A framework that takes its database from a PHP file reads the main's in
+// every instance, so lerd refuses them rather than share it silently. A file
+// that names no database itself, such as one reading the environment, is let be.
+func TestSiteInstances_refusesADatabaseSetInAPHPFile(t *testing.T) {
+	setConfigDir(t)
+	fw := acmeWithSQLite()
+	fw.Env = FrameworkEnvConf{
+		FallbackFile: "config.php", FallbackFormat: "php-const", AppFile: "config.php", AppFormat: "php-const",
+		Services: map[string]FrameworkServiceDef{"mysql": {
+			Detect: []FrameworkServiceDetect{{Key: "DB_HOST"}},
+			Vars:   []string{"DB_NAME={{site}}", "DB_HOST=lerd-mysql"},
+		}},
+	}
+	installStoreFramework(t, fw)
+	const refused = "the database is set in config.php"
+	for name, tc := range map[string]struct{ file, wantErr string }{
+		"a name in the file": {"<?php\ndefine( 'DB_NAME', 'acme' );\ndefine( 'DB_HOST', 'lerd-mysql' );\n", refused},
+		"read from the env":  {"<?php\ndefine( 'DB_NAME', getenv('DB_NAME') );\ndefine( 'DB_HOST', 'lerd-mysql' );\n", ""},
+		"not configured yet": {"", refused},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeProjectFile(t, dir, "acme.lock", "")
+			if tc.file != "" {
+				writeProjectFile(t, dir, "config.php", tc.file)
+			}
+			site := Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}
+			check := func(what string, err error) {
+				if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+					t.Errorf("%s: err = %v, want %q", what, err, tc.wantErr)
+				}
+			}
+			check("add", site.CheckNewInstance("eu", InstanceConfig{}))
+			writeProjectFile(t, dir, ".lerd.yaml", "instances:\n  eu: {}\n")
+			_, err := site.Instances()
+			check("resolve", err)
+		})
 	}
 }
 

@@ -325,6 +325,9 @@ Then the ways in that are not a terminal:
 - [ ] The Linux application entry cold-starts lerd and reports its progress
 - [ ] macOS: the Lerd app's splash reads the same stream
 - [ ] `lerd install` with no terminal asks nothing about the desktop app
+- [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443`, no
+      `/etc/sysctl.d/99-lerd-ports.conf` and the limit back at 1024, `lerd install`
+      leaves both alone and nginx is published on 18443
 
 ---
 
@@ -698,6 +701,8 @@ Removing a service and what it leaves behind:
       lerd's redis
 - [ ] The MCP `service` tool has no `external` action, and its `use`
       points a site at a server added with `lerd service external`
+- [ ] MCP `db restore` answers, `db restore_status` says done, and killing the
+      MCP server during a restore does not stop the load
 
 ---
 
@@ -962,6 +967,8 @@ lerd worktree add -b feat-x
       vhost in place, still serving its own branch
 - [ ] A worktree's `.lerd.local.yaml` that lerd emptied to `{}` is written back as
       plain YAML on the next change, not in braces
+- [ ] A plain `git worktree add` is named by its branch in the watcher log from
+      the first `Worktree added` line, never `detached-0000000`
 
 ---
 
@@ -1051,6 +1058,20 @@ lerd worktree add -b feat-x
       `http://lerd.localhost`
 - [ ] Pausing a site from the dashboard closes the public share of its worktree,
       and resuming opens it again on the same port
+- [ ] A domain holding a shell character, such as `x$y`, is refused by `lerd
+      domain add` and by `lerd link` when `.lerd.yaml` declares it, and neither
+      registers it
+- [ ] A folder called `vm odd (copy)` links as `vm-odd-copy`, **200**
+- [ ] A domain holding a shell command, left in `sites.yaml` by a lerd older than
+      that refusal, is not run by a framework command naming `{{domain}}`
+- [ ] `lerd nginx:ports 18080 18443` moves nginx at once, a secured site answers
+      **200** on 18443 and its plain HTTP address redirects there, a port another
+      program holds is refused with nothing changed, the site's `APP_URL` names
+      the new port and its PHP container reaches the site there, the dashboard
+      answers on `http://lerd.localhost:18080` and opens sites on 18443, and
+      `lerd nginx:ports default` brings 80 and 443 and the old `APP_URL` back
+- [ ] The dashboard refuses a LAN share of a branch that has no worktree, and
+      records no port for it
 
 ---
 
@@ -1105,6 +1126,8 @@ NativePHP is supported end to end, and both halves need a look:
 - [ ] The mobile half builds and its commands are offered on Laravel only
 - [ ] `lerd site:doctor` runs the package's own checks and names what is missing
 - [ ] A framework definition's `nginx.fastcgi_params` reach PHP as server variables, `{{root}}` expanded to the site's path, and an entry carrying `$` is dropped with a warning instead of breaking nginx
+- [ ] `laravel --version` answers with the pinned Laravel CLI, `laravel new`
+      creates an app with lerd's PHP, and it never offers to update itself
 
 ---
 
@@ -1439,7 +1462,7 @@ Other surfaces:
 - [ ] `sites.bkp` beside the registry holds the last ten versions, a save that
       changes nothing takes no slot, and `lerd sites:restore` lists them and
       puts one back with every site serving **200** afterwards
-- [ ] `lerd tools:update` brings Composer, the Node manager and mkcert to the current pins
+- [ ] `lerd tools:update` brings Composer, the Node manager and the Laravel CLI to the current pins
 - [ ] `lerd env:check`, `lerd env:override`, `lerd env:restore` round trip,
       and the override file stays out of git without an edit to `.gitignore`;
       an `APP_URL` it pins keeps its value through `lerd unsecure` and `lerd secure`
@@ -1748,6 +1771,9 @@ skipped rather than quietly passing it.
       their add button, the PHP runtime switch is hidden, and
       `lerd service preset redis` and `lerd php:runtime container` are
       refused with a pointer to `lerd machine auto-stop off`
+- [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443` and no
+      `com.lerd.port-forward-*` job, `lerd php:runtime native` moves nginx to the
+      host without a password, and a site answers **200** on 18443
 
 ## Phase 15 — plugins
 
@@ -2077,6 +2103,17 @@ began.
 - [ ] An instance that arrives in a pulled `.lerd.yaml` takes the address a
       worktree had: the worktree moves with its env URL, and moves back once the
       instance is removed
+- [ ] On a new app on SQLite, `lerd instance add eu` needs nothing set: eu gets
+      a database file of its own beside the main's
+- [ ] `lerd instance add` refuses an app whose database is set in a PHP file,
+      such as `wp-config.php`, and names the file
+- [ ] On CodeIgniter, whose setting names hold dots, an instance reads its own
+      database name
+- [ ] `lerd instance add` on an app whose database lerd cannot find, such as
+      CodeIgniter 3, warns that the instance may use the main's
+- [ ] `lerd instance remove eu` undone within two seconds, by putting
+      `.lerd.yaml` back, has eu served again, and one added and undone as fast
+      is no longer served
 - [ ] PHP in the container resolves `eu.<site>`, `<branch>.<site>` and
       `<branch>.eu.<site>` by name
 

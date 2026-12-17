@@ -1,3 +1,8 @@
+---
+title: "Local MySQL, PostgreSQL, Redis and Mailpit"
+description: "Run MySQL, PostgreSQL, Redis and Mailpit for local development, or point your project at a database server you already have somewhere else."
+---
+
 # Services
 
 ## Built-in services
@@ -343,6 +348,8 @@ lerd service domain rustfs storage.test  # choose a different name
 lerd service domain rustfs               # show the current domain
 lerd service domain rustfs --remove      # stop serving it there
 ```
+
+When `lerd nginx:ports` has moved nginx off port 443, the address names the port, as in `https://rustfs.test:18443`, and the move updates every site's `.env` with it.
 
 Removing it is recorded, so the preset's default is not handed back on the next start; naming one by hand clears that again. Any preset can declare a default the same way, which is why the value lives in the store and reaches every install without a release.
 

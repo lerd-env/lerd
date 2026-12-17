@@ -1,11 +1,21 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { onFallbackOrigin, handOverToVhost, VHOST_URL } from './vhost';
+import { onFallbackOrigin, handOverToVhost } from './vhost';
+
+const VHOST_URL = 'http://lerd.localhost';
 
 const realLocation = window.location;
 const realFetch = globalThis.fetch;
 
 function opaque(): Response {
   return { type: 'opaque', ok: false, status: 0 } as Response;
+}
+
+// serving answers the daemon's own question with the dashboard address, and
+// everything else, the probe of that address, with probe.
+function serving(probe: () => Response, dashboard: string | undefined = VHOST_URL) {
+  globalThis.fetch = vi.fn(async (url: string) =>
+    String(url).endsWith('/api/access-mode') ? Response.json({ dashboard_url: dashboard }) : probe()
+  ) as unknown as typeof fetch;
 }
 
 function at(hostname: string, port: string, hash = '') {
@@ -16,7 +26,7 @@ function at(hostname: string, port: string, hash = '') {
 describe('vhost handover', () => {
   beforeEach(() => {
     // A real cross-origin no-cors reply from nginx is opaque.
-    globalThis.fetch = vi.fn(async () => opaque()) as unknown as typeof fetch;
+    serving(opaque);
   });
 
   afterEach(() => {
@@ -49,6 +59,22 @@ describe('vhost handover', () => {
     expect(window.location.href).toBe(VHOST_URL + '/');
   });
 
+  // With nginx on 18080, http://lerd.localhost is whatever else the machine
+  // serves on 80, so the session has to go to the address the daemon names.
+  it('moves to the port nginx is on', async () => {
+    at('127.0.0.1', '7073', '#sites');
+    serving(opaque, 'http://lerd.localhost:18080');
+    await handOverToVhost();
+    expect(window.location.href).toBe('http://lerd.localhost:18080/#sites');
+  });
+
+  it('stays put when the daemon does not name an address', async () => {
+    at('127.0.0.1', '7073');
+    globalThis.fetch = vi.fn(async () => new Response('', { status: 500 })) as unknown as typeof fetch;
+    await handOverToVhost();
+    expect(window.location.href).toBe('http://127.0.0.1:7073/');
+  });
+
   // Every notification deep link lands here with its route in the hash (the
   // desktop app always loads the loopback address), so the handover has to
   // carry it across or the click ends on the plain dashboard.
@@ -62,9 +88,9 @@ describe('vhost handover', () => {
   // put is the only page the user can actually see.
   it('stays put when the vhost is unreachable', async () => {
     at('127.0.0.1', '7073');
-    globalThis.fetch = vi.fn(async () => {
+    serving(() => {
       throw new TypeError('failed to fetch');
-    }) as unknown as typeof fetch;
+    });
     await handOverToVhost();
     expect(window.location.href).toBe('http://127.0.0.1:7073/');
   });
@@ -73,7 +99,7 @@ describe('vhost handover', () => {
   // a probe that only checks for a thrown error reads a stopped nginx as up.
   it('stays put when a service worker fakes a response for a dead vhost', async () => {
     at('127.0.0.1', '7073');
-    globalThis.fetch = vi.fn(async () => new Response('', { status: 503 })) as unknown as typeof fetch;
+    serving(() => new Response('', { status: 503 }));
     await handOverToVhost();
     expect(window.location.href).toBe('http://127.0.0.1:7073/');
   });

@@ -56,6 +56,8 @@ export interface Site {
   php_log_unit?: string;
   runtime_worker?: boolean;
   tls?: boolean;
+  // The port in the site's address, set only when nginx is off 80 and 443.
+  url_port?: number;
   fpm_running?: boolean;
   framework?: string;
   framework_label?: string;
@@ -390,13 +392,18 @@ export function siteHasWorkers(s: Site): boolean {
   );
 }
 
+// siteURL is the address a domain of the site opens at: its own, or one of its
+// worktrees' or instances'.
+export function siteURL(s: Pick<Site, 'tls' | 'url_port'>, domain: string): string {
+  return `${s.tls ? 'https' : 'http'}://${domain}${s.url_port ? `:${s.url_port}` : ''}`;
+}
+
 export function openSiteInBrowser(s: Site, branch: string = '', urlOverride?: string) {
   const target = activeWorktreeDomain(s, branch);
-  const useTLS = Boolean(s.tls);
   // urlOverride carries the LAN share URL when a remote dashboard viewer opens
   // the site: the .test domain only resolves on the host, so off-host we open
   // http://<lan-ip>:<port> instead.
-  const url = urlOverride || (useTLS ? 'https://' : 'http://') + target;
+  const url = urlOverride || siteURL(s, target);
   // Opening the site loads it, which wakes it via the activity feed. Clear the
   // idle marker optimistically so the sleep indicator drops immediately rather
   // than lingering until the next poll confirms the activity.

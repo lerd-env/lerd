@@ -1,4 +1,5 @@
 ---
+title: "Getting started with local PHP development"
 description: Install lerd and get a PHP site running on a local .test domain with HTTPS, on Linux, macOS or Windows via WSL2.
 ---
 

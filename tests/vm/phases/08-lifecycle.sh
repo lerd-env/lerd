@@ -494,3 +494,72 @@ share_base ""
 lerd worktree remove --force "$swt_dir" </dev/null >/dev/null 2>&1
 git branch -q -D "$swt" 2>/dev/null
 expect_200 "$url"
+
+check_out "lerd domain add refuses a shell character" 'invalid domain' lerd domain add 'x$y'
+odd_yaml=$PROJECTS/vmoddyaml
+mkdir -p "$odd_yaml/public" && echo "<?php echo 'ok';" >"$odd_yaml/public/index.php"
+printf 'domains:\n  - x$y\n' >"$odd_yaml/.lerd.yaml"
+check_out "lerd link refuses one declared in .lerd.yaml" 'invalid domain' bash -c "cd '$odd_yaml' && lerd link"
+check_not "8.41 neither domain is registered" 'x\$y' grep -F 'x$y' "$HOME/.local/share/lerd/sites.yaml"
+rm -rf "${PROJECTS:?}/vmoddyaml"
+
+odd_dir="$PROJECTS/vm odd (copy)"
+mkdir -p "$odd_dir/public" && echo "<?php echo 'ok';" >"$odd_dir/public/index.php"
+check "a folder with parentheses in its name links" bash -c "cd '$odd_dir' && lerd link"
+check_out "and leaves them out of its domain" '^vm-odd-copy\.' site_host "$odd_dir"
+expect_200 8.42 "$(site_url "$odd_dir")"
+(cd "$odd_dir" && lerd unlink </dev/null >/dev/null 2>&1)
+rm -rf "${PROJECTS:?}/vm odd (copy)"
+
+# A site linked before lerd refused such a domain keeps it in the registry.
+old_dir=$PROJECTS/vmolddomain
+old_fw=$HOME/.config/lerd/frameworks/vmolddomain.yaml
+mkdir -p "$old_dir/public" && echo "<?php echo 'ok';" >"$old_dir/public/index.php"
+touch "$old_dir/vmolddomain.txt"
+cat >"$old_fw" <<'EOF'
+name: vmolddomain
+label: Old domain
+public_dir: public
+detect:
+  - file: vmolddomain.txt
+commands:
+  - name: hello
+    label: Hello
+    command: echo ran for {{domain}}
+EOF
+(cd "$old_dir" && lerd link </dev/null >/dev/null 2>&1)
+check_out "a command gets the site's domain" 'ran for vmolddomain\.' bash -c "cd '$old_dir' && lerd run hello"
+sed -i 's/- vmolddomain\.\(test\|localhost\)$/- x$(id>marker).\1/' "$HOME/.local/share/lerd/sites.yaml"
+check_out "an older lerd's domain is in the registry" 'id>marker' grep -F 'x$(id>marker)' "$HOME/.local/share/lerd/sites.yaml"
+check_out "the command still runs" 'ran for' bash -c "cd '$old_dir' && lerd run hello"
+check "8.43 without running what the domain holds" test ! -e "$old_dir/marker"
+sed -i 's/- x$(id>marker)\./- vmolddomain./' "$HOME/.local/share/lerd/sites.yaml"
+(cd "$old_dir" && lerd unlink </dev/null >/dev/null 2>&1)
+rm -f "$old_fw"
+rm -rf "${PROJECTS:?}/vmolddomain"
+
+# A port someone else holds is refused before nginx is touched.
+python3 -m http.server 18443 --bind 127.0.0.1 >/dev/null 2>&1 &
+holder=$!
+wait_for 10 curl -s -o /dev/null http://127.0.0.1:18443/
+check_out "8.44 a taken port is refused and nginx stays on its ports" 'already in use.*HTTPS: 443' bash -c 'lerd nginx:ports 18080 18443 2>&1; lerd nginx:ports'
+kill "$holder"
+wait "$holder" 2>/dev/null
+check "lerd nginx:ports moves nginx to high ports" lerd nginx:ports 18080 18443
+port_suffix=:18443
+[ "${url%%:*}" = http ] && port_suffix=:18080
+expect_200 "8.44" "$url$port_suffix"
+if [ "${url%%:*}" = https ]; then
+	check_out "8.44 plain HTTP redirects to the new HTTPS port" "https://$host_name:18443" curl -s --max-time 10 -o /dev/null -w '%{redirect_url}' "http://$host_name:18080"
+fi
+moved_url=$(sed -n 's/^APP_URL=//p' "$DEMO_DIR/.env" | tr -d '"')
+check "8.44 APP_URL names the new port" test "$moved_url" = "$url$port_suffix"
+check_out "8.44 the site's own PHP reaches it at that address" '^200' lerd php -r 'stream_context_set_default(["ssl" => ["verify_peer" => false, "verify_peer_name" => false]]); echo substr(get_headers($argv[1])[0], 9, 3);' "$url$port_suffix"
+check_out "8.44 the dashboard answers on the new port" '^200$' curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://lerd.localhost:18080/
+check_out "8.44 and gives sites the port to open on" '"url_port":18' curl -s --max-time 10 http://127.0.0.1:7073/api/sites
+check "lerd nginx:ports default brings 80 and 443 back" lerd nginx:ports default
+check "8.44 APP_URL drops the port again" grep -qE "^APP_URL=\"?$url\"?\$" "$DEMO_DIR/.env"
+expect_200 "$url"
+
+check_out "the dashboard refuses a LAN share of a branch without a worktree" 'no worktree for branch' curl -s --max-time 30 -X POST -H X-Lerd-CSRF:1 "$api/sites/$(site_host "$DEMO_DIR")/lan:share?branch=vmnobranch"
+check_not "8.45 and records no port for it" vmnobranch cat "$HOME/.local/share/lerd/worktree-lan-shares.yaml"

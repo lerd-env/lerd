@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -369,10 +370,10 @@ func ReadKeys(path string) ([]string, error) {
 	return keys, nil
 }
 
-// SyncPrimaryDomain points the framework's URL key and VITE_REVERB_* at the primary
-// domain and TLS state. Only keys already in the env file are touched, less any the
-// checkout's .env.lerd_override sets; a missing file is a no-op.
-func SyncPrimaryDomain(projectPath, envFile, urlKey, domain string, secured bool) error {
+// SyncPrimaryDomain rewrites the app's URL and Vite/Reverb keys for its domain and
+// TLS state, with nginx's port for that scheme. Only keys already in the file are
+// touched, less any .env.lerd_override sets; a missing file is a no-op.
+func SyncPrimaryDomain(projectPath, envFile, urlKey, domain string, secured bool, port int) error {
 	if envFile == "" {
 		envFile = ".env"
 	}
@@ -390,16 +391,18 @@ func SyncPrimaryDomain(projectPath, envFile, urlKey, domain string, secured bool
 		present[k] = true
 	}
 
-	scheme := "http"
-	port := "80"
+	scheme, standard := "http", 80
 	if secured {
-		scheme = "https"
-		port = "443"
+		scheme, standard = "https", 443
+	}
+	url := scheme + "://" + domain
+	if port != standard {
+		url += ":" + strconv.Itoa(port)
 	}
 
 	updates := map[string]string{}
 	if urlKey != "" && present[urlKey] {
-		updates[urlKey] = scheme + "://" + domain
+		updates[urlKey] = url
 	}
 	if present["VITE_REVERB_HOST"] {
 		updates["VITE_REVERB_HOST"] = domain
@@ -408,7 +411,7 @@ func SyncPrimaryDomain(projectPath, envFile, urlKey, domain string, secured bool
 		updates["VITE_REVERB_SCHEME"] = scheme
 	}
 	if present["VITE_REVERB_PORT"] {
-		updates["VITE_REVERB_PORT"] = port
+		updates["VITE_REVERB_PORT"] = strconv.Itoa(port)
 	}
 	// The checkout's personal override file wins here as it does in lerd env.
 	personal, _ := ReadOverride(projectPath)

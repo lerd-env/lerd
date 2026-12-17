@@ -213,6 +213,7 @@ func runNamedSetupSteps(cwd string, labels []string, skipOpen bool) error {
 		chosen[s.label] = true
 	}
 	resolveSetupServices(selected, chosen, true, serviceRunning, nil, ensureSetupService)
+	defer fillWorktreesAfterSetup(cwd)
 	for _, s := range selected {
 		fmt.Printf("→ %s\n", s.label)
 		if err := s.run(); err != nil {
@@ -333,6 +334,7 @@ func runSetup(allSteps, skipOpen bool) error {
 
 	unattended := allSteps || !promptableTTY()
 	resolveSetupServices(steps, selectedSet, unattended, serviceRunning, promptConfirm, ensureSetupService)
+	defer fillWorktreesAfterSetup(cwd)
 	return runSelectedSteps(steps, selectedSet, promptContinue, unattended)
 }
 
@@ -371,6 +373,15 @@ func runProjectSetup(dir string, root *config.ProjectRoot, allSteps, skipOpen bo
 		}
 	}
 	return nil
+}
+
+// fillWorktreesAfterSetup hands the instances' SQLite files a setup at the
+// site's own checkout just filled to the worktrees still without tables, also
+// when a later step failed, such as a seeder that cannot run twice.
+func fillWorktreesAfterSetup(cwd string) {
+	if site, err := config.FindSiteByPath(cwd); err == nil {
+		fillInstanceWorktrees(site)
+	}
 }
 
 // runSelectedSteps executes the selected steps in order. An unattended run has
