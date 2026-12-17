@@ -15,7 +15,7 @@ container images are a separate distribution with their own notices.
 | Package | Version | License |
 | --- | --- | --- |
 | charm.land/bubbles/v2 | v2.0.0 | MIT |
-| charm.land/bubbletea/v2 | v2.2.0 | MIT |
+| charm.land/bubbletea/v2 | v2.3.0 | MIT |
 | charm.land/glamour/v2 | v2.1.0 | MIT |
 | charm.land/huh/v2 | v2.0.3 | MIT |
 | charm.land/lipgloss/v2 | v2.1.1 | MIT |
@@ -27,7 +27,7 @@ container images are a separate distribution with their own notices.
 | github.com/catppuccin/go | v0.3.0 | MIT |
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT |
 | github.com/charmbracelet/colorprofile | v0.4.3 | MIT |
-| github.com/charmbracelet/ultraviolet | v0.0.0-20261023060817-a45b7c86333f | MIT |
+| github.com/charmbracelet/ultraviolet | v0.0.0-20261204153200-39a299002c94 | MIT |
 | github.com/charmbracelet/x/ansi | v0.12.0 | MIT |
 | github.com/charmbracelet/x/exp/ordered | v0.1.0 | MIT |
 | github.com/charmbracelet/x/exp/slice | v0.0.0-20260719004043-bb9a97036f23 | MIT |
@@ -101,13 +101,13 @@ container images are a separate distribution with their own notices.
 | go.uber.org/multierr | v1.11.0 | MIT |
 | go.uber.org/zap | v1.28.0 | MIT |
 | go.yaml.in/yaml/v3 | v3.0.5 | Apache-2.0 |
-| golang.org/x/crypto | v0.60.0 | BSD-3-Clause |
+| golang.org/x/crypto | v0.61.0 | BSD-3-Clause |
 | golang.org/x/image | v0.45.0 | BSD-3-Clause |
-| golang.org/x/net | v0.64.0 | BSD-3-Clause |
+| golang.org/x/net | v0.65.0 | BSD-3-Clause |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause |
 | golang.org/x/sys | v0.51.0 | BSD-3-Clause |
-| golang.org/x/term | v0.48.0 | BSD-3-Clause |
-| golang.org/x/text | v0.44.0 | BSD-3-Clause |
+| golang.org/x/term | v0.49.0 | BSD-3-Clause |
+| golang.org/x/text | v0.45.0 | BSD-3-Clause |
 | gopkg.in/ini.v1 | v1.67.3 | Apache-2.0 |
 | gopkg.in/yaml.v3 | v3.0.1 | Apache-2.0 |
 | modernc.org/libc | v1.80.1 | MIT |
@@ -115,7 +115,7 @@ container images are a separate distribution with their own notices.
 | modernc.org/memory | v1.12.1 | BSD-3-Clause |
 | modernc.org/sqlite | v1.64.0 | AGPL |
 
-### charm.land/bubbles/v2 v2.0.0, charm.land/bubbletea/v2 v2.2.0
+### charm.land/bubbles/v2 v2.0.0, charm.land/bubbletea/v2 v2.3.0
 
 MIT
 
@@ -561,7 +561,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### github.com/charmbracelet/ultraviolet v0.0.0-20261023060817-a45b7c86333f
+### github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
 
 MIT
 
@@ -4700,7 +4700,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### golang.org/x/crypto v0.60.0, golang.org/x/image v0.45.0, golang.org/x/net v0.64.0, golang.org/x/sync v0.25.0, golang.org/x/sys v0.51.0, golang.org/x/term v0.48.0, golang.org/x/text v0.44.0
+### golang.org/x/crypto v0.61.0, golang.org/x/image v0.45.0, golang.org/x/net v0.65.0, golang.org/x/sync v0.25.0, golang.org/x/sys v0.51.0, golang.org/x/term v0.49.0, golang.org/x/text v0.45.0
 
 BSD-3-Clause
 
