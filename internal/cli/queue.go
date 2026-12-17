@@ -26,9 +26,9 @@ func queueSiteName(cwd string) (string, error) {
 	return name, nil
 }
 
-// QueueRestartForSite gracefully restarts the queue worker by running the
-// framework's RestartCommand in the FPM container, once per instance's queue on
-// an app with instances. No-op for a queue without a unit or a restart command.
+// QueueRestartForSite gracefully restarts the queue worker in the FPM container,
+// once per instance's queue on an app with instances. No-op for a queue without
+// a unit or a restart command.
 func QueueRestartForSite(siteName, sitePath, phpVersion string) error {
 	fw, ok := config.GetFrameworkForDir(siteFrameworkName(siteName), sitePath)
 	if !ok {
@@ -38,7 +38,8 @@ func QueueRestartForSite(siteName, sitePath, phpVersion string) error {
 	if !ok || worker.RestartCommand == "" {
 		return nil
 	}
-	var running []string
+	type queue struct{ inst, unit string }
+	var running []queue
 	for _, inst := range workerInstances(siteName, sitePath, "queue", worker) {
 		unit := config.WorkerUnit("queue", siteName, "")
 		if inst != "" {
@@ -56,7 +57,7 @@ func QueueRestartForSite(siteName, sitePath, phpVersion string) error {
 				_ = podman.DaemonReloadFn()
 			}
 		}
-		running = append(running, inst)
+		running = append(running, queue{inst, unit})
 	}
 	if len(running) == 0 {
 		return nil
@@ -72,16 +73,21 @@ func QueueRestartForSite(siteName, sitePath, phpVersion string) error {
 	if up, _ := podman.ContainerRunning(container); !up {
 		return nil
 	}
-	for _, inst := range running {
+	for _, q := range running {
 		args := []string{"exec", "-w", sitePath, "--env", "LERD_SITE=" + siteName}
 		label := siteName
-		if inst != "" {
-			args = append(args, "--env", "LERD_INSTANCE="+inst)
-			label += " (" + inst + ")"
+		if q.inst != "" {
+			args = append(args, "--env", "LERD_INSTANCE="+q.inst)
+			label += " (" + q.inst + ")"
 		}
-		args = append(append(args, container), strings.Fields(worker.RestartCommand)...)
-		if _, err := podman.Run(args...); err != nil {
-			return fmt.Errorf("queue restart for %s: %w", label, err)
+		// The restart command leaves its note where the new .env points, such as
+		// another cache, while the running worker still reads the old place. So
+		// the worker itself is asked, and the command is for one that can't be.
+		if asked, err := podman.Run("exec", container, "sh", "-c", gracefulStopSnippet(q.unit)); err != nil || asked == "" {
+			args = append(append(args, container), strings.Fields(worker.RestartCommand)...)
+			if _, err := podman.Run(args...); err != nil {
+				return fmt.Errorf("queue restart for %s: %w", label, err)
+			}
 		}
 		fmt.Printf("Queue worker signaled to restart for %s\n", label)
 	}
