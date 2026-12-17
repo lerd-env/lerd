@@ -179,6 +179,20 @@ else
 	podman rm -f vmextdb >/dev/null 2>&1
 	rm -rf "${PROJECTS:?}/vmextdb"
 fi
+
+
+# The loopback rewrite moves lerd-<service> hosts, never a domain that only contains lerd-.
+lp=$PROJECTS/vm-lerd-app
+mkdir -p "$lp"
+printf '#!/usr/bin/env php\n' >"$lp/artisan"
+echo '{"require":{"laravel/framework":"^13.0"}}' >"$lp/composer.json"
+printf 'APP_KEY=base64:dm1leHRkYnZtZXh0ZGJ2bWV4dGRidm1leHRkYnZtZXg=\nAPP_URL=http://localhost\nDB_CONNECTION=sqlite\n' >"$lp/.env"
+printf 'proxy:\n  command: python3 -m http.server 43622\n  port: 43622\n' >"$lp/.lerd.yaml"
+check "a project named vm-lerd-app links as a host-proxy site" bash -c "cd '$lp' && lerd link --yes"
+lhost=$(site_host "$lp")
+check "5.57 lerd env keeps lerd- inside a host-proxy site's own domain" bash -c "cd '$lp' && lerd env --yes </dev/null >/dev/null 2>&1; grep -Eq '^APP_URL=https?://$lhost\$' .env"
+(cd "$lp" && lerd unlink) </dev/null >/dev/null 2>&1
+rm -rf "${PROJECTS:?}/vm-lerd-app"
 lerd service port mysql 3306 </dev/null >/dev/null 2>&1
 check_out "5.14 lerd service expose publishes an extra port" '33061' bash -c 'lerd service expose mysql 33061:3306 >/dev/null 2>&1; podman port lerd-mysql'
 lerd service expose mysql 33061:3306 --remove </dev/null >/dev/null 2>&1

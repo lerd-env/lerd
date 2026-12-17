@@ -261,6 +261,37 @@ func hostProxyConnKey(k string) bool {
 // connection string (MONGO_DSN=mongodb://root:pw@lerd-mongo:27017/db).
 var lerdContainerHostRe = regexp.MustCompile(`lerd-[a-z0-9-]+(?::\d+)?`)
 
+// replaceLerdHosts rewrites each lerd container hostname in v. A token that is
+// only part of a longer name is left alone, so a domain like
+// feature-lerd-fix.acme.test keeps its branch label.
+func replaceLerdHosts(v string, repl func(string) string) string {
+	var b strings.Builder
+	last := 0
+	for _, loc := range lerdContainerHostRe.FindAllStringIndex(v, -1) {
+		if !hostEdge(v, loc[0]-1) || !hostEdge(v, loc[1]) {
+			continue
+		}
+		b.WriteString(v[last:loc[0]])
+		b.WriteString(repl(v[loc[0]:loc[1]]))
+		last = loc[1]
+	}
+	if last == 0 {
+		return v
+	}
+	b.WriteString(v[last:])
+	return b.String()
+}
+
+// hostEdge reports whether v[i] ends a hostname, which a dot, dash, underscore
+// or alphanumeric never does.
+func hostEdge(v string, i int) bool {
+	if i < 0 || i >= len(v) {
+		return true
+	}
+	c := v[i]
+	return !(c == '.' || c == '-' || c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9')
+}
+
 // applyHostProxyEnv is the pure rewrite step: every "lerd-<name>[:port]" token
 // (bare or inside a URL) becomes loopback with the service's published host
 // port, and a discrete *_PORT value with no host alongside is remapped too.
@@ -293,7 +324,7 @@ func applyHostProxyEnvWithPorts(updates, containerToHost, serviceContainerPort m
 		if !hostProxyConnKey(k) {
 			continue
 		}
-		nv := lerdContainerHostRe.ReplaceAllStringFunc(v, func(m string) string {
+		nv := replaceLerdHosts(v, func(m string) string {
 			name, port, found := strings.Cut(m, ":")
 			if !found {
 				return hostProxyLoopback + bareHostPortSuffix(k, name, updates, serviceContainerPort, hostPort)
