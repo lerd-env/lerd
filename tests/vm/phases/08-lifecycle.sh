@@ -169,7 +169,7 @@ rm -f "$jar"
 check "lerd lan:expose" lerd lan:expose
 check_out "lan:status reports exposed" 'expos' lerd lan:status
 for addr in 127.0.0.1 "$lan_ip"; do
-	check_out "nginx answers on IPv4 $addr while exposed" '^[1-5][0-9][0-9]$' \
+	check_out "8.46 nginx answers on IPv4 $addr while exposed" '^[1-5][0-9][0-9]$' \
 		curl -s -o /dev/null -w '%{http_code}' --retry 10 --retry-connrefused "http://$addr/"
 done
 claim_roundtrip() {

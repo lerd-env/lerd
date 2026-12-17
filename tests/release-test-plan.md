@@ -1010,8 +1010,6 @@ lerd worktree add -b feat-x
       posting a form both work over plain http: no `ERR_SSL_PROTOCOL_ERROR`, no
       419
 - [ ] `lerd lan:expose` / `lan:status` / `lan:services on|off` / `lan:unexpose`
-- [ ] While exposed, nginx answers over IPv4 on both `127.0.0.1` and the LAN
-      address, not only over IPv6
 - [ ] `lerd remote-setup` pairs a device, and `lerd remote-control full-access
       on|off|status` gates host actions
 - [ ] `lerd domain add` and `remove` on a site that already carries the TLD:
@@ -1088,6 +1086,8 @@ lerd worktree add -b feat-x
       `lerd nginx:ports default` brings 80 and 443 and the old `APP_URL` back
 - [ ] The dashboard refuses a LAN share of a branch that has no worktree, and
       records no port for it
+- [ ] While exposed, nginx answers over IPv4 on both `127.0.0.1` and the LAN
+      address, not only over IPv6
 
 ---
 
