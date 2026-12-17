@@ -1070,6 +1070,8 @@ lerd worktree add -b feat-x
       the new port and its PHP container reaches the site there, the dashboard
       answers on `http://lerd.localhost:18080` and opens sites on 18443, and
       `lerd nginx:ports default` brings 80 and 443 and the old `APP_URL` back
+- [ ] The dashboard refuses a LAN share of a branch that has no worktree, and
+      records no port for it
 
 ---
 
