@@ -61,6 +61,25 @@ func TestProjectAppValues_namesEachAppByItsOwnURL(t *testing.T) {
 	}
 }
 
+// The root cannot pick an app's database: its connection keys are dropped, as
+// an app's own env_overrides and an instance's values drop them.
+func TestProjectAppValues_leavesTheDatabaseToTheApp(t *testing.T) {
+	setConfigDir(t)
+	root := "project: acme\napps:\n  edge:\n    path: apps/edge\n    entry: true\n    env_overrides:\n      DB_DATABASE: other_db\n      APP_NAME: Edge\n"
+	dir := writeProjectRoot(t, root, "apps/edge")
+	edge := Site{Name: "acme-edge", Domains: []string{"acme.test"}, Path: filepath.Join(dir, "apps/edge"), Project: "acme"}
+	if err := AddSite(edge); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ProjectAppValues(edge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, map[string]string{"APP_NAME": "Edge"}) {
+		t.Errorf("values = %v, want APP_NAME alone", got)
+	}
+}
+
 func TestProjectAppValues_noneOutsideAProject(t *testing.T) {
 	setConfigDir(t)
 	got, err := ProjectAppValues(Site{Name: "blog", Path: t.TempDir()})

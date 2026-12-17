@@ -63,6 +63,9 @@ func ProjectAppValues(site Site, known ...Site) (map[string]string, error) {
 	if len(values) == 0 {
 		return nil, nil
 	}
+	// The database is the services list's to choose, as in an app's own env_overrides.
+	values = maps.Clone(values)
+	DropDBConnectionKeys(frameworkFor(site.Path), DBEnvBindingFor(site.Path), values)
 	own := EnvTemplate(site.Path, site.PrimaryDomain(), siteScheme(site))
 	out := make(map[string]string, len(values))
 	var firstErr error
