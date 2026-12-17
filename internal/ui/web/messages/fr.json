@@ -411,6 +411,8 @@
   "group_projectAppPath": "chemin depuis la racine",
   "group_projectEditValues": "Modifier les valeurs",
   "group_projectEntry": "entrée",
+  "group_projectEntryBody": "{name} prend {domain} et toutes les autres apps passent en dessous, les adresses du projet changent donc. Ses apps sont dissociées puis liées à nouveau.",
+  "group_projectEntryTitle": "Faire de {name} l'entrée",
   "group_projectFlashAdded": "App ajoutée",
   "group_projectFlashEntry": "Entrée modifiée",
   "group_projectFlashRemoved": "App retirée",

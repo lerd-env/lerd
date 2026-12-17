@@ -411,6 +411,8 @@
   "group_projectAppPath": "percorso dalla radice",
   "group_projectEditValues": "Modifica valori",
   "group_projectEntry": "ingresso",
+  "group_projectEntryBody": "{name} prende {domain} e ogni altra app passa sotto di essa, quindi gli indirizzi del progetto cambiano. Le sue app vengono scollegate e ricollegate.",
+  "group_projectEntryTitle": "Rendi {name} l'ingresso",
   "group_projectFlashAdded": "App aggiunta",
   "group_projectFlashEntry": "Ingresso cambiato",
   "group_projectFlashRemoved": "App rimossa",

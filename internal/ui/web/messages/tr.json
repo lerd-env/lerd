@@ -411,6 +411,8 @@
   "group_projectAppPath": "kökten yol",
   "group_projectEditValues": "Değerleri düzenle",
   "group_projectEntry": "giriş",
+  "group_projectEntryBody": "{name}, {domain} adresini alır ve diğer tüm uygulamalar onun altına taşınır, yani projenin adresleri değişir. Uygulamaları bağlantısı kesilip yeniden bağlanır.",
+  "group_projectEntryTitle": "{name} girişi yap",
   "group_projectFlashAdded": "Uygulama eklendi",
   "group_projectFlashEntry": "Giriş değişti",
   "group_projectFlashRemoved": "Uygulama kaldırıldı",

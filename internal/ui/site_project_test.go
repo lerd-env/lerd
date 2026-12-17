@@ -77,6 +77,15 @@ func TestSiteProjectActions(t *testing.T) {
 	if after, _ := os.ReadFile(rootFile); string(after) != string(before) || len(linkedAt) != 1 {
 		t.Errorf("a refused change wrote the root or linked: %s", after)
 	}
+
+	// A new entry is lerd project entry's to apply at the root, which may relink.
+	var switched []string
+	prevSwitch := switchProjectEntryFn
+	switchProjectEntryFn = func(d, name string, _ io.Writer) error { switched = append(switched, d, name); return nil }
+	t.Cleanup(func() { switchProjectEntryFn = prevSwitch })
+	if body := postRaw(t, "/api/sites/web.acme.test/project:entry?name=web"); !strings.Contains(body, `"ok":true`) || strings.Join(switched, " ") != dir+" web" {
+		t.Errorf("entry streamed %q, switched %v, want lerd project entry web run at the root", body, switched)
+	}
 }
 
 // An app added to a site in no project starts one, the site its entry on the

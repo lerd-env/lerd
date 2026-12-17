@@ -411,6 +411,8 @@
   "group_projectAppPath": "Pfad ab dem Stammverzeichnis",
   "group_projectEditValues": "Werte bearbeiten",
   "group_projectEntry": "Einstieg",
+  "group_projectEntryBody": "{name} übernimmt {domain} und jede andere App wandert darunter, die Adressen des Projekts ändern sich also. Seine Apps werden getrennt und neu verknüpft.",
+  "group_projectEntryTitle": "{name} zum Einstieg machen",
   "group_projectFlashAdded": "App hinzugefügt",
   "group_projectFlashEntry": "Einstieg geändert",
   "group_projectFlashRemoved": "App entfernt",

@@ -411,6 +411,8 @@
   "group_projectAppPath": "रूट से पथ",
   "group_projectEditValues": "मान संपादित करें",
   "group_projectEntry": "प्रवेश",
+  "group_projectEntryBody": "{name} {domain} ले लेता है और बाकी सभी ऐप उसके नीचे चले जाते हैं, इसलिए प्रोजेक्ट के पते बदल जाते हैं। इसके ऐप अनलिंक करके फिर से लिंक किए जाते हैं।",
+  "group_projectEntryTitle": "{name} को प्रवेश बनाएं",
   "group_projectFlashAdded": "ऐप जोड़ा गया",
   "group_projectFlashEntry": "प्रवेश बदला गया",
   "group_projectFlashRemoved": "ऐप हटाया गया",

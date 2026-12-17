@@ -411,6 +411,8 @@
   "group_projectAppPath": "রুট থেকে পথ",
   "group_projectEditValues": "মান সম্পাদনা করুন",
   "group_projectEntry": "প্রবেশ",
+  "group_projectEntryBody": "{name} {domain} নেয় এবং বাকি সব অ্যাপ এর নিচে চলে যায়, তাই প্রজেক্টের ঠিকানা বদলে যায়। এর অ্যাপগুলো আনলিংক করে আবার লিংক করা হয়।",
+  "group_projectEntryTitle": "{name}-কে প্রবেশ করুন",
   "group_projectFlashAdded": "অ্যাপ যোগ হয়েছে",
   "group_projectFlashEntry": "প্রবেশ পরিবর্তিত হয়েছে",
   "group_projectFlashRemoved": "অ্যাপ সরানো হয়েছে",

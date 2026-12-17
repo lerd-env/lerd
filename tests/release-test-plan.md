@@ -2114,8 +2114,9 @@ from a site at its root with `lerd project add`.
       refuses the app `web`, naming the instance, and links no app
 - [ ] The dashboard's project dialog names the entry and the full path of the
       root `.lerd.yaml`; a value saved there is written to the root and reaches
-      `edge`'s `.env`, and moving the entry while linked is refused with the
-      message `lerd link` gives
+      `edge`'s `.env`, and Make entry, once confirmed, moves the entry to
+      `web`, which then answers on `vmproj.<tld>` with `edge` on
+      `edge.vmproj.<tld>`
 - [ ] Linking the project's root from the dashboard links every app, the
       entry on the project's domain
 - [ ] In a second repository, `vmmono`, whose root is a PHP site linked on
@@ -2132,6 +2133,8 @@ from a site at its root with `lerd project add`.
 - [ ] `lerd setup --all` at `vmmono`'s root, after `lerd unlink` there, links
       the project again, the root on `vmmono.<tld>` and `web` on
       `web.vmmono.<tld>`, as `lerd link` there does
+- [ ] `lerd project entry edge --yes` at `vmproj`'s root moves the entry back
+      to `edge` on `vmproj.<tld>`, with `web` on `web.vmproj.<tld>`
 
 ## Sign-off
 

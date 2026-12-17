@@ -411,6 +411,8 @@
   "group_projectAppPath": "pad vanaf de root",
   "group_projectEditValues": "Waarden bewerken",
   "group_projectEntry": "ingang",
+  "group_projectEntryBody": "{name} neemt {domain} over en elke andere app komt eronder, dus de adressen van het project veranderen. De apps worden ontkoppeld en opnieuw gekoppeld.",
+  "group_projectEntryTitle": "{name} de ingang maken",
   "group_projectFlashAdded": "App toegevoegd",
   "group_projectFlashEntry": "Ingang gewijzigd",
   "group_projectFlashRemoved": "App verwijderd",

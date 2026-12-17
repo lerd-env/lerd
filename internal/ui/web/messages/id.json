@@ -411,6 +411,8 @@
   "group_projectAppPath": "jalur dari root",
   "group_projectEditValues": "Edit nilai",
   "group_projectEntry": "entri",
+  "group_projectEntryBody": "{name} mengambil {domain} dan setiap aplikasi lain pindah ke bawahnya, sehingga alamat proyek berubah. Aplikasinya dilepas lalu ditautkan lagi.",
+  "group_projectEntryTitle": "Jadikan {name} entri",
   "group_projectFlashAdded": "Aplikasi ditambahkan",
   "group_projectFlashEntry": "Entri diubah",
   "group_projectFlashRemoved": "Aplikasi dihapus",

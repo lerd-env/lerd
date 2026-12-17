@@ -411,6 +411,8 @@
   "group_projectAppPath": "相對根目錄的路徑",
   "group_projectEditValues": "編輯值",
   "group_projectEntry": "入口",
+  "group_projectEntryBody": "{name} 將接管 {domain}，其他應用都移到它之下，因此專案的位址會改變。其應用會先取消連結再重新連結。",
+  "group_projectEntryTitle": "將 {name} 設為入口",
   "group_projectFlashAdded": "已新增應用程式",
   "group_projectFlashEntry": "已變更入口",
   "group_projectFlashRemoved": "已移除應用程式",

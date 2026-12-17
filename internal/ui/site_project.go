@@ -100,6 +100,18 @@ func handleSiteProjectEdit(w http.ResponseWriter, r *http.Request, site *config.
 		return
 	}
 	var dir string
+	// A new entry may mean unlinking and linking the apps again, which lerd
+	// project entry does at the root; the confirm was the dashboard's.
+	if action == "project:entry" {
+		dir, root := config.FindProjectRoot(site.Path, site.Project)
+		if root == nil {
+			writeJSON(w, SiteActionResponse{Error: "site " + site.Name + " is not an app of a project"})
+			return
+		}
+		name := r.URL.Query().Get("name")
+		streamSteps(w, func(out io.Writer) (string, error) { return "", switchProjectEntryFn(dir, name, out) })
+		return
+	}
 	// An app added to a site in no project starts one, as lerd project add does.
 	if action == "project:app-add" {
 		dir, err = cli.AddAppToProject(site, r.URL.Query().Get("name"), strings.TrimSpace(r.URL.Query().Get("path")))
@@ -124,6 +136,21 @@ var applyProjectRootFn = func(dir string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	return runAtProjectRoot(dir, argv, out)
+}
+
+// switchProjectEntryFn runs lerd project entry at the project's root.
+var switchProjectEntryFn = func(dir, name string, out io.Writer) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return runAtProjectRoot(dir, []string{self, "project", "entry", name, "--yes"}, out)
+}
+
+// runAtProjectRoot runs argv in dir, streaming its output, and fails with the
+// last line it printed, which says why, as it does in a terminal.
+func runAtProjectRoot(dir string, argv []string, out io.Writer) error {
 	var tail bytes.Buffer
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = dir

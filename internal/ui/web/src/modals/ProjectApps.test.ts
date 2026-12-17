@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import GroupModal from './GroupModal.svelte';
 import { sites, type Site } from '$stores/sites';
@@ -32,6 +32,8 @@ const project = {
   ]
 };
 const ok = async () => ({ ok: true });
+// The confirm's own button, in the dialog opened over the project dialog.
+const confirmButton = (name: string) => within(screen.getAllByRole('dialog').at(-1)!).getByRole('button', { name });
 
 // With full control the project dialog edits the root .lerd.yaml: it names the
 // entry and the root's path, and each change goes through lerd link at the root.
@@ -60,7 +62,11 @@ describe('the project dialog', () => {
     await fireEvent.click(screen.getByText('Add app'));
     await waitFor(() => expect(addProjectApp).toHaveBeenCalledWith(server, 'api', 'apps/api', expect.any(Function)));
 
+    // A new entry moves every address, so it is confirmed first.
     await fireEvent.click(screen.getByText('Make entry'));
+    expect(await screen.findByText(/server takes acme\.test and every other app moves under it/)).toBeInTheDocument();
+    expect(setProjectEntry).not.toHaveBeenCalled();
+    await fireEvent.click(confirmButton('Make entry'));
     await waitFor(() => expect(setProjectEntry).toHaveBeenCalledWith(server, 'server', expect.any(Function)));
 
     // The entry cannot be removed; the other app can, once confirmed.
@@ -97,11 +103,13 @@ describe('the project dialog', () => {
   });
 
   it('shows the error a refused change returns', async () => {
-    setProjectEntry.mockResolvedValue({ ok: false, error: 'the entry app of project "acme" moved off acme-edge; run lerd unlink here, then lerd link' });
+    setProjectEntry.mockResolvedValue({ ok: false, error: 'the entry of project "acme" is set in .lerd.local.yaml too; change it there' });
     render(GroupModal, { props: { site: server } });
     await screen.findByText('/home/u/acme/.lerd.yaml');
     await fireEvent.click(screen.getByText('Make entry'));
-    expect(await screen.findByText(/moved off acme-edge; run lerd unlink here, then lerd link/)).toBeInTheDocument();
+    await screen.findByText(/server takes acme\.test/);
+    await fireEvent.click(confirmButton('Make entry'));
+    expect(await screen.findByText(/is set in \.lerd\.local\.yaml too; change it there/)).toBeInTheDocument();
   });
 });
 

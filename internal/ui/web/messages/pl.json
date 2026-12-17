@@ -411,6 +411,8 @@
   "group_projectAppPath": "ścieżka od katalogu głównego",
   "group_projectEditValues": "Edytuj wartości",
   "group_projectEntry": "wejście",
+  "group_projectEntryBody": "{name} przejmuje {domain}, a pozostałe aplikacje przechodzą pod nią, więc adresy projektu się zmieniają. Jego aplikacje zostaną odłączone i połączone ponownie.",
+  "group_projectEntryTitle": "Ustaw {name} jako wejście",
   "group_projectFlashAdded": "Dodano aplikację",
   "group_projectFlashEntry": "Zmieniono wejście",
   "group_projectFlashRemoved": "Usunięto aplikację",

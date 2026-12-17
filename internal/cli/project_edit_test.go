@@ -126,3 +126,42 @@ func TestAddAppToProject_startsOneAtTheRepository(t *testing.T) {
 		t.Errorf("root at %s = %+v, want project shop on store with edge the entry and api", got, root)
 	}
 }
+
+// Making another app the entry of a linked project unlinks its apps, once
+// confirmed, writes the entry and links them again; declined or refused, it
+// changes nothing, and a root that is the entry cannot hand it on.
+func TestSwitchProjectEntry(t *testing.T) {
+	dir, root := projectFixture(t)
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName)); err != nil {
+		t.Fatal(err)
+	}
+	prevUnlink, prevLink := unlinkProjectAppFn, projectLinkFn
+	t.Cleanup(func() { unlinkProjectAppFn, projectLinkFn = prevUnlink, prevLink })
+	var unlinked []string
+	unlinkProjectAppFn = func(name string) error { unlinked = append(unlinked, name); return config.RemoveSite(name) }
+	var relinkedEntry string
+	projectLinkFn = func(_ string, r *config.ProjectRoot) error { relinkedEntry = r.Entry(); return nil }
+	read := func() string { data, _ := os.ReadFile(filepath.Join(dir, ".lerd.yaml")); return string(data) }
+	before := read()
+
+	if err := SwitchProjectEntry(dir, "web", func(string) bool { return false }); err == nil || unlinked != nil || read() != before {
+		t.Fatalf("declined: err = %v, unlinked %v, want nothing changed", err, unlinked)
+	}
+	var asked string
+	if err := SwitchProjectEntry(dir, "web", func(msg string) bool { asked = msg; return true }); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(asked, "web takes acme.test") || strings.Join(unlinked, ",") != "acme-web,acme-edge" || relinkedEntry != "web" {
+		t.Errorf("asked %q, unlinked %v, relinked with entry %q; want the address change named, both apps unlinked and web the entry", asked, unlinked, relinkedEntry)
+	}
+	if r, _ := projectRootAt(dir); r.Entry() != "web" {
+		t.Errorf("entry = %s, want web written", r.Entry())
+	}
+
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  acme:\n    path: .\n    entry: true\n  web:\n    path: web\n")
+	unlinked, before = nil, read()
+	if err := SwitchProjectEntry(dir, "web", func(string) bool { return true }); err == nil || !strings.Contains(err.Error(), "only the entry app can be") || unlinked != nil || read() != before {
+		t.Errorf("root entry: err = %v, unlinked %v, want it refused before anything changed", err, unlinked)
+	}
+}

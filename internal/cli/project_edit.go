@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -203,8 +204,102 @@ func NewProjectCmd() *cobra.Command {
 			return runProjectEdit(edit, func(site *config.Site) (string, error) { return EditProject(site, edit) })
 		},
 	})
+	var yes bool
+	entry := &cobra.Command{
+		Use:   "entry <app>",
+		Short: "Make an app the entry of the project, linking its apps again on their new addresses",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			dir, err := projectDirForCwd()
+			if err != nil {
+				return err
+			}
+			linkAssumeYes = linkAssumeYes || yes
+			return SwitchProjectEntry(dir, args[0], func(msg string) bool {
+				return yes || !isInteractive() || feedback.Confirm(msg, false)
+			})
+		},
+	}
+	entry.Flags().BoolVar(&yes, "yes", false, "Switch without asking, and approve a host-proxy dev command as lerd link --yes does")
+	cmd.AddCommand(entry)
 	return cmd
 }
+
+// projectDirForCwd is the root of the project the current directory is the
+// root of, or else of the current site's project.
+func projectDirForCwd() (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	if root, err := projectRootAt(cwd); err != nil || root != nil {
+		return cwd, err
+	}
+	site, err := resolveSiteForCwd()
+	if err != nil {
+		return "", err
+	}
+	dir, root := config.FindProjectRoot(site.Path, site.Project)
+	if site.Project == "" || root == nil {
+		return "", fmt.Errorf("site %s is not an app of a project", site.Name)
+	}
+	return dir, nil
+}
+
+// SwitchProjectEntry makes app the entry of the project at dir. A linked
+// project's old entry holds its domain, so once confirm agrees its apps are
+// unlinked at the root, the entry written and the apps linked again, as by hand.
+func SwitchProjectEntry(dir, app string, confirm func(msg string) bool) error {
+	root, err := projectRootAt(dir)
+	if err != nil {
+		return err
+	}
+	if root == nil {
+		return fmt.Errorf("%s declares no project", dir)
+	}
+	if root.Entry() == app {
+		return fmt.Errorf("app %s is already the entry of project %q", app, root.Project)
+	}
+	// Everything the switch would refuse is refused before any app is unlinked.
+	apps, err := config.CommittedProjectApps(dir)
+	if err != nil {
+		return err
+	}
+	if config.LocalProjectApp(dir, app) || config.LocalProjectApp(dir, root.Entry()) {
+		return fmt.Errorf("the entry of project %q is set in %s too; change it there", root.Project, config.LocalOverrideFile)
+	}
+	if err := SetProjectEntry(app)(dir, root.Project, apps); err != nil {
+		return err
+	}
+	next, err := config.ProjectRootWithApps(dir, apps)
+	if err != nil {
+		return err
+	}
+	if err := next.Validate(dir); err != nil {
+		return err
+	}
+	var linked bool
+	for _, s := range projectSites(root.Project) {
+		linked = linked || config.SamePath(dir, s.Path) || config.InsideDir(dir, s.Path)
+	}
+	if linked {
+		if !confirm(fmt.Sprintf("%s takes %s and the other apps move under it, so the project's addresses change. Unlink and link its apps again?", app, next.PrimaryDomain(config.EffectiveTLD()))) {
+			return errors.New("the entry stays " + root.Entry())
+		}
+		feedback.Begin()
+		if err := eachProjectSite(dir, root, unlinkProjectAppFn); err != nil {
+			return err
+		}
+	}
+	if err := editProjectAt(dir, root.Project, SetProjectEntry(app)); err != nil {
+		return err
+	}
+	feedback.Begin()
+	return projectLinkFn(dir, next)
+}
+
+// unlinkProjectAppFn is UnlinkSite; a seam so tests unlink nothing.
+var unlinkProjectAppFn = UnlinkSite
 
 // runProjectEdit applies edit to the project whose root is the current
 // directory, else onSite to the current site, then links the project there.

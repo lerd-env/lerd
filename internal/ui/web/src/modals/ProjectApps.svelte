@@ -34,6 +34,7 @@
   let project = $state<Project | null>(null);
   let editing = $state('');
   let removing = $state<ProjectApp | null>(null);
+  let entering = $state<ProjectApp | null>(null);
   let newName = $state('');
   let newPath = $state('');
   let logs = $state<string[]>([]);
@@ -46,6 +47,10 @@
         .sort((a, b) => Number(isGroupSecondary(a)) - Number(isGroupSecondary(b)))
         .map((s) => ({ name: s.group_subdomain || s.name || '', site: s.name ?? '', path: '', entry: !isGroupSecondary(s) }))
   );
+  const entryDomain = $derived.by(() => {
+    const entry = apps.find((a) => a.entry);
+    return (entry && linkedSite(entry)?.domain) || '';
+  });
   const editable = $derived($accessMode.localControl && (project !== null || !site.project));
 
   async function refresh() {
@@ -89,7 +94,14 @@
     removing = null;
     await change((on) => removeProjectApp(site, name, on), m.group_projectFlashRemoved());
   }
-  const makeEntry = (app: ProjectApp) => change((on) => setProjectEntry(site, app.name, on), m.group_projectFlashEntry());
+  // The new entry takes the project's domain and the rest move under it, so the
+  // switch is confirmed first; the server unlinks and links the apps again.
+  async function confirmEntry() {
+    if (!entering) return;
+    const name = entering.name;
+    entering = null;
+    await change((on) => setProjectEntry(site, name, on), m.group_projectFlashEntry());
+  }
   async function saveValues(app: ProjectApp, values: Record<string, string>) {
     await change((on) => setProjectValues(site, app.name, values, on), m.group_projectFlashValues());
     if (!action.error) editing = '';
@@ -133,7 +145,7 @@
             {#if !app.entry}
               <button
                 type="button"
-                onclick={() => makeEntry(app)}
+                onclick={() => (entering = app)}
                 disabled={action.loading || app.local}
                 class="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded-sm text-gray-500 dark:text-gray-400 hover:text-violet-500 transition-colors disabled:opacity-50"
                 title={app.local ? m.group_projectLocal() : m.group_projectMakeEntry()}
@@ -211,6 +223,15 @@
     <BuildLog {logs} />
   {/if}
 </div>
+
+<ConfirmModal
+  open={entering !== null}
+  title={m.group_projectEntryTitle({ name: entering?.name ?? '' })}
+  body={m.group_projectEntryBody({ name: entering?.name ?? '', domain: entryDomain })}
+  confirmLabel={m.group_projectMakeEntry()}
+  onconfirm={confirmEntry}
+  onclose={() => (entering = null)}
+/>
 
 <ConfirmModal
   open={removing !== null}

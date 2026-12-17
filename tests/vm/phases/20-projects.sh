@@ -74,7 +74,18 @@ ui=http://127.0.0.1:7073/api/sites/web.vmproj.$t
 check_out "20.15 the dashboard's project names the entry and the full path of the root .lerd.yaml" "\"root\":\"$root/\\.lerd\\.yaml\".*\"name\":\"edge\",\"site\":\"vmproj-edge\",\"path\":\"apps/edge\",\"entry\":true" curl -s "$ui/project"
 check_out "20.15 [partial] a value saved there is written to the root and reaches the entry's .env" '"ok": ?true' curl -s -X POST -H X-Lerd-CSRF:1 -H Content-Type:application/json -d '{"values":{"WEB_ORIGIN":"{{web.url}}","EU_HOST":"{{server.eu.domain}}","API":"{{server.url}}"}}' "$ui/project:values?name=edge"
 check_out "20.15 [partial] and the link applies it" "^API=\"?http://server\\.vmproj\\.$t\"?$" grep '^API=' apps/edge/.env
-check_out "20.15 [partial] moving the entry while linked is refused as lerd link refuses it" "moved off vmproj-edge; run lerd unlink here, then lerd link" curl -s -X POST -H X-Lerd-CSRF:1 "$ui/project:entry?name=web"
+dashboard_entry() {
+	curl -s --max-time 300 -X POST -H X-Lerd-CSRF:1 "$ui/project:entry?name=web" | grep -Eq '"ok": ?true' &&
+		wait_for 60 bash -c "[ \"\$(curl -k -s --max-time 30 http://vmproj.$t/)\" = 'web vmproj.$t' ]" &&
+		wait_for 60 bash -c "[ \"\$(curl -k -s --max-time 30 http://edge.vmproj.$t/)\" = 'edge edge.vmproj.$t' ]"
+}
+check "20.15 [partial] Make entry moves the entry of the linked project to web, the old entry under it" dashboard_entry
+cli_entry() {
+	lerd project entry edge --yes </dev/null >/dev/null 2>&1 &&
+		wait_for 60 bash -c "[ \"\$(curl -k -s --max-time 30 http://vmproj.$t/)\" = 'edge vmproj.$t' ]" &&
+		wait_for 60 bash -c "[ \"\$(curl -k -s --max-time 30 http://web.vmproj.$t/)\" = 'web web.vmproj.$t' ]"
+}
+check "20.22 lerd project entry at the root moves the entry back" cli_entry
 cp .lerd.yaml /tmp/lerd-vm-project.yaml
 sed -i -e '/^  web:$/,/^    path: apps\/web$/d' -e '/WEB_ORIGIN/d' .lerd.yaml
 check_out "20.7 an app taken out of apps: goes back to a domain of its own" "^vmproj-web +web\.$t" bash -c "lerd link --yes </dev/null >/dev/null 2>&1; lerd sites | grep vmproj-web"

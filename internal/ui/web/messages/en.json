@@ -411,6 +411,8 @@
   "group_projectAppPath": "path from the root",
   "group_projectEditValues": "Edit values",
   "group_projectEntry": "entry",
+  "group_projectEntryBody": "{name} takes {domain} and every other app moves under it, so the project's addresses change. Its apps are unlinked and linked again.",
+  "group_projectEntryTitle": "Make {name} the entry",
   "group_projectFlashAdded": "App added",
   "group_projectFlashEntry": "Entry changed",
   "group_projectFlashRemoved": "App removed",

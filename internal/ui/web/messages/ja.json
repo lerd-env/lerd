@@ -411,6 +411,8 @@
   "group_projectAppPath": "ルートからのパス",
   "group_projectEditValues": "値を編集",
   "group_projectEntry": "エントリー",
+  "group_projectEntryBody": "{name} が {domain} を引き継ぎ、他のアプリはその下に移るため、プロジェクトのアドレスが変わります。アプリはリンク解除され、再度リンクされます。",
+  "group_projectEntryTitle": "{name} をエントリーにする",
   "group_projectFlashAdded": "アプリを追加しました",
   "group_projectFlashEntry": "エントリーを変更しました",
   "group_projectFlashRemoved": "アプリを削除しました",

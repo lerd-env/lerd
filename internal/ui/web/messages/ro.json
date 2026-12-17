@@ -411,6 +411,8 @@
   "group_projectAppPath": "cale de la rădăcină",
   "group_projectEditValues": "Editează valorile",
   "group_projectEntry": "intrare",
+  "group_projectEntryBody": "{name} preia {domain}, iar celelalte aplicații trec sub ea, deci adresele proiectului se schimbă. Aplicațiile lui sunt dezlegate și legate din nou.",
+  "group_projectEntryTitle": "Fă {name} intrarea",
   "group_projectFlashAdded": "Aplicație adăugată",
   "group_projectFlashEntry": "Intrare schimbată",
   "group_projectFlashRemoved": "Aplicație eliminată",
