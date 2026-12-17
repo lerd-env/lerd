@@ -32,6 +32,7 @@
   } from '$stores/wizard';
   import { clearWizardState, lastSitesFolder, loadWizardState, saveWizardState, setSitesFolder } from '$lib/wizardState';
   import { m } from '../paraglide/messages.js';
+  import { getLocale } from '../paraglide/runtime.js';
 
   type Step = 'start' | 'browse' | 'parent' | 'create' | 'monorepo' | 'questions' | 'setup' | 'done';
 
@@ -533,7 +534,7 @@
 {#snippet monorepoHint()}
   {monorepoApps.length === 1
     ? m.siteWizard_monorepoHint_one({ app: monorepoApps[0] })
-    : m.siteWizard_monorepoHint({ apps: monorepoApps.join(', ') })}
+    : m.siteWizard_monorepoHint({ apps: new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(monorepoApps) })}
   <code class="font-mono text-gray-800 dark:text-gray-200">lerd project add &lt;app&gt; &lt;path&gt;</code>.
 {/snippet}
 

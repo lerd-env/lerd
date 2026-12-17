@@ -68,9 +68,22 @@ func TestPrintLinkSummary_pointsAMonorepoRootToProjects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			out, _ := runCapturingStdout(func() error { printLinkSummary(c.site, time.Now(), false); return nil })
 			all := string(out)
-			if got := strings.Contains(all, "apps/edge holds an app of its own:") && strings.Contains(all, "lerd project add"); got != c.want {
+			if got := strings.Contains(all, "This folder holds an app, in apps/edge: link it there as the main app") && strings.Contains(all, "lerd project add"); got != c.want {
 				t.Errorf("hint shown = %v, want %v:\n%s", got, c.want, all)
 			}
 		})
+	}
+}
+
+// The hint names the folder's apps as a list, worded for one app or several.
+func TestMonorepoNote_namesTheApps(t *testing.T) {
+	for apps, want := range map[string]string{
+		"apps/edge":                   "This folder holds an app, in apps/edge: link it there as the main app, then add others with lerd project add <app> <path>",
+		"apps/edge,apps/web":          "This folder holds apps, in apps/edge and apps/web: link the main one there, then add the others to its project with lerd project add <app> <path>",
+		"apps/api,apps/edge,apps/web": "This folder holds apps, in apps/api, apps/edge and apps/web: link the main one there",
+	} {
+		if got := monorepoNote(strings.Split(apps, ",")); !strings.HasPrefix(got, want) {
+			t.Errorf("monorepoNote(%s) = %q, want %q", apps, got, want)
+		}
 	}
 }

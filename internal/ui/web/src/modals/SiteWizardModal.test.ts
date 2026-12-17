@@ -144,7 +144,7 @@ describe('SiteWizardModal', () => {
     await fireEvent.click(screen.getByText('Link This Directory'));
     await fireEvent.click(await screen.findByText('Continue'));
 
-    expect(await screen.findByText(/apps\/api, apps\/web hold apps of their own: link the main one there/)).toBeTruthy();
+    expect(await screen.findByText(/This folder holds apps, in apps\/api and apps\/web: link the main one there/)).toBeTruthy();
     expect(screen.getByText('lerd project add <app> <path>')).toBeTruthy();
     expect(screen.queryByText('composer install')).toBeNull();
   });
@@ -161,7 +161,7 @@ describe('SiteWizardModal', () => {
     await fireEvent.click(await screen.findByText('acme'));
     await fireEvent.click(screen.getByText('Link This Directory'));
 
-    expect(await screen.findByText(/apps\/edge holds an app of its own: link the main one there/)).toBeTruthy();
+    expect(await screen.findByText(/This folder holds an app, in apps\/edge: link it there as the main app/)).toBeTruthy();
     expect(screen.queryByText('PHP version')).toBeNull();
     expect(startRun).not.toHaveBeenCalled();
 

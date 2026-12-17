@@ -154,7 +154,7 @@ lerd unlink vmmono-api </dev/null >/dev/null 2>&1
 rm -rf .lerd.yaml public apps/web/.lerd.yaml
 printf '#!/usr/bin/env php\n' >apps/edge/artisan
 check_out "20.20 [partial] the dashboard's link wizard names the apps before the root is linked" '"monorepo_apps":\["apps/edge"\]' curl -s "http://127.0.0.1:7073/api/project/questions?dir=$mono"
-check_out "20.20 lerd link at a monorepo's root names its apps and points to lerd project add" "apps/edge holds an app of its own.*lerd project add" bash -c 'lerd link --yes </dev/null 2>&1 | tr "\n" " "'
+check_out "20.20 lerd link at a monorepo's root names its apps and points to lerd project add" "This folder holds an app, in apps/edge: link it there as the main app.*lerd project add" bash -c 'lerd link --yes </dev/null 2>&1 | tr "\n" " "'
 # The root stays linked as a plain site; a root file written by hand takes it over.
 printf 'project: vmmono\napps:\n  edge:\n    path: apps/edge\n    entry: true\n' >.lerd.yaml
 root_taken() {
