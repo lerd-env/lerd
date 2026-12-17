@@ -52,6 +52,13 @@ func TestProjectAppValues_namesEachAppByItsOwnURL(t *testing.T) {
 	if got["EU"] != "http://eu.server.acme.test" {
 		t.Errorf("EU with server unsecured = %q, want http", got["EU"])
 	}
+
+	// nginx off the default ports puts its port in each URL, as SiteURL does.
+	useNginxPorts(t, 18080, 18443)
+	got, _ = ProjectAppValues(edge)
+	if got["WEB"] != "http://web.acme.test:18080" || got["EU"] != "https://eu.server.acme.test:18443" {
+		t.Errorf("values on ports 18080/18443 = %v, want each URL with its port", got)
+	}
 }
 
 func TestProjectAppValues_noneOutsideAProject(t *testing.T) {

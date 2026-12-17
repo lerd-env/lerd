@@ -104,7 +104,7 @@ func resolveProjectRefs(dir string, root *ProjectRoot, v string, known []Site) (
 			domain = inst.PrimaryDomain()
 		}
 		if m[3] == "url" {
-			domain = siteScheme(*app) + "://" + domain
+			domain = SiteURL(domain, app.Secured)
 		}
 		v = strings.Replace(v, m[0], domain, 1)
 	}
