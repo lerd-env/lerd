@@ -412,6 +412,22 @@ check "19.45 the worktree moves to <branch>-wt" on_worktree "$cl-wt.$host"
 check "19.45 [partial] with its env URL" wt_url_is "$cl-wt.$host"
 lerd instance remove "$cl" </dev/null >/dev/null 2>&1
 lerd worktree remove --force "$cwt" </dev/null >/dev/null 2>&1
+# An edit undone before the watcher's 2 s debounce ends. It has to have recorded
+# the list before it, hence the pauses.
+undone_edit() {
+	sleep 5
+	cp .lerd.yaml /tmp/lerd-vm-undone.yaml
+	lerd instance "$1" "$cl" </dev/null >/dev/null 2>&1
+	cp /tmp/lerd-vm-undone.yaml .lerd.yaml && rm -f /tmp/lerd-vm-undone.yaml
+	sleep 5
+}
+main_answers() { wait_for 30 bash -c "curl -k -s --max-time 10 '$scheme://$1/vm-instance.php' | grep -Eq '^\|.*\|\$'"; }
+undone_edit add
+check "19.50 [partial] an instance added and undone at once is no longer served" main_answers "$cl.$host"
+lerd instance add "$cl" </dev/null >/dev/null 2>&1
+undone_edit remove
+check "19.50 one removed and put back at once is served again" on_instance "$cl.$host"
+lerd instance remove "$cl" </dev/null >/dev/null 2>&1
 cp /tmp/lerd-vm-clash.yaml .lerd.yaml && rm -f /tmp/lerd-vm-clash.yaml public/vm-instance.php
 mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_$cl\`"
 # Skeletons, not real apps: what each framework's PHP would read is the check.
