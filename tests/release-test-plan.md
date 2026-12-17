@@ -1034,6 +1034,8 @@ lerd worktree add -b feat-x
 - [ ] A folder called `vm odd (copy)` links as `vm-odd-copy`, **200**
 - [ ] A domain holding a shell command, left in `sites.yaml` by a lerd older than
       that refusal, is not run by a framework command naming `{{domain}}`
+- [ ] The dashboard refuses a LAN share of a branch that has no worktree, and
+      records no port for it
 
 ---
 

@@ -253,7 +253,7 @@ The same toggle is available on the dashboard for already-active worktrees: flip
 
 ### Per-worktree LAN share
 
-LAN share has a separate toggle that's worktree-aware: when a worktree is active in the dashboard, the toggle controls a proxy bound to a per-worktree port (next free `>= 9100` across all sites and worktrees). The proxy targets the worktree's vhost domain so devices on your network reach the worktree's URL directly, no DNS setup on the client. Removing the worktree releases the port via the watcher's cleanup pass; the dashboard QR-code popover honours `?branch=` so the QR encodes the worktree's URL. Running `lerd lan:share` from inside the checkout does the same thing from the CLI.
+LAN share has a separate toggle that's worktree-aware: when a worktree is active in the dashboard, the toggle controls a proxy bound to a per-worktree port (next free `>= 9100` across all sites and worktrees). The proxy targets the worktree's vhost domain so devices on your network reach the worktree's URL directly, no DNS setup on the client. Removing the worktree releases the port via the watcher's cleanup pass; the dashboard QR-code popover honours `?branch=` so the QR encodes the worktree's URL. Running `lerd lan:share` from inside the checkout does the same thing from the CLI. A branch that has no worktree is refused.
 
 ### Per-worktree public tunnel
 

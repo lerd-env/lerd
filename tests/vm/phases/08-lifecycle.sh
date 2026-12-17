@@ -526,3 +526,7 @@ sed -i 's/- x$(id>marker)\./- vmolddomain./' "$HOME/.local/share/lerd/sites.yaml
 (cd "$old_dir" && lerd unlink </dev/null >/dev/null 2>&1)
 rm -f "$old_fw"
 rm -rf "${PROJECTS:?}/vmolddomain"
+
+
+check_out "the dashboard refuses a LAN share of a branch without a worktree" 'no worktree for branch' curl -s --max-time 30 -X POST -H X-Lerd-CSRF:1 "$api/sites/$(site_host "$DEMO_DIR")/lan:share?branch=vmnobranch"
+check_not "8.45 and records no port for it" vmnobranch cat "$HOME/.local/share/lerd/worktree-lan-shares.yaml"
