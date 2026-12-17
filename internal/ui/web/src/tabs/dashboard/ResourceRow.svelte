@@ -50,8 +50,9 @@
   // site (and worktree) it runs for; the worker's name moves to the tooltip.
   const label = $derived.by(() => {
     if (!c.worker || !c.site) return shortName(c.name);
-    if (underSite) return c.worktree ? `${c.worker} (${c.worktree})` : c.worker;
-    return c.worktree ? `${c.site}-${c.worktree}` : c.site;
+    const runsFor = [c.worktree, c.instance].filter(Boolean);
+    if (underSite) return runsFor.length ? `${c.worker} (${runsFor.join(', ')})` : c.worker;
+    return [c.site, ...runsFor].join('-');
   });
 
   // The row is a button, so its name has to carry the figures it holds too.

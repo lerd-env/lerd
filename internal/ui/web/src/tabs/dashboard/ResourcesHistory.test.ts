@@ -261,9 +261,9 @@ describe('Everything running, by site', () => {
   });
 
   const siteRows = [
-    row('lerd-queue-acme', { kind: 'worker', site: 'acme', worker: 'queue', mem_bytes: 40, cpu_percent: 1 }),
-    row('lerd-horizon-acme', { kind: 'worker', site: 'acme', worker: 'horizon', mem_bytes: 50, cpu_percent: 2 }),
-    row('lerd-fp-blog', { kind: 'site_runtime', site: 'blog', mem_bytes: 60, cpu_percent: 0.5 }),
+    row('lerd-queue-acme', { kind: 'worker', site: 'acme', worker: 'queue', mem_bytes: 40, cpu_percent: 2.5 }),
+    row('lerd-horizon-acme', { kind: 'worker', site: 'acme', worker: 'horizon', mem_bytes: 50, cpu_percent: 0.5 }),
+    row('lerd-fp-blog', { kind: 'site_runtime', site: 'blog', mem_bytes: 60, cpu_percent: 5 }),
     row('lerd-native-php85', { kind: 'native_php', mem_bytes: 500, cpu_percent: 9 }),
     ...live
   ];
@@ -272,7 +272,7 @@ describe('Everything running, by site', () => {
 
   it('groups the sites under a total each, with the shared runtimes last', async () => {
     open({ rows: siteRows, kind: 'sites' });
-    expect(groups()).toEqual(['acme 90 B 3.00%', 'blog 60 B 0.50%', 'Shared 500 B 9.00%']);
+    expect(groups()).toEqual(['acme 90 B 3.00%', 'blog 60 B 5.00%', 'Shared 500 B 9.00%']);
     expect(listed()).toEqual(['horizon-acme', 'queue-acme', 'fp-blog', 'native-php85']);
     expect(document.querySelector('[data-site-total-hint]')).not.toBeNull();
     expect(document.querySelector('[data-resource-row="horizon-acme"]')?.textContent).toContain('horizon');
@@ -281,8 +281,8 @@ describe('Everything running, by site', () => {
   it('ranks the sites by CPU with the list', async () => {
     open({ rows: siteRows, kind: 'sites' });
     await fireEvent.click(document.querySelector('[data-resources-sort="cpu"]')!);
-    expect(groups()).toEqual(['acme 90 B 3.00%', 'blog 60 B 0.50%', 'Shared 500 B 9.00%']);
-    expect(listed()).toEqual(['horizon-acme', 'queue-acme', 'fp-blog', 'native-php85']);
+    expect(groups()).toEqual(['blog 60 B 5.00%', 'acme 90 B 3.00%', 'Shared 500 B 9.00%']);
+    expect(listed()).toEqual(['fp-blog', 'queue-acme', 'horizon-acme', 'native-php85']);
   });
 
   it('keeps every other filter as a flat list', async () => {
