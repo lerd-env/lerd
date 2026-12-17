@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -630,5 +631,41 @@ func TestProjectWatch_leavesAnEditTheRootLinkAppliedAlone(t *testing.T) {
 	after, _ := config.LoadSites()
 	if got, _ := json.Marshal(after); string(got) != string(before) || assigned != 0 {
 		t.Errorf("the watcher's pass changed the registry (%d regroupings)", assigned)
+	}
+}
+
+// lerd setup at a project's root links the project as lerd link there does,
+// then sets each linked app up in its own directory, the entry first and the
+// only one to open, and leaves an app the link left waiting.
+func TestRunProjectSetup_linksTheProjectThenSetsUpEachApp(t *testing.T) {
+	dir, root := projectFixture(t)
+	if err := os.MkdirAll(filepath.Join(dir, "api"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n  web:\n    path: web\n  api:\n    path: api\n")
+	root, _ = projectRootAt(dir)
+	prevLink, prevSetup := projectLinkFn, appSetupFn
+	t.Cleanup(func() { projectLinkFn, appSetupFn = prevLink, prevSetup })
+	linkedAt := ""
+	projectLinkFn = func(d string, r *config.ProjectRoot) error {
+		linkedAt = d
+		for _, app := range []string{"edge", "web"} {
+			if err := config.AddSite(config.Site{Name: r.SiteName(app), Domains: []string{app + ".acme.test"}, Path: r.AppDir(d, app), Project: "acme"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	var ran []string
+	appSetupFn = func(_, skipOpen bool) error {
+		cwd, _ := os.Getwd()
+		ran = append(ran, fmt.Sprintf("%s open=%v", filepath.Base(cwd), !skipOpen))
+		return nil
+	}
+	if err := runProjectSetup(dir, root, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(ran, ", "); linkedAt != dir || got != "edge open=true, web open=false" {
+		t.Errorf("linked at %q, set up %s; want the root linked, then edge opened and web not, api left waiting", linkedAt, got)
 	}
 }

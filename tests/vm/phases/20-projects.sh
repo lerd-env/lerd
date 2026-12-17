@@ -129,6 +129,14 @@ taken_over() {
 }
 check "20.18 an app already linked on its own is taken over under its own name" taken_over
 check_out "20.19 lerd project remove gives an app a domain of its own" "^vmmono-api +api\.$t" bash -c "lerd project remove api </dev/null >/dev/null 2>&1; lerd sites | grep vmmono-api"
+# --all secures the entry too, so the check reads lerd sites, not the bodies.
+setup_root() {
+	lerd unlink </dev/null >/dev/null 2>&1 &&
+		lerd setup --all --skip-open </dev/null >/dev/null 2>&1 &&
+		lerd sites | grep -Eq "^vmmono +vmmono\.$t" &&
+		lerd sites | grep -Eq "grp web +web\.vmmono\.$t"
+}
+check "20.21 lerd setup at a project's root links every app, as lerd link there does" setup_root
 lerd unlink </dev/null >/dev/null 2>&1
 lerd unlink vmmono-api </dev/null >/dev/null 2>&1
 rm -rf .lerd.yaml public apps/web/.lerd.yaml

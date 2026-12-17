@@ -83,6 +83,8 @@ lerd sites
 
 An app's [instances](instances.md) sit under its name, `eu.server.acme.test`, and a secured app's certificate covers them. HTTPS follows the group's rules: securing the entry secures every app with it.
 
+`lerd setup` at the root links the project as `lerd link` there does, then sets up each app as `lerd setup` in its directory would, the entry first. Only the entry's setup opens the browser.
+
 `lerd unlink`, `lerd pause` and `lerd unpause` at the root act on every app, the entry last. `lerd start` and `lerd stop` keep their meaning and start or stop lerd itself.
 
 Linking again after an edit to `apps:` applies it. An app the project no longer lists leaves it the way `lerd group remove` takes a site out of a group: it goes back to a domain of its own, made from its directory name, and its `.lerd.yaml` follows. `lerd unlink` leaves each app's `.lerd.yaml` as it is, as unlinking a group's site does, so the next `lerd link` at the root serves everything where it was.

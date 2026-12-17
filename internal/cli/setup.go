@@ -87,6 +87,11 @@ caller with no terminal can show the same list and work through it.`,
 			if len(namedSteps) > 0 {
 				return runNamedSetupSteps(cwd, namedSteps, skipOpen)
 			}
+			if root, err := projectRootAt(cwd); err != nil {
+				return err
+			} else if root != nil {
+				return runProjectSetup(cwd, root, allSteps, skipOpen)
+			}
 			return runSetup(allSteps, skipOpen)
 		},
 	}
@@ -329,6 +334,43 @@ func runSetup(allSteps, skipOpen bool) error {
 	unattended := allSteps || !promptableTTY()
 	resolveSetupServices(steps, selectedSet, unattended, serviceRunning, promptConfirm, ensureSetupService)
 	return runSelectedSteps(steps, selectedSet, promptContinue, unattended)
+}
+
+// Seams for runProjectSetup, which links real apps and runs their steps.
+var projectLinkFn, appSetupFn = runProjectLink, runSetup
+
+// runProjectSetup links the project at dir as lerd link there does, then sets
+// up each linked app as lerd setup in it would, opening only the entry.
+func runProjectSetup(dir string, root *config.ProjectRoot, allSteps, skipOpen bool) error {
+	prevPrompt := linkSkipSetupPrompt
+	linkSkipSetupPrompt = true
+	err := projectLinkFn(dir, root)
+	linkSkipSetupPrompt = prevPrompt
+	if err != nil {
+		return err
+	}
+	prevDir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	defer os.Chdir(prevDir) //nolint:errcheck
+	for _, app := range root.AppNames() {
+		appDir := root.AppDir(dir, app)
+		// An app the link left waiting has nothing to set up yet.
+		if _, err := config.FindSiteByPath(appDir); err != nil {
+			continue
+		}
+		if err := os.Chdir(appDir); err != nil {
+			return err
+		}
+		feedback.Begin()
+		fmt.Printf("App %s (%s)\n", app, appDir)
+		linkApplied, envApplied = true, false
+		if err := appSetupFn(allSteps, skipOpen || app != root.Entry()); err != nil {
+			return fmt.Errorf("setting up app %s: %w", app, err)
+		}
+	}
+	return nil
 }
 
 // runSelectedSteps executes the selected steps in order. An unattended run has
