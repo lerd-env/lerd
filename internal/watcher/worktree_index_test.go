@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -184,5 +185,40 @@ func TestResolveHostToSite_serviceDomainUnderASite(t *testing.T) {
 	}
 	if got, ok := resolveHostToStatsKey("mail.myapp.test"); ok {
 		t.Errorf("stats key = %q, want the service's traffic left out of the site's timing", got)
+	}
+}
+
+// A worker's host is an exact name with no wildcard of its own, so what is under
+// it, and the host itself, belong to the instance whose domain it sits on.
+func TestResolveHostToStatsKey_underAnInstancesWorkerHost(t *testing.T) {
+	seedSiteWithWorktree(t, nil, nil).refresh()
+	dir := t.TempDir()
+	proj := &config.ProjectConfig{
+		Framework: "laravel",
+		Instances: map[string]config.InstanceConfig{"eu": {Workers: &[]string{"docs"}}},
+		CustomWorkers: map[string]config.FrameworkWorker{
+			"docs": {Command: "npx vitepress dev", Proxy: &config.WorkerProxy{Subdomain: "docs"}},
+		},
+	}
+	if err := config.SaveProjectConfig(dir, proj); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "shop", Path: dir, Domains: []string{"shop.test"}, Framework: "laravel"}); err != nil {
+		t.Fatal(err)
+	}
+	site, err := config.FindSiteByDomain("shop.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hosts := config.WorkerSubdomainHosts(*site); !slices.Contains(hosts, "docs.eu.shop.test") {
+		t.Fatalf("worker hosts = %v, want docs.eu.shop.test among them", hosts)
+	}
+	for _, host := range []string{"docs.eu.shop.test", "tenant.docs.eu.shop.test"} {
+		if got, ok := resolveHostToStatsKey(host); !ok || got != reqstats.InstanceKey("shop", "", "eu") {
+			t.Errorf("stats key of %s = %q (ok=%v), want %q", host, got, ok, reqstats.InstanceKey("shop", "", "eu"))
+		}
+	}
+	if got, ok := resolveHostToStatsKey("tenant.docs.shop.test"); !ok || got != "shop" {
+		t.Errorf("stats key of tenant.docs.shop.test = %q (ok=%v), want shop", got, ok)
 	}
 }

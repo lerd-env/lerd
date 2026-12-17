@@ -402,7 +402,7 @@ func resolveHostToSite(host string) (string, bool) {
 		if wt, ok := wtIndex.lookup(h); ok {
 			return wtKey(wt.Site, wt.Base), true
 		}
-		if site, err := config.FindSiteByHost(h); err == nil {
+		if site, err := config.FindSiteByOwnDomain(h); err == nil {
 			return site.Name, true
 		}
 	}
@@ -433,7 +433,7 @@ func resolveHostToStatsKey(host string) (string, bool) {
 		if wt, ok := wtIndex.lookup(h); ok {
 			return wt.statsKey(), true
 		}
-		if site, err := config.FindSiteByHost(h); err == nil {
+		if site, err := config.FindSiteByOwnDomain(h); err == nil {
 			return siteStatsKey(site, h), true
 		}
 	}

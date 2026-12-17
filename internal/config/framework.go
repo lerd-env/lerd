@@ -436,11 +436,10 @@ func WorkerSubdomainHosts(s Site) []string {
 	return hosts
 }
 
-// FindSiteByHost is FindSiteByDomain that also resolves a worker's subdomain
-// host or an instance's domain to its site, loading only definitions of sites
-// the host sits under.
+// FindSiteByHost is FindSiteByOwnDomain that also resolves a worker's subdomain
+// host, loading only definitions of sites the host sits under.
 func FindSiteByHost(host string) (*Site, error) {
-	if s, err := FindSiteByDomain(host); err == nil {
+	if s, err := FindSiteByOwnDomain(host); err == nil {
 		return s, nil
 	}
 	reg, err := LoadSites()
@@ -449,15 +448,30 @@ func FindSiteByHost(host string) (*Site, error) {
 	}
 	for _, s := range reg.Sites {
 		parents := append([]string{s.PrimaryDomain()}, s.InstanceDomains()...)
-		if slices.Contains(parents[1:], host) {
-			return &s, nil
-		}
 		under := slices.ContainsFunc(parents, func(d string) bool { return strings.HasSuffix(host, "."+d) })
 		if under && slices.Contains(WorkerSubdomainHosts(s), host) {
 			return &s, nil
 		}
 	}
 	return nil, fmt.Errorf("site with host %q not found", host)
+}
+
+// FindSiteByOwnDomain returns the site holding domain as its own or as one of
+// its instances', the names nginx also serves a *.<domain> wildcard for.
+func FindSiteByOwnDomain(domain string) (*Site, error) {
+	if s, err := FindSiteByDomain(domain); err == nil {
+		return s, nil
+	}
+	reg, err := LoadSites()
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range reg.Sites {
+		if slices.Contains(s.InstanceDomains(), domain) {
+			return &s, nil
+		}
+	}
+	return nil, fmt.Errorf("site with domain %q not found", domain)
 }
 
 // HostAndParents lists host, then each domain above it, closest first: the order
@@ -479,7 +493,7 @@ func HostAndParents(host string) []string {
 // callers asking whether a host is already taken.
 func FindSiteServingHost(host string) (*Site, error) {
 	for _, h := range HostAndParents(host) {
-		if s, err := FindSiteByHost(h); err == nil {
+		if s, err := FindSiteByOwnDomain(h); err == nil {
 			return s, nil
 		}
 	}
