@@ -1,3 +1,8 @@
+---
+title: "Drupal 11 local development setup"
+description: "Install Drupal 11 locally on Linux or macOS with Drush and MySQL. By the end you have a site on a .test domain with cron running."
+---
+
 # Drupal walkthrough
 
 End-to-end: from `lerd install` to a Drupal 11 site running on `https://mysite.test` with MySQL, Redis, Mailpit and a cron worker.

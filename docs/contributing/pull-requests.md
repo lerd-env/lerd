@@ -1,3 +1,8 @@
+---
+title: "How to submit a pull request"
+description: "Sending a pull request to Lerd? These are the formatting, test and screenshot rules to follow, and the CI checks it has to pass before it's merged."
+---
+
 # Submitting a Pull Request
 
 ## Before opening a PR

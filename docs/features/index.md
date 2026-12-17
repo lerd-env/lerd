@@ -1,4 +1,5 @@
 ---
+title: "Features: dashboard, HTTPS, DNS and profiler"
 description: What lerd gives you beyond serving sites, the web dashboard, TUI, MCP server, automatic HTTPS, .test DNS, profiler, tinker and more.
 ---
 

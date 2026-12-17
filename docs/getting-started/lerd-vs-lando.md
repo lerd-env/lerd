@@ -1,5 +1,5 @@
 ---
-title: Lerd vs Lando
+title: "Lerd vs Lando for local PHP development"
 description: 'Lerd and Lando compared on isolation, production parity, reproducibility, OS support and licence: a shared rootless Podman stack against per-project Docker recipes.'
 ---
 

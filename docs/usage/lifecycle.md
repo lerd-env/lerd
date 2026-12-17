@@ -1,3 +1,8 @@
+---
+title: "Start, stop and autostart your PHP environment"
+description: "What lerd start, lerd stop and lerd quit each do, how to turn autostart on or off, and how to work offline without pulling any images."
+---
+
 # Start, Stop & Autostart
 
 Day-to-day lifecycle commands for the entire lerd stack: DNS, nginx, PHP-FPM containers, services, workers, the Web UI, the watcher, and the system tray.

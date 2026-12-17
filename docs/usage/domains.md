@@ -1,3 +1,8 @@
+---
+title: "Add and change .test domains for a local site"
+description: "Add a second .test domain to a local site or change the one it has. Also explains what Lerd does when two projects want the same name."
+---
+
 # Domains
 
 Every linked site is served on one or more domains under the configured TLD (`.test` by default). This page covers how domain names are derived, adding extra domains, what happens when two sites want the same name, and overriding the `APP_URL` lerd writes to `.env`.

@@ -1,3 +1,8 @@
+---
+title: "WordPress local development on Linux and macOS"
+description: "Install WordPress locally on Linux or macOS without XAMPP. Download it with WP-CLI or curl, connect MySQL and open it at a .test domain with HTTPS."
+---
+
 # WordPress walkthrough
 
 End-to-end: from `lerd install` to a WordPress site running on `https://myblog.test` with MySQL.
