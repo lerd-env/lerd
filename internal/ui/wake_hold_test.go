@@ -315,3 +315,35 @@ func TestWakeHold_streamsALargeBodyOnceWithoutRetrying(t *testing.T) {
 		t.Fatalf("replays saw %q, want one carrying the whole body", *bodies)
 	}
 }
+
+// A subdomain only nginx's *.<domain> wildcard serves wakes the site too, rather
+// than answering the waking page for ever.
+func TestWakeHold_wakesTheSiteBehindAWildcardSubdomain(t *testing.T) {
+	pinged := stubWakeHold(t, 1)
+	if err := config.AddSite(config.Site{Name: "shop", Path: t.TempDir(), Domains: []string{"shop.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	got := fakeNginx(t, http.StatusOK, "tenant")
+	if w := wakeRequest("tenant.shop.test", "/login"); w.Code != http.StatusOK || got.Host != "tenant.shop.test" {
+		t.Fatalf("got %d, replayed to %q", w.Code, got.Host)
+	}
+	if len(*pinged) == 0 || (*pinged)[0] != "shop" {
+		t.Fatalf("pinged %v, want shop", *pinged)
+	}
+}
+
+// The paused page answers on the wildcard too, and its Resume button names the
+// host it was opened on.
+func TestSiteForAction_unpauseResolvesAWildcardSubdomain(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := config.AddSite(config.Site{Name: "shop", Path: t.TempDir(), Domains: []string{"shop.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := siteForAction("unpause", "tenant.shop.test"); err != nil || s.Name != "shop" {
+		t.Errorf("unpause = %v, %v, want shop", s, err)
+	}
+	if s, err := siteForAction("unlink", "tenant.shop.test"); err == nil {
+		t.Errorf("unlink resolved to %s, want only unpause to follow the wildcard", s.Name)
+	}
+}

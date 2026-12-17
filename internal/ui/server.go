@@ -4130,6 +4130,16 @@ func applyDomainChange(w http.ResponseWriter, site *config.Site, oldPrimary stri
 	writeJSON(w, SiteActionResponse{OK: true})
 }
 
+// siteForAction resolves the site an action names. Unpause comes from the
+// paused page, which any host nginx serves the site on may show, a wildcard
+// subdomain's included.
+func siteForAction(action, domain string) (*config.Site, error) {
+	if action == "unpause" {
+		return config.FindSiteServingHost(domain)
+	}
+	return config.FindSiteByDomain(domain)
+}
+
 func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 	// path: /api/sites/{domain}/secure or /api/sites/{domain}/unsecure
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/sites/"), "/")
@@ -4268,7 +4278,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	site, err := config.FindSiteByDomain(domain)
+	site, err := siteForAction(action, domain)
 	if err != nil {
 		writeJSON(w, SiteActionResponse{Error: "site not found: " + domain})
 		return
