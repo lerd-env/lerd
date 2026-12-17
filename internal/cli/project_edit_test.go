@@ -192,3 +192,28 @@ func TestProjectAppList(t *testing.T) {
 		t.Errorf("list =\n%s\nwant\n%s", got, want)
 	}
 }
+
+// The questions of a linked monorepo root name the apps under it, which the
+// dashboard's wizard shows as the link summary does.
+func TestProjectQuestions_nameAMonorepoRootsApps(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "apps", "edge"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "apps", "edge"), "artisan", "#!/usr/bin/env php\n")
+	if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}); err != nil {
+		t.Fatal(err)
+	}
+	q, err := ProjectQuestionsFor(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(q.MonorepoApps, ",") != "apps/edge" {
+		t.Errorf("monorepo apps = %v, want apps/edge", q.MonorepoApps)
+	}
+}

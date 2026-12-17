@@ -31,7 +31,7 @@ The first `lerd project add` starts the project: it writes the root `.lerd.yaml`
 
 The same is in the dashboard: the group dialog of a site in no project offers **Start a project**, and the MCP `site` tool has `project_add` and `project_remove`.
 
-When `lerd link` or `lerd setup` serves a directory with no framework and no index of its own, such as a monorepo's root, and the directories under it hold apps lerd knows, the link names them and points to `lerd project add`.
+When `lerd link` or `lerd setup` serves a directory with no framework and no index of its own, such as a monorepo's root, and the directories under it hold apps lerd knows, the link names them and points to `lerd project add`. The dashboard's **Link an existing project** does the same: it ends on that hint and skips the setup steps, as `lerd link` skips its setup prompt there.
 
 ## Declaring a project
 

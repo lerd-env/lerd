@@ -129,6 +129,26 @@ describe('SiteWizardModal', () => {
     expect(boxes[1].checked).toBe(false);
   });
 
+  // A monorepo's root, linked with nothing of its own to serve, is where lerd
+  // link names the apps under it; the wizard ends there with the same hint.
+  it('ends a monorepo root on the hint that points to lerd project add', async () => {
+    projectQuestions.mockResolvedValueOnce(questions).mockResolvedValue({ ...questions, monorepo_apps: ['apps/api', 'apps/web'] });
+    startRun.mockImplementation(async (req: { kind: string }) => {
+      if (req.kind === 'link') sites.set([{ name: 'acme', domain: 'acme.test', path: '/home/u/acme' } as never]);
+      return finishedRun('run-' + req.kind);
+    });
+    render(SiteWizardModal);
+
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+    await fireEvent.click(screen.getByText('Link This Directory'));
+    await fireEvent.click(await screen.findByText('Continue'));
+
+    expect(await screen.findByText(/apps\/api, apps\/web hold apps of their own: link the main one there/)).toBeTruthy();
+    expect(screen.getByText('lerd project add <app> <path>')).toBeTruthy();
+    expect(screen.queryByText('composer install')).toBeNull();
+  });
+
   // A project's root has nothing to ask: the wizard links it as lerd link does
   // there, runs no env or setup at the root, and ends on the entry app.
   it('links a project root without asking and ends on its entry app', async () => {

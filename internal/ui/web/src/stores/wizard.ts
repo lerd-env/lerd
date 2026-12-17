@@ -44,6 +44,8 @@ export interface ProjectQuestions {
   kind: string;
   // The project dir is the root of: nothing to ask, its .lerd.yaml links its apps.
   project?: string;
+  // Apps under a linked dir lerd serves nothing from: a monorepo's root.
+  monorepo_apps?: string[];
   kind_choice: boolean;
   kind_options?: ChoiceOption[];
   kind_title?: string;

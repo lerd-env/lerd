@@ -941,6 +941,7 @@
   "siteWizard_projectName": "Nama proyek",
   "siteWizard_projectNamePlaceholder": "my-app",
   "siteWizard_ready": "Site sudah disiapkan dan siap dipakai.",
+  "siteWizard_monorepoHint": "{apps} berisi aplikasi sendiri: tautkan aplikasi utamanya di sana, lalu tambahkan yang lain ke proyeknya dengan",
   "siteWizard_readyTitle": "Site siap",
   "siteWizard_runSetup": "Jalankan penyiapan",
   "siteWizard_scaffolding": "Membuat proyek",

@@ -941,6 +941,7 @@
   "siteWizard_projectName": "Numele proiectului",
   "siteWizard_projectNamePlaceholder": "aplicatia-mea",
   "siteWizard_ready": "Site-ul este configurat și gata.",
+  "siteWizard_monorepoHint": "{apps} conțin aplicații proprii: leagă acolo aplicația principală, apoi adaugă-le pe celelalte în proiectul ei cu",
   "siteWizard_readyTitle": "Site pregătit",
   "siteWizard_runSetup": "Rulează configurarea",
   "siteWizard_scaffolding": "Se creează proiectul",

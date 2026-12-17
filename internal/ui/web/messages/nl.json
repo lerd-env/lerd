@@ -941,6 +941,7 @@
   "siteWizard_projectName": "Projectnaam",
   "siteWizard_projectNamePlaceholder": "mijn-app",
   "siteWizard_ready": "De site is ingericht en klaar.",
+  "siteWizard_monorepoHint": "{apps} bevatten eigen apps: koppel daar de hoofdapp en voeg de andere toe aan het project met",
   "siteWizard_readyTitle": "Site klaar",
   "siteWizard_runSetup": "Setup uitvoeren",
   "siteWizard_scaffolding": "Project wordt aangemaakt",

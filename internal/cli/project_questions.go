@@ -40,6 +40,9 @@ type ProjectQuestions struct {
 	// Project names the project dir is the root of, which asks nothing: its
 	// .lerd.yaml says how its apps link, so the wizard links it as it is.
 	Project string `json:"project,omitempty"`
+	// MonorepoApps are the apps under a linked dir lerd serves nothing from, as
+	// the link summary names them, so the dashboard points to a project too.
+	MonorepoApps []string `json:"monorepo_apps,omitempty"`
 
 	// KindChoice marks a directory lerd cannot classify on its own, where the
 	// first question is how to run it at all. KindOptions is what to offer.
@@ -195,6 +198,9 @@ func ProjectQuestionsFor(cwd string) (*ProjectQuestions, error) {
 		fillContainerQuestions(q, defaults)
 	}
 	fillServiceQuestions(q, cwd, defaults)
+	if site, err := config.FindSiteByPath(cwd); err == nil {
+		q.MonorepoApps = monorepoApps(*site)
+	}
 	return q, nil
 }
 

@@ -941,6 +941,7 @@
   "siteWizard_projectName": "專案名稱",
   "siteWizard_projectNamePlaceholder": "my-app",
   "siteWizard_ready": "網站已設定完成，可以使用了。",
+  "siteWizard_monorepoHint": "{apps} 包含各自的應用：在那裡連結主應用，再用以下指令把其他應用加入它的專案：",
   "siteWizard_readyTitle": "網站已就緒",
   "siteWizard_runSetup": "執行設定",
   "siteWizard_scaffolding": "正在建立專案",

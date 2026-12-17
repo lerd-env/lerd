@@ -941,6 +941,7 @@
   "siteWizard_projectName": "Nazwa projektu",
   "siteWizard_projectNamePlaceholder": "moja-aplikacja",
   "siteWizard_ready": "Witryna jest skonfigurowana i gotowa.",
+  "siteWizard_monorepoHint": "{apps} zawierają własne aplikacje: połącz tam główną, a pozostałe dodaj do jej projektu poleceniem",
   "siteWizard_readyTitle": "Witryna gotowa",
   "siteWizard_runSetup": "Uruchom konfigurację",
   "siteWizard_scaffolding": "Tworzenie projektu",

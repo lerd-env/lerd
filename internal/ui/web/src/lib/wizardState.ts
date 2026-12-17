@@ -17,6 +17,8 @@ export interface WizardState {
   // The project the picked dir is the root of, so a reopened done step still
   // ends on its entry app.
   rootProject?: string;
+  // The apps under a linked monorepo root, which the done step points to.
+  monorepoApps?: string[];
   // Setup steps still to run, head first, so a parked setup resumes with the
   // rest of its list rather than an empty one.
   queue?: string[];

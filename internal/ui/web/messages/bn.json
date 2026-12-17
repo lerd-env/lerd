@@ -941,6 +941,7 @@
   "siteWizard_projectName": "প্রজেক্টের নাম",
   "siteWizard_projectNamePlaceholder": "my-app",
   "siteWizard_ready": "সাইটটি সেট হয়েছে এবং প্রস্তুত।",
+  "siteWizard_monorepoHint": "{apps}-এ নিজস্ব অ্যাপ আছে: মূল অ্যাপটি সেখানে লিংক করুন, তারপর বাকিগুলো এর প্রজেক্টে যোগ করুন এভাবে:",
   "siteWizard_readyTitle": "সাইট প্রস্তুত",
   "siteWizard_runSetup": "সেটআপ চালান",
   "siteWizard_scaffolding": "প্রজেক্ট তৈরি হচ্ছে",

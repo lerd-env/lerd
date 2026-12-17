@@ -941,6 +941,7 @@
   "siteWizard_projectName": "Tên dự án",
   "siteWizard_projectNamePlaceholder": "ung-dung-cua-toi",
   "siteWizard_ready": "Site đã được thiết lập và sẵn sàng.",
+  "siteWizard_monorepoHint": "{apps} chứa các ứng dụng riêng: liên kết ứng dụng chính ở đó, rồi thêm các ứng dụng khác vào dự án của nó bằng",
   "siteWizard_readyTitle": "Site đã sẵn sàng",
   "siteWizard_runSetup": "Chạy thiết lập",
   "siteWizard_scaffolding": "Đang tạo dự án",

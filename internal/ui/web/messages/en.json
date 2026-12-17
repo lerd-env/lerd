@@ -941,6 +941,7 @@
   "siteWizard_projectName": "Project name",
   "siteWizard_projectNamePlaceholder": "my-app",
   "siteWizard_ready": "The site is set up and ready.",
+  "siteWizard_monorepoHint": "{apps} hold apps of their own: link the main one there, then add the others to its project with",
   "siteWizard_readyTitle": "Site ready",
   "siteWizard_runSetup": "Run setup",
   "siteWizard_scaffolding": "Creating the project",

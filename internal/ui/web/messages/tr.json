@@ -941,6 +941,7 @@
   "siteWizard_projectName": "Proje adı",
   "siteWizard_projectNamePlaceholder": "uygulamam",
   "siteWizard_ready": "Site kuruldu ve hazır.",
+  "siteWizard_monorepoHint": "{apps} kendi uygulamalarını içeriyor: ana uygulamayı orada bağlayın, ardından diğerlerini projesine şununla ekleyin:",
   "siteWizard_readyTitle": "Site hazır",
   "siteWizard_runSetup": "Kurulumu çalıştır",
   "siteWizard_scaffolding": "Proje oluşturuluyor",

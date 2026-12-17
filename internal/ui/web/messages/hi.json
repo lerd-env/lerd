@@ -941,6 +941,7 @@
   "siteWizard_projectName": "प्रोजेक्ट का नाम",
   "siteWizard_projectNamePlaceholder": "my-app",
   "siteWizard_ready": "साइट सेट हो गई है और तैयार है।",
+  "siteWizard_monorepoHint": "{apps} में अपने ऐप हैं: मुख्य ऐप को वहाँ लिंक करें, फिर बाकी को उसके प्रोजेक्ट में इससे जोड़ें:",
   "siteWizard_readyTitle": "साइट तैयार",
   "siteWizard_runSetup": "सेटअप चलाएँ",
   "siteWizard_scaffolding": "प्रोजेक्ट बन रहा है",

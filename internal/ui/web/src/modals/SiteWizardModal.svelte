@@ -74,6 +74,8 @@
   // The project dir is the root of, as the questions endpoint names it; only
   // then does the project's entry app, the group main beneath it, stand in.
   let rootProject = $state('');
+  // The apps under a dir linked with nothing to serve, as lerd link names them.
+  let monorepoApps = $state<string[]>([]);
   const site = $derived(
     $sites.find((s) => s.path === dir) ??
       (rootProject
@@ -126,7 +128,8 @@
       queue,
       runId: runId || undefined,
       runKind: runKind || undefined,
-      rootProject: rootProject || undefined
+      rootProject: rootProject || undefined,
+      monorepoApps: monorepoApps.length ? monorepoApps : undefined
     });
   }
 
@@ -302,8 +305,11 @@
         return;
       case 'link': {
         await loadSites();
-        // A wizard reopened after the run has not asked yet whether dir is a root.
-        if (!rootProject) rootProject = (await projectQuestions(dir).catch(() => null))?.project ?? '';
+        // A wizard reopened after the run has not asked yet whether dir is a root,
+        // and only the linked dir says whether it is a monorepo's root.
+        const linked = await projectQuestions(dir).catch(() => null);
+        if (!rootProject) rootProject = linked?.project ?? '';
+        monorepoApps = linked?.monorepo_apps ?? [];
         if (site && site.path !== dir) {
           step = 'done';
           persist();
@@ -314,6 +320,13 @@
         if (!envOk) {
           warning = error || m.link_envWarning();
           error = '';
+        }
+        // A monorepo's root has nothing to set up, as lerd link skips its setup prompt.
+        if (monorepoApps.length > 0) {
+          await loadSites();
+          step = 'done';
+          persist();
+          return;
         }
         await linkedSite();
         return;
@@ -445,6 +458,7 @@
       runId = saved.runId ?? '';
       runKind = saved.runKind ?? '';
       rootProject = saved.rootProject ?? '';
+      monorepoApps = saved.monorepoApps ?? [];
 
       // A run this wizard started, still in the registry: following it replays
       // what it printed, and returns straight away when it has already ended.
@@ -582,6 +596,12 @@
     {:else if step === 'done'}
       <div class="px-5 py-4">
         <p class="text-sm text-gray-700 dark:text-gray-300">{m.siteWizard_ready()}</p>
+        {#if monorepoApps.length > 0}
+          <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
+            {m.siteWizard_monorepoHint({ apps: monorepoApps.join(', ') })}
+            <code class="font-mono text-gray-800 dark:text-gray-200">lerd project add &lt;app&gt; &lt;path&gt;</code>.
+          </p>
+        {/if}
       </div>
     {/if}
     </div>

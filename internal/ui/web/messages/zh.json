@@ -941,6 +941,7 @@
   "siteWizard_projectName": "项目名称",
   "siteWizard_projectNamePlaceholder": "my-app",
   "siteWizard_ready": "站点已设置完成，可以使用了。",
+  "siteWizard_monorepoHint": "{apps} 包含各自的应用：在那里链接主应用，然后用以下命令把其他应用加入它的项目：",
   "siteWizard_readyTitle": "站点已就绪",
   "siteWizard_runSetup": "运行设置",
   "siteWizard_scaffolding": "正在创建项目",
