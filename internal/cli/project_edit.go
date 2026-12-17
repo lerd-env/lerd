@@ -354,14 +354,15 @@ func runProjectEdit(edit ProjectEdit, onSite func(*config.Site) (string, error))
 }
 
 // projectAppList is lerd project list: each app, the entry first, with its path
-// from the root and the domain it answers on, or that it is not linked.
+// from the root and the domain lerd serves it on, or the one it would take
+// and that it is not linked.
 func projectAppList(dir string, root *config.ProjectRoot, tld string) string {
 	domains := projectAppDomains(root, tld)
 	var b strings.Builder
 	for _, app := range root.AppNames() {
-		domain := domains[app]
-		if _, err := config.FindSiteByPath(root.AppDir(dir, app)); err != nil {
-			domain += " (not linked)"
+		domain := domains[app] + " (not linked)"
+		if site, err := config.FindSiteByPath(root.AppDir(dir, app)); err == nil {
+			domain = site.PrimaryDomain()
 		}
 		mark := ""
 		if app == root.Entry() {

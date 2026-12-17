@@ -181,13 +181,14 @@ func TestSwitchProjectEntry(t *testing.T) {
 }
 
 // lerd project list names each app, the entry first and marked, with its path
-// and domain, and says which app is not linked.
+// and the domain lerd serves it on, which for an entry whose primary moved is
+// the registered one, and says which app is not linked.
 func TestProjectAppList(t *testing.T) {
 	dir, root := projectFixture(t)
-	if err := config.AddSite(config.Site{Name: "acme-edge", Domains: []string{"acme.test"}, Path: filepath.Join(dir, "edge"), Project: "acme"}); err != nil {
+	if err := config.AddSite(config.Site{Name: "acme-edge", Domains: []string{"shop.test"}, Path: filepath.Join(dir, "edge"), Project: "acme"}); err != nil {
 		t.Fatal(err)
 	}
-	want := "  edge  edge  acme.test  entry\n  web  web  web.acme.test (not linked)\n"
+	want := "  edge  edge  shop.test  entry\n  web  web  web.acme.test (not linked)\n"
 	if got := projectAppList(dir, root, "test"); got != want {
 		t.Errorf("list =\n%s\nwant\n%s", got, want)
 	}
