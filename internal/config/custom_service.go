@@ -329,6 +329,10 @@ type CustomService struct {
 	// buffer pool) declare a longer one; past this window the process is killed
 	// mid-write and the next start pays for it in crash recovery.
 	StopTimeout int `yaml:"stop_timeout,omitempty" json:"stop_timeout,omitempty"`
+	// ReadyPath is asked over HTTP on the service's first published port, and
+	// the service counts as ready once it answers 200. Without one a running unit
+	// is enough, which is too early for an engine that listens before it serves.
+	ReadyPath string `yaml:"ready_path,omitempty" json:"ready_path,omitempty"`
 	// ClientShims lists the client tools this service exposes as host shims
 	// (mysqldump, pg_dump, psql…) so host tools and IDEs can run them against
 	// external databases. Empty for services with nothing to expose.
@@ -934,6 +938,9 @@ func ValidateCustomService(svc *CustomService) error {
 			return fmt.Errorf("invalid %s for service %q: must not contain newline or NUL", label, svc.Name)
 		}
 	}
+	if err := validateReadyPath(svc); err != nil {
+		return err
+	}
 	for _, p := range svc.Ports {
 		if ContainsUnitInjectionChars(p) {
 			return fmt.Errorf("invalid port %q for service %q: must not contain newline or NUL", p, svc.Name)
@@ -948,6 +955,22 @@ func ValidateCustomService(svc *CustomService) error {
 		if ContainsUnitInjectionChars(k) || ContainsUnitInjectionChars(v) {
 			return fmt.Errorf("invalid environment entry %q for service %q: must not contain newline or NUL", k, svc.Name)
 		}
+	}
+	return nil
+}
+
+// validateReadyPath refuses a ready_path that could be read as another host, or
+// one with no published port to ask it on.
+func validateReadyPath(svc *CustomService) error {
+	p := svc.ReadyPath
+	if p == "" {
+		return nil
+	}
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || ContainsUnitInjectionChars(p) {
+		return fmt.Errorf("invalid ready_path %q for service %q: must be a path such as /health", p, svc.Name)
+	}
+	if len(svc.Ports) == 0 {
+		return fmt.Errorf("invalid ready_path %q for service %q: it publishes no port to ask", p, svc.Name)
 	}
 	return nil
 }

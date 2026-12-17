@@ -1772,6 +1772,8 @@ func buildServiceResponseWithPortList(services map[string]config.ServiceConfig, 
 		// the iframe overlay; user custom services keep the new tab.
 		if dashProxyEligible(custom) {
 			dashboardRaw, dashExternal = config.DashboardMountPath(custom), false
+		} else if dashboardHandedOn(custom) {
+			dashboardRaw = config.DashboardProxyPath(name)
 		}
 		// One that logs in through its API is opened through /_svc/<name>/ too,
 		// which signs it in and hands the frame on to the dashboard itself.

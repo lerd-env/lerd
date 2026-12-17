@@ -854,6 +854,8 @@ The store's package layer sits under the definitions:
 - [ ] With the queue running, changing `CACHE_STORE` or `QUEUE_CONNECTION` in
       `.env` restarts it: a job dispatched to the new queue runs with no manual
       `queue:stop` / `queue:start`, and a job already running finishes first
+- [ ] Opening sleeping Typesense Dashboard from the sidebar shows the waking
+      page, then the dashboard already logged in, not its login form
 
 ---
 
