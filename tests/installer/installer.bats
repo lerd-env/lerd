@@ -1204,15 +1204,27 @@ _install_with() {
   INSTALL_DIR="$d/bin"
   installed_version() { echo "${ALREADY_INSTALLED:-}"; }
   have_tty() { return 1; }
-  ask_dns_mode() { :; }
+  ask_dns_mode() { DNS_MODE="${DNS_ANSWER:-managed}"; }
   ask_php_runtime() { :; }
   check_prerequisites() { :; }
   podman() { :; }
+  local XDG_CONFIG_HOME="$d/config"
+  export XDG_CONFIG_HOME
+  LERD_CONFIG_DIR="$d/config/lerd"
+  if [ -n "${SAVED_DNS:-}" ]; then
+    mkdir -p "$d/config/lerd" && printf 'dns:\n    enabled: %s\n' "$SAVED_DNS" > "$d/config/lerd/config.yaml"
+  fi
+  if [ -n "${NGINX_UNIT:-}" ]; then
+    mkdir -p "$d/config/containers/systemd" && touch "$d/config/containers/systemd/lerd-nginx.container"
+  fi
+  detect_arch() { echo amd64; }
+  resolve_version() { echo 2.0.0; }
+  download_binary() { cp "$d/new-lerd" "$3/lerd"; }
   add_to_path() { :; }
   star_note() { :; }
   setup_omarchy() { :; }
   apply_php_runtime() { :; }
-  run main --local "$d/new-lerd" "$@"
+  if [ -n "${DOWNLOAD:-}" ]; then run main "$@"; else run main --local "$d/new-lerd" "$@"; fi
   calls="$(cat "$d/calls" 2>/dev/null || true)"
   rm -rf "$d"
 }
@@ -1282,6 +1294,43 @@ _install_with() {
   _install_with --http-port 18080 --https-port 18443
   [ "$status" -eq 0 ]
   [[ "$calls" == *"--http-port 18080 --https-port 18443"* ]]
+}
+
+@test "an install that stopped early is finished though its binary is current" {
+  ALREADY_INSTALLED=2.0.0 DOWNLOAD=1
+  _install_with --http-port 18080 --https-port 18443
+  [ "$status" -eq 0 ]
+  [[ "$calls" == *"--http-port 18080 --https-port 18443"* ]]
+}
+
+# The notifications question writes config.yaml with a DNS default nobody chose.
+@test "an install that stopped early asks the DNS question again" {
+  ALREADY_INSTALLED=2.0.0 SAVED_DNS=true DNS_ANSWER=localhost
+  _install_with
+  [ "$status" -eq 0 ]
+  [ "$calls" = "install --dns localhost" ]
+}
+
+@test "a lerd older than the install record keeps its DNS choice" {
+  ALREADY_INSTALLED=1.30.0 SAVED_DNS=false NGINX_UNIT=1
+  _install_with
+  [ "$status" -eq 0 ]
+  [ "$calls" = "install" ]
+}
+
+@test "a reinstall after an uninstall that kept data keeps its DNS choice" {
+  FINISHED_INSTALL=2.0.0 SAVED_DNS=false
+  _install_with --http-port 18080
+  [ "$status" -eq 0 ]
+  [ "$calls" = "install --http-port 18080" ]
+}
+
+@test "a finished install on the latest version has nothing to do" {
+  ALREADY_INSTALLED=2.0.0 FINISHED_INSTALL=2.0.0 DOWNLOAD=1
+  _install_with
+  [ "$status" -eq 0 ]
+  [ -z "$calls" ]
+  [[ "$output" == *"up to date"* ]]
 }
 
 @test "apply_php_runtime leaves a container install alone" {

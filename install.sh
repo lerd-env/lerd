@@ -155,6 +155,10 @@ saved_dns_mode() {
   ' "$cfg"
 }
 
+# install_finished goes by the record `lerd install` leaves at its end, as a binary
+# alone can be an install that stopped early.
+install_finished() { [ -s "${XDG_DATA_HOME:-$HOME/.local/share}/lerd/installed-version" ]; }
+
 # should_pass_dns_mode reports whether `lerd install` should be told the mode.
 # Only a first install names it: the binary settles the question once and
 # honours the saved choice on every run after that, and --dns is the one input
@@ -728,9 +732,8 @@ cmd_install() {
   # the only time we offer the desktop app.
   local was_installed; was_installed="$(installed_version)"
 
-  # Moving an installed nginx also rewrites every site, which the command does. A
-  # binary alone can be an install that stopped early, so go by lerd's own record.
-  if [ -s "${XDG_DATA_HOME:-$HOME/.local/share}/lerd/installed-version" ] && [ -n "${HTTP_PORT}${HTTPS_PORT}" ]; then
+  # Moving an installed nginx also rewrites every site, which the command does.
+  if [ -n "$was_installed" ] && install_finished && [ -n "${HTTP_PORT}${HTTPS_PORT}" ]; then
     die "Lerd is already installed. Change its ports with: lerd nginx:ports ${HTTP_PORT:-80} ${HTTPS_PORT:-443}"
   fi
 
@@ -744,6 +747,12 @@ cmd_install() {
   # the prerequisite check knows whether this run needs certutil, and left to the
   # binary rather than forced with --dns.
   local saved_mode; saved_mode="$(saved_dns_mode)"
+  # Stopped before nginx was set up, so it is a first install still, and a DNS mode
+  # in the config is only the default the notifications question wrote with it.
+  if [ -n "$was_installed" ] && ! install_finished &&
+    [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/lerd-nginx.container" ]; then
+    was_installed="" saved_mode=""
+  fi
   if should_pass_dns_mode "$was_installed" "$saved_mode"; then
     ask_dns_mode
     if [ "$(uname -s)" = "Darwin" ]; then
@@ -778,7 +787,7 @@ cmd_install() {
     fi
 
     local current; current="$(installed_version)"
-    if [ -n "$current" ] && [ "$current" = "$version" ]; then
+    if [ -n "$current" ] && [ "$current" = "$version" ] && install_finished; then
       success "Lerd v${version} is already installed and up to date"
       exit 0
     fi

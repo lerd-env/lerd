@@ -65,10 +65,12 @@ func offerHighPorts(conflicts []PortCheck, portList string, ask func(question st
 	return &pair
 }
 
-// freeHighPorts is 18080 and 18443, or the next pair up nothing listens on.
+// freeHighPorts is 18080 and 18443, or the next pair up that nothing listens on
+// and lerd does not use itself.
 func freeHighPorts(portList string) nginxPair {
 	pair := nginxPair{18080, 18443}
-	for PortInUseIn(strconv.Itoa(pair.http), portList) || PortInUseIn(strconv.Itoa(pair.https), portList) {
+	taken := func(p int) bool { return PortInUseIn(strconv.Itoa(p), portList) || lerdPortOwner(p) != "" }
+	for taken(pair.http) || taken(pair.https) {
 		pair.http, pair.https = pair.http+1, pair.https+1
 	}
 	return pair

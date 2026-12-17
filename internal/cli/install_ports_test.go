@@ -92,6 +92,17 @@ func TestOfferHighPorts(t *testing.T) {
 	}
 }
 
+// A dev server that is not running yet still owns its port, so it is not offered.
+func TestFreeHighPorts_PassesOverLerdsOwnPorts(t *testing.T) {
+	fakeNginxPorts(t, "", false)
+	if err := config.SaveSites(&config.SiteRegistry{Sites: []config.Site{{Name: "shop", Path: t.TempDir(), DevServerPort: 18443}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := freeHighPorts(""), (nginxPair{18081, 18444}); got != want {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 // Moving off a busy port settles that conflict, so a later nginx failure must not
 // blame it. The DNS port and one the pair still uses stay.
 func TestWithoutMovedPorts(t *testing.T) {
