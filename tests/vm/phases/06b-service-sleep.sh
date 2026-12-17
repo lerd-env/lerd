@@ -93,9 +93,9 @@ hand_on() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Accept: t
 handed_on() { [ "$(hand_on | cut -d' ' -f1)" = 302 ]; }
 typesense_serves() { [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-TYPESENSE-API-KEY: lerd' http://127.0.0.1:8108/collections)" = 200 ]; }
 check "typesense and its dashboard go to sleep" wait_for 300 bash -c "asleep typesense && asleep typesense-dashboard"
-check_out "6.18 a sleeping dashboard on its own port answers the waking page" '^200 ' hand_on
-check "6.18 then sends the frame on to its port" wait_for 90 handed_on
-check "6.18 typesense serves by the time the frame is sent on" typesense_serves
+check_out "6.67 [partial] a sleeping dashboard on its own port answers the waking page" '^200 ' hand_on
+check "6.67 [partial] then sends the frame on to its port" wait_for 90 handed_on
+check "6.67 [partial] typesense serves by the time the frame is sent on" typesense_serves
 
 # The dashboard overlay's heartbeat is a keepalive every few seconds.
 wait_for 240 asleep mysql

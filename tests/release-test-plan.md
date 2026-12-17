@@ -746,8 +746,6 @@ and `lerd idle timeout 1m` so each round takes a couple of minutes:
       the next page load is warm with no redirect
 - [ ] Opening a sleeping service's dashboard shows the waking page, then the
       dashboard; adminer wakes its databases with it, mailpit wakes spamassassin
-- [ ] Opening sleeping Typesense Dashboard from the sidebar shows the waking
-      page, then the dashboard already logged in, not its login form
 - [ ] A dashboard left open keeps its service awake past the timeout, and the
       service sleeps once the overlay is closed
 - [ ] A sleeping engine's Databases tab wakes it and lists the databases, with
@@ -879,6 +877,8 @@ The store's package layer sits under the definitions:
       `lerd worker start queue` refuses and says to start redis
 - [ ] With idle-suspend on, a file in `database/` ending in `-wal` written every
       15s does not keep the site awake, and saving a migration wakes it
+- [ ] Opening sleeping Typesense Dashboard from the sidebar shows the waking
+      page, then the dashboard already logged in, not its login form
 
 ---
 
