@@ -68,7 +68,7 @@ func TestPrintLinkSummary_pointsAMonorepoRootToProjects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			out, _ := runCapturingStdout(func() error { printLinkSummary(c.site, time.Now(), false); return nil })
 			all := string(out)
-			if got := strings.Contains(all, "apps/edge hold apps of their own") && strings.Contains(all, "lerd project add"); got != c.want {
+			if got := strings.Contains(all, "apps/edge holds an app of its own:") && strings.Contains(all, "lerd project add"); got != c.want {
 				t.Errorf("hint shown = %v, want %v:\n%s", got, c.want, all)
 			}
 		})

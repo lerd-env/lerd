@@ -33,7 +33,7 @@
   import { clearWizardState, lastSitesFolder, loadWizardState, saveWizardState, setSitesFolder } from '$lib/wizardState';
   import { m } from '../paraglide/messages.js';
 
-  type Step = 'start' | 'browse' | 'parent' | 'create' | 'questions' | 'setup' | 'done';
+  type Step = 'start' | 'browse' | 'parent' | 'create' | 'monorepo' | 'questions' | 'setup' | 'done';
 
   let step = $state<Step>('start');
   let dir = $state('');
@@ -105,6 +105,8 @@
         return m.siteWizard_titleParent();
       case 'create':
         return m.siteWizard_createTitle();
+      case 'monorepo':
+        return m.siteWizard_titleMonorepo();
       case 'questions':
         return m.siteWizard_titleConfigure({ project });
       case 'setup':
@@ -193,7 +195,8 @@
     return ok;
   }
 
-  async function loadQuestions() {
+  // A monorepo's root stops on its apps first, unless the user linked it anyway.
+  async function loadQuestions(linkRoot = false) {
     busy = true;
     try {
       const q = await projectQuestions(dir);
@@ -220,7 +223,8 @@
         container_port: q.container_port,
         containerfile: q.containerfile
       };
-      step = 'questions';
+      monorepoApps = q.monorepo_apps ?? [];
+      step = monorepoApps.length > 0 && !linkRoot ? 'monorepo' : 'questions';
       persist();
     } catch (e) {
       fail(e instanceof Error ? e.message : m.common_failed());
@@ -435,6 +439,14 @@
     return cut > 0 ? path.slice(0, cut) : '/';
   }
 
+  // Opening one of a monorepo's apps moves the picker into it, as browsing does.
+  function openMonorepoApp(app: string) {
+    dir = joinPath(dir, app);
+    monorepoApps = [];
+    step = 'browse';
+    persist();
+  }
+
   function chooseMode(next: 'link' | 'create') {
     step = next === 'create' ? 'parent' : 'browse';
     persist();
@@ -501,7 +513,8 @@
       // A scaffold whose run has aged out of the registry left its project on
       // disk; the questions are what comes after it, same as afterRun.
       if (step === 'create') await loadQuestions();
-      if (step === 'questions') await loadQuestions();
+      if (step === 'monorepo') await loadQuestions();
+      if (step === 'questions') await loadQuestions(true);
       if (step === 'setup') await loadSetupSteps();
     } finally {
       resuming = false;
@@ -516,6 +529,13 @@
     alive = false;
   });
 </script>
+
+{#snippet monorepoHint()}
+  {monorepoApps.length === 1
+    ? m.siteWizard_monorepoHint_one({ app: monorepoApps[0] })
+    : m.siteWizard_monorepoHint({ apps: monorepoApps.join(', ') })}
+  <code class="font-mono text-gray-800 dark:text-gray-200">lerd project add &lt;app&gt; &lt;path&gt;</code>.
+{/snippet}
 
 {#snippet finishButtons()}
   {#if site && !site.paused}
@@ -583,6 +603,22 @@
         onerror={(msg) => (error = msg)}
         onruntime={(missing) => (runtimeMissing = missing)}
       />
+    {:else if step === 'monorepo'}
+      <div class="px-5 py-4 space-y-3">
+        <p class="text-sm text-gray-700 dark:text-gray-300">{@render monorepoHint()}</p>
+        <p class="text-xs text-gray-500 dark:text-gray-400">{m.siteWizard_monorepoPick()}</p>
+        <div class="space-y-2">
+          {#each monorepoApps as app (app)}
+            <button
+              onclick={() => openMonorepoApp(app)}
+              class="w-full flex items-center gap-3 p-3 text-left rounded-lg border border-gray-200 dark:border-lerd-border hover:border-lerd-red/50 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
+            >
+              <Icon name="sites" class="w-4 h-4 shrink-0 text-gray-400" />
+              <span class="text-sm font-mono text-gray-900 dark:text-white truncate">{app}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
     {:else if step === 'questions' && questions && answers}
       <WizardQuestions {questions} {answers} onchange={(a) => (answers = a)} />
     {:else if step === 'setup'}
@@ -597,10 +633,7 @@
       <div class="px-5 py-4">
         <p class="text-sm text-gray-700 dark:text-gray-300">{m.siteWizard_ready()}</p>
         {#if monorepoApps.length > 0}
-          <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-            {m.siteWizard_monorepoHint({ apps: monorepoApps.join(', ') })}
-            <code class="font-mono text-gray-800 dark:text-gray-200">lerd project add &lt;app&gt; &lt;path&gt;</code>.
-          </p>
+          <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">{@render monorepoHint()}</p>
         {/if}
       </div>
     {/if}
@@ -669,6 +702,23 @@
       </DetailButton>
       <DetailButton tone="primary" onclick={scaffold} disabled={!finishProjectName(name) || !framework || runtimeMissing}>
         {m.siteWizard_create()}
+      </DetailButton>
+    {:else if step === 'monorepo'}
+      <DetailButton
+        onclick={() => {
+          step = 'browse';
+          persist();
+        }}
+      >
+        {m.siteWizard_back()}
+      </DetailButton>
+      <DetailButton
+        onclick={() => {
+          step = 'questions';
+          persist();
+        }}
+      >
+        {m.siteWizard_linkRootAnyway()}
       </DetailButton>
     {:else if step === 'questions'}
       <DetailButton onclick={cancel}>{m.common_cancel()}</DetailButton>

@@ -314,8 +314,16 @@ func printLinkSummary(site config.Site, start time.Time, wroteDataSource bool) {
 		feedback.Warn("%v, so its instances are not served", instErr)
 	}
 	if apps := monorepoApps(site); len(apps) > 0 {
-		feedback.Note(strings.Join(apps, ", ") + " hold apps of their own: link the main one there, then add the others to its project with lerd project add <app> <path>")
+		feedback.Note(monorepoNote(apps) + ": link the main one there, then add the others to its project with lerd project add <app> <path>")
 	}
+}
+
+// monorepoNote says which of a root's directories hold apps, worded for one or several.
+func monorepoNote(apps []string) string {
+	if len(apps) == 1 {
+		return apps[0] + " holds an app of its own"
+	}
+	return strings.Join(apps, ", ") + " hold apps of their own"
 }
 
 // monorepoApps lists the directories, up to two levels down, of a site with no

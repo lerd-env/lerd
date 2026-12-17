@@ -194,8 +194,8 @@ func TestProjectAppList(t *testing.T) {
 	}
 }
 
-// The questions of a linked monorepo root name the apps under it, which the
-// dashboard's wizard shows as the link summary does.
+// The questions of a monorepo root name the apps under it, linked or not yet,
+// so the dashboard's wizard can point to them before the root is linked.
 func TestProjectQuestions_nameAMonorepoRootsApps(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
@@ -207,6 +207,9 @@ func TestProjectQuestions_nameAMonorepoRootsApps(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(dir, "apps", "edge"), "artisan", "#!/usr/bin/env php\n")
+	if q, err := ProjectQuestionsFor(dir); err != nil || strings.Join(q.MonorepoApps, ",") != "apps/edge" {
+		t.Fatalf("not linked: monorepo apps = %v, %v, want apps/edge", q, err)
+	}
 	if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}); err != nil {
 		t.Fatal(err)
 	}
@@ -216,5 +219,13 @@ func TestProjectQuestions_nameAMonorepoRootsApps(t *testing.T) {
 	}
 	if strings.Join(q.MonorepoApps, ",") != "apps/edge" {
 		t.Errorf("monorepo apps = %v, want apps/edge", q.MonorepoApps)
+	}
+	// A dev server saved for the root makes it an app itself.
+	if err := config.RemoveSite("acme"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, ".lerd.yaml", "proxy:\n  port: 3000\n")
+	if q, _ := ProjectQuestionsFor(dir); len(q.MonorepoApps) != 0 {
+		t.Errorf("a root saved as a dev server names %v, want none", q.MonorepoApps)
 	}
 }

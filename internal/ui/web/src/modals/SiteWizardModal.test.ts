@@ -149,6 +149,44 @@ describe('SiteWizardModal', () => {
     expect(screen.queryByText('composer install')).toBeNull();
   });
 
+  // A monorepo's root not linked yet stops on its apps before any question,
+  // links nothing, and opens the picked app as the dir to link instead.
+  it('points a monorepo root to its apps before asking or linking anything', async () => {
+    projectQuestions.mockImplementation(async (dir: string) =>
+      dir === '/home/u/acme' ? { ...questions, monorepo_apps: ['apps/edge'] } : { ...questions, dir }
+    );
+    render(SiteWizardModal);
+
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+    await fireEvent.click(screen.getByText('Link This Directory'));
+
+    expect(await screen.findByText(/apps\/edge holds an app of its own: link the main one there/)).toBeTruthy();
+    expect(screen.queryByText('PHP version')).toBeNull();
+    expect(startRun).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByText('apps/edge'));
+    expect(await screen.findByText('/home/u/acme/apps/edge')).toBeTruthy();
+    await fireEvent.click(screen.getByText('Link This Directory'));
+    expect(await screen.findByText('Continue')).toBeTruthy();
+    expect(projectQuestions).toHaveBeenLastCalledWith('/home/u/acme/apps/edge');
+    expect(startRun).not.toHaveBeenCalled();
+  });
+
+  // Linking the root anyway stays possible, as lerd link there allows.
+  it('lets a monorepo root be linked anyway', async () => {
+    projectQuestions.mockResolvedValue({ ...questions, monorepo_apps: ['apps/api', 'apps/web'] });
+    render(SiteWizardModal);
+
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+    await fireEvent.click(screen.getByText('Link This Directory'));
+    await fireEvent.click(await screen.findByText('Link the Root Anyway'));
+    await fireEvent.click(await screen.findByText('Continue'));
+
+    await waitFor(() => expect(startRun.mock.calls.map((c) => (c[0] as { kind: string }).kind)).toContain('link'));
+  });
+
   // A project's root has nothing to ask: the wizard links it as lerd link does
   // there, runs no env or setup at the root, and ends on the entry app.
   it('links a project root without asking and ends on its entry app', async () => {

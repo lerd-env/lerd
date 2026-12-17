@@ -2167,7 +2167,8 @@ from a site at its root with `lerd project add`.
       `api.<tld>`
 - [ ] `lerd link` at a root with no framework and no index, over an app lerd
       knows, names the app and points to `lerd project add`, and the
-      dashboard's link wizard ends on the same hint
+      dashboard's link wizard names the same app before it links the root,
+      and opens it to link as the main app
 - [ ] `lerd setup --all` at `vmmono`'s root, after `lerd unlink` there, links
       the project again, the root on `vmmono.<tld>` and `web` on
       `web.vmmono.<tld>`, as `lerd link` there does

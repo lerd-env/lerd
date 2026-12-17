@@ -198,8 +198,13 @@ func ProjectQuestionsFor(cwd string) (*ProjectQuestions, error) {
 		fillContainerQuestions(q, defaults)
 	}
 	fillServiceQuestions(q, cwd, defaults)
+	// A dir not linked yet is judged as lerd link would register it, so the
+	// wizard can point to its apps before the root is linked by mistake.
 	if site, err := config.FindSiteByPath(cwd); err == nil {
 		q.MonorepoApps = monorepoApps(*site)
+	} else if defaults.Proxy == nil && defaults.Container == nil {
+		framework, _ := resolveFramework(cwd)
+		q.MonorepoApps = monorepoApps(config.Site{Path: cwd, Framework: framework})
 	}
 	return q, nil
 }
