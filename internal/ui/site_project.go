@@ -99,7 +99,13 @@ func handleSiteProjectEdit(w http.ResponseWriter, r *http.Request, site *config.
 		writeJSON(w, SiteActionResponse{Error: err.Error()})
 		return
 	}
-	dir, err := cli.EditProject(site, edit)
+	var dir string
+	// An app added to a site in no project starts one, as lerd project add does.
+	if action == "project:app-add" {
+		dir, err = cli.AddAppToProject(site, r.URL.Query().Get("name"), strings.TrimSpace(r.URL.Query().Get("path")))
+	} else {
+		dir, err = cli.EditProject(site, edit)
+	}
 	if err != nil {
 		writeJSON(w, SiteActionResponse{Error: err.Error()})
 		return

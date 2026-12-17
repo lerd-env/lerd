@@ -2084,7 +2084,8 @@ began.
 
 Builds a monorepo of its own, `vmproj`, with a host-proxy entry app `edge`, a
 host-proxy app `web` and a PHP app `server` with the instance `eu`, links it
-from its root and removes it again.
+from its root and removes it again. Then starts a second project, `vmmono`,
+from a site at its root with `lerd project add`.
 
 - [ ] `lerd link` at the root links every app as `vmproj-<app>`, and the entry
       answers on `vmproj.<tld>`
@@ -2117,6 +2118,17 @@ from its root and removes it again.
       message `lerd link` gives
 - [ ] Linking the project's root from the dashboard links every app, the
       entry on the project's domain
+- [ ] In a second repository, `vmmono`, whose root is a PHP site linked on
+      its own, `lerd project add api apps/api` starts project `vmmono` with
+      the site as its entry on `vmmono.<tld>`, keeping its name, and `api` on
+      `api.vmmono.<tld>`
+- [ ] `apps/web`, linked on its own first as `web`, is taken over by
+      `lerd project add web apps/web` and answers on `web.vmmono.<tld>` as
+      site `web`
+- [ ] `lerd project remove api` gives `vmmono-api` a domain of its own,
+      `api.<tld>`
+- [ ] `lerd link` at a root with no framework and no index, over an app lerd
+      knows, names the app and points to `lerd project add`
 
 ## Sign-off
 

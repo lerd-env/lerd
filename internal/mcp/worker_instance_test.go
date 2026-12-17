@@ -206,8 +206,8 @@ func TestWorkerList_onABranchReportsTheWorktreesInstanceCopies(t *testing.T) {
 	t.Fatalf("queue not listed: %s", mcpText(t, res))
 }
 
-// instance_add and instance_remove run the CLI's own commands in the site's
-// checkout, so every surface adds and removes an instance the same way.
+// instance_* and project_* run the CLI's own commands in the site's checkout,
+// so every surface adds and removes an instance or an app the same way.
 func TestSiteInstanceActions_runTheCLI(t *testing.T) {
 	dir := siteWithTunableQueue(t)
 	var got []string
@@ -226,6 +226,8 @@ func TestSiteInstanceActions_runTheCLI(t *testing.T) {
 		{"instance_add", map[string]any{"path": dir, "name": "eu", "instance_db": "clone-main", "domain": "europe", "env": []any{"REGION=eu"}},
 			[]string{dir, "instance", "add", "eu", "--db", "clone-main", "--domain", "europe", "--env", "REGION=eu"}},
 		{"instance_remove", map[string]any{"site": "shop", "name": "eu"}, []string{dir, "instance", "remove", "eu"}},
+		{"project_add", map[string]any{"site": "shop", "name": "api", "app_path": "apps/api"}, []string{dir, "project", "add", "api", "apps/api"}},
+		{"project_remove", map[string]any{"path": dir, "name": "api"}, []string{dir, "project", "remove", "api"}},
 	} {
 		got = nil
 		if _, rpcErr := groupDispatch["site"][c.action](c.args); rpcErr != nil {
@@ -241,6 +243,9 @@ func TestSiteInstanceActions_runTheCLI(t *testing.T) {
 		if got != nil || res.(map[string]any)["isError"] != true {
 			t.Errorf("%v should be refused, ran %v, got %v", args, got, res)
 		}
+	}
+	if res, _ := groupDispatch["site"]["project_add"](map[string]any{"site": "shop", "name": "api"}); got != nil || res.(map[string]any)["isError"] != true {
+		t.Errorf("project_add without app_path should be refused, ran %v, got %v", got, res)
 	}
 }
 

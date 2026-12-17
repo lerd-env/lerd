@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +34,42 @@ func TestPrintLinkSummary_reportsTheSchemeTheSiteIsServedOn(t *testing.T) {
 			}
 			if !strings.Contains(string(out), c.want) {
 				t.Errorf("summary does not mention %s:\n%s", c.want, out)
+			}
+		})
+	}
+}
+
+// A site served with no framework whose subdirectories hold apps lerd knows is
+// a monorepo's root, so the summary points to linking them as a project.
+func TestPrintLinkSummary_pointsAMonorepoRootToProjects(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	defer func(prev bool) { linkApplied = prev }(linkApplied)
+	dir := t.TempDir()
+	for _, d := range []string{"apps/edge", "docs"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(dir, "apps", "edge"), "artisan", "#!/usr/bin/env php\n")
+	writeFile(t, filepath.Join(dir, "docs"), "index.php", "<?php\n")
+	if err := os.MkdirAll(filepath.Join(dir, "docs", "apps", "edge"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "docs", "apps", "edge"), "artisan", "#!/usr/bin/env php\n")
+	for name, c := range map[string]struct {
+		site config.Site
+		want bool
+	}{
+		"a root with no framework": {config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}, true},
+		"a site with a framework":  {config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir, Framework: "laravel"}, false},
+		"a site with an index":     {config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: filepath.Join(dir, "docs"), PublicDir: "."}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, _ := runCapturingStdout(func() error { printLinkSummary(c.site, time.Now(), false); return nil })
+			all := string(out)
+			if got := strings.Contains(all, "apps/edge hold apps of their own") && strings.Contains(all, "lerd project add"); got != c.want {
+				t.Errorf("hint shown = %v, want %v:\n%s", got, c.want, all)
 			}
 		})
 	}

@@ -8,6 +8,7 @@
   import Toggle from '$components/Toggle.svelte';
   import { closeModal } from '$stores/modals';
   import { sites, isGroupSecondary, type Site } from '$stores/sites';
+  import { accessMode } from '$stores/accessMode';
   import ProjectApps from './ProjectApps.svelte';
   import {
     assignGroup,
@@ -52,8 +53,14 @@
   const pickMainSite = $derived($sites.find((x) => x.domain === pickMain));
 
   // For an ungrouped site the modal can either make it the group main (add
-  // secondaries under it) or make it a secondary of another site.
-  let mode = $state<'main' | 'secondary'>('main');
+  // secondaries under it), make it a secondary of another site, or, with full
+  // control, start a project with it as the entry.
+  let mode = $state<'main' | 'secondary' | 'project'>('main');
+  const modes = $derived([
+    { id: 'main', label: m.group_modeMain() },
+    { id: 'secondary', label: m.group_modeSecondary() },
+    ...($accessMode.localControl ? [{ id: 'project', label: m.group_modeProject() }] : [])
+  ]);
 
   let pickDomain = $state('');
   let pickMain = $state('');
@@ -216,9 +223,9 @@
   {:else}
     {#if ungrouped}
       <div class="px-5 pt-4 flex gap-1.5">
-        {#each [{ id: 'main', label: m.group_modeMain() }, { id: 'secondary', label: m.group_modeSecondary() }] as opt (opt.id)}
+        {#each modes as opt (opt.id)}
           <button
-            onclick={() => (mode = opt.id as 'main' | 'secondary')}
+            onclick={() => (mode = opt.id as 'main' | 'secondary' | 'project')}
             class="flex-1 text-xs font-medium px-3 py-1.5 rounded-sm border transition-colors {mode === opt.id
               ? 'border-lerd-red/40 bg-lerd-red/10 text-lerd-red'
               : 'border-gray-200 dark:border-lerd-border text-gray-600 dark:text-gray-400 hover:border-lerd-red/30'}"
@@ -229,7 +236,9 @@
       </div>
     {/if}
 
-    {#if !ungrouped || mode === 'main'}
+    {#if ungrouped && mode === 'project'}
+      <ProjectApps site={current} {action} />
+    {:else if !ungrouped || mode === 'main'}
     <div class="px-5 py-4 space-y-2 max-h-64 overflow-y-auto">
       {#if current.multi_tenant}
         <div class="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 rounded-sm px-2 py-1.5">

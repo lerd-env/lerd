@@ -89,6 +89,8 @@ var groupDispatch = map[string]map[string]handlerFn{
 		"domain_remove":   execSiteDomainRemove,
 		"instance_add":    execInstanceAdd,
 		"instance_remove": execInstanceRemove,
+		"project_add":     execProjectAdd,
+		"project_remove":  execProjectRemove,
 		"group_assign":    execSiteGroupAssign,
 		"group_unassign":  execSiteGroupUnassign,
 		"group_label":     execSiteGroupLabel,
@@ -350,14 +352,15 @@ func sortedActions(m map[string]handlerFn) []string {
 func siteTool() mcpTool {
 	return mcpTool{
 		Name:        "site",
-		Description: "Manage sites. action: list (discover sites — CALL FIRST), link, unlink, domain_add, domain_remove, instance_add (the checkout served again with its own domain, .env values and db), instance_remove (keeps its dbs), group_assign, group_unassign, group_label, group_db, group_list, tls_enable, tls_disable, tls_renew, php, node, pause, unpause, restart, rebuild, runtime, nginx_read, nginx_write, nginx_reset, park, unpark. group_assign/unassign/label refuse a site with project set.",
+		Description: "Manage sites. action: list (discover sites — CALL FIRST), link, unlink, domain_add, domain_remove, instance_add (the checkout served again with its own domain, .env values and db), instance_remove (keeps its dbs), project_add (the site becomes a project's entry), project_remove, group_assign, group_unassign, group_label, group_db, group_list, tls_enable, tls_disable, tls_renew, php, node, pause, unpause, restart, rebuild, runtime, nginx_read, nginx_write, nginx_reset, park, unpark. group_assign/unassign/label refuse a site with project set.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"action":      {Type: "string", Enum: []string{"list", "link", "unlink", "domain_add", "domain_remove", "instance_add", "instance_remove", "group_assign", "group_unassign", "group_label", "group_db", "group_list", "tls_enable", "tls_disable", "tls_renew", "php", "node", "pause", "unpause", "restart", "rebuild", "runtime", "nginx_read", "nginx_write", "nginx_reset", "park", "unpark"}},
+				"action":      {Type: "string", Enum: []string{"list", "link", "unlink", "domain_add", "domain_remove", "instance_add", "instance_remove", "project_add", "project_remove", "group_assign", "group_unassign", "group_label", "group_db", "group_list", "tls_enable", "tls_disable", "tls_renew", "php", "node", "pause", "unpause", "restart", "rebuild", "runtime", "nginx_read", "nginx_write", "nginx_reset", "park", "unpark"}},
 				"path":        {Type: "string", Description: "Targets the site by directory (link, unlink, domain_*, group_* [the secondary], park, unpark). Defaults to cwd."},
 				"site":        {Type: "string", Description: "Targets the site by name from action=list (php, node, tls_*, pause, unpause, restart, rebuild, runtime, nginx_*). group_* use path, not site."},
-				"name":        {Type: "string", Description: "link: site name without .test TLD. instance_*: instance name."},
+				"name":        {Type: "string", Description: "link: site name without .test TLD. instance_*: instance name. project_*: app name."},
+				"app_path":    {Type: "string", Description: "project_add: dir from the project root."},
 				"domain":      {Type: "string", Description: "domain_add/remove: domain without .test TLD. instance_add: default <name>.<site domain>."},
 				"instance_db": {Type: "string", Enum: []string{"empty", "clone-main"}, Description: "instance_add: empty (default, migrated) or a copy of the main's."},
 				"env":         {Type: "array", Items: stringItems, Description: `instance_add: ["KEY=VALUE", ...].`},

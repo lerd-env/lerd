@@ -33,10 +33,11 @@ Read `diag` `action: "status"` for `dns.tld` and `dns.enabled` instead of assumi
 ### MCP tools
 
 #### `site` — sites and their configuration
-Actions: `list` (discover sites — CALL FIRST), `link`, `unlink`, `domain_add`, `domain_remove`, `instance_add`, `instance_remove`, `group_assign`, `group_unassign`, `group_label`, `group_db`, `group_list`, `tls_enable`, `tls_disable`, `tls_renew`, `php`, `node`, `pause`, `unpause`, `restart`, `rebuild`, `runtime`, `nginx_read`, `nginx_write`, `nginx_reset`, `park`, `unpark`. `unlink` never deletes files (`--delete-files` is the user's call).
+Actions: `list` (discover sites — CALL FIRST), `link`, `unlink`, `domain_add`, `domain_remove`, `instance_add`, `instance_remove`, `project_add`, `project_remove`, `group_assign`, `group_unassign`, `group_label`, `group_db`, `group_list`, `tls_enable`, `tls_disable`, `tls_renew`, `php`, `node`, `pause`, `unpause`, `restart`, `rebuild`, `runtime`, `nginx_read`, `nginx_write`, `nginx_reset`, `park`, `unpark`. `unlink` never deletes files (`--delete-files` is the user's call).
 - `container_build_failed`: still on the old image, `rebuild`
 - `instances`: an app with `instances:` runs as the main plus instances, each with its own domain, db, and workers; app-booting, database, doctor and timing tools take `instance` (none = main)
 - `instance_add` serves the checkout again as `name`, on `domain` or `<name>.<site domain>`, with `env` values of its own; `instance_db: clone-main` starts it from a copy of the main's database, the default is an empty one it migrates. `instance_remove` keeps the instance's databases
+- `project_add` adds app `name` at `app_path` (from the project root) and links the project; a site in no project becomes a new project's entry. An app already linked keeps its name
 - `link` registers a directory; a non-PHP project without a definition needs `.lerd.yaml` `container.port` + a Containerfile, or it registers as PHP
 - `link` runs `lerd link` and returns its output verbatim, so read the reply. It will NOT start a `proxy.command` dev server (`command not approved`); ask the user to run `lerd link --yes`
 - `domain_*` take a domain without the `.test` TLD; you can't remove the last domain

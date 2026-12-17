@@ -100,3 +100,39 @@ lerd unlink </dev/null >/dev/null 2>&1
 printf 'instances:\n  web: {}\n' >>apps/edge/.lerd.yaml
 check_out "20.14 lerd link at the root refuses an app an instance of the entry answers as, before linking any" "an instance of the entry app edge serves.* 0 ?$" bash -c 'lerd link --yes </dev/null 2>&1; lerd sites | grep -c vmproj-'
 cd "$PROJECTS" && rm -rf "$root"
+
+# A project started from a site: the main app at the repository's root, linked
+# first as any site, then the other apps added to it.
+mono=$PROJECTS/vmmono
+rm -rf "$mono"
+mkdir -p "$mono/public" "$mono/apps/api/public" "$mono/apps/web/public" "$mono/apps/edge"
+printf '<?php echo "main " . $_SERVER["HTTP_HOST"];\n' >"$mono/public/index.php"
+for app in api web; do
+	printf '<?php echo "%s " . $_SERVER["HTTP_HOST"];\n' "$app" >"$mono/apps/$app/public/index.php"
+done
+git -C "$mono" init -q
+cd "$mono" || exit 1
+lerd link --yes </dev/null >/dev/null 2>&1
+started() {
+	lerd project add api apps/api </dev/null >/dev/null 2>&1 &&
+		grep -q '^project: vmmono$' .lerd.yaml &&
+		[ "$(body "vmmono.$t")" = "main vmmono.$t" ] &&
+		[ "$(body "api.vmmono.$t")" = "api api.vmmono.$t" ]
+}
+check "20.17 lerd project add in a site starts a project with it as the entry on its domain" started
+check_out "20.17 [partial] the site keeps its name as the entry" "^vmmono +vmmono\.$t" bash -c 'lerd sites | grep -E "^vmmono "'
+taken_over() {
+	(cd apps/web && lerd link --yes </dev/null >/dev/null 2>&1) &&
+		lerd project add web apps/web </dev/null >/dev/null 2>&1 &&
+		lerd sites | grep -Eq "grp web +web\.vmmono\.$t" &&
+		[ "$(body "web.vmmono.$t")" = "web web.vmmono.$t" ]
+}
+check "20.18 an app already linked on its own is taken over under its own name" taken_over
+check_out "20.19 lerd project remove gives an app a domain of its own" "^vmmono-api +api\.$t" bash -c "lerd project remove api </dev/null >/dev/null 2>&1; lerd sites | grep vmmono-api"
+lerd unlink </dev/null >/dev/null 2>&1
+lerd unlink vmmono-api </dev/null >/dev/null 2>&1
+rm -rf .lerd.yaml public apps/web/.lerd.yaml
+printf '#!/usr/bin/env php\n' >apps/edge/artisan
+check_out "20.20 lerd link at a monorepo's root names its apps and points to lerd project add" "apps/edge hold apps of their own.*lerd project add" bash -c 'lerd link --yes </dev/null 2>&1 | tr "\n" " "'
+lerd unlink </dev/null >/dev/null 2>&1
+cd "$PROJECTS" && rm -rf "$mono"

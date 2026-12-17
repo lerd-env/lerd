@@ -748,7 +748,7 @@ func TestLerdReference_underSizeCeiling(t *testing.T) {
 	//
 	// 38150 → 38300 for fastcgi_params, which keeps a framework-wide param in
 	// its definition rather than in a per-site location override.
-	const ceiling = 41450 // 38300 → 38750 for the plugin tool and its guide, → 39000 for lerd lsp, → 39400 for service external and use, → 39800 for runtime lang_*, → 40250 for runtime updates and update, → 40450 for trust_host_ca, → 40900 for instances, their db, workers and site list, → 41450 for instance_add, instance_remove and reading one's doctor and timing
+	const ceiling = 41650 // 38300 → 38750 for the plugin tool and its guide, → 39000 for lerd lsp, → 39400 for service external and use, → 39800 for runtime lang_*, → 40250 for runtime updates and update, → 40450 for trust_host_ca, → 40900 for instances, their db, workers and site list, → 41450 for instance_add, instance_remove and reading one's doctor and timing, → 41650 for project_add and project_remove
 	if got := len(lerdReference); got > ceiling {
 		t.Errorf("lerd-reference.md is %d bytes, ceiling is %d — trim before raising", got, ceiling)
 	}

@@ -78,3 +78,35 @@ func TestSiteProjectActions(t *testing.T) {
 		t.Errorf("a refused change wrote the root or linked: %s", after)
 	}
 }
+
+// An app added to a site in no project starts one, the site its entry on the
+// domain it has, and links it at the root.
+func TestSiteProjectAppAdd_startsAProject(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "api"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "shop", Path: dir, Domains: []string{"shop.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	var linkedAt []string
+	prev := applyProjectRootFn
+	applyProjectRootFn = func(d string, _ io.Writer) error { linkedAt = append(linkedAt, d); return nil }
+	t.Cleanup(func() { applyProjectRootFn = prev })
+
+	if body := postRaw(t, "/api/sites/shop.test/project:app-add?name=api&path=api"); !strings.Contains(body, `"ok":true`) {
+		t.Fatalf("add streamed %q, want done", body)
+	}
+	root, err := config.LoadProjectRoot(dir)
+	if err != nil || root == nil || root.Project != "shop" || root.Entry() != filepath.Base(dir) || !root.RootIsEntry() || root.Apps["api"].Path != "api" {
+		t.Errorf("root = %+v, %v, want project shop with the site at the root as its entry and api", root, err)
+	}
+	if len(linkedAt) != 1 || linkedAt[0] != dir {
+		t.Errorf("linked at %v, want the root", linkedAt)
+	}
+}

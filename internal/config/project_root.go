@@ -272,16 +272,41 @@ func SaveProjectApps(dir string, apps ProjectApps) error {
 		return err
 	}
 	setMappingValue(root, "apps", &node)
+	return saveProjectMapping(dir, root)
+}
+
+// SaveProjectRoot writes root's keys at the top of dir's .lerd.yaml, keeping
+// the keys an entry app at the root has there, and creates the file if needed.
+func SaveProjectRoot(dir string, root *ProjectRoot) error {
+	m, err := loadMapping(filepath.Join(dir, ".lerd.yaml"))
+	if err != nil {
+		return err
+	}
+	if m == nil {
+		m = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	}
+	var node yaml.Node
+	if err := node.Encode(root); err != nil {
+		return err
+	}
+	for _, key := range projectRootKeys {
+		deleteMappingKey(m, key)
+	}
+	m.Content = append(node.Content, m.Content...)
+	return saveProjectMapping(dir, m)
+}
+
+func saveProjectMapping(dir string, m *yaml.Node) error {
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
-	if err := enc.Encode(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}); err != nil {
+	if err := enc.Encode(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{m}}); err != nil {
 		return err
 	}
 	if err := enc.Close(); err != nil {
 		return err
 	}
-	if err := writeFileAtomic(path, buf.Bytes(), 0o644); err != nil {
+	if err := writeFileAtomic(filepath.Join(dir, ".lerd.yaml"), buf.Bytes(), 0o644); err != nil {
 		return err
 	}
 	invalidateProjectConfigCache(dir)

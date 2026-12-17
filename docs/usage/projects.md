@@ -16,6 +16,23 @@ acme/
     └── server/         # server.acme.test, its instances on eu.server.acme.test
 ```
 
+## Starting a project from a site
+
+Set the main app up as any site, with `lerd setup` or `lerd init` in its directory, then add the other apps to it from there. The main app becomes the project's entry and keeps its domain, and each app you add answers on its name under it.
+
+```bash
+cd ~/Projects/acme          # the main app, linked as acme on acme.test
+lerd project add api apps/api
+lerd project add web apps/web
+# api.acme.test and web.acme.test
+```
+
+The first `lerd project add` starts the project: it writes the root `.lerd.yaml` at the top of the site's git repository, or in the site's own directory outside one, names the project after the site and lists the site as its entry, on the domain it has. The site can be that root itself, as above, or an app inside it. Every add then links the project at its root, as `lerd link` there does. A path is always from the project's root, as in its `.lerd.yaml`. An app already linked on its own is taken over, see [below](#linking-and-unlinking). `lerd project remove <app>` takes an app out again and gives it a domain of its own. Both act on the project of the current site, or on the project whose root is the current directory.
+
+The same is in the dashboard: the group dialog of a site in no project offers **Start a project**, and the MCP `site` tool has `project_add` and `project_remove`.
+
+When `lerd link` or `lerd setup` serves a directory with no framework and no index of its own, such as a monorepo's root, and the directories under it hold apps lerd knows, the link names them and points to `lerd project add`.
+
 ## Declaring a project
 
 The root `.lerd.yaml` names the project, lists its apps and the [values they take from each other](#values-that-name-other-apps). It holds nothing else: each app keeps its own `.lerd.yaml` for how it runs, such as its `proxy:`, framework, workers and [instances](instances.md), so an app still links on its own exactly as it did before.
@@ -82,7 +99,7 @@ Before it links anything, `lerd link` at the root refuses a root that is registe
 
 `lerd sites` lists the apps under a row naming the project, and the dashboard's site list marks every app of a project with a project icon, whose tooltip names the project. Clicking an app's project icon opens the project dialog. It lists the apps the root `.lerd.yaml` declares, the entry first and marked, each with its domain and its path from the root, and it shows the full path of that root `.lerd.yaml`. Clicking an app opens it. The switch to share the entry's database stays.
 
-With full access to the dashboard, the dialog manages the project as an edit to the root's `apps:` would: add an app by its name and its path from the root, remove one, make another app the entry, and edit the values an app takes, which may name other apps and their instances. Each change writes `apps:` in the root `.lerd.yaml`, keeping its other keys, and then runs `lerd link` at the root, whose output the dialog shows. A change `lerd link` at the root would refuse is refused before anything is written, with the same message, so moving the entry while the project is linked is refused as it is on the command line. An app that `.lerd.local.yaml` changes is left to that file. Without full access the dialog lists the apps and the root but changes nothing, as with an app's instances.
+With full access to the dashboard, the dialog manages the project as an edit to the root's `apps:` would, or as `lerd project add` does: add an app by its name and its path from the root, remove one, make another app the entry, and edit the values an app takes, which may name other apps and their instances. Each change writes `apps:` in the root `.lerd.yaml`, keeping its other keys, and then runs `lerd link` at the root, whose output the dialog shows. A change `lerd link` at the root would refuse is refused before anything is written, with the same message, so moving the entry while the project is linked is refused as it is on the command line. An app that `.lerd.local.yaml` changes is left to that file. Without full access the dialog lists the apps and the root but changes nothing, as with an app's instances.
 
 The dashboard links a project as it links any folder: pick the project's root in **Link an existing project**. The dialog asks nothing of a root, since its `.lerd.yaml` already says how its apps link, and runs `lerd link` there, ending on the entry app.
 

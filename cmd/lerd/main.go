@@ -266,6 +266,7 @@ func main() {
 	root.AddCommand(cli.NewShareNgrokArgsCmd())
 	root.AddCommand(cli.NewDomainCmd())
 	root.AddCommand(cli.NewInstanceCmd())
+	root.AddCommand(cli.NewProjectCmd())
 	root.AddCommand(cli.NewGroupCmd())
 	root.AddCommand(cli.NewWorkspaceCmd())
 	root.AddCommand(cli.NewFrameworkCmd())

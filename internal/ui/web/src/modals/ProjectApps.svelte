@@ -23,7 +23,8 @@
   import { m } from '../paraglide/messages.js';
 
   // A project's apps as its root .lerd.yaml lists them, the entry first. With
-  // full control each change writes that file and links the project again.
+  // full control each change writes that file and links the project again, and
+  // on a site in no project the first app added starts one, the site its entry.
   interface Props {
     site: Site;
     action: SiteAction;
@@ -45,9 +46,10 @@
         .sort((a, b) => Number(isGroupSecondary(a)) - Number(isGroupSecondary(b)))
         .map((s) => ({ name: s.group_subdomain || s.name || '', site: s.name ?? '', path: '', entry: !isGroupSecondary(s) }))
   );
-  const editable = $derived($accessMode.localControl && project !== null);
+  const editable = $derived($accessMode.localControl && (project !== null || !site.project));
 
   async function refresh() {
+    if (!site.project) return;
     try {
       project = await loadProject(site);
     } catch {
@@ -98,6 +100,9 @@
 </script>
 
 <div class="px-5 py-4 space-y-3">
+  {#if !site.project}
+    <p class="text-sm text-gray-600 dark:text-gray-300">{m.group_projectStart({ name: site.name ?? '', domain: site.domain })}</p>
+  {/if}
   <ul class="-mx-2 space-y-0.5">
     {#each apps as app (app.name)}
       {@const s = linkedSite(app)}

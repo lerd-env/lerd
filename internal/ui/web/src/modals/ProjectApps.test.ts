@@ -104,3 +104,33 @@ describe('the project dialog', () => {
     expect(await screen.findByText(/moved off acme-edge; run lerd unlink here, then lerd link/)).toBeInTheDocument();
   });
 });
+
+// A site in no project starts one from the group dialog, as lerd project add
+// does on the command line, and only with full control.
+describe('starting a project', () => {
+  const shop = { name: 'shop', domain: 'shop.test' } as unknown as Site;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sites.set([shop]);
+    addProjectApp.mockImplementation(ok);
+  });
+
+  it('adds the first app to a site in no project', async () => {
+    accessMode.set({ localControl: true, local: true, lanExposed: false, checked: true });
+    render(GroupModal, { props: { site: shop } });
+    await fireEvent.click(await screen.findByText('Start a project'));
+    expect(screen.getByText(/start a project named after shop, with shop\.test as its entry/)).toBeInTheDocument();
+    await fireEvent.input(screen.getByLabelText('app name'), { target: { value: 'api' } });
+    await fireEvent.input(screen.getByLabelText('path from the root'), { target: { value: 'apps/api' } });
+    await fireEvent.click(screen.getByText('Add app'));
+    await waitFor(() => expect(addProjectApp).toHaveBeenCalledWith(shop, 'api', 'apps/api', expect.any(Function)));
+    expect(loadProject).not.toHaveBeenCalled();
+  });
+
+  it('is not offered without full control', async () => {
+    accessMode.set({ localControl: false, local: false, lanExposed: true, checked: true });
+    render(GroupModal, { props: { site: shop } });
+    await screen.findByText('Secondary of…');
+    expect(screen.queryByText('Start a project')).toBeNull();
+  });
+});

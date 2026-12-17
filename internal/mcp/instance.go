@@ -28,9 +28,28 @@ func execInstanceRemove(args map[string]any) (any, *rpcError) {
 	return runInstanceCmd(args, []string{"instance", "remove", strArg(args, "name")})
 }
 
+// execProjectAdd runs lerd project add in the site, which starts a project
+// with the site as its entry when it is in none.
+func execProjectAdd(args map[string]any) (any, *rpcError) {
+	if strArg(args, "app_path") == "" {
+		return toolErr("app_path is required: the app's directory from the project's root"), nil
+	}
+	return runSiteCmd(args, "the app's", []string{"project", "add", strArg(args, "name"), strArg(args, "app_path")})
+}
+
+// execProjectRemove runs lerd project remove in the site.
+func execProjectRemove(args map[string]any) (any, *rpcError) {
+	return runSiteCmd(args, "the app's", []string{"project", "remove", strArg(args, "name")})
+}
+
 func runInstanceCmd(args map[string]any, argv []string) (any, *rpcError) {
+	return runSiteCmd(args, "the instance's", argv)
+}
+
+// runSiteCmd runs argv in the site's directory; whose names what name is.
+func runSiteCmd(args map[string]any, whose string, argv []string) (any, *rpcError) {
 	if strArg(args, "name") == "" {
-		return toolErr("name is required: the instance's name"), nil
+		return toolErr("name is required: " + whose + " name"), nil
 	}
 	dir := ""
 	if ref := strArg(args, "site"); ref != "" {

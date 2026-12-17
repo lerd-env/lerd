@@ -226,7 +226,9 @@ func runLink(args []string) error {
 	// satisfy fails composer install, which is the first thing setup runs.
 	warnMissingExtensions(cwd, site.Name, site.PHPVersion, cfg)
 
-	if hint, suggest := linkNextStep(linkSkipSetupPrompt); suggest {
+	// A monorepo's root has nothing to set up; its next step is the project the
+	// summary just pointed to.
+	if hint, suggest := linkNextStep(linkSkipSetupPrompt || len(monorepoApps(site)) > 0); suggest {
 		if isInteractive() {
 			if feedback.Confirm("Run lerd setup?", true) {
 				if err := runSetup(false, false); err != nil {
@@ -315,6 +317,42 @@ func printLinkSummary(site config.Site, start time.Time, wroteDataSource bool) {
 	if instErr != nil {
 		feedback.Warn("%v, so its instances are not served", instErr)
 	}
+	if apps := monorepoApps(site); len(apps) > 0 {
+		feedback.Note(strings.Join(apps, ", ") + " hold apps of their own: link the main one there, then add the others to its project with lerd project add <app> <path>")
+	}
+}
+
+// monorepoApps lists the directories, up to two levels down, of a site with no
+// framework and no index to serve that hold an app lerd knows: a monorepo's root.
+func monorepoApps(site config.Site) []string {
+	if site.Framework != "" || site.Project != "" || site.HostPort > 0 || site.ContainerPort > 0 {
+		return nil
+	}
+	pub := filepath.Join(site.Path, config.PublicDirFor(site))
+	for _, index := range []string{"index.php", "index.html"} {
+		if _, err := os.Stat(filepath.Join(pub, index)); err == nil {
+			return nil
+		}
+	}
+	var apps []string
+	var walk func(rel string, depth int)
+	walk = func(rel string, depth int) {
+		entries, _ := os.ReadDir(filepath.Join(site.Path, rel))
+		for _, e := range entries {
+			name := e.Name()
+			if !e.IsDir() || strings.HasPrefix(name, ".") || name == "vendor" || name == "node_modules" {
+				continue
+			}
+			sub := filepath.Join(rel, name)
+			if _, ok := config.DetectFramework(filepath.Join(site.Path, sub)); ok {
+				apps = append(apps, sub)
+			} else if depth < 2 {
+				walk(sub, depth+1)
+			}
+		}
+	}
+	walk("", 1)
+	return apps
 }
 
 // summaryEnvReader reads the site's live env file, resolved through the
