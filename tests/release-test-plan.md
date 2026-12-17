@@ -1089,6 +1089,8 @@ lerd worktree add -b feat-x
       `lerd nginx:ports default` brings 80 and 443 and the old `APP_URL` back
 - [ ] The dashboard refuses a LAN share of a branch that has no worktree, and
       records no port for it
+- [ ] While exposed, nginx answers over IPv4 on both `127.0.0.1` and the LAN
+      address, not only over IPv6
 
 ---
 
