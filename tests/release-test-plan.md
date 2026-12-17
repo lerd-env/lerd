@@ -328,6 +328,12 @@ Then the ways in that are not a terminal:
 - [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443`, no
       `/etc/sysctl.d/99-lerd-ports.conf` and the limit back at 1024, `lerd install`
       leaves both alone and nginx is published on 18443
+- [ ] `lerd install --http-port 18080 --https-port 18443` on an installed lerd names
+      `lerd nginx:ports` instead, and the same port given twice is refused, both
+      with the ports unchanged
+- [ ] A first install with another program on port 80 asks whether to serve on
+      18080 and 18443: yes publishes nginx there, Enter keeps 80 and 443, and the two options take
+      other ports without asking
 
 ---
 
@@ -877,6 +883,9 @@ The store's package layer sits under the definitions:
       `lerd worker start queue` refuses and says to start redis
 - [ ] With idle-suspend on, a file in `database/` ending in `-wal` written every
       15s does not keep the site awake, and saving a migration wakes it
+- [ ] With the queue running, changing `CACHE_STORE` or `QUEUE_CONNECTION` in
+      `.env` restarts it: a job dispatched to the new queue runs with no manual
+      `queue:stop` / `queue:start`, and a job already running finishes first
 - [ ] Opening sleeping Typesense Dashboard from the sidebar shows the waking
       page, then the dashboard already logged in, not its login form
 

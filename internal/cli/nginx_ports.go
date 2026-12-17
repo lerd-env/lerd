@@ -3,7 +3,9 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net"
+	"slices"
 	"strconv"
 	"time"
 
@@ -120,13 +122,17 @@ func SetNginxPorts(httpPort, httpsPort int) error {
 	return fmt.Errorf("%w (back on %d and %d)", err, oldHTTP, oldHTTPS)
 }
 
-// refuseTakenNginxPorts names a port another program listens on. One nginx has
-// now is its own while it runs, or while macOS's forward holds it for nginx.
+// refuseTakenNginxPorts names a port another program listens on, or one lerd uses
+// itself, running or not. One nginx has now is its own while it runs, or while
+// macOS's forward holds it for nginx.
 func refuseTakenNginxPorts(running bool, ports ...int) error {
 	listening := portsListFn()
 	oldHTTP, oldHTTPS := config.NginxPorts()
 	for _, p := range ports {
 		port := strconv.Itoa(p)
+		if owner := lerdPortOwner(p); owner != "" && p != oldHTTP && p != oldHTTPS {
+			return fmt.Errorf("port %d is used by %s, give another one", p, owner)
+		}
 		if !PortInUseIn(port, listening) {
 			continue
 		}
@@ -136,6 +142,36 @@ func refuseTakenNginxPorts(running bool, ports ...int) error {
 		return fmt.Errorf("port %d is already in use, find what holds it with: %s", p, FindListenerCmd(port))
 	}
 	return nil
+}
+
+// lerdPortOwner names what in this lerd holds a host port, "" for none. Presets
+// nobody installed are left out, as one installed later picks a free port.
+func lerdPortOwner(port int) string {
+	switch port {
+	case forwarderPort:
+		return "lerd's DNS"
+	case 7073:
+		return "lerd's dashboard"
+	case config.XdebugClientPort:
+		return "Xdebug"
+	}
+	var names []string
+	if cfg, err := config.LoadGlobal(); err == nil {
+		names = slices.Sorted(maps.Keys(cfg.Services))
+	}
+	customs, _ := config.ListCustomServices()
+	for _, svc := range customs {
+		names = append(names, svc.Name)
+	}
+	for _, name := range names {
+		if !config.ServiceEntryOrphaned(name) && slices.Contains(config.HostPortsFor(name), port) {
+			return name
+		}
+	}
+	if held, _ := siteHostPorts(""); held[port] {
+		return "a site's dev server"
+	}
+	return ""
 }
 
 func saveNginxPorts(httpPort, httpsPort int) error {
