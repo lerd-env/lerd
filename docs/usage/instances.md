@@ -1,5 +1,5 @@
 ---
-title: Instances
+title: "Run one project as several local sites"
 description: Run one checkout as several full sites, each with its own domain, database, workers and values
 ---
 
@@ -158,6 +158,10 @@ MCP's `site` `list` reports each site's `instances`, and the `logs` tool lists a
 
 Instances run on the shared PHP-FPM runtime, where one pool serves all of them and each request carries its instance. lerd refuses `instances:` on a FrankenPHP site, a custom container and a host-proxy site, and says which runtime is in the way. On macOS, the native PHP runtime serves instances, but it still refuses an `env_provider`, whose output is secret and would have to sit on disk there.
 
-A project on SQLite keeps its database in a file, so each instance must name its own file under its `env_overrides`, such as `DB_DATABASE: database/eu.sqlite`. lerd refuses instances that name no file or share one, or the main's, since they would otherwise share one database with no warning.
+A project on SQLite keeps its database in a file, so lerd gives each instance a file of its own beside the main's, named for it: with the main on `database/database.sqlite`, `eu` uses `database/database_eu.sqlite`. lerd creates the file, and each worktree gets a copy of it. A worktree whose copy is still empty is filled when `lerd setup` next runs on the site. lerd works the name out and writes nothing to `.lerd.yaml`, so the same instances work once the project moves to a database server. An instance can name another file under its `env_overrides`, such as `DB_DATABASE: database/eu.sqlite`. lerd refuses instances that share a file, or use the main's. It leaves a file outside the project to you, neither creating it nor copying it into a worktree. `lerd instance remove` keeps the file.
+
+An instance gets its database through the environment, so the framework has to read it from there. WordPress, Drupal, Magento, TYPO3, CakePHP and Yii 2 keep it in a PHP file instead, such as `wp-config.php`, which every instance reads. lerd refuses instances there and names the file, since they would all use the main's database. Bedrock, which reads WordPress's settings from `.env`, runs as instances.
+
+For some apps lerd cannot tell where the database is set, such as CodeIgniter 3, Joomla, ExpressionEngine or plain PHP. They run as instances, but `lerd instance add` warns that the instance may use the main's database. To give each its own, have the app pick the database by `getenv('LERD_INSTANCE')`, which is empty on the main.
 
 An instance's workers are named after the app and the instance, so an instance `eu` of `acme` is refused while a site named `acme-eu` is linked, since both would claim `lerd-queue-acme-eu`. The same holds across instances: `acme`'s instance `eu-x` and `acme-eu`'s instance `x` would both claim `lerd-queue-acme-eu-x`, so lerd refuses them. An instance's values are keyed `<site>@<instance>`, so lerd refuses instances on a site whose name holds `@`, and refuses `acme`'s instance `eu` while a site named `acme@eu` is linked.

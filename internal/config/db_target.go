@@ -583,6 +583,28 @@ func DBNameInURL(raw string) string {
 	return endpointFromURL(raw).Database
 }
 
+// SQLiteDSNPath returns the file a SQLite connection string points at, or empty
+// for anything else. Symfony writes sqlite:///%kernel.project_dir%/var/app.db,
+// and that placeholder is the project root the caller already knows.
+func SQLiteDSNPath(value string) string {
+	v := strings.Trim(strings.TrimSpace(value), `"'`)
+	rest, ok := strings.CutPrefix(v, "sqlite://")
+	if !ok {
+		if rest, ok = strings.CutPrefix(v, "sqlite:"); !ok {
+			return ""
+		}
+	}
+	// Connection options, such as ?mode=rw, are no part of the file's name.
+	rest, _, _ = strings.Cut(rest, "?")
+	rest = strings.TrimPrefix(rest, "/")
+	rest = strings.ReplaceAll(rest, "%kernel.project_dir%/", "")
+	rest = strings.ReplaceAll(rest, "%kernel.project_dir%", "")
+	if rest == "" || rest == ":memory:" {
+		return ""
+	}
+	return rest
+}
+
 var pdoDBName = regexp.MustCompile(`dbname=[^;"']*`)
 
 // DBURLWithName swaps the database in a connection URL by hand, since a rebuilt

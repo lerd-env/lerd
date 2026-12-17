@@ -1,3 +1,8 @@
+---
+title: "Run PHP natively on macOS without the Podman VM"
+description: "Speed up PHP on macOS by running PHP-FPM and nginx directly on your Mac instead of inside the Podman VM. Includes benchmarks and the known gaps."
+---
+
 # Native runtime
 
 On macOS your project lives on the host and is mounted into the Podman VM, so a containerised PHP crosses that boundary for every file it reads. The native runtime removes the boundary: PHP-FPM, the CLI, composer and the workers all run directly on the host, and so does nginx, while the services stay in containers.

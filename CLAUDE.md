@@ -90,6 +90,22 @@ Read the surrounding package and the closest existing example. Match its naming,
 comment density, and idioms. Decide which layer the change belongs to using the
 three laws in §1. If it's store data, you're editing YAML, not Go.
 
+### Step 1b — Walk the user's journey
+A feature is only done when it is easy for someone who has never seen it. Before
+building or reviewing one, write down the steps a user takes, starting from the
+command they really type first (`lerd link`, `lerd setup` or `lerd init` on a
+fresh app with default settings), never from a config file they must write by
+hand. Then:
+
+- The obvious first command works, or its refusal says what to do next, and the
+  CLI, the dashboard and MCP can each do that next step.
+- Cover what follows: adding to it, a teammate's clone, removing it.
+- Try each kind of project it claims to support: settings in `.env`, settings in
+  a PHP file, no framework.
+
+Walk the same steps in the real app before calling it done, and check the
+effect itself, such as which database is used, not the message lerd prints.
+
 ### Step 2 — Write the test first (TDD)
 New functionality **must** include tests, and behaviour changes must update them.
 A PR without corresponding test coverage will not merge. Write the failing test,
@@ -112,7 +128,8 @@ MCP skills and guidelines alongside it.
 ### Step 5 — Run the full local gate (see §4)
 Build, test, vet, gofmt, UI tests, and installer tests must all pass locally —
 not just at release time. Then install the local build and smoke-test the real
-app; don't rely on tests alone for anything with a runtime surface.
+app along the journey from Step 1b; don't rely on tests alone for anything with a
+runtime surface.
 
 ### Step 6 — Commit only when asked (see §6)
 Do not commit, push, or open a PR automatically. Wait for an explicit go-ahead,

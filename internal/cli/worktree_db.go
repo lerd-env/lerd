@@ -480,11 +480,47 @@ func FindParentSiteForWorktree(dir string) (*config.Site, string, bool) {
 // with it so recent writes still in it are not lost. Returns true when it copied.
 func SeedWorktreeSQLite(site *config.Site, worktreePath string) (bool, error) {
 	fw, _ := config.GetFrameworkForDir(site.Framework, site.Path)
-	rel, ok := sitedoctor.ProjectSQLiteFile(site.Path, fw)
-	if !ok {
-		return false, nil
+	seeded := false
+	if rel, ok := sitedoctor.ProjectSQLiteFile(site.Path, fw); ok {
+		copied, err := copySQLiteFile(site.Path, worktreePath, rel)
+		if err != nil {
+			return false, err
+		}
+		seeded = copied
 	}
-	dst := filepath.Join(worktreePath, rel)
+	copied, err := seedInstanceSQLite(site, worktreePath)
+	return seeded || copied, err
+}
+
+// seedInstanceSQLite copies each instance's SQLite file into a worktree, which
+// serves the instances too. One there without data is replaced.
+func seedInstanceSQLite(site *config.Site, worktreePath string) (bool, error) {
+	fw, _ := config.GetFrameworkForDir(site.Framework, site.Path)
+	seeded := false
+	for _, file := range instanceSQLiteFilesIn(site, worktreePath) {
+		rel, ok := sitedoctor.ExistingSQLiteFile(site.Path, fw, file)
+		if !ok {
+			continue
+		}
+		dst := filepath.Join(worktreePath, rel)
+		if info, err := os.Lstat(dst); err == nil && info.Mode().IsRegular() && info.Size() == 0 {
+			if err := os.Remove(dst); err != nil {
+				return seeded, err
+			}
+		}
+		copied, err := copySQLiteFile(site.Path, worktreePath, rel)
+		if err != nil {
+			return seeded, err
+		}
+		seeded = seeded || copied
+	}
+	return seeded, nil
+}
+
+// copySQLiteFile copies the database rel names, and its write-ahead log, from
+// one checkout to another that has none, and reports whether it did.
+func copySQLiteFile(from, to, rel string) (bool, error) {
+	dst := filepath.Join(to, rel)
 	if _, err := os.Lstat(dst); err == nil {
 		return false, nil
 	}
@@ -492,7 +528,7 @@ func SeedWorktreeSQLite(site *config.Site, worktreePath string) (bool, error) {
 		return false, err
 	}
 	for _, suffix := range []string{"", "-wal"} {
-		src := filepath.Join(site.Path, rel) + suffix
+		src := filepath.Join(from, rel) + suffix
 		if _, err := os.Stat(src); err != nil {
 			continue
 		}

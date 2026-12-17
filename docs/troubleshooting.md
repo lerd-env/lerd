@@ -1,4 +1,5 @@
 ---
+title: "Troubleshooting .test domains, ports and Podman"
 description: Fixes for common Lerd problems, each under its exact error message, .test domains not resolving, port 80 in use, certificate warnings, rootless Podman errors, workers and macOS.
 ---
 

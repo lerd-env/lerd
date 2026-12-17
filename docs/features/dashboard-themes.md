@@ -1,5 +1,5 @@
 ---
-title: "Dashboard themes"
+title: "Dashboard themes and how to write your own"
 description: "Lerd's web dashboard ships twelve themes and accepts your own. How to pick one, how the choice syncs across devices, and how to write a custom theme."
 ---
 

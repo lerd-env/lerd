@@ -1,5 +1,5 @@
 ---
-title: "PHP extensions"
+title: "Install PHP extensions for local development"
 description: "The PHP extensions Lerd bundles, and how to add any other extension or Alpine package with lerd php:ext and lerd php:pkg, plus locales and ODBC drivers."
 ---
 

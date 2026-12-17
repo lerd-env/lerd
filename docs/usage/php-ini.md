@@ -1,5 +1,5 @@
 ---
-title: "php.ini overrides"
+title: "Change php.ini settings such as memory_limit"
 description: "Change php.ini settings such as memory_limit or upload_max_filesize in Lerd, for one PHP version or every version at once, from the CLI, the dashboard or MCP."
 ---
 

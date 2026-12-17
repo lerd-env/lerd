@@ -82,9 +82,10 @@ namespace {
             }
             $lerdAllowed = $lerdAllowed || ($lerdIsTool && $lerdInRoot);
             // Quoted values may span lines (PEM keys); unquoted ones end at
-            // the line and drop a ` # comment`.
+            // the line and drop a ` # comment`. Names may hold dots, as
+            // CodeIgniter's database.default.database does.
             $lerdPairs = array();
-            \preg_match_all('/^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*("(?:[^"\\\\]|\\\\.)*"|\'[^\']*\'|[^\r\n]*)/m', $lerdEnv, $lerdMatches, \PREG_SET_ORDER);
+            \preg_match_all('/^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_.]*)[ \t]*=[ \t]*("(?:[^"\\\\]|\\\\.)*"|\'[^\']*\'|[^\r\n]*)/m', $lerdEnv, $lerdMatches, \PREG_SET_ORDER);
             foreach ($lerdMatches as $lerdMatch) {
                 $v = $lerdMatch[2];
                 $q = $v === '' ? '' : $v[0];
