@@ -160,6 +160,34 @@ func MissingInstanceVhost(site config.Site) string {
 	return ""
 }
 
+// InstanceVhostsOutOfStep names the declared instances lerd would serve that
+// have no vhost, and those with one that are no longer declared. Both are none
+// while the app itself is not served, or a paused or waking page stands in.
+func InstanceVhostsOutOfStep(site config.Site) (missing, stale []string) {
+	primary := site.PrimaryDomain()
+	if checkVhostPrimary(primary) != nil || !confExists(primary+".conf") || siteWaitsOnSleepingService(site.Name) {
+		return nil, nil
+	}
+	if _, ok, err := renderSiteVhost(site); err != nil || !ok {
+		return nil, nil
+	}
+	want, _ := instanceVhosts(site, sitePHPVersion(site), site.Secured)
+	for _, name := range slices.Sorted(maps.Keys(want)) {
+		if !confExists(subVhostConf(primary, "instance", name)) {
+			missing = append(missing, name)
+		}
+	}
+	declared := config.DeclaredInstanceNames(site.Path)
+	matches, _ := filepath.Glob(filepath.Join(config.NginxConfD(), subVhostConf(primary, "instance", "*")))
+	for _, m := range matches {
+		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(m), primary+".instance-"), ".conf")
+		if !slices.Contains(declared, name) {
+			stale = append(stale, name)
+		}
+	}
+	return missing, stale
+}
+
 func confExists(name string) bool {
 	_, err := os.Stat(filepath.Join(config.NginxConfD(), name))
 	return err == nil

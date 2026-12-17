@@ -863,7 +863,23 @@ func (w *InstanceWatch) swap(site *config.Site, replace bool) (was, now []config
 		w.seen = map[string][]config.Instance{}
 	}
 	w.seen[site.Name] = now
+	if seen {
+		was = servedOf(site, was, now)
+	}
 	return was, now, seen && !slices.EqualFunc(was, now, sameServedInstance)
+}
+
+// servedOf corrects the instances recorded for a site by what is served, since
+// lerd instance add or remove changes that before an undone edit hides it.
+func servedOf(site *config.Site, recorded, now []config.Instance) []config.Instance {
+	missing, stale := webserver.InstanceVhostsOutOfStep(*site)
+	served := slices.DeleteFunc(slices.Clone(recorded), func(i config.Instance) bool { return slices.Contains(missing, i.Name) })
+	for _, name := range stale {
+		if !slices.ContainsFunc(slices.Concat(served, now), func(i config.Instance) bool { return i.Name == name }) {
+			served = append(served, config.Instance{Name: name})
+		}
+	}
+	return served
 }
 
 // sameServedInstance compares what add and remove apply, leaving out workers,

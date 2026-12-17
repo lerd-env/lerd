@@ -2109,6 +2109,9 @@ began.
       database name
 - [ ] `lerd instance add` on an app whose database lerd cannot find, such as
       CodeIgniter 3, warns that the instance may use the main's
+- [ ] `lerd instance remove eu` undone within two seconds, by putting
+      `.lerd.yaml` back, has eu served again, and one added and undone as fast
+      is no longer served
 
 ## Sign-off
 
