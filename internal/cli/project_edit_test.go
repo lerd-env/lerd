@@ -159,6 +159,20 @@ func TestSwitchProjectEntry(t *testing.T) {
 		t.Errorf("entry = %s, want web written", r.Entry())
 	}
 
+	// web taking the domain back is no clash, but an instance of the new entry
+	// on the old entry's name would be, so it is refused before any unlink.
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n  web:\n    path: web\n")
+	root, _ = projectRootAt(dir)
+	linked = nil
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName)); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "web"), ".lerd.yaml", "instances:\n  edge: {}\n")
+	unlinked, before = nil, read()
+	if err := SwitchProjectEntry(dir, "web", func(string) bool { return true }); err == nil || !strings.Contains(err.Error(), "an instance of the entry app web serves") || unlinked != nil || read() != before {
+		t.Errorf("instance clash: err = %v, unlinked %v, want it refused before anything changed", err, unlinked)
+	}
+
 	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  acme:\n    path: .\n    entry: true\n  web:\n    path: web\n")
 	unlinked, before = nil, read()
 	if err := SwitchProjectEntry(dir, "web", func(string) bool { return true }); err == nil || !strings.Contains(err.Error(), "only the entry app can be") || unlinked != nil || read() != before {

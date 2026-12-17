@@ -71,7 +71,7 @@ func TestProjectRoot_validateRefusesWhatItCannotLink(t *testing.T) {
 		"bad project":    {"project: Acme Co\napps:\n  web: {path: web, entry: true}\n", "project \"Acme Co\""},
 		"no apps":        {"project: acme\n", "lists no apps"},
 		"slashed domain": {"project: acme\ndomain: a/b\napps:\n  web: {path: web, entry: true}\n", "domain \"a/b\""},
-		"bad site":       {"project: acme\napps:\n  web: {path: web, entry: true, site: Web Site}\n", "apps.web: site \"Web Site\""},
+		"bad site":       {"project: acme\napps:\n  web: {path: web, entry: true, site: \"a/b\"}\n", "apps.web: site \"a/b\""},
 		"shared site":    {"project: acme\napps:\n  web: {path: web, entry: true, site: shop}\n  api: {path: api, site: shop}\n", "both name site shop"},
 	}
 	for name, c := range cases {
@@ -173,5 +173,19 @@ func TestSaveProjectConfig_keepsTheKeysOfARootThatIsTheEntry(t *testing.T) {
 	got, root := FindProjectRoot(dir, "acme")
 	if got != dir || root == nil || root.Validate(dir) != nil {
 		t.Errorf("FindProjectRoot from the entry = %q, %v, want the root itself, valid", got, root)
+	}
+}
+
+// A taken-over site keeps a name any linked site may have, such as one with an
+// underscore or longer than an app's label.
+func TestProjectRoot_validateAcceptsAnyLinkedSiteName(t *testing.T) {
+	long := "my_app_" + strings.Repeat("x", 60)
+	dir := writeProjectRoot(t, "project: acme\napps:\n  web: {path: web, entry: true, site: "+long+"}\n", "web")
+	root, err := LoadProjectRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Validate(dir); err != nil {
+		t.Errorf("Validate = %v, want the site name accepted", err)
 	}
 }

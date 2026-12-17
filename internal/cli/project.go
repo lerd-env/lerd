@@ -155,19 +155,28 @@ func applyProject(dir string, root *config.ProjectRoot, link func(root *config.P
 // site's name or domain, or move its entry while its apps are linked. An app
 // already linked on its own is taken over under its name, as group add does.
 func checkProject(dir string, root *config.ProjectRoot, tld string) error {
+	return checkProjectLayout(dir, root, tld, false)
+}
+
+// checkProjectLayout is checkProject; moving checks the layout a new entry
+// gives the linked apps, whose current names and domains it lets them trade.
+func checkProjectLayout(dir string, root *config.ProjectRoot, tld string, moving bool) error {
 	if s, err := config.FindSiteByPath(dir); err == nil && !root.RootIsEntry() {
 		return fmt.Errorf("the root of project %q is registered as site %s; run lerd unlink %s first", root.Project, s.Name, s.Name)
 	}
+	own := func(s *config.Site) bool {
+		return moving && s.Project == root.Project && (config.SamePath(dir, s.Path) || config.InsideDir(dir, s.Path))
+	}
 	entry := root.AppSiteName(root.AppDir(dir, root.Entry()), root.Entry())
 	for _, s := range projectSites(root.Project) {
-		if s.IsGroupMain() && s.Name != entry {
+		if s.IsGroupMain() && s.Name != entry && !moving {
 			return fmt.Errorf("the entry app of project %q moved off %s; run lerd unlink here, then lerd link", root.Project, s.Name)
 		}
 	}
 	domains := projectAppDomains(root, tld)
 	for _, app := range root.AppNames() {
 		appDir := root.AppDir(dir, app)
-		if s, err := config.FindSite(root.AppSiteName(appDir, app)); err == nil && !config.SamePath(s.Path, appDir) {
+		if s, err := config.FindSite(root.AppSiteName(appDir, app)); err == nil && !config.SamePath(s.Path, appDir) && !own(s) {
 			return fmt.Errorf("app %s takes the name %s, which site %s at %s already has; unlink it first", app, s.Name, s.Name, s.Path)
 		}
 		if s, err := config.FindSiteByPath(appDir); err == nil && s.Project != root.Project {
@@ -178,7 +187,7 @@ func checkProject(dir string, root *config.ProjectRoot, tld string) error {
 				return fmt.Errorf("app %s is site %s, which is in a site group; take it out with lerd group remove or dissolve first", app, s.Name)
 			}
 		}
-		if s, _ := config.IsDomainUsed(domains[app]); s != nil && !config.SamePath(s.Path, appDir) {
+		if s, _ := config.IsDomainUsed(domains[app]); s != nil && !config.SamePath(s.Path, appDir) && !own(s) {
 			return fmt.Errorf("app %s takes the domain %s, which site %s at %s already serves; unlink it first", app, domains[app], s.Name, s.Path)
 		}
 	}

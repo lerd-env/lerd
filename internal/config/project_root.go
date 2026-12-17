@@ -120,7 +120,8 @@ func (r *ProjectRoot) Validate(dir string) error {
 			entries = append(entries, name)
 		}
 		if site := app.Site; site != "" {
-			if !InstanceNamePattern.MatchString(site) {
+			// The registry's own rule, as AddSite applies it, so any linked site's name passes.
+			if ContainsUnitInjectionChars(site) || strings.ContainsRune(site, '/') {
 				return fmt.Errorf("apps.%s: site %q is not a valid site name", name, site)
 			}
 			if other, ok := sites[site]; ok {

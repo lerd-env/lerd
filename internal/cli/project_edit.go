@@ -278,6 +278,9 @@ func SwitchProjectEntry(dir, app string, confirm func(msg string) bool) error {
 	if err := next.Validate(dir); err != nil {
 		return err
 	}
+	if err := checkProjectLayout(dir, next, config.EffectiveTLD(), true); err != nil {
+		return err
+	}
 	var linked bool
 	for _, s := range projectSites(root.Project) {
 		linked = linked || config.SamePath(dir, s.Path) || config.InsideDir(dir, s.Path)
