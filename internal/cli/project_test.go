@@ -69,7 +69,7 @@ func projectFixture(t *testing.T) (dir string, root *config.ProjectRoot) {
 		}
 	}
 	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n  web:\n    path: web\n")
-	prevAssign, prevUnassign := assignSecondaryFn, unassignSecondaryFn
+	prevAssign, prevUnassign, prevLabel := assignSecondaryFn, unassignSecondaryFn, setSecondaryLabelFn
 	assignSecondaryFn = func(main, sec *config.Site, label string, _ bool) error {
 		main.Group = main.Name
 		sec.Group, sec.GroupSubdomain, sec.Domains = main.Name, label, []string{label + "." + main.PrimaryDomain()}
@@ -82,7 +82,17 @@ func projectFixture(t *testing.T) (dir string, root *config.ProjectRoot) {
 		sec.Group, sec.GroupSubdomain, sec.Domains = "", "", []string{filepath.Base(sec.Path) + ".test"}
 		return config.AddSite(*sec)
 	}
-	t.Cleanup(func() { assignSecondaryFn, unassignSecondaryFn = prevAssign, prevUnassign })
+	setSecondaryLabelFn = func(sec *config.Site, label string) error {
+		main, err := config.FindSite(sec.Group)
+		if err != nil {
+			return err
+		}
+		sec.GroupSubdomain, sec.Domains = label, []string{label + "." + main.PrimaryDomain()}
+		return config.AddSite(*sec)
+	}
+	t.Cleanup(func() {
+		assignSecondaryFn, unassignSecondaryFn, setSecondaryLabelFn = prevAssign, prevUnassign, prevLabel
+	})
 	root, err = projectRootAt(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -262,6 +272,36 @@ func TestGroupProjectApps_releasesAnAppNoLongerListed(t *testing.T) {
 	web, _ := config.FindSite("acme-web")
 	if web.Project != "" || web.Group != "" || web.PrimaryDomain() != "web.test" {
 		t.Errorf("web = %+v, want it on its own domain outside the project", web)
+	}
+}
+
+// Renaming an app in the root relabels its subdomain in the group it is
+// already in, as lerd group label does, instead of assigning it again.
+func TestApplyProject_relabelsARenamedApp(t *testing.T) {
+	dir, root := projectFixture(t)
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName)); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n  www:\n    path: web\n    site: acme-web\n")
+	root, _ = projectRootAt(dir)
+	assigned := 0
+	prevAssign := assignSecondaryFn
+	assignSecondaryFn = func(*config.Site, *config.Site, string, bool) error { assigned++; return nil }
+	t.Cleanup(func() { assignSecondaryFn = prevAssign })
+	keep := func(_ *config.ProjectRoot, appDir, _, _, _ string) error {
+		_, err := config.FindSiteByPath(appDir)
+		return err
+	}
+	if err := applyProject(dir, root, keep); err != nil {
+		t.Fatal(err)
+	}
+	web, err := config.FindSiteByPath(filepath.Join(dir, "web"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if assigned != 0 || web.GroupSubdomain != "www" || web.PrimaryDomain() != "www.acme.test" {
+		t.Errorf("web = %+v after %d assignments, want it relabelled www in place", web, assigned)
 	}
 }
 

@@ -360,7 +360,10 @@ func registerProjectApp(root *config.ProjectRoot, appDir, app, domain, tld strin
 }
 
 // Seams for grouping, which rewrites vhosts and reloads nginx.
-var assignSecondaryFn, unassignSecondaryFn = grouping.AssignSecondary, grouping.UnassignSecondary
+var (
+	assignSecondaryFn, unassignSecondaryFn = grouping.AssignSecondary, grouping.UnassignSecondary
+	setSecondaryLabelFn                    = grouping.SetSecondaryLabel
+)
 
 // groupProjectApps puts every linked app but the entry under the entry's
 // domain, then lets an app the project no longer lists go, as lerd group
@@ -382,7 +385,13 @@ func groupProjectApps(dir string, root *config.ProjectRoot, linked []string) err
 		if err != nil {
 			return err
 		}
-		if main.Group != "" && sec.Group == main.Group && sec.GroupSubdomain == app {
+		if main.Group != "" && sec.Group == main.Group {
+			if sec.GroupSubdomain == app {
+				continue
+			}
+			if err := setSecondaryLabelFn(sec, app); err != nil {
+				return fmt.Errorf("renaming app %s: %w", app, err)
+			}
 			continue
 		}
 		if err := assignSecondaryFn(main, sec, app, false); err != nil {
