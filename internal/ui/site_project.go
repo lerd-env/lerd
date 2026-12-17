@@ -108,7 +108,12 @@ func handleSiteProjectEdit(w http.ResponseWriter, r *http.Request, site *config.
 			writeJSON(w, SiteActionResponse{Error: "site " + site.Name + " is not an app of a project"})
 			return
 		}
+		// Matched again here, where it enters the command lerd runs.
 		name := r.URL.Query().Get("name")
+		if !config.InstanceNamePattern.MatchString(name) {
+			writeJSON(w, SiteActionResponse{Error: "apps." + name + ": the name is not a valid host label"})
+			return
+		}
 		streamSteps(w, func(out io.Writer) (string, error) { return "", switchProjectEntryFn(dir, name, out) })
 		return
 	}
@@ -145,7 +150,7 @@ var switchProjectEntryFn = func(dir, name string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return runAtProjectRoot(dir, []string{self, "project", "entry", name, "--yes"}, out)
+	return runAtProjectRoot(dir, []string{self, "project", "entry", "--yes", "--", name}, out)
 }
 
 // runAtProjectRoot runs argv in dir, streaming its output, and fails with the

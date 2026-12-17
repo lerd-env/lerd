@@ -99,7 +99,7 @@ func (r *ProjectRoot) Validate(dir string) error {
 			return fmt.Errorf("apps.%s: the name is not a valid host label (use lowercase letters, digits and hyphens)", name)
 		}
 		clean := filepath.Clean(app.Path)
-		if app.Path == "" || !filepath.IsLocal(clean) && clean != "." {
+		if app.Path == "" || !filepath.IsLocal(clean) {
 			return fmt.Errorf("apps.%s: path %q must name a directory inside the project", name, app.Path)
 		}
 		if clean == "." && !app.Entry {
