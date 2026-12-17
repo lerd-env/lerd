@@ -153,5 +153,13 @@ lerd unlink vmmono-api </dev/null >/dev/null 2>&1
 rm -rf .lerd.yaml public apps/web/.lerd.yaml
 printf '#!/usr/bin/env php\n' >apps/edge/artisan
 check_out "20.20 lerd link at a monorepo's root names its apps and points to lerd project add" "apps/edge hold apps of their own.*lerd project add" bash -c 'lerd link --yes </dev/null 2>&1 | tr "\n" " "'
+# The root stays linked as a plain site; a root file written by hand takes it over.
+printf 'project: vmmono\napps:\n  edge:\n    path: apps/edge\n    entry: true\n' >.lerd.yaml
+root_taken() {
+	lerd link --yes </dev/null >/dev/null 2>&1 &&
+		lerd sites | grep -Eq "^vmmono-edge +vmmono\\.$t" &&
+		! lerd sites | grep -Eq "^vmmono +"
+}
+check "20.23 lerd link at a root linked as a plain site unlinks it and links the apps" root_taken
 lerd unlink </dev/null >/dev/null 2>&1
 cd "$PROJECTS" && rm -rf "$mono"

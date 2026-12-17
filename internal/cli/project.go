@@ -114,6 +114,9 @@ func applyProject(dir string, root *config.ProjectRoot, link func(root *config.P
 	if err := checkProject(dir, root, tld); err != nil {
 		return err
 	}
+	if err := releaseStrayRootSite(dir, root); err != nil {
+		return err
+	}
 	domains := projectAppDomains(root, tld)
 	var linked []string
 	taken := map[string]string{}
@@ -161,11 +164,14 @@ func checkProject(dir string, root *config.ProjectRoot, tld string) error {
 // checkProjectLayout is checkProject; moving checks the layout a new entry
 // gives the linked apps, whose current names and domains it lets them trade.
 func checkProjectLayout(dir string, root *config.ProjectRoot, tld string, moving bool) error {
-	if s, err := config.FindSiteByPath(dir); err == nil && !root.RootIsEntry() {
-		return fmt.Errorf("the root of project %q is registered as site %s; run lerd unlink %s first", root.Project, s.Name, s.Name)
+	stray, err := strayRootSite(dir, root)
+	if err != nil {
+		return err
 	}
+	// The root's own plain site gives its name and domain up to the link.
 	own := func(s *config.Site) bool {
-		return moving && s.Project == root.Project && (config.SamePath(dir, s.Path) || config.InsideDir(dir, s.Path))
+		return stray != nil && s.Name == stray.Name ||
+			moving && s.Project == root.Project && (config.SamePath(dir, s.Path) || config.InsideDir(dir, s.Path))
 	}
 	entry := root.AppSiteName(root.AppDir(dir, root.Entry()), root.Entry())
 	for _, s := range projectSites(root.Project) {
@@ -222,6 +228,43 @@ func recordTakenSites(dir string, root *config.ProjectRoot, names map[string]str
 		return nil
 	}
 	return config.SaveProjectApps(dir, apps)
+}
+
+// strayRootSite is the plain site registered at a root that is no app of its
+// project, such as one linked before the root file was written, or nil. One in
+// a group or another project is refused, as an app in one is.
+func strayRootSite(dir string, root *config.ProjectRoot) (*config.Site, error) {
+	if root.RootIsEntry() {
+		return nil, nil
+	}
+	s, err := config.FindSiteByPath(dir)
+	if err != nil {
+		return nil, nil
+	}
+	if s.Project != "" || s.Group != "" {
+		return nil, fmt.Errorf("the root of project %q is site %s, which is in a project or site group; take it out first", root.Project, s.Name)
+	}
+	return s, nil
+}
+
+// releaseStrayRootSite unlinks the root's plain site, as a root that is no app
+// is never served, so the link takes over the address it held.
+func releaseStrayRootSite(dir string, root *config.ProjectRoot) error {
+	s, err := strayRootSite(dir, root)
+	if err != nil || s == nil {
+		return err
+	}
+	feedback.Line(fmt.Sprintf("the root of project %s was linked as site %s; unlinking it, as its apps serve it now", root.Project, s.Name))
+	if !s.Ignored {
+		if err := unlinkProjectAppFn(s.Name); err != nil {
+			return fmt.Errorf("unlinking the root's site %s: %w", s.Name, err)
+		}
+	}
+	// A parked root's unlink keeps an ignored entry, which would still hold the domain.
+	if _, err := config.FindSite(s.Name); err == nil {
+		return config.RemoveSite(s.Name)
+	}
+	return nil
 }
 
 // projectAppDomains is the domain each app takes within the project.

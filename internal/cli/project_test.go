@@ -187,15 +187,40 @@ func TestApplyProject_refusesAnAppAnInstanceOfTheEntryServes(t *testing.T) {
 	}
 }
 
-func TestApplyProject_refusesARootRegisteredAsASite(t *testing.T) {
+// A root linked as a plain site before its root file was written is no app, so
+// the link unlinks it and the entry takes the domain it held.
+func TestApplyProject_takesOverARootLinkedAsAPlainSite(t *testing.T) {
 	dir, root := projectFixture(t)
-	if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme-root.test"}, Path: dir}); err != nil {
+	if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}); err != nil {
+		t.Fatal(err)
+	}
+	prev := unlinkProjectAppFn
+	t.Cleanup(func() { unlinkProjectAppFn = prev })
+	var unlinked []string
+	unlinkProjectAppFn = func(name string) error { unlinked = append(unlinked, name); return config.RemoveSite(name) }
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, root.SiteName)); err != nil {
+		t.Fatal(err)
+	}
+	edge, _ := config.FindSite("acme-edge")
+	if strings.Join(unlinked, ",") != "acme" || edge == nil || edge.PrimaryDomain() != "acme.test" {
+		t.Errorf("unlinked %v, edge = %+v; want the root's site unlinked and edge on acme.test", unlinked, edge)
+	}
+	if _, err := config.FindSiteByPath(dir); err == nil {
+		t.Error("the root is still registered")
+	}
+}
+
+// A root site in a group is left to it, refused before anything links.
+func TestApplyProject_refusesARootInAGroup(t *testing.T) {
+	dir, root := projectFixture(t)
+	if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme-root.test"}, Path: dir, Group: "acme"}); err != nil {
 		t.Fatal(err)
 	}
 	var linked []string
 	err := applyProject(dir, root, registerApp(t, &linked, root.SiteName))
-	if err == nil || !strings.Contains(err.Error(), "run lerd unlink acme first") || len(linked) != 0 {
-		t.Fatalf("err = %v, linked %v, want the root refused by name", err, linked)
+	if err == nil || !strings.Contains(err.Error(), "is site acme, which is in a project or site group") || len(linked) != 0 {
+		t.Fatalf("err = %v, linked %v, want the grouped root refused before any link", err, linked)
 	}
 }
 
