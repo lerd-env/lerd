@@ -1195,6 +1195,11 @@ _install_with() {
   local d="$BATS_TMPDIR/ports-$$"
   mkdir -p "$d"
   printf '#!/usr/bin/env bash\n[ "$1" = install ] && echo "$*" >> "%s/calls"\nexit 0\n' "$d" > "$d/new-lerd"
+  local XDG_DATA_HOME="$d/data"
+  export XDG_DATA_HOME
+  if [ -n "${FINISHED_INSTALL:-}" ]; then
+    mkdir -p "$d/data/lerd" && echo "$FINISHED_INSTALL" > "$d/data/lerd/installed-version"
+  fi
   chmod +x "$d/new-lerd"
   INSTALL_DIR="$d/bin"
   installed_version() { echo "${ALREADY_INSTALLED:-}"; }
@@ -1265,11 +1270,18 @@ _install_with() {
 }
 
 @test "the port options point an installed lerd at nginx:ports" {
-  ALREADY_INSTALLED=2.0.0
+  ALREADY_INSTALLED=2.0.0 FINISHED_INSTALL=2.0.0
   _install_with --http-port 18080 --https-port 18443
   [ "$status" -eq 1 ]
   [ -z "$calls" ]
   [[ "$output" == *"lerd nginx:ports 18080 18443"* ]]
+}
+
+@test "an install that stopped early can be run again with other ports" {
+  ALREADY_INSTALLED=2.0.0
+  _install_with --http-port 18080 --https-port 18443
+  [ "$status" -eq 0 ]
+  [[ "$calls" == *"--http-port 18080 --https-port 18443"* ]]
 }
 
 @test "apply_php_runtime leaves a container install alone" {

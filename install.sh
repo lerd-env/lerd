@@ -728,8 +728,9 @@ cmd_install() {
   # the only time we offer the desktop app.
   local was_installed; was_installed="$(installed_version)"
 
-  # Moving an installed nginx also rewrites every site, which the command does.
-  if [ -n "$was_installed" ] && [ -n "${HTTP_PORT}${HTTPS_PORT}" ]; then
+  # Moving an installed nginx also rewrites every site, which the command does. A
+  # binary alone can be an install that stopped early, so go by lerd's own record.
+  if [ -s "${XDG_DATA_HOME:-$HOME/.local/share}/lerd/installed-version" ] && [ -n "${HTTP_PORT}${HTTPS_PORT}" ]; then
     die "Lerd is already installed. Change its ports with: lerd nginx:ports ${HTTP_PORT:-80} ${HTTPS_PORT:-443}"
   fi
 
