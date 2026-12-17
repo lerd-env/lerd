@@ -720,23 +720,33 @@ func TestSortPaths(t *testing.T) {
 
 // --- PairIPv6Binds ---
 
-func TestPairIPv6Binds_rewritesBareToDualStack(t *testing.T) {
-	// Bare binds are rewritten to [::] (single dual-stack socket), not
-	// paired. Keeping both 80:80 and [::]:80:80 collides on Linux default
-	// bindv6only=0 and crashes nginx with `bind: address already in use`.
-	in := "[Container]\nNetwork=lerd\nPublishPort=80:80\nPublishPort=443:443\n"
-	out := PairIPv6Binds(in)
-	if !strings.Contains(out, "PublishPort=[::]:80:80") {
-		t.Errorf("expected [::]:80:80, got:\n%s", out)
+func TestPairIPv6Binds_publishesEveryInterfaceAsOneBareBind(t *testing.T) {
+	// Only the bare form answers on both stacks everywhere: podman 6.2 opens
+	// [::] as IPv6 only, and podman 5 refuses 0.0.0.0 next to [::] (#3076).
+	for name, ports := range map[string]string{
+		"bare":                  "PublishPort=80:80\n",
+		"0.0.0.0":               "PublishPort=0.0.0.0:80:80\n",
+		"written by older lerd": "PublishPort=[::]:80:80\n",
+		"bare beside [::]":      "PublishPort=80:80\nPublishPort=[::]:80:80\n",
+		"[::] beside 0.0.0.0":   "PublishPort=[::]:80:80\nPublishPort=0.0.0.0:80:80\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			want := "[Container]\nNetwork=lerd\nPublishPort=80:80\n"
+			if out := PairIPv6Binds("[Container]\nNetwork=lerd\n" + ports); out != want {
+				t.Errorf("got:\n%s\nwant:\n%s", out, want)
+			}
+		})
 	}
-	if !strings.Contains(out, "PublishPort=[::]:443:443") {
-		t.Errorf("expected [::]:443:443, got:\n%s", out)
+}
+
+func TestPairIPv6Binds_exposeToggleRoundTrip(t *testing.T) {
+	loopback := "Network=lerd\nPublishPort=127.0.0.1:443:443\nPublishPort=[::1]:443:443\n"
+	exposed := PairIPv6Binds(BindForLAN(loopback, true))
+	if want := "Network=lerd\nPublishPort=443:443\n"; exposed != want {
+		t.Errorf("exposed:\n%s\nwant:\n%s", exposed, want)
 	}
-	if strings.Contains(out, "PublishPort=80:80\n") || strings.HasSuffix(out, "PublishPort=80:80") {
-		t.Errorf("bare 80:80 must be replaced, not paired (conflicts with [::]:80:80 on bindv6only=0):\n%s", out)
-	}
-	if strings.Contains(out, "PublishPort=443:443\n") || strings.HasSuffix(out, "PublishPort=443:443") {
-		t.Errorf("bare 443:443 must be replaced, not paired:\n%s", out)
+	if back := PairIPv6Binds(BindForLAN(exposed, false)); back != loopback {
+		t.Errorf("unexposed:\n%s\nwant:\n%s", back, loopback)
 	}
 }
 
@@ -758,9 +768,6 @@ func TestPairIPv6Binds_idempotent(t *testing.T) {
 	if once != twice {
 		t.Errorf("PairIPv6Binds is not idempotent:\nonce:\n%s\ntwice:\n%s", once, twice)
 	}
-	if strings.Count(twice, "PublishPort=[::]:80:80") != 1 {
-		t.Errorf("expected exactly one v6 pair, got:\n%s", twice)
-	}
 }
 
 func TestPairIPv6Binds_preservesOperatorOverrides(t *testing.T) {
@@ -768,17 +775,6 @@ func TestPairIPv6Binds_preservesOperatorOverrides(t *testing.T) {
 	out := PairIPv6Binds(in)
 	if out != in {
 		t.Errorf("operator overrides should be preserved verbatim:\nin:\n%s\nout:\n%s", in, out)
-	}
-}
-
-func TestPairIPv6Binds_handles0000(t *testing.T) {
-	in := "Network=lerd\nPublishPort=0.0.0.0:80:80\n"
-	out := PairIPv6Binds(in)
-	if !strings.Contains(out, "PublishPort=[::]:80:80") {
-		t.Errorf("expected [::]:80:80, got:\n%s", out)
-	}
-	if strings.Contains(out, "PublishPort=0.0.0.0:80:80") {
-		t.Errorf("0.0.0.0 must be rewritten, not paired:\n%s", out)
 	}
 }
 
