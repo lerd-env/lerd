@@ -1842,13 +1842,26 @@ func createSQLiteFile(dir string, fw *config.Framework, rel string) (made string
 	if !create {
 		return "", nil
 	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(target, nil, 0o644); err != nil {
+	if made, err := makeEmptyFile(target); err != nil || !made {
 		return "", err
 	}
 	return filepath.Rel(dir, target)
+}
+
+// makeEmptyFile creates file and its directory, and reports whether it did. One
+// the watcher or the app made meanwhile may hold data by now, so it is kept.
+func makeEmptyFile(file string) (bool, error) {
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return false, err
+	}
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, f.Close()
 }
 
 // envWithUpdates is env as it reads once updates are written.
@@ -1885,18 +1898,11 @@ func createInstanceDatabases(cwd string) []error {
 
 // createInstanceSQLiteFiles makes the file of each of the site's instances on
 // SQLite in the checkout at dir, so one whose setup runs no migration still
-// opens a database. A file outside the project is the user's own to manage.
+// opens a database.
 func createInstanceSQLiteFiles(site *config.Site, dir string) []error {
 	fw, _ := config.GetFrameworkForDir(site.Framework, site.Path)
 	var errs []error
-	for _, file := range instanceSQLiteFiles(site) {
-		if filepath.IsAbs(file) {
-			rel, err := filepath.Rel(dir, file)
-			if err != nil || !filepath.IsLocal(rel) {
-				continue
-			}
-			file = rel
-		}
+	for _, file := range instanceSQLiteFilesIn(site, dir) {
 		if _, err := createSQLiteFile(dir, fw, file); err != nil {
 			errs = append(errs, fmt.Errorf("database file %s: %w", file, err))
 		}

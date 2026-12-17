@@ -497,7 +497,7 @@ func SeedWorktreeSQLite(site *config.Site, worktreePath string) (bool, error) {
 func seedInstanceSQLite(site *config.Site, worktreePath string) (bool, error) {
 	fw, _ := config.GetFrameworkForDir(site.Framework, site.Path)
 	seeded := false
-	for _, file := range instanceSQLiteFiles(site) {
+	for _, file := range instanceSQLiteFilesIn(site, worktreePath) {
 		rel, ok := sitedoctor.ExistingSQLiteFile(site.Path, fw, file)
 		if !ok {
 			continue

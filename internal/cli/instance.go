@@ -318,6 +318,25 @@ func instanceSQLiteFiles(site *config.Site) []string {
 	return files
 }
 
+// instanceSQLiteFilesIn are those files relative to the checkout at dir. One
+// outside it is the user's own to manage, so it is left out.
+func instanceSQLiteFilesIn(site *config.Site, dir string) []string {
+	var files []string
+	for _, file := range instanceSQLiteFiles(site) {
+		if filepath.IsAbs(file) {
+			rel, err := filepath.Rel(dir, file)
+			if err != nil {
+				continue
+			}
+			file = rel
+		}
+		if filepath.IsLocal(file) {
+			files = append(files, file)
+		}
+	}
+	return files
+}
+
 // instanceWorktrees are the checkouts of the site's worktrees that serve its
 // instances on SQLite, none on a database server.
 func instanceWorktrees(site *config.Site) []string {

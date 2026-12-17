@@ -216,3 +216,36 @@ func TestSetup_fillsTheWorktreesInstanceFiles(t *testing.T) {
 		t.Errorf("worktree file after setup = %q, want the instance's tables", got)
 	}
 }
+
+// A relative path that leaves the project is the user's own file, as an
+// absolute one outside is: neither made nor copied into a worktree.
+func TestInstanceSQLiteFiles_leaveARelativePathOutsideAlone(t *testing.T) {
+	site, wt := instancesOnSQLite(t, "  eu:\n    env_overrides:\n      DB_DATABASE: ../shared/eu.sqlite\n")
+	outside := filepath.Join(filepath.Dir(site.Path), "shared", "eu.sqlite")
+	if errs := createInstanceSQLiteFiles(site, site.Path); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	if _, err := os.Stat(outside); err == nil {
+		t.Error("made a file outside the project")
+	}
+	writeFixture(t, outside, "shared data")
+	if seeded, err := seedInstanceSQLite(site, wt); err != nil || seeded {
+		t.Errorf("seedInstanceSQLite = %v, %v; want false, nil", seeded, err)
+	}
+}
+
+// The CLI and the watcher can both find the file missing and then make it, so
+// the later one must not empty what the app has written meanwhile.
+func TestMakeEmptyFile_keepsAFileMadeMeanwhile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "database", "eu.sqlite")
+	if made, err := makeEmptyFile(file); err != nil || !made {
+		t.Fatalf("makeEmptyFile = %v, %v; want true, nil", made, err)
+	}
+	writeFixture(t, file, "eu data")
+	if made, err := makeEmptyFile(file); err != nil || made {
+		t.Errorf("makeEmptyFile on a file with data = %v, %v; want false, nil", made, err)
+	}
+	if got, _ := os.ReadFile(file); string(got) != "eu data" {
+		t.Errorf("file = %q, want its data kept", got)
+	}
+}
