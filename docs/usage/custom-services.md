@@ -144,6 +144,11 @@ stop_timeout: 0                        # seconds podman waits after SIGTERM befo
                                        # (a database killed mid-checkpoint replays its WAL on
                                        # the next start). The unit gets this plus 15s.
 
+ready_path: ""                         # HTTP path asked on the first published port. The
+                                       # service counts as ready once it answers 200, e.g.
+                                       # /health. Empty means ready as soon as the
+                                       # container runs.
+
 dashboard: http://localhost:8081       # URL shown as an "Open" button in the web UI
                                        # when the service is active
 

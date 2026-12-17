@@ -746,6 +746,8 @@ and `lerd idle timeout 1m` so each round takes a couple of minutes:
       the next page load is warm with no redirect
 - [ ] Opening a sleeping service's dashboard shows the waking page, then the
       dashboard; adminer wakes its databases with it, mailpit wakes spamassassin
+- [ ] Opening sleeping Typesense Dashboard from the sidebar shows the waking
+      page, then the dashboard already logged in, not its login form
 - [ ] A dashboard left open keeps its service awake past the timeout, and the
       service sleeps once the overlay is closed
 - [ ] A sleeping engine's Databases tab wakes it and lists the databases, with

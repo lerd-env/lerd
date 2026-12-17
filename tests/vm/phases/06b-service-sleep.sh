@@ -84,6 +84,19 @@ check_out "6.18 [partial] a sleeping dashboard answers the waking page first" '<
 check "6.18 [partial] then the dashboard itself" wait_for 90 dash_up
 check "6.18 [partial] adminer wakes its databases with it" unit_active lerd-mysql
 
+# Typesense Dashboard runs on its own port, so lerd wakes it and hands the frame
+# on. Its login is tried once, so typesense has to be serving by then.
+lerd service preset typesense </dev/null >/dev/null 2>&1
+lerd service preset typesense-dashboard </dev/null >/dev/null 2>&1
+lerd service start typesense-dashboard </dev/null >/dev/null 2>&1
+hand_on() { curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H 'Accept: text/html' --max-time 90 "http://127.0.0.1:7073/_svc/typesense-dashboard/"; }
+handed_on() { [ "$(hand_on | cut -d' ' -f1)" = 302 ]; }
+typesense_serves() { [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-TYPESENSE-API-KEY: lerd' http://127.0.0.1:8108/collections)" = 200 ]; }
+check "typesense and its dashboard go to sleep" wait_for 300 bash -c "asleep typesense && asleep typesense-dashboard"
+check_out "6.18 a sleeping dashboard on its own port answers the waking page" '^200 ' hand_on
+check "6.18 then sends the frame on to its port" wait_for 90 handed_on
+check "6.18 typesense serves by the time the frame is sent on" typesense_serves
+
 # The dashboard overlay's heartbeat is a keepalive every few seconds.
 wait_for 240 asleep mysql
 api POST "/api/dashboard/keepalive?name=mysql" >/dev/null
