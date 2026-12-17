@@ -37,16 +37,24 @@ func inContainerReapSnippet(unitName, workerCmd, sitePath string) string {
 }
 
 // gracefulStopSnippet asks unitName's worker in the container to finish its job and
-// exit, and prints the pids it asked: only one that handles SIGTERM, as any other
-// would die mid-job, and only the topmost, as those below it are a job's own.
+// exit, and prints its pid. A worker that does not handle SIGTERM would die mid-job,
+// so it is left alone, and so is all a job started, whatever that handles.
 func gracefulStopSnippet(unitName string) string {
 	tag := podman.ShellQuote(workerTagEnv + "=" + unitName)
-	return `c=" "; for f in $(grep -lsF ` + tag + ` /proc/[0-9]*/environ); do p=${f#/proc/}; p=${p%/environ}; ` +
-		`tr "\0" "\n" 2>/dev/null < "$f" | grep -qxF ` + tag + ` || continue; ` +
+	// PHP shows SIGTERM as handled with or without pcntl, but only pcntl lets a
+	// worker act on it.
+	return `php -m 2>/dev/null | grep -qx pcntl || exit 0; ` +
+		`t=" "; for f in $(grep -lsF ` + tag + ` /proc/[0-9]*/environ); do p=${f#/proc/}; p=${p%/environ}; ` +
+		`tr "\0" "\n" 2>/dev/null < "$f" | grep -qxF ` + tag + ` && t="$t$p "; done; ` +
 		// SIGTERM is bit 0x4000 of SigCgt, held by the mask's fourth hex digit from the end.
-		`grep -qsE "^SigCgt:.*[4-7c-f][0-9a-f]{3}$" /proc/$p/status && c="$c$p "; done; ` +
-		`for p in $c; do q=$p; while q=$(awk "/^PPid:/{print \$2}" /proc/$q/status 2>/dev/null); [ "${q:-0}" -gt 1 ]; do ` +
-		`case "$c" in *" $q "*) continue 2;; esac; done; kill -TERM "$p" 2>/dev/null && echo "$p"; done; :`
+		`handles() { grep -qsE "^SigCgt:.*[4-7c-f][0-9a-f]{3}$" /proc/$1/status; }; ` +
+		// The worker is the topmost tagged process below any shell its command is
+		// wrapped in. One whose parent is pid 1 outlived the job that started it.
+		`for p in $t; do handles "$p" || continue; q=$p; while :; do ` +
+		`q=$(awk "/^PPid:/{print \$2}" /proc/$q/status 2>/dev/null); [ -n "$q" ] && [ "$q" != 1 ] || continue 2; ` +
+		`case "$t" in *" $q "*) ;; *) break;; esac; handles "$q" && continue 2; ` +
+		`case "$(cat /proc/$q/comm 2>/dev/null)" in sh|ash|dash|bash) ;; *) continue 2;; esac; done; ` +
+		`kill -TERM "$p" 2>/dev/null && echo "$p"; done; :`
 }
 
 // longestWord is the most telling word of a command that a process running it

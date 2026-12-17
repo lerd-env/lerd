@@ -75,11 +75,20 @@ func TestGracefulStopSnippet_signalsOnlyAWorkerThatHandlesIt(t *testing.T) {
 	const unit = "lerd-queue-graceful-test"
 	const loop = "touch $0.ready; while :; do sleep 0.05; done\n"
 	const handles = "trap 'touch $0.got; exit 0' TERM\n"
-	start := func(tag, name, body string) {
+	// A worker is told from a shell around it by its name, so one needs its own.
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	php := filepath.Join(dir, "php8")
+	if err := os.Symlink(sh, php); err != nil {
+		t.Fatal(err)
+	}
+	start := func(tag, interpreter, name, body string) {
 		t.Helper()
 		script := filepath.Join(dir, name)
 		writeFixture(t, script, body)
-		cmd := exec.Command("sh", script)
+		cmd := exec.Command(interpreter, script)
 		cmd.Env = append(os.Environ(), workerTagEnv+"="+tag)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		if err := cmd.Start(); err != nil {
@@ -87,33 +96,46 @@ func TestGracefulStopSnippet_signalsOnlyAWorkerThatHandlesIt(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); _ = cmd.Wait() })
 	}
-	signalled := func() []string {
+	signalled := func(module string) []string {
 		t.Helper()
-		out, err := exec.Command("sh", "-c", gracefulStopSnippet(unit)).Output()
+		bin := filepath.Join(dir, "bin-"+module)
+		writeFixture(t, filepath.Join(bin, "php"), "#!/bin/sh\necho "+module+"\n")
+		if err := os.Chmod(filepath.Join(bin, "php"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "-c", gracefulStopSnippet(unit))
+		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		out, err := cmd.Output()
 		if err != nil {
 			t.Fatal(err)
 		}
 		return strings.Fields(string(out))
 	}
 
-	start(unit+"-eu", "other", handles+loop)
-	start(unit, "deaf", loop)
-	waitForFile(t, filepath.Join(dir, "other.ready"))
-	waitForFile(t, filepath.Join(dir, "deaf.ready"))
-	if got := signalled(); len(got) != 0 {
-		t.Fatalf("signalled %v, want nothing before the worker runs", got)
+	writeFixture(t, filepath.Join(dir, "tool"), handles+loop)
+	start(unit+"-eu", php, "other", handles+loop)
+	start(unit, php, "deaf", "sh -c '"+php+" "+filepath.Join(dir, "tool")+"; :' &\n"+loop)
+	for _, name := range []string{"other", "deaf", "tool"} {
+		waitForFile(t, filepath.Join(dir, name+".ready"))
+	}
+	if got := signalled("pcntl"); len(got) != 0 {
+		t.Fatalf("signalled %v, want neither the deaf worker nor the tool its job runs", got)
 	}
 
 	writeFixture(t, filepath.Join(dir, "child"), handles+loop)
-	writeFixture(t, filepath.Join(dir, "worker"), handles+"sh "+filepath.Join(dir, "child")+" &\n"+loop)
-	start(unit, "wrapper", "sh "+filepath.Join(dir, "worker")+"\n:\n")
+	writeFixture(t, filepath.Join(dir, "worker"), handles+php+" "+filepath.Join(dir, "child")+" &\n"+loop)
+	start(unit, "sh", "wrapper", php+" "+filepath.Join(dir, "worker")+"\n:\n")
 	waitForFile(t, filepath.Join(dir, "worker.ready"))
 	waitForFile(t, filepath.Join(dir, "child.ready"))
-	if got := signalled(); len(got) != 1 {
+	// Without pcntl PHP still shows SIGTERM as handled, but dies of it.
+	if got := signalled("mbstring"); len(got) != 0 {
+		t.Fatalf("signalled %v, want nothing where PHP has no pcntl", got)
+	}
+	if got := signalled("pcntl"); len(got) != 1 {
 		t.Fatalf("signalled %v, want the one worker", got)
 	}
 	waitForFile(t, filepath.Join(dir, "worker.got"))
-	for _, name := range []string{"other", "child"} {
+	for _, name := range []string{"other", "tool", "child"} {
 		if _, err := os.Stat(filepath.Join(dir, name+".got")); err == nil {
 			t.Errorf("%s was signalled too", name)
 		}
