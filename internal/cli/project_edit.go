@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
@@ -204,6 +205,23 @@ func NewProjectCmd() *cobra.Command {
 			return runProjectEdit(edit, func(site *config.Site) (string, error) { return EditProject(site, edit) })
 		},
 	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "list",
+		Short: "List the apps of the current site's project, their paths and domains",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			dir, err := projectDirForCwd()
+			if err != nil {
+				return err
+			}
+			root, err := projectRootAt(dir)
+			if err != nil {
+				return err
+			}
+			fmt.Print(projectAppList(dir, root, config.EffectiveTLD()))
+			return nil
+		},
+	})
 	var yes bool
 	entry := &cobra.Command{
 		Use:   "entry <app>",
@@ -333,4 +351,23 @@ func runProjectEdit(edit ProjectEdit, onSite func(*config.Site) (string, error))
 	}
 	feedback.Begin()
 	return runProjectLink(dir, root)
+}
+
+// projectAppList is lerd project list: each app, the entry first, with its path
+// from the root and the domain it answers on, or that it is not linked.
+func projectAppList(dir string, root *config.ProjectRoot, tld string) string {
+	domains := projectAppDomains(root, tld)
+	var b strings.Builder
+	for _, app := range root.AppNames() {
+		domain := domains[app]
+		if _, err := config.FindSiteByPath(root.AppDir(dir, app)); err != nil {
+			domain += " (not linked)"
+		}
+		mark := ""
+		if app == root.Entry() {
+			mark = "  entry"
+		}
+		fmt.Fprintf(&b, "  %s  %s  %s%s\n", app, filepath.Clean(root.Apps[app].Path), domain, mark)
+	}
+	return b.String()
 }

@@ -88,6 +88,7 @@ Setup steps include common tasks (composer install, npm install, lerd env) plus 
 | `lerd instance list` | List the instances of the current site and their domains |
 | `lerd project add <app> <path>` | Add the app at `<path>`, from the project's root, to the current site's [project](../usage/projects.md) and link it there; a site in no project starts one with itself as the entry |
 | `lerd project remove <app>` | Take an app out of the current site's project, back to a domain of its own |
+| `lerd project list` | List the apps of the current site's project, the entry first, with their paths and domains |
 | `lerd project entry <app>` | Make an app the project's entry, after asking: its apps are unlinked at the root and linked again on their new addresses; `--yes` skips the question |
 | `lerd link` at a project's root | Link every app of the [project](../usage/projects.md) and group them under its domain; `lerd unlink`, `lerd pause` and `lerd unpause` there act on every app |
 | `lerd unlink [name]` | Stop serving the site; defaults to the site in the current directory, and naming one is the way to unlink a site whose directory has moved or been deleted |

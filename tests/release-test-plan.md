@@ -2175,6 +2175,8 @@ from a site at its root with `lerd project add`.
 - [ ] With `vmmono`'s root still linked as a plain site, a root `.lerd.yaml`
       written by hand and `lerd link` there unlink the root's site and link
       `edge` as the entry on `vmmono.<tld>`, with no refusal
+- [ ] `lerd project list` at `vmproj`'s root lists `edge` first as the entry,
+      then `server` and `web`, each with its path and domain
 
 ## Sign-off
 

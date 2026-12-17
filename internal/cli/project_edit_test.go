@@ -179,3 +179,16 @@ func TestSwitchProjectEntry(t *testing.T) {
 		t.Errorf("root entry: err = %v, unlinked %v, want it refused before anything changed", err, unlinked)
 	}
 }
+
+// lerd project list names each app, the entry first and marked, with its path
+// and domain, and says which app is not linked.
+func TestProjectAppList(t *testing.T) {
+	dir, root := projectFixture(t)
+	if err := config.AddSite(config.Site{Name: "acme-edge", Domains: []string{"acme.test"}, Path: filepath.Join(dir, "edge"), Project: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	want := "  edge  edge  acme.test  entry\n  web  web  web.acme.test (not linked)\n"
+	if got := projectAppList(dir, root, "test"); got != want {
+		t.Errorf("list =\n%s\nwant\n%s", got, want)
+	}
+}
