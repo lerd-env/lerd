@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -144,5 +145,80 @@ func TestWorktreeIndex_ResolvesAWorktreeInstanceHost(t *testing.T) {
 	}
 	if got, ok := resolveHostToSite("feat.eu.myapp.test"); !ok || got != wtKey("myapp", "myapp-feat") {
 		t.Errorf("idle key = %q (ok=%v), want %q", got, ok, wtKey("myapp", "myapp-feat"))
+	}
+}
+
+// Traffic to a subdomain only nginx's wildcard serves counts as its site's, or
+// its worktree's under a worktree's domain, so it keeps that one awake and timed.
+func TestResolveHost_wildcardSubdomains(t *testing.T) {
+	seedSiteWithWorktree(t, []gitpkg.Worktree{{
+		Branch: "feat", Path: "/srv/myapp-feat", Domain: "feat.myapp.test",
+	}}, nil).refresh()
+
+	for host, want := range map[string][2]string{
+		"tenant.myapp.test":      {"myapp", "myapp"},
+		"tenant.feat.myapp.test": {wtKey("myapp", "myapp-feat"), reqstats.Key("myapp", "feat")},
+	} {
+		if got, ok := resolveHostToSite(host); !ok || got != want[0] {
+			t.Errorf("idle key of %s = %q (ok=%v), want %q", host, got, ok, want[0])
+		}
+		if got, ok := resolveHostToStatsKey(host); !ok || got != want[1] {
+			t.Errorf("stats key of %s = %q (ok=%v), want %q", host, got, ok, want[1])
+		}
+	}
+}
+
+// A service's own domain may sit under a site's, and nginx serves its exact name
+// ahead of the site's wildcard, so it stays the service's traffic.
+func TestResolveHostToSite_serviceDomainUnderASite(t *testing.T) {
+	seedSiteWithWorktree(t, nil, nil).refresh()
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Services = map[string]config.ServiceConfig{"mailpit": {Domain: "mail.myapp.test"}}
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := resolveHostToSite("mail.myapp.test"); !ok || got != svcKey("mailpit") {
+		t.Errorf("idle key = %q (ok=%v), want %q", got, ok, svcKey("mailpit"))
+	}
+	if got, ok := resolveHostToStatsKey("mail.myapp.test"); ok {
+		t.Errorf("stats key = %q, want the service's traffic left out of the site's timing", got)
+	}
+}
+
+// A worker's host is an exact name with no wildcard of its own, so what is under
+// it, and the host itself, belong to the instance whose domain it sits on.
+func TestResolveHostToStatsKey_underAnInstancesWorkerHost(t *testing.T) {
+	seedSiteWithWorktree(t, nil, nil).refresh()
+	dir := t.TempDir()
+	proj := &config.ProjectConfig{
+		Framework: "laravel",
+		Instances: map[string]config.InstanceConfig{"eu": {Workers: &[]string{"docs"}}},
+		CustomWorkers: map[string]config.FrameworkWorker{
+			"docs": {Command: "npx vitepress dev", Proxy: &config.WorkerProxy{Subdomain: "docs"}},
+		},
+	}
+	if err := config.SaveProjectConfig(dir, proj); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "shop", Path: dir, Domains: []string{"shop.test"}, Framework: "laravel"}); err != nil {
+		t.Fatal(err)
+	}
+	site, err := config.FindSiteByDomain("shop.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hosts := config.WorkerSubdomainHosts(*site); !slices.Contains(hosts, "docs.eu.shop.test") {
+		t.Fatalf("worker hosts = %v, want docs.eu.shop.test among them", hosts)
+	}
+	for _, host := range []string{"docs.eu.shop.test", "tenant.docs.eu.shop.test"} {
+		if got, ok := resolveHostToStatsKey(host); !ok || got != reqstats.InstanceKey("shop", "", "eu") {
+			t.Errorf("stats key of %s = %q (ok=%v), want %q", host, got, ok, reqstats.InstanceKey("shop", "", "eu"))
+		}
+	}
+	if got, ok := resolveHostToStatsKey("tenant.docs.shop.test"); !ok || got != "shop" {
+		t.Errorf("stats key of tenant.docs.shop.test = %q (ok=%v), want shop", got, ok)
 	}
 }

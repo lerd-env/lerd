@@ -4168,10 +4168,11 @@ func applyDomainChange(w http.ResponseWriter, site *config.Site, oldPrimary stri
 var unpauseSite = cli.UnpauseSite
 
 // siteForAction resolves the site an action names. Unpause comes from the
-// paused page, which any of the site's hosts may show, an instance's included.
+// paused page, which any host nginx serves the site on may show, a wildcard
+// subdomain's included.
 func siteForAction(action, domain string) (*config.Site, error) {
 	if action == "unpause" {
-		return config.FindSiteByHost(domain)
+		return config.FindSiteServingHost(domain)
 	}
 	return config.FindSiteByDomain(domain)
 }

@@ -103,7 +103,7 @@ func handleWakeHold(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(wakeHoldFailed)
 		return
 	}
-	site, err := config.FindSiteByHost(host)
+	site, err := config.FindSiteServingHost(host)
 	if err != nil || site == nil {
 		w.WriteHeader(wakeHoldFailed)
 		return
