@@ -132,6 +132,43 @@ func TestWorktreeDBName_underscoreSlug(t *testing.T) {
 	}
 }
 
+// A long branch must still name a database both MySQL (64) and PostgreSQL (63)
+// accept, and two branches sharing a long prefix must not collide.
+func TestWorktreeDBName_fitsTheIdentifierLimit(t *testing.T) {
+	parent := "acme_customer_portal"
+	a := WorktreeDBName(parent, "feature-jira-123-implement-new-checkout-for-paypal")
+	b := WorktreeDBName(parent, "feature-jira-123-implement-new-checkout-for-stripe")
+	for _, name := range []string{a, b} {
+		if len(name) > 63 {
+			t.Errorf("%q is %d characters, want at most 63", name, len(name))
+		}
+		if err := config.ValidateDatabaseName(name); err != nil {
+			t.Errorf("ValidateDatabaseName(%q): %v", name, err)
+		}
+		if !strings.HasPrefix(name, parent+"_feature_jira_123") {
+			t.Errorf("%q lost its readable prefix", name)
+		}
+	}
+	if a == b {
+		t.Errorf("both branches got %q", a)
+	}
+	if a != WorktreeDBName(parent, "feature-jira-123-implement-new-checkout-for-paypal") {
+		t.Error("the name is not stable across calls")
+	}
+}
+
+// A 63 character name is PostgreSQL's limit and stays as it is; one character
+// more is cut, since PostgreSQL would otherwise cut it differently.
+func TestWorktreeDBName_capsAt63(t *testing.T) {
+	fits := "acme_eu_" + strings.Repeat("x", 63-len("acme_eu_"))
+	if got := WorktreeDBName("acme_eu", fits[len("acme_eu_"):]); got != fits {
+		t.Errorf("63 character name = %q, want it unchanged", got)
+	}
+	if got := WorktreeDBName("acme_eu", strings.Repeat("x", 64-len("acme_eu_"))); len(got) > 63 {
+		t.Errorf("64 character name became %q, %d characters, want at most 63", got, len(got))
+	}
+}
+
 // A worktree's running workers hold the database connection they started with,
 // so moving the worktree to another database restarts them onto the new one.
 func TestSetWorktreeDBIsolated_restartsTheWorktreesWorkers(t *testing.T) {

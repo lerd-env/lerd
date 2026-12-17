@@ -2,11 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/envfile"
@@ -345,10 +348,21 @@ func EnsureWorktreeIsolatedDB(site *config.Site, branch, worktreePath string) (b
 	return true, nil
 }
 
-// WorktreeDBName mirrors the projectDBName convention so a parent named
-// "acme_app" with branch "feat-x" becomes "acme_app_feat_x".
+// worktreeDBNameMax is PostgreSQL's identifier limit, one under MySQL's, so the
+// name a worktree gets works on either engine.
+const worktreeDBNameMax = 63
+
+// WorktreeDBName mirrors the projectDBName convention ("acme_app" + "feat-x" is
+// "acme_app_feat_x"). A name past the limit is cut and ends in a hash of the
+// full one, so long branches sharing a prefix still get databases of their own.
 func WorktreeDBName(parentDB, branch string) string {
-	return parentDB + "_" + config.SiteSlug(branch)
+	name := parentDB + "_" + config.SiteSlug(branch)
+	if len(name) <= worktreeDBNameMax {
+		return name
+	}
+	sum := sha256.Sum256([]byte(name))
+	suffix := "_" + hex.EncodeToString(sum[:4])
+	return strings.TrimRight(name[:worktreeDBNameMax-len(suffix)], "_") + suffix
 }
 
 func resolveCloneSource(site *config.Site, branch, source, parentDB string) string {
