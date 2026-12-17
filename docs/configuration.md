@@ -57,10 +57,12 @@ nginx:
   https_port: 443      # service already owns 80/443; nginx still listens on
                        # 80/443 inside its container, so only the host side
                        # moves and sites are then reached at
-                       # https://myapp.test:10443. Applied on the next
-                       # `lerd start` or `lerd install`. On Linux, going
-                       # back below 1024 needs `lerd install`, which asks
-                       # for sudo if the system doesn't allow that port yet.
+                       # https://myapp.test:10443. Change them with
+                       # `lerd nginx:ports`, which applies them at once and
+                       # moves each site's APP_URL along. An
+                       # edit here is applied by the next `lerd start`, or
+                       # by `lerd install` when going back below 1024 on
+                       # Linux, which can need sudo.
   request_timeout: 60   # optional, default 60. Seconds nginx waits on a slow
                         # request before returning 504. Maps to
                         # fastcgi_read_timeout/fastcgi_send_timeout for PHP-FPM

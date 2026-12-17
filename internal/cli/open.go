@@ -27,11 +27,7 @@ func worktreeURL(site *config.Site, branch string) string {
 	if err != nil {
 		return ""
 	}
-	scheme := "http"
-	if site.Secured {
-		scheme = "https"
-	}
-	return scheme + "://" + domain
+	return config.SiteURL(domain, site.Secured)
 }
 
 func runOpen(_ *cobra.Command, args []string) error {

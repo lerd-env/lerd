@@ -72,7 +72,7 @@ func TestTunnelCommandUsesResolvedBinary(t *testing.T) {
 	brew := withBrewOnlyTunnelTools(t, "cloudflared")
 
 	cmd, stop, err := buildTunnelCommand(&shareTool{mode: shareModeCloudflare}, "",
-		shareTarget{name: "demo", domain: "demo.test"}, 80, 443, true)
+		shareTarget{name: "demo", domain: "demo.test"}, true)
 	if err != nil {
 		t.Fatalf("buildTunnelCommand() = %v", err)
 	}

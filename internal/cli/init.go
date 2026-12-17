@@ -1337,11 +1337,7 @@ func settledRegistration(cwd string) (config.Site, bool) {
 // siteAddress is the URL a site answers on, for the line that reports a link
 // there was no need to run.
 func siteAddress(site config.Site) string {
-	scheme := "http"
-	if site.Secured {
-		scheme = "https"
-	}
-	return scheme + "://" + site.PrimaryDomain()
+	return config.SiteURL(site.PrimaryDomain(), site.Secured)
 }
 
 func applyProjectConfig(cwd string) error {

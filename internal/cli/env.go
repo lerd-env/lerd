@@ -152,8 +152,10 @@ func applyServiceDomainEnv(updates map[string]string, domains map[string]string,
 			}
 		}
 		// The container port survives the host swap ("https://rustfs.test:9000"),
-		// and nginx serves the domain on 443; strip what the scheme now implies.
-		rewritten = stripServiceDomainPorts(rewritten, domains)
+		// while the domain is served on nginx's.
+		for _, name := range names {
+			rewritten = config.SetServiceURLPort(rewritten, domains[name])
+		}
 		if rewritten != value {
 			updates[key] = rewritten
 		}
@@ -172,31 +174,6 @@ func rewriteContainerURL(value, name, target string, served int) string {
 		}
 		return target + sub[1] + sub[3]
 	})
-}
-
-// stripServiceDomainPorts removes an explicit port left on a service domain by
-// the rewrite above. Scoped to the domains lerd itself just substituted, so a
-// port on any other host in the value is untouched.
-func stripServiceDomainPorts(value string, domains map[string]string) string {
-	for _, domain := range domains {
-		prefix := "https://" + domain + ":"
-		for {
-			i := strings.Index(value, prefix)
-			if i < 0 {
-				break
-			}
-			rest := value[i+len(prefix):]
-			j := 0
-			for j < len(rest) && rest[j] >= '0' && rest[j] <= '9' {
-				j++
-			}
-			if j == 0 {
-				break
-			}
-			value = value[:i+len("https://"+domain)] + rest[j:]
-		}
-	}
-	return value
 }
 
 // followPublishedPort points a localhost URL a preset declares at the port the
@@ -1428,7 +1405,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	url := resolveAppURL(cwd, site)
 	declaredURL := false
 	if branch != "" {
-		url = scheme + "://" + domain
+		url = config.SiteURL(domain, site.Secured)
 		// Mirrors the watcher's EnsureWorktreeEnv: the map reaches dotenv files
 		// only, and a key it declares wins even when empty.
 		if envFormat == envfile.FormatDotenv {
@@ -2042,11 +2019,7 @@ func siteURL(path string) string {
 	}
 	for _, s := range reg.Sites {
 		if config.SamePath(s.Path, path) {
-			scheme := "http"
-			if s.Secured {
-				scheme = "https"
-			}
-			return scheme + "://" + s.PrimaryDomain()
+			return config.SiteURL(s.PrimaryDomain(), s.Secured)
 		}
 	}
 	return ""
@@ -2310,11 +2283,10 @@ func reverbEnvUpdates(envMap map[string]string, domain string, secured bool, sit
 
 	// VITE_ vars — browser-side (Echo → nginx → Reverb).
 	// Use the site's domain and external port so the browser can connect via nginx.
-	externalPort := "80"
+	externalPort := strconv.Itoa(config.PublicPort(secured))
 	externalScheme := "http"
 	if secured {
 		externalScheme = "https"
-		externalPort = "443"
 	}
 	appKey := envMap["REVERB_APP_KEY"]
 	if v, ok := updates["REVERB_APP_KEY"]; ok {

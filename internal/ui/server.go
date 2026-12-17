@@ -36,6 +36,7 @@ import (
 	"github.com/geodro/lerd/internal/cfgedit"
 	"github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/dashboard"
 	"github.com/geodro/lerd/internal/dns"
 	"github.com/geodro/lerd/internal/envfile"
 	"github.com/geodro/lerd/internal/eventbus"
@@ -574,17 +575,31 @@ func Start(currentVersion string) error {
 	return http.Serve(ln, handler)
 }
 
-var allowedCORSOrigins = map[string]bool{
-	"http://lerd.localhost":  true,
-	"https://lerd.localhost": true,
-	"http://localhost:7073":  true,
-	"http://127.0.0.1:7073":  true,
+// siteURLPort is the port a site's address names, 0 when it is the scheme's own.
+func siteURLPort(secured bool) int {
+	port := config.PublicPort(secured)
+	if (secured && port == 443) || (!secured && port == 80) {
+		return 0
+	}
+	return port
+}
+
+// isDashboardOrigin reports whether origin is one the dashboard is served on:
+// its vhost on nginx's ports, or lerd-ui's own port on loopback.
+func isDashboardOrigin(origin string) bool {
+	switch origin {
+	case "":
+		return false
+	case "http://localhost:7073", dashboard.DirectURL:
+		return true
+	}
+	return origin == dashboard.VhostURL() || origin == config.SiteURL(dashboard.Host, true)
 }
 
 func withCORS(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		if allowedCORSOrigins[origin] {
+		if isDashboardOrigin(origin) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, "+csrfHeader)
@@ -1035,6 +1050,7 @@ type SiteResponse struct {
 	NodeVersion        string         `json:"node_version"`
 	JSRuntime          string         `json:"js_runtime,omitempty"`
 	TLS                bool           `json:"tls"`
+	URLPort            int            `json:"url_port,omitempty"` // the port in the site's address when nginx is off 80 and 443
 	Framework          string         `json:"framework"`
 	FPMRunning         bool           `json:"fpm_running"`
 	IsLaravel          bool           `json:"is_laravel"`
@@ -1366,6 +1382,7 @@ func buildSites() ([]SiteResponse, error) {
 			NodeVersion:          e.NodeVersion,
 			JSRuntime:            projectJSRuntime(e.Path),
 			TLS:                  e.Secured,
+			URLPort:              siteURLPort(e.Secured),
 			Framework:            e.FrameworkName,
 			IsLaravel:            e.FrameworkName == "laravel",
 			FrameworkLabel:       e.FrameworkLabel,
@@ -4578,11 +4595,7 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "stripe:start":
-		scheme := "http"
-		if site.Secured {
-			scheme = "https"
-		}
-		go cli.StripeStartForSite(site.Name, site.Path, scheme+"://"+site.PrimaryDomain()) //nolint:errcheck
+		go cli.StripeStartForSite(site.Name, site.Path, config.SiteURL(site.PrimaryDomain(), site.Secured)) //nolint:errcheck
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "stripe:stop":

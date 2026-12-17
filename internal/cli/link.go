@@ -260,14 +260,10 @@ func printLinkSummary(site config.Site, start time.Time, wroteDataSource bool) {
 	}
 	feedback.Success("linked", time.Since(start))
 
-	scheme := "http"
-	if site.Secured {
-		scheme = "https"
-	}
-	sum := feedback.NewSummary().Row("Site", feedback.Val(scheme+"://"+site.PrimaryDomain()))
+	sum := feedback.NewSummary().Row("Site", feedback.Val(config.SiteURL(site.PrimaryDomain(), site.Secured)))
 	instances, instErr := site.Instances()
 	for _, inst := range instances {
-		sum.Row("Instance", inst.Name+" · "+feedback.Val(scheme+"://"+inst.PrimaryDomain()))
+		sum.Row("Instance", inst.Name+" · "+feedback.Val(config.SiteURL(inst.PrimaryDomain(), site.Secured)))
 	}
 	switch {
 	case site.HostPort > 0:
@@ -563,11 +559,7 @@ func startWorkersForSite(site *config.Site, workers []string, phpVersion string)
 	// return so it survives even on a site lerd has no framework definition for.
 	for _, w := range workers {
 		if w == "stripe" {
-			scheme := "http"
-			if site.Secured {
-				scheme = "https"
-			}
-			baseURL := scheme + "://" + site.PrimaryDomain()
+			baseURL := config.SiteURL(site.PrimaryDomain(), site.Secured)
 			if err := StripeStartForSite(site.Name, site.Path, baseURL); err != nil {
 				feedback.Warn("starting stripe listener: %v", err)
 			}

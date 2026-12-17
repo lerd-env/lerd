@@ -178,6 +178,7 @@ func main() {
 	root.AddCommand(cli.NewTestCmd())
 	root.AddCommand(cli.NewVendorBinCmd())
 	root.AddCommand(cli.NewNginxCmd())
+	root.AddCommand(cli.NewNginxPortsCmd())
 	root.AddCommand(cli.NewEnvCmd())
 	root.AddCommand(cli.NewEnvRestoreCmd())
 	root.AddCommand(cli.NewEnvOverrideCmd())

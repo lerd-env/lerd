@@ -30,7 +30,7 @@ func TestGenerateServiceProxyVhost_ForwardsTheRequestedHostOverTLS(t *testing.T)
 		"ssl_certificate /etc/nginx/certs/rustfs.test.crt;",
 		`set $backend "lerd-rustfs";`,
 		"proxy_pass http://$backend:9000;",
-		"proxy_set_header Host $host;",
+		"proxy_set_header Host $http_host;",
 		"return 301 https://$host$request_uri;",
 		"client_max_body_size 0;",
 	} {

@@ -406,13 +406,13 @@ func EnsureWorktreeEnv(mainRepoPath, worktreePath, worktreeDomain string, secure
 	// url_key: none opts out (Magento keeps its base URL in the database), so the
 	// seeded file is left as copied and only its database credentials carry over.
 	if !strings.EqualFold(urlKey, "none") {
-		updates[urlKey] = scheme + "://" + worktreeDomain
+		updates[urlKey] = config.SiteURL(worktreeDomain, secured)
 	}
 	// worktree_url_keys point the seeded file at the worktree's own domain even
 	// when url_key is none, so a database-hosted base URL (Magento) is overridden
 	// and the worktree serves itself instead of redirecting to the parent.
 	for _, k := range worktreeURLKeys {
-		updates[k] = scheme + "://" + worktreeDomain + "/"
+		updates[k] = config.SiteURL(worktreeDomain, secured) + "/"
 	}
 
 	// env_overrides are dotenv KEY=VALUE templates (Laravel multi-tenancy and

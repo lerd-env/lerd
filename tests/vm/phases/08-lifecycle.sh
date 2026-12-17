@@ -537,3 +537,26 @@ sed -i 's/- x$(id>marker)\./- vmolddomain./' "$HOME/.local/share/lerd/sites.yaml
 (cd "$old_dir" && lerd unlink </dev/null >/dev/null 2>&1)
 rm -f "$old_fw"
 rm -rf "${PROJECTS:?}/vmolddomain"
+
+# A port someone else holds is refused before nginx is touched.
+python3 -m http.server 18443 --bind 127.0.0.1 >/dev/null 2>&1 &
+holder=$!
+wait_for 10 curl -s -o /dev/null http://127.0.0.1:18443/
+check_out "8.44 a taken port is refused and nginx stays on its ports" 'already in use.*HTTPS: 443' bash -c 'lerd nginx:ports 18080 18443 2>&1; lerd nginx:ports'
+kill "$holder"
+wait "$holder" 2>/dev/null
+check "lerd nginx:ports moves nginx to high ports" lerd nginx:ports 18080 18443
+port_suffix=:18443
+[ "${url%%:*}" = http ] && port_suffix=:18080
+expect_200 "8.44" "$url$port_suffix"
+if [ "${url%%:*}" = https ]; then
+	check_out "8.44 plain HTTP redirects to the new HTTPS port" "https://$host_name:18443" curl -s --max-time 10 -o /dev/null -w '%{redirect_url}' "http://$host_name:18080"
+fi
+moved_url=$(sed -n 's/^APP_URL=//p' "$DEMO_DIR/.env" | tr -d '"')
+check "8.44 APP_URL names the new port" test "$moved_url" = "$url$port_suffix"
+check_out "8.44 the site's own PHP reaches it at that address" '^200' lerd php -r 'stream_context_set_default(["ssl" => ["verify_peer" => false, "verify_peer_name" => false]]); echo substr(get_headers($argv[1])[0], 9, 3);' "$url$port_suffix"
+check_out "8.44 the dashboard answers on the new port" '^200$' curl -s --max-time 10 -o /dev/null -w '%{http_code}' http://lerd.localhost:18080/
+check_out "8.44 and gives sites the port to open on" '"url_port":18' curl -s --max-time 10 http://127.0.0.1:7073/api/sites
+check "lerd nginx:ports default brings 80 and 443 back" lerd nginx:ports default
+check "8.44 APP_URL drops the port again" grep -qE "^APP_URL=\"?$url\"?\$" "$DEMO_DIR/.env"
+expect_200 "$url"

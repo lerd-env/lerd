@@ -102,7 +102,7 @@ func TestVhostClaimRoundTripKeepsLerdLocalhostWorking(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, viaVhost(http.MethodGet, back.RequestURI()))
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != dashboard.VhostURL+"/_svc/mailpit/" {
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != dashboard.VhostURL()+"/_svc/mailpit/" {
 		t.Fatalf("redeem: status = %d, Location = %q", rec.Code, rec.Header().Get("Location"))
 	}
 	cookies := rec.Result().Cookies()
@@ -178,7 +178,7 @@ func TestVhostClaimRedirectStaysOnTheVhost(t *testing.T) {
 		"/./\\evil.example/?x=1":    "/",
 		"/_svc/x/?c=App\\Models\\A": "/_svc/x/?c=App\\Models\\A",
 	} {
-		want = dashboard.VhostURL + want
+		want = dashboard.VhostURL() + want
 		target := "/?" + vhostClaimParam + "=" + vhostClaims.issue() + "&next=" + url.QueryEscape(next)
 		rec := httptest.NewRecorder()
 		claimChain(&nextHandler{}).ServeHTTP(rec, viaVhost(http.MethodGet, target))

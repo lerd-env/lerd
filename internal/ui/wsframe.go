@@ -56,7 +56,7 @@ func wsOriginAllowed(r *http.Request) bool {
 	if origin == "" {
 		return true
 	}
-	if allowedCORSOrigins[origin] {
+	if isDashboardOrigin(origin) {
 		return true
 	}
 	u, err := url.Parse(origin)

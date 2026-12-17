@@ -163,7 +163,7 @@ service stays reachable at lerd-<name> on the podman network either way.`,
 			}
 			if len(args) == 1 {
 				if current := config.ServiceDomain(name); current != "" {
-					fmt.Printf("%s is served at https://%s -> port %d%s\n", name, current,
+					fmt.Printf("%s is served at %s -> port %d%s\n", name, config.SiteURL(current, true),
 						serviceops.ServiceDomainPort(name), corsSuffix(name))
 					return nil
 				}
@@ -180,7 +180,7 @@ service stays reachable at lerd-<name> on the podman network either way.`,
 					return err
 				}
 			}
-			feedback.Done("serving " + feedback.Val(name) + " at https://" + domain + corsSuffix(name))
+			feedback.Done("serving " + feedback.Val(name) + " at " + config.SiteURL(domain, true) + corsSuffix(name))
 			syncServiceDomainSites(name, affected)
 			return nil
 		},
@@ -217,7 +217,7 @@ func adoptDefaultServiceDomains() {
 		// Resolved after the adoption on purpose: the sites still name the
 		// container at this point, which is what the lookup matches on.
 		sites := config.SitesUsingService(service)
-		step := feedback.Start("serving " + feedback.Val(service) + " at https://" + config.ServiceDomain(service))
+		step := feedback.Start("serving " + feedback.Val(service) + " at " + serviceops.ServiceDomainURL(service))
 		step.OK("")
 		syncServiceDomainSites(service, sites)
 	}
@@ -841,8 +841,8 @@ stopped, removed, exposed, or pinned with the usual service subcommands.`,
 				return err
 			}
 			fmt.Printf("Installed preset %q. Start it with: lerd service start %s\n", svc.Name, svc.Name)
-			if domain := config.ServiceDomain(svc.Name); domain != "" {
-				fmt.Printf("Served at: https://%s\n", domain)
+			if url := serviceops.ServiceDomainURL(svc.Name); url != "" {
+				fmt.Printf("Served at: %s\n", url)
 			}
 			if svc.Dashboard != "" {
 				fmt.Printf("Dashboard: %s\n", svc.Dashboard)

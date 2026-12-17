@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Site } from '$stores/sites';
+  import { siteURL, type Site } from '$stores/sites';
   import { m } from '../../paraglide/messages.js';
 
   interface Props {
@@ -13,10 +13,6 @@
   const conflicts = $derived(site.conflicting_domains || []);
   const count = $derived(extras.length + conflicts.length);
   const hasConflicts = $derived(conflicts.length > 0);
-
-  function scheme(): string {
-    return site.tls ? 'https://' : 'http://';
-  }
 </script>
 
 {#if count > 0}
@@ -45,7 +41,7 @@
         <div class="bg-gray-900 dark:bg-gray-800 text-white text-xs rounded-lg px-3 py-2 shadow-lg whitespace-nowrap">
         {#each extras as d (d)}
           <a
-            href={scheme() + d}
+            href={siteURL(site, d)}
             target="_blank"
             rel="noopener"
             class="flex items-center gap-1.5 py-0.5 font-mono text-white hover:text-lerd-red transition-colors cursor-pointer"

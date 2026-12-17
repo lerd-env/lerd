@@ -169,7 +169,7 @@ func sharedProxy(t *testing.T, site http.HandlerFunc, s *shareStorage) int {
 	t.Helper()
 	backend := httptest.NewServer(site)
 	t.Cleanup(backend.Close)
-	port, stop, err := startHostProxy("mysite.test", proxyPort(t, backend.URL), 0, false, s)
+	port, stop, err := startHostProxy("mysite.test", onPort(proxyPort(t, backend.URL)), false, s)
 	if err != nil {
 		t.Fatalf("startHostProxy: %v", err)
 	}

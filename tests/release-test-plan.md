@@ -1064,6 +1064,12 @@ lerd worktree add -b feat-x
 - [ ] A folder called `vm odd (copy)` links as `vm-odd-copy`, **200**
 - [ ] A domain holding a shell command, left in `sites.yaml` by a lerd older than
       that refusal, is not run by a framework command naming `{{domain}}`
+- [ ] `lerd nginx:ports 18080 18443` moves nginx at once, a secured site answers
+      **200** on 18443 and its plain HTTP address redirects there, a port another
+      program holds is refused with nothing changed, the site's `APP_URL` names
+      the new port and its PHP container reaches the site there, the dashboard
+      answers on `http://lerd.localhost:18080` and opens sites on 18443, and
+      `lerd nginx:ports default` brings 80 and 443 and the old `APP_URL` back
 
 ---
 
