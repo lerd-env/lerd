@@ -1047,6 +1047,8 @@ lerd worktree add -b feat-x
       that refusal, is not run by a framework command naming `{{domain}}`
 - [ ] The dashboard refuses a LAN share of a branch that has no worktree, and
       records no port for it
+- [ ] While exposed, nginx answers over IPv4 on both `127.0.0.1` and the LAN
+      address, not only over IPv6
 
 ---
 
