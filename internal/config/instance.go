@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -114,7 +115,7 @@ func (i Instance) WorktreeDomain(branch string) string {
 // taking a name from a request matches it where it enters, as a path guard.
 var InstanceNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,48}[a-z0-9])?$`)
 
-var envKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+var envKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
 
 // ValidateInstanceName checks that name is a DNS label in the canonical form a
 // group label or a sanitized branch has, so it is safe in a domain, a unit name
@@ -416,6 +417,9 @@ func (s *Site) instancesAgainst(others unitOwners) ([]Instance, error) {
 		return nil, err
 	}
 	out := s.resolveInstances(proj)
+	if err := s.databaseFromEnv(); err != nil {
+		return nil, err
+	}
 	if err := s.sqliteInstancesSeparate(out); err != nil {
 		return nil, err
 	}
@@ -722,6 +726,9 @@ func (s *Site) withNewInstance(name string, inst InstanceConfig) (*ProjectConfig
 			return nil, err
 		}
 	}
+	if err := s.databaseFromEnv(); err != nil {
+		return nil, err
+	}
 	if err := s.sqliteInstancesSeparate(all); err != nil {
 		return nil, err
 	}
@@ -940,6 +947,9 @@ func (s *Site) instanceValues(inst Instance, branch, wtPath string) map[string]s
 			maps.Copy(values, b.NameUpdate(WorktreeEnvReader(b, s.Path, wtPath), s.InstanceDatabase(inst)))
 		}
 	}
+	if key, v := s.defaultSQLiteValue(inst); v != "" {
+		values[key] = v
+	}
 	// The project's map never picks the database, as in the main checkout, so
 	// each instance keeps its own.
 	shared := EnvOverrides(s.Path, domain, scheme, wtPath != "")
@@ -1059,6 +1069,79 @@ func onSQLite(dir string) bool {
 	return serviceDetectedIn(fw.Env.SQLite.Detect, envfile.Values(filepath.Join(dir, file), format))
 }
 
+// siblingSQLiteFile names the database file of instance name beside main's, so
+// database/database.sqlite gives database/database_eu.sqlite; a URL keeps the
+// rest of it. "" when main is no file, such as :memory:.
+func siblingSQLiteFile(main, name string) string {
+	file, query, hasQuery := strings.Cut(main, "?")
+	if file == "" || strings.HasSuffix(file, "/") || strings.Contains(file, ":memory:") {
+		return ""
+	}
+	ext := path.Ext(file)
+	out := strings.TrimSuffix(file, ext) + "_" + name + ext
+	if hasQuery {
+		out += "?" + query
+	}
+	return out
+}
+
+// defaultSQLiteValue is the key and value that give inst a database file of its
+// own when it names none. It is resolved, not written to .lerd.yaml, so the
+// instance still works once the project moves to a database server.
+func (s *Site) defaultSQLiteValue(inst Instance) (key, value string) {
+	if inst.DB.Database != "" || !onSQLite(s.Path) {
+		return "", ""
+	}
+	b := DBEnvBindingFor(s.Path)
+	if key = b.NameKey; key == "" {
+		key = b.URLKey
+	}
+	if _, own := inst.EnvOverrides[key]; own || key == "" {
+		return "", ""
+	}
+	main := strings.TrimSpace(strings.Trim(envfile.Reader(filepath.Join(s.Path, b.File), b.Format)(key), `"'`))
+	if main == "" {
+		for _, kv := range frameworkFor(s.Path).Env.SQLite.Vars {
+			if k, v, _ := strings.Cut(kv, "="); k == key {
+				main = v
+			}
+		}
+	}
+	return key, siblingSQLiteFile(main, inst.Name)
+}
+
+// databaseFromEnv refuses instances of a framework that takes its database from
+// a PHP file, where every instance reads the main's. A file that names none
+// itself, such as one reading the environment, is the project's to handle.
+func (s *Site) databaseFromEnv() error {
+	fw := frameworkFor(s.Path)
+	if fw == nil || len(fw.Env.Services) == 0 && fw.Env.SQLite == nil {
+		return nil
+	}
+	file, format := fw.Env.Resolve(s.Path)
+	if fw.Env.AppFile != "" {
+		file, format = fw.Env.AppFile, fw.Env.appFormat()
+	}
+	if !strings.HasPrefix(format, "php-") {
+		return nil
+	}
+	b := DBEnvBindingFor(s.Path)
+	if _, err := os.Stat(filepath.Join(s.Path, file)); err == nil && b.Database(envfile.Reader(filepath.Join(s.Path, file), format)) == "" {
+		return nil
+	}
+	return fmt.Errorf("%s cannot run as instances yet: the database is set in %s, which every instance reads, so they would all use the main's", s.Name, file)
+}
+
+// InstanceDatabaseUnknown reports whether lerd has no way to give an instance a
+// database of its own: neither the framework nor the project's env names one.
+func (s *Site) InstanceDatabaseUnknown() bool {
+	if _, onServer := DBTargetFor(s.Path); onServer {
+		return false
+	}
+	fw := frameworkFor(s.Path)
+	return fw == nil || len(fw.Env.Services) == 0 && fw.Env.SQLite == nil
+}
+
 // InstanceSQLiteFile is the database file inst names, as PHP gets it, so
 // database/{{instance}}.sqlite is a file per instance; "" on a database server.
 func (s *Site) InstanceSQLiteFile(inst Instance) string {
@@ -1066,12 +1149,18 @@ func (s *Site) InstanceSQLiteFile(inst Instance) string {
 		return ""
 	}
 	vals := envfile.Unquoted(s.InstanceValues(inst))
-	return strings.TrimSpace(DBEnvBindingFor(s.Path).Database(func(k string) string {
-		if _, own := inst.EnvOverrides[k]; !own {
+	def, _ := s.defaultSQLiteValue(inst)
+	read := func(k string) string {
+		if _, own := inst.EnvOverrides[k]; !own && k != def {
 			return ""
 		}
 		return vals[k]
-	}))
+	}
+	b := DBEnvBindingFor(s.Path)
+	if b.URLKey != "" {
+		return SQLiteDSNPath(read(b.URLKey))
+	}
+	return strings.TrimSpace(b.Database(read))
 }
 
 // sqliteInstancesSeparate refuses instances of a SQLite project unless each
@@ -1094,7 +1183,11 @@ func (s *Site) sqliteInstancesSeparate(all []Instance) error {
 		}
 		return filepath.Join(dir, db)
 	}
-	main := strings.TrimSpace(b.Database(envfile.Reader(filepath.Join(dir, b.File), b.Format)))
+	read := envfile.Reader(filepath.Join(dir, b.File), b.Format)
+	main := strings.TrimSpace(b.Database(read))
+	if b.URLKey != "" {
+		main = SQLiteDSNPath(read(b.URLKey))
+	}
 	owner := map[string]string{}
 	for _, inst := range all {
 		db := s.InstanceSQLiteFile(inst)

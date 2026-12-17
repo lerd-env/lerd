@@ -18,6 +18,7 @@ func acmeWithSQLite() *Framework {
 			},
 			SQLite: &FrameworkServiceDef{
 				Detect: []FrameworkServiceDetect{{Key: "DB_CONNECTION", ValuePrefix: "sqlite"}},
+				Vars:   []string{"DB_CONNECTION=sqlite", "DB_DATABASE=database/database.sqlite"},
 			},
 		},
 	}

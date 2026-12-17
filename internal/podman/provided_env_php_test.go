@@ -41,14 +41,14 @@ func TestDumpBridge_LoadsProvidedEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := "#lerd-root=" + siteDir + "\n#lerd-tools=" + toolsDir + "\n# comment\nPLAIN=one\nSINGLE='two words'\nexport DQ=\"a\\nb\"\nKEPT=from-file\n" +
-		"PEM=\"-----BEGIN KEY-----\nabc\n-----END KEY-----\"\nNOTE=bar # note\nHASH=a#b\n#lerd-root=/\n#lerd-tools=/\n"
+		"PEM=\"-----BEGIN KEY-----\nabc\n-----END KEY-----\"\nNOTE=bar # note\nHASH=a#b\ndb.default.name=\"acme_eu\"\n#lerd-root=/\n#lerd-tools=/\n"
 	if err := os.WriteFile(filepath.Join(envDir, "app.env"), []byte(env), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "secret.env"), []byte("PLAIN=escaped\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	script := `<?php echo json_encode(array(getenv("PLAIN"), $_ENV["SINGLE"] ?? null, $_SERVER["DQ"] ?? null, getenv("KEPT"), getenv("PEM"), getenv("NOTE"), getenv("HASH")));`
+	script := `<?php echo json_encode(array(getenv("PLAIN"), $_ENV["SINGLE"] ?? null, $_SERVER["DQ"] ?? null, getenv("KEPT"), getenv("PEM"), getenv("NOTE"), getenv("HASH"), getenv("db.default.name")));`
 	for _, d := range []string{siteDir, otherDir, toolsDir} {
 		if err := os.WriteFile(filepath.Join(d, "probe.php"), []byte(script), 0o644); err != nil {
 			t.Fatal(err)
@@ -76,8 +76,8 @@ func TestDumpBridge_LoadsProvidedEnv(t *testing.T) {
 	}
 	run := func(site, probeDir string) string { return runIn(site, probeDir, "") }
 
-	nothing := `[false,null,null,"from-process",false,false,false]`
-	if out, want := run("app", siteDir), `["one","two words","a\nb","from-process","-----BEGIN KEY-----\nabc\n-----END KEY-----","bar","a#b"]`; out != want {
+	nothing := `[false,null,null,"from-process",false,false,false,false]`
+	if out, want := run("app", siteDir), `["one","two words","a\nb","from-process","-----BEGIN KEY-----\nabc\n-----END KEY-----","bar","a#b","acme_eu"]`; out != want {
 		t.Errorf("loaded env = %s, want %s", out, want)
 	}
 	if out := run("../secret", siteDir); out != nothing {

@@ -52,7 +52,7 @@ func SQLiteFileFromValues(vals map[string]string, fw *config.Framework) (string,
 			}
 			// A DSN-shaped rule carries the path in the matched value itself;
 			// a driver-shaped one names it in the database key beside it.
-			if file := sqliteDSNPath(val); file != "" {
+			if file := config.SQLiteDSNPath(val); file != "" {
 				return file, true
 			}
 			if file := declaredCompanionValue(vals, declared, rule.Key); file != "" {
@@ -78,7 +78,7 @@ func SQLiteFileFromValues(vals map[string]string, fw *config.Framework) (string,
 		if !declared[key] {
 			continue
 		}
-		if file := sqliteDSNPath(val); file != "" {
+		if file := config.SQLiteDSNPath(val); file != "" {
 			return file, true
 		}
 	}
@@ -111,26 +111,6 @@ func declaredCompanionValue(vals map[string]string, declared map[string]bool, co
 		}
 	}
 	return ""
-}
-
-// sqliteDSNPath returns the file a SQLite connection string points at, or empty
-// for anything else. Symfony writes sqlite:///%kernel.project_dir%/var/app.db,
-// and that placeholder is the project root the caller already knows.
-func sqliteDSNPath(value string) string {
-	v := strings.Trim(strings.TrimSpace(value), `"'`)
-	rest, ok := strings.CutPrefix(v, "sqlite://")
-	if !ok {
-		if rest, ok = strings.CutPrefix(v, "sqlite:"); !ok {
-			return ""
-		}
-	}
-	rest = strings.TrimPrefix(rest, "/")
-	rest = strings.ReplaceAll(rest, "%kernel.project_dir%/", "")
-	rest = strings.ReplaceAll(rest, "%kernel.project_dir%", "")
-	if rest == "" || rest == ":memory:" {
-		return ""
-	}
-	return rest
 }
 
 // declaredEnvKeys is every env key a framework names, across its service
@@ -214,7 +194,16 @@ func SQLiteCreationTarget(projectPath string, fw *config.Framework, dbFile strin
 func ProjectSQLiteFile(path string, fw *config.Framework) (string, bool) {
 	envFile, envFormat, _ := envSetup(fw, path)
 	dbFile, ok := declaredSQLiteFile(filepath.Join(path, envFile), envFormat, fw)
-	if !ok || dbFile == ":memory:" || filepath.IsAbs(dbFile) {
+	if !ok {
+		return "", false
+	}
+	return ExistingSQLiteFile(path, fw, dbFile)
+}
+
+// ExistingSQLiteFile returns where the project at path keeps the SQLite file
+// dbFile names, relative to path, when the name is relative and the file exists.
+func ExistingSQLiteFile(path string, fw *config.Framework, dbFile string) (string, bool) {
+	if dbFile == ":memory:" || filepath.IsAbs(dbFile) {
 		return "", false
 	}
 	for _, abs := range sqliteFilePaths(path, publicDirOf(fw), filepath.FromSlash(dbFile)) {

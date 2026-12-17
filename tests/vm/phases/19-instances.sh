@@ -178,7 +178,7 @@ mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_dash\`"
 # sites on .test, so only the toggle's own HTTPS drop and restore rewrite them.
 envdir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/lerd/env"
 dns_round_trip() {
-	pty_answers 'Rewrite domains.*\?=n' 'desktop app.*\?=n' 'MCP.*\?=n' -- lerd dns:disable >/dev/null 2>&1 || return 1
+	pty_answers 'Rewrite domains.*\?=n' 'desktop app.*\?=n' 'MCP.*\?=n' 'already have .* installed.*\?=n' -- lerd dns:disable >/dev/null 2>&1 || return 1
 	grep -Eq "^APP_URL=\"?http://eu\.$host\"?$" "$envdir/$site@eu.env" || return 1
 	lerd dns:enable </dev/null >/dev/null 2>&1 || return 1
 	grep -Eq "^APP_URL=\"?https://eu\.$host\"?$" "$envdir/$site@eu.env" &&
@@ -414,3 +414,25 @@ lerd instance remove "$cl" </dev/null >/dev/null 2>&1
 lerd worktree remove --force "$cwt" </dev/null >/dev/null 2>&1
 cp /tmp/lerd-vm-clash.yaml .lerd.yaml && rm -f /tmp/lerd-vm-clash.yaml public/vm-instance.php
 mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_$cl\`"
+# Skeletons, not real apps: what each framework's PHP would read is the check.
+scratch_instance() { # name, files written by the caller in the current dir
+	mkdir -p public && echo "<?php echo getenv('LERD_INSTANCE').'|'.getenv('DB_DATABASE').'|'.getenv('database.default.database');" >public/index.php
+	lerd link --yes "$1" </dev/null >/dev/null 2>&1
+	lerd instance add eu </dev/null 2>&1
+}
+mkdir -p "$PROJECTS/vminstsqlite" && cd "$PROJECTS/vminstsqlite" && touch artisan && printf '{"require":{"laravel/framework":"^13.0"}}' >composer.json && printf 'DB_CONNECTION=sqlite\n' >.env
+scratch_instance vminstsqlite >/dev/null
+check_out "19.46 an instance of a new SQLite app gets a file of its own" '^eu\|database/database_eu\.sqlite\|' sh -c "test -f database/database_eu.sqlite && curl -s --max-time 30 http://eu.vminstsqlite.$(tld)/"
+lerd unlink </dev/null >/dev/null 2>&1
+mkdir -p "$PROJECTS/vminstwp" && cd "$PROJECTS/vminstwp" && touch wp-login.php && printf "<?php\ndefine( 'DB_NAME', 'vminstwp' );\ndefine( 'DB_HOST', 'lerd-mysql' );\n" >wp-config.php
+check_out "19.47 an app whose database is set in a PHP file is refused" 'the database is set in wp-config\.php' scratch_instance vminstwp
+lerd unlink </dev/null >/dev/null 2>&1
+mkdir -p "$PROJECTS/vminstci" && cd "$PROJECTS/vminstci" && touch spark && printf '{"require":{"codeigniter4/framework":"^4.0"}}' >composer.json && printf 'database.default.DBDriver=MySQLi\ndatabase.default.hostname=lerd-mysql\ndatabase.default.database=vminstci\n' >.env
+scratch_instance vminstci >/dev/null
+check_out "19.48 an instance reads setting names that hold dots" '^eu\|\|vminstci_eu$' curl -s --max-time 30 "http://eu.vminstci.$(tld)/"
+lerd unlink </dev/null >/dev/null 2>&1
+mysql_q 'DROP DATABASE IF EXISTS vminstci_eu'
+mkdir -p "$PROJECTS/vminstci3/system/core" && cd "$PROJECTS/vminstci3" && printf "<?php\nconst CI_VERSION = '3.1.13';\n" >system/core/CodeIgniter.php
+check_out "19.49 an app whose database lerd cannot find is added with a warning" "may use the main's database" scratch_instance vminstci3
+lerd unlink </dev/null >/dev/null 2>&1
+cd "$PROJECTS" && rm -rf "$PROJECTS/vminstsqlite" "$PROJECTS/vminstwp" "$PROJECTS/vminstci" "$PROJECTS/vminstci3"
