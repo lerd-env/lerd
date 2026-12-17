@@ -990,6 +990,7 @@ lerd worktree add -b feat-x
 - [ ] `lerd pause demo` swaps in the landing page and stops workers; the landing
       page itself answers **200**
 - [ ] `lerd unpause demo` restores the vhost and restarts workers, **200**
+      (Resume on the landing page does the same and reloads into the site)
 - [ ] `lerd restart demo`, **200**
 - [ ] `lerd domain add foo` on a linked site, **200 on foo.test**
 - [ ] `lerd unlink` stops serving it (connection refused or 404, not a stale 200)
