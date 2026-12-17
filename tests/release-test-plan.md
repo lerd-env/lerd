@@ -850,6 +850,9 @@ The store's package layer sits under the definitions:
       `lerd worker start queue` refuses and says to start redis
 - [ ] With idle-suspend on, a file in `database/` ending in `-wal` written every
       15s does not keep the site awake, and saving a migration wakes it
+- [ ] With the queue running, changing `CACHE_STORE` or `QUEUE_CONNECTION` in
+      `.env` restarts it: a job dispatched to the new queue runs with no manual
+      `queue:stop` / `queue:start`, and a job already running finishes first
 
 ---
 

@@ -62,9 +62,14 @@ func QueueRestartForSite(siteName, sitePath, phpVersion string) error {
 	if running, _ := podman.ContainerRunning(container); !running {
 		return nil
 	}
-	args := append([]string{"exec", "-w", sitePath, "--env", "LERD_SITE=" + siteName, container}, strings.Fields(worker.RestartCommand)...)
-	if _, err := podman.Run(args...); err != nil {
-		return fmt.Errorf("queue restart for %s: %w", siteName, err)
+	// The restart command leaves its note where the new .env points, such as
+	// another cache, while the running worker still reads the old place. So
+	// the worker itself is asked, and the command is for one that can't be.
+	if asked, err := podman.Run("exec", container, "sh", "-c", gracefulStopSnippet("lerd-queue-"+siteName)); err != nil || asked == "" {
+		args := append([]string{"exec", "-w", sitePath, "--env", "LERD_SITE=" + siteName, container}, strings.Fields(worker.RestartCommand)...)
+		if _, err := podman.Run(args...); err != nil {
+			return fmt.Errorf("queue restart for %s: %w", siteName, err)
+		}
 	}
 	fmt.Printf("Queue worker signaled to restart for %s\n", siteName)
 	return nil
