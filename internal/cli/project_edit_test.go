@@ -220,10 +220,22 @@ func TestProjectQuestions_nameAMonorepoRootsApps(t *testing.T) {
 	if strings.Join(q.MonorepoApps, ",") != "apps/edge" {
 		t.Errorf("monorepo apps = %v, want apps/edge", q.MonorepoApps)
 	}
-	// A dev server saved for the root makes it an app itself.
 	if err := config.RemoveSite("acme"); err != nil {
 		t.Fatal(err)
 	}
+	// An index in a document root linking would pick, such as web/, makes the
+	// root a plain PHP site with an app below it, not a monorepo's root.
+	if err := os.MkdirAll(filepath.Join(dir, "web"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "web"), "index.php", "<?php\n")
+	if q, _ := ProjectQuestionsFor(dir); len(q.MonorepoApps) != 0 {
+		t.Errorf("a root serving web/index.php names %v, want none", q.MonorepoApps)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, "web")); err != nil {
+		t.Fatal(err)
+	}
+	// A dev server saved for the root makes it an app itself.
 	writeFile(t, dir, ".lerd.yaml", "proxy:\n  port: 3000\n")
 	if q, _ := ProjectQuestionsFor(dir); len(q.MonorepoApps) != 0 {
 		t.Errorf("a root saved as a dev server names %v, want none", q.MonorepoApps)

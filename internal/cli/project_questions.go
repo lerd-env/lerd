@@ -203,8 +203,13 @@ func ProjectQuestionsFor(cwd string) (*ProjectQuestions, error) {
 	if site, err := config.FindSiteByPath(cwd); err == nil {
 		q.MonorepoApps = monorepoApps(*site)
 	} else if defaults.Proxy == nil && defaults.Container == nil {
-		framework, _ := resolveFramework(cwd)
-		q.MonorepoApps = monorepoApps(config.Site{Path: cwd, Framework: framework})
+		site := config.Site{Path: cwd}
+		if framework, known := resolveFramework(cwd); known {
+			site.Framework = framework
+		} else {
+			site.PublicDir = config.DetectPublicDir(cwd)
+		}
+		q.MonorepoApps = monorepoApps(site)
 	}
 	return q, nil
 }
