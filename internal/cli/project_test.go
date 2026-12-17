@@ -13,6 +13,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/envfile"
+	"github.com/geodro/lerd/internal/linker"
 )
 
 // The project's domain replaces the app's own primary, as grouping a site
@@ -524,6 +525,28 @@ func TestProjectWatch_linksOnlyANewApp(t *testing.T) {
 	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n  docs:\n    path: docs\n")
 	if changed, err := w.Apply(dir); err != nil || changed || len(registered) != 0 {
 		t.Errorf("unlinked project: changed = %v, err = %v, linked %v, want it left alone", changed, err, registered)
+	}
+}
+
+// The watcher registers an app under the site name the root commits for it,
+// as lerd link at the root does, so claiming it afterwards does not refuse it.
+func TestRegisterProjectApp_usesTheCommittedSiteName(t *testing.T) {
+	dir, _ := projectFixture(t)
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n  web:\n    path: web\n    site: web\n")
+	root, _ := projectRootAt(dir)
+	writeFile(t, dir, "web/index.php", "<?php\n")
+	var name string
+	prev := applyProjectAppFn
+	applyProjectAppFn = func(plan *linker.Plan, _ linker.Policy, _ linker.Deps, _ linker.Reporter) (*linker.Result, error) {
+		name = plan.Site.Name
+		return nil, nil
+	}
+	t.Cleanup(func() { applyProjectAppFn = prev })
+	if err := registerProjectApp(root, filepath.Join(dir, "web"), "web", "web.acme.test", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if name != "web" {
+		t.Errorf("registered as %q, want the committed site name web", name)
 	}
 }
 

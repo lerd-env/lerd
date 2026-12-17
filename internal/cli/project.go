@@ -339,7 +339,7 @@ func registerProjectApp(root *config.ProjectRoot, appDir, app, domain, tld strin
 		return err
 	}
 	policy := linker.WatcherPolicy()
-	policy.SiteName = root.SiteName(app)
+	policy.SiteName = root.AppSiteName(appDir, app)
 	// An app that waits keeps its committed .lerd.yaml as it is.
 	if plan, err := linker.Resolve(appDir, cfg, policy); err != nil {
 		return err
@@ -353,9 +353,12 @@ func registerProjectApp(root *config.ProjectRoot, appDir, app, domain, tld strin
 	if err != nil {
 		return err
 	}
-	_, err = linker.Apply(plan, policy, parkDeps(), linker.NopReporter{})
+	_, err = applyProjectAppFn(plan, policy, parkDeps(), linker.NopReporter{})
 	return err
 }
+
+// applyProjectAppFn is linker.Apply; a seam so tests register no containers.
+var applyProjectAppFn = linker.Apply
 
 // Seams for grouping, which rewrites vhosts and reloads nginx.
 var (
