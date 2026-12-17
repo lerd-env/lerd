@@ -127,6 +127,12 @@ func TestLANShare_perInstance(t *testing.T) {
 	if _, err := LANShareStartWorktree(site.Name, ":zz"); err == nil {
 		t.Error("an instance the site does not declare was shared")
 	}
+	if _, err := LANShareStartWorktree(site.Name, "gone"); err == nil {
+		t.Error("a branch without a worktree was shared")
+	}
+	if _, found, _ := config.FindWorktreeLAN(site.Name, "gone"); found {
+		t.Error("a refused share was recorded")
+	}
 	if err := LANShareStopWorktree(site.Name, ":eu"); err != nil {
 		t.Fatal(err)
 	}
@@ -314,5 +320,33 @@ func TestPruneInstanceShares_stopsATunnelWhoseWorktreeMoved(t *testing.T) {
 	}
 	if err := terminal.Wait(); err == nil {
 		t.Error("the share in a terminal was not signalled")
+	}
+}
+
+// A worktree removed while it was shared is not shared again by a refresh, and
+// does not keep the site's other shares from coming back.
+func TestLANShareRefresh_skipsARemovedWorktree(t *testing.T) {
+	site := sharedInstanceSite(t)
+	worktreeOf(t, site.Path, "it")
+	t.Cleanup(func() { closeLANShareServer(worktreeLANServerKey(site.Name, "it")) })
+	removed, err := LANShareStartWorktree(site.Name, "it")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := LANShareStartWorktree(site.Name, ":us")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if servedOn(t, removed) == "" || servedOn(t, kept) == "" {
+		t.Fatal("both should be shared first")
+	}
+	if err := os.RemoveAll(filepath.Join(site.Path, ".git", "worktrees", "it")); err != nil {
+		t.Fatal(err)
+	}
+	if err := LANShareRefreshIfRunning(site.Name); err != nil {
+		t.Errorf("refresh: %v", err)
+	}
+	if servedOn(t, removed) != "" || servedOn(t, kept) != "us.acme.test" {
+		t.Error("the removed worktree should be closed and the instance still shared")
 	}
 }

@@ -217,9 +217,14 @@ func LANShareRefreshIfRunning(siteName string) error {
 		}
 	}
 	entries, err := config.WorktreeLANsForSite(siteName)
-	if err != nil {
+	if err != nil || len(entries) == 0 {
 		return nil
 	}
+	site, err := config.FindSite(siteName)
+	if err != nil {
+		return err
+	}
+	live := liveWorktreeBranches(site)
 	for _, e := range entries {
 		key := worktreeLANServerKey(e.Site, e.Branch)
 		lanShareMu.Lock()
@@ -229,6 +234,10 @@ func LANShareRefreshIfRunning(siteName string) error {
 			continue
 		}
 		closeLANShareServer(key)
+		// The watcher drops a removed worktree's entry; it must not stop the rest.
+		if orphanedCheckout(site, e.Branch, live) {
+			continue
+		}
 		if _, err := LANShareStartWorktree(e.Site, e.Branch); err != nil {
 			return fmt.Errorf("restarting worktree share %s/%s: %w", e.Site, e.Branch, err)
 		}
@@ -407,7 +416,7 @@ func LANShareStartWorktree(siteName, branch string) (int, error) {
 		return 0, errShareBusy
 	}
 
-	worktreeDomain, err := shareDomain(site, branch)
+	worktreeDomain, err := siteops.CheckoutDomain(site, branch)
 	if err != nil {
 		return 0, err
 	}

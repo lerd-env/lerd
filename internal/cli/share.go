@@ -898,10 +898,24 @@ func dropMovedPort(v, domain string) string {
 	httpPort, httpsPort := config.NginxPorts()
 	for _, p := range []int{httpPort, httpsPort} {
 		if p != 80 && p != 443 {
-			v = strings.ReplaceAll(v, fmt.Sprintf("%s:%d", domain, p), domain)
+			v = cutAfter(v, domain, fmt.Sprintf(":%d", p))
 		}
 	}
 	return v
+}
+
+// cutAfter removes suffix wherever it directly follows word. It only ever takes
+// text out of v, so a redirect passed through it gains no host it did not have.
+func cutAfter(v, word, suffix string) string {
+	var b strings.Builder
+	for {
+		i := strings.Index(v, word+suffix)
+		if i < 0 {
+			return b.String() + v
+		}
+		b.WriteString(v[:i+len(word)])
+		v = v[i+len(word)+len(suffix):]
+	}
 }
 
 // rewriteTunnelURL swaps the site's own domain for the public one in a single

@@ -142,3 +142,21 @@ func TestStartHostProxy_FollowsNginxToAnotherPort(t *testing.T) {
 		t.Errorf("after the move = %q", got)
 	}
 }
+
+// A port is only taken off the named domain, however often it appears, and the
+// rest of the text comes back as it was.
+func TestCutAfter(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                        "",
+		"https://app.test:8443/a": "https://app.test/a",
+		"https://app.test:8443/?next=https://app.test:8443/b": "https://app.test/?next=https://app.test/b",
+		"app.test:8443app.test:8443":                          "app.testapp.test",
+		"https://app.test/a":                                  "https://app.test/a",
+		"https://other.test:8443/a":                           "https://other.test:8443/a",
+		"https://app.test:9443/a":                             "https://app.test:9443/a",
+	} {
+		if got := cutAfter(in, "app.test", ":8443"); got != want {
+			t.Errorf("cutAfter(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

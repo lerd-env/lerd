@@ -560,3 +560,6 @@ check_out "8.44 and gives sites the port to open on" '"url_port":18' curl -s --m
 check "lerd nginx:ports default brings 80 and 443 back" lerd nginx:ports default
 check "8.44 APP_URL drops the port again" grep -qE "^APP_URL=\"?$url\"?\$" "$DEMO_DIR/.env"
 expect_200 "$url"
+
+check_out "the dashboard refuses a LAN share of a branch without a worktree" 'no worktree for branch' curl -s --max-time 30 -X POST -H X-Lerd-CSRF:1 "$api/sites/$(site_host "$DEMO_DIR")/lan:share?branch=vmnobranch"
+check_not "8.45 and records no port for it" vmnobranch cat "$HOME/.local/share/lerd/worktree-lan-shares.yaml"
