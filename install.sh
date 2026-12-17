@@ -747,12 +747,8 @@ cmd_install() {
   # the prerequisite check knows whether this run needs certutil, and left to the
   # binary rather than forced with --dns.
   local saved_mode; saved_mode="$(saved_dns_mode)"
-  # Stopped before nginx was set up, so it is a first install still, and a DNS mode
-  # in the config is only the default the notifications question wrote with it.
-  if [ -n "$was_installed" ] && ! install_finished &&
-    [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/lerd-nginx.container" ]; then
-    was_installed="" saved_mode=""
-  fi
+  # Stopped before the DNS answer was saved, so it is a first install still.
+  if [ -z "$saved_mode" ] && ! install_finished; then was_installed=""; fi
   if should_pass_dns_mode "$was_installed" "$saved_mode"; then
     ask_dns_mode
     if [ "$(uname -s)" = "Darwin" ]; then
@@ -830,7 +826,10 @@ cmd_install() {
   fi
   [ -z "$HTTP_PORT" ] || install_args+=(--http-port "$HTTP_PORT")
   [ -z "$HTTPS_PORT" ] || install_args+=(--https-port "$HTTPS_PORT")
-  run_lerd_install ${install_args[@]+"${install_args[@]}"}
+  local rc=0
+  run_lerd_install ${install_args[@]+"${install_args[@]}"} || rc=$?
+  save_notify_target
+  [ "$rc" -eq 0 ] || exit "$rc"
 
   apply_php_runtime
 
@@ -879,6 +878,15 @@ is_wsl() {
   grep -qi microsoft "$OSRELEASE_FILE" 2>/dev/null
 }
 
+NOTIFY_TARGET=""
+
+# save_notify_target saves the choice the offers below made. Only lerd install may
+# create the config, as any other command writes it with a DNS mode nobody chose.
+save_notify_target() {
+  [ -n "$NOTIFY_TARGET" ] && [ -f "${LERD_CONFIG_DIR}/config.yaml" ] || return 0
+  "${INSTALL_DIR}/${BINARY}" notify target "$NOTIFY_TARGET" >/dev/null 2>&1 || true
+}
+
 # offer_desktop_app installs the Lerd desktop app when flatpak is there and the
 # user wants it, which also selects native notifications, and only selects them
 # when the app is already installed. Otherwise it asks
@@ -887,7 +895,7 @@ offer_desktop_app() {
   header "Desktop app"
   DESKTOP_APP_ASKED=1
   if command -v flatpak >/dev/null 2>&1 && flatpak info "$DESKTOP_APP_ID" >/dev/null 2>&1; then
-    "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
+    NOTIFY_TARGET=native
     success "Lerd desktop app found, native desktop notifications enabled"
     return 0
   fi
@@ -902,7 +910,7 @@ offer_desktop_app() {
       # piped script under curl|bash, so flatpak must never read it.
       # shellcheck disable=SC2086
       if $DESKTOP_INSTALL_CMD -y </dev/null; then
-        "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
+        NOTIFY_TARGET=native
         success "Lerd desktop app installed, native desktop notifications enabled"
         return 0
       fi
@@ -913,10 +921,10 @@ offer_desktop_app() {
     echo ""
   fi
   if ask_yes "Use native desktop notifications?"; then
-    "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
+    NOTIFY_TARGET=native
     success "Native desktop notifications enabled"
   else
-    "${INSTALL_DIR}/${BINARY}" notify target browser >/dev/null 2>&1 || true
+    NOTIFY_TARGET=browser
     success "Using browser notifications"
   fi
 }
@@ -928,7 +936,7 @@ offer_desktop_app_macos() {
   header "Desktop app"
   DESKTOP_APP_ASKED=1
   if desktop_app_macos_path >/dev/null; then
-    "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
+    NOTIFY_TARGET=native
     success "Lerd desktop app found, native desktop notifications enabled"
     return 0
   fi
@@ -939,7 +947,7 @@ offer_desktop_app_macos() {
   if ask_yes "Install the Lerd desktop app?"; then
     DESKTOP_APP_ASKED=1
     if install_desktop_app_macos; then
-      "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
+      NOTIFY_TARGET=native
       success "Lerd desktop app installed, native desktop notifications enabled"
       return 0
     fi

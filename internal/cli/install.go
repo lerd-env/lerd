@@ -271,10 +271,8 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	// network this run depends on exist.
 	wantDNS, haveDNSConfig, prevEnabled, prevTLD := resolveDNSChoice(fromUpdate, configExisted, dnsFlag)
 
-	if ports != nil {
-		if err := saveInstallPorts(*ports, !configExisted, wantDNS); err != nil {
-			return fmt.Errorf("saving the nginx ports: %w", err)
-		}
+	if err := saveInstallChoices(ports, !configExisted, wantDNS); err != nil {
+		return fmt.Errorf("saving the install choices: %w", err)
 	}
 
 	// Skipped under --unattended: this escalates to root, which a package

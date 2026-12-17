@@ -47,8 +47,8 @@ func installPortFlags(cmd *cobra.Command) (*nginxPair, error) {
 	return &pair, nil
 }
 
-// mayOfferHighPorts is true on a first install only. install.sh can have written
-// config.yaml by then, so it goes by the record a finished install leaves.
+// mayOfferHighPorts is true on a first install only. An install that stopped
+// early leaves a config.yaml too, so it goes by the record a finished install leaves.
 func mayOfferHighPorts(fromUpdate bool) bool { return !fromUpdate && readInstalledVersion() == "" }
 
 // offerHighPorts asks whether to serve on high ports when another program holds
@@ -90,15 +90,20 @@ func withoutMovedPorts(conflicts []PortCheck, pair *nginxPair) []PortCheck {
 	return left
 }
 
-// saveInstallPorts records the ports before the root step, which reads them. That
-// creates config.yaml, and its presence makes the next run skip the DNS question,
-// so a first install cut short there keeps the answer already given.
-func saveInstallPorts(pair nginxPair, firstInstall, wantDNS bool) error {
+// saveInstallChoices records the ports before the root step, which reads them, and
+// on a first install the DNS answer with them. Any later step can write config.yaml,
+// whose presence makes the next run skip the DNS question.
+func saveInstallChoices(ports *nginxPair, firstInstall, wantDNS bool) error {
+	if ports == nil && !firstInstall {
+		return nil
+	}
 	cfg, err := config.LoadGlobal()
 	if err != nil {
 		return err
 	}
-	cfg.Nginx.HTTPPort, cfg.Nginx.HTTPSPort = pair.http, pair.https
+	if ports != nil {
+		cfg.Nginx.HTTPPort, cfg.Nginx.HTTPSPort = ports.http, ports.https
+	}
 	if firstInstall {
 		cfg.DNS.Enabled, cfg.DNS.TLD = wantDNS, "test"
 		if !wantDNS {

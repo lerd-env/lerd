@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -116,30 +117,42 @@ func TestWithoutMovedPorts(t *testing.T) {
 	}
 }
 
-// Saving writes config.yaml, whose presence makes the next run skip the DNS
-// question, so a first install cut short at sudo has to leave that answer too.
-func TestSaveInstallPorts_KeepsTheDNSAnswerOfAFirstInstall(t *testing.T) {
+// A config.yaml makes the next run skip the DNS question, so a first install cut
+// short at any later step has to leave that answer, ports chosen or not.
+func TestSaveInstallChoices_KeepsTheDNSAnswerOfAFirstInstall(t *testing.T) {
+	high := &nginxPair{18080, 18443}
 	for _, tc := range []struct {
 		name           string
+		ports          *nginxPair
 		first, wantDNS bool
+		saved          bool
 		enabled        bool
 		tld            string
 	}{
-		{"first install without DNS", true, false, false, "localhost"},
-		{"first install with DNS", true, true, true, "test"},
-		{"a later run leaves DNS to the steps below it", false, false, true, "test"},
+		{"first install without DNS", high, true, false, true, false, "localhost"},
+		{"first install with DNS", high, true, true, true, true, "test"},
+		{"first install on the usual ports", nil, true, false, true, false, "localhost"},
+		{"a later run leaves DNS to the steps below it", high, false, false, true, true, "test"},
+		{"a later run with nothing chosen writes nothing", nil, false, false, false, true, "test"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			if err := saveInstallPorts(nginxPair{18080, 18443}, tc.first, tc.wantDNS); err != nil {
+			if err := saveInstallChoices(tc.ports, tc.first, tc.wantDNS); err != nil {
 				t.Fatal(err)
+			}
+			if _, err := os.Stat(config.GlobalConfigFile()); (err == nil) != tc.saved {
+				t.Errorf("config written = %v, want %v", err == nil, tc.saved)
 			}
 			cfg, err := config.LoadGlobal()
 			if err != nil {
 				t.Fatal(err)
 			}
-			if cfg.Nginx.HTTPPort != 18080 || cfg.Nginx.HTTPSPort != 18443 {
-				t.Errorf("ports = %d and %d", cfg.Nginx.HTTPPort, cfg.Nginx.HTTPSPort)
+			want := nginxPair{80, 443}
+			if tc.ports != nil {
+				want = *tc.ports
+			}
+			if got := (nginxPair{cfg.Nginx.HTTPPort, cfg.Nginx.HTTPSPort}); got != want {
+				t.Errorf("ports = %v, want %v", got, want)
 			}
 			if cfg.DNS.Enabled != tc.enabled || cfg.DNS.TLD != tc.tld {
 				t.Errorf("dns = %v .%s, want %v .%s", cfg.DNS.Enabled, cfg.DNS.TLD, tc.enabled, tc.tld)
@@ -159,8 +172,8 @@ func TestReadYesNo_EnterTakesTheDefault(t *testing.T) {
 	}
 }
 
-// install.sh saves its notification question before lerd install runs, so a
-// config.yaml alone does not mean lerd was ever installed here.
+// An install that stopped early leaves a config.yaml, which alone does not mean
+// lerd was ever installed here.
 func TestMayOfferHighPorts(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())

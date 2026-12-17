@@ -699,12 +699,18 @@ _answers() {
   }
 }
 
+# _offered runs an offer, then saves its choice as a finished lerd install allows.
+_offered() {
+  LERD_CONFIG_DIR="$d"; touch "$d/config.yaml"
+  "$1" && save_notify_target
+}
+
 @test "offer_desktop_app with flatpak installs the app and selects native without a second question" {
   local d; d="$(_fake_lerd_dir)"; rm -f "$d/asked"
   INSTALL_DIR="$d"; BINARY="lerd"
   _fake_flatpak "$d" 0
   _answers y
-  run offer_desktop_app
+  run _offered offer_desktop_app
   [ "$status" -eq 0 ]
   grep -q "flatpak install --user .*lerd.flatpakref" "$d/calls"
   grep -q "notify target native" "$d/calls"
@@ -716,7 +722,7 @@ _answers() {
   INSTALL_DIR="$d"; BINARY="lerd"
   _fake_flatpak "$d" 0 0
   _answers
-  run offer_desktop_app
+  run _offered offer_desktop_app
   [ "$status" -eq 0 ]
   ! grep -q "flatpak install" "$d/calls"
   grep -q "notify target native" "$d/calls"
@@ -728,7 +734,7 @@ _answers() {
   INSTALL_DIR="$d"; BINARY="lerd"
   _fake_flatpak "$d" 0
   _answers n y
-  run offer_desktop_app
+  run _offered offer_desktop_app
   [ "$status" -eq 0 ]
   ! grep -q "flatpak install" "$d/calls"
   grep -q "notify target native" "$d/calls"
@@ -741,7 +747,7 @@ _answers() {
   INSTALL_DIR="$d"; BINARY="lerd"
   _fake_flatpak "$d" 1
   _answers y n
-  run offer_desktop_app
+  run _offered offer_desktop_app
   [ "$status" -eq 0 ]
   [[ "$output" == *"Could not install"* ]]
   grep -q "notify target browser" "$d/calls"
@@ -753,7 +759,7 @@ _answers() {
   INSTALL_DIR="$d"; BINARY="lerd"
   command() { [ "$1 $2" = "-v flatpak" ] && return 1; builtin command "$@"; }
   _answers n
-  run offer_desktop_app
+  run _offered offer_desktop_app
   [ "$status" -eq 0 ]
   grep -q "notify target browser" "$d/calls"
   [ "$(wc -l < "$d/asked")" -eq 1 ]
@@ -945,7 +951,7 @@ EOF
   INSTALL_DIR="$d"; BINARY="lerd"
   desktop_app_macos_path() { echo /Applications/Lerd.app; }
   _answers
-  run offer_desktop_app_macos
+  run _offered offer_desktop_app_macos
   [ "$status" -eq 0 ]
   grep -q "notify target native" "$d/calls"
   [ ! -f "$d/asked" ]
@@ -957,7 +963,7 @@ EOF
   desktop_app_macos_path() { return 1; }
   install_desktop_app_macos() { echo installed >> "$d/calls"; }
   _answers y
-  run offer_desktop_app_macos
+  run _offered offer_desktop_app_macos
   [ "$status" -eq 0 ]
   grep -q "installed" "$d/calls"
   grep -q "notify target native" "$d/calls"
@@ -972,7 +978,7 @@ EOF
   desktop_app_macos_path() { return 1; }
   install_desktop_app_macos() { echo installed >> "$d/calls"; }
   _answers n
-  run offer_desktop_app_macos
+  run _offered offer_desktop_app_macos
   [ "$status" -eq 0 ]
   [ ! -f "$d/calls" ]
   [[ "$output" == *"lerd-desktop/releases/latest"* ]]
@@ -985,7 +991,7 @@ EOF
   desktop_app_macos_path() { return 1; }
   install_desktop_app_macos() { return 1; }
   _answers y
-  run offer_desktop_app_macos
+  run _offered offer_desktop_app_macos
   [ "$status" -eq 0 ]
   [[ "$output" == *"Could not install"* ]]
   [ ! -f "$d/calls" ]
@@ -1194,7 +1200,14 @@ _macos_apps() {
 _install_with() {
   local d="$BATS_TMPDIR/ports-$$"
   mkdir -p "$d"
-  printf '#!/usr/bin/env bash\n[ "$1" = install ] && echo "$*" >> "%s/calls"\nexit 0\n' "$d" > "$d/new-lerd"
+  cat > "$d/new-lerd" <<EOF
+#!/usr/bin/env bash
+case "\$1" in install|notify) printf '%s ' "\$1" >> "$d/order" ;; esac
+[ "\$1" = install ] || exit 0
+echo "\$*" >> "$d/calls"
+[ -z "${INSTALL_FAILS:-}" ] || exit 1
+mkdir -p "$d/config/lerd" && touch "$d/config/lerd/config.yaml"
+EOF
   local XDG_DATA_HOME="$d/data"
   export XDG_DATA_HOME
   if [ -n "${FINISHED_INSTALL:-}" ]; then
@@ -1203,7 +1216,14 @@ _install_with() {
   chmod +x "$d/new-lerd"
   INSTALL_DIR="$d/bin"
   installed_version() { echo "${ALREADY_INSTALLED:-}"; }
-  have_tty() { return 1; }
+  have_tty() { [ -n "${ASK_DESKTOP:-}" ]; }
+  if [ -n "${ASK_DESKTOP:-}" ]; then
+    uname() { echo Linux; }
+    is_wsl() { return 1; }
+    flatpak() { return 1; }
+    ask_yes() { return 1; }
+    run_lerd_install() { "${INSTALL_DIR}/${BINARY}" install "$@"; }
+  fi
   ask_dns_mode() { DNS_MODE="${DNS_ANSWER:-managed}"; }
   ask_php_runtime() { :; }
   check_prerequisites() { :; }
@@ -1214,9 +1234,6 @@ _install_with() {
   if [ -n "${SAVED_DNS:-}" ]; then
     mkdir -p "$d/config/lerd" && printf 'dns:\n    enabled: %s\n' "$SAVED_DNS" > "$d/config/lerd/config.yaml"
   fi
-  if [ -n "${NGINX_UNIT:-}" ]; then
-    mkdir -p "$d/config/containers/systemd" && touch "$d/config/containers/systemd/lerd-nginx.container"
-  fi
   detect_arch() { echo amd64; }
   resolve_version() { echo 2.0.0; }
   download_binary() { cp "$d/new-lerd" "$3/lerd"; }
@@ -1226,6 +1243,7 @@ _install_with() {
   apply_php_runtime() { :; }
   if [ -n "${DOWNLOAD:-}" ]; then run main "$@"; else run main --local "$d/new-lerd" "$@"; fi
   calls="$(cat "$d/calls" 2>/dev/null || true)"
+  order="$(cat "$d/order" 2>/dev/null; echo .)"; order="${order%.}"
   rm -rf "$d"
 }
 
@@ -1303,16 +1321,38 @@ _install_with() {
   [[ "$calls" == *"--http-port 18080 --https-port 18443"* ]]
 }
 
-# The notifications question writes config.yaml with a DNS default nobody chose.
-@test "an install that stopped early asks the DNS question again" {
-  ALREADY_INSTALLED=2.0.0 SAVED_DNS=true DNS_ANSWER=localhost
+@test "an install that stopped before the DNS answer was saved asks again" {
+  ALREADY_INSTALLED=2.0.0 DNS_ANSWER=localhost
   _install_with
   [ "$status" -eq 0 ]
   [ "$calls" = "install --dns localhost" ]
 }
 
+@test "an install that stopped after the DNS answer was saved keeps it" {
+  ALREADY_INSTALLED=2.0.0 SAVED_DNS=false
+  _install_with --http-port 18080
+  [ "$status" -eq 0 ]
+  [ "$calls" = "install --http-port 18080" ]
+}
+
+# Choosing a target writes config.yaml, with a DNS default nobody chose when
+# lerd install has not saved the answer yet.
+@test "the notification choice waits for lerd install" {
+  ASK_DESKTOP=1
+  _install_with
+  [ "$status" -eq 0 ]
+  [ "$order" = "install notify " ]
+}
+
+@test "a failed lerd install leaves no config with a notification choice alone" {
+  ASK_DESKTOP=1 INSTALL_FAILS=1
+  _install_with
+  [ "$status" -eq 1 ]
+  [ "$order" = "install " ]
+}
+
 @test "a lerd older than the install record keeps its DNS choice" {
-  ALREADY_INSTALLED=1.30.0 SAVED_DNS=false NGINX_UNIT=1
+  ALREADY_INSTALLED=1.30.0 SAVED_DNS=false
   _install_with
   [ "$status" -eq 0 ]
   [ "$calls" = "install" ]
