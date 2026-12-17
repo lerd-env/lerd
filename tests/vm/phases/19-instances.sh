@@ -432,4 +432,7 @@ scratch_instance vminstci >/dev/null
 check_out "19.48 an instance reads setting names that hold dots" '^eu\|\|vminstci_eu$' curl -s --max-time 30 "http://eu.vminstci.$(tld)/"
 lerd unlink </dev/null >/dev/null 2>&1
 mysql_q 'DROP DATABASE IF EXISTS vminstci_eu'
-cd "$PROJECTS" && rm -rf "$PROJECTS/vminstsqlite" "$PROJECTS/vminstwp" "$PROJECTS/vminstci"
+mkdir -p "$PROJECTS/vminstci3/system/core" && cd "$PROJECTS/vminstci3" && printf "<?php\nconst CI_VERSION = '3.1.13';\n" >system/core/CodeIgniter.php
+check_out "19.49 an app whose database lerd cannot find is added with a warning" "may use the main's database" scratch_instance vminstci3
+lerd unlink </dev/null >/dev/null 2>&1
+cd "$PROJECTS" && rm -rf "$PROJECTS/vminstsqlite" "$PROJECTS/vminstwp" "$PROJECTS/vminstci" "$PROJECTS/vminstci3"

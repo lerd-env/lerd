@@ -2101,6 +2101,8 @@ began.
       such as `wp-config.php`, and names the file
 - [ ] On CodeIgniter, whose setting names hold dots, an instance reads its own
       database name
+- [ ] `lerd instance add` on an app whose database lerd cannot find, such as
+      CodeIgniter 3, warns that the instance may use the main's
 
 ## Sign-off
 

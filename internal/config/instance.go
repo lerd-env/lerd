@@ -1132,6 +1132,16 @@ func (s *Site) databaseFromEnv() error {
 	return fmt.Errorf("%s cannot run as instances yet: the database is set in %s, which every instance reads, so they would all use the main's", s.Name, file)
 }
 
+// InstanceDatabaseUnknown reports whether lerd has no way to give an instance a
+// database of its own: neither the framework nor the project's env names one.
+func (s *Site) InstanceDatabaseUnknown() bool {
+	if _, onServer := DBTargetFor(s.Path); onServer {
+		return false
+	}
+	fw := frameworkFor(s.Path)
+	return fw == nil || len(fw.Env.Services) == 0 && fw.Env.SQLite == nil
+}
+
 // InstanceSQLiteFile is the database file inst names, as PHP gets it, so
 // database/{{instance}}.sqlite is a file per instance; "" on a database server.
 func (s *Site) InstanceSQLiteFile(inst Instance) string {

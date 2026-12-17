@@ -158,6 +158,10 @@ func AddInstance(site *config.Site, name string, inst config.InstanceConfig, db 
 		logf(log, "[WARN] setup failed: %v", err)
 		logf(log, "Fix the failure, then rerun 'lerd setup' to set up instance %s.", name)
 	}
+	if site.InstanceDatabaseUnknown() {
+		logf(log, "[WARN] lerd cannot tell where %s keeps its database, so %s may use the main's database.", site.Name, name)
+		logf(log, "To give it its own, have the app pick the database by the LERD_INSTANCE variable, which is %q on its requests.", name)
+	}
 	fillInstanceWorktrees(site)
 	added, err := site.Instance(name)
 	if err != nil {
