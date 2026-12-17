@@ -1,6 +1,6 @@
 ---
-title: Projects
-description: Link the apps of a monorepo as one project, with one app on the project's domain and the others under it
+title: "Link the apps of a monorepo as one project"
+description: One app on the project's domain and the others under it, linked from one .lerd.yaml at the repository's root
 ---
 
 # Projects
