@@ -119,7 +119,6 @@ func applyProject(dir string, root *config.ProjectRoot, link func(root *config.P
 	}
 	domains := projectAppDomains(root, tld)
 	var linked []string
-	taken := map[string]string{}
 	for _, app := range root.AppNames() {
 		appDir := root.AppDir(dir, app)
 		name := root.AppSiteName(appDir, app)
@@ -137,11 +136,10 @@ func applyProject(dir string, root *config.ProjectRoot, link func(root *config.P
 		if err := claimProjectApp(root, app, appDir, name, domains[app]); err != nil {
 			return err
 		}
+		if err := recordTakenSites(dir, root, map[string]string{app: name}); err != nil {
+			return err
+		}
 		linked = append(linked, app)
-		taken[app] = name
-	}
-	if err := recordTakenSites(dir, root, taken); err != nil {
-		return err
 	}
 	if err := groupProjectApps(dir, root, linked); err != nil {
 		return err

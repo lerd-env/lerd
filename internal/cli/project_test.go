@@ -579,6 +579,27 @@ func TestApplyProject_takesOverAnAppLinkedUnderItsOwnName(t *testing.T) {
 	}
 }
 
+// A taken-over name is recorded as the app is taken, so a later app that
+// fails to link does not lose it.
+func TestApplyProject_recordsATakenNameBeforeALaterFailure(t *testing.T) {
+	dir, root := projectFixture(t)
+	if err := os.MkdirAll(filepath.Join(dir, "zed"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  edge:\n    path: edge\n    entry: true\n  web:\n    path: web\n  zed:\n    path: zed\n")
+	root, _ = projectRootAt(dir)
+	if err := config.AddSite(config.Site{Name: "web", Domains: []string{"web.test"}, Path: filepath.Join(dir, "web")}); err != nil {
+		t.Fatal(err)
+	}
+	var linked []string
+	if err := applyProject(dir, root, registerApp(t, &linked, func(app string) string { return root.AppSiteName(root.AppDir(dir, app), app) }, "zed")); err == nil {
+		t.Fatal("want the failed app reported")
+	}
+	if r, _ := projectRootAt(dir); r.Apps["web"].Site != "web" {
+		t.Errorf("apps.web.site = %q, want web recorded before zed failed", r.Apps["web"].Site)
+	}
+}
+
 // A site another project or a site group holds is left to them, refused before
 // anything links.
 func TestApplyProject_refusesAnAppAnotherProjectOrGroupHolds(t *testing.T) {
