@@ -327,26 +327,38 @@ func TestPruneInstanceShares_stopsATunnelWhoseWorktreeMoved(t *testing.T) {
 // does not keep the site's other shares from coming back.
 func TestLANShareRefresh_skipsARemovedWorktree(t *testing.T) {
 	site := sharedInstanceSite(t)
-	worktreeOf(t, site.Path, "it")
-	t.Cleanup(func() { closeLANShareServer(worktreeLANServerKey(site.Name, "it")) })
+	for _, branch := range []string{"it", "later"} {
+		worktreeOf(t, site.Path, branch)
+		t.Cleanup(func() { closeLANShareServer(worktreeLANServerKey(site.Name, branch)) })
+	}
 	removed, err := LANShareStartWorktree(site.Name, "it")
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept, err := LANShareStartWorktree(site.Name, ":us")
+	kept, err := LANShareStartWorktree(site.Name, "later")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if servedOn(t, removed) == "" || servedOn(t, kept) == "" {
 		t.Fatal("both should be shared first")
 	}
+	// Its old listener would go on answering if the refresh never reached it.
+	server := func() *http.Server {
+		lanShareMu.Lock()
+		defer lanShareMu.Unlock()
+		return lanShareServers[worktreeLANServerKey(site.Name, "later")]
+	}
+	before := server()
 	if err := os.RemoveAll(filepath.Join(site.Path, ".git", "worktrees", "it")); err != nil {
 		t.Fatal(err)
 	}
 	if err := LANShareRefreshIfRunning(site.Name); err != nil {
 		t.Errorf("refresh: %v", err)
 	}
-	if servedOn(t, removed) != "" || servedOn(t, kept) != "us.acme.test" {
-		t.Error("the removed worktree should be closed and the instance still shared")
+	if servedOn(t, removed) != "" || servedOn(t, kept) != "later.acme.test" {
+		t.Error("the removed worktree should be closed and the one shared after it still up")
+	}
+	if server() == before {
+		t.Error("the refresh stopped at the removed worktree")
 	}
 }
