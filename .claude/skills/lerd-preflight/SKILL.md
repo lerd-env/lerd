@@ -54,7 +54,8 @@ make install          # → ~/.local/bin/lerd, restarts lerd-ui/watcher
 Then actually drive the affected surface — a CLI command, a UI page, an MCP call —
 and observe the behaviour. A change with a runtime surface is not verified by
 tests alone. For UI-only work, `make install` restarts `lerd-ui`; reload the
-dashboard and exercise the changed view.
+dashboard and exercise the changed view. For a feature, walk the whole user
+journey (CLAUDE.md, Step 1b) from the first command on a fresh app.
 
 ## Rules
 
