@@ -9,7 +9,7 @@ description: "Every lerd command and its flags in one list. Look up the syntax f
 
 | Command | Description |
 |---|---|
-| `lerd install` | One-time setup: directories, network, binaries, DNS, nginx, watcher |
+| `lerd install` | One-time setup: directories, network, binaries, DNS, nginx, watcher. On a first install `--http-port` and `--https-port` serve sites on other host ports, and it offers high ones when another program holds 80 or 443 |
 | `lerd start` | Start DNS, nginx, PHP-FPM containers, and all installed services; warns about port conflicts, and discloses every image it is about to pull or rebuild with its download size before building or pulling any that are missing |
 | `lerd start --dry-run` | Report the images a start would pull or rebuild, with their sizes, and exit without downloading or starting anything |
 | `lerd --no-pull <command>` | Global flag: skip image pulls and rebuilds unless the image is missing outright, so a metered connection is never spent refreshing something that already works. `LERD_OFFLINE=1` does the same for the dashboard, the watcher and the MCP server. Deferred PHP image rebuilds are picked up by the next `lerd php:rebuild` |
@@ -112,7 +112,7 @@ Setup steps include common tasks (composer install, npm install, lerd env) plus 
 | `lerd nginx edit [site]` | Open the override in `$EDITOR`, then validate it with `nginx -t` and reload on save |
 | `lerd nginx reset [site]` | Delete the override and reload nginx; the backups are kept |
 | `lerd nginx update` | Pull the newest `nginx:alpine` image and restart nginx onto it when it moved; `lerd install` and `lerd update` do the same |
-| `lerd nginx:ports [<http> <https> \| default]` | Show the host ports nginx serves on, or move it to others, for a machine where another program owns 80 and 443; a taken port is refused, as is 443 for HTTP or 80 for HTTPS, and the old ports come back if nginx does not start on the new ones. The sites' URLs follow in `.env`, for worktrees and instances too, while one you set to another address stays, and containers reach a site at the same address as the browser. The dashboard moves to `http://lerd.localhost:18080`, and a [service domain](../usage/services.md) to `https://rustfs.test:18443` |
+| `lerd nginx:ports [<http> <https> \| default]` | Show the host ports nginx serves on, or move it to others, for a machine where another program owns 80 and 443; a taken port or one Lerd uses itself is refused, as is 443 for HTTP or 80 for HTTPS, and the old ports come back if nginx does not start on the new ones. The sites' URLs follow in `.env`, for worktrees and instances too, while one you set to another address stays, and containers reach a site at the same address as the browser. The dashboard moves to `http://lerd.localhost:18080`, and a [service domain](../usage/services.md) to `https://rustfs.test:18443` |
 | `lerd nginx … --location` | Target the override included inside the block that serves the site instead of the one at the end of the server block, which is the only place a `fastcgi_param` or `proxy_set_header` override takes effect. `--branch <name>` targets a worktree's override on all three. See [Nginx overrides](../usage/nginx-overrides.md) |
 | `lerd group add <main> <label>` | Group the current site under `<main>` (name or domain) at `<label>.<main-domain>`; add `--share-db` to share the main's database. See [Site Groups](../usage/site-groups.md) |
 | `lerd group label <label>` | Change the current secondary's subdomain label |
