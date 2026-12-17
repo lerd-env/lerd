@@ -703,6 +703,8 @@ Removing a service and what it leaves behind:
       points a site at a server added with `lerd service external`
 - [ ] MCP `db restore` answers, `db restore_status` says done, and killing the
       MCP server during a restore does not stop the load
+- [ ] `lerd env` on a host-proxy site whose name contains `lerd-` keeps that
+      domain in `APP_URL` while it moves service hosts to `127.0.0.1`
 
 ---
 
@@ -969,6 +971,8 @@ lerd worktree add -b feat-x
       plain YAML on the next change, not in braces
 - [ ] A plain `git worktree add` is named by its branch in the watcher log from
       the first `Worktree added` line, never `detached-0000000`
+- [ ] On a site whose database name is 13 characters or longer, `lerd db:isolate`
+      in a worktree with a long branch creates a schema of at most 63 characters
 
 ---
 
