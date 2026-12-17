@@ -6,17 +6,15 @@ import (
 	"testing"
 )
 
-// A copy made while 64 characters still passed keeps its recorded name; a new
-// one of the same length is cut so PostgreSQL does not cut it differently.
-func TestWorktreeDBEntry_InstanceCopy(t *testing.T) {
-	branch := strings.Repeat("x", 64-len("acme_eu_"))
-	old := "acme_eu_" + branch
-	kept := WorktreeDBEntry{Branch: branch, InstanceDBs: []string{old}}
-	if got := kept.InstanceCopy("acme_eu"); got != old {
-		t.Errorf("recorded copy = %q, want %q", got, old)
+// A 63 character name is PostgreSQL's limit and stays as it is; one character
+// more is cut, since PostgreSQL would otherwise cut it differently.
+func TestWorktreeDBName_capsAt63(t *testing.T) {
+	fits := "acme_eu_" + strings.Repeat("x", 63-len("acme_eu_"))
+	if got := WorktreeDBName("acme_eu", fits[len("acme_eu_"):]); got != fits {
+		t.Errorf("63 character name = %q, want it unchanged", got)
 	}
-	if got := (WorktreeDBEntry{Branch: branch}).InstanceCopy("acme_eu"); len(got) > 63 {
-		t.Errorf("new copy %q is %d characters, want at most 63", got, len(got))
+	if got := WorktreeDBName("acme_eu", strings.Repeat("x", 64-len("acme_eu_"))); len(got) > 63 {
+		t.Errorf("64 character name became %q, %d characters, want at most 63", got, len(got))
 	}
 }
 

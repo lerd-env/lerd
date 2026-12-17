@@ -235,7 +235,7 @@ func instanceCloneSource(site *config.Site, branch, source, instDB string) strin
 		return instDB
 	}
 	if e, ok, err := config.FindWorktreeDB(site.Name, source); err == nil && ok && source != branch {
-		if c := e.InstanceCopy(instDB); slices.Contains(e.InstanceDBs, c) {
+		if c := config.WorktreeDBName(instDB, source); slices.Contains(e.InstanceDBs, c) {
 			return c
 		}
 	}

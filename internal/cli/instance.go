@@ -549,7 +549,7 @@ func ensureWorktreeInstanceDBs(site *config.Site) {
 			continue
 		}
 		for _, d := range dbs {
-			copyDB := e.InstanceCopy(d.db)
+			copyDB := config.WorktreeDBName(d.db, e.Branch)
 			if slices.Contains(e.InstanceDBs, copyDB) {
 				continue
 			}

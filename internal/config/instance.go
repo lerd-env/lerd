@@ -906,7 +906,7 @@ func (s *Site) InstanceValues(inst Instance) map[string]string {
 func (s *Site) WorktreeInstance(inst Instance, branch string) Instance {
 	inst.Domains = []string{inst.WorktreeDomain(branch)}
 	if e, ok, _ := FindWorktreeDB(s.Name, branch); ok && e.Provider == "" && !e.Leftover {
-		inst.DB.Database = e.InstanceCopy(s.InstanceDatabase(inst))
+		inst.DB.Database = WorktreeDBName(s.InstanceDatabase(inst), branch)
 	}
 	return inst
 }

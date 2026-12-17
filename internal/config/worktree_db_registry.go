@@ -48,15 +48,6 @@ func WorktreeDBName(parentDB, branch string) string {
 	return strings.TrimRight(name[:worktreeDBNameMax-len(suffix)], "_") + suffix
 }
 
-// InstanceCopy names the entry's copy of the instance database db. A copy made
-// before names were capped keeps its recorded 64 character name.
-func (e WorktreeDBEntry) InstanceCopy(db string) string {
-	if old := db + "_" + SiteSlug(e.Branch); slices.Contains(e.InstanceDBs, old) {
-		return old
-	}
-	return WorktreeDBName(db, e.Branch)
-}
-
 type worktreeDBRegistry struct {
 	Entries []WorktreeDBEntry `yaml:"worktree_dbs"`
 }
@@ -218,7 +209,7 @@ func WorktreeInstanceCopies(site, instance, db string) ([]DatabaseOwner, error) 
 	}
 	var copies []DatabaseOwner
 	for _, e := range entries {
-		if c := e.InstanceCopy(db); slices.Contains(e.InstanceDBs, c) {
+		if c := WorktreeDBName(db, e.Branch); slices.Contains(e.InstanceDBs, c) {
 			copies = append(copies, DatabaseOwner{Service: e.Service, Database: c, Branch: e.Branch, Instance: instance})
 		}
 	}
