@@ -19,6 +19,7 @@ func TestInstallPortFlags(t *testing.T) {
 		args            []string
 		want            *nginxPair
 		wantErr         string
+		installed       bool
 	}{
 		{name: "no flags leave the ports alone"},
 		{name: "both", args: []string{"--http-port", "18080", "--https-port", "18443"}, want: &nginxPair{18080, 18443}},
@@ -29,9 +30,14 @@ func TestInstallPortFlags(t *testing.T) {
 		{name: "out of range", args: []string{"--https-port", "70000"}, wantErr: "invalid port"},
 		{name: "taken", listening: strings.ReplaceAll(herdOn80, ":80 ", ":18080 "), args: []string{"--http-port", "18080"}, wantErr: "18080 is already in use"},
 		{name: "a taken port it leaves alone is only warned about", listening: herdOn80, args: []string{"--https-port", "18443"}, want: &nginxPair{80, 18443}},
+		{name: "an installed lerd moves with its own command", installed: true, args: []string{"--http-port", "18080"}, wantErr: "lerd nginx:ports 18080 443"},
+		{name: "a script run again on an installed lerd", installed: true, args: []string{"--http-port", "80", "--https-port", "443"}, want: &nginxPair{80, 443}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fakeNginxPorts(t, tc.listening, false)
+			if tc.installed {
+				writeInstalledVersion("2.0.0")
+			}
 			cmd := NewInstallCmd()
 			if err := cmd.ParseFlags(tc.args); err != nil {
 				t.Fatal(err)
@@ -159,29 +165,5 @@ func TestMayOfferHighPorts(t *testing.T) {
 	writeInstalledVersion("2.0.0")
 	if mayOfferHighPorts(false) {
 		t.Error("a reinstall was asked")
-	}
-}
-
-// Reinstalling on other ports has to carry the sites' URLs, as nginx:ports does.
-func TestFollowInstallPorts(t *testing.T) {
-	old := nginxPair{80, 443}
-	for _, tc := range []struct {
-		name  string
-		ports *nginxPair
-		want  []nginxPair
-	}{
-		{"no ports chosen", nil, nil},
-		{"the ports it already had", &nginxPair{80, 443}, nil},
-		{"one moved", &nginxPair{80, 18443}, []nginxPair{old}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fakeNginxPorts(t, "", false)
-			var from []nginxPair
-			portsFollowFn = func(h, s int) { from = append(from, nginxPair{h, s}) }
-			followInstallPorts(tc.ports, old)
-			if !reflect.DeepEqual(from, tc.want) {
-				t.Errorf("moved from %v, want %v", from, tc.want)
-			}
-		})
 	}
 }

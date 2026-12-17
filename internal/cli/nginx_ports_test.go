@@ -17,6 +17,7 @@ import (
 func fakeNginxPorts(t *testing.T, listening string, running bool, applyErrs ...error) *[]string {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	prevList, prevRunning, prevApply, prevFollow := portsListFn, portsNginxRunningFn, portsApplyFn, portsFollowFn
 	t.Cleanup(func() {
 		portsListFn, portsNginxRunningFn, portsApplyFn, portsFollowFn = prevList, prevRunning, prevApply, prevFollow

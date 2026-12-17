@@ -271,7 +271,6 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	// network this run depends on exist.
 	wantDNS, haveDNSConfig, prevEnabled, prevTLD := resolveDNSChoice(fromUpdate, configExisted, dnsFlag)
 
-	oldHTTP, oldHTTPS := config.NginxPorts()
 	if ports != nil {
 		if err := saveInstallPorts(*ports, !configExisted, wantDNS); err != nil {
 			return fmt.Errorf("saving the nginx ports: %w", err)
@@ -1173,7 +1172,6 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	// package manager swaps underneath it is recognised on the next command.
 	writeInstalledVersion(version.Version)
 
-	followInstallPorts(ports, nginxPair{oldHTTP, oldHTTPS})
 	if nginxErr != nil {
 		if other := OtherUserLerd(); other != "" {
 			feedback.Begin()

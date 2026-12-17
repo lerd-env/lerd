@@ -164,8 +164,7 @@ check_out "lerd install puts nginx back on 443 for the phases after this" '(127\
 
 check_out "the same port given twice is refused" 'two different ports' lerd install --http-port 18080 --https-port 18080
 check_out "1.23 and the ports stay as they were" 'HTTPS: 443' lerd nginx:ports
-check "lerd install takes the ports as options" lerd install --http-port 18080 --https-port 18443
-check_out "1.23 nginx is published on them" ':18443' podman port lerd-nginx
-check "lerd nginx:ports default puts 80 and 443 back" lerd nginx:ports default
+check_out "an installed lerd is sent to nginx:ports" 'lerd nginx:ports 18080 18443' lerd install --http-port 18080 --https-port 18443
+check_out "1.23 and the ports stay as they were" 'HTTPS: 443' lerd nginx:ports
 # The offer needs a person at a terminal, as the desktop app's does.
 skip "1.24 a first install offers high ports when 80 is taken" "by hand, at a terminal on a guest without lerd"

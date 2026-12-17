@@ -79,7 +79,7 @@ curl -fsSL https://lerd.sh/install.sh | bash -s -- --http-port 18080 --https-por
 lerd install --http-port 18080 --https-port 18443
 ```
 
-`lerd nginx:ports` changes them later. Press Enter at the question to keep 80 and 443. Install then continues, so stop the other stack to free the ports, otherwise `lerd-nginx` and `lerd-dns` will fail to start. When `lerd-nginx` cannot start, install finishes the rest of its setup and then exits with an error naming the busy port, instead of reporting a complete installation; free the port and run `lerd install` again.
+The options are for a first install. Once lerd is installed, `lerd nginx:ports` changes them, and moves your sites along. Press Enter at the question to keep 80 and 443. Install then continues, so stop the other stack to free the ports, otherwise `lerd-nginx` and `lerd-dns` will fail to start. When `lerd-nginx` cannot start, install finishes the rest of its setup and then exits with an error naming the busy port, instead of reporting a complete installation; free the port and run `lerd install` again.
 
 On macOS, Lerd also takes over `.test` by replacing `/etc/resolver/test`, so Herd's or Valet's sites stop resolving. It warns you, saves their file and puts it back on `lerd uninstall` or `lerd dns:disable`. Linking a project updates its `.env` for Lerd's services and saves the original as [`.env.before_lerd`](/features/env-setup#automatic-backup).
 :::

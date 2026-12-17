@@ -31,6 +31,10 @@ func installPortFlags(cmd *cobra.Command) (*nginxPair, error) {
 	if _, _, err := parseNginxPorts([]string{strconv.Itoa(pair.http), strconv.Itoa(pair.https)}); err != nil {
 		return nil, err
 	}
+	// Moving an installed nginx also moves every site, which the command does.
+	if pair != (nginxPair{oldHTTP, oldHTTPS}) && readInstalledVersion() != "" {
+		return nil, fmt.Errorf("lerd is already installed, change its ports with: lerd nginx:ports %d %d", pair.http, pair.https)
+	}
 	var moved []int
 	for _, p := range []int{pair.http, pair.https} {
 		if p != oldHTTP && p != oldHTTPS {
@@ -100,11 +104,4 @@ func saveInstallPorts(pair nginxPair, firstInstall, wantDNS bool) error {
 		}
 	}
 	return config.SaveGlobal(cfg)
-}
-
-// followInstallPorts moves the sites' URLs when a reinstall changed the ports.
-func followInstallPorts(ports *nginxPair, old nginxPair) {
-	if ports != nil && *ports != old {
-		portsFollowFn(old.http, old.https)
-	}
 }
