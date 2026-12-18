@@ -1,6 +1,7 @@
 package config
 
 import (
+	"io"
 	"os"
 	"strings"
 )
@@ -42,7 +43,13 @@ func pluginPresetIcon(name string) (string, bool) {
 	if path == "" {
 		return "", false
 	}
-	data, err := os.ReadFile(strings.TrimSuffix(path, ".yaml") + ".svg")
+	f, err := os.Open(strings.TrimSuffix(path, ".yaml") + ".svg")
+	if err != nil {
+		return "", false
+	}
+	defer f.Close()
+	// One byte over the cap is enough for the sanitiser to refuse it.
+	data, err := io.ReadAll(io.LimitReader(f, maxIconBytes+1))
 	if err != nil {
 		return "", false
 	}

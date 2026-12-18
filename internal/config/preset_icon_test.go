@@ -271,3 +271,16 @@ func TestPresetIcon_ReadsAPluginServiceMarkSanitised(t *testing.T) {
 		t.Errorf("PresetIcons()[queuebox] = %q, want the same mark", got)
 	}
 }
+
+// A plugin's mark over the size cap is refused rather than drawn.
+func TestPresetIcon_RefusesAnOversizedPluginMark(t *testing.T) {
+	storeSandbox(t)
+	pluginDefinitions(t, map[string]string{
+		"services/queuebox.yaml": pluginPresetYAML,
+		"services/queuebox.svg":  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M1 1h2v2H1z"/>` + strings.Repeat(" ", maxIconBytes) + `</svg>`,
+	})
+
+	if _, ok := PresetIcon("queuebox"); ok {
+		t.Fatal("an oversized mark must not be served")
+	}
+}
