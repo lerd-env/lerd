@@ -1453,6 +1453,9 @@ Other surfaces:
       `lerd start` has run, though tmpfs came back empty
 - [ ] `lerd status` lists podman by name and version only, and its card under
       System > Tools shows the version with no pill, hint or update button
+- [ ] The dashboard opened through a reverse proxy on a hostname of your own
+      updates live once `ui.trusted_origins` lists its address, any other
+      hostname stays refused, and `lerd doctor` names an entry it cannot use
 
 ---
 

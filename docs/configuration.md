@@ -105,6 +105,13 @@ ui:
                           # the dashboard shows the same lerd. Empty means the
                           # default theme. Set from the dashboard's System page.
                           # See features/dashboard-themes.md.
+  trusted_origins:        # optional. Extra addresses the dashboard is opened on,
+    - https://lerd.dev.example.com # such as a reverse proxy on a hostname of
+                          # your own. Without it the page loads there but its live
+                          # updates are refused. Exact scheme://host[:port], no
+                          # wildcards; lerd doctor reports an entry it cannot use.
+                          # The proxy has to pass the Host header through.
+                          # Applied at once. See usage/remote-development.md.
 tray:
   disabled: false         # optional. Set true (or run lerd tray off) to keep the
                           # system tray applet out of lerd start and lerd install,
