@@ -156,6 +156,8 @@
   "dashboard_resources_allTitle": "যা কিছু চলছে",
   "dashboard_resources_byKind": "ধরন অনুযায়ী",
   "dashboard_resources_kindAll": "সব",
+  "dashboard_resources_shared": "শেয়ার করা",
+  "dashboard_resources_siteTotalHint": "একটি সাইটের মোটে শুধু তার নিজের ওয়ার্কার ও রানটাইম গোনা হয়, সার্ভিস বা শেয়ার করা PHP পুলে তার ভাগ নয়।",
   "dashboard_resources_kindVmHint": "VM-এ চলমান কন্টেইনারের বাইরে VM যা ধরে রাখে",
   "dashboard_resources_historyKindVm": "Podman VM",
   "dashboard_resources_title": "রিসোর্স",

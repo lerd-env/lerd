@@ -156,6 +156,8 @@
   "dashboard_resources_allTitle": "Tot ce rulează",
   "dashboard_resources_byKind": "După tip",
   "dashboard_resources_kindAll": "Toate",
+  "dashboard_resources_shared": "Partajate",
+  "dashboard_resources_siteTotalHint": "Totalul unui site numără doar workerii și runtime-ul lui, nu partea lui din servicii sau dintr-un pool PHP partajat.",
   "dashboard_resources_kindVmHint": "Ce ocupă VM-ul în afara containerelor care rulează în el",
   "dashboard_resources_historyKindVm": "VM-ul Podman",
   "dashboard_resources_title": "Resurse",

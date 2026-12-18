@@ -1427,6 +1427,12 @@ Other surfaces:
       200, and its unread count goes past 50
 - [ ] The dashboard Sites card shows the sidebar's workspace headers, order,
       nested group secondaries and collapse state, with empty workspaces left off
+- [ ] Show all filtered to Sites groups its rows under each site with that
+      site's memory and CPU total, sites ranked by the sorted column and the
+      shared PHP runtimes in a Shared group last, each worker named by the
+      worker under its site, with a note that a site's total leaves out its
+      share of services; a pinned moment groups the same
+      way, and All and the other filters stay one flat list
 
 ---
 
@@ -2133,6 +2139,11 @@ began.
 - [ ] `lerd instance remove eu` undone within two seconds, by putting
       `.lerd.yaml` back, has eu served again, and one added and undone as fast
       is no longer served
+- [ ] With the main's and an instance's queue running, `/api/stats` and
+      `/api/stats/history` tag the instance's worker with its instance, and
+      Show all names it apart from the main's, live and at a pinned moment
+      under the Sites filter, after an upgrade from a version whose history
+      had no instance as well
 
 ## Sign-off
 

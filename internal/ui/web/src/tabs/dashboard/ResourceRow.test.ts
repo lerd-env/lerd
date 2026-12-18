@@ -78,6 +78,21 @@ describe('ResourceRow', () => {
     expect(label('mysql')).toContain('mysql');
   });
 
+  // An instance runs the same workers as its app, so its rows name the instance too.
+  it("names an instance's worker apart from the app's own", () => {
+    const label = (c: ContainerStat) => render(ResourceRow, { c }).container.querySelector('[data-resource-row]')?.textContent?.trim();
+    expect(label(row('lerd-queue-shop-staging', { kind: 'worker', site: 'shop', worker: 'queue', instance: 'staging' }))).toMatch(/^shop-staging /);
+  });
+
+  // Under its site's header the site is already named, so a worker row names the worker.
+  it('names the worker when listed under its site', () => {
+    const label = (c: ContainerStat) => render(ResourceRow, { c, underSite: true }).container.querySelector('[data-resource-row]')?.textContent?.trim();
+    expect(label(row('lerd-vite-shop', { kind: 'worker', site: 'shop', worker: 'vite' }))).toBe('vite 0 B 0.00%');
+    expect(label(row('lerd-vite-shop-feature-x', { kind: 'worker', site: 'shop', worker: 'vite', worktree: 'feature-x' }))).toMatch(/^vite \(feature-x\) /);
+    expect(label(row('lerd-queue-shop-staging', { kind: 'worker', site: 'shop', worker: 'queue', instance: 'staging' }))).toMatch(/^queue \(staging\) /);
+    expect(label(row('lerd-fp-shop', { kind: 'site_runtime', site: 'shop' }))).toMatch(/^fp-shop /);
+  });
+
   // A screen reader hears the figures too, not only the unit's name.
   it('names a row with its memory and CPU', () => {
     const { container } = renderAll();

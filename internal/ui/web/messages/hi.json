@@ -156,6 +156,8 @@
   "dashboard_resources_allTitle": "जो कुछ चल रहा है",
   "dashboard_resources_byKind": "प्रकार के अनुसार",
   "dashboard_resources_kindAll": "सभी",
+  "dashboard_resources_shared": "साझा",
+  "dashboard_resources_siteTotalHint": "किसी साइट के कुल में सिर्फ़ उसके अपने वर्कर और रनटाइम गिने जाते हैं, सर्विस या साझा PHP पूल में उसका हिस्सा नहीं।",
   "dashboard_resources_kindVmHint": "VM में चल रहे कंटेनरों के अलावा VM जो रखता है",
   "dashboard_resources_historyKindVm": "Podman VM",
   "dashboard_resources_title": "संसाधन",

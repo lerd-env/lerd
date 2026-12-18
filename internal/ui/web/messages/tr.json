@@ -156,6 +156,8 @@
   "dashboard_resources_allTitle": "Çalışan her şey",
   "dashboard_resources_byKind": "Türe göre",
   "dashboard_resources_kindAll": "Tümü",
+  "dashboard_resources_shared": "Ortak",
+  "dashboard_resources_siteTotalHint": "Bir sitenin toplamı yalnızca kendi worker'larını ve çalışma ortamını sayar, servislerdeki veya ortak bir PHP havuzundaki payını saymaz.",
   "dashboard_resources_kindVmHint": "VM'in içinde çalışan konteynerler dışında kullandığı",
   "dashboard_resources_historyKindVm": "Podman VM",
   "dashboard_resources_title": "Kaynaklar",

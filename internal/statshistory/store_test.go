@@ -1,7 +1,9 @@
 package statshistory
 
 import (
+	"database/sql"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -60,7 +62,9 @@ func TestRangeKeepsEachRowWithWhatItIs(t *testing.T) {
 	vm := row("podman-machine", stats.KindVM, "", 3<<30, 5)
 	in := row("lerd-mysql", stats.KindService, "", 500<<20, 1)
 	in.InVM = true
-	add(t, s, snap(t0, w, vm, in))
+	inst := row("lerd-queue-acme-staging", stats.KindWorker, "acme", 80<<20, 1)
+	inst.Worker, inst.Instance = "queue", "staging"
+	add(t, s, snap(t0, w, vm, in, inst))
 
 	h := rangeOf(t, s, t0.Add(-time.Hour), t0.Add(time.Minute), nil)
 	if len(h.Points) != 1 {
@@ -79,6 +83,10 @@ func TestRangeKeepsEachRowWithWhatItIs(t *testing.T) {
 		case "lerd-mysql":
 			if !se.InVM || se.Kind != stats.KindService {
 				t.Errorf("in-VM service series = %+v", se)
+			}
+		case "lerd-queue-acme-staging":
+			if se.Worker != "queue" || se.Instance != "staging" {
+				t.Errorf("instance worker series = %+v", se)
 			}
 		}
 	}
@@ -233,3 +241,51 @@ func TestRangeIsEmptyNotNilWithNoHistory(t *testing.T) {
 		t.Errorf("empty history should serialise as empty lists, got %+v", h)
 	}
 }
+
+// A database written before series carried their instance gains the column on
+// open, keeps its history, and tags a series it already held once it is seen again.
+func TestOpenAddsTheInstanceToAnOlderDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "stats-history.db")
+	t0 := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`CREATE TABLE series (id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, site TEXT NOT NULL, worker TEXT NOT NULL, worktree TEXT NOT NULL, in_vm INTEGER NOT NULL, UNIQUE (name, kind, site, worker, worktree, in_vm))`,
+		`CREATE TABLE samples (at INTEGER PRIMARY KEY, host_mem INTEGER NOT NULL)`,
+		`CREATE TABLE points (at INTEGER NOT NULL, series INTEGER NOT NULL, mem INTEGER NOT NULL, cpu REAL NOT NULL, PRIMARY KEY (at, series)) WITHOUT ROWID`,
+		`INSERT INTO series VALUES (1, 'lerd-queue-acme-staging', 'worker', 'acme', 'queue', '', 0)`,
+		`INSERT INTO samples VALUES (` + itoa(t0.UnixMilli()) + `, 0)`,
+		`INSERT INTO points VALUES (` + itoa(t0.UnixMilli()) + `, 1, 1000, 1)`,
+	} {
+		if _, err := old.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old.Close()
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	w := row("lerd-queue-acme-staging", stats.KindWorker, "acme", 2000, 1)
+	w.Worker, w.Instance = "queue", "staging"
+	add(t, s, snap(t0.Add(time.Minute), w))
+
+	h := rangeOf(t, s, t0.Add(-time.Hour), t0.Add(2*time.Minute), nil)
+	if len(h.Points) != 2 || len(h.Series) != 1 {
+		t.Fatalf("points = %d, series = %+v, want 2 points on one series", len(h.Points), h.Series)
+	}
+	if se := h.Series[0]; se.Instance != "staging" {
+		t.Errorf("series = %+v, want instance staging", se)
+	}
+	again, err := Open(path)
+	if err != nil {
+		t.Fatalf("reopening a migrated database: %v", err)
+	}
+	again.Close()
+}
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }

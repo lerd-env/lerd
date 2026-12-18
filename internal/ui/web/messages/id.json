@@ -156,6 +156,8 @@
   "dashboard_resources_allTitle": "Semua yang berjalan",
   "dashboard_resources_byKind": "Menurut jenis",
   "dashboard_resources_kindAll": "Semua",
+  "dashboard_resources_shared": "Bersama",
+  "dashboard_resources_siteTotalHint": "Total sebuah situs menghitung worker dan runtime miliknya sendiri, bukan bagiannya dari layanan atau pool PHP bersama.",
   "dashboard_resources_kindVmHint": "Yang dipakai VM di luar kontainer yang berjalan di dalamnya",
   "dashboard_resources_historyKindVm": "VM Podman",
   "dashboard_resources_title": "Sumber daya",

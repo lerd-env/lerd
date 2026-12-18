@@ -13,9 +13,10 @@ export interface ContainerStat {
   // What the row is, and the site it belongs to when it belongs to one.
   kind?: 'service' | 'site_runtime' | 'worker' | 'native_php' | 'lerd' | 'orphaned' | 'vm';
   site?: string;
-  // A worker row's worker, and the worktree it runs for if not the site's own.
+  // A worker row's worker, the worktree it runs for if not the site's own, and the instance it runs as.
   worker?: string;
   worktree?: string;
+  instance?: string;
   // Runs in the Podman VM, so it fills the VM's memory rather than the host's.
   in_vm?: boolean;
 }

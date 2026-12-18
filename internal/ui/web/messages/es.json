@@ -156,6 +156,8 @@
   "dashboard_resources_allTitle": "Todo lo que está en marcha",
   "dashboard_resources_byKind": "Por tipo",
   "dashboard_resources_kindAll": "Todo",
+  "dashboard_resources_shared": "Compartido",
+  "dashboard_resources_siteTotalHint": "El total de un sitio cuenta sus propios workers y su runtime, no su parte de los servicios ni de un pool de PHP compartido.",
   "dashboard_resources_kindVmHint": "Lo que ocupa la VM aparte de los contenedores que corren en ella",
   "dashboard_resources_historyKindVm": "VM de Podman",
   "dashboard_resources_title": "Recursos",
