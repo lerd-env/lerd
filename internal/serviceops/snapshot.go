@@ -63,6 +63,11 @@ const (
 	snapshotAllScope = "all"
 )
 
+// snapshotRestoreTimeout is far above dumpRestoreTimeout because loading a dump
+// takes many times longer than writing it, and stopping a load halfway costs
+// the data it was putting back.
+const snapshotRestoreTimeout = 6 * time.Hour
+
 // reservedSnapshotName flags snapshot names that collide with command verbs,
 // catching mistakes like `lerd db snapshot list` (which would otherwise create
 // a snapshot literally named "list" instead of listing).
@@ -348,6 +353,13 @@ func CreateSnapshot(t SnapshotTarget, name string, ctx SnapshotMeta, emit func(P
 		return nil, err
 	}
 
+	// lockService only covers this process. Taken before it, so that a running
+	// restore refuses the snapshot instead of making it wait its turn.
+	release, err := lockSnapshot(t.Service)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	unlock := lockService(t.Service)
 	defer unlock()
 
@@ -460,6 +472,13 @@ func RestoreSnapshot(t SnapshotTarget, name string, emit func(PhaseEvent)) (Impo
 		return ImportReport{}, err
 	}
 
+	// Before lockService, or a second restore here would wait for the first to
+	// end and then run over it.
+	release, err := lockRestore(t.Service)
+	if err != nil {
+		return ImportReport{}, err
+	}
+	defer release()
 	unlock := lockService(t.Service)
 	defer unlock()
 
@@ -481,6 +500,31 @@ func RestoreSnapshot(t SnapshotTarget, name string, emit func(PhaseEvent)) (Impo
 		return ImportReport{}, fmt.Errorf("refusing to restore snapshot %q: %w", name, err)
 	}
 
+	rec := RestoreRecord{Snapshot: clean, Database: t.Database, AllDatabases: t.AllDatabases, Started: time.Now().UTC()}
+	if err := writeRestoreRecord(t.Service, rec); err != nil {
+		return ImportReport{}, fmt.Errorf("recording the restore: %w", err)
+	}
+	rep, err := loadSnapshot(t, clean, restoreCmd, dumpPath, emit)
+	rec.Finished = time.Now().UTC()
+	if err != nil {
+		rec.Error = err.Error()
+	} else if rep.Errors > 0 {
+		rec.Warning = rep.Summary()
+	}
+	if recErr := writeRestoreRecord(t.Service, rec); recErr != nil && err == nil {
+		return rep, fmt.Errorf("the restore finished but could not be recorded: %w", recErr)
+	}
+	if err != nil {
+		return rep, err
+	}
+	// The complaints ride back on the report rather than the phase stream, since
+	// every caller here has the return value and would print them twice.
+	emit(PhaseEvent{Phase: "done", Message: "snapshot " + clean + " restored"})
+	return rep, nil
+}
+
+// loadSnapshot empties the target database and loads the dump into it.
+func loadSnapshot(t SnapshotTarget, clean, restoreCmd, dumpPath string, emit func(PhaseEvent)) (ImportReport, error) {
 	if !t.AllDatabases {
 		emit(PhaseEvent{Phase: "dropping_database", Message: "recreating " + t.Database})
 		if _, err := DropDatabase(t.Service, t.Database); err != nil {
@@ -493,12 +537,9 @@ func RestoreSnapshot(t SnapshotTarget, name string, emit func(PhaseEvent)) (Impo
 
 	emit(PhaseEvent{Phase: "restoring_data", Message: "restoring " + clean})
 	expected := ExpectedImportErrors(t.Service, t.AllDatabases)
-	rep, err := restoreFromHost("lerd-"+t.Service, restoreCmd, introspectEnv(), dumpPath, dumpRestoreTimeout, expected)
+	rep, err := restoreFromHost("lerd-"+t.Service, restoreCmd, introspectEnv(), dumpPath, snapshotRestoreTimeout, expected)
 	if err != nil {
-		return rep, fmt.Errorf("restoring snapshot %q: %w", name, err)
+		return rep, fmt.Errorf("restoring snapshot %q left the data incomplete, restore it again: %w", clean, err)
 	}
-	// The complaints ride back on the report rather than the phase stream, since
-	// every caller here has the return value and would print them twice.
-	emit(PhaseEvent{Phase: "done", Message: "snapshot " + clean + " restored"})
 	return rep, nil
 }

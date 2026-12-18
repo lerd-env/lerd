@@ -1,4 +1,5 @@
 ---
+title: "Reference: commands, file layout, architecture"
 description: Reference material for lerd, the full command list, the directory layout on disk, and how the architecture fits together.
 ---
 

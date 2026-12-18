@@ -39,7 +39,7 @@ func execProfilerStatus(_ map[string]any) (any, *rpcError) {
 	}
 	snap := map[string]any{
 		"enabled":    cfg.IsProfilerEnabled(),
-		"spx_ui_url": profiler.SpxUIURL,
+		"spx_ui_url": profiler.SpxUIURL(),
 	}
 	b, _ := json.Marshal(snap)
 	return toolOK(string(b)), nil

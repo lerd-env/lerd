@@ -1,5 +1,5 @@
 ---
-title: Uninstall Lerd
+title: "Uninstall Lerd on Linux, macOS and Windows"
 description: How to uninstall Lerd completely on Linux, macOS and Windows (WSL2), what lerd uninstall removes, what it keeps, and how to clean up what is left.
 ---
 

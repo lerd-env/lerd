@@ -15,7 +15,7 @@ container images are a separate distribution with their own notices.
 | Package | Version | License |
 | --- | --- | --- |
 | charm.land/bubbles/v2 | v2.0.0 | MIT |
-| charm.land/bubbletea/v2 | v2.2.0 | MIT |
+| charm.land/bubbletea/v2 | v2.3.0 | MIT |
 | charm.land/glamour/v2 | v2.1.0 | MIT |
 | charm.land/huh/v2 | v2.0.3 | MIT |
 | charm.land/lipgloss/v2 | v2.1.1 | MIT |
@@ -27,7 +27,7 @@ container images are a separate distribution with their own notices.
 | github.com/catppuccin/go | v0.3.0 | MIT |
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT |
 | github.com/charmbracelet/colorprofile | v0.4.3 | MIT |
-| github.com/charmbracelet/ultraviolet | v0.0.0-20261023060817-a45b7c86333f | MIT |
+| github.com/charmbracelet/ultraviolet | v0.0.0-20261204153200-39a299002c94 | MIT |
 | github.com/charmbracelet/x/ansi | v0.12.0 | MIT |
 | github.com/charmbracelet/x/exp/ordered | v0.1.0 | MIT |
 | github.com/charmbracelet/x/exp/slice | v0.0.0-20260719004043-bb9a97036f23 | MIT |
@@ -88,6 +88,7 @@ container images are a separate distribution with their own notices.
 | github.com/srwiley/rasterx | v0.0.0-20220730225603-2ab79fcdd4ef | BSD-3-Clause |
 | github.com/subosito/gotenv | v1.6.0 | MIT |
 | github.com/tinylib/msgp | v1.6.4 | MIT |
+| github.com/ulikunitz/xz | v0.5.18 | BSD-2-Clause |
 | github.com/xo/terminfo | v1.3.1 | MIT |
 | github.com/yuin/goldmark | v1.8.7 | MIT |
 | github.com/yuin/goldmark-emoji | v1.0.6 | MIT |
@@ -100,13 +101,13 @@ container images are a separate distribution with their own notices.
 | go.uber.org/multierr | v1.11.0 | MIT |
 | go.uber.org/zap | v1.28.0 | MIT |
 | go.yaml.in/yaml/v3 | v3.0.5 | Apache-2.0 |
-| golang.org/x/crypto | v0.60.0 | BSD-3-Clause |
+| golang.org/x/crypto | v0.61.0 | BSD-3-Clause |
 | golang.org/x/image | v0.45.0 | BSD-3-Clause |
-| golang.org/x/net | v0.64.0 | BSD-3-Clause |
+| golang.org/x/net | v0.65.0 | BSD-3-Clause |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause |
 | golang.org/x/sys | v0.51.0 | BSD-3-Clause |
-| golang.org/x/term | v0.48.0 | BSD-3-Clause |
-| golang.org/x/text | v0.44.0 | BSD-3-Clause |
+| golang.org/x/term | v0.49.0 | BSD-3-Clause |
+| golang.org/x/text | v0.45.0 | BSD-3-Clause |
 | gopkg.in/ini.v1 | v1.67.3 | Apache-2.0 |
 | gopkg.in/yaml.v3 | v3.0.1 | Apache-2.0 |
 | modernc.org/libc | v1.80.1 | MIT |
@@ -114,7 +115,7 @@ container images are a separate distribution with their own notices.
 | modernc.org/memory | v1.12.1 | BSD-3-Clause |
 | modernc.org/sqlite | v1.64.0 | AGPL |
 
-### charm.land/bubbles/v2 v2.0.0, charm.land/bubbletea/v2 v2.2.0
+### charm.land/bubbles/v2 v2.0.0, charm.land/bubbletea/v2 v2.3.0
 
 MIT
 
@@ -560,7 +561,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### github.com/charmbracelet/ultraviolet v0.0.0-20261023060817-a45b7c86333f
+### github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
 
 MIT
 
@@ -4187,6 +4188,39 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+### github.com/ulikunitz/xz v0.5.18
+
+BSD-2-Clause
+
+```
+Copyright (c) 2014-2022  Ulrich Kunitz
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* My name, Ulrich Kunitz, may not be used to endorse or promote products
+  derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### github.com/xo/terminfo v1.3.1
 
 MIT
@@ -4666,7 +4700,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### golang.org/x/crypto v0.60.0, golang.org/x/image v0.45.0, golang.org/x/net v0.64.0, golang.org/x/sync v0.25.0, golang.org/x/sys v0.51.0, golang.org/x/term v0.48.0, golang.org/x/text v0.44.0
+### golang.org/x/crypto v0.61.0, golang.org/x/image v0.45.0, golang.org/x/net v0.65.0, golang.org/x/sync v0.25.0, golang.org/x/sys v0.51.0, golang.org/x/term v0.49.0, golang.org/x/text v0.45.0
 
 BSD-3-Clause
 
@@ -7075,7 +7109,7 @@ SOFTWARE.
 | @emnapi/runtime | 1.11.3 | MIT |
 | @emnapi/wasi-threads | 1.2.3 | MIT |
 | @exodus/bytes | 1.16.0 | MIT |
-| @inlang/paraglide-js | 3.5.0 | MIT |
+| @inlang/paraglide-js | 3.5.1 | MIT |
 | @inlang/recommend-sherlock | 0.2.1 | MIT |
 | @inlang/sdk | 4.2.0 | MIT |
 | @jridgewell/gen-mapping | 0.3.13 | MIT |
@@ -7085,11 +7119,11 @@ SOFTWARE.
 | @jridgewell/trace-mapping | 0.3.31 | MIT |
 | @lix-js/sdk | 0.20.1 | MIT |
 | @napi-rs/wasm-runtime | 1.2.2 | MIT |
-| @oxc-project/types | 0.160.0 | MIT |
-| @rolldown/pluginutils | 1.1.1 | MIT |
+| @oxc-project/types | 0.161.0 | MIT |
+| @rolldown/pluginutils | 1.1.2 | MIT |
 | @sinclair/typebox | 0.31.30 | MIT |
 | @sveltejs/acorn-typescript | 1.0.13 | MIT |
-| @sveltejs/load-config | 0.2.3 | MIT |
+| @sveltejs/load-config | 0.2.4 | MIT |
 | @sveltejs/vite-plugin-svelte | 7.3.3 | MIT |
 | @tailwindcss/node | 4.3.5 | MIT |
 | @tailwindcss/oxide | 4.3.5 | MIT |
@@ -7118,10 +7152,11 @@ SOFTWARE.
 | array-timsort | 1.0.3 | MIT |
 | assertion-error | 2.0.1 | MIT |
 | axobject-query | 4.1.0 | Apache-2.0 |
-| bcp-47 | 2.1.2 | MIT |
-| bcp-47-match | 2.0.3 | MIT |
+| bcp-47 | 3.0.1 | MIT |
+| bcp-47-match | 3.0.0 | MIT |
 | binaryen | 130.0.0 | Apache-2.0 |
 | chai | 6.3.0 | MIT |
+| character-entities | 2.0.2 | MIT |
 | chokidar | 4.0.3 | MIT |
 | clsx | 2.1.1 | MIT |
 | commander | 11.1.0 | MIT |
@@ -7157,12 +7192,12 @@ SOFTWARE.
 | is-reference | 3.0.3 | MIT |
 | jiti | 2.7.0 | MIT |
 | js-tokens | 4.0.0 | MIT |
-| jsdom | 31.0.1 | MIT |
+| jsdom | 31.3.0 | MIT |
 | json5 | 2.2.3 | MIT |
 | kysely | 0.28.19 | MIT |
 | lightningcss | 1.33.0 | MPL-2.0 |
 | locate-character | 3.0.0 | MIT |
-| lru-cache | 11.5.3 | BlueOak-1.0.0 |
+| lru-cache | 11.6.0 | BlueOak-1.0.0 |
 | lz-string | 1.5.0 | MIT |
 | magic-string | 0.30.21 | MIT |
 | magic-string | 1.4.5 | MIT |
@@ -7177,47 +7212,47 @@ SOFTWARE.
 | parse5-parser-stream | 8.1.1 | MIT |
 | picocolors | 1.1.1 | ISC |
 | picomatch | 4.0.7 | MIT |
-| postcss | 8.5.34 | MIT |
+| postcss | 8.5.35 | MIT |
 | pretty-format | 27.5.1 | MIT |
 | punycode | 2.3.1 | MIT |
 | react-is | 17.0.2 | MIT |
 | readdirp | 4.1.2 | MIT |
 | redent | 3.0.0 | MIT |
-| rolldown | 1.3.4 | MIT |
+| rolldown | 1.4.0 | MIT |
 | sade | 1.8.1 | MIT |
 | saxes | 6.0.0 | ISC |
 | semver | 7.8.6 | ISC |
 | source-map-js | 1.3.0 | BSD-3-Clause |
 | std-env | 4.3.0 | MIT |
 | strip-indent | 3.0.0 | MIT |
-| svelte | 5.60.2 | MIT |
-| svelte-check | 4.7.9 | MIT |
+| svelte | 5.61.0 | MIT |
+| svelte-check | 4.8.0 | MIT |
 | svelte-dnd-action | 0.9.81 | MIT |
 | tailwindcss | 4.3.5 | MIT |
 | tapable | 2.3.3 | MIT |
 | tinybench | 6.2.3 | MIT |
 | tinyexec | 1.3.1 | MIT |
 | tinyglobby | 0.2.17 | MIT |
-| tldts | 7.4.19 | MIT |
-| tldts-core | 7.4.20 | MIT |
-| tough-cookie | 6.1.0 | BSD-3-Clause |
+| tldts | 7.6.8 | MIT |
+| tldts-core | 7.6.8 | MIT |
+| tough-cookie | 6.1.1 | BSD-3-Clause |
 | tr46 | 7.0.0 | MIT |
 | tslib | 2.8.1 | 0BSD |
 | tslib | 2.9.1 | 0BSD |
 | typescript | 6.0.3 | Apache-2.0 |
-| undici | 8.12.4 | MIT |
+| undici | 8.14.1 | MIT |
 | unplugin | 2.3.11 | MIT |
 | urlpattern-polyfill | 10.1.0 | MIT |
 | uuid | 14.0.3 | MIT |
 | valibot | 1.5.0 | MIT |
-| vite | 8.4.1 | MIT |
+| vite | 8.4.2 | MIT |
 | vitefu | 1.1.3 | MIT |
 | vitest | 5.1.2 | MIT |
 | w3c-xmlserializer | 6.0.0 | MIT |
 | webidl-conversions | 8.0.1 | BSD-2-Clause |
 | webpack-virtual-modules | 0.6.2 | MIT |
 | whatwg-mimetype | 5.0.0 | MIT |
-| whatwg-url | 17.3.0 | MIT |
+| whatwg-url | 17.3.2 | MIT |
 | why-is-node-running | 3.2.1 | MIT |
 | xml-name-validator | 5.0.0 | Apache-2.0 |
 | xmlchars | 2.2.0 | MIT |
@@ -7566,7 +7601,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @inlang/paraglide-js 3.5.0
+### @inlang/paraglide-js 3.5.1
 
 MIT
 
@@ -7708,7 +7743,7 @@ MIT
 
 No license file is distributed with this package.
 
-### @oxc-project/types 0.160.0, oxc-minify 0.136.0
+### @oxc-project/types 0.161.0, oxc-minify 0.136.0
 
 MIT
 
@@ -7737,7 +7772,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @rolldown/pluginutils 1.1.1
+### @rolldown/pluginutils 1.1.2
 
 MIT
 
@@ -7824,7 +7859,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @sveltejs/load-config 0.2.3, svelte-check 4.7.9
+### @sveltejs/load-config 0.2.4, svelte-check 4.8.0
 
 MIT
 
@@ -8325,7 +8360,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### bcp-47 2.1.2
+### bcp-47 3.0.1, bcp-47-match 3.0.0
 
 MIT
 
@@ -8333,35 +8368,6 @@ MIT
 (The MIT License)
 
 Copyright (c) Titus Wormer <tituswormer@gmail.com>
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-'Software'), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-### bcp-47-match 2.0.3
-
-MIT
-
-```
-(The MIT License)
-
-Copyright (c) 2018 Titus Wormer <tituswormer@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the
@@ -8617,6 +8623,35 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+### character-entities 2.0.2
+
+MIT
+
+```
+(The MIT License)
+
+Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ### chokidar 4.0.3
@@ -10005,7 +10040,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### jsdom 31.0.1
+### jsdom 31.3.0
 
 MIT
 
@@ -10028,7 +10063,7 @@ https://github.com/w3c/webref
 Copyright (c) 2020 World Wide Web Consortium
 
 Generated bidirectional character data derived from node-unicode:
-https://github.com/node-unicode/unicode-17.0.0
+https://github.com/node-unicode/unicode-18.0.0
 Copyright Mathias Bynens <https://mathiasbynens.be/>
 
 The following MIT license applies to the above material. Additional notices
@@ -10108,9 +10143,9 @@ remain with copyright holders.
 
 ------------------------------------------------------------------------
 
-Unicode Character Database 17.0.0, used for bidirectional character data:
-https://www.unicode.org/Public/17.0.0/ucd/
-© 2025 Unicode®, Inc.
+Unicode Character Database 18.0.0, used for bidirectional character data:
+https://www.unicode.org/Public/18.0.0/ucd/
+© 2026 Unicode®, Inc.
 Unicode and the Unicode Logo are registered trademarks of Unicode, Inc.
 in the U.S. and other countries.
 
@@ -10590,7 +10625,7 @@ This Source Code Form is "Incompatible With Secondary Licenses", as
 defined by the Mozilla Public License, v. 2.0.
 ```
 
-### lru-cache 11.5.3
+### lru-cache 11.6.0
 
 BlueOak-1.0.0
 
@@ -10934,7 +10969,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### postcss 8.5.34
+### postcss 8.5.35
 
 MIT
 
@@ -11017,7 +11052,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### rolldown 1.3.4
+### rolldown 1.4.0
 
 MIT
 
@@ -11139,7 +11174,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### svelte 5.60.2
+### svelte 5.61.0
 
 MIT
 
@@ -11293,7 +11328,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### tldts 7.4.19, tldts-core 7.4.20
+### tldts 7.6.8, tldts-core 7.6.8
 
 MIT
 
@@ -11313,7 +11348,7 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTH
  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### tough-cookie 6.1.0
+### tough-cookie 6.1.1
 
 BSD-3-Clause
 
@@ -11441,7 +11476,7 @@ If the Work includes a "NOTICE" text file as part of its distribution, then any 
 END OF TERMS AND CONDITIONS
 ```
 
-### undici 8.12.4
+### undici 8.14.1
 
 MIT
 
@@ -11555,7 +11590,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### vite 8.4.1
+### vite 8.4.2
 
 MIT
 
@@ -14989,7 +15024,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### whatwg-url 17.3.0
+### whatwg-url 17.3.2
 
 MIT
 

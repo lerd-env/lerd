@@ -13,10 +13,11 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/phpantom"
+	"github.com/geodro/lerd/internal/tools"
 )
 
 // downloadBinaries fetches the host tools lerd drives that are not on disk yet:
-// composer, the Node version manager and phpantom_lsp.
+// composer, the Node version manager, the shimmed tools and phpantom_lsp.
 func downloadBinaries(w io.Writer) error {
 	var pins pinnedTools
 
@@ -45,6 +46,18 @@ func downloadBinaries(w io.Writer) error {
 			return err
 		}
 		removeFnmBinary()
+	}
+
+	// Tools that run as a command of their own. Best-effort: nothing else in lerd
+	// needs them, and their shim falls back to a composer global of that name.
+	for _, name := range tools.ShimmedNames() {
+		if _, err := os.Stat(tools.Path(name)); !os.IsNotExist(err) {
+			continue
+		}
+		shim, _ := tools.ShimFor(name)
+		if err := installShimmedTool(&pins, name, shim, w); err != nil {
+			feedback.WarnOn(w, "%v; `%s` needs it, run `lerd install` again to retry", err, shim.Command)
+		}
 	}
 
 	// phpantom_lsp powers tinker autocomplete in the web UI. Best-effort:

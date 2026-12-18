@@ -81,7 +81,7 @@ func newProfileOpenCmd() *cobra.Command {
 		Use:   "open",
 		Short: "Open the SPX profiler web UI in the browser",
 		Args:  cobra.NoArgs,
-		RunE:  func(_ *cobra.Command, _ []string) error { return openBrowser(profiler.SpxUIURL) },
+		RunE:  func(_ *cobra.Command, _ []string) error { return openBrowser(profiler.SpxUIURL()) },
 	}
 }
 
@@ -113,7 +113,7 @@ func runProfileStatus(_ *cobra.Command, _ []string) error {
 		state = feedback.Green("on")
 	}
 	fmt.Printf("Profiler:   %s\n", state)
-	fmt.Printf("SPX web UI: %s\n", profiler.SpxUIURL)
+	fmt.Printf("SPX web UI: %s\n", profiler.SpxUIURL())
 	return nil
 }
 

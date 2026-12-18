@@ -461,7 +461,10 @@ workers:
                                   # declared once; a placeholder `command` does not spell has
                                   # no default and must be passed.
     restart_command: ""           # graceful in-container restart, e.g.
-                                  # `php artisan queue:restart` (optional)
+                                  # `php artisan queue:restart` (optional). The queue
+                                  # worker restarts on a .env change only when this is
+                                  # set. lerd sends SIGTERM to a worker that handles it
+                                  # and runs this command for one that does not
     requires_service: {}           # a lerd service the worker cannot run without (optional):
                                   #   name: redis
                                   #   when_env: QUEUE_CONNECTION=redis
@@ -725,6 +728,8 @@ This is what lets a framework whose bootstrap needs to know where the site lives
 A framework whose fresh project is unusable until its own installer runs declares that installer as `install:` rather than as a setup step. Setup offers it ticked while its `missing_file` is absent and not at all once the file exists, so a scaffolded Drupal lands installed and a working one is never reinstalled. It is a block of its own because a setup step runs as plain arguments with no shell, and because a binary that predates the block ignores it, where the same step in `setup:` would be offered on every project by a binary that predates `missing_file`.
 
 A placeholder whose value is empty, or one lerd does not recognise, is left in the command verbatim rather than being replaced with an empty string, so a half-resolved context can never quietly produce `--base-url=://`.
+
+<code v-pre>{{domain}}</code> is also left verbatim when the site's domain holds a character [`domains`](../configuration.md) refuses, such as `$` or `(`, since a command runs through a shell that would act on it. Only a site linked by a version of lerd that still accepted the domain can have one. To correct it, run `lerd unlink` in the project, remove the character from `domains` in its `.lerd.yaml` if it is listed there, and run `lerd link` again.
 
 ## Custom commands
 

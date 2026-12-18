@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import type { Site } from '$stores/sites';
+  import { siteURL, type Site } from '$stores/sites';
   import { m } from '../../paraglide/messages.js';
 
   interface Props {
@@ -38,9 +38,8 @@
     open = false;
   }
 
-  function openInBrowser(domain: string, useTLS: boolean) {
-    const url = (useTLS ? 'https://' : 'http://') + domain;
-    window.open(url, '_blank', 'noopener');
+  function openInBrowser(domain: string) {
+    window.open(siteURL(site, domain), '_blank', 'noopener');
   }
 
   function onDocClick(ev: MouseEvent) {
@@ -113,7 +112,7 @@
               type="button"
               onclick={(ev) => {
                 ev.stopPropagation();
-                openInBrowser(e.domain, Boolean(site.tls) && e.isMain);
+                openInBrowser(e.domain);
               }}
               title={e.domain}
               class="shrink-0 text-gray-400 hover:text-lerd-red transition-colors p-1"

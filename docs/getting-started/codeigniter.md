@@ -1,3 +1,8 @@
+---
+title: "CodeIgniter 4 local development setup"
+description: "Install CodeIgniter 4 locally and open it at a .test domain with HTTPS. Uses MySQL for the database and can run the CodeIgniter queue worker."
+---
+
 # CodeIgniter walkthrough
 
 End-to-end: from `lerd install` to a CodeIgniter 4 app running on `https://mysite.test` with MySQL, Redis and Mailpit.

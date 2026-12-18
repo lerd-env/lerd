@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -159,6 +160,32 @@ func TestVhostDrift_reportsAMissingInstanceVhost(t *testing.T) {
 		t.Fatal(err)
 	}
 	readConf(t, path)
+}
+
+// What is served is compared with what is declared by name, and only where
+// lerd serves the app: a paused site, one whose service sleeps and one with no
+// vhost at all have none of their instances' vhosts on purpose.
+func TestInstanceVhostsOutOfStep(t *testing.T) {
+	confD := setupConfD(t)
+	site := instanceSite(t, twoInstances)
+	check := func(when string, s config.Site, wantMissing, wantStale []string) {
+		t.Helper()
+		if missing, stale := InstanceVhostsOutOfStep(s); !slices.Equal(missing, wantMissing) || !slices.Equal(stale, wantStale) {
+			t.Errorf("%s: missing %v, stale %v; want %v, %v", when, missing, stale, wantMissing, wantStale)
+		}
+	}
+	check("never served", site, nil, nil)
+	if err := ApplySite(site); err != nil {
+		t.Fatal(err)
+	}
+	check("fresh", site, nil, nil)
+	if err := os.Rename(filepath.Join(confD, "app.test.instance-us.conf"), filepath.Join(confD, "app.test.instance-apac.conf")); err != nil {
+		t.Fatal(err)
+	}
+	check("us swapped for apac", site, []string{"us"}, []string{"apac"})
+	paused := site
+	paused.Paused = true
+	check("paused", paused, nil, nil)
 }
 
 // A worktree serves each instance too, so one setup is told to run, and brings

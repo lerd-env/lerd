@@ -1,4 +1,5 @@
 ---
+title: "Contributing code, frameworks and services"
 description: How to contribute to Lerd, building it from source, opening a pull request, and adding frameworks, services or plugin hooks.
 ---
 

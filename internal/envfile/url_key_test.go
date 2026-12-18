@@ -16,14 +16,14 @@ func TestSyncPrimaryDomainWritesTheDeclaredKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := SyncPrimaryDomain(dir, ".env.local", "DEFAULT_URI", "shop.test", true); err != nil {
+	if err := SyncPrimaryDomain(dir, ".env.local", "DEFAULT_URI", "shop.test", true, 443); err != nil {
 		t.Fatal(err)
 	}
 	if got := ReadKey(local, "DEFAULT_URI"); got != "https://shop.test" {
 		t.Errorf("DEFAULT_URI = %q, want https://shop.test", got)
 	}
 
-	if err := SyncPrimaryDomain(dir, ".env.local", "DEFAULT_URI", "shop.test", false); err != nil {
+	if err := SyncPrimaryDomain(dir, ".env.local", "DEFAULT_URI", "shop.test", false, 80); err != nil {
 		t.Fatal(err)
 	}
 	if got := ReadKey(local, "DEFAULT_URI"); got != "http://shop.test" {
@@ -39,7 +39,7 @@ func TestSyncPrimaryDomainSkipsWhenNoURLKey(t *testing.T) {
 	if err := os.WriteFile(env, []byte("APP_URL=http://x.test\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := SyncPrimaryDomain(dir, ".env", "", "x.test", true); err != nil {
+	if err := SyncPrimaryDomain(dir, ".env", "", "x.test", true, 443); err != nil {
 		t.Fatal(err)
 	}
 	if got := ReadKey(env, "APP_URL"); got != "http://x.test" {

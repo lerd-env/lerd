@@ -1,3 +1,8 @@
+---
+title: "Import, export and snapshot local databases"
+description: "Import or export a MySQL or PostgreSQL database locally with lerd db:import and db:export, and take a snapshot before you run a risky migration."
+---
+
 # Database
 
 Database commands work with any project type: Laravel, Symfony, NestJS, Next.js, or any other framework. lerd automatically detects which database service to use through a resolution chain described below.
@@ -297,6 +302,8 @@ A custom-format archive (`pg_dump -Fc`) is not a SQL file at all, and `psql` say
 `psql` exits 0 whether a dump loaded cleanly or every statement in it failed, so `lerd db:import`, `lerd db:restore` and a cross-version `service migrate` count what the engine wrote and end on a warning instead of "import complete" when it complained. On the terminal the warning spells out the first few complaints with their counts and folds the rest into a tally, which is usually enough to name the cause on sight; the web UI lists them all: a flood of `invalid command \N`, or of `backslash commands are restricted` on PostgreSQL 18, means a `COPY` block had no table to load into, so the failure is further up in whatever stopped that table from being created. Both phrasings are the same thing and both fold into a single line in the report, so the cascade never crowds out its cause.
 
 ### Large dumps and `max_allowed_packet`
+
+A snapshot restore may run for up to 6 hours. While one runs, lerd refuses a second restore or a new snapshot on the same service, from any surface. A restore is also refused while a snapshot of that service is being taken.
 
 A big restore that dies partway with "Lost connection to MySQL server during query" is almost always a single SQL statement exceeding `max_allowed_packet`, which is enforced on both the client and the server. `lerd db:import`, `lerd db:restore`, and a cross-version `service migrate` all raise the client ceiling to 1G automatically, so the client is never the bottleneck, and the bundled MySQL config ships a `max_allowed_packet` of 256M on the server. If a dump has an even larger single statement, raise the server ceiling in the service **Config** tab (or the `zz-*.cnf` tuning file) under `[mysqld]` and run `lerd service restart <name>`:
 

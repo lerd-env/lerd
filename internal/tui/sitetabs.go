@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/geodro/lerd/internal/config"
 	lerddumps "github.com/geodro/lerd/internal/dumps"
 	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/serviceops"
@@ -238,11 +239,7 @@ func (m *Model) openInBrowserCmd() tea.Cmd {
 			return nil
 		}
 		domain := m.siteURLDomain(site)
-		scheme := "http"
-		if site.Secured {
-			scheme = "https"
-		}
-		return m.openURL(scheme + "://" + domain)
+		return m.openURL(config.SiteURL(domain, site.Secured))
 	}
 	return nil
 }

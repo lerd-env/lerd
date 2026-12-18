@@ -83,7 +83,7 @@ func renewCert(args []string) error {
 		step.Fail(err)
 		return err
 	}
-	step.OK(feedback.Val("https://" + site.PrimaryDomain()))
+	step.OK(feedback.Val(config.SiteURL(site.PrimaryDomain(), true)))
 	return nil
 }
 
@@ -118,11 +118,7 @@ func toggleSecureCmd(args []string, secured bool) error {
 		step.Fail(err)
 		return err
 	}
-	scheme := "http"
-	if secured {
-		scheme = "https"
-	}
-	step.OK(feedback.Val(scheme + "://" + site.PrimaryDomain()))
+	step.OK(feedback.Val(config.SiteURL(site.PrimaryDomain(), secured)))
 	if len(cascaded) > 0 {
 		feedback.Note("also secured group secondaries: " + strings.Join(cascaded, ", "))
 	}
@@ -142,11 +138,7 @@ func restartStripeIfActive(site *config.Site) {
 	if !lerdSystemd.IsServiceActive(unitName) {
 		return
 	}
-	scheme := "http"
-	if site.Secured {
-		scheme = "https"
-	}
-	baseURL := scheme + "://" + site.PrimaryDomain()
+	baseURL := config.SiteURL(site.PrimaryDomain(), site.Secured)
 	if err := StripeStartForSite(site.Name, site.Path, baseURL); err != nil {
 		feedback.Warn("updating stripe listener unit: %v", err)
 		return

@@ -92,6 +92,9 @@ func TestHostForm_PinsThePublicPortAndDropsContainerOnlyLines(t *testing.T) {
 	if again := string(hostForm([]byte(got))); again != got {
 		t.Errorf("hostForm is not idempotent:\n%s", again)
 	}
+	if err := config.SetNginxOnHost(true); err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(publicPortMap(), "17443 443;") || !strings.Contains(publicPortMap(), "${server_port}") {
 		t.Errorf("public port map should map the loopback ports back, from ${server_port}:\n%s", publicPortMap())
 	}

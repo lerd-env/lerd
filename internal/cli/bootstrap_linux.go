@@ -18,19 +18,18 @@ import (
 // real /etc/sudoers.d.
 var writeDNSSudoers = dns.WriteSudoersForUser
 
-// runBootstrapSystem performs the root prerequisites the per-user install
-// relies on: the unprivileged-port sysctl, systemd linger, and the DNS sudoers
-// rule that lets the install configure the resolver without prompting. Both
-// install routes come through here, a package maintainer script directly and an
-// interactive install by re-executing itself under sudo. skipSudoers leaves out
-// the resolver grant for an install that manages no DNS and would never use it.
-func runBootstrapSystem(target string, skipSudoers bool) error {
+// runBootstrapSystem performs the root prerequisites of the per-user install, for
+// a package maintainer script or an install re-run under sudo. Root cannot read
+// the user's config, so the caller says which of them to skip.
+func runBootstrapSystem(target string, skipSudoers, skipPorts bool) error {
 	feedback.Header("Bootstrapping system for lerd")
 
-	if err := writePortDropIn(unprivPortDropIn, bootstrapRunner); err != nil {
-		feedback.Warn("enabling unprivileged ports: %v", err)
-	} else {
-		feedback.Done("unprivileged ports enabled for 80/443")
+	if !skipPorts {
+		if err := writePortDropIn(unprivPortDropIn, bootstrapRunner); err != nil {
+			feedback.Warn("enabling unprivileged ports: %v", err)
+		} else {
+			feedback.Done("unprivileged ports enabled for 80/443")
+		}
 	}
 
 	if target == "" {

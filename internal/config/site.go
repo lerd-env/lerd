@@ -673,12 +673,21 @@ func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	return nil
 }
 
-// domainForbidden are the characters a domain may never carry. The nginx set
-// (a directive ends at `;`, blocks open and close on braces, `#` comments the
-// rest of the line) plus whitespace and the separators that would make one
-// domain read as several, or as a path when it names a vhost file, plus the
-// quotes that would close a string literal in any file a domain is written into.
-const domainForbidden = "{};#\n\r\x00 \t/\\'\""
+// domainForbidden are the characters a domain may never carry: what nginx, a
+// path or a quoted string gives a meaning to, as a domain is written into files,
+// and what the shell does, as framework commands expand {{domain}} for sh -c.
+const domainForbidden = "{};#\n\r\x00 \t/\\'\"$`()|&<>"
+
+// StripDomainForbidden drops the characters AddSite refuses in a domain, for a
+// name lerd derives from a folder rather than one the user typed.
+func StripDomainForbidden(name string) string {
+	return strings.Map(func(r rune) rune {
+		if strings.ContainsRune(domainForbidden, r) {
+			return -1
+		}
+		return r
+	}, name)
+}
 
 // AddSite appends or updates a site in the registry.
 func AddSite(site Site) error {

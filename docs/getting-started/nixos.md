@@ -1,3 +1,8 @@
+---
+title: "PHP development on NixOS with a flake"
+description: "Local PHP development on NixOS using the community lerd-nixos flake. Has the system config you need and fixes for the errors people run into."
+---
+
 # NixOS
 
 Lerd runs on NixOS through the community [`lerd-nixos`](https://github.com/lerd-env/lerd-nixos) flake, which packages the `lerd` binary and documents the handful of system settings the stack needs.

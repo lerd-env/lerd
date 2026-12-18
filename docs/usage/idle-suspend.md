@@ -1,3 +1,8 @@
+---
+title: "Stop idle queue workers automatically"
+description: "Lerd stops queue workers on local sites you haven't used for a while and starts them again on the next visit. You can pin a site or turn this off."
+---
+
 # Idle-Suspend
 
 Idle-suspend reclaims the resources a site's background workers hold while you're not using it. When a site sees no activity for the timeout, lerd gracefully stops **all** of its workers and resumes them on the next activity. It's on by default; `lerd idle off` turns it off.
@@ -51,6 +56,8 @@ With `lerd idle services on` (or the **Sleep unused services** switch on the sam
 
 Stopping a database under a live app would turn the next request into a connection error, so before a service stops, every site using it is switched to a waking vhost, the same one a sleeping host-proxy site gets. The first request after a break is held there while the services the site needs start in parallel. Once they accept connections and nginx serves the real vhost again, lerd sends that same request on to the app and returns the app's own response, so any client gets its answer in the time the wake takes: a browser, `curl`, an API client or a webhook sender, with the method and body intact and no redirect to follow. nginx's new workers take a moment to replace the old ones after the reload, so a request that still reaches an old one is sent again for up to three seconds before it falls back to the waking page; a body over 1 MiB is streamed once rather than kept for a second try. A websocket upgrade, which cannot be replayed, is redirected to the same URL instead, as long as that URL is a path on the site; one a browser would read as another host, such as `//host` or `/\host`, gets the waking page. If the wake takes longer than a minute, or lerd-ui is not running, the request gets an auto-refreshing "waking up" page. The held request is not recorded in the site's request timings, and the first real request after it counts as a cold start, so waking never skews them. The site's workers resume right after. Swapping the waking vhost back for the real one replaces the file in a single step, so an nginx reload running at the same moment, from another `lerd start` for example, never finds it missing and keeps the site on the waking page. If the wake takes longer than a minute, or lerd-ui is not running, the request gets an auto-refreshing "waking up" page instead.
 
+Any subdomain of a site counts as the site, whether or not it is registered: a visit to `tenant.myapp.test` keeps `myapp.test` awake and wakes it when it sleeps. Under a worktree's domain it counts as the worktree's.
+
 The dashboard suggests the switch when it would pay off. While idle-suspend is on and sleeping services is off, a card at the bottom names the services that would be stopped once at least three of them, used only by idle sites, hold 400 MB or more between them. **Let them sleep** turns the switch on, after which the services stop within one more timeout if nothing uses them, and closing the card keeps services running. Either answer is saved in the global config, and so is turning the switch off yourself, so the question does not come back in another browser or after a restart.
 
 A service also wakes when:
@@ -58,7 +65,7 @@ A service also wakes when:
 - you run a console command, `composer` or `php` in the project, which already starts the services it needs;
 - anything reaches into it: a database list, dump, import, snapshot or restore, creating or dropping a database (a worktree's isolated database included), a bucket operation, or a service client such as `mysql` or `redis-cli`, whether from the CLI, the MCP tools, the TUI or the dashboard;
 - an MCP tool runs the project's code (artisan, composer, a vendor binary), which waits for the site's services before it starts;
-- you open its dashboard, from the dashboard, the TUI or a bookmarked `/_svc/<name>/` page. It starts along with the services it depends on or administers (adminer brings its databases), the dashboard shows a "waking up" page meanwhile, and that page reloads itself onto the dashboard once it answers. While the dashboard stays open in lerd it counts as in use, however long the page sits idle, so the service and what it needs stay up until you close it;
+- you open its dashboard, from the dashboard, the TUI or a bookmarked `/_svc/<name>/` page. It starts along with the services it depends on or administers (adminer brings its databases), the dashboard shows a "waking up" page meanwhile, and that page reloads itself onto the dashboard once it answers. A dashboard that runs on its own port rather than inside lerd, Typesense Dashboard or Elasticvue for instance, opens through the same address, which wakes it and then sends you on to that port. While the dashboard stays open in lerd it counts as in use, however long the page sits idle, so the service and what it needs stay up until you close it;
 - a request reaches its own domain, for a service that has one;
 - you run `lerd service start`, or turn the setting or idle-suspend off.
 

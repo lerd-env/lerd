@@ -373,6 +373,36 @@ func TestApplyHostProxyEnv_leavesNonConnectionKeysAlone(t *testing.T) {
 	}
 }
 
+func TestApplyHostProxyEnv_leavesDomainsNamingLerdAlone(t *testing.T) {
+	updates := map[string]string{
+		"APP_URL":       "https://feature-lerd-fix.acme.test",
+		"ASSET_URL":     "https://lerd-demo.test/build",
+		"MAIL_HOST":     "smtp.lerd-mail.example.com",
+		"REDIS_URL":     "redis://lerd-redis:6379,lerd-redis:6380",
+		"SEARCH_HOST":   "lerd_meili",
+		"VITE_APP_URL":  "http://my-lerd-app.test:5173",
+		"DATABASE_URL":  "mysql://root:lerd@lerd-mysql:3306/app",
+		"MEMCACHED_URL": "lerd-memcached",
+	}
+	applyHostProxyEnv(updates, map[string]string{"6379": "6379", "6380": "6380", "3306": "3411"})
+
+	want := map[string]string{
+		"APP_URL":       "https://feature-lerd-fix.acme.test",
+		"ASSET_URL":     "https://lerd-demo.test/build",
+		"MAIL_HOST":     "smtp.lerd-mail.example.com",
+		"REDIS_URL":     "redis://127.0.0.1:6379,127.0.0.1:6380",
+		"SEARCH_HOST":   "lerd_meili",
+		"VITE_APP_URL":  "http://my-lerd-app.test:5173",
+		"DATABASE_URL":  "mysql://root:lerd@127.0.0.1:3411/app",
+		"MEMCACHED_URL": "127.0.0.1",
+	}
+	for k, v := range want {
+		if updates[k] != v {
+			t.Errorf("%s = %q, want %q", k, updates[k], v)
+		}
+	}
+}
+
 func TestRewriteEnvForHostProxy_usesPresetPorts(t *testing.T) {
 	// postgres + redis are default presets resolvable from the embedded YAML,
 	// so the full path (preset lookup -> port map -> rewrite) works offline.

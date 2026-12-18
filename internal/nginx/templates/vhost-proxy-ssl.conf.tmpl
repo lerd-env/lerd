@@ -3,7 +3,7 @@ server {
     listen [::]:80;
     server_name {{.Domain}};
 
-    return 301 https://$host$request_uri;
+    return 301 https://{{.HTTPSRedirectHost}}$request_uri;
 }
 
 server {
@@ -65,8 +65,8 @@ server {
         set $backend "{{.UpstreamHost}}";
         proxy_pass http://$backend:{{.UpstreamPort}};
         # The upstream signs requests against the Host it is given, so this has
-        # to stay the name the client signed for, not the container's.
-        proxy_set_header Host $host;
+        # to stay the name and port the client signed for, not the container's.
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;

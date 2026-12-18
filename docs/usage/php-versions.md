@@ -1,5 +1,5 @@
 ---
-title: "PHP versions per project"
+title: "Run a different PHP version for each project"
 description: "Run a different PHP version for every project with Lerd on Linux and macOS: set the global version, pin one per project with .php-version, and keep PHP 7.4 to 8.5 side by side."
 ---
 

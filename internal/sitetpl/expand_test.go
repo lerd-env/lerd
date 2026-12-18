@@ -72,3 +72,14 @@ func TestForSiteSchemeFollowsSecured(t *testing.T) {
 		t.Errorf("got domain %q", secure.Domain)
 	}
 }
+
+// A site registered before AddSite refused shell characters still holds its
+// domain, and a framework command runs through sh on the host.
+func TestApplyLeavesOutADomainThatIsNotAllowed(t *testing.T) {
+	for _, domain := range []string{"x$(id>marker).test", "x`id`.test", "x;id.test", "x|id.test"} {
+		got := Apply("install --url={{scheme}}://{{domain}}/ --db={{site}}", Ctx{Site: "shop", Domain: domain, Scheme: "http"})
+		if want := "install --url=http://{{domain}}/ --db=shop"; got != want {
+			t.Errorf("domain %q: got %q, want %q", domain, got, want)
+		}
+	}
+}

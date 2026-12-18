@@ -10,7 +10,7 @@ tools:
   # unsigned, loses it on every pin (#1906). Only installed when the host has no
   # mise of its own.
   mise:
-    version: v2026.12.7
+    version: v2026.12.10
     url: https://github.com/jdx/mise/releases/download/{version}/{asset}
     assets:
       linux/amd64: mise-{version}-linux-x64.tar.gz
@@ -18,10 +18,10 @@ tools:
       darwin/amd64: mise-{version}-macos-x64.tar.gz
       darwin/arm64: mise-{version}-macos-arm64.tar.gz
     digests:
-      linux/amd64: a2d323c21b4e5386fe556aef130f2268620ad0a2fc4c7aff664e4275868a749f
-      linux/arm64: 98442d0a565fbd25a8e1393e9a830c8f118215210713065668109bada9e507a4
-      darwin/amd64: 1adccb65a30d4c785b14ac3038ba1dc1d1ede718e7942a2e396d6829429350f1
-      darwin/arm64: 7cbd0558282ef21460144b5e0f12a4b2fdcf2bc86b958dd81f7f2a21e6db6a8c
+      linux/amd64: 05e5e54d05d5babc491f7eae3173a55d73a17101c0391d0d9102b09578db1119
+      linux/arm64: a80d4acd501f0e48daee4d6575d77fbcc73148d6fbef2f95d2c4777e3f13cc57
+      darwin/amd64: e9747a87fd5636fadf2679f5e7c7b42e8825e4307225f30bb5bcbd60352e1075
+      darwin/arm64: 45d5e43764a2382a7e8eb32341d38b5d1fd7269eb3208ded959fdf02a6c06c50
   fnm:
     version: v1.39.0
     url: https://github.com/Schniz/fnm/releases/download/{version}/{asset}
@@ -30,6 +30,28 @@ tools:
       linux/arm64: fnm-arm64.zip
       darwin/amd64: fnm-macos.zip
       darwin/arm64: fnm-macos.zip
+  # The CLI behind `laravel new`. The musl build is static, so it runs on any
+  # distro; upstream ships none for arm64. shim.command is the name it runs under
+  # on PATH, and the binary's name in its archive. It cannot turn off its own
+  # updater, so pin_cache hands it the pin as the answer to its daily check.
+  laravel-cli:
+    version: "0.5.5"
+    url: https://github.com/laravel/cli-releases/releases/download/v{version}/{asset}
+    shim:
+      command: laravel
+      pin_cache:
+        before: new
+        file: .laravel/latest-version
+    assets:
+      linux/amd64: laravel-cli-x86_64-unknown-linux-musl.tar.xz
+      linux/arm64: laravel-cli-aarch64-unknown-linux-gnu.tar.xz
+      darwin/amd64: laravel-cli-x86_64-apple-darwin.tar.xz
+      darwin/arm64: laravel-cli-aarch64-apple-darwin.tar.xz
+    digests:
+      linux/amd64: 96d6113022347353a102fea8f9e5956b684f622db369e70a107095da75784088
+      linux/arm64: 9702339a0ba6d5548e7a4b19db1e29a75d27da703932ba3359dc85dcbc9cf6aa
+      darwin/amd64: ac671c447b397fe6f16e66a59d94ce5bf4d7f613a11a512fbe16c9e31081a20e
+      darwin/arm64: 684a6b83950a8806856b842f44c868ce6c011918049f7c037e2a87289659488a
   # wp-cli for WordPress sites that never used composer. A framework names it in
   # vendor_bin_tools and lerd fetches it on the first `lerd wp`, never up front.
   # One phar for every platform, so every platform carries the same digest.

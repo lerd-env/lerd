@@ -46,6 +46,7 @@ func hostForm(conf []byte) []byte {
 	if cfg, err := config.LoadGlobal(); err == nil {
 		lan = cfg.LAN.Exposed
 	}
+	conf = movedListen.ReplaceAll(conf, nil)
 	conf = ipv6Listen.ReplaceAll(conf, nil)
 	conf = containerListen.ReplaceAllFunc(conf, func(m []byte) []byte {
 		port := httpsPort
@@ -65,6 +66,7 @@ func hostForm(conf []byte) []byte {
 		{"worker_processes auto;", fmt.Sprintf("worker_processes %d;", hostNginxWorkers)},
 		{"pid /tmp/nginx.pid;", "pid " + filepath.Join(config.RunDir(), "nginx.pid") + ";"},
 		{"$server_port", "$lerd_public_port"},
+		{sharedServerName, bareServerName},
 	} {
 		conf = bytes.ReplaceAll(conf, []byte(p[0]), []byte(p[1]))
 	}
@@ -92,10 +94,52 @@ func hostListenPort(public int) int {
 	return public
 }
 
-// asHost is hostForm when nginx runs on the host, and conf untouched otherwise.
+// $real_forwarded_host names a moved port, as a Host header does. SERVER_NAME is
+// a name alone, so off the default ports it reads its own variable.
+const (
+	sharedServerName = "SERVER_NAME $real_forwarded_host;"
+	bareServerName   = "SERVER_NAME $lerd_server_name;"
+)
+
+// movedMark ends the listens publishedForm adds, so it and hostForm can find them.
+const movedMark = " # the port nginx is published on"
+
+var (
+	movedListen  = regexp.MustCompile(`(?m)^.*` + regexp.QuoteMeta(movedMark) + `\n`)
+	standardPort = regexp.MustCompile(`(?m)^([ \t]*listen (?:\[::\]:)?)(80|443)(\b[^;\n]*;)\n`)
+)
+
+// publishedForm makes container nginx answer on a moved public port too. Other
+// containers resolve a site straight to it, past the published port, so the
+// site's one address has to work there as well. Applying it twice is a no-op.
+func publishedForm(conf []byte) []byte {
+	conf = movedListen.ReplaceAll(conf, nil)
+	httpPort, httpsPort := config.NginxPorts()
+	if httpPort == 80 && httpsPort == 443 {
+		return conf
+	}
+	conf = standardPort.ReplaceAllFunc(conf, func(line []byte) []byte {
+		m := standardPort.FindSubmatch(line)
+		public := httpPort
+		if string(m[2]) == "443" {
+			public = httpsPort
+		}
+		// 80 and 443 already have a listen of their own in the container.
+		if public == 80 || public == 443 {
+			return line
+		}
+		return fmt.Appendf(bytes.Clone(line), "%s%d%s%s\n", m[1], public, m[3], movedMark)
+	})
+	conf = bytes.ReplaceAll(conf, []byte("$server_port"), []byte("$lerd_public_port"))
+	// The image's own fastcgi_params still says 443, so the port is set after it.
+	return bytes.ReplaceAll(conf, []byte(sharedServerName), []byte(bareServerName+" fastcgi_param SERVER_PORT $lerd_public_port;"))
+}
+
+// asHost gives conf the form the nginx serving it reads: hostForm when nginx runs
+// on the host, publishedForm otherwise.
 func asHost(conf []byte) []byte {
 	if !OnHost() {
-		return conf
+		return publishedForm(conf)
 	}
 	return hostForm(conf)
 }
@@ -107,10 +151,25 @@ func writeConf(path string, conf []byte) error {
 }
 
 // publicPortMap gives $lerd_public_port, the port a client reached: nginx's own
-// is the loopback one behind the forward. ${server_port} is the same variable,
-// spelt so hostForm leaves it alone.
+// is the loopback one behind the forward, or the container's behind its publish.
+// $lerd_port_suffix is what a Host header adds for it. ${server_port} is the same variable, spelt so the two forms leave it alone.
 func publicPortMap() string {
 	httpPort, httpsPort := config.NginxPorts()
+	httpListen, httpsListen := 80, 443
+	if OnHost() {
+		httpListen, httpsListen = hostListenPort(httpPort), hostListenPort(httpsPort)
+	}
 	return fmt.Sprintf("map ${server_port} $lerd_public_port {\n    default ${server_port};\n    %d %d;\n    %d %d;\n}\n",
-		hostListenPort(httpPort), httpPort, hostListenPort(httpsPort), httpsPort)
+		httpListen, httpPort, httpsListen, httpsPort) + `
+map $lerd_public_port $lerd_port_suffix {
+    default ":$lerd_public_port";
+    80 "";
+    443 "";
+}
+
+map $http_x_forwarded_host $lerd_server_name {
+    default $http_x_forwarded_host;
+    ""      $host;
+}
+`
 }

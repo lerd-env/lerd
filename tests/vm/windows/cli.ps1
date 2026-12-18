@@ -84,7 +84,7 @@ Check 'C.10 npm.exe -v' ($got -match '^\d+\.\d+') $got
 $got = In $unc { npx --version }
 Check 'C.10 npx.exe --version' ($got -match '^\d+\.\d+') $got
 $got = In $unc { laravel --version }
-Check 'C.11 laravel.exe --version' ($got -match 'Laravel Installer') $got
+Check 'C.11 laravel.exe --version' ($got -match 'Laravel CLI') $got
 $got = In $unc { '<?php echo 40+2;' | php }
 Check 'C.12 stdin piped into php' ($got.Trim() -eq '42') $got
 $got = In $unc { php -r "echo 'a b';" }

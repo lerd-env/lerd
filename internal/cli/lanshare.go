@@ -217,9 +217,14 @@ func LANShareRefreshIfRunning(siteName string) error {
 		}
 	}
 	entries, err := config.WorktreeLANsForSite(siteName)
-	if err != nil {
+	if err != nil || len(entries) == 0 {
 		return nil
 	}
+	site, err := config.FindSite(siteName)
+	if err != nil {
+		return err
+	}
+	live := liveWorktreeBranches(site)
 	for _, e := range entries {
 		key := worktreeLANServerKey(e.Site, e.Branch)
 		lanShareMu.Lock()
@@ -229,6 +234,10 @@ func LANShareRefreshIfRunning(siteName string) error {
 			continue
 		}
 		closeLANShareServer(key)
+		// The watcher drops a removed worktree's entry; it must not stop the rest.
+		if orphanedCheckout(site, e.Branch, live) {
+			continue
+		}
 		if _, err := LANShareStartWorktree(e.Site, e.Branch); err != nil {
 			return fmt.Errorf("restarting worktree share %s/%s: %w", e.Site, e.Branch, err)
 		}
@@ -407,7 +416,7 @@ func LANShareStartWorktree(siteName, branch string) (int, error) {
 		return 0, errShareBusy
 	}
 
-	worktreeDomain, err := shareDomain(site, branch)
+	worktreeDomain, err := siteops.CheckoutDomain(site, branch)
 	if err != nil {
 		return 0, err
 	}
@@ -638,6 +647,7 @@ func startLANShareProxy(domain string, port, httpPort, httpsPort int, secured bo
 		// honored X-Forwarded-Host but forced an https scheme) so the browser
 		// doesn't TLS-handshake the plain-HTTP proxy (ERR_SSL_PROTOCOL_ERROR).
 		if loc := resp.Header.Get("Location"); loc != "" {
+			loc = dropMovedPort(loc, domain)
 			loc = strings.ReplaceAll(loc, "https://"+domain, scheme+"://"+lanHost)
 			loc = strings.ReplaceAll(loc, "http://"+domain, scheme+"://"+lanHost)
 			loc = strings.ReplaceAll(loc, "https://"+lanHost, scheme+"://"+lanHost)
@@ -1060,6 +1070,7 @@ func PrintLANShareQR(rawURL string) {
 // through the share proxy's Vite prefix so LAN devices can reach them.
 func rewriteLANShareBody(body []byte, domain, lanHost string, reach shareReach) []byte {
 	scheme := reach.scheme()
+	body = []byte(dropMovedPort(string(body), domain))
 	// json_encode escapes slashes, so Ziggy routes and Inertia payloads carry
 	// every URL as https:\/\/host and each pass runs on that form too.
 	replace := func(from, to string) {
@@ -1162,7 +1173,8 @@ func rewriteLoopbackURLs(body []byte, origin string, forwards func(port string) 
 // with the terminators of the loopback patterns, so rewriting it to the
 // loopback port the service is published on hands it to rewriteLoopbackURLs.
 func serviceDomainURLRe(domain string) *regexp.Regexp {
-	d := regexp.QuoteMeta(domain)
+	// With nginx off 443 the address names its port.
+	d := regexp.QuoteMeta(domain) + "(?:" + regexp.QuoteMeta(strings.TrimPrefix(config.SiteURL(domain, true), "https://"+domain)) + ")?"
 	return regexp.MustCompile(`https?:(?:(//)` + d + `([/"'<>?#;)\s])|(\\/\\/)` + d + `(\\/|["'<>&]))`)
 }
 

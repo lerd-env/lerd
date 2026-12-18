@@ -38,8 +38,10 @@ check_out "7.8 [partial] the worktree's asset worker is its own unit on its own 
 mkdir -p "$(wt "$x")/emptypkg"
 check "7.10 [partial] a worktree whose package.json declares nothing settles" bash -c "cd '$(wt "$x")' && lerd worktree wait '$(wt "$x")' --timeout 3m"
 
+bare_since=$(date '+%Y-%m-%d %H:%M:%S')
 git worktree add -q "$(wt "$y")" -b "$y"
 check "7.11 lerd worktree setup finishes a plain git worktree" bash -c "cd '$(wt "$y")' && lerd worktree setup --db share"
+check_not "7.34 the watcher sets a plain git worktree up under its branch, never as detached" 'Worktree added: detached' journalctl --user -u lerd-watcher --since "$bare_since" --no-pager -o cat
 # Setup waits on the watcher's install lock; where /home is a link the two spelled the path apart.
 check "7.30 lerd worktree setup returns only once the worktree's own npm install is done" bash -c "cd '$(wt "$y")' && test node_modules/.package-lock.json -nt package-lock.json"
 expect_200 "7.12 [partial]" "$(wt_url "$y")"
@@ -105,6 +107,7 @@ todo "7.24 a SQLite project's worktree gets its own database file" "needs the SQ
 check_out "7.25 MCP worktree add returns ready with setup done" 'ready\\?": ?true' mcp_call worktree "{\"action\":\"add\",\"site\":\"$name\",\"branch\":\"vmm$tag\",\"base\":\"HEAD\"}"
 expect_200 "$(wt_url "vmm$tag")"
 todo "7.26 worktree.migrations picks share / clone / empty with its reason" "needs branches that add or lack migrations"
+todo "7.35 a long branch's isolated schema stays within the identifier limit" "needs a site whose database name is 13 characters or longer"
 
 for b in "$x" "vmm$tag" "vmw$tag"; do lerd worktree remove --force "$(wt "$b")" </dev/null >/dev/null 2>&1; done
 git branch -q -D "$x" "$y" "$i" "vmm$tag" "vmw$tag" 2>/dev/null

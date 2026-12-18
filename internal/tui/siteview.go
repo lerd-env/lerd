@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/siteinfo"
 	zone "github.com/lrstanley/bubblezone/v2"
 )
@@ -267,11 +268,7 @@ func (m *Model) siteHeader(parent *siteinfo.EnrichedSite, cw int) []string {
 	// The URL is the site's name here; showing the bare domain above it too
 	// said the same thing twice. The trailing gaps keep the left facts from
 	// butting into the right ones when the pane is only just wide enough.
-	scheme := "http"
-	if site.Secured {
-		scheme = "https"
-	}
-	title := []seg{bd(scheme+"://"+domain, colAccent)}
+	title := []seg{bd(config.SiteURL(domain, site.Secured), colAccent)}
 	if site.AppName != "" && site.AppName != domain {
 		title = append(title, sp("   "+site.AppName, colDim))
 	}

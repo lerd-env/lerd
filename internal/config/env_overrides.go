@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/geodro/lerd/internal/envfile"
@@ -11,7 +12,7 @@ import (
 // EnvTemplate expands the env_overrides placeholders for a checkout of the site
 // at sitePath served at domain. {{site}} is the legacy slug of the full domain
 // (feat_a_acme_test), {{branch}} its first label (feat-a), {{parent}} the site's.
-func EnvTemplate(sitePath, domain, scheme string) *strings.Replacer {
+func EnvTemplate(sitePath, domain, scheme string) Template {
 	branch := domain
 	if i := strings.IndexByte(domain, '.'); i > 0 {
 		branch = domain[:i]
@@ -20,13 +21,41 @@ func EnvTemplate(sitePath, domain, scheme string) *strings.Replacer {
 	if s, err := FindSiteByPath(sitePath); err == nil && s != nil {
 		parent = SiteSlug(s.Name)
 	}
-	return strings.NewReplacer(
+	return Template{scheme: scheme, values: strings.NewReplacer(
 		"{{domain}}", domain,
 		"{{scheme}}", scheme,
 		"{{site}}", SiteSlug(domain),
 		"{{branch}}", branch,
 		"{{parent}}", parent,
-	)
+	)}
+}
+
+// Template is a set of placeholder values for one checkout.
+type Template struct {
+	scheme string
+	values *strings.Replacer
+}
+
+// Replace expands the placeholders in v.
+func (t Template) Replace(v string) string {
+	return t.values.Replace(AddURLPort(v, t.scheme))
+}
+
+var urlTemplate = regexp.MustCompile(`(\{\{scheme\}\}://[^/\s:"']*\{\{domain\}\})(:?)`)
+
+// AddURLPort names the port in a {{scheme}}://{{domain}} address, or a subdomain
+// of it, when nginx is off the scheme's own. One naming its own port keeps it.
+func AddURLPort(v, scheme string) string {
+	port := strings.TrimPrefix(SiteURL("", scheme == "https"), scheme+"://")
+	if port == "" {
+		return v
+	}
+	return urlTemplate.ReplaceAllStringFunc(v, func(m string) string {
+		if strings.HasSuffix(m, ":") {
+			return m
+		}
+		return m + port
+	})
 }
 
 // UnknownPlaceholder names the first {{...}} an expanded store value still

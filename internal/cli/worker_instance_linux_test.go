@@ -15,6 +15,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/webserver"
 )
 
 // unitCaptureMgr keeps the body of every service unit written.
@@ -361,6 +362,61 @@ func TestInstanceWatch_appliesAnEditLerdDidNotMake(t *testing.T) {
 	}
 	if !slices.Equal(mgr.removeServiceCalls, []string{"lerd-queue-acme-eu"}) {
 		t.Errorf("removed %v, want eu's queue", mgr.removeServiceCalls)
+	}
+}
+
+// An edit undone before the watcher looks leaves the list as it was, yet lerd
+// instance remove or add already changed what is served, so that is checked too.
+func TestInstanceWatch_appliesAnEditUndoneBeforeItLooked(t *testing.T) {
+	for _, c := range []struct {
+		name, between string
+		served        []string
+	}{
+		{"removed and restored", "framework: acme\ninstances:\n  us:\n    db: {database: shop_us}\n", []string{"db mysql/acme_eu", "apply"}},
+		{"added and reverted", "framework: acme\ninstances:\n  eu: {}\n  apac: {}\n  us:\n    db: {database: shop_us}\n", []string{"apply"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			site := isolateInstanceSite(t)
+			swapMgr(t, &exactListMgr{})
+			stubFPMEnsure(t)
+			prevApply, prevRun, prevCreate := applyInstanceChangeFn, ensureServiceRunning, createDatabase
+			t.Cleanup(func() { applyInstanceChangeFn, ensureServiceRunning, createDatabase = prevApply, prevRun, prevCreate })
+			var steps []string
+			applyInstanceChangeFn = func(s *config.Site) error { steps = append(steps, "apply"); return webserver.ApplySite(*s) }
+			ensureServiceRunning = func(string) error { return nil }
+			createDatabase = func(svc, name string) (bool, error) { steps = append(steps, "db "+svc+"/"+name); return true, nil }
+			yaml := filepath.Join(site.Path, ".lerd.yaml")
+			declared, err := os.ReadFile(yaml)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var w InstanceWatch
+			w.Seed(site)
+			for _, body := range []string{c.between, string(declared)} {
+				if err := os.WriteFile(yaml, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if body == c.between {
+					if err := webserver.ApplySite(site); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if changed, err := w.Apply(&site); !changed || err != nil || !slices.Equal(steps, c.served) {
+				t.Fatalf("changed=%v err=%v steps=%v, want %v", changed, err, steps, c.served)
+			}
+			got, _ := filepath.Glob(filepath.Join(config.NginxConfD(), "acme.test.instance-*.conf"))
+			for i := range got {
+				got[i] = filepath.Base(got[i])
+			}
+			if want := []string{"acme.test.instance-eu.conf", "acme.test.instance-us.conf"}; !slices.Equal(got, want) {
+				t.Errorf("serves %v, want %v", got, want)
+			}
+			if changed, _ := w.Apply(&site); changed {
+				t.Error("applied again with nothing left to change")
+			}
+		})
 	}
 }
 

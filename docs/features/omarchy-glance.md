@@ -1,3 +1,8 @@
+---
+title: "Omarchy bar widget for local PHP development"
+description: "A bar widget for Omarchy that shows whether your local PHP environment is healthy. Install lerd Glance with one omarchy plugin add command."
+---
+
 # Omarchy bar widget
 
 [lerd Glance](https://github.com/lerd-env/lerd-omarchy-glance) is a plugin for the

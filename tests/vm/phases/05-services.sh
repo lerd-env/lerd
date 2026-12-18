@@ -206,6 +206,19 @@ else
 	podman rm -f vmextredis >/dev/null 2>&1
 	rm -rf "${PROJECTS:?}/vmextredis"
 fi
+
+# The loopback rewrite moves lerd-<service> hosts, never a domain that only contains lerd-.
+lp=$PROJECTS/vm-lerd-app
+mkdir -p "$lp"
+printf '#!/usr/bin/env php\n' >"$lp/artisan"
+echo '{"require":{"laravel/framework":"^13.0"}}' >"$lp/composer.json"
+printf 'APP_KEY=base64:dm1leHRkYnZtZXh0ZGJ2bWV4dGRidm1leHRkYnZtZXg=\nAPP_URL=http://localhost\nDB_CONNECTION=sqlite\n' >"$lp/.env"
+printf 'proxy:\n  command: python3 -m http.server 43622\n  port: 43622\n' >"$lp/.lerd.yaml"
+check "a project named vm-lerd-app links as a host-proxy site" bash -c "cd '$lp' && lerd link --yes"
+lhost=$(site_host "$lp")
+check "5.57 lerd env keeps lerd- inside a host-proxy site's own domain" bash -c "cd '$lp' && lerd env --yes </dev/null >/dev/null 2>&1; grep -Eq '^APP_URL=https?://$lhost\$' .env"
+(cd "$lp" && lerd unlink) </dev/null >/dev/null 2>&1
+rm -rf "${PROJECTS:?}/vm-lerd-app"
 lerd service port mysql 3306 </dev/null >/dev/null 2>&1
 check_out "5.15 lerd service expose publishes an extra port" '33061' bash -c 'lerd service expose mysql 33061:3306 >/dev/null 2>&1; podman port lerd-mysql'
 lerd service expose mysql 33061:3306 --remove </dev/null >/dev/null 2>&1
@@ -303,6 +316,12 @@ lerd db:snapshot before-change </dev/null >/dev/null 2>&1
 check_out "5.35 Settings > Snapshots lists it with the engine it lives on" 'before-change-[0-9-]*","created":"[^"]*","service":"[a-z0-9-]+"' api GET /api/snapshots
 lerd artisan tinker --execute='DB::table("migrations")->delete();' </dev/null >/dev/null 2>&1
 check_out "5.34 snapshot, change, restore, list and rm" 'restored=[1-9].*listed.*removed' bash -c 'lerd db:restore before-change --force >/dev/null 2>&1; echo restored=$(lerd artisan tinker --execute="echo DB::table(\"migrations\")->count();" | tail -1); lerd db:snapshots | grep -q before-change && echo listed; lerd db:snapshot:rm before-change >/dev/null 2>&1; lerd db:snapshots | grep -q before-change || echo removed'
+lerd db:snapshot mcp-restore </dev/null >/dev/null 2>&1
+lerd artisan tinker --execute='DB::table("migrations")->delete();' </dev/null >/dev/null 2>&1
+mcp_call db "{\"action\":\"restore\",\"path\":\"$PWD\",\"name\":\"mcp-restore\"}" >/dev/null 2>&1
+check_out "5.56 [partial] MCP restore puts the rows back" '^[1-9]' bash -c 'lerd artisan tinker --execute="echo DB::table(\"migrations\")->count();" </dev/null | tail -1'
+check_out "5.56 [partial] MCP restore_status says done" 'done: restore of snapshot' mcp_call db "{\"action\":\"restore_status\",\"path\":\"$PWD\"}"
+lerd db:snapshot:rm mcp-restore </dev/null >/dev/null 2>&1
 check_out "5.36 [partial] db:snapshot:auto on, per site, and keep" 'enabled' bash -c "lerd db:snapshot:auto on >/dev/null 2>&1; lerd db:snapshot:auto site '$name' on >/dev/null 2>&1; lerd db:snapshot:auto status; lerd db:snapshot vm-keep >/dev/null 2>&1; lerd db:snapshot:keep vm-keep >/dev/null 2>&1 && echo kept"
 db_name=$(grep -E '^DB_DATABASE=' .env | cut -d= -f2)
 check_out "5.37 a database no site points at opts in by itself" '^- +vmlegacy +mysql' bash -c "lerd db:snapshot:auto database mysql vmlegacy on >/dev/null 2>&1; lerd db:snapshot:auto status"

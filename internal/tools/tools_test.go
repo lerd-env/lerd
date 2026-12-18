@@ -32,7 +32,7 @@ var platforms = []struct{ goos, goarch string }{
 func TestEmbedded_ResolvesEveryToolOnEveryPlatform(t *testing.T) {
 	offline(t)
 	m := Load(context.Background())
-	for _, name := range []string{"composer", "mise", "fnm", "php-host-8.3", "php-host-8.4", "php-host-8.5"} {
+	for _, name := range []string{"composer", "mise", "fnm", "laravel-cli", "php-host-8.3", "php-host-8.4", "php-host-8.5"} {
 		tool, ok := m.Tools[name]
 		if !ok {
 			t.Fatalf("embedded manifest is missing %s", name)

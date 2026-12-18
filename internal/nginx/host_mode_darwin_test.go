@@ -93,6 +93,47 @@ func TestHostMode_NamesTheLegThatFails(t *testing.T) {
 	}
 }
 
+// Only a port below 1024 needs the forward: lerd install has nothing to set up
+// for higher ones, so it must not be the reason nginx stays in its container.
+func TestHostMode_NeedsTheForwardOnlyForPrivilegedPorts(t *testing.T) {
+	cases := []struct {
+		name        string
+		http, https int
+		blocked     bool
+	}{
+		{"both high", 18080, 18443, false},
+		{"http privileged", 80, 18443, true},
+		{"https privileged", 18080, 443, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			hostModeLegs(t)
+			portsForwarded = func() bool { return false }
+			cfg, err := config.LoadGlobal()
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.Nginx.HTTPPort, cfg.Nginx.HTTPSPort = c.http, c.https
+			if err := config.SaveGlobal(cfg); err != nil {
+				t.Fatal(err)
+			}
+			if err := config.SetNginxOnHost(false); err != nil {
+				t.Fatal(err)
+			}
+			why := HostModeBlocker()
+			if c.blocked != strings.Contains(why, "lerd install") || !c.blocked && why != "" {
+				t.Errorf("HostModeBlocker() = %q, want blocked by the forward = %v", why, c.blocked)
+			}
+			if _, err := Place(); err != nil {
+				t.Fatal(err)
+			}
+			if OnHost() == c.blocked {
+				t.Errorf("OnHost() = %v after Place, want %v", OnHost(), !c.blocked)
+			}
+		})
+	}
+}
+
 // The container image carries mime.types and fastcgi_params; the host's nginx
 // reads lerd's own copies beside nginx.conf, the port fastcgi_params passes is
 // the public one, and nginx's own redirects stay relative to what was asked.
