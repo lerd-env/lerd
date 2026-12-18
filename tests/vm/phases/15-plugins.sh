@@ -154,11 +154,10 @@ else
 	img=${img:-docker.io/library/redis:7.4-alpine}
 	write_plugin "$W/vmsvc" $'api_version: 1\nname: vmsvc\n'
 	mkdir -p "$W/vmsvc/services"
-	printf 'name: vmplugcache\nimage: %s\nports:\n  - "16399:6379"\ndata_dir: /data\ndomain: vmplugcache\ndescription: A cache the vmsvc plugin ships\n' "$img" >"$W/vmsvc/services/vmplugcache.yaml"
+	printf 'name: vmplugcache\nimage: %s\nports:\n  - "16399:6379"\ndata_dir: /data\ndescription: A cache the vmsvc plugin ships\n' "$img" >"$W/vmsvc/services/vmplugcache.yaml"
 	check "15.16 [partial] the plugin with a service installs" lerd plugin install "$W/vmsvc"
 	check_out "15.16 its service shows up in lerd service preset" 'vmplugcache' lerd service preset
 	check "15.16 [partial] the service installs" lerd service preset vmplugcache
-	check_out "15.30 the service takes the domain its plugin preset declares" 'vmplugcache\.' lerd service domain vmplugcache
 	check "15.16 [partial] the service starts" lerd service start vmplugcache
 	check_out "15.16 the service is marked as the plugin's" 'vmplugcache.*\[plugin vmsvc\]' lerd service list
 	check "15.16 the service answers" wait_for 60 bash -c 'podman exec lerd-vmplugcache redis-cli ping | grep -q PONG'
@@ -343,6 +342,17 @@ check "15.24 [partial] a plugin providing mail_notification installs" lerd plugi
 lerd service start mailpit </dev/null >/dev/null 2>&1
 mailpit_at() { podman port lerd-mailpit "$1/tcp" 2>/dev/null | grep -m1 -o '[0-9]*$'; }
 wait_for 30 curl -fsS "http://127.0.0.1:$(mailpit_at 8025)/api/v1/info"
+# A plugin preset's declared domain is served once installed; Mailpit's image is
+# here now, so its web UI stands in for any HTTP service a plugin ships.
+write_plugin "$W/vmweb" $'api_version: 1\nname: vmweb\n'
+mkdir -p "$W/vmweb/services"
+printf 'name: vmplugweb\nimage: docker.io/axllent/mailpit:latest\nports:\n  - "18925:8025"\ndomain: vmplugweb\ndescription: A web UI the vmweb plugin ships\n' >"$W/vmweb/services/vmplugweb.yaml"
+lerd plugin install "$W/vmweb" </dev/null >/dev/null 2>&1
+lerd service preset vmplugweb </dev/null >/dev/null 2>&1
+lerd service start vmplugweb </dev/null >/dev/null 2>&1
+check "15.30 the plugin service answers on the domain its preset declares" wait_for 60 curl -skf "https://vmplugweb.$(tld)/api/v1/info"
+lerd plugin remove vmweb </dev/null >/dev/null 2>&1
+lerd service remove vmplugweb --purge </dev/null >/dev/null 2>&1
 send_mail() {
 	# python, not curl: silverblue's curl is built without smtp.
 	python3 -I -c 'import smtplib, sys

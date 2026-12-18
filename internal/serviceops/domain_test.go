@@ -400,3 +400,23 @@ func TestAdoptDefaultServiceDomains_TakesAStoreOrPluginPresetDomain(t *testing.T
 		t.Errorf("expected the domain to be served, got %v", rec.vhosts)
 	}
 }
+
+// A non-canonical version is installed as <preset>-<tag>, and its domain is
+// still the one its preset declares.
+func TestAdoptDefaultServiceDomains_TakesTheDomainForAVersionedInstall(t *testing.T) {
+	domainTestConfig(t)
+	stubDomainSeams(t)
+	prev := UnitInstalledFn
+	UnitInstalledFn = func(unit string) bool { return unit == "lerd-queuebox-2" }
+	t.Cleanup(func() { UnitInstalledFn = prev })
+	config.SetExtraPresetsForTest(fstest.MapFS{"queuebox.yaml": {Data: []byte(
+		"name: queuebox\nimage: docker.io/library/queuebox:1\nports:\n  - \"18080:8080\"\ndomain: queuebox\n")}})
+	t.Cleanup(func() { config.SetExtraPresetsForTest(presetfixtures.FS()) })
+	if err := config.SaveCustomService(&config.CustomService{Name: "queuebox-2", Preset: "queuebox", Image: "docker.io/library/queuebox:2", Ports: []string{"18081:8080"}}); err != nil {
+		t.Fatalf("SaveCustomService: %v", err)
+	}
+
+	if adopted := AdoptDefaultServiceDomains(); len(adopted) != 1 || adopted[0] != "queuebox-2" {
+		t.Fatalf("expected queuebox-2 to adopt its preset's domain, got %v", adopted)
+	}
+}

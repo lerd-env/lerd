@@ -351,7 +351,7 @@ lerd service domain rustfs --remove      # stop serving it there
 
 When `lerd nginx:ports` has moved nginx off port 443, the address names the port, as in `https://rustfs.test:18443`, and the move updates every site's `.env` with it.
 
-Removing it is recorded, so the preset's default is not handed back on the next start; naming one by hand clears that again. Any preset can declare a default the same way, which is why the value lives in the store and reaches every install without a release.
+Removing it is recorded, so the preset's default is not handed back on the next start; naming one by hand clears that again. Any preset can declare a default the same way, which is why the value lives in the store and reaches every install without a release. That holds for a preset from the store or from a plugin as much as a bundled one: once installed, a service whose preset declares `domain:` takes it on install, or on the next `lerd start` for one installed before, unless you removed it or the name is taken.
 
 The domain is a name both sides resolve: nginx serves it over HTTPS with a certificate from lerd's own CA, and the hosts file mounted into every PHP container points it at nginx, so the app signs for the same host the browser opens. A bare name is qualified with lerd's TLD, so `storage` means `storage.test`, and a domain outside that TLD is refused because nothing else resolves on both sides. The service stays reachable at `lerd-<name>` on the podman network throughout.
 
