@@ -281,7 +281,7 @@ func AdoptDefaultServiceDomains() []string {
 		return nil
 	}
 	var adopted []string
-	for _, name := range config.DefaultPresetNames() {
+	for _, name := range domainCandidates() {
 		svcCfg := cfg.Services[name]
 		if svcCfg.Domain != "" || svcCfg.DomainOptOut {
 			continue
@@ -310,6 +310,19 @@ func AdoptDefaultServiceDomains() []string {
 		adopted = append(adopted, name)
 	}
 	return adopted
+}
+
+// domainCandidates lists the default presets and every custom service, so a
+// store or plugin preset installed as one is offered its declared domain too.
+func domainCandidates() []string {
+	names := config.DefaultPresetNames()
+	customs, _ := config.ListCustomServices()
+	for _, svc := range customs {
+		if !slices.Contains(names, svc.Name) {
+			names = append(names, svc.Name)
+		}
+	}
+	return names
 }
 
 // ApplyServiceDomains reapplies every configured service domain. Called from

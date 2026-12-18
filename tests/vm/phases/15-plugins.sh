@@ -154,10 +154,11 @@ else
 	img=${img:-docker.io/library/redis:7.4-alpine}
 	write_plugin "$W/vmsvc" $'api_version: 1\nname: vmsvc\n'
 	mkdir -p "$W/vmsvc/services"
-	printf 'name: vmplugcache\nimage: %s\nports:\n  - "16399:6379"\ndata_dir: /data\ndescription: A cache the vmsvc plugin ships\n' "$img" >"$W/vmsvc/services/vmplugcache.yaml"
+	printf 'name: vmplugcache\nimage: %s\nports:\n  - "16399:6379"\ndata_dir: /data\ndomain: vmplugcache\ndescription: A cache the vmsvc plugin ships\n' "$img" >"$W/vmsvc/services/vmplugcache.yaml"
 	check "15.16 [partial] the plugin with a service installs" lerd plugin install "$W/vmsvc"
 	check_out "15.16 its service shows up in lerd service preset" 'vmplugcache' lerd service preset
 	check "15.16 [partial] the service installs" lerd service preset vmplugcache
+	check_out "15.30 the service takes the domain its plugin preset declares" 'vmplugcache\.' lerd service domain vmplugcache
 	check "15.16 [partial] the service starts" lerd service start vmplugcache
 	check_out "15.16 the service is marked as the plugin's" 'vmplugcache.*\[plugin vmsvc\]' lerd service list
 	check "15.16 the service answers" wait_for 60 bash -c 'podman exec lerd-vmplugcache redis-cli ping | grep -q PONG'

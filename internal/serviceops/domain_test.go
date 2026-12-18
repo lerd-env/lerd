@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/presetfixtures"
 )
 
 type domainCalls struct {
@@ -368,5 +370,33 @@ func TestSetServiceDomain_RejectsAPortTheServiceDoesNotExpose(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "9000") {
 		t.Errorf("the error should name the ports it does expose, got %v", err)
+	}
+}
+
+// A preset from the store or a plugin declares its domain the same way a
+// bundled one does, so once installed it takes that domain too.
+func TestAdoptDefaultServiceDomains_TakesAStoreOrPluginPresetDomain(t *testing.T) {
+	domainTestConfig(t)
+	rec := stubDomainSeams(t)
+	prev := UnitInstalledFn
+	UnitInstalledFn = func(unit string) bool { return unit == "lerd-queuebox" }
+	t.Cleanup(func() { UnitInstalledFn = prev })
+	config.SetExtraPresetsForTest(fstest.MapFS{"queuebox.yaml": {Data: []byte(
+		"name: queuebox\nimage: docker.io/library/queuebox:1\nports:\n  - \"18080:8080\"\ndomain: queuebox\n")}})
+	t.Cleanup(func() { config.SetExtraPresetsForTest(presetfixtures.FS()) })
+	if err := config.SaveCustomService(&config.CustomService{Name: "queuebox", Image: "docker.io/library/queuebox:1", Ports: []string{"18080:8080"}}); err != nil {
+		t.Fatalf("SaveCustomService: %v", err)
+	}
+
+	adopted := AdoptDefaultServiceDomains()
+
+	if len(adopted) != 1 || adopted[0] != "queuebox" {
+		t.Fatalf("expected queuebox to adopt its preset domain, got %v", adopted)
+	}
+	if got := config.ServiceDomain("queuebox"); got != "queuebox.test" {
+		t.Errorf("domain = %q, want queuebox.test", got)
+	}
+	if len(rec.vhosts) != 1 {
+		t.Errorf("expected the domain to be served, got %v", rec.vhosts)
 	}
 }
