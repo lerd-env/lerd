@@ -65,6 +65,12 @@ start_keeps_own_copy() {
 	wait_for 30 systemctl --user is-active -q "lerd-queue-$site-eu"
 }
 check "19.12 [partial] a start of the whole site keeps the copy eu started itself" start_keeps_own_copy
+# lerd-ui samples once a minute, so the history has the eu queue within two.
+check "19.46 [partial] the stats and their history name an instance's worker by its instance" wait_for 150 bash -c "for u in /api/stats /api/stats/history?range=15m; do curl -s \"http://127.0.0.1:7073\$u\" | python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+rows=d.get(\"containers\") or d.get(\"series\") or []
+sys.exit(0 if any(r[\"name\"]==\"lerd-queue-$site-eu\" and r.get(\"instance\")==\"eu\" for r in rows) else 1)' || exit 1; done"
 check "19.13 lerd worker stop queue stops the main's queue and every instance's copy" bash -c "lerd worker stop queue </dev/null >/dev/null 2>&1 && ! systemctl --user is-active -q 'lerd-queue-$site-us' && ! systemctl --user is-active -q 'lerd-queue-$site'"
 
 # The add migrates the new database and starts no worker: a new instance's

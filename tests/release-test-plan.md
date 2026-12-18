@@ -2083,6 +2083,11 @@ began.
 - [ ] An instance that arrives in a pulled `.lerd.yaml` takes the address a
       worktree had: the worktree moves with its env URL, and moves back once the
       instance is removed
+- [ ] With the main's and an instance's queue running, `/api/stats` and
+      `/api/stats/history` tag the instance's worker with its instance, and
+      Show all names it apart from the main's, live and at a pinned moment
+      under the Sites filter, after an upgrade from a version whose history
+      had no instance as well
 
 ## Sign-off
 

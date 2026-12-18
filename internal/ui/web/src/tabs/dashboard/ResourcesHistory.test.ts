@@ -299,4 +299,18 @@ describe('Everything running, by site', () => {
     expect(groups()).toEqual(['acme 95 B 3.00%']);
     expect(listed()).toEqual(['queue-acme']);
   });
+
+  // An instance runs the same workers as its app, so a pinned minute keeps them apart by it.
+  it("names an instance's workers at a pinned minute", async () => {
+    const h = history();
+    h.series.push({ name: 'lerd-queue-acme-staging', kind: 'worker', site: 'acme', worker: 'queue', instance: 'staging' });
+    h.points[3].rows.push({ s: 2, mem_bytes: 20, cpu_percent: 1 });
+    loadStatsHistory.mockResolvedValue(h);
+    open({ rows: siteRows, kind: 'sites' });
+    await waitFor(() => expect(document.querySelector('[data-history-chart]')).not.toBeNull());
+    await fireEvent.keyDown(document.querySelector('[data-history-chart]')!, { key: 'End' });
+    const label = (n: string) => document.querySelector(`[data-resource-row="${n}"]`)?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(label('queue-acme')).toMatch(/^queue /);
+    expect(label('queue-acme-staging')).toMatch(/^queue \(staging\) /);
+  });
 });
