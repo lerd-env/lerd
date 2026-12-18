@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -150,11 +151,14 @@ func TestYieldedDomainNote_namesTheAddressAnotherBranchHas(t *testing.T) {
 
 func TestAddedWorktree_isTheOneThatAppeared(t *testing.T) {
 	site, paypal, stripe := collidingWorktrees(t)
-	wt, err := addedWorktree(site, []string{paypal})
+	// The caller lists them as git spells them, /private/var on macOS.
+	all := gitpkg.WorktreePaths(site.Path)
+	before := slices.DeleteFunc(slices.Clone(all), func(p string) bool { return !config.SamePath(p, paypal) })
+	wt, err := addedWorktree(site, before)
 	if err != nil || !config.SamePath(wt.Path, stripe) {
 		t.Errorf("addedWorktree = %s, %v; want %s", wt.Path, err, stripe)
 	}
-	if _, err := addedWorktree(site, []string{paypal, stripe}); err == nil {
+	if _, err := addedWorktree(site, all); err == nil {
 		t.Error("addedWorktree found one when nothing was added")
 	}
 }

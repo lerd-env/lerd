@@ -14,7 +14,12 @@ import (
 func TestWorktreeRemove_takesOnlyTheBranchNamed(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	dir := t.TempDir()
+	// Resolved, as git records it: /var is a link to /private/var on macOS, and
+	// a removed checkout can no longer be resolved to compare.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	site, first, second := filepath.Join(dir, "acme"), filepath.Join(dir, "wt-a"), filepath.Join(dir, "wt-b")
 	const branch = "feature/jira-1234-implement-the-new-checkout-flow-for-"
 	for _, args := range [][]string{
