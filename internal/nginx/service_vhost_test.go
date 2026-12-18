@@ -89,3 +89,30 @@ func TestRepairVhosts_KeepsAServiceDomainVhost(t *testing.T) {
 		t.Fatalf("the service vhost was removed by the repair sweep: %v", err)
 	}
 }
+
+// A service that speaks WebSocket on its domain, such as a Reverb server, only
+// answers the handshake when nginx forwards the upgrade headers.
+func TestGenerateServiceProxyVhost_PassesWebSocketUpgrades(t *testing.T) {
+	for _, ssl := range []bool{true, false} {
+		tmp := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", tmp)
+		t.Setenv("XDG_DATA_HOME", tmp)
+
+		if err := GenerateServiceProxyVhost("reverb.test", "lerd-reverb", 8080, ssl, false); err != nil {
+			t.Fatalf("GenerateServiceProxyVhost(ssl=%v): %v", ssl, err)
+		}
+		body, err := os.ReadFile(filepath.Join(config.NginxConfD(), "reverb.test.conf"))
+		if err != nil {
+			t.Fatalf("reading vhost: %v", err)
+		}
+		for _, want := range []string{
+			"proxy_http_version 1.1;",
+			"proxy_set_header Upgrade $http_upgrade;",
+			"proxy_set_header Connection $http_connection;",
+		} {
+			if !strings.Contains(string(body), want) {
+				t.Errorf("ssl=%v vhost missing %q:\n%s", ssl, want, body)
+			}
+		}
+	}
+}
