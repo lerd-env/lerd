@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -117,5 +118,41 @@ func TestWorktreeDBOptions_SQLiteProjectOffersOnlyTheCopy(t *testing.T) {
 	opts := worktreeDBOptions(&config.Site{Name: "shop", Path: sitePath}, "")
 	if len(opts) != 1 || opts[0].Value != "share" {
 		t.Errorf("worktreeDBOptions = %+v, want the single copy choice", opts)
+	}
+}
+
+// "Reuse" and "Reset, drops data" are for a database its branch left behind,
+// never for the one a live worktree with a lookalike branch is using.
+func TestWorktreeOptions_doNotOfferALookalikesDatabase(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	sitePath, checkout := t.TempDir(), t.TempDir()
+	meta := filepath.Join(sitePath, ".git", "worktrees", "wt")
+	if err := os.MkdirAll(meta, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for f, v := range map[string]string{"HEAD": "ref: refs/heads/feat/a-b\n", "gitdir": checkout + "/.git\n"} {
+		if err := os.WriteFile(filepath.Join(meta, f), []byte(v), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := config.AddSite(config.Site{Name: "shop", Path: sitePath, Domains: []string{"shop.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddWorktreeDB(config.WorktreeDBEntry{Site: "shop", Branch: "feat-a-b", Service: "mysql", DBName: "shop_feat_a_b"}); err != nil {
+		t.Fatal(err)
+	}
+	for branch, want := range map[string]bool{"feat/a-b": true, "feat-a.b": false} {
+		rec := httptest.NewRecorder()
+		handleSiteWorktreeOptions(rec, httptest.NewRequest(http.MethodGet, "/api/sites/worktree-options?domain=shop.test&branch="+url.QueryEscape(branch), nil))
+		var resp struct {
+			DB []labeledOption `json:"db_options"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if got := hasOption(resp.DB, "reset"); got != want {
+			t.Errorf("%s: offered a reset = %v, want %v", branch, got, want)
+		}
 	}
 }

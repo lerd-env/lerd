@@ -958,6 +958,10 @@ lerd worktree add -b feat-x
       database choice shares on an identical set, clones and migrates when the
       branch adds migrations, starts empty when it is behind, and prints its
       `Database:` reason, **200** each time
+- [ ] Two branches whose names are cut to the same slug, long ones that differ
+      only at the end, each serve their own checkout on their own subdomain and
+      isolated schema, and removing the second over MCP with `keep_db: false`
+      leaves the first one's checkout and schema
 - [ ] **Parent site still → 200 after all worktree churn**
 - [ ] Switching the main checkout to a branch whose composer.json requires a
       newer installed PHP moves the site onto it before composer install runs,
