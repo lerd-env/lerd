@@ -418,9 +418,14 @@ Once the dashboard is exposed and credentials are set, the **Remote dashboard ac
       - https://lerd.dev.example.com
   ```
 
-  Any page served from a listed address can open the dashboard's websockets, so
-  list only addresses you control. Everything else still applies: the LAN gate,
-  the dashboard password and the cross-origin check on requests.
+  The proxy has to pass the browser's Host header through (nginx:
+  `proxy_set_header Host $http_host;`; Caddy does by default), so a page on
+  that address cannot skip the proxy and reach lerd on `127.0.0.1:7073`
+  itself. Even so, a page served from a listed address can open the
+  dashboard's websockets through the proxy, so list only https addresses you
+  control; `lerd doctor` warns about a plain http one. Everything else still
+  applies: the LAN gate, the dashboard password and the cross-origin check on
+  requests.
 - **`lerd remote-control full-access on` puts your host behind one password.**
   Host actions are local-only by default for this reason. With the opt-in on,
   anyone who guesses or obtains the dashboard password can read every site's

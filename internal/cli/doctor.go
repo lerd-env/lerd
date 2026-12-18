@@ -426,9 +426,11 @@ func runDoctorInto(w io.Writer, useColor bool) (DoctorReport, error) {
 		}
 
 		for _, origin := range cfg.UI.TrustedOrigins {
-			if _, originErr := config.NormalizeOrigin(origin); originErr != nil {
-				fail("dashboard trusted origin", originErr.Error()+"; ignored",
+			if bad, plain := trustedOriginFinding(origin); bad != "" {
+				fail("dashboard trusted origin", bad,
 					"set ui.trusted_origins in "+cfgFile+" to exact addresses, e.g. https://lerd.example.com")
+			} else if plain != "" {
+				warn("dashboard trusted origin", plain)
 			}
 		}
 
@@ -862,4 +864,16 @@ func phpMountsFinding(stale []string) (string, bool) {
 		return "", false
 	}
 	return "mounts folders that no longer exist, so PHP-FPM cannot start: " + strings.Join(stale, ", "), true
+}
+
+// trustedOriginFinding returns what doctor says about one ui.trusted_origins entry.
+func trustedOriginFinding(entry string) (fail, warn string) {
+	origin, err := config.NormalizeOrigin(entry)
+	if err != nil {
+		return err.Error() + "; ignored", ""
+	}
+	if strings.HasPrefix(origin, "http://") {
+		return "", origin + " is plain http, so anyone on the network can serve a page as it and drive lerd; put the proxy on https"
+	}
+	return "", ""
 }

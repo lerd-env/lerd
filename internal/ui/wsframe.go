@@ -55,7 +55,7 @@ func wsOriginAllowed(r *http.Request) bool {
 	if origin == "" {
 		return true
 	}
-	if isDashboardOrigin(origin) || isTrustedOrigin(origin) {
+	if isDashboardOrigin(origin) || isTrustedOrigin(origin, r.Host) {
 		return true
 	}
 	u, err := url.Parse(origin)
@@ -70,11 +70,16 @@ func wsOriginAllowed(r *http.Request) bool {
 	return isLocalNetworkHost(u.Host)
 }
 
-// isTrustedOrigin reports whether the user listed origin in ui.trusted_origins.
-// The request Host is not compared, since a reverse proxy may rewrite it.
-func isTrustedOrigin(origin string) bool {
+// isTrustedOrigin reports whether origin is listed in ui.trusted_origins and the
+// proxy passed its Host through. A page on that address talking to lerd-ui
+// directly, skipping the proxy, sends another Host and stays refused.
+func isTrustedOrigin(origin, host string) bool {
 	cfg, _ := config.LoadGlobal()
 	if cfg == nil {
+		return false
+	}
+	scheme, _, _ := strings.Cut(origin, "://")
+	if viaProxy, err := config.NormalizeOrigin(scheme + "://" + host); err != nil || viaProxy != origin {
 		return false
 	}
 	return slices.ContainsFunc(cfg.UI.TrustedOrigins, func(entry string) bool {
@@ -117,7 +122,7 @@ func isLocalNetworkHost(hostport string) bool {
 // ReadFrame / WriteText. The http.ResponseWriter must support Hijack.
 func wsUpgrade(w http.ResponseWriter, r *http.Request) (*wsConn, error) {
 	if !wsOriginAllowed(r) {
-		return nil, errors.New("websocket origin not allowed: add the address the dashboard is opened on to ui.trusted_origins in lerd's config.yaml")
+		return nil, errors.New("websocket origin not allowed: list the address the dashboard is opened on in ui.trusted_origins in lerd's config.yaml, and have the proxy pass the Host header through")
 	}
 	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		return nil, errors.New("missing Upgrade: websocket header")

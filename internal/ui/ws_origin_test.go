@@ -72,13 +72,18 @@ func wsAllowed(host, origin string) bool {
 
 func TestWSOriginAllowed_TrustedOrigins(t *testing.T) {
 	const proxied = "https://lerd.dev.example.com"
-	trustOrigins(t, "*", "not an origin", "HTTPS://Lerd.dev.example.com:443/")
+	trustOrigins(t, "*", "not an origin", "HTTPS://Lerd.dev.example.com:443/", "https://alt.example.com:8443")
 	cases := []struct {
 		name, host, origin string
 		want               bool
 	}{
 		{"proxy passes Host through", "lerd.dev.example.com", proxied, true},
-		{"proxy rewrites Host", "127.0.0.1:7073", proxied, true},
+		{"proxy passes Host with the default port", "Lerd.dev.example.com:443", proxied, true},
+		{"proxy passes Host with its own port", "alt.example.com:8443", "https://alt.example.com:8443", true},
+		{"port dropped from Host", "alt.example.com", "https://alt.example.com:8443", false},
+		// A page on the trusted address reaching lerd-ui itself, skipping the proxy.
+		{"direct to loopback", "127.0.0.1:7073", proxied, false},
+		{"name rebound to lerd-ui's port", "lerd.dev.example.com:7073", proxied, false},
 		{"other scheme", "lerd.dev.example.com", "http://lerd.dev.example.com", false},
 		{"other port", "lerd.dev.example.com:8443", proxied + ":8443", false},
 		{"lookalike suffix", "lerd.dev.example.com.evil.example", proxied + ".evil.example", false},
@@ -128,6 +133,9 @@ func TestTrustedOrigin_KeepsTheOtherGates(t *testing.T) {
 	ws.RemoteAddr = "127.0.0.1:54321"
 	ws.Host = "lerd.dev.example.com"
 	ws.Header.Set("Origin", proxied)
+	if !wsOriginAllowed(ws) {
+		t.Fatal("the proxied handshake was refused, so the gate below proves nothing")
+	}
 	ws.Header.Set("X-Forwarded-For", "203.0.113.7")
 	rec = httptest.NewRecorder()
 	withRemoteControlGate(next).ServeHTTP(rec, ws)

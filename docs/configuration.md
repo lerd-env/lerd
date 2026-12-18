@@ -117,6 +117,7 @@ ui:
                           # your own. Without it the page loads there but its live
                           # updates are refused. Exact scheme://host[:port], no
                           # wildcards; lerd doctor reports an entry it cannot use.
+                          # The proxy has to pass the Host header through.
                           # Applied at once. See usage/remote-development.md.
 tray:
   disabled: false         # optional. Set true (or run lerd tray off) to keep the
