@@ -2,10 +2,15 @@ package ui
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 func TestWSOriginAllowed(t *testing.T) {
+	trustOrigins(t)
 	cases := []struct {
 		name   string
 		host   string
@@ -40,5 +45,93 @@ func TestWSOriginAllowed(t *testing.T) {
 				t.Fatalf("wsOriginAllowed(host=%q, origin=%q) = %v, want %v", tc.host, tc.origin, got, tc.want)
 			}
 		})
+	}
+}
+
+// trustOrigins writes ui.trusted_origins to a scratch config.
+func trustOrigins(t *testing.T, origins ...string) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.UI.TrustedOrigins = origins
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wsAllowed(host, origin string) bool {
+	r := httptest.NewRequest(http.MethodGet, "/api/ws", nil)
+	r.Host = host
+	r.Header.Set("Origin", origin)
+	return wsOriginAllowed(r)
+}
+
+func TestWSOriginAllowed_TrustedOrigins(t *testing.T) {
+	const proxied = "https://lerd.dev.example.com"
+	trustOrigins(t, "*", "not an origin", "HTTPS://Lerd.dev.example.com:443/")
+	cases := []struct {
+		name, host, origin string
+		want               bool
+	}{
+		{"proxy passes Host through", "lerd.dev.example.com", proxied, true},
+		{"proxy rewrites Host", "127.0.0.1:7073", proxied, true},
+		{"other scheme", "lerd.dev.example.com", "http://lerd.dev.example.com", false},
+		{"other port", "lerd.dev.example.com:8443", proxied + ":8443", false},
+		{"lookalike suffix", "lerd.dev.example.com.evil.example", proxied + ".evil.example", false},
+		{"sibling host", "app.dev.example.com", "https://app.dev.example.com", false},
+		{"rebinding domain", "evil.example", "http://evil.example", false},
+		{"opaque origin", "127.0.0.1:7073", "null", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := wsAllowed(tc.host, tc.origin); got != tc.want {
+				t.Errorf("wsOriginAllowed(host=%q, origin=%q) = %v, want %v", tc.host, tc.origin, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWSUpgrade_RefusalNamesTheSetting(t *testing.T) {
+	trustOrigins(t)
+	r := httptest.NewRequest(http.MethodGet, "/api/ws", nil)
+	r.Host = "lerd.dev.example.com"
+	r.Header.Set("Origin", "https://lerd.dev.example.com")
+	_, err := wsUpgrade(httptest.NewRecorder(), r)
+	if err == nil || !strings.Contains(err.Error(), "ui.trusted_origins") {
+		t.Errorf("err = %v, want it to name ui.trusted_origins", err)
+	}
+}
+
+// A trusted origin opens the websocket and nothing else.
+func TestTrustedOrigin_KeepsTheOtherGates(t *testing.T) {
+	const proxied = "https://lerd.dev.example.com"
+	trustOrigins(t, proxied)
+
+	post := httptest.NewRequest(http.MethodPost, "/api/sites", nil)
+	post.Header.Set("Origin", proxied)
+	post.Header.Set("Sec-Fetch-Site", "cross-site")
+	if passesCSRF(post) {
+		t.Error("a cross-site POST from a trusted origin passed the CSRF check")
+	}
+	rec := httptest.NewRecorder()
+	withCORS(func(http.ResponseWriter, *http.Request) {})(rec, post)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Errorf("a trusted origin got a CORS answer: %q", got)
+	}
+
+	next := &nextHandler{}
+	ws := httptest.NewRequest(http.MethodGet, "/api/ws", nil)
+	ws.RemoteAddr = "127.0.0.1:54321"
+	ws.Host = "lerd.dev.example.com"
+	ws.Header.Set("Origin", proxied)
+	ws.Header.Set("X-Forwarded-For", "203.0.113.7")
+	rec = httptest.NewRecorder()
+	withRemoteControlGate(next).ServeHTTP(rec, ws)
+	if next.called || rec.Code != http.StatusForbidden {
+		t.Errorf("a proxied browser without credentials got through, status=%d", rec.Code)
 	}
 }

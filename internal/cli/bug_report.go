@@ -607,6 +607,17 @@ func (a *anonymizer) Apply(s string) string {
 	return a.r.Replace(s)
 }
 
+var originHostPart = regexp.MustCompile(`^(?:[^/]*://)?([^/:?#\s]+\.[^/:?#\s]+)`)
+
+// looseOriginHost pulls the hostname out of a ui.trusted_origins entry even when
+// lerd refuses the entry, since the report still prints it.
+func looseOriginHost(origin string) string {
+	if m := originHostPart.FindStringSubmatch(strings.TrimSpace(origin)); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // newAnonymizer assembles the replacement map from the current sites.yaml
 // and config.yaml. Pairs are sorted longest-first so substring matches do
 // not corrupt longer ones (e.g. `laravel.localhost` is replaced before the
@@ -639,6 +650,12 @@ func newAnonymizer() *anonymizer {
 			pairs = append(pairs, pair{pd.raw, pd.repl})
 			if pd.home != "" {
 				pairs = append(pairs, pair{pd.home, pd.repl})
+			}
+		}
+		for i, origin := range cfg.UI.TrustedOrigins {
+			if host := looseOriginHost(origin); host != "" {
+				repl := fmt.Sprintf("dashboard-%d.example", i+1)
+				pairs = append(pairs, pair{host, repl}, pair{strings.ToLower(host), repl})
 			}
 		}
 	}

@@ -536,3 +536,19 @@ func TestDumpConfigFiles_includesPerSiteProjectConfig(t *testing.T) {
 		t.Errorf("site without a project file should say so:\n%s", out)
 	}
 }
+
+func TestAnonymizer_replacesTrustedOriginHost(t *testing.T) {
+	setupAnonFixtures(t, "ui:\n  trusted_origins:\n    - HTTPS://Lerd.acme-corp.com:8443\n    - lerd.globex.com:8443\n    - https://*.initech.com/x\n    - \"*\"\n", "sites: []\n")
+	a := newAnonymizer()
+	for in, want := range map[string]string{
+		"HTTPS://Lerd.acme-corp.com:8443": "HTTPS://dashboard-1.example:8443",
+		"https://lerd.acme-corp.com":      "https://dashboard-1.example",
+		"lerd.globex.com:8443":            "dashboard-2.example:8443",
+		"https://*.initech.com/x":         "https://dashboard-3.example/x",
+		"a * stays":                       "a * stays",
+	} {
+		if got := a.Apply(in); got != want {
+			t.Errorf("Apply(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -425,6 +425,13 @@ func runDoctorInto(w io.Writer, useColor bool) (DoctorReport, error) {
 			rep.fixLast(manualFixWith(lanWideBindHint))
 		}
 
+		for _, origin := range cfg.UI.TrustedOrigins {
+			if _, originErr := config.NormalizeOrigin(origin); originErr != nil {
+				fail("dashboard trusted origin", originErr.Error()+"; ignored",
+					"set ui.trusted_origins in "+cfgFile+" to exact addresses, e.g. https://lerd.example.com")
+			}
+		}
+
 		for _, dir := range cfg.ParkedDirectories {
 			if _, statErr := os.Stat(dir); os.IsNotExist(statErr) {
 				warn(fmt.Sprintf("parked dir: %s", truncate(dir, 26)), "directory does not exist — run: mkdir -p "+dir)
