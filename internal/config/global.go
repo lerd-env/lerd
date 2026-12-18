@@ -315,6 +315,11 @@ type GlobalConfig struct {
 		// the local dashboard or a local shell can do.
 		RemoteFullAccess bool `yaml:"remote_full_access,omitempty" mapstructure:"remote_full_access"`
 
+		// TrustedOrigins are extra addresses the dashboard is opened on, such as
+		// a reverse proxy on a hostname of the user's own. A websocket handshake
+		// from one is accepted; it grants neither CORS nor a CSRF pass.
+		TrustedOrigins []string `yaml:"trusted_origins,omitempty" mapstructure:"trusted_origins"`
+
 		// Theme is the dashboard colour theme, by id: a built-in one or a file
 		// in ThemesDir. It lives here rather than in the browser so a phone on
 		// the LAN and the desktop next to it agree on what lerd looks like.
@@ -1026,6 +1031,7 @@ func cloneGlobalConfig(in *GlobalConfig) *GlobalConfig {
 	if in.Mounts != nil {
 		out.Mounts = append([]string(nil), in.Mounts...)
 	}
+	out.UI.TrustedOrigins = slices.Clone(in.UI.TrustedOrigins)
 	if in.DNS.Upstream != nil {
 		out.DNS.Upstream = append([]string(nil), in.DNS.Upstream...)
 	}

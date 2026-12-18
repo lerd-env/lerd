@@ -405,6 +405,27 @@ Once the dashboard is exposed and credentials are set, the **Remote dashboard ac
   machine itself is unaffected, including one reaching lerd by the machine's
   own hostname. A proxy configured to strip those headers would appear local,
   so terminate it in front of the auth you want, not behind it.
+- **A reverse proxy on your own hostname has to be listed for live updates.**
+  Opened on a name outside `.test`, `.localhost` and `.local`, the dashboard
+  loads but its websocket is refused with a 400, because lerd cannot tell your
+  hostname from a malicious domain rebound to your machine. List the exact
+  address you open, then reload the page:
+
+  ```yaml
+  # ~/.config/lerd/config.yaml
+  ui:
+    trusted_origins:
+      - https://lerd.dev.example.com
+  ```
+
+  The proxy has to pass the browser's Host header through (nginx:
+  `proxy_set_header Host $http_host;`; Caddy does by default), so a page on
+  that address cannot skip the proxy and reach lerd on `127.0.0.1:7073`
+  itself. Even so, a page served from a listed address can open the
+  dashboard's websockets through the proxy, so list only https addresses you
+  control; `lerd doctor` warns about a plain http one. Everything else still
+  applies: the LAN gate, the dashboard password and the cross-origin check on
+  requests.
 - **`lerd remote-control full-access on` puts your host behind one password.**
   Host actions are local-only by default for this reason. With the opt-in on,
   anyone who guesses or obtains the dashboard password can read every site's
@@ -412,7 +433,7 @@ Once the dashboard is exposed and credentials are set, the **Remote dashboard ac
 - **`lerd lan:expose` makes lerd-dns an open recursive resolver for anyone on the LAN.** Lock down with firewall rules to your subnet, not 0.0.0.0/0.
 - **The mkcert root CA has authority over any HTTPS site on the trusting machine.** Only install the CA on devices you own. Treat the private key (which never leaves the server) as a high-value secret.
 - **The `/api/remote-setup` endpoint hands out the public CA to anyone who can pass the source-IP and code checks.** Don't share active codes.
-- **`lerd remote-control on` uses HTTP, not HTTPS.** The Basic auth credentials travel in plaintext on the LAN. Use only on networks you trust. The dashboard does not currently support HTTPS for itself; if you need TLS, run lerd behind a reverse proxy that terminates HTTPS.
+- **`lerd remote-control on` uses HTTP, not HTTPS.** The Basic auth credentials travel in plaintext on the LAN. Use only on networks you trust. The dashboard does not currently support HTTPS for itself; if you need TLS, run lerd behind a reverse proxy that terminates HTTPS and list its address under `ui.trusted_origins` (see above).
 - **A page in your browser can't drive the dashboard behind your back.** Every state-changing request (POST/PUT/PATCH/DELETE) must prove it came from the lerd dashboard itself before it reaches a handler, even over loopback. The dashboard's own calls carry an `X-Lerd-CSRF` header and a same-origin `Sec-Fetch-Site` label; a request forged by another site you happen to have open arrives cross-site without that header and is rejected with 403. This closes the path where a malicious page could silently POST to `http://127.0.0.1:7073` and, for example, run code through a site's tinker endpoint. Local CLI helpers and the mailpit webhook are exempt because they reach lerd over the unix socket or from a host-owned source IP, not from a browser.
 - **IPv6 bypasses v4-only firewall rules.** Lerd runs dual-stack where the host supports it (nginx listens on `[::]` alongside `0.0.0.0`, every loopback `PublishPort` is paired with a `[::1]` bind, and a LAN-exposed one opens on both stacks). Host firewalls that only filter IPv4 (iptables without matching ip6tables, or UFW / firewalld profiles that quietly default to v4 only) will not block the v6 side. Check both stacks when locking down a LAN-exposed host, e.g. `sudo ip6tables -L` and `sudo ufw status verbose` before trusting your ruleset.
 - **`lan:expose` on a globally routable v6 LAN can reach beyond your v4 NAT.** With `lan:expose on`, lerd-dns answers AAAA for `*.test` with the host's primary global-unicast v6. On an ISP that hands out routable /64s via SLAAC (common for consumer v6 deployments) there is no NAT translating that address, so only the upstream router's v6 firewall stands between your dev sites and the wider internet. If you're not confident the router drops unsolicited inbound v6, keep `lan:expose` off or block inbound 80 / 443 on v6 explicitly.

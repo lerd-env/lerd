@@ -1526,6 +1526,9 @@ Other surfaces:
 - [ ] The MCP `runtime` tool's `updates` reports nginx, each PHP version
       and the host tools, and `update` with `target: tools` brings the tools
       to their pins
+- [ ] The dashboard opened through a reverse proxy on a hostname of your own
+      updates live once `ui.trusted_origins` lists its address, any other
+      hostname stays refused, and `lerd doctor` names an entry it cannot use
 
 ---
 
