@@ -5,7 +5,6 @@
   import DetailButton from '$components/DetailButton.svelte';
   import Dropdown from '$components/Dropdown.svelte';
   import Icon from '$components/Icon.svelte';
-  import Toggle from '$components/Toggle.svelte';
   import { closeModal } from '$stores/modals';
   import { sites, isGroupSecondary, type Site } from '$stores/sites';
   import { accessMode } from '$stores/accessMode';
@@ -177,16 +176,10 @@
 </script>
 
 {#snippet sharedDbRow()}
-  <div class="flex items-center justify-between gap-2 pt-1">
-    <span class="text-sm text-gray-600 dark:text-gray-300">{m.group_shareMainDb()}</span>
-    <Toggle
-      on={Boolean(current.group_shared_db)}
-      tone="violet"
-      loading={action.loading}
-      disabled={action.loading}
-      title={m.group_shareMainDbTitle()}
-      onclick={() => toggleSharedDB(current)} />
-  </div>
+  <label class="flex items-center gap-2 pt-1 text-xs text-gray-600 dark:text-gray-400 cursor-pointer select-none" title={m.group_shareMainDbTitle()}>
+    <input type="checkbox" checked={Boolean(current.group_shared_db)} disabled={action.loading} onchange={() => toggleSharedDB(current)} class="accent-lerd-red" />
+    {m.group_shareMainDb()}
+  </label>
 {/snippet}
 
 <Modal open title={current.project ? m.group_projectTitle({ project: current.project }) : m.group_title()} onclose={closeModal}>

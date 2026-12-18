@@ -4,22 +4,22 @@
   import BuildLog from '$components/BuildLog.svelte';
   import ConfirmModal from '$components/ConfirmModal.svelte';
   import DetailButton from '$components/DetailButton.svelte';
-  import Icon from '$components/Icon.svelte';
   import StatusDot from '$components/StatusDot.svelte';
+  import DefaultRadio from '$components/DefaultRadio.svelte';
+  import Icon from '$components/Icon.svelte';
   import { accessMode } from '$stores/accessMode';
-  import { closeModal } from '$stores/modals';
-  import { goToTab } from '$stores/route';
+  import { openLinkModal } from '$stores/modals';
+  import { saveWizardState } from '$lib/wizardState';
+  import { projectQuestions } from '$stores/wizard';
   import { sites, isGroupSecondary, siteDotColor, type Site } from '$stores/sites';
   import {
     loadProject,
-    addProjectApp,
     removeProjectApp,
     setProjectEntry,
-    setProjectValues,
     type Project,
     type ProjectApp
   } from '$stores/projects';
-  import ProjectAppValues from './ProjectAppValues.svelte';
+  import WizardBrowse from './wizard/WizardBrowse.svelte';
   import { m } from '../paraglide/messages.js';
 
   // A project's apps as its root .lerd.yaml lists them, the entry first. With
@@ -32,12 +32,17 @@
   let { site, action }: Props = $props();
 
   let project = $state<Project | null>(null);
-  let editing = $state('');
   let removing = $state<ProjectApp | null>(null);
   let entering = $state<ProjectApp | null>(null);
-  let newName = $state('');
-  let newPath = $state('');
+  // The folder the browser is in: its path from the root and its name are the app's.
+  let current = $state('');
+  let browsing = $state(!site.project);
+  let startDir = $state('');
+  // Whether the app added shares the entry's database, offered when the entry has one to share.
+  let share = $state(false);
+  let entryDb = $state('');
   let logs = $state<string[]>([]);
+
 
   // Until the root is read, the apps lerd has linked stand in, as before.
   const apps = $derived<ProjectApp[]>(
@@ -54,25 +59,45 @@
   const editable = $derived($accessMode.localControl && (project !== null || !site.project));
 
   async function refresh() {
-    if (!site.project) return;
     try {
-      project = await loadProject(site);
+      const loaded = await loadProject(site);
+      // A site in no project only learns where one would start.
+      if (!site.project) {
+        startDir = loaded.dir;
+        return;
+      }
+      project = loaded;
     } catch {
       project = null;
     }
   }
+  const rootDir = $derived(project?.dir || startDir);
+
+  const newPath = $derived(rootDir && current.startsWith(rootDir + '/') ? current.slice(rootDir.length + 1) : '');
+  const newName = $derived(
+    (newPath.split('/').pop() ?? '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
+  );
+  // The entry is the site itself until a project exists, then the app marked entry.
+  const entrySite = $derived(site.project ? (apps.find((a) => a.entry) ? linkedSite(apps.find((a) => a.entry)!) : undefined) : site);
+  $effect(() => {
+    const path = entrySite?.path;
+    if (!path || !editable) return;
+    // A file database cannot be shared, as lerd group refuses a SQLite main.
+    void projectQuestions(path)
+      .then((q) => (entryDb = q.database && q.database !== 'sqlite' ? q.database : ''))
+      .catch(() => (entryDb = ''));
+  });
+
+  // The entry and the apps already listed cannot be added again.
+  const taken = $derived(
+    !!newPath && (current === site.path || apps.some((a) => a.path && rootDir + '/' + a.path.replace(/^\.\/?/, '') === current))
+  );
   onMount(refresh);
 
   function linkedSite(app: ProjectApp): Site | undefined {
     return $sites.find((s) => s.name === app.site);
   }
 
-  function open(app: ProjectApp) {
-    const s = linkedSite(app);
-    if (!s) return;
-    closeModal();
-    goToTab('sites', s.domain);
-  }
 
   async function change(fn: (onLine: (line: string) => void) => Promise<{ ok: boolean; error?: string }>, flash: string) {
     logs = [];
@@ -81,12 +106,13 @@
     await refresh();
   }
 
-  async function addApp() {
-    const name = newName.trim();
-    const path = newPath.trim();
-    if (!name || !path) return;
-    await change((on) => addProjectApp(site, name, path, on), m.group_projectFlashAdded());
-    if (!action.error) newName = newPath = '';
+  // The app is asked about as a new site is, its PHP, database, services and
+  // workers, in the site wizard, which then adds it here and sets it up.
+  function addApp() {
+    if (!newName || !newPath || !site.path) return;
+    const entryDir = entrySite?.path ?? site.path;
+    saveWizardState({ step: 'questions', dir: current, projectAdd: { dir: current, entryDir, name: newName, path: newPath, share: share && !!entryDb } });
+    openLinkModal();
   }
   async function confirmRemove() {
     if (!removing) return;
@@ -102,10 +128,6 @@
     entering = null;
     await change((on) => setProjectEntry(site, name, on), m.group_projectFlashEntry());
   }
-  async function saveValues(app: ProjectApp, values: Record<string, string>) {
-    await change((on) => setProjectValues(site, app.name, values, on), m.group_projectFlashValues());
-    if (!action.error) editing = '';
-  }
 
   const inputCls =
     'min-w-0 text-sm font-mono bg-transparent border border-gray-200 dark:border-lerd-border rounded-sm px-2 py-1.5 text-gray-700 dark:text-gray-300 placeholder-gray-400 dark:placeholder-gray-600 focus:outline-hidden focus:border-lerd-red/50';
@@ -118,51 +140,33 @@
   <ul class="-mx-2 space-y-0.5">
     {#each apps as app (app.name)}
       {@const s = linkedSite(app)}
-      <li>
+      {@const isCurrent = s?.name === site.name}
+      <li aria-current={isCurrent ? 'true' : undefined}>
         <div class="flex items-center gap-1">
-          <button
-            type="button"
-            onclick={() => open(app)}
-            disabled={!s}
-            class="flex-1 flex items-center gap-2 min-w-0 rounded-md px-2 py-1.5 text-left enabled:hover:bg-gray-50 dark:enabled:hover:bg-white/5 transition-colors"
-          >
+          <span class="ml-2 flex">
+            <DefaultRadio
+              checked={!!app.entry}
+              label={app.name}
+              title={m.group_projectMakeEntry()}
+              disabled={!editable || action.loading || app.local}
+              onpick={() => { if (!app.entry) entering = app; }}
+            />
+          </span>
+          <div class="flex-1 flex items-center gap-2 min-w-0 px-2 py-1.5">
             {#if s}
               <StatusDot color={siteDotColor(s)} label={s.fpm_running ? m.common_running() : m.common_stopped()} />
-              <span class="text-sm font-mono text-gray-700 dark:text-gray-300 truncate">{s.domain}</span>
+              <!-- Marked as the worktree picker marks the checkout in view. -->
+              <span class="text-sm font-mono truncate {isCurrent ? 'text-lerd-red font-semibold' : 'text-gray-700 dark:text-gray-300'}">{s.domain}</span>
             {:else}
               <StatusDot color="gray" label={m.group_projectNotLinked()} />
               <span class="text-sm font-mono text-gray-500 dark:text-gray-400 truncate">{m.group_projectNotLinked()}</span>
             {/if}
             <span class="text-[10px] font-medium text-gray-500 dark:text-gray-400 truncate">{app.site}</span>
-            {#if app.entry}
-              <span class="text-[10px] font-medium px-1.5 py-0.5 rounded-sm shrink-0 text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-900/20">{m.group_projectEntry()}</span>
-            {/if}
             {#if app.path}
               <span class="ml-auto text-xs font-mono text-gray-400 truncate">{app.path}</span>
             {/if}
-          </button>
+          </div>
           {#if editable}
-            {#if !app.entry}
-              <button
-                type="button"
-                onclick={() => (entering = app)}
-                disabled={action.loading || app.local}
-                class="shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded-sm text-gray-500 dark:text-gray-400 hover:text-violet-500 transition-colors disabled:opacity-50"
-                title={app.local ? m.group_projectLocal() : m.group_projectMakeEntry()}
-              >
-                {m.group_projectMakeEntry()}
-              </button>
-            {/if}
-            <button
-              type="button"
-              onclick={() => (editing = editing === app.name ? '' : app.name)}
-              disabled={action.loading || app.local}
-              class="shrink-0 p-1 text-gray-400 hover:text-lerd-red transition-colors disabled:opacity-50"
-              title={app.local ? m.group_projectLocal() : m.group_projectEditValues()}
-              aria-label="{m.group_projectEditValues()} {app.name}"
-            >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-            </button>
             {#if !app.entry}
               <button
                 type="button"
@@ -177,41 +181,36 @@
             {/if}
           {/if}
         </div>
-        {#if editable && editing === app.name}
-          <ProjectAppValues
-            values={app.values ?? {}}
-            disabled={action.loading}
-            onsave={(v) => saveValues(app, v)}
-            oncancel={() => (editing = '')}
-          />
-        {/if}
       </li>
     {/each}
   </ul>
 
   {#if editable}
-    <div class="flex items-center gap-2">
-      <input bind:value={newName} placeholder={m.group_projectAppName()} aria-label={m.group_projectAppName()} disabled={action.loading} class="{inputCls} w-32" />
-      <input
-        bind:value={newPath}
-        placeholder={m.group_projectAppPath()}
-        aria-label={m.group_projectAppPath()}
-        onkeydown={(e) => e.key === 'Enter' && addApp()}
-        disabled={action.loading}
-        class="{inputCls} flex-1"
-      />
-      <DetailButton tone="primary" onclick={addApp} disabled={action.loading || !newName.trim() || !newPath.trim()} loading={action.loading}>
-        {m.group_projectAddApp()}
-      </DetailButton>
-    </div>
+    {#if browsing && rootDir}
+      <div class="-mx-5 border-y border-gray-100 dark:border-lerd-border">
+        <WizardBrowse dir={rootDir} root={rootDir} onnavigate={(d) => (current = d)} />
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="flex-1 min-w-0 truncate text-sm font-mono text-gray-700 dark:text-gray-300">{newPath || '…'}</span>
+
+        {#if site.project}
+          <DetailButton onclick={() => (browsing = false)} disabled={action.loading}>{m.common_cancel()}</DetailButton>
+        {/if}
+        <DetailButton tone="primary" onclick={addApp} disabled={action.loading || !newName || taken} loading={action.loading}>
+          {m.group_projectAddApp()}
+        </DetailButton>
+      </div>
+      {#if entryDb && entrySite}
+        <label class="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-400 cursor-pointer select-none">
+          <input type="checkbox" bind:checked={share} disabled={action.loading} class="accent-lerd-red" />
+          {m.group_shareDbCheckbox({ name: entrySite.name || 'main' })}
+        </label>
+      {/if}
+    {:else}
+      <DetailButton onclick={() => (browsing = true)} disabled={action.loading || !rootDir}>{m.group_projectAddApp()}</DetailButton>
+    {/if}
   {/if}
 
-  {#if project?.root}
-    <div>
-      <div class="text-xs text-gray-400 mb-0.5">{m.group_projectRoot()}</div>
-      <div class="text-sm font-mono text-gray-700 dark:text-gray-300 break-all select-all">{project.root}</div>
-    </div>
-  {/if}
   {#if !editable}
     <p class="text-xs text-gray-500 dark:text-gray-400">
       {#each m.group_projectEdit().split(/(apps:|\.lerd\.yaml)/) as part, i (i)}

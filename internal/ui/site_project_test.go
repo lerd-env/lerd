@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -117,5 +118,38 @@ func TestSiteProjectAppAdd_startsAProject(t *testing.T) {
 	}
 	if len(linkedAt) != 1 || linkedAt[0] != dir {
 		t.Errorf("linked at %v, want the root", linkedAt)
+	}
+}
+
+// A site in no project is told where one would start, the repository's root,
+// so the dashboard can browse for its apps there.
+func TestSiteProject_namesWhereAProjectWouldStart(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(parent, "storefront")
+	for _, d := range []string{"apps/api", "apps/admin"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	if err := config.AddSite(config.Site{Name: "api", Path: filepath.Join(dir, "apps/api"), Domains: []string{"api.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	prev := applyProjectRootFn
+	applyProjectRootFn = func(string, io.Writer) error { return nil }
+	t.Cleanup(func() { applyProjectRootFn = prev })
+
+	rec := httptest.NewRecorder()
+	handleSiteProject(rec, httptest.NewRequest(http.MethodGet, "/api/sites/api.test/project", nil), "api.test")
+	var got ProjectResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Dir != dir || got.Project != "" {
+		t.Errorf("GET = %s, want the repository as dir and no project", rec.Body.String())
 	}
 }

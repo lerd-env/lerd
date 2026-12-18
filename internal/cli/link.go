@@ -87,6 +87,10 @@ func runLinkOrInit(args []string) error {
 		}
 		return runProjectLink(cwd, root)
 	}
+	if note := monorepoRootNote(cwd, args); note != "" {
+		feedback.Note(note)
+		return nil
+	}
 	// IsEmpty (not file existence) so a present-but-empty .lerd.yaml still routes
 	// to the wizard, matching what runLink's old empty-project branch did.
 	proj, _ := config.LoadProjectConfig(cwd)
@@ -316,6 +320,23 @@ func printLinkSummary(site config.Site, start time.Time, wroteDataSource bool) {
 	if apps := monorepoApps(site); len(apps) > 0 {
 		feedback.Note(monorepoNote(apps))
 	}
+}
+
+// monorepoRootNote stops a plain lerd link at a monorepo's root, which has
+// nothing to serve, naming its apps instead; "" lets the link go ahead. A name,
+// or a root already linked, still links the root itself.
+func monorepoRootNote(cwd string, args []string) string {
+	if len(args) > 0 {
+		return ""
+	}
+	if _, err := config.FindSiteByPath(cwd); err == nil {
+		return ""
+	}
+	q, err := ProjectQuestionsFor(cwd)
+	if err != nil || len(q.MonorepoApps) == 0 {
+		return ""
+	}
+	return "Nothing linked here. " + monorepoNote(q.MonorepoApps)
 }
 
 // monorepoNote tells a root's link where its apps are and how to link them as

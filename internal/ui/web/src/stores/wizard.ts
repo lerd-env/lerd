@@ -112,9 +112,11 @@ export interface RunSnapshot {
 }
 
 export interface RunRequest {
-  kind: 'scaffold' | 'link' | 'env' | 'setup';
+  kind: 'scaffold' | 'link' | 'env' | 'setup' | 'project-add';
   dir: string;
   name?: string;
+  // project-add: the app's directory from the project's root.
+  path?: string;
   framework?: string;
   framework_version?: string;
   starter?: string;

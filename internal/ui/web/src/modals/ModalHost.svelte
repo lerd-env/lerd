@@ -17,6 +17,7 @@
   import RebuildPhpModal from './RebuildPhpModal.svelte';
   import ConfirmEnvSaveModal from './ConfirmEnvSaveModal.svelte';
   import ConfirmEnvRestoreModal from './ConfirmEnvRestoreModal.svelte';
+  import EnvOverridesModal from './EnvOverridesModal.svelte';
   import EnvProposeModal from './EnvProposeModal.svelte';
   import EnvDuplicatesModal from './EnvDuplicatesModal.svelte';
   import ConfirmNginxSaveModal from './ConfirmNginxSaveModal.svelte';
@@ -79,6 +80,8 @@
   <ConfirmEnvRestoreModal />
 {:else if $modal.kind === 'envPropose' && $modal.envPropose}
   <EnvProposeModal />
+{:else if $modal.kind === 'envOverrides' && $modal.site}
+  <EnvOverridesModal />
 {:else if $modal.kind === 'envDuplicates' && $modal.envDuplicates}
   <EnvDuplicatesModal />
 {:else if $modal.kind === 'nginxSave' && $modal.nginxSave}

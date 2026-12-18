@@ -13,9 +13,11 @@ export interface ProjectApp {
   local?: boolean;
 }
 
+// For a site in no project, project and root are empty and dir says where one would start.
 export interface Project {
   project: string;
   root: string;
+  dir: string;
   apps: ProjectApp[];
   error?: string;
 }
@@ -47,8 +49,6 @@ async function edit(site: Site, action: string, query: string, onLine: (line: st
 
 const q = (params: Record<string, string>) => new URLSearchParams(params).toString();
 
-export const addProjectApp = (site: Site, name: string, path: string, onLine: (line: string) => void) =>
-  edit(site, 'app-add', q({ name, path }), onLine);
 export const removeProjectApp = (site: Site, name: string, onLine: (line: string) => void) =>
   edit(site, 'app-remove', q({ name }), onLine);
 export const setProjectEntry = (site: Site, name: string, onLine: (line: string) => void) =>

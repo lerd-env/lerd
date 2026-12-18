@@ -117,6 +117,9 @@ var InstanceNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,48}[a-z0-9])
 
 var envKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
 
+// ValidEnvKey reports whether k may name a key in env_overrides.
+func ValidEnvKey(k string) bool { return envKeyPattern.MatchString(k) }
+
 // ValidateInstanceName checks that name is a DNS label in the canonical form a
 // group label or a sanitized branch has, so it is safe in a domain, a unit name
 // and a file name.

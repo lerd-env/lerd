@@ -50,11 +50,11 @@ check_out "20.10 [partial] and its running dev server, an instance's domain amon
 # Securing web moves its URL, which the entry's value names.
 secured_value_restarts() {
 	local before
-	before=$(systemctl --user show lerd-app-vmproj-edge -p ActiveEnterTimestamp --value)
+	before=$(systemctl --user show lerd-app-vmproj-edge -p ActiveEnterTimestampMonotonic --value)
 	lerd secure vmproj-web </dev/null >/dev/null 2>&1 || return 1
 	grep -Eq "^WEB_ORIGIN=\"?https://web\.vmproj\.$t\"?$" apps/edge/.env || return 1
 	sleep 3
-	[ "$(systemctl --user show lerd-app-vmproj-edge -p ActiveEnterTimestamp --value)" != "$before" ] &&
+	[ "$(systemctl --user show lerd-app-vmproj-edge -p ActiveEnterTimestampMonotonic --value)" != "$before" ] &&
 		curl -s --max-time 30 "http://vmproj.$t/values" | grep -q "^https://web\.vmproj\.$t "
 }
 if [ "$t" = localhost ]; then
@@ -140,6 +140,26 @@ taken_over() {
 		[ "$(body "web.vmmono.$t")" = "web web.vmmono.$t" ]
 }
 check "20.18 an app already linked on its own is taken over under its own name" taken_over
+values_set() {
+	lerd project values web API_URL={{api.url}} </dev/null >/dev/null 2>&1 &&
+		grep -Eq "API_URL: ['\"]?\{\{api\.url\}\}" .lerd.yaml &&
+		[ "$(lerd project values web </dev/null)" = "API_URL={{api.url}}" ]
+}
+check "20.25 lerd project values sets an app's value in the root and lists it" values_set
+# A value naming api would keep api in the project, so it goes again: KEY= drops it.
+check "20.25 [partial] KEY= drops the value" bash -c 'lerd project values web API_URL= </dev/null >/dev/null 2>&1 && ! grep -q API_URL .lerd.yaml'
+# A host-proxy app, added without a terminal: --yes approves its dev command.
+mkdir -p apps/orders
+printf '{"name":"orders","private":true,"scripts":{"start:dev":"node server.js"},"dependencies":{"@nestjs/core":"^12.0.0"}}\n' >apps/orders/package.json
+printf 'require("http").createServer((q,s)=>s.end("orders")).listen(process.env.PORT||3000);\n' >apps/orders/server.js
+proxy_added() {
+	lerd project add --yes orders apps/orders </dev/null >/dev/null 2>&1 &&
+		wait_for 60 bash -c "[ \"\$(curl -s --max-time 10 http://orders.vmmono.$t/)\" = orders ]"
+}
+check "20.26 lerd project add --yes adds a host-proxy app, which answers under the project" proxy_added
+lerd project remove orders </dev/null >/dev/null 2>&1
+lerd unlink vmmono-orders </dev/null >/dev/null 2>&1
+rm -rf apps/orders
 check_out "20.19 lerd project remove gives an app a domain of its own" "^vmmono-api +api\.$t" bash -c "lerd project remove api </dev/null >/dev/null 2>&1; lerd sites | grep vmmono-api"
 # --all secures the entry too, so the check reads lerd sites, not the bodies.
 setup_root() {
@@ -155,7 +175,9 @@ rm -rf .lerd.yaml public apps/web/.lerd.yaml
 printf '#!/usr/bin/env php\n' >apps/edge/artisan
 check_out "20.20 [partial] the dashboard's link wizard names the apps before the root is linked" '"monorepo_apps":\["apps/edge"\]' curl -s "http://127.0.0.1:7073/api/project/questions?dir=$mono"
 check_out "20.20 lerd link at a monorepo's root names its apps and points to lerd project add" "This folder holds an app, in apps/edge: link it there as the main app.*lerd project add" bash -c 'lerd link --yes </dev/null 2>&1 | tr "\n" " "'
-# The root stays linked as a plain site; a root file written by hand takes it over.
+check "20.27 and links nothing there" bash -c '! lerd sites | grep -Eq "^vmmono +"'
+# Named, the root links as a plain site; a root file written by hand takes it over.
+lerd link vmmono --yes </dev/null >/dev/null 2>&1
 printf 'project: vmmono\napps:\n  edge:\n    path: apps/edge\n    entry: true\n' >.lerd.yaml
 root_taken() {
 	lerd link --yes </dev/null >/dev/null 2>&1 &&

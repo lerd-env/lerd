@@ -6,8 +6,10 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"charm.land/huh/v2"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
 	gitpkg "github.com/geodro/lerd/internal/git"
@@ -29,37 +31,66 @@ func EditProject(site *config.Site, edit ProjectEdit) (string, error) {
 }
 
 // AddAppToProject adds the app name at path, relative to the root, to site's
-// project: lerd project add. A site in no project starts one, as its entry.
-func AddAppToProject(site *config.Site, name, path string) (string, error) {
+// project: lerd project add. A site in no project starts one, as its entry,
+// named project, or after the site when project is empty.
+func AddAppToProject(site *config.Site, name, path, project string) (string, error) {
 	if site.Project != "" {
 		return EditProject(site, AddProjectApp(name, path))
 	}
-	dir := projectRootDirFor(site.Path)
+	dir := ProjectRootDirFor(site.Path)
 	if root, err := projectRootAt(dir); err != nil {
 		return "", err
 	} else if root != nil {
 		return dir, editProjectAt(dir, root.Project, AddProjectApp(name, path))
 	}
-	return dir, startProject(dir, site, name, path)
+	return dir, startProject(dir, site, name, path, project)
 }
 
-// projectRootDirFor is where a project started from the site at path has its
+// ProjectNameSuggestion is the name offered for a project started from the
+// site at path: the folder of the repository it would have its root at.
+func ProjectNameSuggestion(path string) string {
+	return gitpkg.SanitizeBranch(filepath.Base(ProjectRootDirFor(path)))
+}
+
+// askNewProjectName asks on a terminal what to call the project an add to site
+// starts, offering the repository's folder, unless --project named it.
+func askNewProjectName(site *config.Site, name *string) error {
+	if *name != "" || site.Project != "" || !isInteractive() {
+		return nil
+	}
+	if root, err := projectRootAt(ProjectRootDirFor(site.Path)); err != nil || root != nil {
+		return err
+	}
+	*name = ProjectNameSuggestion(site.Path)
+	keep := config.ProjectDomainKey(site.PrimaryDomain(), config.EffectiveTLD())
+	return huh.NewInput().
+		Title("Project name").
+		Description("The project answers on <name>." + config.EffectiveTLD() + ". Name it " + keep + " to keep " + site.PrimaryDomain() + " where it is.").
+		Value(name).
+		Run()
+}
+
+// ProjectRootDirFor is where a project started from the site at path has its
 // root: the top of the site's git repository, else the site's own directory.
-func projectRootDirFor(path string) string {
+func ProjectRootDirFor(path string) string {
 	if top, ok := gitpkg.EnclosingRepo(path); ok {
 		return config.CanonicalPath(top)
 	}
 	return config.CanonicalPath(path)
 }
 
-// startProject writes a root .lerd.yaml at dir for a project named after site,
-// which is its entry on the domain it has, and the app name at path.
-func startProject(dir string, site *config.Site, name, path string) error {
+// startProject writes a root .lerd.yaml at dir for a project named project, or
+// after site on the domain it has, with site its entry and the app name at path.
+func startProject(dir string, site *config.Site, name, path, project string) error {
 	rel, err := filepath.Rel(dir, config.CanonicalPath(site.Path))
 	if err != nil {
 		return err
 	}
-	project, entry := gitpkg.SanitizeBranch(site.Name), gitpkg.SanitizeBranch(filepath.Base(site.Path))
+	entry := gitpkg.SanitizeBranch(filepath.Base(site.Path))
+	picked := project != ""
+	if !picked {
+		project = gitpkg.SanitizeBranch(site.Name)
+	}
 	if entry == name {
 		return fmt.Errorf("app %s is the name the entry, site %s, takes in the project; pick another", name, site.Name)
 	}
@@ -71,7 +102,8 @@ func startProject(dir string, site *config.Site, name, path string) error {
 		entry: {Path: rel, Entry: true},
 		name:  {Path: path},
 	}}
-	if key := config.ProjectDomainKey(site.PrimaryDomain(), cfg.DNS.TLD); key != project {
+	// Named after the site, the entry keeps the domain it has; a name picked is the domain.
+	if key := config.ProjectDomainKey(site.PrimaryDomain(), cfg.DNS.TLD); !picked && key != project {
 		root.Domain = key
 	}
 	if err := root.Validate(dir); err != nil {
@@ -187,15 +219,26 @@ func NewProjectCmd() *cobra.Command {
 		Use:   "project",
 		Short: "Manage the apps of the current site's project",
 	}
-	cmd.AddCommand(&cobra.Command{
+	var projectName string
+	var addYes bool
+	add := &cobra.Command{
 		Use:   "add <app> <path>",
 		Short: "Add an app at a path from the project's root, starting a project with the current site as its entry",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			name, path := args[0], args[1]
-			return runProjectEdit(AddProjectApp(name, path), func(site *config.Site) (string, error) { return AddAppToProject(site, name, path) })
+			linkAssumeYes = linkAssumeYes || addYes
+			return runProjectEdit(AddProjectApp(name, path), func(site *config.Site) (string, error) {
+				if err := askNewProjectName(site, &projectName); err != nil {
+					return "", err
+				}
+				return AddAppToProject(site, name, path, projectName)
+			})
 		},
-	})
+	}
+	add.Flags().BoolVar(&addYes, "yes", false, "Approve the app's host-proxy dev command as lerd link --yes does")
+	add.Flags().StringVar(&projectName, "project", "", "Name of the project this add starts, which is its domain (asked on a terminal, the site's name otherwise)")
+	cmd.AddCommand(add)
 	cmd.AddCommand(&cobra.Command{
 		Use:   "remove <app>",
 		Short: "Take an app out of the current site's project, back to a domain of its own",
@@ -220,6 +263,38 @@ func NewProjectCmd() *cobra.Command {
 			}
 			fmt.Print(projectAppList(dir, root, config.EffectiveTLD()))
 			return nil
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "values <app> [KEY=VALUE ...]",
+		Short: "List or set the values the project's root writes into an app's env; KEY= drops one",
+		Args:  cobra.MinimumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			dir, err := projectDirForCwd()
+			if err != nil {
+				return err
+			}
+			app, pairs := args[0], args[1:]
+			committed, err := config.CommittedProjectApps(dir)
+			if err != nil {
+				return err
+			}
+			current, ok := committed[app]
+			if !ok {
+				return fmt.Errorf("the project has no app %s", app)
+			}
+			if len(pairs) == 0 {
+				for _, k := range slices.Sorted(maps.Keys(current.EnvOverrides)) {
+					fmt.Printf("%s=%s\n", k, current.EnvOverrides[k])
+				}
+				return nil
+			}
+			values, err := mergeProjectValues(current.EnvOverrides, pairs)
+			if err != nil {
+				return err
+			}
+			edit := SetProjectAppValues(app, values)
+			return runProjectEdit(edit, func(site *config.Site) (string, error) { return EditProject(site, edit) })
 		},
 	})
 	var yes bool
@@ -371,4 +446,24 @@ func projectAppList(dir string, root *config.ProjectRoot, tld string) string {
 		fmt.Fprintf(&b, "  %s  %s  %s%s\n", app, filepath.Clean(root.Apps[app].Path), domain, mark)
 	}
 	return b.String()
+}
+
+// mergeProjectValues sets each KEY=VALUE pair on a copy of current; KEY= drops the key.
+func mergeProjectValues(current map[string]string, pairs []string) (map[string]string, error) {
+	out := maps.Clone(current)
+	if out == nil {
+		out = map[string]string{}
+	}
+	for _, p := range pairs {
+		key, value, ok := strings.Cut(p, "=")
+		if !ok || !config.ValidEnvKey(key) {
+			return nil, fmt.Errorf("%q is not KEY=VALUE", p)
+		}
+		if value == "" {
+			delete(out, key)
+			continue
+		}
+		out[key] = value
+	}
+	return out, nil
 }

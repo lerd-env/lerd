@@ -11,6 +11,7 @@
   import { finishProjectName } from '$lib/projectName';
   import WizardCreate from './wizard/WizardCreate.svelte';
   import WizardQuestions from './wizard/WizardQuestions.svelte';
+  import { setGroupSharedDB } from '$stores/grouping';
   import WizardSetup from './wizard/WizardSetup.svelte';
   import WizardBusy from './wizard/WizardBusy.svelte';
   import { closeModal } from '$stores/modals';
@@ -77,6 +78,12 @@
   let rootProject = $state('');
   // The apps under a dir linked with nothing to serve, as lerd link names them.
   let monorepoApps = $state<string[]>([]);
+  // A monorepo's app picked as its main links under the folder it was picked
+  // from, so storefront/apps/api answers on storefront.test, not api.test.
+  let linkAs = $state<{ dir: string; name: string } | null>(null);
+  let projectAdd = $state<{ dir: string; entryDir: string; name: string; path: string; share?: boolean } | null>(null);
+  // The entry an added app may share a database with: its name and database.
+  let entryDb = $state<{ name: string; database: string } | null>(null);
   const site = $derived(
     $sites.find((s) => s.path === dir) ??
       (rootProject
@@ -132,7 +139,9 @@
       runId: runId || undefined,
       runKind: runKind || undefined,
       rootProject: rootProject || undefined,
-      monorepoApps: monorepoApps.length ? monorepoApps : undefined
+      monorepoApps: monorepoApps.length ? monorepoApps : undefined,
+      linkAs: linkAs ?? undefined,
+      projectAdd: projectAdd ?? undefined
     });
   }
 
@@ -225,6 +234,14 @@
         containerfile: q.containerfile
       };
       monorepoApps = q.monorepo_apps ?? [];
+      entryDb = null;
+      if (projectAdd?.dir === dir) {
+        const entry = await projectQuestions(projectAdd.entryDir).catch(() => null);
+        const name = $sites.find((s) => s.path === projectAdd?.entryDir)?.name ?? '';
+        // A file database cannot be shared, as lerd group refuses a SQLite main.
+        if (entry?.database && entry.database !== 'sqlite' && name) entryDb = { name, database: entry.database };
+        if (projectAdd.share && entryDb) answers = { ...answers, database: entryDb.database };
+      }
       step = monorepoApps.length > 0 && !linkRoot ? 'monorepo' : 'questions';
       persist();
     } catch (e) {
@@ -276,12 +293,18 @@
       busy = false;
     }
 
-    if (!(await runAndWait({ kind: 'link', dir }, m.siteWizard_linking()))) return;
+    const named = linkAs?.dir === dir ? { name: linkAs.name } : {};
+    // An app joining a project is linked by the add, at the project's root.
+    const req: RunRequest =
+      projectAdd?.dir === dir
+        ? { kind: 'project-add', dir: projectAdd.entryDir, name: projectAdd.name, path: projectAdd.path }
+        : { kind: 'link', dir, ...named };
+    if (!(await runAndWait(req, m.siteWizard_linking()))) return;
     if (!alive) return;
 
     // The site is linked either way, so an environment that did not finish is a
     // warning to read rather than an error that stops the wizard.
-    await afterRun('link');
+    await afterRun(req.kind);
   }
 
   // linkProjectRoot links a project's root as lerd link does there, then ends on
@@ -308,8 +331,10 @@
         dir = joinPath(parent, name);
         await loadQuestions();
         return;
-      case 'link': {
+      case 'link':
+      case 'project-add': {
         await loadSites();
+        if (kind === 'project-add' && projectAdd?.share) await shareEntryDb();
         // A wizard reopened after the run has not asked yet whether dir is a root,
         // and only the linked dir says whether it is a monorepo's root.
         const linked = await projectQuestions(dir).catch(() => null);
@@ -348,6 +373,13 @@
         }
         await drainQueue();
     }
+  }
+
+  // The added app takes the entry's database, as Share the main's database does.
+  async function shareEntryDb() {
+    const added = $sites.find((s) => s.path === dir);
+    const res = added ? await setGroupSharedDB(added, true) : { ok: false, error: m.common_failed() };
+    if (!res.ok) warning = res.error || m.common_failed();
   }
 
   async function runSetup() {
@@ -441,8 +473,14 @@
   }
 
   // Opening one of a monorepo's apps moves the picker into it, as browsing does.
+  // The site name a folder links under, as lerd link derives it from the folder.
+  const folderSiteName = (d: string) =>
+    (d.replace(/\/+$/, '').split('/').pop() ?? '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+
   function openMonorepoApp(app: string) {
+    const root = folderSiteName(dir);
     dir = joinPath(dir, app);
+    linkAs = root ? { dir, name: root } : null;
     monorepoApps = [];
     step = 'browse';
     persist();
@@ -471,12 +509,14 @@
       runId = saved.runId ?? '';
       runKind = saved.runKind ?? '';
       rootProject = saved.rootProject ?? '';
+      linkAs = saved.linkAs ?? null;
+      projectAdd = saved.projectAdd ?? null;
       monorepoApps = saved.monorepoApps ?? [];
 
       // A run this wizard started, still in the registry: following it replays
       // what it printed, and returns straight away when it has already ended.
       const known = saved.runId
-        ? (await runsForDir(saved.runKind === 'scaffold' ? parent : dir)).find(
+        ? (await runsForDir(saved.runKind === 'scaffold' ? parent : saved.runKind === 'project-add' ? (projectAdd?.entryDir ?? dir) : dir)).find(
             (r) => r.id === saved.runId
           )
         : undefined;
@@ -621,7 +661,12 @@
         </div>
       </div>
     {:else if step === 'questions' && questions && answers}
-      <WizardQuestions {questions} {answers} onchange={(a) => (answers = a)} />
+      <!-- Sharing the entry's database was chosen in the group dialog, so there is none to pick. -->
+      <WizardQuestions
+        questions={projectAdd?.share && entryDb ? { ...questions, database_options: [] } : questions}
+        {answers}
+        onchange={(a) => (answers = a)}
+      />
     {:else if step === 'setup'}
       <WizardSetup
         {steps}
@@ -715,6 +760,9 @@
       </DetailButton>
       <DetailButton
         onclick={() => {
+          // Named, since lerd link without a name stops at a monorepo's root.
+          const name = folderSiteName(dir);
+          linkAs = name ? { dir, name } : null;
           step = 'questions';
           persist();
         }}

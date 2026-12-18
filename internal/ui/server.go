@@ -4324,6 +4324,11 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if action == "env-overrides" && r.Method == http.MethodGet {
+		handleSiteEnvOverrides(w, r, domain)
+		return
+	}
+
 	// A project's apps as its root .lerd.yaml lists them; the project:* POSTs edit it.
 	if action == "project" && r.Method == http.MethodGet {
 		handleSiteProject(w, r, domain)
@@ -4828,6 +4833,9 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, SiteActionResponse{OK: true})
+		return
+	case "env-overrides":
+		handleSiteEnvOverridesSave(w, r, site)
 		return
 	case "project:app-add", "project:app-remove", "project:entry", "project:values":
 		handleSiteProjectEdit(w, r, site, action)

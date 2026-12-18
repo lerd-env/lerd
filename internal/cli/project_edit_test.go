@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -114,16 +116,53 @@ func TestAddAppToProject_startsOneAtTheRepository(t *testing.T) {
 	if err := config.AddSite(*site); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AddAppToProject(site, "edge", "apps/api"); err == nil || !strings.Contains(err.Error(), "the name the entry") {
+	if _, err := AddAppToProject(site, "edge", "apps/api", ""); err == nil || !strings.Contains(err.Error(), "the name the entry") {
 		t.Errorf("err = %v, want the entry's name refused", err)
 	}
-	got, err := AddAppToProject(site, "api", "apps/api")
+	got, err := AddAppToProject(site, "api", "apps/api", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	root, _ := config.LoadProjectRoot(dir)
 	if got != dir || root == nil || root.Project != "shop" || root.Domain != "store" || root.Entry() != "edge" || root.Apps["edge"].Path != "apps/edge" || root.Apps["api"].Path != "apps/api" {
 		t.Errorf("root at %s = %+v, want project shop on store with edge the entry and api", got, root)
+	}
+}
+
+// A project started under a name of its own takes that name's domain, and the
+// name suggested for it is the repository's folder, not the entry site's.
+func TestAddAppToProject_startsOneUnderTheNamePicked(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(parent, "Store Front")
+	for _, d := range []string{"apps/api", "apps/admin"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	site := &config.Site{Name: "api", Path: filepath.Join(dir, "apps/api"), Domains: []string{"api.test"}}
+	if err := config.AddSite(*site); err != nil {
+		t.Fatal(err)
+	}
+	if got := ProjectNameSuggestion(site.Path); got != "storefront" {
+		t.Errorf("suggestion = %q, want the repository's folder, storefront", got)
+	}
+	if _, err := AddAppToProject(site, "admin", "apps/admin", "Store Front"); err == nil || !strings.Contains(err.Error(), "not a valid host label") {
+		t.Errorf("err = %v, want a name that is no host label refused", err)
+	}
+	if _, err := AddAppToProject(site, "admin", "apps/admin", "storefront"); err != nil {
+		t.Fatal(err)
+	}
+	root, _ := config.LoadProjectRoot(dir)
+	if root == nil || root.Project != "storefront" || root.Domain != "" || root.Entry() != "api" || root.PrimaryDomain("test") != "storefront.test" {
+		t.Errorf("root = %+v, want project storefront on storefront.test with api the entry", root)
 	}
 }
 
@@ -239,5 +278,78 @@ func TestProjectQuestions_nameAMonorepoRootsApps(t *testing.T) {
 	writeFile(t, dir, ".lerd.yaml", "proxy:\n  port: 3000\n")
 	if q, _ := ProjectQuestionsFor(dir); len(q.MonorepoApps) != 0 {
 		t.Errorf("a root saved as a dev server names %v, want none", q.MonorepoApps)
+	}
+}
+
+// lerd link at a monorepo's root links nothing: the root has nothing to serve,
+// so it names the apps to link instead, as the dashboard's wizard does.
+func TestMonorepoRootNote_stopsALinkAtTheRoot(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "apps", "api"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "apps", "api"), "artisan", "#!/usr/bin/env php\n")
+	if got := monorepoRootNote(dir, nil); !strings.Contains(got, "apps/api") {
+		t.Errorf("note = %q, want it to name apps/api", got)
+	}
+	// A name asks for the root itself to be linked, as before.
+	if got := monorepoRootNote(dir, []string{"docs"}); got != "" {
+		t.Errorf("with a name the note = %q, want the link to go ahead", got)
+	}
+	// A root already linked keeps re-linking as it did.
+	if err := config.AddSite(config.Site{Name: "acme", Domains: []string{"acme.test"}, Path: dir}); err != nil {
+		t.Fatal(err)
+	}
+	if got := monorepoRootNote(dir, nil); got != "" {
+		t.Errorf("for a linked root the note = %q, want the link to go ahead", got)
+	}
+	if err := config.RemoveSite("acme"); err != nil {
+		t.Fatal(err)
+	}
+	// A folder with nothing lerd knows below it links as before.
+	if err := os.RemoveAll(filepath.Join(dir, "apps")); err != nil {
+		t.Fatal(err)
+	}
+	if got := monorepoRootNote(dir, nil); got != "" {
+		t.Errorf("for a plain folder the note = %q, want the link to go ahead", got)
+	}
+}
+
+// project add --yes approves an app's host-proxy dev command as lerd link --yes
+// does, so a script or the dashboard can add one without a terminal.
+func TestProjectAdd_yesApprovesTheDevCommand(t *testing.T) {
+	t.Chdir(t.TempDir())
+	prev := linkAssumeYes
+	t.Cleanup(func() { linkAssumeYes = prev })
+	linkAssumeYes = false
+	cmd := NewProjectCmd()
+	cmd.SetArgs([]string{"add", "--yes", "--", "orders", "apps/orders"})
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	_ = cmd.Execute()
+	if !linkAssumeYes {
+		t.Error("project add --yes left host-proxy approval off, want it on as lerd link --yes")
+	}
+}
+
+// lerd project values merges KEY=VALUE pairs into an app's values; KEY= drops one.
+func TestMergeProjectValues(t *testing.T) {
+	got, err := mergeProjectValues(map[string]string{"API_URL": "{{api.url}}", "OLD": "x"}, []string{"SHOP_URL={{shop.url}}", "OLD=", "Q=a=b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"API_URL": "{{api.url}}", "SHOP_URL": "{{shop.url}}", "Q": "a=b"}
+	if !maps.Equal(got, want) {
+		t.Errorf("merged = %v, want %v", got, want)
+	}
+	for _, bad := range []string{"NOEQUALS", "BAD KEY=1", "=1"} {
+		if _, err := mergeProjectValues(nil, []string{bad}); err == nil || !strings.Contains(err.Error(), bad) {
+			t.Errorf("%q: err = %v, want it refused and named", bad, err)
+		}
 	}
 }

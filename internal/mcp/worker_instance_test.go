@@ -226,8 +226,12 @@ func TestSiteInstanceActions_runTheCLI(t *testing.T) {
 		{"instance_add", map[string]any{"path": dir, "name": "eu", "instance_db": "clone-main", "domain": "europe", "env": []any{"REGION=eu"}},
 			[]string{dir, "instance", "add", "eu", "--db", "clone-main", "--domain", "europe", "--env", "REGION=eu"}},
 		{"instance_remove", map[string]any{"site": "shop", "name": "eu"}, []string{dir, "instance", "remove", "eu"}},
-		{"project_add", map[string]any{"site": "shop", "name": "api", "app_path": "apps/api"}, []string{dir, "project", "add", "api", "apps/api"}},
+		{"project_add", map[string]any{"site": "shop", "name": "api", "app_path": "apps/api"}, []string{dir, "project", "add", "--", "api", "apps/api"}},
+		{"project_add", map[string]any{"site": "shop", "name": "api", "app_path": "apps/api", "domain": "storefront"}, []string{dir, "project", "add", "--project", "storefront", "--", "api", "apps/api"}},
 		{"project_remove", map[string]any{"path": dir, "name": "api"}, []string{dir, "project", "remove", "api"}},
+		{"project_main", map[string]any{"site": "shop", "name": "admin"}, []string{dir, "project", "entry", "--", "admin"}},
+		{"project_values", map[string]any{"site": "shop", "name": "admin", "env": []any{"API_URL={{api.url}}", "OLD="}}, []string{dir, "project", "values", "--", "admin", "API_URL={{api.url}}", "OLD="}},
+		{"project_values", map[string]any{"site": "shop", "name": "admin"}, []string{dir, "project", "values", "--", "admin"}},
 	} {
 		got = nil
 		if _, rpcErr := groupDispatch["site"][c.action](c.args); rpcErr != nil {

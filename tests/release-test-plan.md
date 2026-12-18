@@ -2201,18 +2201,23 @@ from a site at its root with `lerd project add`.
 - [ ] `apps/web`, linked on its own first as `web`, is taken over by
       `lerd project add web apps/web` and answers on `web.vmmono.<tld>` as
       site `web`
+- [ ] `lerd project values web API_URL={{api.url}}` writes the value into
+      `web`'s entry in the root `.lerd.yaml`, `lerd project values web`
+      lists it, and `lerd project values web API_URL=` drops it again
+- [ ] `lerd project add --yes orders apps/orders`, without a terminal, adds a
+      NestJS app with a dev server, which answers on `orders.vmmono.<tld>`
 - [ ] `lerd project remove api` gives `vmmono-api` a domain of its own,
       `api.<tld>`
 - [ ] `lerd link` at a root with no framework and no index, over an app lerd
-      knows, names the app and points to `lerd project add`, and the
-      dashboard's link wizard names the same app before it links the root,
-      and opens it to link as the main app
+      knows, names the app and points to `lerd project add`, and links
+      nothing there; the dashboard's link wizard names the same app before it
+      links the root, and opens it to link as the main app
 - [ ] `lerd setup --all` at `vmmono`'s root, after `lerd unlink` there, links
       the project again, the root on `vmmono.<tld>` and `web` on
       `web.vmmono.<tld>`, as `lerd link` there does
 - [ ] `lerd project entry edge --yes` at `vmproj`'s root moves the entry back
       to `edge` on `vmproj.<tld>`, with `web` on `web.vmproj.<tld>`
-- [ ] With `vmmono`'s root still linked as a plain site, a root `.lerd.yaml`
+- [ ] With `vmmono`'s root linked as a plain site by `lerd link vmmono`, a root `.lerd.yaml`
       written by hand and `lerd link` there unlink the root's site and link
       `edge` as the entry on `vmmono.<tld>`, with no refusal
 - [ ] `lerd project list` at `vmproj`'s root lists `edge` first as the entry,

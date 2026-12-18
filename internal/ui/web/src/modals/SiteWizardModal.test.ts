@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import SiteWizardModal from './SiteWizardModal.svelte';
+import { saveWizardState } from '$lib/wizardState';
 import { sites } from '$stores/sites';
 
 const projectQuestions = vi.fn();
@@ -25,6 +26,8 @@ vi.mock('$stores/wizard', async (importOriginal) => {
   };
 });
 
+const setGroupSharedDB = vi.fn(async (..._a: unknown[]) => ({ ok: true }));
+vi.mock('$stores/grouping', () => ({ setGroupSharedDB: (...a: unknown[]) => setGroupSharedDB(...a) }));
 const browseDir = vi.fn();
 vi.mock('$stores/browse', () => ({ browseDir: (...a: unknown[]) => browseDir(...a) }));
 
@@ -171,6 +174,75 @@ describe('SiteWizardModal', () => {
     expect(await screen.findByText('Continue')).toBeTruthy();
     expect(projectQuestions).toHaveBeenLastCalledWith('/home/u/acme/apps/edge');
     expect(startRun).not.toHaveBeenCalled();
+
+    // Picked from acme, the app is linked as acme, on acme.test, not as edge.
+    await fireEvent.click(screen.getByText('Continue'));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ kind: 'link', dir: '/home/u/acme/apps/edge', name: 'acme' }));
+  });
+
+  // Linking the root anyway names it, since lerd link without a name stops at a
+  // monorepo's root.
+  it('links a monorepo root under its folder name when asked to anyway', async () => {
+    projectQuestions.mockImplementation(async (dir: string) =>
+      dir === '/home/u/acme' ? { ...questions, dir, monorepo_apps: ['apps/edge'] } : { ...questions, dir }
+    );
+    render(SiteWizardModal);
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+    await fireEvent.click(screen.getByText('Link This Directory'));
+    await fireEvent.click(await screen.findByText('Link the Root Anyway'));
+    await fireEvent.click(await screen.findByText('Continue'));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ kind: 'link', dir: '/home/u/acme', name: 'acme' }));
+  });
+
+  // An app added from a project's group dialog is asked about as a new site,
+  // then added to the project in the entry's directory instead of linked alone.
+  it('adds an app to its project once its questions are answered', async () => {
+    projectQuestions.mockImplementation(async (dir: string) => ({ ...questions, dir }));
+    saveWizardState({
+      step: 'questions',
+      dir: '/home/u/shop/apps/admin',
+      projectAdd: { dir: '/home/u/shop/apps/admin', entryDir: '/home/u/shop/apps/api', name: 'admin', path: 'apps/admin' }
+    });
+    render(SiteWizardModal);
+    await fireEvent.click(await screen.findByText('Continue'));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ kind: 'project-add', dir: '/home/u/shop/apps/api', name: 'admin', path: 'apps/admin' }));
+    expect(saveProjectAnswers).toHaveBeenCalledWith('/home/u/shop/apps/admin', expect.anything());
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ kind: 'env', dir: '/home/u/shop/apps/admin' }));
+  });
+
+  // Sharing the entry's database is chosen in the group dialog, so the questions
+  // skip the database and the add points the app at the main's.
+  it('shares the entry database chosen in the group dialog without asking for one', async () => {
+    projectQuestions.mockImplementation(async (dir: string) =>
+      dir === '/home/u/shop/apps/api' ? { ...questions, dir, database: 'mysql' } : { ...questions, dir, database: 'sqlite' }
+    );
+    sites.set([
+      { name: 'shop', domain: 'shop.test', path: '/home/u/shop/apps/api' },
+      { name: 'shop-admin', domain: 'admin.shop.test', path: '/home/u/shop/apps/admin', group: 'shop', group_subdomain: 'admin' }
+    ] as never);
+    saveWizardState({
+      step: 'questions',
+      dir: '/home/u/shop/apps/admin',
+      projectAdd: { dir: '/home/u/shop/apps/admin', entryDir: '/home/u/shop/apps/api', name: 'admin', path: 'apps/admin', share: true }
+    });
+    render(SiteWizardModal);
+    await screen.findByText('Continue');
+    expect(screen.queryByText('Database')).toBeNull();
+    await fireEvent.click(screen.getByText('Continue'));
+    await waitFor(() => expect(saveProjectAnswers).toHaveBeenCalledWith('/home/u/shop/apps/admin', expect.objectContaining({ database: 'mysql' })));
+    await waitFor(() => expect(setGroupSharedDB).toHaveBeenCalledWith(expect.objectContaining({ name: 'shop-admin' }), true));
+  });
+
+  // An app browsed to on its own keeps the name of its own folder.
+  it('links a folder browsed to directly under its own name', async () => {
+    projectQuestions.mockImplementation(async (dir: string) => ({ ...questions, dir }));
+    render(SiteWizardModal);
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+    await fireEvent.click(screen.getByText('Link This Directory'));
+    await fireEvent.click(await screen.findByText('Continue'));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ kind: 'link', dir: '/home/u/acme' }));
   });
 
   // Linking the root anyway stays possible, as lerd link there allows.

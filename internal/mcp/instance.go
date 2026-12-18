@@ -34,10 +34,25 @@ func execProjectAdd(args map[string]any) (any, *rpcError) {
 	if strArg(args, "app_path") == "" {
 		return toolErr("app_path is required: the app's directory from the project's root"), nil
 	}
-	return runSiteCmd(args, "the app's", []string{"project", "add", strArg(args, "name"), strArg(args, "app_path")})
+	argv := []string{"project", "add"}
+	if p := strArg(args, "domain"); p != "" {
+		argv = append(argv, "--project", p)
+	}
+	return runSiteCmd(args, "the app's", append(argv, "--", strArg(args, "name"), strArg(args, "app_path")))
 }
 
 // execProjectRemove runs lerd project remove in the site.
+// execProjectMain makes the named app the project's main, as lerd project entry does.
+func execProjectMain(args map[string]any) (any, *rpcError) {
+	return runSiteCmd(args, "the app's", []string{"project", "entry", "--", strArg(args, "name")})
+}
+
+// execProjectValues lists the app's project values, or sets each KEY=VALUE in env; KEY= drops one.
+func execProjectValues(args map[string]any) (any, *rpcError) {
+	argv := append([]string{"project", "values", "--", strArg(args, "name")}, strSliceArg(args, "env")...)
+	return runSiteCmd(args, "the app's", argv)
+}
+
 func execProjectRemove(args map[string]any) (any, *rpcError) {
 	return runSiteCmd(args, "the app's", []string{"project", "remove", strArg(args, "name")})
 }

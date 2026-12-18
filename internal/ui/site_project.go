@@ -30,19 +30,26 @@ type ProjectAppResponse struct {
 	Local bool `json:"local,omitempty"`
 }
 
-// ProjectResponse is a site's project as its root .lerd.yaml lists it.
+// ProjectResponse is a site's project as its root .lerd.yaml lists it. For a
+// site in no project it carries only where one would start and what to call it.
 type ProjectResponse struct {
-	Project string               `json:"project"`
-	Root    string               `json:"root"`
-	Apps    []ProjectAppResponse `json:"apps"`
-	Error   string               `json:"error,omitempty"`
+	Project   string               `json:"project"`
+	Root      string               `json:"root"`
+	Dir       string               `json:"dir"`
+	Suggested string               `json:"suggested,omitempty"`
+	Apps      []ProjectAppResponse `json:"apps"`
+	Error     string               `json:"error,omitempty"`
 }
 
 // handleSiteProject serves GET /api/sites/{domain}/project.
 func handleSiteProject(w http.ResponseWriter, r *http.Request, domain string) {
 	site, err := config.FindSiteByDomain(domain)
-	if err != nil || site.Project == "" {
+	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+	if site.Project == "" {
+		writeJSON(w, ProjectResponse{Dir: cli.ProjectRootDirFor(site.Path), Apps: []ProjectAppResponse{}})
 		return
 	}
 	dir, root := config.FindProjectRoot(site.Path, site.Project)
@@ -50,7 +57,7 @@ func handleSiteProject(w http.ResponseWriter, r *http.Request, domain string) {
 		writeJSON(w, ProjectResponse{Project: site.Project, Error: "the root .lerd.yaml of project " + site.Project + " is gone"})
 		return
 	}
-	resp := ProjectResponse{Project: root.Project, Root: filepath.Join(dir, ".lerd.yaml"), Apps: []ProjectAppResponse{}}
+	resp := ProjectResponse{Project: root.Project, Root: filepath.Join(dir, ".lerd.yaml"), Dir: dir, Apps: []ProjectAppResponse{}}
 	committed, _ := config.CommittedProjectApps(dir)
 	full := hasHostActionAuthority(r)
 	for _, name := range root.AppNames() {
@@ -119,7 +126,7 @@ func handleSiteProjectEdit(w http.ResponseWriter, r *http.Request, site *config.
 	}
 	// An app added to a site in no project starts one, as lerd project add does.
 	if action == "project:app-add" {
-		dir, err = cli.AddAppToProject(site, r.URL.Query().Get("name"), strings.TrimSpace(r.URL.Query().Get("path")))
+		dir, err = cli.AddAppToProject(site, r.URL.Query().Get("name"), strings.TrimSpace(r.URL.Query().Get("path")), "")
 	} else {
 		dir, err = cli.EditProject(site, edit)
 	}

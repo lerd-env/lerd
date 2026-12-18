@@ -1,6 +1,4 @@
 import { render, screen, within, fireEvent } from '@testing-library/svelte';
-import { get } from 'svelte/store';
-import { modal } from '$stores/modals';
 import { describe, it, expect, beforeEach } from 'vitest';
 import GroupModal from './GroupModal.svelte';
 import { sites, type Site } from '$stores/sites';
@@ -30,17 +28,11 @@ describe('GroupModal on an app of a project', () => {
     expect(domains).toEqual(['acme.test', 'server.acme.test']);
   });
 
-  it("opens an app's page from its row and closes the dialog", async () => {
-    modal.set({ kind: 'group', site: server } as never);
-    render(GroupModal, { props: { site: server } });
-    await fireEvent.click(screen.getByRole('button', { name: /^Running acme\.test|acme\.test acme-edge/ }));
-    expect(location.hash).toBe('#sites/acme.test');
-    expect(get(modal).kind).toBeNull();
-  });
-
   it('keeps sharing the main database and drops the group edits', () => {
     render(GroupModal, { props: { site: server } });
-    expect(screen.getByText("Share the main's database")).toBeInTheDocument();
+    // The same checkbox the other tabs use to share the main's database.
+    expect(screen.getByRole('checkbox', { name: "Share the main's database" })).toBeInTheDocument();
+    expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('button', { name: /ungroup/i })).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
   });

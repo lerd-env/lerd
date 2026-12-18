@@ -91,6 +91,8 @@ var groupDispatch = map[string]map[string]handlerFn{
 		"instance_remove": execInstanceRemove,
 		"project_add":     execProjectAdd,
 		"project_remove":  execProjectRemove,
+		"project_main":    execProjectMain,
+		"project_values":  execProjectValues,
 		"group_assign":    execSiteGroupAssign,
 		"group_unassign":  execSiteGroupUnassign,
 		"group_label":     execSiteGroupLabel,
@@ -353,18 +355,18 @@ func sortedActions(m map[string]handlerFn) []string {
 func siteTool() mcpTool {
 	return mcpTool{
 		Name:        "site",
-		Description: "Manage sites. action: list (discover sites — CALL FIRST), link, unlink, domain_add, domain_remove, instance_add (the checkout served again with its own domain, .env values and db), instance_remove (keeps its dbs), project_add (the site becomes the entry), project_remove, group_assign, group_unassign, group_label, group_db, group_list, tls_enable, tls_disable, tls_renew, php, node, pause, unpause, restart, rebuild, runtime, nginx_read, nginx_write, nginx_reset, park, unpark. group_assign/unassign/label refuse a site with project set.",
+		Description: "Manage sites. action: list (discover sites — CALL FIRST), link, unlink, domain_add, domain_remove, instance_add (the checkout served again with its own domain, .env values and db), instance_remove (keeps dbs), project_add (site is main), project_remove, group_assign, group_unassign, group_label, group_db, group_list, tls_enable, tls_disable, tls_renew, php, node, pause, unpause, restart, rebuild, runtime, nginx_read, nginx_write, nginx_reset, park, unpark. group_assign/unassign/label refuse a site with project set.",
 		InputSchema: mcpSchema{
 			Type: "object",
 			Properties: map[string]mcpProp{
-				"action":      {Type: "string", Enum: []string{"list", "link", "unlink", "domain_add", "domain_remove", "instance_add", "instance_remove", "project_add", "project_remove", "group_assign", "group_unassign", "group_label", "group_db", "group_list", "tls_enable", "tls_disable", "tls_renew", "php", "node", "pause", "unpause", "restart", "rebuild", "runtime", "nginx_read", "nginx_write", "nginx_reset", "park", "unpark"}},
+				"action":      {Type: "string", Enum: []string{"list", "link", "unlink", "domain_add", "domain_remove", "instance_add", "instance_remove", "project_add", "project_remove", "project_main", "project_values", "group_assign", "group_unassign", "group_label", "group_db", "group_list", "tls_enable", "tls_disable", "tls_renew", "php", "node", "pause", "unpause", "restart", "rebuild", "runtime", "nginx_read", "nginx_write", "nginx_reset", "park", "unpark"}},
 				"path":        {Type: "string", Description: "Targets the site by directory (link, unlink, domain_*, group_* [the secondary], park, unpark). Defaults to cwd."},
 				"site":        {Type: "string", Description: "Targets the site by name from action=list (php, node, tls_*, pause, unpause, restart, rebuild, runtime, nginx_*). group_* use path, not site."},
-				"name":        {Type: "string", Description: "link: site name without .test TLD. instance_*: instance name. project_*: app name."},
-				"app_path":    {Type: "string", Description: "project_add: dir from project root."},
-				"domain":      {Type: "string", Description: "domain_add/remove: domain without .test TLD. instance_add: default <name>.<site domain>."},
+				"name":        {Type: "string", Description: "link: site name sans TLD. instance_*, project_*: its name."},
+				"app_path":    {Type: "string", Description: "project_add: dir from root."},
+				"domain":      {Type: "string", Description: "domain_add/remove: domain without .test TLD. instance_add: default <name>.<site domain>. project_add: project name."},
 				"instance_db": {Type: "string", Enum: []string{"empty", "clone-main"}, Description: "instance_add: empty (default, migrated) or a copy of the main's."},
-				"env":         {Type: "array", Items: stringItems, Description: `instance_add: ["KEY=VALUE", ...].`},
+				"env":         {Type: "array", Items: stringItems, Description: `["KEY=VALUE", ...]; KEY= drops`},
 				"main":        {Type: "string", Description: "group_assign: main site name/domain."},
 				"label":       {Type: "string", Description: "group_assign/group_label: subdomain label."},
 				"share_db":    {Type: "boolean", Description: "group_assign: share the main's DB."},
