@@ -15,6 +15,7 @@ func TestNormalizeOrigin(t *testing.T) {
 		"https://lerd.dev.example.com:8443":  "https://lerd.dev.example.com:8443",
 		"http://lerd.dev.example.com:443":    "http://lerd.dev.example.com:443",
 		"https://[2001:DB8::1]:443":          "https://[2001:db8::1]",
+		"https://[2001:0db8:0:0:0:0:0:1]":    "https://[2001:db8::1]",
 		"https://xn--bcher-kva.example.com/": "https://xn--bcher-kva.example.com",
 	}
 	for in, want := range valid {

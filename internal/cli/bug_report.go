@@ -607,15 +607,20 @@ func (a *anonymizer) Apply(s string) string {
 	return a.r.Replace(s)
 }
 
-var originHostPart = regexp.MustCompile(`^(?:[^/]*://)?([^/:?#\s]+\.[^/:?#\s]+)`)
+var originHostPart = regexp.MustCompile(`^(?:[^/]*://)?([^\[/:?#\s]+)`)
 
 // looseOriginHost pulls the hostname out of a ui.trusted_origins entry even when
-// lerd refuses the entry, since the report still prints it.
+// lerd refuses the entry, since the report still prints it. A refused entry needs
+// a dot, so a stray word like "x" is not replaced across the whole report.
 func looseOriginHost(origin string) string {
-	if m := originHostPart.FindStringSubmatch(strings.TrimSpace(origin)); m != nil {
-		return m[1]
+	m := originHostPart.FindStringSubmatch(strings.TrimSpace(origin))
+	if m == nil {
+		return ""
 	}
-	return ""
+	if _, err := config.NormalizeOrigin(origin); err != nil && !strings.Contains(m[1], ".") {
+		return ""
+	}
+	return m[1]
 }
 
 // newAnonymizer assembles the replacement map from the current sites.yaml

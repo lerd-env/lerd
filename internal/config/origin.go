@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -26,6 +27,13 @@ func NormalizeOrigin(raw string) (string, error) {
 	origin := u.Scheme + "://" + u.Host
 	if u.String() != origin && u.String() != origin+"/" {
 		return "", fmt.Errorf("%q has more than a scheme, host and port", raw)
+	}
+	// Browsers write an IPv6 host in its shortest form.
+	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && ip.Is6() {
+		origin = u.Scheme + "://[" + ip.String() + "]"
+		if port := u.Port(); port != "" {
+			origin += ":" + port
+		}
 	}
 	return strings.TrimSuffix(origin, defaultPort), nil
 }
