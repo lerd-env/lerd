@@ -1895,6 +1895,8 @@ prove what it draws through the API it reads.
       running, and is stopped by removing the plugin; with `lerd idle services
       on`, a process that belongs to no site sleeps once every site is idle and
       wakes on the next request to any of them, or when idle-suspend is turned off
+- [ ] A plugin's `services/<name>.svg` is served as that service's mark in
+      `/api/services/icons`, with its colours and event handlers dropped
 
 ## Phase 16 — two users on one machine (Linux)
 

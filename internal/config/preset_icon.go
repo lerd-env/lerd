@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strings"
 )
 
 // The service store's half of the mark handling; the sanitiser and the cache
@@ -29,9 +30,27 @@ func PresetIcon(name string) (string, bool) {
 	}
 	data, err := presetFS.ReadFile("presets/" + name + ".svg")
 	if err != nil {
-		return "", false
+		return pluginPresetIcon(name)
 	}
 	return string(data), true
+}
+
+// pluginPresetIcon reads the mark beside the plugin YAML that serves name. A
+// plugin's file is not fetched through the store, so it is sanitised here.
+func pluginPresetIcon(name string) (string, bool) {
+	path := pluginDefinitionPath(PluginServices, name)
+	if path == "" {
+		return "", false
+	}
+	data, err := os.ReadFile(strings.TrimSuffix(path, ".yaml") + ".svg")
+	if err != nil {
+		return "", false
+	}
+	clean, err := SanitizeStoreIcon(data)
+	if err != nil {
+		return "", false
+	}
+	return string(clean), true
 }
 
 // PresetIcons returns every mark either layer can serve, keyed by preset name,
@@ -45,6 +64,14 @@ func PresetIcons() map[string]string {
 		}
 	}
 	for _, name := range iconNames(os.DirFS(StorePresetsDir()), ".") {
+		if svg, ok := PresetIcon(name); ok {
+			out[name] = svg
+		}
+	}
+	for _, name := range pluginDefinitionNames(PluginServices) {
+		if _, seen := out[name]; seen {
+			continue
+		}
 		if svg, ok := PresetIcon(name); ok {
 			out[name] = svg
 		}
