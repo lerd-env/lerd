@@ -45,10 +45,14 @@ func TestServiceExecArgs(t *testing.T) {
 func TestCheckServiceExecTarget(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	prevInstalled, prevRunning, prevAsleep := serviceExecInstalled, serviceExecRunning, podman.MachineAsleep
+	prevInstalled, prevRunning := serviceExecInstalled, serviceExecRunning
+	prevAsleep, prevHeal, prevParked := podman.MachineAsleep, podman.MachineHeal, podman.MachineParked
 	t.Cleanup(func() {
-		serviceExecInstalled, serviceExecRunning, podman.MachineAsleep = prevInstalled, prevRunning, prevAsleep
+		serviceExecInstalled, serviceExecRunning = prevInstalled, prevRunning
+		podman.MachineAsleep, podman.MachineHeal, podman.MachineParked = prevAsleep, prevHeal, prevParked
 	})
+	// On macOS the heal would probe, or restart, the real Podman Machine.
+	podman.MachineHeal, podman.MachineParked = nil, nil
 	installed := map[string]bool{"mysql": true, "redis": true, "ext": true}
 	running := map[string]bool{"lerd-mysql": true}
 	serviceExecInstalled = func(name string) bool { return installed[name] }

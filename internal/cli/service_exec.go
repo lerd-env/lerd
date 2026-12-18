@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/execguard"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/serviceops"
 	"github.com/spf13/cobra"
@@ -96,7 +98,9 @@ func runServiceExec(name, user string, command []string) (int, error) {
 	}
 	cmd := podman.Cmd(serviceExecArgs(name, user, containerTTY(), command)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
+	// execguard kills the command in the container when lerd is cancelled; in an
+	// image with no shell its kill finds nothing and only the podman client ends.
+	if err := execguard.Run(context.Background(), cmd, "lerd-"+name); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
 			return exit.ExitCode(), nil
