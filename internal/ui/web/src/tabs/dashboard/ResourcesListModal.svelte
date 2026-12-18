@@ -124,7 +124,7 @@
     <div class="pt-3 border-t border-gray-100 dark:border-lerd-border space-y-3">
       <SegmentedControl {options} value={kind} label={m.dashboard_resources_byKind()} onchange={onkind} />
       <div class="space-y-1">
-        <ResourceList rows={shown} {by} onsort={(next) => (by = next)} onnavigate={onclose} />
+        <ResourceList rows={shown} {by} onsort={(next) => (by = next)} onnavigate={onclose} bySite={kind === 'sites'} />
       </div>
     </div>
   </div>

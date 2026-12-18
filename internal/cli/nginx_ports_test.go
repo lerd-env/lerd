@@ -17,6 +17,7 @@ import (
 func fakeNginxPorts(t *testing.T, listening string, running bool, applyErrs ...error) *[]string {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	prevList, prevRunning, prevApply, prevFollow := portsListFn, portsNginxRunningFn, portsApplyFn, portsFollowFn
 	t.Cleanup(func() {
 		portsListFn, portsNginxRunningFn, portsApplyFn, portsFollowFn = prevList, prevRunning, prevApply, prevFollow
@@ -100,6 +101,26 @@ func TestSetNginxPorts_RefusesATakenPort(t *testing.T) {
 	wantNginxPorts(t, 80, 443)
 	if len(*applied) != 0 {
 		t.Errorf("applied %v with a port taken", *applied)
+	}
+}
+
+// A port lerd needs later is not listening yet on a first install or a stopped
+// lerd, so the listening list alone would let nginx take it.
+func TestRefuseTakenNginxPorts_LerdsOwnPortsAreNotFree(t *testing.T) {
+	fakeNginxPorts(t, "", false)
+	if err := config.SaveCustomService(&config.CustomService{Name: "grafana", Image: "grafana", Ports: []string{"3000:3000"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveSites(&config.SiteRegistry{Sites: []config.Site{{Name: "shop", Path: t.TempDir(), DevServerPort: 5199}}}); err != nil {
+		t.Fatal(err)
+	}
+	for port, owner := range map[int]string{5300: "DNS", 7073: "dashboard", 9003: "Xdebug", 3306: "mysql", 3000: "grafana", 5199: "dev server"} {
+		if err := refuseTakenNginxPorts(false, 18080, port); err == nil || !strings.Contains(err.Error(), owner) {
+			t.Errorf("port %d: error = %v, want it to name %s", port, err, owner)
+		}
+	}
+	if err := refuseTakenNginxPorts(false, 8080, 8443); err != nil {
+		t.Errorf("a port lerd does not use: %v", err)
 	}
 }
 

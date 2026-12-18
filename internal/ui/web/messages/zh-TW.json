@@ -156,6 +156,8 @@
   "dashboard_resources_allTitle": "所有執行中的項目",
   "dashboard_resources_byKind": "依類型",
   "dashboard_resources_kindAll": "全部",
+  "dashboard_resources_shared": "共用",
+  "dashboard_resources_siteTotalHint": "網站的總計只包含它自己的 worker 與執行環境，不含它在服務或共用 PHP 池中所佔的部分。",
   "dashboard_resources_kindVmHint": "虛擬機在其中執行的容器之外佔用的部分",
   "dashboard_resources_historyKindVm": "Podman 虛擬機",
   "dashboard_resources_title": "資源",

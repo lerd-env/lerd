@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { kindGroup, memorySegments, kindTotals, sortRows } from './resourceKinds';
+import { kindGroup, memorySegments, kindTotals, sortRows, siteGroups } from './resourceKinds';
 import type { ContainerStat } from '$stores/stats';
 
 const row = (name: string, over: Partial<ContainerStat> = {}): ContainerStat => ({
@@ -99,5 +99,39 @@ describe('sortRows', () => {
   it('leaves the rows it was given in their order', () => {
     sortRows(rows, 'memory');
     expect(rows.map((r) => r.name)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('siteGroups', () => {
+  const rows = [
+    row('lerd-queue-acme', { kind: 'worker', site: 'acme', worker: 'queue', mem_bytes: 40, cpu_percent: 1 }),
+    row('lerd-fp-blog', { kind: 'site_runtime', site: 'blog', mem_bytes: 60, cpu_percent: 0.5 }),
+    row('lerd-horizon-acme', { kind: 'worker', site: 'acme', worker: 'horizon', mem_bytes: 50, cpu_percent: 2 }),
+    row('lerd-native-php85', { kind: 'native_php', mem_bytes: 500, cpu_percent: 9 })
+  ];
+  const summary = (groups: ReturnType<typeof siteGroups>) => groups.map((g) => [g.site, g.bytes, g.cpu, g.rows.map((r) => r.name)]);
+
+  it('totals each site and ranks the sites and their rows by memory', () => {
+    expect(summary(siteGroups(rows, 'memory'))).toEqual([
+      ['acme', 90, 3, ['lerd-horizon-acme', 'lerd-queue-acme']],
+      ['blog', 60, 0.5, ['lerd-fp-blog']],
+      ['', 500, 9, ['lerd-native-php85']]
+    ]);
+  });
+
+  it('ranks by CPU instead when asked', () => {
+    const quiet = rows.map((r) => (r.site === 'blog' ? { ...r, cpu_percent: 5 } : r));
+    expect(siteGroups(quiet, 'cpu').map((g) => g.site)).toEqual(['blog', 'acme', '']);
+    expect(siteGroups(quiet, 'cpu')[1].rows.map((r) => r.name)).toEqual(['lerd-horizon-acme', 'lerd-queue-acme']);
+  });
+
+  // A worktree's workers run for the site it belongs to.
+  it("counts a worktree's workers toward its site", () => {
+    const wt = row('lerd-queue-acme-fix', { kind: 'worker', site: 'acme', worker: 'queue', worktree: 'fix', mem_bytes: 10 });
+    expect(siteGroups([...rows, wt], 'memory')[0]).toMatchObject({ site: 'acme', bytes: 100 });
+  });
+
+  it('leaves out the shared group when every row has a site', () => {
+    expect(siteGroups(rows.slice(0, 3), 'memory').map((g) => g.site)).toEqual(['acme', 'blog']);
   });
 });

@@ -26,19 +26,19 @@ func TestResolveWorktreeArgsMapsABranchToItsCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := resolveWorktreeArgs(site, []string{"feat-x"})
+	got, _ := resolveWorktreeArgs(site, []string{"feat-x"})
 	if len(got) != 1 || got[0] != wt {
 		t.Errorf("resolveWorktreeArgs(feat-x) = %v, want [%s]", got, wt)
 	}
 
 	// Flags and an explicit path are passed through untouched.
-	got = resolveWorktreeArgs(site, []string{"--force", wt})
+	got, _ = resolveWorktreeArgs(site, []string{"--force", wt})
 	if len(got) != 2 || got[0] != "--force" || got[1] != wt {
 		t.Errorf("an explicit path was rewritten: %v", got)
 	}
 
 	// A name that matches no worktree is left for git to report on.
-	got = resolveWorktreeArgs(site, []string{"nope"})
+	got, _ = resolveWorktreeArgs(site, []string{"nope"})
 	if len(got) != 1 || got[0] != "nope" {
 		t.Errorf("an unknown name was rewritten: %v", got)
 	}

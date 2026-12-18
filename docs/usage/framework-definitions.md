@@ -461,7 +461,10 @@ workers:
                                   # declared once; a placeholder `command` does not spell has
                                   # no default and must be passed.
     restart_command: ""           # graceful in-container restart, e.g.
-                                  # `php artisan queue:restart` (optional)
+                                  # `php artisan queue:restart` (optional). The queue
+                                  # worker restarts on a .env change only when this is
+                                  # set. lerd sends SIGTERM to a worker that handles it
+                                  # and runs this command for one that does not
     requires_service: {}           # a lerd service the worker cannot run without (optional):
                                   #   name: redis
                                   #   when_env: QUEUE_CONNECTION=redis

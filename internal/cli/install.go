@@ -74,6 +74,8 @@ func NewInstallCmd() *cobra.Command {
 		"Force the lerd network to v4-only even if the host supports IPv6 (also: LERD_DISABLE_IPV6=1)")
 	cmd.Flags().String("dns", "",
 		"Preselect the DNS mode and skip the prompt: 'managed' (.test + HTTPS) or 'localhost' (.localhost, plain HTTP)")
+	cmd.Flags().Int("http-port", 80, "Host port nginx serves HTTP on, for a machine where another program owns 80")
+	cmd.Flags().Int("https-port", 443, "Host port nginx serves HTTPS on, for a machine where another program owns 443")
 	cmd.Flags().Bool("from-update", false, "")
 	_ = cmd.Flags().MarkHidden("from-update")
 	cmd.Flags().Bool("unattended", false,
@@ -105,25 +107,23 @@ func portPreflightConflicts(portList string, containerRunning func(string) bool,
 	return conflicts
 }
 
-// ensurePortsAvailable warns, before any setup work runs, when a core port lerd
-// needs is already taken by a foreign process. The usual culprit is a parallel
-// local-dev stack such as Laravel Herd or a system nginx/Apache holding 80/443.
-// It is advisory only: install continues so a user who knows the conflict (or
-// plans to remap lerd's ports) isn't blocked.
-func ensurePortsAvailable() []PortCheck {
+// ensurePortsAvailable warns when a foreign process, usually a parallel stack such
+// as Laravel Herd, holds a core port, and never blocks. ports is the pair the flags
+// gave; with none and ask set, a busy 80 or 443 offers high ones.
+func ensurePortsAvailable(ports *nginxPair, ask bool) ([]PortCheck, *nginxPair) {
 	step("Checking required host ports")
 	portList := PortListOutput()
 	if portList == "" {
 		ok()
-		return nil
+		return nil, ports
 	}
-	conflicts := portPreflightConflicts(portList, podmanContainerRunning, lerdDNSAnswering)
+	conflicts := withoutMovedPorts(portPreflightConflicts(portList, podmanContainerRunning, lerdDNSAnswering), ports)
 	// Checked even with no conflict: another user's dashboard and DNS outlive
 	// their lerd stop, and their DNS answering looks like ours to the check above.
 	other := OtherUserLerd()
 	if len(conflicts) == 0 && other == "" {
 		ok()
-		return nil
+		return nil, ports
 	}
 	fmt.Println()
 	for _, c := range conflicts {
@@ -132,10 +132,13 @@ func ensurePortsAvailable() []PortCheck {
 	}
 	if other != "" {
 		feedback.Warn("%s", otherUserLerdNote(other))
-		return conflicts
+		return conflicts, ports
 	}
 	feedback.Note("another local stack such as Laravel Herd may be hosting sites; stop it to free these ports, then re-run lerd install")
-	return conflicts
+	if ask && ports == nil {
+		ports = offerHighPorts(conflicts, portList, askYesNoDefault)
+	}
+	return withoutMovedPorts(conflicts, ports), ports
 }
 
 // otherUserLerdNote tells a second user on the machine how to get the ports
@@ -213,6 +216,11 @@ func enableWSLSystemd(unattended bool) error {
 }
 
 func runInstall(cmd *cobra.Command, _ []string) error {
+	// First, so a bad port is refused with nothing changed.
+	ports, err := installPortFlags(cmd)
+	if err != nil {
+		return err
+	}
 	markInstallInProgress()
 	feedback.Header("Installing Lerd")
 
@@ -255,13 +263,17 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	}
 	healMachineRestartIfNeeded(preEnsureLastUp)
 
-	portConflicts := ensurePortsAvailable()
+	portConflicts, ports := ensurePortsAvailable(ports, mayOfferHighPorts(fromUpdate))
 
 	// Resolved before the root pass below, which needs to know whether to
 	// install the resolver sudoers grant. The side effects of a changed answer
 	// (TLD rename, persistence) stay further down, once the directories and
 	// network this run depends on exist.
 	wantDNS, haveDNSConfig, prevEnabled, prevTLD := resolveDNSChoice(fromUpdate, configExisted, dnsFlag)
+
+	if err := saveInstallChoices(ports, !configExisted, wantDNS); err != nil {
+		return fmt.Errorf("saving the install choices: %w", err)
+	}
 
 	// Skipped under --unattended: this escalates to root, which a package
 	// maintainer script cannot answer for. `lerd bootstrap --system` already
@@ -1800,7 +1812,9 @@ func promptSource() (io.Reader, io.Closer, bool) {
 
 // askYesNo asks only on a real terminal: promptSource takes any character
 // device, and /dev/null's EOF would read as the default yes.
-func askYesNo(question string) (yes, answered bool) {
+func askYesNo(question string) (yes, answered bool) { return askYesNoDefault(question, true) }
+
+func askYesNoDefault(question string, defaultYes bool) (yes, answered bool) {
 	r := io.Reader(os.Stdin)
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		tty, err := os.Open("/dev/tty")
@@ -1813,8 +1827,8 @@ func askYesNo(question string) (yes, answered bool) {
 		}
 		r = tty
 	}
-	feedback.Prompt(question, true)
-	return readGlobalMCPAnswer(r)
+	feedback.Prompt(question, defaultYes)
+	return readYesNo(r, defaultYes)
 }
 
 func readConfirmAnswer(r io.Reader, question string, defaultYes bool) bool {

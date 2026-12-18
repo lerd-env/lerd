@@ -161,3 +161,34 @@ lerd stop </dev/null >/dev/null 2>&1
 mv "$cfg.ports" "$cfg"
 # Back on 80 and 443, this install lowers the limit and writes the drop-in again.
 check_out "lerd install puts nginx back on 443 for the phases after this" '(127\.0\.0\.1|0\.0\.0\.0):443' bash -c 'lerd install && podman port lerd-nginx'
+
+check_out "the same port given twice is refused" 'two different ports' lerd install --http-port 18080 --https-port 18080
+check_out "1.23 and the ports stay as they were" 'HTTPS: 443' lerd nginx:ports
+check_out "an installed lerd is sent to nginx:ports" 'lerd nginx:ports 18080 18443' lerd install --http-port 18080 --https-port 18443
+check_out "1.23 and the ports stay as they were" 'HTTPS: 443' lerd nginx:ports
+# Without the record a finished install leaves, the next one is a first install.
+record=${XDG_DATA_HOME:-$HOME/.local/share}/lerd/installed-version
+first_install() {
+	lerd stop </dev/null >/dev/null 2>&1
+	rm -f "$record"
+}
+# install_offered <y or empty for Enter>: that install at a terminal. A guest with
+# database clients of its own is asked about lerd's shim for each one.
+install_offered() {
+	local shim='shim .*\[y/N\]='
+	pty_answers "$shim" "$shim" "$shim" "$shim" "$shim" "$shim" "$shim" "$shim" "Or serve sites on ports 18080 and 18443.*\\[y/N\\]=$1" 'manage Node.*\[Y/n\]=n' 'desktop app.*\[Y/n\]=n' 'mcp:enable-global.*\[Y/n\]=n' -- lerd install
+}
+first_install
+python3 -m http.server 80 --bind 127.0.0.1 >/dev/null 2>&1 &
+holder=$!
+check "1.24 setup: another program serves port 80" wait_for 10 curl -s -o /dev/null http://127.0.0.1/
+check_out "1.24 Enter at the high ports offer keeps 80 and 443" 'Or serve sites on ports 18080.*port 80 is already in use.*HTTPS: 443' bash -c "$(declare -f pty_answers install_offered); install_offered ''; lerd nginx:ports"
+first_install
+check_out "1.24 yes at the offer publishes nginx on the high ports" 'Or serve sites on ports 18080.*installation complete.*:18443' bash -c "$(declare -f pty_answers install_offered); install_offered y; podman port lerd-nginx"
+check_out "1.24 and the dashboard answers there" '^200$' code http://lerd.localhost:18080/
+kill "$holder"
+wait "$holder" 2>/dev/null
+lerd nginx:ports default </dev/null >/dev/null 2>&1
+first_install
+check_out "1.24 a first install takes the ports as options, asking nothing" 'installation complete.*:18443' bash -c 'lerd install --http-port 18080 --https-port 18443 && podman port lerd-nginx'
+check "lerd nginx:ports default puts 80 and 443 back" lerd nginx:ports default

@@ -596,6 +596,17 @@ func isDashboardOrigin(origin string) bool {
 	return origin == dashboard.VhostURL() || origin == config.SiteURL(dashboard.Host, true)
 }
 
+// isOwnPausedPage reports whether a resume comes from the paused page of the site
+// it names, which may read that one answer to know when to reload.
+func isOwnPausedPage(r *http.Request, origin string) bool {
+	rest, inSites := strings.CutPrefix(r.URL.Path, "/api/sites/")
+	domain, isUnpause := strings.CutSuffix(rest, "/unpause")
+	if !inSites || !isUnpause || r.Method != http.MethodPost || strings.Contains(domain, "/") {
+		return false
+	}
+	return origin == config.SiteURL(domain, true) || origin == config.SiteURL(domain, false)
+}
+
 func withCORS(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
@@ -603,6 +614,8 @@ func withCORS(h http.HandlerFunc) http.HandlerFunc {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, "+csrfHeader)
+		} else if isOwnPausedPage(r, origin) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
 		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -1791,6 +1804,8 @@ func buildServiceResponseWithPortList(services map[string]config.ServiceConfig, 
 		// the iframe overlay; user custom services keep the new tab.
 		if dashProxyEligible(custom) {
 			dashboardRaw, dashExternal = config.DashboardMountPath(custom), false
+		} else if dashboardHandedOn(custom) {
+			dashboardRaw = config.DashboardProxyPath(name)
 		}
 		// One that logs in through its API is opened through /_svc/<name>/ too,
 		// which signs it in and hands the frame on to the dashboard itself.
@@ -4172,10 +4187,11 @@ func applyDomainChange(w http.ResponseWriter, site *config.Site, oldPrimary stri
 var unpauseSite = cli.UnpauseSite
 
 // siteForAction resolves the site an action names. Unpause comes from the
-// paused page, which any of the site's hosts may show, an instance's included.
+// paused page, which any host nginx serves the site on may show, a wildcard
+// subdomain's included.
 func siteForAction(action, domain string) (*config.Site, error) {
 	if action == "unpause" {
-		return config.FindSiteByHost(domain)
+		return config.FindSiteServingHost(domain)
 	}
 	return config.FindSiteByDomain(domain)
 }
@@ -7130,7 +7146,7 @@ func handleSiteWorktreeOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	branch := ""
 	if raw := r.URL.Query().Get("branch"); raw != "" {
-		branch = gitpkg.SanitizeBranch(raw)
+		branch = gitpkg.BranchKey(site.Path, raw)
 	}
 	localBranches, remoteBranches, currentBranch := worktreeBranchCandidates(site.Path)
 	// A new branch can start anywhere, including at a branch open in a worktree.

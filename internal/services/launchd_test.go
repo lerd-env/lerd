@@ -676,12 +676,9 @@ func TestStripIPv6PublishPorts(t *testing.T) {
 	}
 }
 
-// TestLANExposedPublishPortsSurvive guards the full macOS transform chain for a
-// LAN-exposed container (lan.exposed: true). The regression: BindForLAN +
-// PairIPv6Binds collapse "PublishPort=80:80" into the "[::]:" bind-all form, and
-// stripIPv6PublishPorts used to drop every bracketed line — leaving lerd-nginx
-// with no -p flags, so nothing reached the host. The published ports must survive
-// as -p entries in the final podman run args.
+// TestLANExposedPublishPortsSurvive guards the macOS transform chain for a LAN-exposed
+// container: the bind-all form was once written as [::] and dropped here, which left
+// lerd-nginx with no -p flags.
 func TestLANExposedPublishPortsSurvive(t *testing.T) {
 	noLoopbackForward(t)
 	content := "[Container]\n" +

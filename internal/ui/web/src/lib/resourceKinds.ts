@@ -89,3 +89,31 @@ export function sortRows(rows: ContainerStat[], by: ResourceSort): ContainerStat
     return b1 - a1 || b2 - a2 || a.name.localeCompare(b.name);
   });
 }
+
+export interface SiteGroup {
+  /** Empty for the rows every site shares, such as a shared PHP pool. */
+  site: string;
+  bytes: number;
+  cpu: number;
+  rows: ContainerStat[];
+}
+
+// The rows a site runs on its own, heaviest site first, with the shared ones last.
+export function siteGroups(rows: ContainerStat[], by: ResourceSort): SiteGroup[] {
+  const groups = new Map<string, SiteGroup>();
+  for (const r of sortRows(rows, by)) {
+    const site = r.site ?? '';
+    const g = groups.get(site) ?? { site, bytes: 0, cpu: 0, rows: [] };
+    g.bytes += r.mem_bytes;
+    g.cpu += r.cpu_percent;
+    g.rows.push(r);
+    groups.set(site, g);
+  }
+  const key = (g: SiteGroup) => (by === 'memory' ? [g.bytes, g.cpu] : [g.cpu, g.bytes]);
+  return [...groups.values()].sort((a, b) => {
+    if (!a.site !== !b.site) return a.site ? -1 : 1;
+    const [a1, a2] = key(a);
+    const [b1, b2] = key(b);
+    return b1 - a1 || b2 - a2 || a.site.localeCompare(b.site);
+  });
+}

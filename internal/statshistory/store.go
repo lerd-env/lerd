@@ -34,6 +34,7 @@ type Series struct {
 	Site     string `json:"site,omitempty"`
 	Worker   string `json:"worker,omitempty"`
 	Worktree string `json:"worktree,omitempty"`
+	Instance string `json:"instance,omitempty"`
 	InVM     bool   `json:"in_vm,omitempty"`
 }
 
@@ -79,6 +80,7 @@ CREATE TABLE IF NOT EXISTS series (
   worker   TEXT    NOT NULL,
   worktree TEXT    NOT NULL,
   in_vm    INTEGER NOT NULL,
+  instance TEXT    NOT NULL DEFAULT '',
   UNIQUE (name, kind, site, worker, worktree, in_vm)
 );
 CREATE TABLE IF NOT EXISTS samples (
@@ -110,7 +112,21 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("stats history schema: %w", err)
 	}
+	if err := addInstanceColumn(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("stats history schema: %w", err)
+	}
 	return &Store{db: db, ids: map[Series]int64{}}, nil
+}
+
+// addInstanceColumn brings a database written before series carried their instance up to date.
+func addInstanceColumn(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('series') WHERE name = 'instance'`).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	_, err := db.Exec(`ALTER TABLE series ADD COLUMN instance TEXT NOT NULL DEFAULT ''`)
+	return err
 }
 
 // Close releases the database.
@@ -166,7 +182,7 @@ func (s *Store) Add(snap stats.Snapshot) error {
 }
 
 func seriesOf(c stats.ContainerStat) Series {
-	return Series{Name: c.Name, Kind: c.Kind, Site: c.Site, Worker: c.Worker, Worktree: c.Worktree, InVM: c.InVM}
+	return Series{Name: c.Name, Kind: c.Kind, Site: c.Site, Worker: c.Worker, Worktree: c.Worktree, Instance: c.Instance, InVM: c.InVM}
 }
 
 func (s *Store) seriesID(tx *sql.Tx, se Series, added map[Series]int64) (int64, error) {
@@ -176,8 +192,11 @@ func (s *Store) seriesID(tx *sql.Tx, se Series, added map[Series]int64) (int64, 
 	if id, ok := added[se]; ok {
 		return id, nil
 	}
-	if _, err := tx.Exec(`INSERT OR IGNORE INTO series (name, kind, site, worker, worktree, in_vm) VALUES (?, ?, ?, ?, ?, ?)`,
-		se.Name, se.Kind, se.Site, se.Worker, se.Worktree, se.InVM); err != nil {
+	// The name already keeps an instance's series apart, so a series stored before
+	// instances were recorded takes its instance the next time it is seen.
+	if _, err := tx.Exec(`INSERT INTO series (name, kind, site, worker, worktree, in_vm, instance) VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (name, kind, site, worker, worktree, in_vm) DO UPDATE SET instance = excluded.instance`,
+		se.Name, se.Kind, se.Site, se.Worker, se.Worktree, se.InVM, se.Instance); err != nil {
 		return 0, err
 	}
 	var id int64
@@ -302,7 +321,7 @@ func (s *Store) Range(from, to time.Time, hidden map[string]bool) (History, erro
 
 // seriesIndex loads the used series not hidden into h and maps each id to its index.
 func (s *Store) seriesIndex(h *History, used map[int64]bool, hidden map[string]bool) (map[int64]int, error) {
-	rows, err := s.db.Query(`SELECT id, name, kind, site, worker, worktree, in_vm FROM series ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, name, kind, site, worker, worktree, instance, in_vm FROM series ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +330,7 @@ func (s *Store) seriesIndex(h *History, used map[int64]bool, hidden map[string]b
 	for rows.Next() {
 		var id int64
 		var se Series
-		if err := rows.Scan(&id, &se.Name, &se.Kind, &se.Site, &se.Worker, &se.Worktree, &se.InVM); err != nil {
+		if err := rows.Scan(&id, &se.Name, &se.Kind, &se.Site, &se.Worker, &se.Worktree, &se.Instance, &se.InVM); err != nil {
 			return nil, err
 		}
 		if !used[id] || stats.Hidden(stats.ContainerStat{Name: se.Name, Site: se.Site}, hidden) {

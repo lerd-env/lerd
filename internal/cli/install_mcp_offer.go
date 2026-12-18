@@ -71,13 +71,19 @@ func offerGlobalMCP(unattended bool, o globalMCPOffer) {
 
 // readGlobalMCPAnswer counts only a finished line as an answer, so an EOF
 // leaves MCP off without saving a no.
-func readGlobalMCPAnswer(r io.Reader) (yes, answered bool) {
+func readGlobalMCPAnswer(r io.Reader) (yes, answered bool) { return readYesNo(r, true) }
+
+// readYesNo reads one answer, where an empty line means defaultYes.
+func readYesNo(r io.Reader, defaultYes bool) (yes, answered bool) {
 	buf := make([]byte, 1)
 	var line strings.Builder
 	for {
 		n, err := r.Read(buf)
 		if n > 0 && buf[0] == '\n' {
 			a := strings.ToLower(strings.TrimSpace(line.String()))
+			if !defaultYes {
+				return a == "y" || a == "yes", true
+			}
 			return a != "n" && a != "no", true
 		}
 		if n > 0 {

@@ -156,6 +156,8 @@
   "dashboard_resources_allTitle": "正在运行的全部",
   "dashboard_resources_byKind": "按类型",
   "dashboard_resources_kindAll": "全部",
+  "dashboard_resources_shared": "共享",
+  "dashboard_resources_siteTotalHint": "站点的合计只包含它自己的 worker 和运行时，不含它在服务或共享 PHP 池中所占的部分。",
   "dashboard_resources_kindVmHint": "虚拟机在其中运行的容器之外占用的部分",
   "dashboard_resources_historyKindVm": "Podman 虚拟机",
   "dashboard_resources_title": "资源",

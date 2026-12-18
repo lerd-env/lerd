@@ -328,6 +328,12 @@ Then the ways in that are not a terminal:
 - [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443`, no
       `/etc/sysctl.d/99-lerd-ports.conf` and the limit back at 1024, `lerd install`
       leaves both alone and nginx is published on 18443
+- [ ] `lerd install --http-port 18080 --https-port 18443` on an installed lerd names
+      `lerd nginx:ports` instead, and the same port given twice is refused, both
+      with the ports unchanged
+- [ ] A first install with another program on port 80 asks whether to serve on
+      18080 and 18443: yes publishes nginx there, Enter keeps 80 and 443, and the two options take
+      other ports without asking
 
 ---
 
@@ -732,7 +738,8 @@ and `lerd idle timeout 1m` so each round takes a couple of minutes:
       dns and php-fpm, and the dashboard shows the moon and "N/M suspended"
 - [ ] A cold request to a sleeping site answers the app's own response in the
       wake time, **https → 200**, with no redirect: `curl -sk` without `-L`.
-      Record the time; mysql lands around 1.3–1.6s, redis around 0.5s
+      Record the time; mysql lands around 1.3–1.6s, redis around 0.5s.
+      An unregistered subdomain (`tenant.<site>.test`) wakes the site the same way
 - [ ] A cold `curl -X POST -d a=1` reaches the app with its body and gets the
       app's own answer (a 405 or 419 is fine), not a 307 and not the waking page
 - [ ] Fire a request the instant `lerd idle status` lists mysql, while its stop
@@ -877,6 +884,11 @@ The store's package layer sits under the definitions:
       `lerd worker start queue` refuses and says to start redis
 - [ ] With idle-suspend on, a file in `database/` ending in `-wal` written every
       15s does not keep the site awake, and saving a migration wakes it
+- [ ] With the queue running, changing `CACHE_STORE` or `QUEUE_CONNECTION` in
+      `.env` restarts it: a job dispatched to the new queue runs with no manual
+      `queue:stop` / `queue:start`, and a job already running finishes first
+- [ ] Opening sleeping Typesense Dashboard from the sidebar shows the waking
+      page, then the dashboard already logged in, not its login form
 
 ---
 
@@ -973,6 +985,11 @@ lerd worktree add -b feat-x
       the first `Worktree added` line, never `detached-0000000`
 - [ ] On a site whose database name is 13 characters or longer, `lerd db:isolate`
       in a worktree with a long branch creates a schema of at most 63 characters
+- [ ] Two branches whose names are cut to the same slug, long ones that differ
+      only at the end, each serve their own checkout on their own subdomain and
+      isolated schema
+- [ ] Removing the second of them over MCP with `keep_db: false` leaves the first
+      one's checkout and schema
 
 ---
 
@@ -981,6 +998,7 @@ lerd worktree add -b feat-x
 - [ ] `lerd pause demo` swaps in the landing page and stops workers; the landing
       page itself answers **200**
 - [ ] `lerd unpause demo` restores the vhost and restarts workers, **200**
+      (Resume on the landing page does the same and reloads into the site)
 - [ ] `lerd restart demo`, **200**
 - [ ] `lerd domain add foo` on a linked site, **200 on foo.test**
 - [ ] `lerd unlink` stops serving it (connection refused or 404, not a stale 200)
@@ -1076,6 +1094,8 @@ lerd worktree add -b feat-x
       `lerd nginx:ports default` brings 80 and 443 and the old `APP_URL` back
 - [ ] The dashboard refuses a LAN share of a branch that has no worktree, and
       records no port for it
+- [ ] While exposed, nginx answers over IPv4 on both `127.0.0.1` and the LAN
+      address, not only over IPv6
 
 ---
 
@@ -1412,6 +1432,12 @@ Other surfaces:
       200, and its unread count goes past 50
 - [ ] The dashboard Sites card shows the sidebar's workspace headers, order,
       nested group secondaries and collapse state, with empty workspaces left off
+- [ ] Show all filtered to Sites groups its rows under each site with that
+      site's memory and CPU total, sites ranked by the sorted column and the
+      shared PHP runtimes in a Shared group last, each worker named by the
+      worker under its site, with a note that a site's total leaves out its
+      share of services; a pinned moment groups the same
+      way, and All and the other filters stay one flat list
 
 ---
 
@@ -1505,6 +1531,9 @@ Other surfaces:
 - [ ] The MCP `runtime` tool's `updates` reports nginx, each PHP version
       and the host tools, and `update` with `target: tools` brings the tools
       to their pins
+- [ ] The dashboard opened through a reverse proxy on a hostname of your own
+      updates live once `ui.trusted_origins` lists its address, any other
+      hostname stays refused, and `lerd doctor` names an entry it cannot use
 
 ---
 
@@ -2118,6 +2147,11 @@ began.
 - [ ] `lerd instance remove eu` undone within two seconds, by putting
       `.lerd.yaml` back, has eu served again, and one added and undone as fast
       is no longer served
+- [ ] With the main's and an instance's queue running, `/api/stats` and
+      `/api/stats/history` tag the instance's worker with its instance, and
+      Show all names it apart from the main's, live and at a pinned moment
+      under the Sites filter, after an upgrade from a version whose history
+      had no instance as well
 - [ ] PHP in the container resolves `eu.<site>`, `<branch>.<site>` and
       `<branch>.eu.<site>` by name
 

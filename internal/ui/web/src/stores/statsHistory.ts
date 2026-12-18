@@ -8,6 +8,7 @@ export interface HistorySeries {
   site?: string;
   worker?: string;
   worktree?: string;
+  instance?: string;
   in_vm?: boolean;
 }
 

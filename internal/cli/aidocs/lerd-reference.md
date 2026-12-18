@@ -163,9 +163,10 @@ Actions: `list`, `lenses`, `lens`.
 #### `worktree` — git worktrees
 Actions: `list`, `add`, `remove`, `wait`, `db_isolate`, `db_share`.
 - create worktrees with `add`, never plain `git worktree add`; it waits for deps, runs asset build + DB setup, reports `provisioned` and `ready` (`provisioned: false`: still running; `timeout_seconds` default 300). `build` (`auto`|`skip`|`worker:<n>`|`script:<n>`) and `db` (`share`|`empty`|`clone-main`|`clone-<branch>`) override. Leave `db` unset: `add` diffs migrations with the parent checkout (site folder's branch), logs `Database:`; without one, diff yourself: branch-only: `clone-main` + migrate; parent-only: behind (merge, or `empty`); none: `share`. New branch off a ref: `branch`+`base`. Secured sites get `*.<branch>.<site>.test` wildcard cert SANs + nginx `server_name`
-- `wait` is that readiness check alone, for a plain-git worktree. **Never** judge readiness from the tree: `node_modules/` and `vendor/` read as finished mid-install, and racing the watcher leaves `vendor/` with no `autoload.php`
+- `branch`: the full git name or `list`'s key; one that fits two worktrees is refused
+- `wait` is that readiness check alone, for a plain-git worktree. **Never** judge readiness from the tree: `vendor/` and `node_modules/` look done mid-install
 - SQLite project: `add` copies the parent's file; pass `db: share`, as isolating a file database errors
-- `db_isolate` gives a worktree its own database (seed via `source`: empty|main|<branch>); `db_share` points it back at the main; `remove` keeps an isolated DB unless `keep_db: false`
+- `db_isolate` gives a worktree its own database (seed via `source`: empty|main|<branch>); `db_share` undoes it; `remove` keeps an isolated DB unless `keep_db: false`
 - a framework definition can declare what its worktrees need (an isolated database, its source, setup commands), and `add` does that work
 - request timing is recorded per worktree; pass `branch` to `route_timing`, `optimize_route` and `dumps_recent` to read one branch's traffic. Each instance is timed apart too: pass `instance` to `route_timing`, `optimize_route` and the `request` tool's `list`
 

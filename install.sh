@@ -155,6 +155,10 @@ saved_dns_mode() {
   ' "$cfg"
 }
 
+# install_finished goes by the record `lerd install` leaves at its end, as a binary
+# alone can be an install that stopped early.
+install_finished() { [ -s "${XDG_DATA_HOME:-$HOME/.local/share}/lerd/installed-version" ]; }
+
 # should_pass_dns_mode reports whether `lerd install` should be told the mode.
 # Only a first install names it: the binary settles the question once and
 # honours the saved choice on every run after that, and --dns is the one input
@@ -187,6 +191,32 @@ ask_dns_mode() {
 # ask again, and to "declined" on a no, which it remembers. An older binary
 # ignores LERD_DESKTOP_APP_ASKED.
 DESKTOP_APP_ASKED=""
+
+# Host ports for nginx from --http-port and --https-port, passed on to
+# `lerd install`. Empty when the option was not given.
+HTTP_PORT=""
+HTTPS_PORT=""
+
+# check_port_options refuses a bad pair before anything is downloaded. One alone
+# is compared with the default the other keeps.
+check_port_options() {
+  local p
+  for p in "$HTTP_PORT" "$HTTPS_PORT"; do
+    [ -n "$p" ] || continue
+    if ! [[ "$p" =~ ^[1-9][0-9]{0,4}$ ]] || [ "$p" -gt 65535 ]; then
+      die "Invalid port '$p', expected a number between 1 and 65535"
+    fi
+  done
+  [ "${HTTP_PORT:-80}" != "${HTTPS_PORT:-443}" ] || die "HTTP and HTTPS need two different ports"
+  [ "$HTTP_PORT" != 443 ] || die "port 443 is for HTTPS, give another port for HTTP"
+  [ "$HTTPS_PORT" != 80 ] || die "port 80 is for HTTP, give another port for HTTPS"
+}
+
+# port_option_value prints the value after --http-port or --https-port.
+port_option_value() {
+  [ -n "${2:-}" ] || die "$1 requires a port number, e.g: $1 $([ "$1" = --http-port ] && echo 18080 || echo 18443)"
+  echo "$2"
+}
 
 # PHP runtime chosen on a first macOS install. Applied after `lerd install`
 # through `lerd php:runtime`, the same switch the dashboard runs.
@@ -702,6 +732,11 @@ cmd_install() {
   # the only time we offer the desktop app.
   local was_installed; was_installed="$(installed_version)"
 
+  # Moving an installed nginx also rewrites every site, which the command does.
+  if [ -n "$was_installed" ] && install_finished && [ -n "${HTTP_PORT}${HTTPS_PORT}" ]; then
+    die "Lerd is already installed. Change its ports with: lerd nginx:ports ${HTTP_PORT:-80} ${HTTPS_PORT:-443}"
+  fi
+
   # Validate local binary path before running any checks so the error is clear.
   if [ -n "$local_binary" ]; then
     [ -f "$local_binary" ] || die "File not found: $local_binary"
@@ -712,6 +747,8 @@ cmd_install() {
   # the prerequisite check knows whether this run needs certutil, and left to the
   # binary rather than forced with --dns.
   local saved_mode; saved_mode="$(saved_dns_mode)"
+  # Stopped before the DNS answer was saved, so it is a first install still.
+  if [ -z "$saved_mode" ] && ! install_finished; then was_installed=""; fi
   if should_pass_dns_mode "$was_installed" "$saved_mode"; then
     ask_dns_mode
     if [ "$(uname -s)" = "Darwin" ]; then
@@ -746,7 +783,7 @@ cmd_install() {
     fi
 
     local current; current="$(installed_version)"
-    if [ -n "$current" ] && [ "$current" = "$version" ]; then
+    if [ -n "$current" ] && [ "$current" = "$version" ] && install_finished; then
       success "Lerd v${version} is already installed and up to date"
       exit 0
     fi
@@ -783,11 +820,16 @@ cmd_install() {
   # available so [Y/n] questions reach the user.
   # The +expansion keeps an empty array from tripping set -u on the bash 3.2
   # macOS still ships.
-  local dns_args=()
+  local install_args=()
   if should_pass_dns_mode "$was_installed" "$saved_mode"; then
-    dns_args=(--dns "$DNS_MODE")
+    install_args=(--dns "$DNS_MODE")
   fi
-  run_lerd_install ${dns_args[@]+"${dns_args[@]}"}
+  [ -z "$HTTP_PORT" ] || install_args+=(--http-port "$HTTP_PORT")
+  [ -z "$HTTPS_PORT" ] || install_args+=(--https-port "$HTTPS_PORT")
+  local rc=0
+  run_lerd_install ${install_args[@]+"${install_args[@]}"} || rc=$?
+  save_notify_target
+  [ "$rc" -eq 0 ] || exit "$rc"
 
   apply_php_runtime
 
@@ -836,6 +878,15 @@ is_wsl() {
   grep -qi microsoft "$OSRELEASE_FILE" 2>/dev/null
 }
 
+NOTIFY_TARGET=""
+
+# save_notify_target saves the choice the offers below made. Only lerd install may
+# create the config, as any other command writes it with a DNS mode nobody chose.
+save_notify_target() {
+  [ -n "$NOTIFY_TARGET" ] && [ -f "${LERD_CONFIG_DIR}/config.yaml" ] || return 0
+  "${INSTALL_DIR}/${BINARY}" notify target "$NOTIFY_TARGET" >/dev/null 2>&1 || true
+}
+
 # offer_desktop_app installs the Lerd desktop app when flatpak is there and the
 # user wants it, which also selects native notifications, and only selects them
 # when the app is already installed. Otherwise it asks
@@ -844,7 +895,7 @@ offer_desktop_app() {
   header "Desktop app"
   DESKTOP_APP_ASKED=1
   if command -v flatpak >/dev/null 2>&1 && flatpak info "$DESKTOP_APP_ID" >/dev/null 2>&1; then
-    "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
+    NOTIFY_TARGET=native
     success "Lerd desktop app found, native desktop notifications enabled"
     return 0
   fi
@@ -859,7 +910,7 @@ offer_desktop_app() {
       # piped script under curl|bash, so flatpak must never read it.
       # shellcheck disable=SC2086
       if $DESKTOP_INSTALL_CMD -y </dev/null; then
-        "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
+        NOTIFY_TARGET=native
         success "Lerd desktop app installed, native desktop notifications enabled"
         return 0
       fi
@@ -870,10 +921,10 @@ offer_desktop_app() {
     echo ""
   fi
   if ask_yes "Use native desktop notifications?"; then
-    "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
+    NOTIFY_TARGET=native
     success "Native desktop notifications enabled"
   else
-    "${INSTALL_DIR}/${BINARY}" notify target browser >/dev/null 2>&1 || true
+    NOTIFY_TARGET=browser
     success "Using browser notifications"
   fi
 }
@@ -885,7 +936,7 @@ offer_desktop_app_macos() {
   header "Desktop app"
   DESKTOP_APP_ASKED=1
   if desktop_app_macos_path >/dev/null; then
-    "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
+    NOTIFY_TARGET=native
     success "Lerd desktop app found, native desktop notifications enabled"
     return 0
   fi
@@ -896,7 +947,7 @@ offer_desktop_app_macos() {
   if ask_yes "Install the Lerd desktop app?"; then
     DESKTOP_APP_ASKED=1
     if install_desktop_app_macos; then
-      "${INSTALL_DIR}/${BINARY}" notify target native >/dev/null 2>&1 || true
+      NOTIFY_TARGET=native
       success "Lerd desktop app installed, native desktop notifications enabled"
       return 0
     fi
@@ -1022,17 +1073,28 @@ main() {
   echo "  https://lerd.sh"
   echo ""
 
-  # --beta is a modifier rather than a command, so it is taken out of the
-  # argument list first and whatever is left goes through the same dispatch.
+  # --beta and the ports are modifiers rather than commands, so they are taken
+  # out of the argument list first and the rest goes through the same dispatch.
   local args=()
-  local arg
-  for arg in "$@"; do
-    case "$arg" in
+  while [ $# -gt 0 ]; do
+    case "$1" in
       --beta) BETA=1 ;;
-      *) args+=("$arg") ;;
+      --http-port)  HTTP_PORT="$(port_option_value "$1" "${2:-}")" || exit 1; shift ;;
+      --https-port) HTTPS_PORT="$(port_option_value "$1" "${2:-}")" || exit 1; shift ;;
+      --http-port=*)  HTTP_PORT="$(port_option_value --http-port "${1#*=}")" || exit 1 ;;
+      --https-port=*) HTTPS_PORT="$(port_option_value --https-port "${1#*=}")" || exit 1 ;;
+      *) args+=("$1") ;;
     esac
+    shift
   done
   set -- "${args[@]:-}"
+  check_port_options
+  if [ -n "${HTTP_PORT}${HTTPS_PORT}" ]; then
+    case "${1:-install}" in
+      --install|install|""|--local) ;;
+      *) die "--http-port and --https-port only go with an install. Change a running Lerd with: lerd nginx:ports" ;;
+    esac
+  fi
 
   case "${1:-install}" in
     --update|-u|update)     cmd_update ;;
@@ -1049,7 +1111,7 @@ main() {
       cmd_install "$2"
       ;;
     --help|-h)
-      echo "Usage: $0 [--update | --uninstall | --check | --local <path>] [--beta]"
+      echo "Usage: $0 [--update | --uninstall | --check | --local <path>] [--beta] [--http-port <port>] [--https-port <port>]"
       echo ""
       echo "  (no args)       Install Lerd from latest GitHub release"
       echo "  --local <path>  Install from a locally built binary"
@@ -1057,6 +1119,8 @@ main() {
       echo "  --uninstall     Run lerd uninstall"
       echo "  --check         Check prerequisites only"
       echo "  --beta          Install or update from the newest prerelease"
+      echo "  --http-port, --https-port"
+      echo "                  Serve sites on these ports instead of 80 and 443"
       ;;
     --install|install|"") cmd_install ;;
     *) die "Unknown option: $1. Run with --help for usage." ;;
