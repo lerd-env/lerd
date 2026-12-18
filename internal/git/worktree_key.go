@@ -41,9 +41,10 @@ func assignKeys(worktreesDir string, wts []Worktree) {
 		return
 	}
 	sortByClaim(worktreesDir, wts, pending)
+	kept := keptKeys(filepath.Dir(filepath.Dir(worktreesDir)))
 	for _, i := range pending {
 		wt := &wts[i]
-		wt.Branch = freeKey(*wt, used)
+		wt.Branch = freeKey(*wt, used, kept)
 		used[wt.Branch] = true
 		wtDir := filepath.Join(worktreesDir, wt.Name)
 		if branch, _ := readBranchKey(wtDir); !onHold(branch, wt.GitBranch) {
@@ -73,12 +74,32 @@ func sortByClaim(worktreesDir string, wts []Worktree, pending []int) {
 	})
 }
 
+// keptKeys maps the key of each database the site's worktrees were given to the
+// branch it was made for, "" when an older lerd did not record it.
+func keptKeys(sitePath string) map[string]string {
+	kept := map[string]string{}
+	site, err := config.FindSiteByPath(sitePath)
+	if err != nil {
+		return kept
+	}
+	entries, _ := config.WorktreeDBsForSite(site.Name)
+	for _, e := range entries {
+		kept[e.Branch] = e.GitBranch
+	}
+	return kept
+}
+
 // freeKey is the worktree's plain slug, or one ending in a hash when another
-// worktree has that.
-func freeKey(wt Worktree, used map[string]bool) string {
+// worktree has that or a database kept for another branch is filed under it.
+// A branch coming back takes the hashed key its kept database is under.
+func freeKey(wt Worktree, used map[string]bool, kept map[string]string) string {
+	hashed := hashedKey(wt.GitBranch, wt.GitBranch)
+	if g, ok := kept[hashed]; ok && !used[hashed] && (g == "" || g == wt.GitBranch) {
+		return hashed
+	}
 	key := SanitizeBranch(wt.GitBranch)
-	if used[key] {
-		key = hashedKey(wt.GitBranch, wt.GitBranch)
+	if g := kept[key]; used[key] || g != "" && g != wt.GitBranch {
+		key = hashed
 	}
 	// Two checkouts of one branch or commit differ by nothing but git's name.
 	for seed := wt.GitBranch; used[key]; {
@@ -205,5 +226,5 @@ func BranchKey(sitePath, branch string) string {
 		}
 		used[wt.Branch] = true
 	}
-	return freeKey(Worktree{GitBranch: branch}, used)
+	return freeKey(Worktree{GitBranch: branch}, used, keptKeys(sitePath))
 }

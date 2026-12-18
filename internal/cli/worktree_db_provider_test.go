@@ -64,7 +64,7 @@ func TestSetWorktreeDBIsolated_HandsTheDatabaseToThePluginInCharge(t *testing.T)
 		t.Errorf("worktree env = %q", env)
 	}
 	entry, ok, _ := config.FindWorktreeDB("acme", "feature")
-	if !ok || entry.Provider != "brancher" || entry.DBName != "acme_feature_br" {
+	if !ok || entry.Provider != "brancher" || entry.DBName != "acme_feature_br" || entry.GitBranch != "feature" {
 		t.Errorf("registry = %+v %v", entry, ok)
 	}
 

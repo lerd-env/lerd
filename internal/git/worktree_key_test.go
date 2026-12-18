@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 const (
@@ -193,5 +195,51 @@ func TestBranchKey_isWhatTheWorktreeThenGets(t *testing.T) {
 	addWorktreeEntry(t, site, "aa", headOn(stripe), 0)
 	if got := keysByName(t, site); !maps.Equal(got, want) {
 		t.Errorf("keys = %v, want %v", got, want)
+	}
+}
+
+// keptDB registers the site at dir and files a database kept under key for
+// branch, the way removing a worktree and keeping its data leaves it.
+func keptDB(t *testing.T, dir, key, branch string) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	if err := config.AddSite(config.Site{Name: "main", Domains: []string{"main.test"}, Path: dir}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddWorktreeDB(config.WorktreeDBEntry{Site: "main", Branch: key, GitBranch: branch, Service: "mysql", DBName: "main_" + key}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Removed with its database kept, a lookalike's branch comes back to the key the
+// database is under, even once the plain one is free, or the cleanup drops it.
+func TestDetectWorktrees_aBranchComesBackToItsKeptDatabase(t *testing.T) {
+	site := t.TempDir()
+	addWorktreeEntry(t, site, "a", headOn(paypal), time.Hour)
+	addWorktreeEntry(t, site, "b", headOn(stripe), 0)
+	key := keysByName(t, site)["b"]
+	keptDB(t, site, key, stripe)
+	for _, name := range []string{"a", "b"} {
+		if err := os.RemoveAll(filepath.Join(site, ".git", "worktrees", name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := BranchKey(site, stripe); got != key {
+		t.Errorf("BranchKey before the add = %q, want %q", got, key)
+	}
+	addWorktreeEntry(t, site, "c", headOn(stripe), 0)
+	if got := keysByName(t, site)["c"]; got != key {
+		t.Errorf("the branch came back on %q, want %q", got, key)
+	}
+}
+
+// Nor does a lookalike pick up a database another branch left behind.
+func TestDetectWorktrees_aLookalikeLeavesAnotherBranchsDatabase(t *testing.T) {
+	site := t.TempDir()
+	keptDB(t, site, cut, paypal)
+	addWorktreeEntry(t, site, "b", headOn(stripe), 0)
+	if got := keysByName(t, site)["b"]; got == cut {
+		t.Errorf("the lookalike took %q, the key paypal's database is under", got)
 	}
 }
