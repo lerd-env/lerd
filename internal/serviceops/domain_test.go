@@ -420,3 +420,22 @@ func TestAdoptDefaultServiceDomains_TakesTheDomainForAVersionedInstall(t *testin
 		t.Fatalf("expected queuebox-2 to adopt its preset's domain, got %v", adopted)
 	}
 }
+
+// A versioned install serves the port and answers the preflight its preset
+// declares, not the defaults of a name the preset does not carry.
+func TestServiceDomainPortAndCORS_FollowAVersionedInstallsPreset(t *testing.T) {
+	domainTestConfig(t)
+	config.SetExtraPresetsForTest(fstest.MapFS{"mailbox.yaml": {Data: []byte(
+		"name: mailbox\nimage: docker.io/library/mailbox:1\nports:\n  - \"18025:1025\"\n  - \"18080:8080\"\ndomain: mailbox\ndomain_port: 8080\ndomain_cors: true\n")}})
+	t.Cleanup(func() { config.SetExtraPresetsForTest(presetfixtures.FS()) })
+	if err := config.SaveCustomService(&config.CustomService{Name: "mailbox-2", Preset: "mailbox", Image: "docker.io/library/mailbox:2", Ports: []string{"18026:1025", "18081:8080"}}); err != nil {
+		t.Fatalf("SaveCustomService: %v", err)
+	}
+
+	if got := serviceDomainPort("mailbox-2"); got != 8080 {
+		t.Errorf("serviceDomainPort = %d, want the preset's 8080", got)
+	}
+	if !serviceDomainCORS("mailbox-2") {
+		t.Error("serviceDomainCORS = false, want the preset's domain_cors")
+	}
+}
