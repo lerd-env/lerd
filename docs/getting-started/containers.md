@@ -206,7 +206,8 @@ The project directory is bind-mounted, but **inotify events don't cross the Podm
 |---|---|
 | nodemon | `nodemon --legacy-watch src/main.js` |
 | Vite | `server.watch.usePolling: true` in `vite.config` |
-| Next.js | `WATCHPACK_POLLING=true` env var |
+| Next.js (Turbopack, the default) | `watchOptions: { pollIntervalMs: 1000 }` in `next.config.js` |
+| Next.js (`next dev --webpack`) | `WATCHPACK_POLLING=true` env var |
 | NestJS | `nodemon.json`: `{"legacyWatch": true}` |
 | webpack | `watchOptions: { poll: 1000 }` |
 | uvicorn | `--reload --reload-delay 0.5` (uses `watchfiles`, already polls) |
