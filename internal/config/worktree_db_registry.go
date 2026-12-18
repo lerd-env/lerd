@@ -15,10 +15,13 @@ import (
 // WorktreeDBEntry tracks one isolated worktree database so lerd can drop it
 // later — even after `git worktree remove` deletes the worktree's .lerd.yaml.
 type WorktreeDBEntry struct {
-	Site    string `yaml:"site"`
-	Branch  string `yaml:"branch"`
-	Service string `yaml:"service"`
-	DBName  string `yaml:"db_name"`
+	Site   string `yaml:"site"`
+	Branch string `yaml:"branch"`
+	// GitBranch is the branch as git names it, so the worktree that comes back
+	// on it gets the Branch its database is filed under.
+	GitBranch string `yaml:"git_branch,omitempty"`
+	Service   string `yaml:"service"`
+	DBName    string `yaml:"db_name"`
 	// Provider is the plugin that made the database, which also drops it, and
 	// Host where it serves it when that is not the service.
 	Provider string `yaml:"provider,omitempty"`

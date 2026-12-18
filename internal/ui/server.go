@@ -7117,7 +7117,7 @@ func handleSiteWorktreeOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	branch := ""
 	if raw := r.URL.Query().Get("branch"); raw != "" {
-		branch = gitpkg.SanitizeBranch(raw)
+		branch = gitpkg.BranchKey(site.Path, raw)
 	}
 	localBranches, remoteBranches, currentBranch := worktreeBranchCandidates(site.Path)
 	// A new branch can start anywhere, including at a branch open in a worktree.

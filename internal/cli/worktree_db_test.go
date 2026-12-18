@@ -281,6 +281,10 @@ func TestSetWorktreeDBIsolated_fetchesTheFamilyPreset(t *testing.T) {
 	if len(*fetched) != 1 || created != "acme_feature" {
 		t.Fatalf("fetched %v, created %q; want the acmedb preset fetched and acme_feature created", *fetched, created)
 	}
+	// The branch comes back to this database by it once the worktree is gone.
+	if e, _, _ := config.FindWorktreeDB("acme", "feature"); e.GitBranch != "feature" {
+		t.Errorf("recorded git branch %q, want feature", e.GitBranch)
+	}
 }
 
 func TestDropWorktreeDB_fetchesTheFamilyPreset(t *testing.T) {

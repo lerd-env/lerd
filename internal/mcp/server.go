@@ -2968,12 +2968,11 @@ func resolveWorkerCwd(site *config.Site, branch string) (string, map[string]any)
 	if branch == "" {
 		return site.Path, nil
 	}
-	sanitized := gitpkg.SanitizeBranch(branch)
-	wtPath := worktreePathFor(site, sanitized)
-	if wtPath == "" {
-		return "", toolErr(fmt.Sprintf("worktree branch %q not found on site %q", branch, site.Name))
+	wt, err := gitpkg.FindWorktree(site.Path, site.PrimaryDomain(), branch)
+	if err != nil {
+		return "", toolErr(fmt.Sprintf("site %q: %v", site.Name, err))
 	}
-	return wtPath, nil
+	return wt.Path, nil
 }
 
 func execCommandsList(args map[string]any) (any, *rpcError) {
@@ -3283,12 +3282,11 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 	var worktree string
 	optionsDir := site.Path
 	if branchArg != "" {
-		sanitized := gitpkg.SanitizeBranch(branchArg)
-		optionsDir = worktreePathFor(site, sanitized)
-		if optionsDir == "" {
-			return toolErr(fmt.Sprintf("worktree branch %q not found on site %q", branchArg, siteName)), nil
+		wt, err := gitpkg.FindWorktree(site.Path, site.PrimaryDomain(), branchArg)
+		if err != nil {
+			return toolErr(fmt.Sprintf("site %q: %v", siteName, err)), nil
 		}
-		worktree = sanitized
+		optionsDir, worktree = wt.Path, wt.Branch
 	}
 
 	type workerInfo struct {
