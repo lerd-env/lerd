@@ -451,6 +451,10 @@ func wizardServiceDefaults(cwd string, defaults *config.ProjectConfig, dbNameSet
 			break
 		}
 	}
+	// lerd db targets db.service before anything else, so the question does too.
+	if dbNameSet[defaults.DB.Service] {
+		dbChoice = defaults.DB.Service
+	}
 	if dbChoice == "sqlite" {
 		switch detectDBConnection(cwd) {
 		case "mysql", "mariadb":

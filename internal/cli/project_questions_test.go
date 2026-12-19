@@ -129,6 +129,20 @@ func TestProjectQuestionsKeepGuessedServicesOutWhileParked(t *testing.T) {
 	}
 }
 
+// The database question starts on the db.service the app already targets, so
+// saving the form unchanged keeps it.
+func TestProjectQuestionsStartOnTheDBService(t *testing.T) {
+	isolateSetupPlan(t)
+	dir := t.TempDir()
+	writePlanFixture(t, dir, map[string]string{
+		"composer.json": `{"require":{}}`,
+		".lerd.yaml":    "db:\n  service: postgres\n",
+	})
+	if q := questionsFor(t, dir); q.Database != "postgres" {
+		t.Errorf("database = %q, want postgres from db.service", q.Database)
+	}
+}
+
 // A db.service block follows the database answer, as lerd db resolves it first.
 func TestSaveProjectAnswersMovesTheDBService(t *testing.T) {
 	isolateSetupPlan(t)
