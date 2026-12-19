@@ -378,4 +378,6 @@ expect_200 "$url"
 check_out "5.53 service remove refuses a name lerd never installed" 'unknown service "msyql"' bash -c '! lerd service remove msyql'
 check_out "5.53 and so does service stop" 'unknown service "msyql"' bash -c '! lerd service stop msyql'
 check "5.53 neither records the name" bash -c '! grep -qx -- "- msyql" ~/.local/share/lerd/removed-services.yaml ~/.local/share/lerd/paused-services.yaml 2>/dev/null'
+check_out "5.58 lerd service exec passes output and the exit code through" 'vm-exec rc=7' bash -c 'lerd service exec mysql -- sh -c "echo vm-exec; exit 7"; echo "rc=$?"'
+check_out "5.58 and refuses a service lerd never installed" 'unknown service "msyql"' bash -c '! lerd service exec msyql -- true'
 reclaim
