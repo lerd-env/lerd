@@ -101,7 +101,7 @@ check_out "5.45 mailpit embedded on lerd.localhost answers its API and opens its
 	echo api=\$api ws=\$ws cors=\$(podman logs --since \$since lerd-mailpit 2>&1 | grep -c '\[cors\]')"
 # A service on its own domain passes the upgrade too, so a WebSocket server is reachable there.
 lerd service domain mailpit vmmail </dev/null >/dev/null 2>&1
-check_out "5.58 mailpit on its own domain opens its websocket" '^101$' curl -sk -o /dev/null -w '%{http_code}' --max-time 3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "https://vmmail.$(tld)/api/events"
+check_out "5.55 mailpit on its own domain opens its websocket" '^101$' curl -sk -o /dev/null -w '%{http_code}' --max-time 3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "https://vmmail.$(tld)/api/events"
 lerd service domain mailpit --remove </dev/null >/dev/null 2>&1
 
 check_out "lerd service preset spamassassin" "Installed preset|already" lerd service preset spamassassin
@@ -194,7 +194,7 @@ printf 'APP_KEY=base64:dm1leHRkYnZtZXh0ZGJ2bWV4dGRidm1leHRkYnZtZXg=\nAPP_URL=htt
 printf 'proxy:\n  command: python3 -m http.server 43622\n  port: 43622\n' >"$lp/.lerd.yaml"
 check "a project named vm-lerd-app links as a host-proxy site" bash -c "cd '$lp' && lerd link --yes"
 lhost=$(site_host "$lp")
-check "5.57 lerd env keeps lerd- inside a host-proxy site's own domain" bash -c "cd '$lp' && lerd env --yes </dev/null >/dev/null 2>&1; grep -Eq '^APP_URL=https?://$lhost\$' .env"
+check "5.54 lerd env keeps lerd- inside a host-proxy site's own domain" bash -c "cd '$lp' && lerd env --yes </dev/null >/dev/null 2>&1; grep -Eq '^APP_URL=https?://$lhost\$' .env"
 (cd "$lp" && lerd unlink) </dev/null >/dev/null 2>&1
 rm -rf "${PROJECTS:?}/vm-lerd-app"
 lerd service port mysql 3306 </dev/null >/dev/null 2>&1
@@ -297,8 +297,8 @@ check_out "5.34 [partial] db:snapshot:auto on, per site, and keep" 'enabled' bas
 lerd db:snapshot mcp-restore </dev/null >/dev/null 2>&1
 lerd artisan tinker --execute='DB::table("migrations")->delete();' </dev/null >/dev/null 2>&1
 mcp_call db "{\"action\":\"restore\",\"path\":\"$PWD\",\"name\":\"mcp-restore\"}" >/dev/null 2>&1
-check_out "5.56 [partial] MCP restore puts the rows back" '^[1-9]' bash -c 'lerd artisan tinker --execute="echo DB::table(\"migrations\")->count();" </dev/null | tail -1'
-check_out "5.56 [partial] MCP restore_status says done" 'done: restore of snapshot' mcp_call db "{\"action\":\"restore_status\",\"path\":\"$PWD\"}"
+check_out "5.53 [partial] MCP restore puts the rows back" '^[1-9]' bash -c 'lerd artisan tinker --execute="echo DB::table(\"migrations\")->count();" </dev/null | tail -1'
+check_out "5.53 [partial] MCP restore_status says done" 'done: restore of snapshot' mcp_call db "{\"action\":\"restore_status\",\"path\":\"$PWD\"}"
 lerd db:snapshot:rm mcp-restore </dev/null >/dev/null 2>&1
 lerd db:snapshot:auto off </dev/null >/dev/null 2>&1
 shell_out=$(pty_run 8 'SELECT 42 AS vm_answer;\nexit\n' lerd db:shell)

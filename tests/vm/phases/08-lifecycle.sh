@@ -172,7 +172,7 @@ rm -f "$jar"
 check "lerd lan:expose" lerd lan:expose
 check_out "lan:status reports exposed" 'expos' lerd lan:status
 for addr in 127.0.0.1 "$lan_ip"; do
-	check_out "8.46 nginx answers on IPv4 $addr while exposed" '^[1-5][0-9][0-9]$' \
+	check_out "8.44 nginx answers on IPv4 $addr while exposed" '^[1-5][0-9][0-9]$' \
 		curl -s -o /dev/null -w '%{http_code}' --retry 10 --retry-connrefused "http://$addr/"
 done
 claim_roundtrip() {
@@ -484,7 +484,7 @@ host_name=$(site_host "$DEMO_DIR")
 lerd worktree add -b "$swt" </dev/null >/dev/null 2>&1
 lerd worktree wait "$swt_dir" --timeout 10m </dev/null >/dev/null 2>&1
 check "a public base domain is set" share_base dev.example.com
-check "8.40 resuming a paused site opens its worktree's public share again on the same port" resumed_share
+check "8.39 resuming a paused site opens its worktree's public share again on the same port" resumed_share
 dash "sites/$host_name/public:unshare?branch=$swt"
 share_base ""
 lerd worktree remove --force "$swt_dir" </dev/null >/dev/null 2>&1
@@ -496,7 +496,7 @@ odd_yaml=$PROJECTS/vmoddyaml
 mkdir -p "$odd_yaml/public" && echo "<?php echo 'ok';" >"$odd_yaml/public/index.php"
 printf 'domains:\n  - x$y\n' >"$odd_yaml/.lerd.yaml"
 check_out "lerd link refuses one declared in .lerd.yaml" 'invalid domain' bash -c "cd '$odd_yaml' && lerd link"
-check_not "8.41 neither domain is registered" 'x\$y' grep -F 'x$y' "$HOME/.local/share/lerd/sites.yaml"
+check_not "8.40 neither domain is registered" 'x\$y' grep -F 'x$y' "$HOME/.local/share/lerd/sites.yaml"
 rm -rf "${PROJECTS:?}/vmoddyaml"
 
 odd_dir="$PROJECTS/vm odd (copy)"
@@ -528,7 +528,7 @@ check_out "a command gets the site's domain" 'ran for vmolddomain\.' bash -c "cd
 sed -i 's/- vmolddomain\.\(test\|localhost\)$/- x$(id>marker).\1/' "$HOME/.local/share/lerd/sites.yaml"
 check_out "an older lerd's domain is in the registry" 'id>marker' grep -F 'x$(id>marker)' "$HOME/.local/share/lerd/sites.yaml"
 check_out "the command still runs" 'ran for' bash -c "cd '$old_dir' && lerd run hello"
-check "8.43 without running what the domain holds" test ! -e "$old_dir/marker"
+check "8.42 without running what the domain holds" test ! -e "$old_dir/marker"
 sed -i 's/- x$(id>marker)\./- vmolddomain./' "$HOME/.local/share/lerd/sites.yaml"
 (cd "$old_dir" && lerd unlink </dev/null >/dev/null 2>&1)
 rm -f "$old_fw"
@@ -536,4 +536,4 @@ rm -rf "${PROJECTS:?}/vmolddomain"
 
 
 check_out "the dashboard refuses a LAN share of a branch without a worktree" 'no worktree for branch' curl -s --max-time 30 -X POST -H X-Lerd-CSRF:1 "$api/sites/$(site_host "$DEMO_DIR")/lan:share?branch=vmnobranch"
-check_not "8.45 and records no port for it" vmnobranch cat "$HOME/.local/share/lerd/worktree-lan-shares.yaml"
+check_not "8.43 and records no port for it" vmnobranch cat "$HOME/.local/share/lerd/worktree-lan-shares.yaml"

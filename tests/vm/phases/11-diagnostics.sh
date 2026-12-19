@@ -202,7 +202,7 @@ ws_status() {
 }
 lerd_cfg=$HOME/.config/lerd/config.yaml
 cp "$lerd_cfg" /tmp/lerd-vm-config.yaml
-check_out "11.38 the websocket is refused on a hostname lerd was not told about" '^400$' ws_status https://lerd.dev.example.com
+check_out "11.35 the websocket is refused on a hostname lerd was not told about" '^400$' ws_status https://lerd.dev.example.com
 python3 - "$lerd_cfg" <<'EOF'
 import sys, yaml
 path = sys.argv[1]
@@ -210,9 +210,9 @@ cfg = yaml.safe_load(open(path)) or {}
 cfg.setdefault("ui", {})["trusted_origins"] = ["https://lerd.dev.example.com", "https://*.example.com"]
 yaml.safe_dump(cfg, open(path, "w"), sort_keys=False)
 EOF
-check_out "11.38 and accepted once ui.trusted_origins lists it" '^101$' ws_status https://lerd.dev.example.com
-check_out "11.38 another hostname stays refused" '^400$' ws_status https://evil.example.com
-check_out "11.38 the doctor names an entry it cannot use" 'dashboard trusted origin.*\*\.example\.com' lerd doctor
+check_out "11.35 and accepted once ui.trusted_origins lists it" '^101$' ws_status https://lerd.dev.example.com
+check_out "11.35 another hostname stays refused" '^400$' ws_status https://evil.example.com
+check_out "11.35 the doctor names an entry it cannot use" 'dashboard trusted origin.*\*\.example\.com' lerd doctor
 cp /tmp/lerd-vm-config.yaml "$lerd_cfg"
 rm -f /tmp/lerd-vm-config.yaml
 
