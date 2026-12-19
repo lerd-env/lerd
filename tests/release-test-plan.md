@@ -1442,6 +1442,9 @@ Other surfaces:
       worker under its site, with a note that a site's total leaves out its
       share of services; a pinned moment groups the same
       way, and All and the other filters stay one flat list
+- [ ] On macOS, by hand, in the desktop app: the Profiler, full-screen Debug
+      and Tinker and a maximised plugin page start below the title strip with
+      their headers whole, and in a browser tab they still reach the top edge
 
 ---
 
