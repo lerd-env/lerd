@@ -28,15 +28,15 @@
   interface Props {
     site: Site;
     action: SiteAction;
+    browsing?: boolean;
   }
-  let { site, action }: Props = $props();
+  let { site, action, browsing = $bindable(!site.project) }: Props = $props();
 
   let project = $state<Project | null>(null);
   let removing = $state<ProjectApp | null>(null);
   let entering = $state<ProjectApp | null>(null);
   // The folder the browser is in: its path from the root and its name are the app's.
   let current = $state('');
-  let browsing = $state(!site.project);
   let startDir = $state('');
   // Whether the app added shares the entry's database, offered when the entry has one to share.
   let share = $state(false);

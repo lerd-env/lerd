@@ -173,6 +173,7 @@
   async function dissolve() {
     await runAction(() => dissolveGroup(current), m.group_toastDissolved());
   }
+  let addingApp = $state(false);
 </script>
 
 {#snippet sharedDbRow()}
@@ -184,8 +185,9 @@
 
 <Modal open title={current.project ? m.group_projectTitle({ project: current.project }) : m.group_title()} onclose={closeModal}>
   {#if current.project}
-    <ProjectApps site={current} {action} />
-    {#if asSecondary}
+    <ProjectApps site={current} {action} bind:browsing={addingApp} />
+    <!-- While an app is added, its own database choice is the only one shown. -->
+    {#if asSecondary && !addingApp}
       <div class="px-5 pb-4">{@render sharedDbRow()}</div>
     {/if}
   {:else if asSecondary}

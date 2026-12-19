@@ -115,6 +115,17 @@ describe('the project dialog', () => {
     await waitFor(() => expect(removeProjectApp).toHaveBeenCalledWith(server, 'server', expect.any(Function)));
   });
 
+  // Only the app being added has a database choice on screen while it is added.
+  it("hides this app's own sharing while another app is added", async () => {
+    render(GroupModal, { props: { site: server } });
+    const own = "Share the main's database";
+    expect(await screen.findByRole('checkbox', { name: own })).toBeInTheDocument();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Add app' }));
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: own })).toBeNull());
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('checkbox', { name: own })).toBeInTheDocument();
+  });
+
   it('shows the apps without edit controls when the session lacks full control', async () => {
     accessMode.set({ localControl: false, local: false, lanExposed: true, checked: true });
     render(GroupModal, { props: { site: server } });
