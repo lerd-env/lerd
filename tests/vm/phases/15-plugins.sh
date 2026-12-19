@@ -155,8 +155,10 @@ else
 	write_plugin "$W/vmsvc" $'api_version: 1\nname: vmsvc\n'
 	mkdir -p "$W/vmsvc/services"
 	printf 'name: vmplugcache\nimage: %s\nports:\n  - "16399:6379"\ndata_dir: /data\ndescription: A cache the vmsvc plugin ships\n' "$img" >"$W/vmsvc/services/vmplugcache.yaml"
+	printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" onload="alert(1)"><path d="M1 1h22v22H1z" fill="red"/></svg>' >"$W/vmsvc/services/vmplugcache.svg"
 	check "15.16 [partial] the plugin with a service installs" lerd plugin install "$W/vmsvc"
 	check_out "15.16 its service shows up in lerd service preset" 'vmplugcache' lerd service preset
+	check_out "15.30 the service's mark is served, cleaned of its colour and handler" '^vmplugcache=yes onload=0 fill=0$' bash -c "curl -s http://127.0.0.1:7073/api/services/icons | python3 -c 'import json,sys; m=json.load(sys.stdin).get(\"vmplugcache\",\"\"); print(\"vmplugcache=\"+(\"yes\" if \"M1 1h22v22H1z\" in m else \"no\"), \"onload=%d\" % m.count(\"onload\"), \"fill=%d\" % m.count(\"fill=\"))'"
 	check "15.16 [partial] the service installs" lerd service preset vmplugcache
 	check "15.16 [partial] the service starts" lerd service start vmplugcache
 	check_out "15.16 the service is marked as the plugin's" 'vmplugcache.*\[plugin vmsvc\]' lerd service list

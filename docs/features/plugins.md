@@ -217,10 +217,11 @@ A plugin can bring services and frameworks of its own, written exactly like the 
 hello/
   plugin.yaml
   services/queuebox.yaml      # name: queuebox
+  services/queuebox.svg       # optional mark, drawn like a store service's
   frameworks/acme.yaml        # name: acme
 ```
 
-A service shows up in the service picker beside lerd's own and is installed from there like any other; installing the plugin starts nothing. A framework is detected, listed by `lerd framework list` with the source `plugin`, and serves sites like a framework of your own. Each file's `name` must match its file name, and a framework comes as a single `<name>.yaml` with no per-version files.
+A service shows up in the service picker beside lerd's own and is installed from there like any other; installing the plugin starts nothing. A framework is detected, listed by `lerd framework list` with the source `plugin`, and serves sites like a framework of your own. Each file's `name` must match its file name, and a framework comes as a single `<name>.yaml` with no per-version files. A service's mark sits beside its YAML as `<name>.svg`, a single-colour drawing that goes through the same cleanup as a store mark, so colours, scripts and links are dropped and the dashboard paints it in the service's brand colour.
 
 A plugin that ships a service must say in its README where each one comes from: the image it runs and the project that publishes it, so whoever installs the plugin knows what they are pulling before they pull it. The catalog only approves plugins that do.
 

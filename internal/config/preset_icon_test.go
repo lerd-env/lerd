@@ -245,3 +245,42 @@ func TestStorePresetIcon_RejectsANameThatWouldEscapeTheCacheDir(t *testing.T) {
 		t.Error("a traversing name must be rejected")
 	}
 }
+
+// A plugin that ships a service ships its mark beside the YAML, and it passes
+// the same sanitiser a store mark does before the dashboard draws it.
+func TestPresetIcon_ReadsAPluginServiceMarkSanitised(t *testing.T) {
+	storeSandbox(t)
+	pluginDefinitions(t, map[string]string{
+		"services/queuebox.yaml": pluginPresetYAML,
+		"services/queuebox.svg":  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" onload="alert(1)"><script>alert(2)</script><path d="M1 1h2v2H1z" fill="red"/></svg>`,
+	})
+
+	svg, ok := PresetIcon("queuebox")
+	if !ok {
+		t.Fatal("a plugin service's mark must be served")
+	}
+	if !strings.Contains(svg, `d="M1 1h2v2H1z"`) {
+		t.Errorf("mark lost its path: %s", svg)
+	}
+	for _, bad := range []string{"alert", "onload", "fill="} {
+		if strings.Contains(svg, bad) {
+			t.Errorf("mark kept %q: %s", bad, svg)
+		}
+	}
+	if got := PresetIcons()["queuebox"]; got != svg {
+		t.Errorf("PresetIcons()[queuebox] = %q, want the same mark", got)
+	}
+}
+
+// A plugin's mark over the size cap is refused rather than drawn.
+func TestPresetIcon_RefusesAnOversizedPluginMark(t *testing.T) {
+	storeSandbox(t)
+	pluginDefinitions(t, map[string]string{
+		"services/queuebox.yaml": pluginPresetYAML,
+		"services/queuebox.svg":  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M1 1h2v2H1z"/>` + strings.Repeat(" ", maxIconBytes) + `</svg>`,
+	})
+
+	if _, ok := PresetIcon("queuebox"); ok {
+		t.Fatal("an oversized mark must not be served")
+	}
+}

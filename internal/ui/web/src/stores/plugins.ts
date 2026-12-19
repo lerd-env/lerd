@@ -2,6 +2,7 @@ import { writable, derived } from 'svelte/store';
 import { apiFetch, apiJson } from '$lib/api';
 import { wsMessage } from '$lib/ws';
 import type { Site } from './sites';
+import { loadServiceIcons } from './serviceIcons';
 
 export interface PluginPage {
   title: string;
@@ -349,7 +350,8 @@ export async function removePlugin(name: string): Promise<string> {
 async function mutate(path: string, init: RequestInit): Promise<string> {
   const res = await apiFetch(path, init);
   const error = res.ok ? '' : (await res.text()).trim() || res.statusText;
-  await Promise.all([loadManagedPlugins(), loadPlugins()]);
+  // A plugin can bring services, and with them their marks.
+  await Promise.all([loadManagedPlugins(), loadPlugins(), loadServiceIcons()]);
   return error;
 }
 
