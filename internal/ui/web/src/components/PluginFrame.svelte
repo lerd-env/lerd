@@ -113,7 +113,7 @@
     {title}
     sandbox="allow-scripts allow-forms allow-popups allow-modals"
     onload={sendTheme}
-    class="{maximized ? 'fixed inset-0 z-40 h-screen bg-white dark:bg-lerd-card' : autoHeight ? 'block' : 'flex-1'} w-full border-0 {maximized ? '' : 'bg-transparent'}"
+    class="{maximized ? 'fixed inset-0 top-titlebar z-40 h-below-titlebar bg-white dark:bg-lerd-card' : autoHeight ? 'block' : 'flex-1'} w-full border-0 {maximized ? '' : 'bg-transparent'}"
     style:height={autoHeight && !maximized ? `${height}px` : undefined}
   ></iframe>
 {/key}
