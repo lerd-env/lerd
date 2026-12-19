@@ -595,6 +595,14 @@ func projectConfigFromAnswers(cwd string, defaults *config.ProjectConfig, a Proj
 	cfg.PHPVersion, cfg.Framework, cfg.FrameworkVersion, cfg.FrameworkDef = "", "", "", nil
 	cfg.Services, cfg.Workers, cfg.Container, cfg.Proxy = nil, nil, nil, nil
 	cfg.Runtime, cfg.RuntimeWorker = "", false
+	// lerd db reads db.service first, so a block already there follows the answer,
+	// as ReplaceProjectDBService keeps it; sqlite has no service to point at.
+	if cfg.DB.Service != "" {
+		cfg.DB.Service = a.Database
+		if a.Database == "sqlite" {
+			cfg.DB.Service = ""
+		}
+	}
 	cfg.Secured = persistedSecured(a.Secured, httpsAvailable, defaults.Secured)
 	cfg.NodeVersion = nodeVersion
 

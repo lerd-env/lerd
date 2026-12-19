@@ -129,6 +129,25 @@ func TestProjectQuestionsKeepGuessedServicesOutWhileParked(t *testing.T) {
 	}
 }
 
+// A db.service block follows the database answer, as lerd db resolves it first.
+func TestSaveProjectAnswersMovesTheDBService(t *testing.T) {
+	isolateSetupPlan(t)
+	for answer, want := range map[string]string{"mysql": "mysql", "sqlite": ""} {
+		dir := t.TempDir()
+		writePlanFixture(t, dir, map[string]string{
+			"composer.json": `{"require":{}}`,
+			".lerd.yaml":    "db:\n  service: postgres\n",
+		})
+		if err := SaveProjectAnswers(dir, ProjectAnswers{Kind: ProjectKindPHP, PHPVersion: "8.3", Database: answer}); err != nil {
+			t.Fatalf("%s: %v", answer, err)
+		}
+		saved, _ := config.LoadProjectConfig(dir)
+		if saved.DB.Service != want {
+			t.Errorf("%s: db.service = %q, want %q", answer, saved.DB.Service, want)
+		}
+	}
+}
+
 // Saving answers replaces only what the questions own: instances, overrides and
 // other keys already in .lerd.yaml survive, as adding an app to a project saves
 // answers into a folder that may already carry them.
