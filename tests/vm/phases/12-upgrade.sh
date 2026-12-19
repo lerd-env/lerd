@@ -8,7 +8,7 @@ source "$(dirname "$0")/../lib.sh"
 # Without an older release installed first, the build under test is already the
 # newest and there is nothing to upgrade or roll back; the release runs it with one.
 if [ -z "${FROM_VERSION:-}" ]; then
-	for i in 12.1 12.2 12.3 12.4 12.5 12.6 12.7 12.8 12.9 12.10 12.11 12.12 12.23; do skip "$i" "needs FROM_VERSION, an older release to upgrade from"; done
+	for i in 12.1 12.2 12.3 12.4 12.5 12.6 12.7 12.8 12.9 12.10 12.11 12.12 12.23 12.24; do skip "$i" "needs FROM_VERSION, an older release to upgrade from"; done
 	exit 0
 fi
 
@@ -61,6 +61,8 @@ upgrade_out=$(yes | lerd update $flag 2>&1)
 echo "$upgrade_out"
 after=$(lerd --version | awk '{print $3}')
 check "12.4 lerd update upgrades without a reinstall" test "$after" != "$before"
+# Only lerd update fetches update.txt; its download count separates updates from installs.
+check "12.24 the release lerd update moved to carries update.txt" curl -fsSL -o /dev/null "https://github.com/lerd-env/lerd/releases/download/v$after/update.txt"
 # Every check below judges an upgrade; with none there is nothing to judge.
 if [ "$after" = "$before" ]; then
 	for i in 12.5 12.6 12.7 12.8 12.9 12.10 12.11 12.12; do _fail "$i" "no upgrade happened (still $before); LERD_CHANNEL=beta upgrades to a pre-release"; done

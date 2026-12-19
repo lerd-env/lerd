@@ -261,6 +261,9 @@ release:
   draft: false
   prerelease: auto
   replace_existing_artifacts: true
+  # Only `lerd update` downloads this, so its count separates updates from installs.
+  extra_files:
+    - glob: ./.github/update.txt
   header: |
     ## Lerd {{ .Version }}
 
