@@ -678,6 +678,8 @@ Removing a service and what it leaves behind:
       MCP server during a restore does not stop the load
 - [ ] `lerd env` on a host-proxy site whose name contains `lerd-` keeps that
       domain in `APP_URL` while it moves service hosts to `127.0.0.1`
+- [ ] `lerd service domain mailpit vmmail` serves its web UI on that domain
+      and a WebSocket handshake to `/api/events` there answers 101
 
 ---
 

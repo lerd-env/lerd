@@ -99,6 +99,10 @@ check_out "5.45 mailpit embedded on lerd.localhost answers its API and opens its
 	api=\$(dash_mailpit http://lerd.localhost/_svc/mailpit/api/v1/info)
 	ws=\$(dash_mailpit -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' http://lerd.localhost/_svc/mailpit/api/events)
 	echo api=\$api ws=\$ws cors=\$(podman logs --since \$since lerd-mailpit 2>&1 | grep -c '\[cors\]')"
+# A service on its own domain passes the upgrade too, so a WebSocket server is reachable there.
+lerd service domain mailpit vmmail </dev/null >/dev/null 2>&1
+check_out "5.58 mailpit on its own domain opens its websocket" '^101$' curl -sk -o /dev/null -w '%{http_code}' --max-time 3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "https://vmmail.$(tld)/api/events"
+lerd service domain mailpit --remove </dev/null >/dev/null 2>&1
 
 check_out "lerd service preset spamassassin" "Installed preset|already" lerd service preset spamassassin
 check "lerd service start spamassassin" lerd service start spamassassin
