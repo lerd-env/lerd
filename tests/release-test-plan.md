@@ -1581,6 +1581,7 @@ Repeat the upgrade leg on the packaging lanes:
 - [ ] brew: `brew upgrade lerd` on `fedora43-2-clone`, **200 after**
 - [ ] The upgrade prints no "port already in use" warning for ports lerd itself
       holds (on macOS, the launchd port-forward jobs on 80/443)
+- [ ] The release `lerd update` moved to carries its update marker
 
 ---
 
