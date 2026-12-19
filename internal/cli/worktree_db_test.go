@@ -132,6 +132,43 @@ func TestWorktreeDBName_underscoreSlug(t *testing.T) {
 	}
 }
 
+// A long branch must still name a database both MySQL (64) and PostgreSQL (63)
+// accept, and two branches sharing a long prefix must not collide.
+func TestWorktreeDBName_fitsTheIdentifierLimit(t *testing.T) {
+	parent := "acme_customer_portal"
+	a := WorktreeDBName(parent, "feature-jira-123-implement-new-checkout-for-paypal")
+	b := WorktreeDBName(parent, "feature-jira-123-implement-new-checkout-for-stripe")
+	for _, name := range []string{a, b} {
+		if len(name) > 63 {
+			t.Errorf("%q is %d characters, want at most 63", name, len(name))
+		}
+		if err := config.ValidateDatabaseName(name); err != nil {
+			t.Errorf("ValidateDatabaseName(%q): %v", name, err)
+		}
+		if !strings.HasPrefix(name, parent+"_feature_jira_123") {
+			t.Errorf("%q lost its readable prefix", name)
+		}
+	}
+	if a == b {
+		t.Errorf("both branches got %q", a)
+	}
+	if a != WorktreeDBName(parent, "feature-jira-123-implement-new-checkout-for-paypal") {
+		t.Error("the name is not stable across calls")
+	}
+}
+
+// A 63 character name is PostgreSQL's limit and stays as it is; one character
+// more is cut, since PostgreSQL would otherwise cut it differently.
+func TestWorktreeDBName_capsAt63(t *testing.T) {
+	fits := "acme_eu_" + strings.Repeat("x", 63-len("acme_eu_"))
+	if got := WorktreeDBName("acme_eu", fits[len("acme_eu_"):]); got != fits {
+		t.Errorf("63 character name = %q, want it unchanged", got)
+	}
+	if got := WorktreeDBName("acme_eu", strings.Repeat("x", 64-len("acme_eu_"))); len(got) > 63 {
+		t.Errorf("64 character name became %q, %d characters, want at most 63", got, len(got))
+	}
+}
+
 // A worktree's running workers hold the database connection they started with,
 // so moving the worktree to another database restarts them onto the new one.
 func TestSetWorktreeDBIsolated_restartsTheWorktreesWorkers(t *testing.T) {
@@ -265,5 +302,38 @@ func TestDropWorktreeDB_fetchesTheFamilyPreset(t *testing.T) {
 	}
 	if err != nil && strings.Contains(err.Error(), "declares no way") {
 		t.Fatalf("the fetched preset's drop must be used, got %v", err)
+	}
+}
+
+// A worktree database recorded before names were capped (MySQL allowed 64) is
+// reused under its own name rather than a new, empty, shortened one.
+func TestSetWorktreeDBIsolated_reusesTheRecordedName(t *testing.T) {
+	writeFamilyOnlyService(t)
+	sitePath, checkout := makeFakeWorktree(t, "feature")
+	parentDB := strings.Repeat("a", 56)
+	for _, d := range []string{sitePath, checkout} {
+		if err := os.WriteFile(filepath.Join(d, ".env"), []byte("DB_HOST=lerd-acmedb-app\nDB_DATABASE="+parentDB+"\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := parentDB + "_feature"
+	if err := config.AddWorktreeDB(config.WorktreeDBEntry{Site: "acme", Branch: "feature", Service: "acmedb-app", DBName: kept}); err != nil {
+		t.Fatal(err)
+	}
+	var created string
+	origCreate, origRestart := createDatabaseFn, restartWorktreeWorkersFn
+	createDatabaseFn = func(_, name string) (bool, error) { created = name; return false, nil }
+	restartWorktreeWorkersFn = func(*config.Site, string) error { return nil }
+	t.Cleanup(func() { createDatabaseFn, restartWorktreeWorkersFn = origCreate, origRestart })
+
+	site := &config.Site{Name: "acme", Path: sitePath, Domains: []string{"acme.test"}}
+	if err := SetWorktreeDBIsolated(site, "feature", true, ""); err != nil {
+		t.Fatalf("SetWorktreeDBIsolated: %v", err)
+	}
+	if created != kept {
+		t.Fatalf("created %q, want the recorded %q", created, kept)
+	}
+	if env := readFile(t, filepath.Join(checkout, ".env")); !strings.Contains(env, "DB_DATABASE="+kept+"\n") {
+		t.Fatalf("worktree .env = %q, want DB_DATABASE=%s", env, kept)
 	}
 }

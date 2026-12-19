@@ -193,6 +193,29 @@ expect_code "$(site_url "$SHOP_DIR")" 200 404
 check_out "11.23 [partial] lerd tools:update brings the tools to their pins" 'composer|mkcert|up to date' lerd tools:update
 check_out "11.34 [partial] lerd status lists podman by its version alone" '^ *. podman [0-9][^ ]*$' lerd status
 
+# The dashboard behind a reverse proxy on a hostname of the user's own (#3065).
+# ws_status <origin>: the status of a websocket handshake carrying that Origin.
+ws_status() {
+	curl -s -o /dev/null -w '%{http_code}\n' --http1.1 --max-time 2 -H 'Host: lerd.dev.example.com' -H "Origin: $1" \
+		-H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+		-H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$api/ws"
+}
+lerd_cfg=$HOME/.config/lerd/config.yaml
+cp "$lerd_cfg" /tmp/lerd-vm-config.yaml
+check_out "11.35 the websocket is refused on a hostname lerd was not told about" '^400$' ws_status https://lerd.dev.example.com
+python3 - "$lerd_cfg" <<'EOF'
+import sys, yaml
+path = sys.argv[1]
+cfg = yaml.safe_load(open(path)) or {}
+cfg.setdefault("ui", {})["trusted_origins"] = ["https://lerd.dev.example.com", "https://*.example.com"]
+yaml.safe_dump(cfg, open(path, "w"), sort_keys=False)
+EOF
+check_out "11.35 and accepted once ui.trusted_origins lists it" '^101$' ws_status https://lerd.dev.example.com
+check_out "11.35 another hostname stays refused" '^400$' ws_status https://evil.example.com
+check_out "11.35 the doctor names an entry it cannot use" 'dashboard trusted origin.*\*\.example\.com' lerd doctor
+cp /tmp/lerd-vm-config.yaml "$lerd_cfg"
+rm -f /tmp/lerd-vm-config.yaml
+
 check "lerd env:check" lerd env:check
 ignore_before=$(cat .gitignore 2>/dev/null)
 check "lerd env:override writes a key" bash -c 'lerd env:override LERD_VM_PROBE=1 && lerd env >/dev/null && grep -q "^LERD_VM_PROBE=1" .env'
@@ -208,6 +231,14 @@ lerd env </dev/null >/dev/null 2>&1
 check "11.24 lerd env:restore round trips" bash -c 'test -f .env.before_lerd && lerd env:restore </dev/null && ! grep -vE "^[[:space:]]*(#|$)" .env.example | grep -vxFf .env'
 cp /tmp/lerd-vm-env .env
 rm -f /tmp/lerd-vm-env
+# A URL the override file pins is the user's, so a TLS flip must not write over it.
+if [ "$(tld)" != localhost ]; then
+	cp .env /tmp/lerd-vm-env && cp .env.lerd_override /tmp/lerd-vm-override
+	check "11.24 [partial] a URL the override file pins survives lerd unsecure and secure" bash -c 'lerd env:override APP_URL=http://localhost:8000 >/dev/null && lerd env </dev/null >/dev/null 2>&1 && lerd unsecure </dev/null >/dev/null 2>&1 && grep -qx "APP_URL=http://localhost:8000" .env && lerd secure </dev/null >/dev/null 2>&1 && grep -qx "APP_URL=http://localhost:8000" .env'
+	lerd secure </dev/null >/dev/null 2>&1
+	cp /tmp/lerd-vm-override .env.lerd_override && cp /tmp/lerd-vm-env .env
+	rm -f /tmp/lerd-vm-env /tmp/lerd-vm-override
+fi
 
 key=$HOME/.ssh/lerd_vm_probe
 [ -f "$key" ] || ssh-keygen -q -t ed25519 -N '' -f "$key"

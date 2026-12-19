@@ -609,11 +609,26 @@ func rustfsProbeAddr(svc config.ServiceConfig) string {
 // server can serve, and a request landing then gets "server context is not
 // ready".
 func rustfsReady(addr string) bool {
-	if addr == "" {
-		return false
+	return addr != "" && answersOK("http://"+addr+"/minio/health/ready")
+}
+
+// declaredReadyURL is where a service's ready_path is asked, on the host port it
+// is published on now, or empty when it declares none.
+func declaredReadyURL(service string) string {
+	svc, err := config.LoadCustomService(service)
+	if err != nil || svc.ReadyPath == "" {
+		return ""
 	}
+	ports := config.HostPortsFor(service)
+	if len(ports) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("http://localhost:%d%s", ports[0], svc.ReadyPath)
+}
+
+func answersOK(url string) bool {
 	client := http.Client{Timeout: time.Second}
-	resp, err := client.Get("http://" + addr + "/minio/health/ready")
+	resp, err := client.Get(url)
 	if err != nil {
 		return false
 	}
@@ -630,11 +645,9 @@ func readyFamily(service string) string {
 	return service
 }
 
-// WaitReady polls until the named service is ready to accept connections, or
-// timeout is reached. Readiness is tested by running a lightweight probe inside
-// the container: mysqladmin ping for mysql, mariadb-admin ping for mariadb,
-// pg_isready for postgres, redis-cli ping for redis. For other services it
-// falls back to waiting until the systemd unit is "active".
+// WaitReady polls until the named service is ready or timeout is reached. The
+// databases are pinged inside their container; others are asked at their
+// ready_path, or without one only waited for until the unit is "active".
 func WaitReady(service string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	unit := "lerd-" + service
@@ -668,6 +681,10 @@ func WaitReady(service string, timeout time.Duration) error {
 		addr := rustfsProbeAddr(config.ServiceConfigFor(service))
 		probe = func() bool { return rustfsReady(addr) }
 	default:
+		if url := declaredReadyURL(service); url != "" {
+			probe = func() bool { return answersOK(url) }
+			break
+		}
 		probe = func() bool {
 			status, _ := UnitStatus(unit)
 			return status == "active"

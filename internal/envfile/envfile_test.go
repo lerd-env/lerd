@@ -443,3 +443,28 @@ func TestReferencesHostWiring_ignoresPortDigitsInsideAValue(t *testing.T) {
 		t.Error("ReferencesHostWiring() = true, want false: no value points at the port")
 	}
 }
+
+// A key the personal .env.lerd_override pins keeps its value when the site is
+// secured or renamed, as it does through lerd env.
+func TestSyncPrimaryDomain_LeavesKeysTheOverrideFileSets(t *testing.T) {
+	dir := t.TempDir()
+	env := "APP_URL=http://localhost:8000\nVITE_REVERB_HOST=acme.test\n"
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(env), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, OverrideFile), []byte("APP_URL=http://localhost:8000\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SyncPrimaryDomain(dir, ".env", "APP_URL", "shop.test", true); err != nil {
+		t.Fatal(err)
+	}
+
+	got, _ := os.ReadFile(filepath.Join(dir, ".env"))
+	if !strings.Contains(string(got), "APP_URL=http://localhost:8000\n") {
+		t.Errorf("the override file's APP_URL was written over:\n%s", got)
+	}
+	if !strings.Contains(string(got), "VITE_REVERB_HOST=shop.test\n") {
+		t.Errorf("a key the override file leaves alone should still follow the domain:\n%s", got)
+	}
+}

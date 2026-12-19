@@ -7,6 +7,38 @@ Lerd uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.0.2] - 2026-12-21
+
+A patch for the 2.0 line: domains that could carry a shell command are refused, and the fixes found since 2.0.1 shipped.
+
+### Security
+
+- **A site's domain can no longer carry a shell command** (#3068, #3079). A framework's setup steps and commands can name the site's domain, and some run through a shell, so a domain holding a character the shell gives a meaning to is now refused, as one holding a quote or a slash already was. A folder called `shop (copy)` links as `shop-copy`. A site an older lerd registered with such a domain keeps it, but it is no longer filled into framework commands, and linking the site again names the character to remove.
+
+### Fixed
+
+- **Full-window panels stay below the macOS desktop app's title strip** (#3136). The Profiler overlay, the full-screen Debug and Tinker panels and a maximised plugin page started under the strip with their headers cut off. They now start below it, and in a browser tab they still reach the top edge.
+- **Host workers find bash on NixOS** (#3134). The Vite worker restarted forever with `env: 'bash': No such file or directory`, since a host worker's PATH had none of NixOS's profile dirs. It now carries `/etc/profiles/per-user/<user>/bin` and `/run/current-system/sw/bin` when they exist, and other distros are unchanged, contributed by @kylekanderson.
+- **A service domain passes WebSocket upgrades through** (#3121). The vhost for a service domain dropped the Upgrade and Connection headers, so a WebSocket server such as Laravel Reverb on its own domain never upgraded, contributed by @ExeQue.
+- **The dashboard updates live behind a reverse proxy** (#3118). Its websocket only accepted a local name, so a dashboard served on a hostname of your own loaded but never updated. `ui.trusted_origins` in `config.yaml` now lists the exact addresses it is opened on, and `lerd doctor` names an entry it cannot use.
+- **`lan:expose` answers on IPv4 again with podman 6.2** (#3116). Podman 6.2 opened the exposed ports for IPv6 only, so a device that resolved a `.test` name to the host's IPv4 address was refused, and so was 127.0.0.1 on the host. Services opened with `lan:services` were affected the same way.
+- **A dashboard on its own port wakes its sleeping service first** (#3113). Typesense Dashboard and Elasticvue were framed straight from their port, so with the service asleep the frame was refused and never tried again. They now open through the waking page like the proxied dashboards, and a service can name the path that says it is ready with `ready_path`.
+- **A paused site's page reloads after Resume** (#3115). Resume brought the site back but the page showed "Failed to fetch", since the browser was not allowed to read the answer. The site's own address may now read the answer to its own resume.
+- **A sleeping site wakes on a wildcard subdomain** (#3111). Opening a multi-tenant app on a tenant subdomain showed the waking page forever without starting its services, and traffic there did not count as activity, so a site used only that way went to sleep while in use.
+- **The queue worker restarts when `.env` moves it to another queue or cache** (#3108). After a switch such as database to redis with `lerd service use`, the running worker stayed on the old one and new jobs waited. Lerd now asks the worker to finish its job and exit so it starts again with the new values, and falls back to the framework's restart command for a worker that does not handle the signal.
+- **A worktree's database name fits the identifier limit** (#3085). A long branch on a site with a longer database name pushed the name past 64 characters, so isolating the worktree failed, and PostgreSQL silently cut it at 63. A name over 63 characters is now cut and ends in a short hash, contributed by @GITSKayDomrose.
+- **The host-proxy env rewrite leaves a domain containing `lerd-` alone** (#3084). A branch like `feature/lerd-fix` turned `APP_URL` into `https://feature-127.0.0.1.acme.test`, since the rewrite of `lerd-<service>` hosts had no hostname boundary, contributed by @GITSKayDomrose.
+- **A LAN share of a branch with no worktree is refused** (#3101). The dashboard opened a port for any branch name and saved it. A worktree removed while shared no longer comes back when the site's shares refresh, and does not stop the others from restarting.
+- **A plain `git worktree add` is set up under its branch** (#3089). The watcher read git's all-zero placeholder HEAD as a commit and set the worktree up detached, contributed by @GITSKayDomrose.
+- **An MCP database restore keeps running when the client gives up** (#3081). The restore ran inside the MCP server, so a client that killed it on a long load left the database half filled or missing. It now runs as its own process, the call answers that it is still running after 45 seconds, and `restore_status` says how it stands.
+- **nginx with high ports needs no port forward or port limit change** (#3071, #3072). On macOS with native PHP, nginx stayed in its container when the port forward was missing even with both ports at 1024 or above. On Linux, `lerd install` lowered the unprivileged port limit to 80 whatever ports nginx used and asked for sudo. Both now only apply when a port is below 1024.
+- **Worktree public shares come back when a site resumes** (#3066). Resuming opened only the site's own public share, so a worktree's public address stayed dead until shared again by hand. `.lerd.local.yaml` that lerd emptied is also written back as plain YAML instead of in braces.
+- **`.env.lerd_override` keeps the URL keys it sets through secure and renames** (#3060). `lerd secure`, `lerd unsecure`, a domain change and the TLD migration wrote over a URL pinned there until the next `lerd env`.
+- **A worktree keeps its `env_overrides` URL through secure, a domain change and `lerd env`** (#3059). Those paths wrote the bare branch domain over the declared value until the watcher put it back.
+- **An empty app key in `env_overrides` keeps the working one** (#3055). An empty key declared there blanked the main checkout's key and a new one was generated, leaving everything the old key encrypted unreadable.
+
+---
+
 ## [2.0.1] - 2026-12-14
 
 A patch for the 2.0 line: a Go toolchain update for five standard library advisories, two dashboard hardening fixes, and the fixes found since 2.0.0 shipped.

@@ -99,6 +99,10 @@ check_out "5.45 mailpit embedded on lerd.localhost answers its API and opens its
 	api=\$(dash_mailpit http://lerd.localhost/_svc/mailpit/api/v1/info)
 	ws=\$(dash_mailpit -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' http://lerd.localhost/_svc/mailpit/api/events)
 	echo api=\$api ws=\$ws cors=\$(podman logs --since \$since lerd-mailpit 2>&1 | grep -c '\[cors\]')"
+# A service on its own domain passes the upgrade too, so a WebSocket server is reachable there.
+lerd service domain mailpit vmmail </dev/null >/dev/null 2>&1
+check_out "5.55 mailpit on its own domain opens its websocket" '^101$' curl -sk -o /dev/null -w '%{http_code}' --max-time 3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "https://vmmail.$(tld)/api/events"
+lerd service domain mailpit --remove </dev/null >/dev/null 2>&1
 
 check_out "lerd service preset spamassassin" "Installed preset|already" lerd service preset spamassassin
 check "lerd service start spamassassin" lerd service start spamassassin
@@ -179,6 +183,20 @@ else
 	podman rm -f vmextdb >/dev/null 2>&1
 	rm -rf "${PROJECTS:?}/vmextdb"
 fi
+
+
+# The loopback rewrite moves lerd-<service> hosts, never a domain that only contains lerd-.
+lp=$PROJECTS/vm-lerd-app
+mkdir -p "$lp"
+printf '#!/usr/bin/env php\n' >"$lp/artisan"
+echo '{"require":{"laravel/framework":"^13.0"}}' >"$lp/composer.json"
+printf 'APP_KEY=base64:dm1leHRkYnZtZXh0ZGJ2bWV4dGRidm1leHRkYnZtZXg=\nAPP_URL=http://localhost\nDB_CONNECTION=sqlite\n' >"$lp/.env"
+printf 'proxy:\n  command: python3 -m http.server 43622\n  port: 43622\n' >"$lp/.lerd.yaml"
+check "a project named vm-lerd-app links as a host-proxy site" bash -c "cd '$lp' && lerd link --yes"
+lhost=$(site_host "$lp")
+check "5.54 lerd env keeps lerd- inside a host-proxy site's own domain" bash -c "cd '$lp' && lerd env --yes </dev/null >/dev/null 2>&1; grep -Eq '^APP_URL=https?://$lhost\$' .env"
+(cd "$lp" && lerd unlink) </dev/null >/dev/null 2>&1
+rm -rf "${PROJECTS:?}/vm-lerd-app"
 lerd service port mysql 3306 </dev/null >/dev/null 2>&1
 check_out "5.14 lerd service expose publishes an extra port" '33061' bash -c 'lerd service expose mysql 33061:3306 >/dev/null 2>&1; podman port lerd-mysql'
 lerd service expose mysql 33061:3306 --remove </dev/null >/dev/null 2>&1
@@ -276,6 +294,12 @@ check_out "5.33 Settings > Snapshots lists it with the engine it lives on" 'befo
 lerd artisan tinker --execute='DB::table("migrations")->delete();' </dev/null >/dev/null 2>&1
 check_out "5.33 snapshot, change, restore, list and rm" 'restored=[1-9].*listed.*removed' bash -c 'lerd db:restore before-change --force >/dev/null 2>&1; echo restored=$(lerd artisan tinker --execute="echo DB::table(\"migrations\")->count();" | tail -1); lerd db:snapshots | grep -q before-change && echo listed; lerd db:snapshot:rm before-change >/dev/null 2>&1; lerd db:snapshots | grep -q before-change || echo removed'
 check_out "5.34 [partial] db:snapshot:auto on, per site, and keep" 'enabled' bash -c "lerd db:snapshot:auto on >/dev/null 2>&1; lerd db:snapshot:auto site '$name' on >/dev/null 2>&1; lerd db:snapshot:auto status; lerd db:snapshot vm-keep >/dev/null 2>&1; lerd db:snapshot:keep vm-keep >/dev/null 2>&1 && echo kept"
+lerd db:snapshot mcp-restore </dev/null >/dev/null 2>&1
+lerd artisan tinker --execute='DB::table("migrations")->delete();' </dev/null >/dev/null 2>&1
+mcp_call db "{\"action\":\"restore\",\"path\":\"$PWD\",\"name\":\"mcp-restore\"}" >/dev/null 2>&1
+check_out "5.53 [partial] MCP restore puts the rows back" '^[1-9]' bash -c 'lerd artisan tinker --execute="echo DB::table(\"migrations\")->count();" </dev/null | tail -1'
+check_out "5.53 [partial] MCP restore_status says done" 'done: restore of snapshot' mcp_call db "{\"action\":\"restore_status\",\"path\":\"$PWD\"}"
+lerd db:snapshot:rm mcp-restore </dev/null >/dev/null 2>&1
 lerd db:snapshot:auto off </dev/null >/dev/null 2>&1
 shell_out=$(pty_run 8 'SELECT 42 AS vm_answer;\nexit\n' lerd db:shell)
 check_out "5.35 lerd db:shell opens an interactive shell" 'vm_answer' printf '%s' "$shell_out"

@@ -3,7 +3,9 @@
 package cli
 
 import (
+	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -288,6 +290,44 @@ func TestWriteHostWorkerUnitFile_toolDirsFollowLerdShims(t *testing.T) {
 	}
 	if !strings.Contains(unit, ":/usr/bin:/bin:") || !strings.Contains(unit, ":"+filepath.Join(home, "go", "bin")+"\n") {
 		t.Errorf("~/go/bin must come after the system dirs; got:\n%s", unit)
+	}
+}
+
+// NixOS has no bash in /usr/bin or /bin, so npm's `env bash` shebang fails
+// unless the unit's fixed PATH also carries the NixOS profiles.
+func TestWriteHostWorkerUnitFile_nixosProfiles(t *testing.T) {
+	u, err := user.Current()
+	if err != nil {
+		t.Skipf("no current user: %v", err)
+	}
+	for _, nixos := range []bool{true, false} {
+		t.Run(fmt.Sprintf("nixos=%v", nixos), func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", tmp)
+			t.Setenv("XDG_DATA_HOME", tmp)
+			t.Setenv("PATH", t.TempDir())
+			root := t.TempDir()
+			old := hostRoot
+			hostRoot = root
+			t.Cleanup(func() { hostRoot = old })
+			want := ":/usr/bin:/bin\n"
+			if nixos {
+				writeFiles(t, root, "etc/profiles/per-user/"+u.Username+"/bin/npm", "run/current-system/sw/bin/bash")
+				want = ":/usr/bin:/bin:" + filepath.Join(root, "etc/profiles/per-user", u.Username, "bin") +
+					":" + filepath.Join(root, "run/current-system/sw/bin") + "\n"
+			}
+
+			if _, err := writeHostWorkerUnitFile("lerd-app-mysite", "App", "mysite", t.TempDir(), "true", "on-failure", "", ""); err != nil {
+				t.Fatalf("writeHostWorkerUnitFile: %v", err)
+			}
+			data, err := os.ReadFile(filepath.Join(tmp, "systemd", "user", "lerd-app-mysite.service"))
+			if err != nil {
+				t.Fatalf("read unit: %v", err)
+			}
+			if unit := string(data); !strings.Contains(unit, want) {
+				t.Errorf("unit PATH must end with %q; got:\n%s", want, unit)
+			}
+		})
 	}
 }
 

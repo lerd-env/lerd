@@ -391,18 +391,22 @@ func readDatagrams(conn net.PacketConn, handle func([]byte)) {
 	}
 }
 
-// resolveHostToSite maps a request host to its idle key. A worktree domain
-// resolves to the worktree's key (so its own traffic wakes the worktree, not the
-// parent site); other hosts resolve to the owning site name. Hosts that belong to
-// no registered site resolve to ok=false and are ignored by the tracker.
+// resolveHostToSite maps a request host to its idle key: the worktree's, so its
+// traffic wakes it and not the parent, or the site's. A subdomain only a wildcard
+// serves belongs to the closest domain above it; ok=false means no site's host.
 func resolveHostToSite(host string) (string, bool) {
-	if wt, ok := wtIndex.lookup(host); ok {
-		return wtKey(wt.Site, wt.Base), true
+	if key, ok := serviceKeyForHost(host); ok {
+		return key, true
 	}
-	if name, ok := siteNameForHost(host); ok {
-		return name, true
+	for _, h := range config.HostAndParents(host) {
+		if wt, ok := wtIndex.lookup(h); ok {
+			return wtKey(wt.Site, wt.Base), true
+		}
+		if site, err := config.FindSiteByDomain(h); err == nil {
+			return site.Name, true
+		}
 	}
-	return serviceKeyForHost(host)
+	return "", false
 }
 
 // serviceKeyForHost maps a service's own domain to its idle key, so traffic to
@@ -422,20 +426,18 @@ func serviceKeyForHost(host string) (string, bool) {
 // already share, while its idle key carries the checkout dir the worker units are
 // named after. Readers ask by branch, so the writer must record by branch.
 func resolveHostToStatsKey(host string) (string, bool) {
-	if wt, ok := wtIndex.lookup(host); ok {
-		return reqstats.Key(wt.Site, wt.Branch), true
-	}
-	return siteNameForHost(host)
-}
-
-// siteNameForHost resolves a non-worktree host to the site that owns it, ok=false
-// when no registered site does.
-func siteNameForHost(host string) (string, bool) {
-	site, err := config.FindSiteByHost(host)
-	if err != nil || site == nil {
+	if _, ok := serviceKeyForHost(host); ok {
 		return "", false
 	}
-	return site.Name, true
+	for _, h := range config.HostAndParents(host) {
+		if wt, ok := wtIndex.lookup(h); ok {
+			return reqstats.Key(wt.Site, wt.Branch), true
+		}
+		if site, err := config.FindSiteByDomain(h); err == nil {
+			return site.Name, true
+		}
+	}
+	return "", false
 }
 
 // seedActiveSites restores each site's last-active time on startup: from the

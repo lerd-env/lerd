@@ -19,6 +19,7 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/siteops"
 )
 
 var (
@@ -187,9 +188,14 @@ func LANShareRefreshIfRunning(siteName string) error {
 		}
 	}
 	entries, err := config.WorktreeLANsForSite(siteName)
-	if err != nil {
+	if err != nil || len(entries) == 0 {
 		return nil
 	}
+	site, err := config.FindSite(siteName)
+	if err != nil {
+		return err
+	}
+	live := liveWorktreeBranches(site)
 	for _, e := range entries {
 		key := worktreeLANServerKey(e.Site, e.Branch)
 		lanShareMu.Lock()
@@ -199,6 +205,10 @@ func LANShareRefreshIfRunning(siteName string) error {
 			continue
 		}
 		closeLANShareServer(key)
+		// The watcher drops a removed worktree's entry; it must not stop the rest.
+		if !live[e.Branch] {
+			continue
+		}
 		if _, err := LANShareStartWorktree(e.Site, e.Branch); err != nil {
 			return fmt.Errorf("restarting worktree share %s/%s: %w", e.Site, e.Branch, err)
 		}
@@ -374,7 +384,10 @@ func LANShareStartWorktree(siteName, branch string) (int, error) {
 		return 0, errShareBusy
 	}
 
-	worktreeDomain := branch + "." + site.PrimaryDomain()
+	worktreeDomain, err := siteops.WorktreeDomain(site, branch)
+	if err != nil {
+		return 0, err
+	}
 
 	port := 0
 	if entry, found, err := config.FindWorktreeLAN(siteName, branch); err == nil && found {
