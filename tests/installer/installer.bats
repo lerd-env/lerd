@@ -781,7 +781,7 @@ stub_release_download() {
   URLS="$BATS_TEST_TMPDIR/urls"
   touch "$BATS_TEST_TMPDIR/lerd"
   fetch() { echo "$1" >>"$URLS"; tar -czf "$2" -C "$BATS_TEST_TMPDIR" lerd; }
-  fetch_stdout() { echo "$1" >>"$URLS"; }
+  fetch_marker() { echo "$1" >>"$URLS"; }
   detect_os() { echo linux; }
 }
 
@@ -802,9 +802,19 @@ stub_release_download() {
 @test "download_binary installs even when install-wsl.txt is missing" {
   stub_release_download
   is_wsl() { return 0; }
-  fetch_stdout() { return 22; }
+  fetch_marker() { return 22; }
   run download_binary 1.0.0 amd64 "$BATS_TEST_TMPDIR"
   [ "$status" -eq 0 ]
+}
+
+# The archive is already in place, so a stalled marker request must not hold
+# the install up: one try, five seconds at most.
+@test "fetch_marker gives up after five seconds without retrying" {
+  _download_tool() { echo curl; }
+  curl() { echo "$@" >"$BATS_TEST_TMPDIR/args"; }
+  fetch_marker https://example.invalid/install-wsl.txt
+  grep -q -- "--max-time 5" "$BATS_TEST_TMPDIR/args"
+  ! grep -q -- "--retry" "$BATS_TEST_TMPDIR/args"
 }
 
 @test "is_wsl true on a WSL kernel" {
