@@ -1373,6 +1373,9 @@ Other surfaces:
       the dashboard's System health pill stays Healthy, not Attention
 - [ ] With more than 50 notifications recorded, the bell lists them all, up to
       200, and its unread count goes past 50
+- [ ] On macOS, by hand, in the desktop app: the Profiler, full-screen Debug
+      and Tinker and a maximised plugin page start below the title strip with
+      their headers whole, and in a browser tab they still reach the top edge
 
 ---
 
