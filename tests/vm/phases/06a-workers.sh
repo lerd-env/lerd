@@ -26,6 +26,16 @@ check "lerd worker start vite" lerd worker start vite
 check "vite is running" wait_for 30 unit_active "lerd-vite-$name"
 check "lerd worker stop vite" lerd worker stop vite
 check "6.4 worker start/stop for a non-queue worker" bash -c "! systemctl --user is-active --quiet lerd-vite-$name"
+# NixOS keeps bash in its profiles, not /usr/bin, so a host worker's PATH must
+# carry them. The guest fakes the system profile and drops it again after.
+if [ "$(uname)" != Linux ] || [ -e /run/current-system ] || ! sudo -n mkdir -p /run/current-system/sw/bin 2>/dev/null; then
+	skip "6.69 a NixOS profile dir joins a host worker's PATH" "needs Linux, passwordless sudo and no real NixOS profile"
+else
+	lerd worker start vite >/dev/null 2>&1
+	check "6.69 a NixOS profile dir joins a host worker's PATH" grep -q '/usr/bin:/bin:/run/current-system/sw/bin' "$HOME/.config/systemd/user/lerd-vite-$name.service"
+	lerd worker stop vite >/dev/null 2>&1
+	sudo -n rm -rf /run/current-system
+fi
 
 # Horizon and Reverb commands come from the package definitions once a project
 # requires the package. Horizon supersedes the plain queue worker, so they get
