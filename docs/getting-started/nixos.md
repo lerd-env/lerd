@@ -258,6 +258,10 @@ systemctl --user is-active lerd-ui lerd-watcher       # → active
 
 Editing the unit files instead won't survive, `lerd install` regenerates them from embedded templates, so the symlink is the durable fix.
 
+### Vite or another host worker fails with `env: 'bash': No such file or directory`
+
+Host workers run with a fixed `PATH`, and NixOS has no `bash` in `/usr/bin` or `/bin`. Lerd adds `/etc/profiles/per-user/<you>/bin` and `/run/current-system/sw/bin` to that `PATH` when they exist. A unit written by an older lerd still has the short one, so start the worker again to rewrite it, for example `lerd worker start vite`.
+
 ### A container won't start (`start lerd-… failed`)
 
 Check the user service directly:
