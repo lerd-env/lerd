@@ -304,3 +304,36 @@ func TestDropWorktreeDB_fetchesTheFamilyPreset(t *testing.T) {
 		t.Fatalf("the fetched preset's drop must be used, got %v", err)
 	}
 }
+
+// A worktree database recorded before names were capped (MySQL allowed 64) is
+// reused under its own name rather than a new, empty, shortened one.
+func TestSetWorktreeDBIsolated_reusesTheRecordedName(t *testing.T) {
+	writeFamilyOnlyService(t)
+	sitePath, checkout := makeFakeWorktree(t, "feature")
+	parentDB := strings.Repeat("a", 56)
+	for _, d := range []string{sitePath, checkout} {
+		if err := os.WriteFile(filepath.Join(d, ".env"), []byte("DB_HOST=lerd-acmedb-app\nDB_DATABASE="+parentDB+"\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := parentDB + "_feature"
+	if err := config.AddWorktreeDB(config.WorktreeDBEntry{Site: "acme", Branch: "feature", Service: "acmedb-app", DBName: kept}); err != nil {
+		t.Fatal(err)
+	}
+	var created string
+	origCreate, origRestart := createDatabaseFn, restartWorktreeWorkersFn
+	createDatabaseFn = func(_, name string) (bool, error) { created = name; return false, nil }
+	restartWorktreeWorkersFn = func(*config.Site, string) error { return nil }
+	t.Cleanup(func() { createDatabaseFn, restartWorktreeWorkersFn = origCreate, origRestart })
+
+	site := &config.Site{Name: "acme", Path: sitePath, Domains: []string{"acme.test"}}
+	if err := SetWorktreeDBIsolated(site, "feature", true, ""); err != nil {
+		t.Fatalf("SetWorktreeDBIsolated: %v", err)
+	}
+	if created != kept {
+		t.Fatalf("created %q, want the recorded %q", created, kept)
+	}
+	if env := readFile(t, filepath.Join(checkout, ".env")); !strings.Contains(env, "DB_DATABASE="+kept+"\n") {
+		t.Fatalf("worktree .env = %q, want DB_DATABASE=%s", env, kept)
+	}
+}
