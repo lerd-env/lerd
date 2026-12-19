@@ -85,6 +85,8 @@ var loopbackOnlySiteSubactions = []string{
 	"/project:app-remove",
 	"/project:entry",
 	"/project:values",
+	// Shared overrides writes .lerd.yaml and runs lerd env in the site.
+	"/env-overrides",
 }
 
 // isLoopbackOnlyPath reports whether the given URL path is in either the

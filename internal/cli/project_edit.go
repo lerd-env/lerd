@@ -383,6 +383,8 @@ func SwitchProjectEntry(dir, app string, confirm func(msg string) bool) error {
 			return errors.New("the entry stays " + root.Entry())
 		}
 		feedback.Begin()
+		relinkApprovedCommands = projectDevCommands(dir, root.Project)
+		defer func() { relinkApprovedCommands = nil }()
 		if err := eachProjectSite(dir, root, unlinkProjectAppFn); err != nil {
 			return err
 		}
@@ -392,6 +394,17 @@ func SwitchProjectEntry(dir, app string, confirm func(msg string) bool) error {
 	}
 	feedback.Begin()
 	return projectLinkFn(dir, next)
+}
+
+// projectDevCommands maps each linked app under dir to the dev command it runs.
+func projectDevCommands(dir, project string) map[string]string {
+	out := map[string]string{}
+	for _, s := range projectSites(project) {
+		if s.HostCommand != "" && (config.SamePath(dir, s.Path) || config.InsideDir(dir, s.Path)) {
+			out[s.Path] = s.HostCommand
+		}
+	}
+	return out
 }
 
 // unlinkProjectAppFn is UnlinkSite; a seam so tests unlink nothing.

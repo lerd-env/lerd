@@ -62,6 +62,13 @@ func TestSiteEnvOverrides(t *testing.T) {
 	}
 
 	before, _ := os.ReadFile(file)
+	remote := httptest.NewRequest(http.MethodPost, "/api/sites/blog.test/env-overrides", strings.NewReader(`{"values":{"X":"y"}}`))
+	remote.RemoteAddr = "203.0.113.9:54321"
+	rec = httptest.NewRecorder()
+	handleSiteAction(rec, remote)
+	if after, _ := os.ReadFile(file); !strings.Contains(rec.Body.String(), "full access") || string(after) != string(before) || len(ranIn) != 1 {
+		t.Errorf("a remote save answered %q, want it refused with nothing written", rec.Body.String())
+	}
 	if body := postJSON(t, "/api/sites/blog.test/env-overrides", `{"values":{"BAD KEY":"x"}}`); !strings.Contains(body, "BAD KEY") {
 		t.Errorf("a bad key answered %q, want it named", body)
 	}

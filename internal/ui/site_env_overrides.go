@@ -39,6 +39,10 @@ func handleSiteEnvOverrides(w http.ResponseWriter, r *http.Request, domain strin
 // handleSiteEnvOverridesSave serves POST /api/sites/{domain}/env-overrides. It
 // replaces the site's env_overrides whole, then streams lerd env, which writes them.
 func handleSiteEnvOverridesSave(w http.ResponseWriter, r *http.Request, site *config.Site) {
+	if !hasHostActionAuthority(r) {
+		writeJSON(w, SiteActionResponse{Error: "saving overrides needs full access"})
+		return
+	}
 	var body siteEnvOverrides
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 		writeJSON(w, SiteActionResponse{Error: "invalid body: " + err.Error()})

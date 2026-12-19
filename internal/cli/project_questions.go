@@ -588,15 +588,15 @@ func projectConfigFromAnswers(cwd string, defaults *config.ProjectConfig, a Proj
 		nodeVersion = defaults.NodeVersion
 	}
 
-	cfg := &config.ProjectConfig{
-		PublicDir:     defaults.PublicDir,
-		Secured:       persistedSecured(a.Secured, httpsAvailable, defaults.Secured),
-		AppURL:        defaults.AppURL,
-		Domains:       defaults.Domains,
-		NodeVersion:   nodeVersion,
-		CustomWorkers: defaults.CustomWorkers,
-		AppName:       defaults.AppName,
-	}
+	// Start from the file as it is and clear only what the questions own, so
+	// keys they never ask about (instances, env_overrides, stripe...) survive.
+	kept := *defaults
+	cfg := &kept
+	cfg.PHPVersion, cfg.Framework, cfg.FrameworkVersion, cfg.FrameworkDef = "", "", "", nil
+	cfg.Services, cfg.Workers, cfg.Container, cfg.Proxy = nil, nil, nil, nil
+	cfg.Runtime, cfg.RuntimeWorker = "", false
+	cfg.Secured = persistedSecured(a.Secured, httpsAvailable, defaults.Secured)
+	cfg.NodeVersion = nodeVersion
 
 	switch a.Kind {
 	case ProjectKindProxy:

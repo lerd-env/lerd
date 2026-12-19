@@ -129,6 +129,35 @@ func TestProjectQuestionsKeepGuessedServicesOutWhileParked(t *testing.T) {
 	}
 }
 
+// Saving answers replaces only what the questions own: instances, overrides and
+// other keys already in .lerd.yaml survive, as adding an app to a project saves
+// answers into a folder that may already carry them.
+func TestSaveProjectAnswersKeepsKeysTheQuestionsDoNotOwn(t *testing.T) {
+	isolateSetupPlan(t)
+	dir := t.TempDir()
+	writePlanFixture(t, dir, map[string]string{
+		"composer.json": `{"require":{}}`,
+		".lerd.yaml":    "php_version: \"8.2\"\nenv_overrides:\n  API_URL: https://example.invalid\ninstances:\n  eu:\n    env:\n      REGION: eu\n",
+	})
+
+	if err := SaveProjectAnswers(dir, ProjectAnswers{Kind: ProjectKindPHP, PHPVersion: "8.3"}); err != nil {
+		t.Fatalf("SaveProjectAnswers: %v", err)
+	}
+	saved, err := config.LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.PHPVersion != "8.3" {
+		t.Errorf("php_version = %q, want the answer 8.3", saved.PHPVersion)
+	}
+	if saved.EnvOverrides["API_URL"] != "https://example.invalid" {
+		t.Errorf("env_overrides = %v, want API_URL kept", saved.EnvOverrides)
+	}
+	if _, ok := saved.Instances["eu"]; !ok {
+		t.Errorf("instances = %v, want eu kept", saved.Instances)
+	}
+}
+
 // Answers become .lerd.yaml, which is what link then applies: the same file the
 // terminal wizard writes, so a project configured from the dashboard is
 // portable and re-linkable exactly like one configured on a terminal.

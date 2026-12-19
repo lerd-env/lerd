@@ -55,6 +55,9 @@ type Policy struct {
 	// rewrite, the container hosts file and nginx — to the caller, so a batch of
 	// links does that work once at the end instead of once per project.
 	DeferPublish bool
+	// ApprovedCommands maps a site's directory to the dev command it was approved for
+	// before a project change unlinked it, so the relink needs no new consent.
+	ApprovedCommands map[string]string
 }
 
 // CLIPolicy is the policy for a user-invoked `lerd link`: everything is

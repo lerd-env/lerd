@@ -180,9 +180,23 @@ func TestSwitchProjectEntry(t *testing.T) {
 	var unlinked []string
 	unlinkProjectAppFn = func(name string) error { unlinked = append(unlinked, name); return config.RemoveSite(name) }
 	var relinkedEntry string
-	projectLinkFn = func(_ string, r *config.ProjectRoot) error { relinkedEntry = r.Entry(); return nil }
+	var relinkApproved map[string]string
+	projectLinkFn = func(_ string, r *config.ProjectRoot) error {
+		relinkedEntry, relinkApproved = r.Entry(), linkPolicy("").ApprovedCommands
+		return nil
+	}
 	read := func() string { data, _ := os.ReadFile(filepath.Join(dir, ".lerd.yaml")); return string(data) }
 	before := read()
+	// A proxy app's approved dev command carries over its unlink, so the relink
+	// can start it without a terminal to ask on.
+	web, err := config.FindSite("acme-web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	web.HostCommand = "npm run dev"
+	if err := config.AddSite(*web); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := SwitchProjectEntry(dir, "web", func(string) bool { return false }); err == nil || unlinked != nil || read() != before {
 		t.Fatalf("declined: err = %v, unlinked %v, want nothing changed", err, unlinked)
@@ -196,6 +210,9 @@ func TestSwitchProjectEntry(t *testing.T) {
 	}
 	if r, _ := projectRootAt(dir); r.Entry() != "web" {
 		t.Errorf("entry = %s, want web written", r.Entry())
+	}
+	if relinkApproved[web.Path] != "npm run dev" || relinkApprovedCommands != nil {
+		t.Errorf("relink approvals = %v, left set %v; want web's command approved for the relink only", relinkApproved, relinkApprovedCommands)
 	}
 
 	// web taking the domain back is no clash, but an instance of the new entry
