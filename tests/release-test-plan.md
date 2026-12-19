@@ -889,6 +889,8 @@ The store's package layer sits under the definitions:
       `queue:stop` / `queue:start`, and a job already running finishes first
 - [ ] Opening sleeping Typesense Dashboard from the sidebar shows the waking
       page, then the dashboard already logged in, not its login form
+- [ ] Linux: with `/run/current-system/sw/bin` present, as on NixOS, `lerd worker
+      start vite` writes it into the unit's `PATH` after `/usr/bin:/bin`
 
 ---
 
