@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strings"
 
@@ -126,6 +127,26 @@ WantedBy=default.target
 
 const defaultNodeVersion = "22"
 
+// hostRoot is where nixosBinDirs looks for the NixOS profiles. A var for tests.
+var hostRoot = "/"
+
+// nixosBinDirs returns the NixOS profile bin dirs present under root, the user's
+// first. NixOS keeps bash and the rest of the system's tools there rather than in
+// /usr/bin, so a fixed PATH without them cannot run npm. Empty on other distros.
+func nixosBinDirs(root string) []string {
+	candidates := []string{filepath.Join(root, "run/current-system/sw/bin")}
+	if u, err := user.Current(); err == nil {
+		candidates = append([]string{filepath.Join(root, "etc/profiles/per-user", u.Username, "bin")}, candidates...)
+	}
+	var dirs []string
+	for _, d := range candidates {
+		if fileExists(d) {
+			dirs = append(dirs, d)
+		}
+	}
+	return dirs
+}
+
 // writeHostWorkerUnitFile writes a systemd service unit for a worker that runs
 // on the host rather than inside a container. Node projects run through fnm so
 // the right Node version is used (Vite, Nest, etc.); a host-proxy site in any
@@ -147,6 +168,7 @@ func writeHostWorkerUnitFile(unitName, label, siteName, sitePath, command, resta
 	toolDirs, fallbackDirs := hostToolDirs(sitePath, home, "/")
 	pathDirs = append(pathDirs, toolDirs...)
 	pathDirs = append(pathDirs, filepath.Join(home, ".local", "bin"), "/usr/local/bin", "/usr/bin", "/bin")
+	pathDirs = append(pathDirs, nixosBinDirs(hostRoot)...)
 	envPath := strings.Join(append(pathDirs, fallbackDirs...), ":")
 
 	shellCommand := command
