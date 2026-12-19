@@ -61,8 +61,10 @@ upgrade_out=$(yes | lerd update $flag 2>&1)
 echo "$upgrade_out"
 after=$(lerd --version | awk '{print $3}')
 check "12.4 lerd update upgrades without a reinstall" test "$after" != "$before"
-# Only lerd update fetches update.txt; its download count separates updates from installs.
-check "12.24 the release lerd update moved to carries update.txt" curl -fsSL -o /dev/null "https://github.com/lerd-env/lerd/releases/download/v$after/update.txt"
+# Only lerd update fetches its marker; the download count separates updates from installs.
+marker="update-$(uname -s | tr '[:upper:]' '[:lower:]').txt"
+grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null && marker=update-wsl.txt
+check "12.24 the release lerd update moved to carries $marker" curl -fsSL -o /dev/null "https://github.com/lerd-env/lerd/releases/download/v$after/$marker"
 # Every check below judges an upgrade; with none there is nothing to judge.
 if [ "$after" = "$before" ]; then
 	for i in 12.5 12.6 12.7 12.8 12.9 12.10 12.11 12.12; do _fail "$i" "no upgrade happened (still $before); LERD_CHANNEL=beta upgrades to a pre-release"; done

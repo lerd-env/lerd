@@ -604,6 +604,12 @@ download_binary() {
   if ! tar -xzf "${destdir}/${filename}" -C "$destdir" 2>&1; then
     die "Failed to extract archive: ${filename}"
   fi
+
+  # WSL downloads the same archive as native Linux; this marker's download count
+  # tells the two apart. A release without it must not stop the install.
+  if is_wsl; then
+    fetch_stdout "https://github.com/${REPO}/releases/download/v${version}/install-wsl.txt" >/dev/null 2>&1 || true
+  fi
 }
 
 # The version of the installed binary, prerelease and all, without the

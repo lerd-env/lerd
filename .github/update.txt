@@ -1,1 +1,0 @@
-Fetched by `lerd update` so this asset's download count tells updates apart from new installs.

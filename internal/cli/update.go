@@ -680,9 +680,15 @@ func downloadReleaseBinary(version string) (string, func(), error) {
 	return tmp, cleanup, nil
 }
 
-// updateMarkerAsset is a release asset only `lerd update` fetches, so its
-// GitHub download count separates updates from new installs.
-const updateMarkerAsset = "update.txt"
+// updateMarkerAsset names the release asset only `lerd update` fetches. Its
+// GitHub download count separates updates from new installs, per platform,
+// since native Linux and WSL download the same archive.
+func updateMarkerAsset(goos string, wsl bool) string {
+	if wsl {
+		return "update-wsl.txt"
+	}
+	return "update-" + goos + ".txt"
+}
 
 // downloadArchive fetches the release archive, trying each download base in
 // order until one succeeds, and returns an aggregated error if none do.
@@ -694,7 +700,7 @@ func downloadArchive(ver, filename, archive string) error {
 			errs = append(errs, fmt.Sprintf("%s: %v", url, err))
 			continue
 		}
-		fetchUpdateMarker(fmt.Sprintf("%s/v%s/%s", base, ver, updateMarkerAsset))
+		fetchUpdateMarker(fmt.Sprintf("%s/v%s/%s", base, ver, updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide)))
 		return nil
 	}
 	return fmt.Errorf("download failed: %s", strings.Join(errs, "; "))

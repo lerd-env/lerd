@@ -775,6 +775,38 @@ _offered() {
   ! default_yes "maybe"
 }
 
+# Native Linux and WSL download the same archive; this marker is what tells a
+# WSL install apart in the release download counts.
+stub_release_download() {
+  URLS="$BATS_TEST_TMPDIR/urls"
+  touch "$BATS_TEST_TMPDIR/lerd"
+  fetch() { echo "$1" >>"$URLS"; tar -czf "$2" -C "$BATS_TEST_TMPDIR" lerd; }
+  fetch_stdout() { echo "$1" >>"$URLS"; }
+  detect_os() { echo linux; }
+}
+
+@test "download_binary fetches install-wsl.txt on WSL" {
+  stub_release_download
+  is_wsl() { return 0; }
+  download_binary 1.0.0 amd64 "$BATS_TEST_TMPDIR"
+  grep -qx "https://github.com/${REPO}/releases/download/v1.0.0/install-wsl.txt" "$URLS"
+}
+
+@test "download_binary skips install-wsl.txt on native Linux" {
+  stub_release_download
+  is_wsl() { return 1; }
+  download_binary 1.0.0 amd64 "$BATS_TEST_TMPDIR"
+  ! grep -q install-wsl.txt "$URLS"
+}
+
+@test "download_binary installs even when install-wsl.txt is missing" {
+  stub_release_download
+  is_wsl() { return 0; }
+  fetch_stdout() { return 22; }
+  run download_binary 1.0.0 amd64 "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 0 ]
+}
+
 @test "is_wsl true on a WSL kernel" {
   OSRELEASE_FILE="$BATS_TMPDIR/osrelease-$$"
   echo "6.18.33.2-microsoft-standard-WSL2" > "$OSRELEASE_FILE"

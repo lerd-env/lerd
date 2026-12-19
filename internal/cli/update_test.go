@@ -319,9 +319,27 @@ func TestDownloadReleaseBinary_fetchesUpdateMarker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "/v0.1.0/" + updateMarkerAsset
+	want := "/v0.1.0/" + updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide)
 	if !reflect.DeepEqual(paths[len(paths)-1:], []string{want}) {
 		t.Errorf("requests = %v, want the last one to be %s", paths, want)
+	}
+}
+
+// Linux under WSL counts apart from native Linux, though both fetch the same archive.
+func TestUpdateMarkerAsset(t *testing.T) {
+	cases := []struct {
+		goos string
+		wsl  bool
+		want string
+	}{
+		{"linux", false, "update-linux.txt"},
+		{"linux", true, "update-wsl.txt"},
+		{"darwin", false, "update-darwin.txt"},
+	}
+	for _, c := range cases {
+		if got := updateMarkerAsset(c.goos, c.wsl); got != c.want {
+			t.Errorf("updateMarkerAsset(%q, %v) = %q, want %q", c.goos, c.wsl, got, c.want)
+		}
 	}
 }
 
