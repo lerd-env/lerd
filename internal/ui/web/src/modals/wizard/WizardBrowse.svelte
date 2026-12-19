@@ -11,8 +11,12 @@
     linked?: Record<string, string>;
     onnavigate: (dir: string) => void;
     onerror?: (message: string) => void;
+    // A folder the browser never leaves, as a project's apps stay in its repository.
+    root?: string;
   }
-  let { dir, linked = {}, onnavigate, onerror }: Props = $props();
+  let { dir, linked = {}, onnavigate, onerror, root = '' }: Props = $props();
+
+  const inside = (path: string) => !root || path === root || path.startsWith(root + '/');
 
   let current = $state('');
   let dirs = $state<Array<{ name: string; path: string }>>([]);
@@ -26,7 +30,7 @@
         onerror?.(res.error);
         return;
       }
-      dirs = res.dirs;
+      dirs = res.dirs.filter((d) => inside(d.path));
       current = res.current;
       onnavigate(res.current);
     } finally {

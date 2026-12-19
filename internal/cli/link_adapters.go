@@ -77,8 +77,13 @@ func linkPolicy(name string) linker.Policy {
 	// The wizard pre-approves the command the user just chose, so the link it
 	// triggers treats that as consent already given.
 	p.AssumeYes = hostProxyApproved(p.AssumeYes)
+	p.ApprovedCommands = relinkApprovedCommands
 	return p
 }
+
+// relinkApprovedCommands holds the dev commands of apps a project change
+// unlinked, by directory, so their relink keeps the consent they had.
+var relinkApprovedCommands map[string]string
 
 // ensureLinkPHP brings a version up and waits for its container, since the env and
 // setup steps that follow a link exec into it straight away.

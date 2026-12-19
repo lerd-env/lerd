@@ -5,9 +5,10 @@
   import DetailButton from '$components/DetailButton.svelte';
   import Dropdown from '$components/Dropdown.svelte';
   import Icon from '$components/Icon.svelte';
-  import Toggle from '$components/Toggle.svelte';
   import { closeModal } from '$stores/modals';
   import { sites, isGroupSecondary, type Site } from '$stores/sites';
+  import { accessMode } from '$stores/accessMode';
+  import ProjectApps from './ProjectApps.svelte';
   import {
     assignGroup,
     unassignGroup,
@@ -47,11 +48,18 @@
     }))
   );
   const ungrouped = $derived(!current.group);
+
   const pickMainSite = $derived($sites.find((x) => x.domain === pickMain));
 
   // For an ungrouped site the modal can either make it the group main (add
-  // secondaries under it) or make it a secondary of another site.
-  let mode = $state<'main' | 'secondary'>('main');
+  // secondaries under it), make it a secondary of another site, or, with full
+  // control, start a project with it as the entry.
+  let mode = $state<'main' | 'secondary' | 'project'>('main');
+  const modes = $derived([
+    { id: 'main', label: m.group_modeMain() },
+    { id: 'secondary', label: m.group_modeSecondary() },
+    ...($accessMode.localControl ? [{ id: 'project', label: m.group_modeProject() }] : [])
+  ]);
 
   let pickDomain = $state('');
   let pickMain = $state('');
@@ -165,10 +173,24 @@
   async function dissolve() {
     await runAction(() => dissolveGroup(current), m.group_toastDissolved());
   }
+  let addingApp = $state(false);
 </script>
 
-<Modal open title={m.group_title()} onclose={closeModal}>
-  {#if asSecondary}
+{#snippet sharedDbRow()}
+  <label class="flex items-center gap-2 pt-1 text-xs text-gray-600 dark:text-gray-400 cursor-pointer select-none" title={m.group_shareMainDbTitle()}>
+    <input type="checkbox" checked={Boolean(current.group_shared_db)} disabled={action.loading} onchange={() => toggleSharedDB(current)} class="accent-lerd-red" />
+    {m.group_shareMainDb()}
+  </label>
+{/snippet}
+
+<Modal open title={current.project ? m.group_projectTitle({ project: current.project }) : m.group_title()} onclose={closeModal}>
+  {#if current.project}
+    <ProjectApps site={current} {action} bind:browsing={addingApp} />
+    <!-- While an app is added, its own database choice is the only one shown. -->
+    {#if asSecondary && !addingApp}
+      <div class="px-5 pb-4">{@render sharedDbRow()}</div>
+    {/if}
+  {:else if asSecondary}
     <div class="px-5 py-4 space-y-3">
       <p class="text-sm text-gray-600 dark:text-gray-300">
         {m.group_secondaryOfLabel()}
@@ -188,16 +210,7 @@
           onclick={saveSelfLabel}
           disabled={action.loading || !selfLabel.trim()}>{m.common_save()}</DetailButton>
       </div>
-      <div class="flex items-center justify-between gap-2 pt-1">
-        <span class="text-sm text-gray-600 dark:text-gray-300">{m.group_shareMainDb()}</span>
-        <Toggle
-          on={Boolean(current.group_shared_db)}
-          tone="violet"
-          loading={action.loading}
-          disabled={action.loading}
-          title={m.group_shareMainDbTitle()}
-          onclick={() => toggleSharedDB(current)} />
-      </div>
+      {@render sharedDbRow()}
     </div>
     <div class="px-5 py-3 border-t border-gray-100 dark:border-lerd-border flex justify-end">
       <DetailButton tone="danger" onclick={unassignSelf} disabled={action.loading}>{m.group_ungroupSite()}</DetailButton>
@@ -205,9 +218,9 @@
   {:else}
     {#if ungrouped}
       <div class="px-5 pt-4 flex gap-1.5">
-        {#each [{ id: 'main', label: m.group_modeMain() }, { id: 'secondary', label: m.group_modeSecondary() }] as opt (opt.id)}
+        {#each modes as opt (opt.id)}
           <button
-            onclick={() => (mode = opt.id as 'main' | 'secondary')}
+            onclick={() => (mode = opt.id as 'main' | 'secondary' | 'project')}
             class="flex-1 text-xs font-medium px-3 py-1.5 rounded-sm border transition-colors {mode === opt.id
               ? 'border-lerd-red/40 bg-lerd-red/10 text-lerd-red'
               : 'border-gray-200 dark:border-lerd-border text-gray-600 dark:text-gray-400 hover:border-lerd-red/30'}"
@@ -218,7 +231,9 @@
       </div>
     {/if}
 
-    {#if !ungrouped || mode === 'main'}
+    {#if ungrouped && mode === 'project'}
+      <ProjectApps site={current} {action} />
+    {:else if !ungrouped || mode === 'main'}
     <div class="px-5 py-4 space-y-2 max-h-64 overflow-y-auto">
       {#if current.multi_tenant}
         <div class="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 rounded-sm px-2 py-1.5">

@@ -267,6 +267,7 @@ func main() {
 	root.AddCommand(cli.NewShareNgrokArgsCmd())
 	root.AddCommand(cli.NewDomainCmd())
 	root.AddCommand(cli.NewInstanceCmd())
+	root.AddCommand(cli.NewProjectCmd())
 	root.AddCommand(cli.NewGroupCmd())
 	root.AddCommand(cli.NewWorkspaceCmd())
 	root.AddCommand(cli.NewFrameworkCmd())
@@ -654,6 +655,10 @@ func newWatchCmd() *cobra.Command {
 								fmt.Printf("[WARN] nginx reload: %v\n", err)
 							}
 						}
+						// Containers resolve a worktree's domains only through this file.
+						if err := podman.WriteContainerHosts(); err != nil {
+							fmt.Printf("[WARN] container hosts file: %v\n", err)
+						}
 						// Teach the access feed the new domain now, so the worktree's
 						// first request lands in its request timing rather than nowhere.
 						watcher.RefreshWorktreeIndex()
@@ -695,6 +700,9 @@ func newWatchCmd() *cobra.Command {
 							if err := webserver.Reload(); err != nil {
 								fmt.Printf("[WARN] nginx reload: %v\n", err)
 							}
+						}
+						if err := podman.WriteContainerHosts(); err != nil {
+							fmt.Printf("[WARN] container hosts file: %v\n", err)
 						}
 						cli.DropOrphanedWorktreeLANShares(site, liveBranchesForSite(site))
 						refreshFrankenPHPWorktreeMounts(site)
@@ -806,6 +814,7 @@ func newWatchCmd() *cobra.Command {
 			// Watch key site config files and signal queue:restart on change.
 			go func() {
 				var instances cli.InstanceWatch
+				var projects cli.ProjectWatch
 				err := watcher.WatchSiteFiles(
 					func() []string {
 						reg, err := config.LoadSites()
@@ -819,10 +828,16 @@ func newWatchCmd() *cobra.Command {
 								instances.Seed(s)
 							}
 						}
-						return paths
+						return append(paths, projects.Roots()...)
 					},
 					2*time.Second,
 					func(sitePath string) {
+						// An edit to a project's apps: applies as lerd link at its root would.
+						if changed, err := projects.Apply(sitePath); err != nil {
+							fmt.Printf("[WARN] applying the apps of the project at %s: %v\n", sitePath, err)
+						} else if changed {
+							eventbus.Default.Publish(eventbus.KindSites)
+						}
 						site, err := config.FindSiteByPath(sitePath)
 						if err != nil {
 							return

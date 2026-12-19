@@ -40,6 +40,10 @@ var (
 // the user's explicit action is the consent.
 var linkAssumeYes bool
 
+// linkSiteName names the site a link registers without choosing its domain,
+// as a project link does for each of its apps.
+var linkSiteName string
+
 // presetVersionSuffix returns " (5.7)" for a non-empty version, otherwise "".
 func presetVersionSuffix(version string) string {
 	if version == "" {
@@ -74,6 +78,18 @@ func runLinkOrInit(args []string) error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
+	}
+	if root, err := projectRootAt(cwd); err != nil {
+		return err
+	} else if root != nil {
+		if len(args) > 0 {
+			return fmt.Errorf("%s is the root of project %q, whose .lerd.yaml sets its domain; link it without one", cwd, root.Project)
+		}
+		return runProjectLink(cwd, root)
+	}
+	if note := monorepoRootNote(cwd, args); note != "" {
+		feedback.Note(note)
+		return nil
 	}
 	// IsEmpty (not file existence) so a present-but-empty .lerd.yaml still routes
 	// to the wizard, matching what runLink's old empty-project branch did.
@@ -158,6 +174,12 @@ func runLink(args []string) error {
 		requested = args[0]
 	}
 	policy := linkPolicy(requested)
+	policy.SiteName = linkSiteName
+	// A project's app keeps the name the project gave it when linked from its
+	// own directory, as any site keeps its registration on a re-link.
+	if existing, err := config.FindSiteByPath(cwd); err == nil && policy.SiteName == "" && existing.Project != "" {
+		policy.SiteName = existing.Name
+	}
 	plan, err := linker.Resolve(cwd, cfg, policy)
 	if err != nil {
 		return err
@@ -208,7 +230,9 @@ func runLink(args []string) error {
 	// satisfy fails composer install, which is the first thing setup runs.
 	warnMissingExtensions(cwd, site.Name, site.PHPVersion, cfg)
 
-	if hint, suggest := linkNextStep(linkSkipSetupPrompt); suggest {
+	// A monorepo's root has nothing to set up; its next step is the project the
+	// summary just pointed to.
+	if hint, suggest := linkNextStep(linkSkipSetupPrompt || len(monorepoApps(site)) > 0); suggest {
 		if isInteractive() {
 			if feedback.Confirm("Run lerd setup?", true) {
 				if err := runSetup(false, false); err != nil {
@@ -293,6 +317,69 @@ func printLinkSummary(site config.Site, start time.Time, wroteDataSource bool) {
 	if instErr != nil {
 		feedback.Warn("%v, so its instances are not served", instErr)
 	}
+	if apps := monorepoApps(site); len(apps) > 0 {
+		feedback.Note(monorepoNote(apps))
+	}
+}
+
+// monorepoRootNote stops a plain lerd link at a monorepo's root, which has
+// nothing to serve, naming its apps instead; "" lets the link go ahead. A name,
+// or a root already linked, still links the root itself.
+func monorepoRootNote(cwd string, args []string) string {
+	if len(args) > 0 {
+		return ""
+	}
+	if _, err := config.FindSiteByPath(cwd); err == nil {
+		return ""
+	}
+	q, err := ProjectQuestionsFor(cwd)
+	if err != nil || len(q.MonorepoApps) == 0 {
+		return ""
+	}
+	return "Nothing linked here. " + monorepoNote(q.MonorepoApps)
+}
+
+// monorepoNote tells a root's link where its apps are and how to link them as
+// a project, worded for one app or several.
+func monorepoNote(apps []string) string {
+	if len(apps) == 1 {
+		return "This folder holds an app, in " + apps[0] + ": link it there as the main app, then add others with lerd project add <app> <path>"
+	}
+	list := strings.Join(apps[:len(apps)-1], ", ") + " and " + apps[len(apps)-1]
+	return "This folder holds apps, in " + list + ": link the main one there, then add the others to its project with lerd project add <app> <path>"
+}
+
+// monorepoApps lists the directories, up to two levels down, of a site with no
+// framework and no index to serve that hold an app lerd knows: a monorepo's root.
+func monorepoApps(site config.Site) []string {
+	if site.Framework != "" || site.Project != "" || site.HostPort > 0 || site.ContainerPort > 0 {
+		return nil
+	}
+	pub := filepath.Join(site.Path, config.PublicDirFor(site))
+	for _, index := range []string{"index.php", "index.html"} {
+		if _, err := os.Stat(filepath.Join(pub, index)); err == nil {
+			return nil
+		}
+	}
+	var apps []string
+	var walk func(rel string, depth int)
+	walk = func(rel string, depth int) {
+		entries, _ := os.ReadDir(filepath.Join(site.Path, rel))
+		for _, e := range entries {
+			name := e.Name()
+			if !e.IsDir() || strings.HasPrefix(name, ".") || name == "vendor" || name == "node_modules" {
+				continue
+			}
+			sub := filepath.Join(rel, name)
+			if _, ok := config.DetectFramework(filepath.Join(site.Path, sub)); ok {
+				apps = append(apps, sub)
+			} else if depth < 2 {
+				walk(sub, depth+1)
+			}
+		}
+	}
+	walk("", 1)
+	return apps
 }
 
 // summaryEnvReader reads the site's live env file, resolved through the

@@ -37,6 +37,12 @@ type ChoiceOption struct {
 type ProjectQuestions struct {
 	Dir  string `json:"dir"`
 	Kind string `json:"kind"`
+	// Project names the project dir is the root of, which asks nothing: its
+	// .lerd.yaml says how its apps link, so the wizard links it as it is.
+	Project string `json:"project,omitempty"`
+	// MonorepoApps are the apps under a linked dir lerd serves nothing from, as
+	// the link summary names them, so the dashboard points to a project too.
+	MonorepoApps []string `json:"monorepo_apps,omitempty"`
 
 	// KindChoice marks a directory lerd cannot classify on its own, where the
 	// first question is how to run it at all. KindOptions is what to offer.
@@ -150,6 +156,11 @@ func projectKindFor(cwd string, defaults *config.ProjectConfig) (kind string, ch
 // declares), so re-running them shows what the project committed to rather than
 // a blank form.
 func ProjectQuestionsFor(cwd string) (*ProjectQuestions, error) {
+	if root, err := projectRootAt(cwd); err != nil {
+		return nil, err
+	} else if root != nil {
+		return &ProjectQuestions{Dir: cwd, Project: root.Project}, nil
+	}
 	gcfg, err := config.LoadGlobal()
 	if err != nil {
 		return nil, err
@@ -187,6 +198,19 @@ func ProjectQuestionsFor(cwd string) (*ProjectQuestions, error) {
 		fillContainerQuestions(q, defaults)
 	}
 	fillServiceQuestions(q, cwd, defaults)
+	// A dir not linked yet is judged as lerd link would register it, so the
+	// wizard can point to its apps before the root is linked by mistake.
+	if site, err := config.FindSiteByPath(cwd); err == nil {
+		q.MonorepoApps = monorepoApps(*site)
+	} else if defaults.Proxy == nil && defaults.Container == nil {
+		site := config.Site{Path: cwd}
+		if framework, known := resolveFramework(cwd); known {
+			site.Framework = framework
+		} else {
+			site.PublicDir = config.DetectPublicDir(cwd)
+		}
+		q.MonorepoApps = monorepoApps(site)
+	}
 	return q, nil
 }
 
@@ -427,6 +451,10 @@ func wizardServiceDefaults(cwd string, defaults *config.ProjectConfig, dbNameSet
 			break
 		}
 	}
+	// lerd db targets db.service before anything else, so the question does too.
+	if dbNameSet[defaults.DB.Service] {
+		dbChoice = defaults.DB.Service
+	}
 	if dbChoice == "sqlite" {
 		switch detectDBConnection(cwd) {
 		case "mysql", "mariadb":
@@ -502,6 +530,12 @@ func keepAvailable(selected, options []string) []string {
 // terminal wizard writes, so a project configured from the dashboard is
 // portable and applies identically on the next link.
 func SaveProjectAnswers(cwd string, answers ProjectAnswers) error {
+	// A project's root is not a site, and its .lerd.yaml is not one's to rewrite.
+	if root, err := projectRootAt(cwd); err != nil {
+		return err
+	} else if root != nil {
+		return fmt.Errorf("%s is the root of project %q; run lerd link here to link its apps", cwd, root.Project)
+	}
 	gcfg, err := config.LoadGlobal()
 	if err != nil {
 		return err
@@ -558,15 +592,23 @@ func projectConfigFromAnswers(cwd string, defaults *config.ProjectConfig, a Proj
 		nodeVersion = defaults.NodeVersion
 	}
 
-	cfg := &config.ProjectConfig{
-		PublicDir:     defaults.PublicDir,
-		Secured:       persistedSecured(a.Secured, httpsAvailable, defaults.Secured),
-		AppURL:        defaults.AppURL,
-		Domains:       defaults.Domains,
-		NodeVersion:   nodeVersion,
-		CustomWorkers: defaults.CustomWorkers,
-		AppName:       defaults.AppName,
+	// Start from the file as it is and clear only what the questions own, so
+	// keys they never ask about (instances, env_overrides, stripe...) survive.
+	kept := *defaults
+	cfg := &kept
+	cfg.PHPVersion, cfg.Framework, cfg.FrameworkVersion, cfg.FrameworkDef = "", "", "", nil
+	cfg.Services, cfg.Workers, cfg.Container, cfg.Proxy = nil, nil, nil, nil
+	cfg.Runtime, cfg.RuntimeWorker = "", false
+	// lerd db reads db.service first, so a block already there follows the answer,
+	// as ReplaceProjectDBService keeps it; sqlite has no service to point at.
+	if cfg.DB.Service != "" {
+		cfg.DB.Service = a.Database
+		if a.Database == "sqlite" {
+			cfg.DB.Service = ""
+		}
 	}
+	cfg.Secured = persistedSecured(a.Secured, httpsAvailable, defaults.Secured)
+	cfg.NodeVersion = nodeVersion
 
 	switch a.Kind {
 	case ProjectKindProxy:

@@ -81,6 +81,15 @@ func runUnlink(args []string, opts UnlinkOptions) error {
 	if err != nil {
 		return err
 	}
+	if root, err := projectRootAt(cwd); err != nil {
+		return err
+	} else if root != nil {
+		if opts.DeleteDir {
+			return fmt.Errorf("--delete-files unlinks one site; at the root of project %q, delete the apps' directories yourself", root.Project)
+		}
+		feedback.Begin()
+		return eachProjectSite(cwd, root, func(name string) error { return UnlinkSiteWith(name, opts) })
+	}
 	site, err := config.FindSiteByPath(cwd)
 	if err != nil {
 		return fmt.Errorf("no site registered for %s — link it first with lerd link", cwd)

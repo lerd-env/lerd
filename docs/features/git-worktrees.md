@@ -139,7 +139,7 @@ The framework's base-URL key in each worktree's env file (`APP_URL` for Laravel,
 
 ## Env overrides
 
-By default lerd only rewrites the framework's base-URL key in worktree env files. Multi-tenant apps and other projects that derive multiple env variables from the site domain can define `env_overrides` in `.lerd.yaml`:
+By default lerd only rewrites the framework's base-URL key in worktree env files. Multi-tenant apps and other projects that derive multiple env variables from the site domain can define `env_overrides` in `.lerd.yaml`, or edit them in the dashboard from the site's **Env** tab, under **Shared overrides**, which writes the map and runs `lerd env`:
 
 ```yaml
 env_overrides:

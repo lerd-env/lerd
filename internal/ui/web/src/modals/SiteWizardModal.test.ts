@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import SiteWizardModal from './SiteWizardModal.svelte';
+import { saveWizardState } from '$lib/wizardState';
 import { sites } from '$stores/sites';
 
 const projectQuestions = vi.fn();
@@ -25,6 +26,8 @@ vi.mock('$stores/wizard', async (importOriginal) => {
   };
 });
 
+const setGroupSharedDB = vi.fn(async (..._a: unknown[]) => ({ ok: true }));
+vi.mock('$stores/grouping', () => ({ setGroupSharedDB: (...a: unknown[]) => setGroupSharedDB(...a) }));
 const browseDir = vi.fn();
 vi.mock('$stores/browse', () => ({ browseDir: (...a: unknown[]) => browseDir(...a) }));
 
@@ -129,11 +132,175 @@ describe('SiteWizardModal', () => {
     expect(boxes[1].checked).toBe(false);
   });
 
+  // A monorepo's root, linked with nothing of its own to serve, is where lerd
+  // link names the apps under it; the wizard ends there with the same hint.
+  it('ends a monorepo root on the hint that points to lerd project add', async () => {
+    projectQuestions.mockResolvedValueOnce(questions).mockResolvedValue({ ...questions, monorepo_apps: ['apps/api', 'apps/web'] });
+    startRun.mockImplementation(async (req: { kind: string }) => {
+      if (req.kind === 'link') sites.set([{ name: 'acme', domain: 'acme.test', path: '/home/u/acme' } as never]);
+      return finishedRun('run-' + req.kind);
+    });
+    render(SiteWizardModal);
+
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+    await fireEvent.click(screen.getByText('Link This Directory'));
+    await fireEvent.click(await screen.findByText('Continue'));
+
+    expect(await screen.findByText(/This folder holds apps, in apps\/api and apps\/web: link the main one there/)).toBeTruthy();
+    expect(screen.getByText('lerd project add <app> <path>')).toBeTruthy();
+    expect(screen.queryByText('composer install')).toBeNull();
+  });
+
+  // A monorepo's root not linked yet stops on its apps before any question,
+  // links nothing, and opens the picked app as the dir to link instead.
+  it('points a monorepo root to its apps before asking or linking anything', async () => {
+    projectQuestions.mockImplementation(async (dir: string) =>
+      dir === '/home/u/acme' ? { ...questions, monorepo_apps: ['apps/edge'] } : { ...questions, dir }
+    );
+    render(SiteWizardModal);
+
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+    await fireEvent.click(screen.getByText('Link This Directory'));
+
+    expect(await screen.findByText(/This folder holds an app, in apps\/edge: link it there as the main app/)).toBeTruthy();
+    expect(screen.queryByText('PHP version')).toBeNull();
+    expect(startRun).not.toHaveBeenCalled();
+
+    await fireEvent.click(screen.getByText('apps/edge'));
+    expect(await screen.findByText('/home/u/acme/apps/edge')).toBeTruthy();
+    await fireEvent.click(screen.getByText('Link This Directory'));
+    expect(await screen.findByText('Continue')).toBeTruthy();
+    expect(projectQuestions).toHaveBeenLastCalledWith('/home/u/acme/apps/edge');
+    expect(startRun).not.toHaveBeenCalled();
+
+    // Picked from acme, the app is linked as acme, on acme.test, not as edge.
+    await fireEvent.click(screen.getByText('Continue'));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ kind: 'link', dir: '/home/u/acme/apps/edge', name: 'acme' }));
+  });
+
+  // Linking the root anyway names it, since lerd link without a name stops at a
+  // monorepo's root.
+  it('links a monorepo root under its folder name when asked to anyway', async () => {
+    projectQuestions.mockImplementation(async (dir: string) =>
+      dir === '/home/u/acme' ? { ...questions, dir, monorepo_apps: ['apps/edge'] } : { ...questions, dir }
+    );
+    render(SiteWizardModal);
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+    await fireEvent.click(screen.getByText('Link This Directory'));
+    await fireEvent.click(await screen.findByText('Link the Root Anyway'));
+    await fireEvent.click(await screen.findByText('Continue'));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ kind: 'link', dir: '/home/u/acme', name: 'acme' }));
+  });
+
+  // An app added from a project's group dialog is asked about as a new site,
+  // then added to the project in the entry's directory instead of linked alone.
+  it('adds an app to its project once its questions are answered', async () => {
+    projectQuestions.mockImplementation(async (dir: string) => ({ ...questions, dir }));
+    saveWizardState({
+      step: 'questions',
+      dir: '/home/u/shop/apps/admin',
+      projectAdd: { dir: '/home/u/shop/apps/admin', entryDir: '/home/u/shop/apps/api', name: 'admin', path: 'apps/admin' }
+    });
+    render(SiteWizardModal);
+    await fireEvent.click(await screen.findByText('Continue'));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ kind: 'project-add', dir: '/home/u/shop/apps/api', name: 'admin', path: 'apps/admin' }));
+    expect(saveProjectAnswers).toHaveBeenCalledWith('/home/u/shop/apps/admin', expect.anything());
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ kind: 'env', dir: '/home/u/shop/apps/admin' }));
+  });
+
+  // Sharing the entry's database is chosen in the group dialog, so the questions
+  // skip the database and the add points the app at the main's.
+  it('shares the entry database chosen in the group dialog without asking for one', async () => {
+    projectQuestions.mockImplementation(async (dir: string) =>
+      dir === '/home/u/shop/apps/api' ? { ...questions, dir, database: 'mysql' } : { ...questions, dir, database: 'sqlite' }
+    );
+    sites.set([
+      { name: 'shop', domain: 'shop.test', path: '/home/u/shop/apps/api' },
+      { name: 'shop-admin', domain: 'admin.shop.test', path: '/home/u/shop/apps/admin', group: 'shop', group_subdomain: 'admin' }
+    ] as never);
+    saveWizardState({
+      step: 'questions',
+      dir: '/home/u/shop/apps/admin',
+      projectAdd: { dir: '/home/u/shop/apps/admin', entryDir: '/home/u/shop/apps/api', name: 'admin', path: 'apps/admin', share: true }
+    });
+    render(SiteWizardModal);
+    await screen.findByText('Continue');
+    expect(screen.queryByText('Database')).toBeNull();
+    await fireEvent.click(screen.getByText('Continue'));
+    await waitFor(() => expect(saveProjectAnswers).toHaveBeenCalledWith('/home/u/shop/apps/admin', expect.objectContaining({ database: 'mysql' })));
+    await waitFor(() => expect(setGroupSharedDB).toHaveBeenCalledWith(expect.objectContaining({ name: 'shop-admin' }), true));
+  });
+
+  // An app browsed to on its own keeps the name of its own folder.
+  it('links a folder browsed to directly under its own name', async () => {
+    projectQuestions.mockImplementation(async (dir: string) => ({ ...questions, dir }));
+    render(SiteWizardModal);
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+    await fireEvent.click(screen.getByText('Link This Directory'));
+    await fireEvent.click(await screen.findByText('Continue'));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ kind: 'link', dir: '/home/u/acme' }));
+  });
+
+  // Linking the root anyway stays possible, as lerd link there allows.
+  it('lets a monorepo root be linked anyway', async () => {
+    projectQuestions.mockResolvedValue({ ...questions, monorepo_apps: ['apps/api', 'apps/web'] });
+    render(SiteWizardModal);
+
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+    await fireEvent.click(screen.getByText('Link This Directory'));
+    await fireEvent.click(await screen.findByText('Link the Root Anyway'));
+    await fireEvent.click(await screen.findByText('Continue'));
+
+    await waitFor(() => expect(startRun.mock.calls.map((c) => (c[0] as { kind: string }).kind)).toContain('link'));
+  });
+
+  // A project's root has nothing to ask: the wizard links it as lerd link does
+  // there, runs no env or setup at the root, and ends on the entry app.
+  it('links a project root without asking and ends on its entry app', async () => {
+    projectQuestions.mockResolvedValue({ dir: '/home/u/acme', kind: '', kind_choice: false, project: 'acme' });
+    startRun.mockImplementation(async (req: { kind: string }) => {
+      if (req.kind === 'link') {
+        sites.set([{ name: 'acme-edge', domain: 'acme.test', path: '/home/u/acme/apps/edge', project: 'acme' } as never]);
+      }
+      return finishedRun('run-' + req.kind);
+    });
+    render(SiteWizardModal);
+
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+    await fireEvent.click(screen.getByText('Link This Directory'));
+
+    await fireEvent.click(await screen.findByText('View in Dashboard'));
+    expect(startRun.mock.calls.map((c) => (c[0] as { kind: string }).kind)).toEqual(['link']);
+    expect(startRun.mock.calls[0][0]).toMatchObject({ dir: '/home/u/acme' });
+    expect(saveProjectAnswers).not.toHaveBeenCalled();
+    expect(screen.queryByText('PHP version')).toBeNull();
+    expect(goToTab).toHaveBeenCalledWith('sites', 'acme.test');
+  });
+
   it('names the picked directory once while browsing', async () => {
     render(SiteWizardModal);
     await fireEvent.click(await screen.findByText('Link an existing project'));
     await fireEvent.click(await screen.findByText('acme'));
     expect(await screen.findAllByText('/home/u/acme')).toHaveLength(1);
+  });
+
+  // Only the root the server names stands in for its entry app: a folder above a
+  // linked project is not that project, so it is offered for linking, not opened.
+  it('offers to link a folder above a linked project, not to open that project', async () => {
+    sites.set([{ name: 'shop-store', domain: 'shop.test', path: '/home/u/acme/clients/shop/apps/store', project: 'shop' } as never]);
+    render(SiteWizardModal);
+
+    await fireEvent.click(await screen.findByText('Link an existing project'));
+    await fireEvent.click(await screen.findByText('acme'));
+
+    expect(await screen.findByText('Link This Directory')).toBeTruthy();
+    expect(screen.queryByText(/shop\.test/)).toBeNull();
   });
 
   it('opens the next link in the folder it was told to remember', async () => {
@@ -408,6 +575,21 @@ describe('SiteWizardModal', () => {
     await fireEvent.click(screen.getByText('Skip setup'));
 
     await waitFor(() => expect(goToTab).toHaveBeenCalledWith('sites', 'acme.test'));
+  });
+
+  // A reload after a root link lands on the done step, which only knows the
+  // entry app through the project the root was linked as.
+  it('still ends on the entry app after a reload of a linked project root', async () => {
+    sites.set([{ name: 'acme-edge', domain: 'acme.test', path: '/home/u/acme/apps/edge', project: 'acme' } as never]);
+    localStorage.setItem(
+      'lerd.siteWizard',
+      JSON.stringify({ step: 'done', dir: '/home/u/acme', rootProject: 'acme' })
+    );
+
+    render(SiteWizardModal);
+    await fireEvent.click(await screen.findByText('View in Dashboard'));
+
+    expect(goToTab).toHaveBeenCalledWith('sites', 'acme.test');
   });
 
   // No step is ever required, so a list with nothing ticked just finishes.

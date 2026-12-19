@@ -319,6 +319,9 @@ func gateProxyCommand(plan *Plan, p Policy, r Reporter) error {
 	if existing, err := config.FindSite(plan.Site.Name); err == nil && existing.HostCommand == command {
 		approved, known = true, true
 	}
+	if plan.Site.Path != "" && p.ApprovedCommands[plan.Site.Path] == command {
+		approved, known = true, true
+	}
 	proceed, ask, reason := HostProxyGate(command, gcfg.HostProxy.Disabled, gcfg.HostProxy.SkipConfirmation, approved, p.Prompt != nil)
 	if proceed {
 		// Consent given out of band (--yes, or a click in the dashboard) approves

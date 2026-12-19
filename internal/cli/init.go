@@ -48,6 +48,12 @@ func runInit(fresh bool) error {
 	if err != nil {
 		return err
 	}
+	// A project's root is not a site, and its .lerd.yaml is not one's to rewrite.
+	if root, err := projectRootAt(cwd); err != nil {
+		return err
+	} else if root != nil {
+		return fmt.Errorf("%s is the root of project %q; run lerd link here to link its apps", cwd, root.Project)
+	}
 
 	lerdYAMLPath := filepath.Join(cwd, ".lerd.yaml")
 	_, statErr := os.Stat(lerdYAMLPath)

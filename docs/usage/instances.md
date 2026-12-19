@@ -60,6 +60,8 @@ lerd instance add ap --database acme_ap --env APP_REGION=ap
 
 Each instance is served on its own domains, and every request names its instance to PHP as `LERD_INSTANCE`, next to `LERD_SITE`. The app's own domain keeps serving the app as the main instance, with no `LERD_INSTANCE`, from the checkout's `.env`.
 
+lerd's containers resolve every instance domain, and each worktree's, to nginx, so PHP can call another instance, or itself on a branch, by its URL.
+
 A secured app covers its instances with its own certificate. After you add an instance with a domain outside the app's domain, run `lerd link` again so the certificate carries it. A TLD change moves the instances' declared domains to the new TLD in the certificate too.
 
 The instances share one dev server and one set of built assets, as they share the checkout. Vite answers every instance's domain, one of its own too, and lerd restarts a running one when adding or removing an instance changes that list. Values the frontend reads at build time, Vite's `import.meta.env.VITE_*`, come from the checkout's `.env` and are the main's on every instance, so have the page pass JavaScript a value that differs per instance, such as a Reverb host.

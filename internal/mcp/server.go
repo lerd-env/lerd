@@ -477,6 +477,7 @@ func execSites() (any, *rpcError) {
 		BuildFailed     bool           `json:"container_build_failed,omitempty"`
 		Workers         []workerStatus `json:"workers,omitempty"`
 		Instances       []instanceResp `json:"instances,omitempty"`
+		Project         string         `json:"project,omitempty"`
 	}
 
 	var out []siteInfoResp
@@ -541,6 +542,7 @@ func execSites() (any, *rpcError) {
 			BuildFailed:     e.ContainerBuildFailed,
 			Workers:         workers,
 			Instances:       instances,
+			Project:         e.Project,
 		})
 	}
 	if out == nil {

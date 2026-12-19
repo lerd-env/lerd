@@ -2152,6 +2152,76 @@ began.
       Show all names it apart from the main's, live and at a pinned moment
       under the Sites filter, after an upgrade from a version whose history
       had no instance as well
+- [ ] PHP in the container resolves `eu.<site>`, `<branch>.<site>` and
+      `<branch>.eu.<site>` by name
+
+## Phase 20 — projects
+
+Builds a monorepo of its own, `vmproj`, with a host-proxy entry app `edge`, a
+host-proxy app `web` and a PHP app `server` with the instance `eu`, links it
+from its root and removes it again. Then starts a second project, `vmmono`,
+from a site at its root with `lerd project add`.
+
+- [ ] `lerd link` at the root links every app as `vmproj-<app>`, and the entry
+      answers on `vmproj.<tld>`
+- [ ] `web` answers on `web.vmproj.<tld>`, and `server`'s instance on
+      `eu.server.vmproj.<tld>`, as `eu`
+- [ ] Each app's `.lerd.yaml` carries its domain in the project
+- [ ] `lerd link` inside an app keeps its name and domain
+- [ ] `lerd group remove` in an app refuses and names the project
+- [ ] `lerd pause` at the root pauses every app, and `lerd unpause` brings
+      them back
+- [ ] An app taken out of `apps:` goes back to a domain of its own on the next
+      `lerd link`
+- [ ] `lerd unlink` at the root unlinks every app and leaves each app's domain
+      in its `.lerd.yaml`
+- [ ] The watcher applies an edit to the root's `apps:` with no `lerd link`:
+      an app taken out goes back to a domain of its own, and put back it
+      returns under the project
+- [ ] A value the root declares for `edge`, naming `web` and an instance of
+      `server`, reaches `edge`'s `.env` and its running dev server
+- [ ] On https, securing `web` rewrites `edge`'s value and restarts its dev
+      server
+- [ ] `lerd sites` lists the apps under a row naming the project
+- [ ] A value the root declares for `server`, naming `edge`, reaches
+      `server`'s instance `eu` over the instance's own URL
+- [ ] With an instance `web` declared on `edge`, `lerd link` at the root
+      refuses the app `web`, naming the instance, and links no app
+- [ ] The dashboard's project dialog names the entry and the full path of the
+      root `.lerd.yaml`; a value saved there is written to the root and reaches
+      `edge`'s `.env`, and Make entry, once confirmed, moves the entry to
+      `web`, which then answers on `vmproj.<tld>` with `edge` on
+      `edge.vmproj.<tld>`
+- [ ] Linking the project's root from the dashboard links every app, the
+      entry on the project's domain
+- [ ] In a second repository, `vmmono`, whose root is a PHP site linked on
+      its own, `lerd project add api apps/api` starts project `vmmono` with
+      the site as its entry on `vmmono.<tld>`, keeping its name, and `api` on
+      `api.vmmono.<tld>`
+- [ ] `apps/web`, linked on its own first as `web`, is taken over by
+      `lerd project add web apps/web` and answers on `web.vmmono.<tld>` as
+      site `web`
+- [ ] `lerd project values web API_URL={{api.url}}` writes the value into
+      `web`'s entry in the root `.lerd.yaml`, `lerd project values web`
+      lists it, and `lerd project values web API_URL=` drops it again
+- [ ] `lerd project add --yes orders apps/orders`, without a terminal, adds a
+      NestJS app with a dev server, which answers on `orders.vmmono.<tld>`
+- [ ] `lerd project remove api` gives `vmmono-api` a domain of its own,
+      `api.<tld>`
+- [ ] `lerd link` at a root with no framework and no index, over an app lerd
+      knows, names the app and points to `lerd project add`, and links
+      nothing there; the dashboard's link wizard names the same app before it
+      links the root, and opens it to link as the main app
+- [ ] `lerd setup --all` at `vmmono`'s root, after `lerd unlink` there, links
+      the project again, the root on `vmmono.<tld>` and `web` on
+      `web.vmmono.<tld>`, as `lerd link` there does
+- [ ] `lerd project entry edge --yes` at `vmproj`'s root moves the entry back
+      to `edge` on `vmproj.<tld>`, with `web` on `web.vmproj.<tld>`
+- [ ] With `vmmono`'s root linked as a plain site by `lerd link vmmono`, a root `.lerd.yaml`
+      written by hand and `lerd link` there unlink the root's site and link
+      `edge` as the entry on `vmmono.<tld>`, with no refusal
+- [ ] `lerd project list` at `vmproj`'s root lists `edge` first as the entry,
+      then `server` and `web`, each with its path and domain
 
 ## Sign-off
 

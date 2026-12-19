@@ -21,6 +21,7 @@ export type ModalKind =
   | "envRestore"
   | "envPropose"
   | "envDuplicates"
+  | "envOverrides"
   | "nginxSave"
   | "nginxRestore"
   | "nginxReset"
@@ -354,6 +355,11 @@ export function openEnvSaveModal(
   onSuccess?: () => void,
 ) {
   modal.set({ kind: "envSave", envSave: target, onSuccess });
+}
+
+// The site's env_overrides and its project values, edited in Monaco; onSuccess reloads the .env.
+export function openEnvOverridesModal(site: Site, onSuccess?: () => void) {
+  modal.set({ kind: "envOverrides", site, onSuccess });
 }
 
 export function openEnvRestoreModal(

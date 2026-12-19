@@ -1200,6 +1200,9 @@ type SiteResponse struct {
 	GroupMainDomain string `json:"group_main_domain,omitempty"`
 	GroupSharedDB   bool   `json:"group_shared_db,omitempty"`
 	MultiTenant     bool   `json:"multi_tenant,omitempty"`
+	// Project names the project whose root .lerd.yaml sets the site's group,
+	// so the group controls point there instead of editing it.
+	Project string `json:"project,omitempty"`
 	// Workspace is the display-only grouping the site belongs to, if any. A
 	// group secondary reports its main's workspace so a group renders whole.
 	Workspace string `json:"workspace,omitempty"`
@@ -1483,6 +1486,7 @@ func buildSites() ([]SiteResponse, error) {
 			GroupSubdomain:  e.GroupSubdomain,
 			GroupMainDomain: groupMainDomain[e.Group],
 			GroupSharedDB:   e.GroupSharedDB,
+			Project:         e.Project,
 			MultiTenant:     e.Group != "" && e.GroupSubdomain == "" && siteHasEnvOverrides(e.Path),
 			Workspace:       resolveSiteWorkspace(e, groupMainName, siteWorkspace),
 		})
@@ -4320,6 +4324,17 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if action == "env-overrides" && r.Method == http.MethodGet {
+		handleSiteEnvOverrides(w, r, domain)
+		return
+	}
+
+	// A project's apps as its root .lerd.yaml lists them; the project:* POSTs edit it.
+	if action == "project" && r.Method == http.MethodGet {
+		handleSiteProject(w, r, domain)
+		return
+	}
+
 	if action == "unlink:preview" && r.Method == http.MethodGet {
 		handleSiteUnlinkPreview(w, r, domain)
 		return
@@ -4819,6 +4834,12 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
+	case "env-overrides":
+		handleSiteEnvOverridesSave(w, r, site)
+		return
+	case "project:app-add", "project:app-remove", "project:entry", "project:values":
+		handleSiteProjectEdit(w, r, site, action)
+		return
 	case "instance:add", "instance:remove":
 		name := r.URL.Query().Get("name")
 		if name == "" {
@@ -5005,6 +5026,10 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		shareDB := r.URL.Query().Get("share_db") == "1"
+		if err := grouping.RefuseProjectApp(site, secondary); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
+			return
+		}
 		if err := grouping.AssignSecondary(site, secondary, label, shareDB); err != nil {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
@@ -5020,6 +5045,10 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "group:unassign":
+		if err := grouping.RefuseProjectApp(site); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
+			return
+		}
 		if err := grouping.UnassignSecondary(site); err != nil {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
@@ -5032,6 +5061,10 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, SiteActionResponse{Error: "label parameter required"})
 			return
 		}
+		if err := grouping.RefuseProjectApp(site); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
+			return
+		}
 		if err := grouping.SetSecondaryLabel(site, label); err != nil {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
@@ -5041,6 +5074,10 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 	case "group:remove":
 		if site.Group == "" {
 			writeJSON(w, SiteActionResponse{Error: "site is not part of a group"})
+			return
+		}
+		if err := grouping.RefuseProjectApp(site); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
 		}
 		if err := grouping.DissolveGroup(site.Group); err != nil {

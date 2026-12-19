@@ -1476,6 +1476,17 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		envInfo("  Applying %d value(s) from env_overrides in .lerd.yaml\n", len(projectOverrides))
 		maps.Copy(updates, projectOverrides)
 	}
+	// An app of a project takes the values its project declares for it next.
+	if branch == "" {
+		appValues, err := config.ProjectAppValues(*site)
+		if err != nil {
+			feedback.Warn("project values: %v", err)
+		}
+		if len(appValues) > 0 {
+			envInfo("  Applying %d value(s) from project %s\n", len(appValues), site.Project)
+			maps.Copy(updates, appValues)
+		}
+	}
 
 	// 4f. Apply personal .env.lerd_override values last so they win over lerd's
 	// defaults and every computed value (DB_DATABASE, APP_URL, reverb, …).

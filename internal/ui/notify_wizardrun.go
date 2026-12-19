@@ -10,10 +10,11 @@ import (
 
 // runOpTitles names each kind of run the way a notification should read.
 var runOpTitles = map[string]string{
-	runKindScaffold: "Create",
-	runKindLink:     "Link",
-	runKindEnv:      "Environment setup",
-	runKindSetup:    "Setup",
+	runKindScaffold:   "Create",
+	runKindLink:       "Link",
+	runKindEnv:        "Environment setup",
+	runKindSetup:      "Setup",
+	runKindProjectAdd: "Add app",
 }
 
 // notifyRunFinished reports a background run the way every other long operation

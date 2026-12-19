@@ -211,3 +211,21 @@ describe('SiteIndicators instances', () => {
     expect(queryByLabelText('Instances')).toBeNull();
   });
 });
+
+// Every app of a project carries the project's icon, the entry and the rest
+// alike, as a site with instances carries the stacked one.
+describe('SiteIndicators project icon', () => {
+  it('names the project on any app of it', () => {
+    for (const s of [site({ project: 'acme', group: 'acme-edge' }), site({ project: 'acme', group: 'acme-edge', group_subdomain: 'web' })]) {
+      const { container, unmount } = render(SiteIndicators, { props: { site: s } });
+      const icon = within(container).getByRole('img', { name: 'project acme' });
+      expect(icon.getAttribute('title')).toBe('project acme');
+      unmount();
+    }
+  });
+
+  it('shows none on a site outside a project', () => {
+    const { container } = render(SiteIndicators, { props: { site: site({}) } });
+    expect(within(container).queryByRole('img', { name: /^project / })).toBeNull();
+  });
+});
