@@ -1,6 +1,5 @@
-import { render } from '@testing-library/svelte';
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { tick } from 'svelte';
+import { render, fireEvent } from '@testing-library/svelte';
+import { describe, it, expect } from 'vitest';
 import DiskModal from './DiskModal.svelte';
 import type { DiskImage, UsedImage } from '$stores/disk';
 
@@ -26,69 +25,41 @@ function props(images: DiskImage[], over: Record<string, unknown> = {}) {
   };
 }
 
-// jsdom has no scrollIntoView, so a test that stubs it puts back whatever was
-// there, or nothing, rather than leaving the stub for the tests after it.
-const scrollDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
-function stubScroll() {
-  const fn = vi.fn();
-  Object.defineProperty(Element.prototype, 'scrollIntoView', { value: fn, configurable: true, writable: true });
-  return fn;
-}
-
 describe('DiskModal', () => {
-  afterEach(() => {
-    if (scrollDescriptor) Object.defineProperty(Element.prototype, 'scrollIntoView', scrollDescriptor);
-    else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
-  });
-
-  // One place for disk: what lerd holds and what a cleanup takes back sit
-  // together, so seeing one no longer means closing the other.
-  it('lists lerd images and what a cleanup reclaims in one dialog', () => {
-    const { getAllByRole, getByText, getAllByText } = render(DiskModal, { props: props([img()]) });
+  // Two tabs: what lerd holds, and what a cleanup takes back. The reclaim tab
+  // carries the Reclaim button so it never sits under the usage list.
+  it('splits usage and reclaim into two tabs', async () => {
+    const { getAllByRole, getByRole, getByText, queryByText } = render(DiskModal, { props: props([img()]) });
     expect(getAllByRole('dialog')).toHaveLength(1);
-    expect(getByText('Disk used by Lerd')).toBeTruthy();
+    expect(getAllByRole('tab').map((t) => t.textContent)).toEqual(['Disk used by Lerd', 'Reclaim disk']);
     expect(getByText('lerd-php84-fpm:local')).toBeTruthy();
     expect(getByText('in use')).toBeTruthy();
-    expect(getByText('idle')).toBeTruthy();
-    expect(getByText('Reclaim disk')).toBeTruthy();
-    expect(getAllByText('docker.io/library/mysql:8.0')).toHaveLength(2);
+    expect(queryByText('Reclaim')).toBeNull();
+    await fireEvent.click(getByRole('tab', { name: 'Reclaim disk' }));
+    expect(queryByText('lerd-php84-fpm:local')).toBeNull();
+    expect(getByText('unused service image')).toBeTruthy();
     expect(getByText('Reclaim')).toBeTruthy();
   });
 
-  // An idle image listed above but missing below reads as a bug without the
-  // line saying a cleanup only takes the ones nothing lerd manages still names.
+  // An idle image listed on one tab but missing on the other reads as a bug
+  // without the line saying a cleanup only takes the ones nothing lerd names.
   it('says how an idle image relates to what a cleanup takes', () => {
-    const { getByText } = render(DiskModal, { props: props([img()]) });
+    const { getByText } = render(DiskModal, { props: props([img()], { section: 'reclaim' }) });
     expect(getByText(/A cleanup takes an idle image only once nothing lerd manages still names it/)).toBeTruthy();
   });
 
-  it('leaves out the reclaim section and its button when there is nothing to reclaim', () => {
-    const { getByText, queryByText } = render(DiskModal, { props: props([]) });
+  it('drops the tab bar and the button when there is nothing to reclaim', () => {
+    const { getByText, queryByText, queryAllByRole } = render(DiskModal, { props: props([], { section: 'reclaim' }) });
+    expect(queryAllByRole('tab')).toHaveLength(0);
     expect(getByText('lerd-php84-fpm:local')).toBeTruthy();
-    expect(queryByText('Reclaim disk')).toBeNull();
     expect(queryByText('Reclaim')).toBeNull();
-    expect(queryByText(/A cleanup takes an idle image/)).toBeNull();
   });
 
-  // Clean up on the card opens the same dialog, so it lands on the reclaim
-  // section rather than leaving it below the image list.
-  it('scrolls to the reclaim section when opened there', async () => {
-    const scrolled = stubScroll();
-    const { getByText } = render(DiskModal, { props: props([img()], { section: 'reclaim' }) });
-    await tick();
-    expect(scrolled).toHaveBeenCalledTimes(1);
-    expect(scrolled.mock.contexts[0]).toBe(getByText('Reclaim disk').closest('section'));
-  });
-
-  it('stays at the top when opened from the disk figure', async () => {
-    const scrolled = stubScroll();
-    render(DiskModal, { props: props([img()], { section: 'used' }) });
-    await tick();
-    expect(scrolled).not.toHaveBeenCalled();
-  });
-
-  it('leaves no scrollIntoView stub behind for the next test', () => {
-    expect(Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')).toEqual(scrollDescriptor);
+  // Clean up on the card opens the same dialog on the reclaim tab.
+  it('opens on the reclaim tab when asked', () => {
+    const { getByRole, getByText } = render(DiskModal, { props: props([img()], { section: 'reclaim' }) });
+    expect(getByRole('tab', { name: 'Reclaim disk' }).getAttribute('aria-selected')).toBe('true');
+    expect(getByText('Reclaim')).toBeTruthy();
   });
 
   it('shows a refresh that failed in place of the lists, with Retry', () => {
@@ -105,18 +76,21 @@ describe('DiskModal', () => {
   // button needs to see what is lerd's own mess and what is their own.
   it('groups the reclaimable images by owner with a count each', () => {
     const { getByText } = render(DiskModal, {
-      props: props([
-        img(),
-        img({ id: 'docker.io/library/golang:1.25', desc: 'unused image', owner: 'other', bytes: 900 }),
-        img({ id: 'docker.io/library/php:8.4-cli', desc: 'unused image', owner: 'other', bytes: 500 })
-      ])
+      props: props(
+        [
+          img(),
+          img({ id: 'docker.io/library/golang:1.25', desc: 'unused image', owner: 'other', bytes: 900 }),
+          img({ id: 'docker.io/library/php:8.4-cli', desc: 'unused image', owner: 'other', bytes: 500 })
+        ],
+        { section: 'reclaim' }
+      )
     });
     expect(getByText('Lerd images (1)')).toBeTruthy();
     expect(getByText('Other images (2)')).toBeTruthy();
   });
 
   it('omits an owner group with nothing in it', () => {
-    const { queryByText } = render(DiskModal, { props: props([img()]) });
+    const { queryByText } = render(DiskModal, { props: props([img()], { section: 'reclaim' }) });
     expect(queryByText('Other images (0)')).toBeNull();
   });
 
@@ -124,7 +98,7 @@ describe('DiskModal', () => {
   // thing that tells the user which image is about to go.
   it('lists each reclaimable image by its ref, not only its description', () => {
     const { getByText } = render(DiskModal, {
-      props: props([img({ id: 'docker.io/library/golang:1.25', desc: 'unused image', owner: 'other' })])
+      props: props([img({ id: 'docker.io/library/golang:1.25', desc: 'unused image', owner: 'other' })], { section: 'reclaim' })
     });
     expect(getByText('docker.io/library/golang:1.25')).toBeTruthy();
   });
