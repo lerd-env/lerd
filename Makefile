@@ -64,6 +64,9 @@ install: build build-tray
 	@# The watcher tears the whole environment down when it reads a SIGTERM as a
 	@# logout. Restarting it here is not one, so mark it the way lerd's own
 	@# restart paths do, or `make install` stops every container and the VM.
+	@# The other restarts take lerd's systemd-ops lock and leave its gap. lerd-ui and
+	@# lerd-watcher don't: their restart waits for them to report ready, and they may
+	@# need that lock on the way up, as the Go gate already allows for.
 	@mkdir -p $(LERD_RUN_DIR) && touch $(LERD_RUN_DIR)/watcher-managed-stop $(LERD_RUN_DIR)/supervisor-restart
 	@if [ "$$(uname)" = "Darwin" ]; then \
 		launchctl kickstart -k gui/$$(id -u)/com.lerd.lerd-ui 2>/dev/null && echo "Restarted lerd-ui" || true; \
@@ -72,11 +75,12 @@ install: build build-tray
 		launchctl kickstart -k gui/$$(id -u)/com.lerd.lerd-dns 2>/dev/null && echo "Restarted lerd-dns" || true; \
 		launchctl kickstart -k gui/$$(id -u)/com.lerd.lerd-tray 2>/dev/null || true; \
 	else \
-		systemctl --user daemon-reload 2>/dev/null || true; \
+		paced() { if command -v flock >/dev/null 2>&1; then flock "$(LERD_RUN_DIR)/systemd-ops.lock" sh -c '"$$@"; r=$$?; sleep 0.15; exit $$r' sh "$$@"; else "$$@"; fi; }; \
+		paced systemctl --user daemon-reload 2>/dev/null || true; \
 		systemctl --user is-active --quiet lerd-ui 2>/dev/null && systemctl --user restart lerd-ui && echo "Restarted lerd-ui" || true; \
 		systemctl --user is-active --quiet lerd-watcher 2>/dev/null && systemctl --user restart lerd-watcher && echo "Restarted lerd-watcher" || true; \
-		systemctl --user is-active --quiet lerd-dns 2>/dev/null && systemctl --user restart lerd-dns && echo "Restarted lerd-dns" || true; \
-		systemctl --user is-active --quiet lerd-tray 2>/dev/null && systemctl --user restart lerd-tray || true; \
+		systemctl --user is-active --quiet lerd-dns 2>/dev/null && paced systemctl --user restart lerd-dns && echo "Restarted lerd-dns" || true; \
+		systemctl --user is-active --quiet lerd-tray 2>/dev/null && paced systemctl --user restart lerd-tray || true; \
 	fi
 
 # Install the installer script as 'lerd-installer' so users can run

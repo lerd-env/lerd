@@ -1053,6 +1053,8 @@ lerd worktree add -b feat-x
       records no port for it
 - [ ] While exposed, nginx answers over IPv4 on both `127.0.0.1` and the LAN
       address, not only over IPv6
+- [ ] `lerd start` starts its units one at a time: no more than two lerd units
+      finish starting inside any 150 ms window in `journalctl --user`
 
 ---
 

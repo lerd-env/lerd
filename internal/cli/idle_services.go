@@ -220,8 +220,8 @@ func suspendServiceForIdle(name string) ([]string, error) {
 // each is ready, then gives back the real vhost to every site whose services
 // are all up again. Safe to call for a service something else already started.
 func WakeServicesForIdle(names []string) error {
-	// In parallel: a request is held until the slowest service is ready, not
-	// until all of them have been started one after another.
+	// In parallel so the readiness waits overlap; the start jobs themselves are
+	// queued one at a time by the systemd gate, so the bus never sees a burst.
 	errs := make([]error, len(names))
 	var wg sync.WaitGroup
 	for i, name := range names {

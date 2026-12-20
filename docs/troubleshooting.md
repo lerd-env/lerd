@@ -579,6 +579,10 @@ systemctl --user edit lerd-watcher
 systemctl --user restart lerd-watcher
 ```
 
+### Why lerd starts and stops units one at a time (Linux)
+
+Every unit start, stop, restart and daemon reload lerd asks systemd for passes file descriptors over the user's D-Bus socket. Fired all at once, say the watcher bringing up a dev server for every worktree after a restart, or idle-suspend waking nine services, they can push the user's file descriptors in flight past the kernel's limit, and the session's dbus-broker dies with "Too many references: cannot splice", taking the desktop session down with it. So lerd queues these jobs one at a time across all of its processes, the watcher, the dashboard and the CLI alike, and waits 150 ms after each before starting the next. A stack with many units takes a few seconds longer to start or stop. Only the start requests queue: waiting for each service to accept connections still happens side by side, so a site waking from idle-suspend is not held for every service's warm-up in turn.
+
 ### Workers missing after reinstall
 
 If you ran `lerd uninstall` and then reinstalled, worker units and service quadlets are deleted during uninstall. Running `lerd start` after reinstalling automatically restores them from the `workers` list saved in each site's `.lerd.yaml`. If `.lerd.yaml` does not exist or was not committed, you will need to start workers again manually (`lerd queue:start`, etc.).
