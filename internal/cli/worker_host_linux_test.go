@@ -702,3 +702,49 @@ func TestWriteHostWorkerUnitFile_capsTheStopWait(t *testing.T) {
 		t.Errorf("host worker unit must cap its stop at 10s, got:\n%s", data)
 	}
 }
+
+// With Node declined, an unpinned site's worker runs the user's own nvm default,
+// the same Node `lerd npm` installs its packages with, not lerd's default_version.
+func TestWriteHostWorkerUnitFile_unmanagedNvmUnpinnedUsesUserDefault(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	home := filepath.Join(tmp, "home")
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", t.TempDir())
+	nvm := filepath.Join(home, ".nvm")
+	t.Setenv("NVM_DIR", nvm)
+	for _, v := range []string{"v20.1.0", "v22.1.0"} {
+		bin := filepath.Join(nvm, "versions", "node", v, "bin")
+		os.MkdirAll(bin, 0755)
+		os.WriteFile(filepath.Join(bin, "node"), []byte("#!/bin/sh"), 0755)
+		os.WriteFile(filepath.Join(bin, "npm"), []byte("#!/bin/sh"), 0755)
+	}
+	os.MkdirAll(filepath.Join(nvm, "alias"), 0755)
+	os.WriteFile(filepath.Join(nvm, "alias", "default"), []byte("20\n"), 0644)
+	cfg, _ := config.LoadGlobal()
+	cfg.SetNodeManaged(false)
+	cfg.SetNodeManager("nvm")
+	cfg.Node.DefaultVersion = "22"
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	sitePath := t.TempDir()
+	os.WriteFile(filepath.Join(sitePath, "package.json"), []byte("{}"), 0644)
+	if _, err := writeWorkerUnitFile(
+		"lerd-vite-nvmdef", "Vite", "nvmdef",
+		sitePath, "8.4", "npm run dev",
+		"on-failure", "", "lerd-php84-fpm", "", true,
+	); err != nil {
+		t.Fatalf("writeWorkerUnitFile (host): %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(tmp, "systemd", "user", "lerd-vite-nvmdef.service"))
+	if err != nil {
+		t.Fatalf("read unit: %v", err)
+	}
+	want := "Environment=PATH=" + filepath.Join(nvm, "versions", "node", "v20.1.0", "bin") + ":"
+	if !strings.Contains(string(data), want) {
+		t.Errorf("unit must run the user's nvm default 20; got:\n%s", data)
+	}
+}

@@ -71,6 +71,25 @@ if ! grep -q '✗' <<<"$out" && cmp -s "$HOME/.npmrc" /tmp/lerd-vm-npmrc-with-pr
 else
 	_fail "2.10 with nvm and an npm prefix, setup runs its npm steps and leaves ~/.npmrc alone" "see log"
 fi
+# Declined Node with nvm: outside a project lerd runs the user's nvm default and
+# installs nothing, even with lerd's default_version on a major nvm lacks.
+lerd_cfg=$HOME/.config/lerd/config.yaml
+managed_before=$(awk '/^node:/ {n=1; next} /^[^ ]/ {n=0} n && /managed:/ {print $2}' "$lerd_cfg")
+lerd node:unmanage </dev/null >/dev/null 2>&1
+cp "$lerd_cfg" /tmp/lerd-vm-config-node.yaml
+sed -i 's/^\(    default_version:\).*/\1 "19"/' "$lerd_cfg"
+nvm_before=$(ls "$HOME/.nvm/versions/node" 2>/dev/null)
+nvm_default=$(bash -c '. "$HOME/.nvm/nvm.sh"; nvm version default' 2>/dev/null)
+if [[ $nvm_default != v* ]]; then
+	# The lane's own nvm may have versions but no default alias yet.
+	nvm_default=$(ls "$HOME/.nvm/versions/node" 2>/dev/null | head -1)
+	bash -c '. "$HOME/.nvm/nvm.sh"; nvm alias default "$1"' _ "$nvm_default" >/dev/null 2>&1
+fi
+check_out "2.10 with Node declined, lerd node runs your nvm default" "^$nvm_default\$" bash -c 'cd "$HOME" && lerd node -v'
+check_out "2.10 with Node declined, lerd npm installs nothing into your nvm" '^same$' \
+	bash -c 'cd "$HOME" && lerd npm -v >/dev/null && [ "$1" = "$(ls "$HOME/.nvm/versions/node" 2>/dev/null)" ] && echo same' _ "$nvm_before"
+cp /tmp/lerd-vm-config-node.yaml "$lerd_cfg"
+[ "$managed_before" = "false" ] || lerd node:manage </dev/null >/dev/null 2>&1
 cp /tmp/lerd-vm-npmrc "$HOME/.npmrc"
 lerd node:manager "${manager_before:-mise}" </dev/null >/dev/null 2>&1
 

@@ -359,7 +359,9 @@ lerd setup --all --skip-open
       wizard slugs the name as you type, and linking a folder with spaces in
       its name puts dashes in the domain, **200**
 - [ ] With nvm as the Node manager and a `prefix` set in `~/.npmrc`, `lerd
-      setup --all` runs every npm step, and `~/.npmrc` is left untouched
+      setup --all` runs every npm step, and `~/.npmrc` is left untouched;
+      with Node management declined, `lerd npm` outside a project adds no
+      version to nvm
 - [ ] On a project whose packages want a service (Redis, Meilisearch), the setup
       wizard suggests one, naming the package, and puts forward the one this
       machine already runs. A linked site shows the same as a Suggested card on
