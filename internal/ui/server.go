@@ -958,6 +958,8 @@ type WorktreeResponse struct {
 	LastActive           int64    `json:"last_active,omitempty"`
 	Idle                 bool     `json:"idle,omitempty"`
 	IdleSuspendedWorkers []string `json:"idle_suspended_workers,omitempty"`
+	// IdleFreed is what those workers held when they went to sleep.
+	IdleFreed *config.IdleFreedTotal `json:"idle_freed,omitempty"`
 }
 
 // WorkerStatus represents a single framework worker and its running state.
@@ -1132,6 +1134,8 @@ type SiteResponse struct {
 	Branch               string             `json:"branch"`
 	Worktrees            []WorktreeResponse `json:"worktrees"`
 	Instances            []InstanceResponse `json:"instances,omitempty"`
+	// IdleFreed is what the idle-suspended workers held when they went to sleep.
+	IdleFreed *config.IdleFreedTotal `json:"idle_freed,omitempty"`
 	// InstanceShares is how each instance is shared, by its config.CheckoutKey,
 	// in the fields the site and a worktree carry for themselves.
 	InstanceShares map[string]ShareResponse `json:"instance_shares,omitempty"`
@@ -1260,6 +1264,7 @@ func buildSites() ([]SiteResponse, error) {
 	// showing their dots dimmed instead of dropping them.
 	suspendedWorkers := map[string][]string{}
 	wtSuspendedWorkers := map[string][]string{}
+	idleFreed := config.LoadIdleFreed()
 	pinnedSites := map[string]bool{}
 	streamingHidden := map[string]bool{}
 	hiddenWhileStreaming := map[string]bool{}
@@ -1376,6 +1381,7 @@ func buildSites() ([]SiteResponse, error) {
 				LastActive:           idleActivity[wtKeyStr],
 				Idle:                 idleSiteIsIdle(idleActivity, wtKeyStr, e.Paused, idleExempt, idleOn, idleTimeout, idleNow),
 				IdleSuspendedWorkers: wtSuspendedWorkers[wtKeyStr],
+				IdleFreed:            idleFreedFor(len(wtSuspendedWorkers[wtKeyStr]) > 0, idleFreed, config.IdleFreedWorktree(e.Name, config.WorktreeUnitSlug(filepath.Base(wt.Path)))),
 			})
 		}
 		if worktreeResponses == nil {
@@ -1440,6 +1446,7 @@ func buildSites() ([]SiteResponse, error) {
 			IdleSuspended:        len(suspendedWorkers[e.Name]) > 0,
 			Idle:                 idleSiteIsIdle(idleActivity, e.Name, e.Paused, idleExempt, idleOn, idleTimeout, idleNow),
 			IdleSuspendedWorkers: suspendedWorkers[e.Name],
+			IdleFreed:            idleFreedFor(len(suspendedWorkers[e.Name]) > 0, idleFreed, config.IdleFreedSite(e.Name)),
 			Pinned:               pinnedSites[e.Name],
 			HiddenWhileStreaming: hiddenWhileStreaming[e.Name],
 			Branch:               e.Branch,
@@ -1602,6 +1609,8 @@ type ServiceResponse struct {
 	WorkerSite         string   `json:"worker_site,omitempty"`
 	WorkerName         string   `json:"worker_name,omitempty"`
 	WorkerLabel        string   `json:"worker_label,omitempty"`
+	// IdleFreed is what the service held when idle-suspend put it to sleep.
+	IdleFreed *config.IdleFreedTotal `json:"idle_freed,omitempty"`
 	// PluginProcess is <plugin>/<process> for a plugin's long-lived process.
 	PluginProcess string `json:"plugin_process,omitempty"`
 	// Set when this worker entry is for a per-worktree unit
@@ -1874,6 +1883,9 @@ func buildServiceResponseWithPortList(services map[string]config.ServiceConfig, 
 		DependsOn:         serviceops.DependencyDisplayNames(dependsOn),
 	}
 	resp.SecondaryPorts = secondaryPortMappings(presetPorts, services[name])
+	if resp.IdleSuspended {
+		resp.IdleFreed = idleFreedFor(true, config.LoadIdleFreed(), config.IdleFreedService(name))
+	}
 	if sc, ok := services[name]; ok {
 		resp.PublishedPort = sc.PublishedPort
 		resp.ExtraPorts = sc.ExtraPorts

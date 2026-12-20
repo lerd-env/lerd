@@ -893,6 +893,10 @@ The store's package layer sits under the definitions:
       page, then the dashboard already logged in, not its login form
 - [ ] Linux: with `/run/current-system/sw/bin` present, as on NixOS, `lerd worker
       start vite` writes it into the unit's `PATH` after `/usr/bin:/bin`
+- [ ] With idle-suspend on, the dashboard's Services and Workers cards add
+      what the sleeping services and workers held to their suspended count,
+      `about … freed` on Linux and `freed in the VM` for the services on macOS,
+      and the figure goes once they wake
 
 ---
 

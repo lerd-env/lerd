@@ -12,6 +12,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/idle"
+	"github.com/geodro/lerd/internal/stats"
 )
 
 // wtKey is the idle key for a git worktree: its parent site name and the
@@ -584,10 +585,12 @@ func (e *idleEngine) suspend(siteName string) {
 		if err != nil {
 			return
 		}
+		before := readStats()
 		workers := suspendWorkers(site)
 		if len(workers) == 0 {
 			return // nothing stoppable (e.g. only vite, no build yet)
 		}
+		recordFreed(before, map[string]func(stats.ContainerStat) bool{config.IdleFreedSite(siteName): ownsSiteWorkers(siteName, "", workers)})
 		if err := config.SetSiteIdleSuspendedWorkers(siteName, workers); err != nil {
 			fmt.Printf("[WARN] idle-suspend persist %s: %v\n", siteName, err)
 		}
@@ -624,6 +627,7 @@ func (e *idleEngine) resume(siteName string) {
 		if err := config.SetSiteIdleSuspendedWorkers(siteName, nil); err != nil {
 			fmt.Printf("[WARN] idle-resume persist %s: %v\n", siteName, err)
 		}
+		clearFreed(config.IdleFreedSite(siteName))
 		e.mu.Lock()
 		e.suspended[siteName] = false
 		e.mu.Unlock()
@@ -651,10 +655,12 @@ func (e *idleEngine) suspendWorktree(siteName, wtBase, wtPath string) {
 		if err != nil {
 			return
 		}
+		before := readStats()
 		workers := suspendWorktreeWorkers(site, wtPath)
 		if len(workers) == 0 {
 			return
 		}
+		recordFreed(before, map[string]func(stats.ContainerStat) bool{config.IdleFreedWorktree(siteName, wtBase): ownsSiteWorkers(siteName, wtBase, workers)})
 		if err := config.SetWorktreeIdleSuspendedWorkers(siteName, wtBase, workers); err != nil {
 			fmt.Printf("[WARN] idle-suspend persist %s worktree %s: %v\n", siteName, wtBase, err)
 		}
@@ -695,6 +701,7 @@ func (e *idleEngine) resumeWorktree(siteName, wtBase, wtPath string) {
 		if err := config.SetWorktreeIdleSuspendedWorkers(siteName, wtBase, nil); err != nil {
 			fmt.Printf("[WARN] idle-resume persist %s worktree %s: %v\n", siteName, wtBase, err)
 		}
+		clearFreed(config.IdleFreedWorktree(siteName, wtBase))
 		e.mu.Lock()
 		e.suspended[key] = false
 		e.mu.Unlock()

@@ -48,4 +48,11 @@ describe('StatusPill', () => {
     expect(container.querySelector('.rounded-full.w-1\\.5')).toBeNull();
     expect(container.querySelector('span')!.className).toMatch(/text-sky-700/);
   });
+
+  it('cuts a label too long for its row short rather than overflowing the card', () => {
+    const { container, getByText } = render(StatusPill, { props: { tone: 'asleep', label: 'Long label', title: 'Long label' } });
+    expect(container.querySelector('span')!.className.split(/\s+/)).toContain('max-w-full');
+    expect(getByText('Long label').className.split(/\s+/)).toContain('truncate');
+    expect(container.querySelector('span')).toHaveAttribute('title', 'Long label');
+  });
 });

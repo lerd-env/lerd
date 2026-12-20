@@ -79,6 +79,14 @@ An admin UI that lists the servers it finds, phpMyAdmin across your MySQL and Ma
 
 A connection straight to a service's published host port, from a desktop database client for instance, reaches no part of lerd, so it cannot wake the service and does not keep it awake. The same holds for an app that reaches a service by its host port rather than its lerd name, such as a [host-proxy](host-proxy.md) dev server: list the service under `services:` in the site's `.lerd.yaml` so lerd counts the site as using it. [Pin the service](../reference/commands.md) (`lerd service pin <name>`) if you use it that way; a pinned service never sleeps, and neither does one used by a pinned site. Stopping a sleeping service yourself with `lerd service stop` keeps it stopped: idle-suspend only wakes what it put to sleep.
 
+## How much memory it freed
+
+As idle-suspend puts a site's workers, a worktree's workers or a service to sleep, it notes what each of them held, from a memory reading at most 30 seconds old, measured the way the dashboard's Resources card measures it. The dashboard's Services and Workers cards add those figures up beside their suspended count, for example `3/5 suspended, about 1.2 GB freed`. A figure goes when its owner wakes, and starting one sleeping worker yourself takes that worker's share off. It is what they held around the time they went to sleep rather than a live reading, so it reads as an estimate.
+
+On macOS the containers run in the Podman VM, so stopping a service frees memory inside the VM. That gives the containers still running more room and makes it less likely the VM runs out of memory, but the Mac does not get it back, since the VM keeps the size it was given. The cards say so, `freed in the VM`, and split the figure when some of it was freed on the host, as it is for workers running on the host. On Linux everything it frees is the host's.
+
+`/api/services` carries the figure as `idle_freed` on each sleeping service, and `/api/sites` on each site and worktree whose workers sleep, as `bytes` with `in_vm_bytes` for the part that was in the VM, so a widget or script can show it too.
+
 ## Pinning a site
 
 A pinned site is excluded from idle-suspend: its workers stay running even while the feature is on. Pin from the CLI (`lerd idle pin <site>`) or from a site's overflow menu in the dashboard (the Pin item only appears while idle-suspend is enabled). Pinning a site that's currently asleep wakes it immediately. In the dashboard and the TUI a pinned site or service carries a coffee cup where a sleeping one carries the moon, green on a running site or service and gray on a paused site or stopped service, and hovering it says the site or service is pinned. A service that a pinned site keeps awake carries the cup too, and its tooltip names the site. A pinned site's own page shows the cup among its toolbar switches, and clicking it unpins the site.
