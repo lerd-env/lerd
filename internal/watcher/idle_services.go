@@ -8,6 +8,7 @@ import (
 	"github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/serviceops"
+	"github.com/geodro/lerd/internal/stats"
 )
 
 // svcKeyPrefix marks an idle key that belongs to a service rather than a site:
@@ -234,6 +235,7 @@ func (e *idleEngine) suspendServicesAsync(names []string) {
 				e.clearInFlight(svcKey(name))
 			}
 		}()
+		before := readStats()
 		stopped, err := suspendServices(batch)
 		if err != nil {
 			fmt.Printf("[WARN] idle-suspend services %v: %v\n", batch, err)
@@ -241,6 +243,11 @@ func (e *idleEngine) suspendServicesAsync(names []string) {
 		if len(stopped) == 0 {
 			return
 		}
+		owners := map[string]func(stats.ContainerStat) bool{}
+		for _, s := range stopped {
+			owners[config.IdleFreedService(s)] = ownsService(s)
+		}
+		recordFreed(before, owners)
 		e.mu.Lock()
 		for _, s := range stopped {
 			e.sleeping[s] = true
@@ -283,11 +290,18 @@ func (e *idleEngine) wakeServicesNow(names []string) error {
 	for _, n := range names {
 		e.tracker.TouchSite(svcKey(n), now)
 	}
+	var woke []string
 	e.mu.Lock()
 	for _, n := range names {
 		e.sleeping[n] = serviceAsleep(n)
+		if !e.sleeping[n] {
+			woke = append(woke, n)
+		}
 	}
 	e.mu.Unlock()
+	for _, n := range woke {
+		clearFreed(config.IdleFreedService(n))
+	}
 	fmt.Printf("[idle] resumed services: %v\n", names)
 	publishSitesChanged()
 	e.refreshAdminUIs(names)

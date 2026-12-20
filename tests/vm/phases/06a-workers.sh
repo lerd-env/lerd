@@ -102,6 +102,8 @@ check "workers suspend after the timeout" wait_for 150 idle_logged "$t" suspende
 check_not "the queue is down" '^active$' systemctl --user is-active "lerd-queue-$name"
 check_not "and the schedule with it" '^active$' systemctl --user is-active "lerd-schedule-$name"
 check "a site's workers sleep with one daemon-reload" one_reload_per_batch "$t"
+site_freed() { curl -s -H 'X-Lerd-CSRF: 1' http://127.0.0.1:7073/api/sites | python3 -c 'import json,sys; s=[x for x in json.load(sys.stdin) if x["name"]==sys.argv[1]]; sys.exit(0 if s and (s[0].get("idle_freed") or {}).get("bytes", 0) > 0 else 1)' "$name"; }
+check "6.70 [partial] the dashboard API carries what the site's workers held before they slept" wait_for 10 site_freed
 t=$(journal_now)
 curl -ks -o /dev/null "$url"
 check "6.8 hitting the site resumes them" wait_for 60 idle_logged "$t" resumed "$name"

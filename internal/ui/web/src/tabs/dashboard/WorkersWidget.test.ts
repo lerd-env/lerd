@@ -158,6 +158,23 @@ describe('WorkersWidget', () => {
     expect(screen.getByText('shop')).toBeInTheDocument();
     expect(screen.getByText('idle')).toBeInTheDocument();
   });
+  it("adds what the sleeping workers freed, a worktree's too, to the suspended count", () => {
+    const MB = 1024 * 1024;
+    services.set([] as never);
+    sites.set([
+      {
+        domain: 'shop.test',
+        name: 'shop',
+        framework: 'laravel',
+        idle_suspended_workers: ['queue'],
+        idle_freed: { bytes: 60 * MB },
+        worktrees: [{ branch: 'fix', idle_suspended_workers: ['queue'], idle_freed: { bytes: 40 * MB } }]
+      }
+    ] as never);
+    render(WorkersWidget);
+    expect(screen.getByText('2/2 suspended, about 100 MB freed')).toBeInTheDocument();
+  });
+
   // A plugin's long-lived process shows beside the site workers, and one that
   // keeps crashing reads as down with its group opened.
   it('lists plugin processes in their own group, a failed one as down', () => {

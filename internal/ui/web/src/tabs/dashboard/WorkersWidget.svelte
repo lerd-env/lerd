@@ -16,6 +16,7 @@
     loadWorkerHealth
   } from '$stores/workerHealth';
   import { goToTab } from '$stores/route';
+  import { addFreed, asleepLabel } from '$lib/idleFreed';
   import { m } from '../../paraglide/messages.js';
 
   // A suspended worker's unit is stopped, so it drops out of /api/services
@@ -137,6 +138,9 @@
     groups.reduce((n, g) => n + g.running.filter((i) => i.status === 'active').length, 0)
   );
   const asleepCount = $derived(groups.reduce((n, g) => n + g.asleep.length, 0));
+  const asleepText = $derived(
+    asleepLabel(asleepCount, totalUnits, addFreed($sites.flatMap((s) => [s.idle_freed, ...(s.worktrees ?? []).map((wt) => wt.idle_freed)])))
+  );
   // A failed plugin process counts as failing too, though Heal all only knows site workers.
   const failingProcesses = $derived($pluginProcesses.filter((p) => p.status === 'failed').length);
   const failingCount = $derived($unhealthyWorkers.length + failingProcesses);
@@ -197,7 +201,7 @@
       {:else if totalUnits > 0}
         <StatusPill size="sm" tone="ok" label={m.dashboard_workers_summary({ active: totalActive, total: totalUnits })} />
         {#if asleepCount > 0}
-          <StatusPill size="sm" tone="asleep" label={m.dashboard_workers_asleep({ count: asleepCount, total: totalUnits })} />
+          <StatusPill size="sm" tone="asleep" label={asleepText} />
         {/if}
       {:else}
         <StatusPill size="sm" tone="muted" label={m.dashboard_workers_none()} />

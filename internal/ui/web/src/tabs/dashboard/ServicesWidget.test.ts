@@ -126,6 +126,18 @@ describe('ServicesWidget', () => {
     expect(getByText('1/3 active').closest('span')!.className).toMatch(/text-emerald-700/);
   });
 
+  // Services run in the Podman VM on macOS, so what their sleep freed is the VM's.
+  it('adds what the sleeping services freed to their badge', () => {
+    const MB = 1024 * 1024;
+    services.set([
+      svc({ name: 'mysql', status: 'inactive', idle_suspended: true, idle_freed: { bytes: 900 * MB, in_vm_bytes: 900 * MB } }),
+      svc({ name: 'redis', status: 'inactive', idle_suspended: true, idle_freed: { bytes: 100 * MB, in_vm_bytes: 100 * MB } }),
+      svc({ name: 'mailpit', status: 'active' })
+    ]);
+    const { getByText } = render(ServicesWidget);
+    expect(getByText('2/3 suspended, about 1000 MB freed in the VM')).toBeTruthy();
+  });
+
   it('still turns the running count amber for a service that is simply stopped', () => {
     services.set([svc({ name: 'mysql', status: 'inactive' }), svc({ name: 'redis', status: 'active' })]);
     const { getByText, queryByText } = render(ServicesWidget);
