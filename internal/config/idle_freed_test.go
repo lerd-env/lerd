@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestIdleFreed_TotalsEachOwnerAndSplitsTheVM(t *testing.T) {
 	setDataDir(t)
@@ -75,4 +78,36 @@ func TestForgetIdleFreedWorker_dropsOneWorkerAndItsInstances(t *testing.T) {
 	if got := LoadIdleFreed(); len(got) != 0 {
 		t.Errorf("with every worker started = %+v, want none", got)
 	}
+}
+
+// The watcher records and the CLI forgets from separate processes, so both hold
+// the shared file lock, not just this process's mutex, across their rewrite.
+func TestIdleFreed_writesWaitForTheSharedFileLock(t *testing.T) {
+	setDataDir(t)
+	release, err := flockFile(idleFreedLock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, write := range map[string]func() error{
+		"set": func() error {
+			return SetIdleFreed(IdleFreedSite("acme"), map[string]IdleFreedUnit{"lerd-queue-acme": {Bytes: 1, Worker: "queue"}})
+		},
+		"forget": func() error { return ForgetIdleFreedWorker(IdleFreedSite("acme"), "queue") },
+	} {
+		done := make(chan error, 1)
+		go func() { done <- write() }()
+		select {
+		case <-done:
+			t.Fatalf("%s wrote while another process held the lock", name)
+		case <-time.After(100 * time.Millisecond):
+		}
+		release()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if release, err = flockFile(idleFreedLock); err != nil {
+			t.Fatal(err)
+		}
+	}
+	release()
 }

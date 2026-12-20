@@ -226,8 +226,6 @@ func (e *idleEngine) suspendServicesAsync(names []string) {
 	}
 
 	e.spawn("suspend-svc", func() {
-		// Read before taking svcMu so a wake never queues behind a stats stream.
-		before := readStats()
 		e.svcMu.Lock()
 		defer e.svcMu.Unlock()
 		// Cleared before svcMu is released: a wake queued on svcMu that still
@@ -237,6 +235,9 @@ func (e *idleEngine) suspendServicesAsync(names []string) {
 				e.clearInFlight(svcKey(name))
 			}
 		}()
+		// Read under svcMu, so a wake landing meanwhile queues behind the stop
+		// and undoes it rather than running first and being undone by it.
+		before := readStats()
 		stopped, err := suspendServices(batch)
 		if err != nil {
 			fmt.Printf("[WARN] idle-suspend services %v: %v\n", batch, err)

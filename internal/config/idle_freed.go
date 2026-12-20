@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -33,15 +34,33 @@ func idleFreedFile() string {
 	return filepath.Join(DataDir(), "idle-freed.yaml")
 }
 
-// idleFreedMu keeps the watcher's suspends, which run side by side, from
-// overwriting each other's read-modify-write of the file.
+// idleFreedMu and the idleFreedLock flock keep writers in this process and in
+// others (the watcher's suspends, a CLI worker start) from dropping each other's edit.
 var idleFreedMu sync.Mutex
+
+const idleFreedLock = "idle-freed.lock"
+
+func lockIdleFreed() (unlock func(), err error) {
+	idleFreedMu.Lock()
+	release, err := flockFile(idleFreedLock)
+	if err != nil {
+		idleFreedMu.Unlock()
+		return nil, fmt.Errorf("locking the idle-suspend memory record: %w", err)
+	}
+	return func() {
+		release()
+		idleFreedMu.Unlock()
+	}, nil
+}
 
 // SetIdleFreed records what an owner's units held as they went to sleep, by
 // unit, replacing what it held before. No units clears the owner, as a wake does.
 func SetIdleFreed(owner string, units map[string]IdleFreedUnit) error {
-	idleFreedMu.Lock()
-	defer idleFreedMu.Unlock()
+	unlock, err := lockIdleFreed()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	all := loadIdleFreedUnits()
 	if len(units) == 0 {
 		if _, ok := all[owner]; !ok {
@@ -57,8 +76,11 @@ func SetIdleFreed(owner string, units map[string]IdleFreedUnit) error {
 // ForgetIdleFreedWorker drops what one of an owner's workers held, instances and
 // all, once something other than idle-suspend starts it again.
 func ForgetIdleFreedWorker(owner, worker string) error {
-	idleFreedMu.Lock()
-	defer idleFreedMu.Unlock()
+	unlock, err := lockIdleFreed()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	all := loadIdleFreedUnits()
 	units := all[owner]
 	changed := false

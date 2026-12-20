@@ -152,3 +152,40 @@ func TestSuspendWorktree_recordsWhatItsOwnWorkersHeld(t *testing.T) {
 		t.Errorf("after the resume = %+v, want nothing freed", got)
 	}
 }
+
+// A wake landing while a suspend reads what the service holds waits for that
+// suspend, then starts the service again, rather than being overtaken by it.
+func TestSuspendServices_aWakeDuringTheReadingIsNotOvertaken(t *testing.T) {
+	f := installFakeServices(t)
+	f.running["mysql"] = true
+	reading, release := make(chan struct{}), make(chan struct{})
+	prev := readStats
+	readStats = func() stats.Snapshot {
+		close(reading)
+		<-release
+		return stats.Snapshot{}
+	}
+	t.Cleanup(func() { readStats = prev })
+
+	e := newIdleEngine(idleTracker(time.Now(), nil))
+	e.suspendServicesAsync([]string{"mysql"})
+	<-reading
+	woke := make(chan struct{})
+	go func() {
+		_ = e.wakeServicesNow([]string{"mysql"})
+		close(woke)
+	}()
+	select {
+	case <-woke:
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	<-woke
+	e.wait()
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.running["mysql"] {
+		t.Errorf("mysql is down after a wake asked for it: %v", f.calls)
+	}
+}
