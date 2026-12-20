@@ -172,7 +172,11 @@ describe('WorkersWidget', () => {
       }
     ] as never);
     render(WorkersWidget);
-    expect(screen.getByText('2/2 suspended, about 100 MB freed')).toBeInTheDocument();
+    const label = screen.getByText('2/2 suspended, about 100 MB freed');
+    // The longer label wraps under the active pill, and keeps its full text
+    // in a tooltip when even its own row is too narrow for it.
+    expect(label.closest('span[title]')).toHaveAttribute('title', '2/2 suspended, about 100 MB freed');
+    expect(label.closest('.flex-wrap')).not.toBeNull();
   });
 
   // A plugin's long-lived process shows beside the site workers, and one that

@@ -195,13 +195,13 @@
 
 <DashboardCard title={m.dashboard_workers_title()} tone={failingCount > 0 ? 'critical' : 'default'}>
   {#snippet badge()}
-    <div class="flex items-center gap-1.5">
+    <div class="flex flex-wrap items-center justify-end gap-1.5 min-w-0">
       {#if failingCount > 0}
         <StatusPill size="sm" tone="error" label={m.dashboard_workers_failing({ count: failingCount })} />
       {:else if totalUnits > 0}
         <StatusPill size="sm" tone="ok" label={m.dashboard_workers_summary({ active: totalActive, total: totalUnits })} />
         {#if asleepCount > 0}
-          <StatusPill size="sm" tone="asleep" label={asleepText} />
+          <StatusPill size="sm" tone="asleep" label={asleepText} title={asleepText} />
         {/if}
       {:else}
         <StatusPill size="sm" tone="muted" label={m.dashboard_workers_none()} />

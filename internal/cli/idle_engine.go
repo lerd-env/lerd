@@ -489,11 +489,13 @@ func ClearIdleSuspendOnStart(siteName, sitePath, workerName string) {
 		wtBase := config.WorktreeUnitSlug(filepath.Base(sitePath))
 		if next, changed := removeWorker(site.WorktreeIdleSuspended[wtBase], workerName); changed {
 			_ = config.SetWorktreeIdleSuspendedWorkers(siteName, wtBase, next)
+			_ = config.ForgetIdleFreedWorker(config.IdleFreedWorktree(siteName, wtBase), workerName)
 		}
 		return
 	}
 	if next, changed := removeWorker(site.IdleSuspendedWorkers, workerName); changed {
 		_ = config.SetSiteIdleSuspendedWorkers(siteName, next)
+		_ = config.ForgetIdleFreedWorker(config.IdleFreedSite(siteName), workerName)
 	}
 }
 

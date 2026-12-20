@@ -81,7 +81,7 @@ A connection straight to a service's published host port, from a desktop databas
 
 ## How much memory it freed
 
-As idle-suspend puts a site's workers, a worktree's workers or a service to sleep, it notes what each of them held just before it stopped, measured the way the dashboard's Resources card measures it. The dashboard's Services and Workers cards add those figures up beside their suspended count, for example `3/5 suspended, about 1.2 GB freed`, and the figure goes when they wake. It is what they held as they went to sleep rather than a live reading, so it reads as an estimate.
+As idle-suspend puts a site's workers, a worktree's workers or a service to sleep, it notes what each of them held, from a memory reading at most 30 seconds old, measured the way the dashboard's Resources card measures it. The dashboard's Services and Workers cards add those figures up beside their suspended count, for example `3/5 suspended, about 1.2 GB freed`. A figure goes when its owner wakes, and starting one sleeping worker yourself takes that worker's share off. It is what they held around the time they went to sleep rather than a live reading, so it reads as an estimate.
 
 On macOS the containers run in the Podman VM, so stopping a service frees memory inside the VM. That gives the containers still running more room and makes it less likely the VM runs out of memory, but the Mac does not get it back, since the VM keeps the size it was given. The cards say so, `freed in the VM`, and split the figure when some of it was freed on the host, as it is for workers running on the host. On Linux everything it frees is the host's.
 

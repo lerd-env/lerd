@@ -10,39 +10,31 @@ import (
 	"github.com/geodro/lerd/internal/stats"
 )
 
-// fakeReadings stands in for the stats reader: every row reads as running until
-// stop names it, so a reading after a suspend leaves out what it stopped.
+// fakeReadings stands in for the stats reader, counting how often it is read.
 type fakeReadings struct {
-	mu      sync.Mutex
-	rows    []stats.ContainerStat
-	stopped map[string]bool
+	mu    sync.Mutex
+	rows  []stats.ContainerStat
+	reads int
 }
 
 func installFakeReadings(t *testing.T, rows ...stats.ContainerStat) *fakeReadings {
 	t.Helper()
-	f := &fakeReadings{rows: rows, stopped: map[string]bool{}}
+	f := &fakeReadings{rows: rows}
 	prev := readStats
 	readStats = func() stats.Snapshot {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		var up []stats.ContainerStat
-		for _, r := range f.rows {
-			if !f.stopped[r.Name] {
-				up = append(up, r)
-			}
-		}
-		return stats.Snapshot{Containers: up}
+		f.reads++
+		return stats.Snapshot{Containers: f.rows}
 	}
 	t.Cleanup(func() { readStats = prev })
 	return f
 }
 
-func (f *fakeReadings) stop(names ...string) {
+func (f *fakeReadings) readCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, n := range names {
-		f.stopped[n] = true
-	}
+	return f.reads
 }
 
 func workerRow(name, site, worker string, mem int64) stats.ContainerStat {
@@ -58,16 +50,13 @@ func TestSuspendServices_recordsWhatEachStoppedServiceHeld(t *testing.T) {
 		stats.ContainerStat{Name: "lerd-phpmyadmin", Kind: stats.KindService, MemBytes: 50, InVM: true},
 		stats.ContainerStat{Name: "lerd-redis", Kind: stats.KindService, MemBytes: 5, InVM: true},
 	)
-	prev := suspendServices
-	suspendServices = func(names []string) ([]string, error) {
-		stopped, err := prev(names)
-		readings.stop("lerd-mysql", "lerd-phpmyadmin")
-		return stopped, err
-	}
 
 	e := newIdleEngine(idleTracker(time.Now(), nil))
 	e.suspendServicesAsync([]string{"mysql"})
 	e.wait()
+	if n := readings.readCount(); n != 1 {
+		t.Errorf("read the stats %d times, want once", n)
+	}
 
 	got := config.LoadIdleFreed()
 	if g := got[config.IdleFreedService("mysql")]; g != (config.IdleFreedTotal{Bytes: 900, InVMBytes: 900}) {
@@ -102,13 +91,11 @@ func TestSuspend_recordsWhatTheSitesOwnWorkersHeld(t *testing.T) {
 		inst,
 		wt,
 		workerRow("lerd-queue-blog", "blog", "queue", 99),
+		workerRow("lerd-vite-shop", "shop", "vite", 70),
 		stats.ContainerStat{Name: "lerd-mysql", Kind: stats.KindService, MemBytes: 900},
 	)
 	prevSuspend, prevResume := suspendWorkers, resumeWorkers
-	suspendWorkers = func(*config.Site) []string {
-		readings.stop("lerd-queue-shop", "lerd-queue-shop-eu")
-		return []string{"queue"}
-	}
+	suspendWorkers = func(*config.Site) []string { return []string{"queue"} }
 	resumeWorkers = func(*config.Site, []string) {}
 	t.Cleanup(func() { suspendWorkers, resumeWorkers = prevSuspend, prevResume })
 
@@ -118,7 +105,10 @@ func TestSuspend_recordsWhatTheSitesOwnWorkersHeld(t *testing.T) {
 
 	got := config.LoadIdleFreed()
 	if g := got[config.IdleFreedSite("shop")]; g != (config.IdleFreedTotal{Bytes: 60}) {
-		t.Errorf("shop = %+v, want its queue and its instance's, not the worktree's or another site's", g)
+		t.Errorf("shop = %+v, want its queue and its instance's, not vite, the worktree's or another site's", g)
+	}
+	if n := readings.readCount(); n != 1 {
+		t.Errorf("read the stats %d times, want once", n)
 	}
 	if len(got) != 1 {
 		t.Errorf("owners = %+v, want shop alone", got)
@@ -141,12 +131,9 @@ func TestSuspendWorktree_recordsWhatItsOwnWorkersHeld(t *testing.T) {
 	}
 	wt := workerRow("lerd-queue-shop-fix", "shop", "queue", 30)
 	wt.Worktree = "fix"
-	readings := installFakeReadings(t, workerRow("lerd-queue-shop", "shop", "queue", 40), wt)
+	installFakeReadings(t, workerRow("lerd-queue-shop", "shop", "queue", 40), wt)
 	prevSuspend, prevResume := suspendWorktreeWorkers, resumeWorktreeWorkers
-	suspendWorktreeWorkers = func(*config.Site, string) []string {
-		readings.stop("lerd-queue-shop-fix")
-		return []string{"queue"}
-	}
+	suspendWorktreeWorkers = func(*config.Site, string) []string { return []string{"queue"} }
 	resumeWorktreeWorkers = func(*config.Site, string, []string) {}
 	t.Cleanup(func() { suspendWorktreeWorkers, resumeWorktreeWorkers = prevSuspend, prevResume })
 

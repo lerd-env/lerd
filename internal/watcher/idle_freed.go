@@ -2,27 +2,25 @@ package watcher
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/stats"
 )
 
-// readStats is the reading idle-suspend takes the memory it frees from, a var so
-// tests can stand one in without podman or systemd.
-var readStats = stats.Read
+// readStats is the reading idle-suspend takes the memory it frees from: the
+// shared cached one, so a batch of suspends costs one podman stats stream at
+// most. A var so tests can stand one in without podman or systemd.
+var readStats = func() stats.Snapshot { return stats.Cached(stats.CacheTTL) }
 
-// recordFreed saves what each owner's units held in before, counting only the
-// units the suspend stopped: those a reading taken now no longer lists.
-func recordFreed(before stats.Snapshot, owners map[string]func(stats.ContainerStat) bool) {
-	after := map[string]bool{}
-	for _, c := range readStats().Containers {
-		after[c.Name] = true
-	}
-	for owner, owns := range owners {
+// recordFreed saves what each owner's units held in reading, counting the rows
+// its suspend stopped.
+func recordFreed(reading stats.Snapshot, owners map[string]func(stats.ContainerStat) bool) {
+	for owner, stopped := range owners {
 		units := map[string]config.IdleFreedUnit{}
-		for _, c := range before.Containers {
-			if owns(c) && !after[c.Name] {
-				units[c.Name] = config.IdleFreedUnit{Bytes: c.MemBytes, InVM: c.InVM}
+		for _, c := range reading.Containers {
+			if stopped(c) {
+				units[c.Name] = config.IdleFreedUnit{Bytes: c.MemBytes, InVM: c.InVM, Worker: c.Worker}
 			}
 		}
 		if err := config.SetIdleFreed(owner, units); err != nil {
@@ -42,8 +40,8 @@ func ownsService(name string) func(stats.ContainerStat) bool {
 	return func(c stats.ContainerStat) bool { return c.Kind == stats.KindService && c.Name == "lerd-"+name }
 }
 
-func ownsSiteWorkers(site, worktree string) func(stats.ContainerStat) bool {
+func ownsSiteWorkers(site, worktree string, workers []string) func(stats.ContainerStat) bool {
 	return func(c stats.ContainerStat) bool {
-		return c.Site == site && c.Worktree == worktree && c.Kind != stats.KindService
+		return c.Site == site && c.Worktree == worktree && c.Kind != stats.KindService && slices.Contains(workers, c.Worker)
 	}
 }

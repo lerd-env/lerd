@@ -590,7 +590,7 @@ func (e *idleEngine) suspend(siteName string) {
 		if len(workers) == 0 {
 			return // nothing stoppable (e.g. only vite, no build yet)
 		}
-		recordFreed(before, map[string]func(stats.ContainerStat) bool{config.IdleFreedSite(siteName): ownsSiteWorkers(siteName, "")})
+		recordFreed(before, map[string]func(stats.ContainerStat) bool{config.IdleFreedSite(siteName): ownsSiteWorkers(siteName, "", workers)})
 		if err := config.SetSiteIdleSuspendedWorkers(siteName, workers); err != nil {
 			fmt.Printf("[WARN] idle-suspend persist %s: %v\n", siteName, err)
 		}
@@ -660,7 +660,7 @@ func (e *idleEngine) suspendWorktree(siteName, wtBase, wtPath string) {
 		if len(workers) == 0 {
 			return
 		}
-		recordFreed(before, map[string]func(stats.ContainerStat) bool{config.IdleFreedWorktree(siteName, wtBase): ownsSiteWorkers(siteName, wtBase)})
+		recordFreed(before, map[string]func(stats.ContainerStat) bool{config.IdleFreedWorktree(siteName, wtBase): ownsSiteWorkers(siteName, wtBase, workers)})
 		if err := config.SetWorktreeIdleSuspendedWorkers(siteName, wtBase, workers); err != nil {
 			fmt.Printf("[WARN] idle-suspend persist %s worktree %s: %v\n", siteName, wtBase, err)
 		}

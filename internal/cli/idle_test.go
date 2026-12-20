@@ -185,6 +185,43 @@ func TestClearIdleSuspendOnStart_worktree(t *testing.T) {
 	}
 }
 
+// A worker started by hand while the rest sleep stops counting towards what
+// idle-suspend freed, on the site and in a worktree alike.
+func TestClearIdleSuspendOnStart_forgetsWhatTheWorkerFreed(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+
+	wtBase := config.WorktreeUnitSlug("feature-x")
+	if err := config.AddSite(config.Site{
+		Name: "myapp", Path: "/srv/myapp", Domains: []string{"myapp.test"},
+		IdleSuspendedWorkers:  []string{"queue", "schedule"},
+		WorktreeIdleSuspended: map[string][]string{wtBase: {"queue", "schedule"}},
+	}); err != nil {
+		t.Fatalf("seed site: %v", err)
+	}
+	both := func(prefix string) map[string]config.IdleFreedUnit {
+		return map[string]config.IdleFreedUnit{
+			prefix + "queue":    {Bytes: 40, Worker: "queue"},
+			prefix + "queue-eu": {Bytes: 20, Worker: "queue"},
+			prefix + "schedule": {Bytes: 10, Worker: "schedule"},
+		}
+	}
+	_ = config.SetIdleFreed(config.IdleFreedSite("myapp"), both("site-"))
+	_ = config.SetIdleFreed(config.IdleFreedWorktree("myapp", wtBase), both("wt-"))
+
+	ClearIdleSuspendOnStart("myapp", "/srv/myapp", "queue")
+	ClearIdleSuspendOnStart("myapp", "/srv/myapp/feature-x", "queue")
+
+	got := config.LoadIdleFreed()
+	if g := got[config.IdleFreedSite("myapp")]; g.Bytes != 10 {
+		t.Errorf("site = %+v, want schedule's 10 alone", g)
+	}
+	if g := got[config.IdleFreedWorktree("myapp", wtBase)]; g.Bytes != 10 {
+		t.Errorf("worktree = %+v, want schedule's 10 alone", g)
+	}
+}
+
 // IdleSuspendStateIsStale must detect the drift that wedges the engine: a worker
 // marked idle-suspended in the persisted list while its unit is actually running.
 func TestIdleSuspendStateIsStale(t *testing.T) {

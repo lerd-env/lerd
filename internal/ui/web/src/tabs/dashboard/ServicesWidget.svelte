@@ -55,7 +55,7 @@
           label={m.dashboard_services_summary({ running, total })}
         />
         {#if asleep > 0}
-          <StatusPill size="sm" tone="asleep" label={asleepText} />
+          <StatusPill size="sm" tone="asleep" label={asleepText} title={asleepText} />
         {/if}
         {#if updates > 0}
           <StatusPill

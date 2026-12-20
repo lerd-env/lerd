@@ -9,10 +9,11 @@ import (
 )
 
 // IdleFreedUnit is the memory one unit held when idle-suspend put it to sleep,
-// and whether it held it inside the Podman VM rather than on the host.
+// whether it held it inside the Podman VM, and the worker it runs, if any.
 type IdleFreedUnit struct {
-	Bytes int64 `yaml:"bytes"`
-	InVM  bool  `yaml:"in_vm,omitempty"`
+	Bytes  int64  `yaml:"bytes"`
+	InVM   bool   `yaml:"in_vm,omitempty"`
+	Worker string `yaml:"worker,omitempty"`
 }
 
 // IdleFreedTotal is what everything one owner put to sleep held, and how much
@@ -50,6 +51,33 @@ func SetIdleFreed(owner string, units map[string]IdleFreedUnit) error {
 	} else {
 		all[owner] = units
 	}
+	return saveIdleFreedUnits(all)
+}
+
+// ForgetIdleFreedWorker drops what one of an owner's workers held, instances and
+// all, once something other than idle-suspend starts it again.
+func ForgetIdleFreedWorker(owner, worker string) error {
+	idleFreedMu.Lock()
+	defer idleFreedMu.Unlock()
+	all := loadIdleFreedUnits()
+	units := all[owner]
+	changed := false
+	for name, u := range units {
+		if u.Worker == worker {
+			delete(units, name)
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	if len(units) == 0 {
+		delete(all, owner)
+	}
+	return saveIdleFreedUnits(all)
+}
+
+func saveIdleFreedUnits(all map[string]map[string]IdleFreedUnit) error {
 	data, err := yaml.Marshal(all)
 	if err != nil {
 		return err

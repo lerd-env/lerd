@@ -50,3 +50,29 @@ func TestIdleFreed_ClearingOneOwnerKeepsTheRest(t *testing.T) {
 		t.Errorf("redis = %+v, want kept", got[IdleFreedService("redis")])
 	}
 }
+
+// Starting one sleeping worker by hand drops its figure, its instances' with it,
+// and leaves the workers still asleep counted.
+func TestForgetIdleFreedWorker_dropsOneWorkerAndItsInstances(t *testing.T) {
+	setDataDir(t)
+	site := map[string]IdleFreedUnit{
+		"lerd-queue-acme":    {Bytes: 40, Worker: "queue"},
+		"lerd-queue-acme-eu": {Bytes: 20, Worker: "queue"},
+		"lerd-reverb-acme":   {Bytes: 60, Worker: "reverb"},
+	}
+	if err := SetIdleFreed(IdleFreedSite("acme"), site); err != nil {
+		t.Fatal(err)
+	}
+	if err := ForgetIdleFreedWorker(IdleFreedSite("acme"), "queue"); err != nil {
+		t.Fatal(err)
+	}
+	if g := LoadIdleFreed()[IdleFreedSite("acme")]; g != (IdleFreedTotal{Bytes: 60}) {
+		t.Errorf("acme = %+v, want reverb's 60 alone", g)
+	}
+	if err := ForgetIdleFreedWorker(IdleFreedSite("acme"), "reverb"); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadIdleFreed(); len(got) != 0 {
+		t.Errorf("with every worker started = %+v, want none", got)
+	}
+}
