@@ -26,3 +26,7 @@ func NotifyReady() {}
 
 // NotifyStopping is a no-op on non-Linux platforms (no sd_notify).
 func NotifyStopping() {}
+
+// Paced runs fn straight away: the burst it guards against is the Linux user
+// bus's in-flight fd limit, and launchd has no equivalent.
+func Paced(fn func() error) error { return fn() }
