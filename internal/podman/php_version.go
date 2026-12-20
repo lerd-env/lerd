@@ -1,8 +1,10 @@
 package podman
 
 import (
+	"bytes"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/geodro/lerd/internal/systemd"
 )
@@ -14,10 +16,12 @@ import (
 // the containerfile. buildStatus reads the cache only — the probe runs in the
 // background — so the status hot path never blocks on podman.
 var (
-	phpVerMu     sync.Mutex
-	phpVerCache  = map[string]phpVerEntry{}
-	phpVerProbes = map[string]*sync.Mutex{}
-	imageIDFn    = FPMImageID
+	phpVerMu sync.Mutex
+	// phpProbeTimeout bounds the probe, which holds the shared systemd gate.
+	phpProbeTimeout = 20 * time.Second
+	phpVerCache     = map[string]phpVerEntry{}
+	phpVerProbes    = map[string]*sync.Mutex{}
+	imageIDFn       = FPMImageID
 )
 
 type phpVerEntry struct{ imageID, patch string }
@@ -83,16 +87,21 @@ func probePHPVersion(version string) {
 
 	// A throwaway container is a systemd scope too, and status asks for every
 	// installed version at once, so the probes take turns with the unit jobs.
-	var out []byte
+	var out bytes.Buffer
 	err := systemd.Paced(func() error {
-		var runErr error
-		out, runErr = execCommand(PodmanBin(), "run", "--rm", FPMImageName(version), "php", "-r", "echo PHP_VERSION;").Output()
-		return runErr
+		cmd := execCommand(PodmanBin(), "run", "--rm", FPMImageName(version), "php", "-r", "echo PHP_VERSION;")
+		cmd.Stdout = &out
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		kill := time.AfterFunc(phpProbeTimeout, func() { _ = cmd.Process.Kill() })
+		defer kill.Stop()
+		return cmd.Wait()
 	})
 	if err != nil {
 		return
 	}
-	patch := strings.TrimSpace(string(out))
+	patch := strings.TrimSpace(out.String())
 	if patch == "" {
 		return
 	}
