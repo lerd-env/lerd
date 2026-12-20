@@ -76,6 +76,30 @@ func pinnedVersion(dir string) string {
 // that pin, so the version an unanswered field accepts has to be resolved with
 // the pin left out of the order.
 func UnpinnedVersion(dir string) (version, source string) {
+	if v, source := projectFileVersion(dir); v != "" {
+		return v, source
+	}
+	// 4. global config default
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		return "22", "the lerd default"
+	}
+	return cfg.Node.DefaultVersion, "the lerd default"
+}
+
+// ProjectVersion is the version dir itself asks for, ignoring lerd's global
+// default: empty when nothing in the project pins one.
+func ProjectVersion(dir string) string {
+	dir = projectDirAbove(dir)
+	if v := pinnedVersion(dir); v != "" {
+		return v
+	}
+	v, _ := projectFileVersion(dir)
+	return v
+}
+
+// projectFileVersion reads the version from dir's own files, in priority order.
+func projectFileVersion(dir string) (version, source string) {
 	// 2. .nvmrc
 	nvmrc := filepath.Join(dir, ".nvmrc")
 	if data, err := os.ReadFile(nvmrc); err == nil {
@@ -121,13 +145,7 @@ func UnpinnedVersion(dir string) (version, source string) {
 			}
 		}
 	}
-
-	// 4. global config default
-	cfg, err := config.LoadGlobal()
-	if err != nil {
-		return "22", "the lerd default"
-	}
-	return cfg.Node.DefaultVersion, "the lerd default"
+	return "", ""
 }
 
 // miseVersion reads the node major a mise or asdf project declares, so a

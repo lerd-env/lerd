@@ -64,16 +64,9 @@ func runNpmCaptured(dir string, args ...string) (string, error) {
 		return "", fmt.Errorf("%s not found, run 'lerd install' first", mgr.Name())
 	}
 
-	version, _ := nodeDet.DetectVersion(dir)
-	if version == "" {
-		version = "default"
-	}
-	if version != "default" {
-		if err := mgr.Install(version); err != nil {
-			return "", fmt.Errorf("installing Node %s: %w", version, err)
-		}
-	} else if !mgr.HasDefault() {
-		return "", fmt.Errorf("no Node.js version available via lerd, run: lerd node:install 22")
+	version, err := hostNodeVersion(mgr, dir, lerdManagesNode())
+	if err != nil {
+		return "", err
 	}
 
 	cmd := mgr.Command(version, "npm", args)
@@ -228,6 +221,31 @@ func shimLeadingEnv(env []string) []string {
 	return out
 }
 
+// hostNodeVersion resolves the Node version a host node/npm/npx run uses in dir,
+// installing it first when lerd manages Node. A user who declined keeps their
+// manager as it is: no installs, and their own default when nothing is pinned.
+func hostNodeVersion(mgr nodeDet.Manager, dir string, managed bool) (string, error) {
+	if !managed {
+		if v := nodeDet.ProjectVersion(dir); v != "" {
+			return v, nil
+		}
+		return "default", nil
+	}
+	version, _ := nodeDet.DetectVersion(dir)
+	// Empty means no pin and no global default; the manager's own `default`
+	// alias gives a friendly error instead of "Can't find version in dotfiles".
+	if version == "" || version == "default" {
+		if !mgr.HasDefault() {
+			return "", fmt.Errorf("no Node.js version available via lerd, run: lerd node:install 22")
+		}
+		return "default", nil
+	}
+	if err := mgr.Install(version); err != nil {
+		return version, fmt.Errorf("installing Node %s: %w", version, err)
+	}
+	return version, nil
+}
+
 func runNode(bin string, args []string, exitOnFail bool) error {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -240,18 +258,10 @@ func runNode(bin string, args []string, exitOnFail bool) error {
 		return fmt.Errorf("%s not found — run 'lerd install' first", mgr.Name())
 	}
 
-	version, _ := nodeDet.DetectVersion(cwd)
-	// Empty means the user has no .nvmrc / .node-version / global default; fall
-	// through to the manager's `default` alias so we still surface a friendly
-	// error instead of an unhelpful "Can't find version in dotfiles".
+	// A failed install still runs, so the manager reports the missing version.
+	version, err := hostNodeVersion(mgr, cwd, lerdManagesNode())
 	if version == "" {
-		version = "default"
-	}
-
-	if version != "default" {
-		_ = mgr.Install(version)
-	} else if !mgr.HasDefault() {
-		return fmt.Errorf("no Node.js version available via lerd — run: lerd node:install 22")
+		return err
 	}
 
 	cmd := mgr.Command(version, bin, args)

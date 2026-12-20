@@ -71,6 +71,14 @@ if ! grep -q '✗' <<<"$out" && cmp -s "$HOME/.npmrc" /tmp/lerd-vm-npmrc-with-pr
 else
 	_fail "2.10 with nvm and an npm prefix, setup runs its npm steps and leaves ~/.npmrc alone" "see log"
 fi
+# Declined Node with nvm: lerd npm outside a project adds no version to it.
+managed_before=$(awk '/^node:/ {n=1; next} /^[^ ]/ {n=0} n && /managed:/ {print $2}' "$HOME/.config/lerd/config.yaml")
+lerd node:unmanage </dev/null >/dev/null 2>&1
+nvm_before=$(ls "$HOME/.nvm/versions/node" 2>/dev/null)
+(cd "$HOME" && lerd npm -v </dev/null >/dev/null 2>&1)
+check_out "2.10 with Node declined, lerd npm installs nothing into your nvm" '^same$' \
+	bash -c '[ "$1" = "$(ls "$HOME/.nvm/versions/node" 2>/dev/null)" ] && echo same' _ "$nvm_before"
+[ "$managed_before" = "false" ] || lerd node:manage </dev/null >/dev/null 2>&1
 cp /tmp/lerd-vm-npmrc "$HOME/.npmrc"
 lerd node:manager "${manager_before:-mise}" </dev/null >/dev/null 2>&1
 
