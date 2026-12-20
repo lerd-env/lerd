@@ -3,6 +3,8 @@ package podman
 import (
 	"strings"
 	"sync"
+
+	"github.com/geodro/lerd/internal/systemd"
 )
 
 // The full PHP version (e.g. "8.5.1") is not something status can read cheaply:
@@ -79,7 +81,14 @@ func probePHPVersion(version string) {
 		return // already fresh for this image
 	}
 
-	out, err := execCommand(PodmanBin(), "run", "--rm", FPMImageName(version), "php", "-r", "echo PHP_VERSION;").Output()
+	// A throwaway container is a systemd scope too, and status asks for every
+	// installed version at once, so the probes take turns with the unit jobs.
+	var out []byte
+	err := systemd.Paced(func() error {
+		var runErr error
+		out, runErr = execCommand(PodmanBin(), "run", "--rm", FPMImageName(version), "php", "-r", "echo PHP_VERSION;").Output()
+		return runErr
+	})
 	if err != nil {
 		return
 	}

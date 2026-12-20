@@ -570,3 +570,28 @@ expect_200 "$url"
 
 check_out "the dashboard refuses a LAN share of a branch without a worktree" 'no worktree for branch' curl -s --max-time 30 -X POST -H X-Lerd-CSRF:1 "$api/sites/$(site_host "$DEMO_DIR")/lan:share?branch=vmnobranch"
 check_not "8.45 and records no port for it" vmnobranch cat "$HOME/.local/share/lerd/worktree-lan-shares.yaml"
+
+# start_job_peak <since>: the most lerd units whose start job finished inside
+# any 150ms window. Fired at once they tipped the session bus over its fd limit.
+# lerd-ui and lerd-watcher start outside the queue, since they report ready.
+start_job_peak() {
+	journalctl --user --since "$1" -o json --no-pager 2>/dev/null | python3 -c '
+import json, sys
+done = []
+for line in sys.stdin:
+    d = json.loads(line)
+    u = d.get("USER_UNIT", "")
+    if d.get("JOB_TYPE") == "start" and d.get("JOB_RESULT") == "done" and u.startswith("lerd-") and u not in ("lerd-ui.service", "lerd-watcher.service"):
+        done.append((int(d["__REALTIME_TIMESTAMP"]), u))
+done.sort()
+peak = 0
+for i, (t, _) in enumerate(done):
+    peak = max(peak, len({u for s, u in done[i:] if s - t < 150000}))
+print("starts=%d peak=%d" % (len(done), peak))
+'
+}
+lerd stop </dev/null >/dev/null 2>&1
+t=$(journal_now)
+lerd start </dev/null >/dev/null 2>&1
+check_out "8.47 lerd start brings units up one at a time, never a burst" 'starts=[1-9][0-9]* peak=[12]$' start_job_peak "$t"
+expect_200 "$url"
