@@ -1004,6 +1004,10 @@ func execNodeInstall(args map[string]any) (any, *rpcError) {
 	if version == "" {
 		return toolErr("version is required"), nil
 	}
+	// The user declined at install; their own nvm or fnm is not lerd's to change.
+	if !lerdNode.Managed() {
+		return toolErr("lerd is not managing Node.js; ask the user to run 'lerd node:install' themselves or 'lerd install' to enable it"), nil
+	}
 
 	mgr := lerdNode.Active()
 	if !mgr.Available() {

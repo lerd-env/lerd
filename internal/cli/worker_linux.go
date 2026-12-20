@@ -192,10 +192,10 @@ func writeHostWorkerUnitFile(unitName, label, siteName, sitePath, command, resta
 			// Route through the version manager only when lerd is actually
 			// managing Node (after node:unmanage there is no managed Node).
 			nodePrefix = nodeDet.Active().ExecPrefix(nodeVersion)
-		} else if dirs := nodeDet.SystemNodeBinDirsFor(nodeVersion); len(dirs) > 0 {
-			// Unmanaged Node runs the command directly, but the unit never
-			// inherits the login PATH, so bake in where node/npm actually live
-			// (nvm, snap, a self-installed fnm, …) — issue #1143.
+		} else if dirs := nodeDet.SystemNodeBinDirsFor(nodeDet.ProjectVersion(sitePath)); len(dirs) > 0 {
+			// Unmanaged Node runs directly, but the unit never inherits the login
+			// PATH, so bake in where node/npm live (#1143). No pin means the
+			// user's own default, the one `lerd npm` uses (#3144).
 			envPath = strings.Join(dirs, ":") + ":" + envPath
 		} else if nodeDet.CommandUsesNode(command) {
 			// Nothing resolvable: refuse the unit rather than crash-looping

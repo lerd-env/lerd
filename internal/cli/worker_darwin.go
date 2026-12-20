@@ -137,9 +137,10 @@ func writeWorkerHostUnit(unitName, sitePath, command, restart, nativePHPVersion 
 			// Pin via the manager only when lerd manages Node (after
 			// node:unmanage there is no managed Node to exec into).
 			execPrefix = nodeDet.Active().ExecPrefix(nodeVersion)
-		} else if dirs := nodeDet.SystemNodeBinDirsFor(nodeVersion); len(dirs) > 0 {
+		} else if dirs := nodeDet.SystemNodeBinDirsFor(nodeDet.ProjectVersion(sitePath)); len(dirs) > 0 {
 			// Unmanaged Node runs directly, but launchd never sees the login
 			// PATH, so bake in where node/npm actually live — issue #1143.
+			// No pin means the user's own default, as `lerd npm` uses (#3144).
 			extraBinDirs = strings.Join(dirs, ":")
 		} else if nodeDet.CommandUsesNode(command) {
 			// Nothing resolvable: refuse the unit rather than crash-looping
