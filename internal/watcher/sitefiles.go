@@ -23,6 +23,9 @@ var watchedSiteFiles = map[string]bool{
 	".tool-versions":   true,
 }
 
+// siteFilesRescan is how often WatchSiteFiles looks for new site directories.
+var siteFilesRescan = 30 * time.Second
+
 // WatchSiteFiles monitors key config files in each site directory returned by
 // getSites. onChanged is called at most once per debounce period per site when
 // any of the watched files are written or replaced.
@@ -61,7 +64,7 @@ func WatchSiteFiles(getSites func() []string, debounce time.Duration, onChanged 
 		addSite(s)
 	}
 
-	ticker := time.NewTicker(30 * time.Second)
+	ticker := time.NewTicker(siteFilesRescan)
 	defer ticker.Stop()
 
 	for {
@@ -74,6 +77,13 @@ func WatchSiteFiles(getSites func() []string, debounce time.Duration, onChanged 
 		case event, ok := <-w.Events:
 			if !ok {
 				return nil
+			}
+			// A deleted or moved folder takes its watch with it; forget it so the
+			// next rescan watches the one put back at that path.
+			if watched[event.Name] && event.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
+				_ = w.Remove(event.Name)
+				delete(watched, event.Name)
+				continue
 			}
 			if event.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) == 0 {
 				continue
