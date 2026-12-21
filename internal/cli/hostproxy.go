@@ -681,6 +681,19 @@ func StartHostProxyWorktreeServer(site config.Site, wtPath string) error {
 	return nil
 }
 
+// startHostProxyWorktreeServer is a seam so tests see the start without a unit.
+var startHostProxyWorktreeServer = StartHostProxyWorktreeServer
+
+// RestoreHostProxyWorktreeServer is StartHostProxyWorktreeServer for a reconcile:
+// it refreshes only a dev server that is running, so a stopped, crashed or never
+// started one is left to the service manager rather than started for every branch.
+func RestoreHostProxyWorktreeServer(site config.Site, wtPath string) error {
+	if !unitIsActiveOrActivating(WorkerUnitName(site.Name, wtPath, hostProxyWorkerName)) {
+		return nil
+	}
+	return startHostProxyWorktreeServer(site, wtPath)
+}
+
 // startHostProxyWorker supervises the dev command for a host-proxy site as a
 // host-mode worker (launchd/fnm on macOS), reusing the standard worker
 // machinery for auto-restart, logs, and health. No-op in proxy-only mode.
