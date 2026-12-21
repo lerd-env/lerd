@@ -164,6 +164,10 @@ func fpmUnitsFor(versions []string) []string {
 // touches every site's .env, vhost, framework cache and workers, and two
 // implementations of that would drift.
 func ApplyPHPRuntime(mode string) error {
+	// Apple's runtime only carries services; containerised PHP needs Podman's network.
+	if mode == config.PHPRuntimeContainer && servicesOnAppleFn() {
+		return errors.New("services run on Apple containers, which need native PHP: run `lerd container:runtime podman` first")
+	}
 	if err := refuseContainerRuntimeWhileParked(mode); err != nil {
 		return err
 	}
@@ -185,7 +189,10 @@ func ApplyPHPRuntime(mode string) error {
 	return fmt.Errorf("%w; switched back to %s", err, prev)
 }
 
-var switchPHPRuntimeFn = switchPHPRuntime
+var (
+	switchPHPRuntimeFn = switchPHPRuntime
+	servicesOnAppleFn  = config.AppleContainers
+)
 
 // switchPHPRuntime does the switch. stopped carries each site's workers to
 // restart, including ones an earlier pass stopped; saved reports whether the

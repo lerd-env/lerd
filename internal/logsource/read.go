@@ -170,7 +170,7 @@ func readPodman(src Source, opts Opts) (Result, error) {
 	args = append(args, src.Locator)
 
 	var buf bytes.Buffer
-	cmd := podman.Cmd(args...)
+	cmd := podman.UnitCmd(src.Locator, args...)
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
 	_ = cmd.Run() // non-zero when the container isn't running — return what we have

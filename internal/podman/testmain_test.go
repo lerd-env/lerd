@@ -15,5 +15,6 @@ func TestMain(m *testing.M) {
 	// Builds must not pick up the added or distrusted roots of whoever runs the suite.
 	hostCAConfPath = os.DevNull
 	hostAddedCASources = nil
+	appleContainersFn = func() bool { return false }
 	os.Exit(m.Run())
 }

@@ -11,6 +11,7 @@
   import SettingRow from '$components/SettingRow.svelte';
   import SegmentedControl from '$components/SegmentedControl.svelte';
   import ConfirmModal from '$components/ConfirmModal.svelte';
+  import RuntimeSwitchProgress from './RuntimeSwitchProgress.svelte';
   import { machineSize } from '$stores/machineSize';
   import { m } from '../../paraglide/messages.js';
 
@@ -131,12 +132,7 @@
           </span>
         </label>
       {/if}
-      {#if progress.length > 0}
-        <pre class="mt-3 max-h-40 overflow-y-auto rounded-lg bg-gray-50 dark:bg-white/5 p-2 text-[11px] leading-relaxed text-gray-600 dark:text-gray-400 whitespace-pre-wrap">{progress.join('\n')}</pre>
-      {/if}
-      {#if applyError}
-        <p class="mt-2 text-sm text-red-600 dark:text-red-400">{applyError}</p>
-      {/if}
+      <RuntimeSwitchProgress {progress} error={applyError} />
     {/snippet}
   </ConfirmModal>
 {/if}

@@ -1,0 +1,105 @@
+package cli
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/geodro/lerd/internal/config"
+)
+
+func useContainerRuntimeSeams(t *testing.T, ready error, move func(mode string) error) *[]string {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	var moves []string
+	prevReady, prevMove, prevActive := appleRuntimeReadyFn, moveServicesFn, serviceActiveFn
+	appleRuntimeReadyFn = func(*config.GlobalConfig) error { return ready }
+	moveServicesFn = func(mode string, _ runtimeSwitch) error {
+		moves = append(moves, mode)
+		return move(mode)
+	}
+	serviceActiveFn = func(string) bool { return false }
+	prevNeeds, prevPark := liveMachineNeedsFn, parkMachineFn
+	liveMachineNeedsFn = func() []string { return nil }
+	parkMachineFn = func() { moves = append(moves, "park") }
+	t.Cleanup(func() {
+		appleRuntimeReadyFn, moveServicesFn, serviceActiveFn = prevReady, prevMove, prevActive
+		liveMachineNeedsFn, parkMachineFn = prevNeeds, prevPark
+	})
+	return &moves
+}
+
+func TestApplyContainerRuntimeRefusesUnknownMode(t *testing.T) {
+	useContainerRuntimeSeams(t, nil, func(string) error { return nil })
+	if err := ApplyContainerRuntime("docker"); err == nil || !strings.Contains(err.Error(), `"docker"`) {
+		t.Errorf("err = %v, want a refusal naming docker", err)
+	}
+}
+
+func TestApplyContainerRuntimeStopsWhenAppleIsNotReady(t *testing.T) {
+	moves := useContainerRuntimeSeams(t, errors.New("run `brew install container`"), func(string) error { return nil })
+	err := ApplyContainerRuntime(config.ContainerRuntimeApple)
+	if err == nil || !strings.Contains(err.Error(), "brew install container") {
+		t.Errorf("err = %v, want the readiness refusal", err)
+	}
+	if len(*moves) != 0 {
+		t.Errorf("no service may move when Apple is not ready, moved %v", *moves)
+	}
+}
+
+func TestApplyContainerRuntimeMovesBackOnFailure(t *testing.T) {
+	moves := useContainerRuntimeSeams(t, nil, func(mode string) error {
+		if mode == config.ContainerRuntimeApple {
+			return errors.New("mysql did not become ready")
+		}
+		return nil
+	})
+	err := ApplyContainerRuntime(config.ContainerRuntimeApple)
+	if err == nil || !strings.Contains(err.Error(), "services stay on podman") {
+		t.Errorf("err = %v, want a failure that says services stay on podman", err)
+	}
+	if got := strings.Join(*moves, ","); got != "apple,podman" {
+		t.Errorf("moves = %s, want apple then back to podman", got)
+	}
+}
+
+func TestPHPRuntimeContainerRefusedWhileServicesOnApple(t *testing.T) {
+	useContainerRuntimeSeams(t, nil, func(string) error { return nil })
+	cfg, _ := config.LoadGlobal()
+	cfg.Container.Runtime = config.ContainerRuntimeApple
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !config.AppleContainers() {
+		t.Skip("Apple containers exist only on Apple silicon macOS")
+	}
+	prev := servicesOnAppleFn
+	servicesOnAppleFn = config.AppleContainers
+	t.Cleanup(func() { servicesOnAppleFn = prev })
+	err := ApplyPHPRuntime(config.PHPRuntimeContainer)
+	if err == nil || !strings.Contains(err.Error(), "container:runtime podman") {
+		t.Errorf("err = %v, want a refusal pointing at container:runtime podman", err)
+	}
+}
+
+// Apple replaces the Podman Machine, so once nothing is left on it the switch stops it.
+func TestApplyContainerRuntimeParksTheMachineOnApple(t *testing.T) {
+	moves := useContainerRuntimeSeams(t, nil, func(string) error { return nil })
+	if err := ApplyContainerRuntime(config.ContainerRuntimeApple); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(*moves, ","); got != "apple,park" {
+		t.Errorf("moves = %s, want apple then the machine parked", got)
+	}
+}
+
+func TestInstallAppleRuntimeNeedsHomebrew(t *testing.T) {
+	prevLook := hostNginxLookFn
+	t.Cleanup(func() { hostNginxLookFn = prevLook })
+	hostNginxLookFn = func(string) (string, bool) { return "", false }
+	if err := installAppleRuntime(); err == nil || !strings.Contains(err.Error(), "brew.sh") {
+		t.Errorf("err = %v, want the Homebrew pointer", err)
+	}
+}

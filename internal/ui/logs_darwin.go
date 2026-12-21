@@ -23,7 +23,7 @@ func isContainerUnit(unit string) bool { return unitlog.IsContainerUnit(unit) }
 
 func serviceRecentLogs(unit string) string {
 	if isContainerUnit(unit) {
-		out, err := podman.Cmd("logs", "--tail", "20", unit).CombinedOutput()
+		out, err := podman.UnitCmd(unit, "logs", "--tail", "20", unit).CombinedOutput()
 		if err != nil {
 			return ""
 		}

@@ -26,10 +26,10 @@ versions:
     host_port: 3306
 ports:
   - "{{host_port}}:3306"
-# Ubuntu's mysql-server AppArmor profile attaches by path to /usr/sbin/mysqld,
-# even inside rootless containers. The entrypoint finds this copy first on PATH,
-# and --basedir keeps its plugins and messages on /usr.
-exec: sh -c "cp -f /usr/sbin/mysqld /usr/local/sbin/mysqld && exec docker-entrypoint.sh mysqld --basedir=/usr"
+# Ubuntu's AppArmor profile attaches by path to /usr/sbin/mysqld, so the entrypoint
+# runs a copy first on PATH. On Apple's runtime mysqld runs as the host user, the
+# copy fails, and with no AppArmor there the original binary is fine.
+exec: sh -c "cp -f /usr/sbin/mysqld /usr/local/sbin/mysqld 2>/dev/null; exec docker-entrypoint.sh mysqld --basedir=/usr"
 data_dir: /var/lib/mysql
 environment:
   MYSQL_ROOT_PASSWORD: lerd

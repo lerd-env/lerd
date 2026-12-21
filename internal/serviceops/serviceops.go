@@ -407,7 +407,8 @@ func InstallPresetStreaming(name, version string, emit func(PhaseEvent)) (*confi
 // refuseWhileMachineParked closes the container service store while auto-stop
 // keeps the Podman Machine stopped, rather than a new install booting it again.
 func refuseWhileMachineParked(name string) error {
-	if podman.MachineParked == nil || !podman.MachineParked() {
+	// On Apple's runtime services never run in the Podman Machine.
+	if podman.MachineParked == nil || !podman.MachineParked() || appleServicesFn() {
 		return nil
 	}
 	return fmt.Errorf("%s runs in a container, and auto-stop keeps the Podman Machine stopped while no container is installed and unpaused; run `lerd machine auto-stop off` to add container services again", name)
@@ -431,11 +432,14 @@ func WakeForStart(name string) (release func(), err error) {
 	if svc, err := config.LoadCustomService(name); err == nil && svc.External != nil {
 		return func() {}, nil
 	}
-	if podman.MachineWake == nil {
+	if podman.MachineWake == nil || appleServicesFn() {
 		return func() {}, nil
 	}
 	return podman.MachineWake("lerd-" + name)
 }
+
+// appleServicesFn is config.AppleContainers behind a seam for tests.
+var appleServicesFn = config.AppleContainers
 
 // installPresetOnImage is InstallPresetStreaming on a given image, so a
 // reinstall puts back the patch release the service ran, not the preset's tag.

@@ -467,7 +467,7 @@ func dbEntityCmd(service, shellCmd string) *exec.Cmd {
 	for _, kv := range serviceops.EntityExecEnv() {
 		args = append(args, "-e", kv)
 	}
-	return podman.Cmd(append(args, "lerd-"+service, "sh", "-c", shellCmd)...)
+	return podman.UnitCmd("lerd-"+service, append(args, "lerd-"+service, "sh", "-c", shellCmd)...)
 }
 
 func runDbExport(output, service, database string) error {
@@ -683,7 +683,7 @@ func runDbShell(flagService, flagDatabase string) error {
 func dbShellCmd(env *dbEnv, tty bool) *exec.Cmd {
 	svc, err := config.LoadCustomService(env.service)
 	if err != nil || svc.External == nil {
-		return podman.Cmd(dbShellArgs(env, serviceFamily(env.service), tty)...)
+		return podman.UnitCmd("lerd-"+env.service, dbShellArgs(env, serviceFamily(env.service), tty)...)
 	}
 	binaries := mysqlClientBinaries(serviceFamily(env.service))
 	if config.ExternalDBFamily(svc.Family) == "postgres" {

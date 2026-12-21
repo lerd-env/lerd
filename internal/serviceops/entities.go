@@ -150,7 +150,7 @@ func entityCmd(ctx context.Context, service, image string, env []string, shellCm
 	if svc := externalServiceFor(service); svc != nil {
 		return ExternalShell(ctx, svc, shellCmd)
 	}
-	return podman.CmdContext(ctx, entityCommandArgs(service, image, env, shellCmd, interactive)...)
+	return podman.UnitCmdContext(ctx, "lerd-"+service, entityCommandArgs(service, image, env, shellCmd, interactive)...)
 }
 
 // runEntityCommand runs one non-streaming declared command and returns its

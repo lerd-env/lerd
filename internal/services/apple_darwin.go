@@ -1,0 +1,213 @@
+package services
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
+)
+
+// A service unit on Apple's runtime is the same stored argv as a podman one,
+// with Apple's `container` binary first. Each container is its own small VM,
+// so stopping one hands its memory back to macOS.
+
+// appleRunsUnit reports whether a freshly written unit belongs on Apple's
+// runtime: a lerd service while that runtime is chosen. Nginx, FPM and custom
+// site containers stay on podman, since they reach each other over its network.
+func appleRunsUnit(content string) bool {
+	return config.AppleContainers() && strings.Contains(content, podman.CustomServiceQuadletMarker)
+}
+
+// isAppleUnit reports whether the stored unit runs through Apple's runtime.
+func isAppleUnit(name string) bool {
+	args, err := containerArgs(name)
+	return err == nil && filepath.Base(args[0]) == "container"
+}
+
+// containerToAppleArgs builds an Apple `container run` argv from a parsed
+// [Container] section. A podman flag with no Apple meaning is refused by name
+// rather than dropped, so a preset never silently loses behaviour.
+func containerToAppleArgs(c map[string][]string) ([]string, error) {
+	names := c["ContainerName"]
+	if len(names) == 0 {
+		return nil, fmt.Errorf("no ContainerName= found in [Container] section")
+	}
+	// Apple's run has no graceful-stop window, so the unit carries it for stop.
+	args := []string{podman.AppleBin(), "run", "-d", "--name", names[0],
+		"--label", fmt.Sprintf("%s=%d", appleStopLabel, quadletStopTimeout(c))}
+	for _, port := range c["PublishPort"] {
+		args = append(args, "-p", port)
+	}
+	mountsData := false
+	for _, vol := range c["Volume"] {
+		v := appleVolume(expandSpecifiers(vol))
+		mountsData = mountsData || strings.HasPrefix(v, serviceDataRoot())
+		args = append(args, "-v", v)
+	}
+	// Apple's virtiofs refuses the chown an image entrypoint runs on its data
+	// dir, so the service runs as the host user who already owns every file.
+	if mountsData {
+		args = append(args, "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()))
+	}
+	for _, env := range c["Environment"] {
+		args = append(args, "-e", unquoteSystemdValue(env))
+	}
+	if dirs := c["WorkingDir"]; len(dirs) > 0 {
+		args = append(args, "--workdir", expandSpecifiers(dirs[0]))
+	}
+	for _, extra := range c["PodmanArgs"] {
+		for _, field := range strings.Fields(expandSpecifiers(extra)) {
+			switch {
+			case field == "--init":
+				args = append(args, field)
+			case strings.HasPrefix(field, "--platform="):
+				args = append(args, "--platform", strings.TrimPrefix(field, "--platform="))
+			case strings.HasPrefix(field, stopTimeoutFlag+"="):
+			default:
+				return nil, fmt.Errorf("podman option %q has no Apple container equivalent", field)
+			}
+		}
+	}
+	images := c["Image"]
+	if len(images) == 0 {
+		return nil, fmt.Errorf("no Image= found in [Container] section")
+	}
+	args = append(args, images[0])
+	for _, cmd := range c["Exec"] {
+		args = append(args, splitSystemdExec(cmd)...)
+	}
+	return args, nil
+}
+
+func serviceDataRoot() string {
+	return filepath.Join(config.DataDir(), "data") + string(filepath.Separator)
+}
+
+// appleVolume keeps src:dst and a read-only flag. Relabel (z, Z) and chown (U)
+// options are podman's own; the --user mapping above replaces U.
+func appleVolume(vol string) string {
+	parts := strings.SplitN(vol, ":", 3)
+	if len(parts) < 3 {
+		return vol
+	}
+	for _, o := range strings.Split(parts[2], ",") {
+		if o == "ro" {
+			return parts[0] + ":" + parts[1] + ":ro"
+		}
+	}
+	return parts[0] + ":" + parts[1]
+}
+
+// appleContainer is the part of `container ls -a --format json` lerd reads.
+type appleContainer struct {
+	Configuration struct {
+		ID string `json:"id"`
+	} `json:"configuration"`
+	Status struct {
+		State    string         `json:"state"`
+		Networks []appleNetwork `json:"networks"`
+	} `json:"status"`
+}
+
+type appleNetwork struct {
+	IPv4Address string `json:"ipv4Address"`
+	IPv4Gateway string `json:"ipv4Gateway"`
+}
+
+// appleListFn is a seam for tests.
+var appleListFn = func() ([]appleContainer, error) {
+	out, err := podman.AppleCmd("ls", "-a", "--format", "json").Output()
+	if err != nil {
+		return nil, fmt.Errorf("container ls: %w", err)
+	}
+	return parseAppleList(out)
+}
+
+func parseAppleList(out []byte) ([]appleContainer, error) {
+	var list []appleContainer
+	if err := json.Unmarshal(out, &list); err != nil {
+		return nil, fmt.Errorf("container ls: %w", err)
+	}
+	return list, nil
+}
+
+// appleUnitState reads Apple's runtime the way containerUnitState reads podman.
+func appleUnitState(name string) string {
+	list, _ := appleListFn()
+	for _, c := range list {
+		if c.Configuration.ID != name {
+			continue
+		}
+		if c.Status.State == "running" {
+			return "active"
+		}
+		return "failed"
+	}
+	return "inactive"
+}
+
+// appleServiceHosts gives the host gateway and each running service's IP by
+// container name. Apple has no name service between containers and hands out a
+// new IP on every start, so lerd writes these into the mounted hosts file.
+func appleServiceHosts() (gateway string, ips map[string]string, ok bool) {
+	if !config.AppleContainers() {
+		return "", nil, false
+	}
+	list, err := appleListFn()
+	if err != nil {
+		return "", nil, false
+	}
+	ips = map[string]string{}
+	for _, c := range list {
+		if c.Status.State != "running" || len(c.Status.Networks) == 0 {
+			continue
+		}
+		n := c.Status.Networks[0]
+		ips[c.Configuration.ID] = strings.SplitN(n.IPv4Address, "/", 2)[0]
+		gateway = n.IPv4Gateway
+	}
+	return gateway, ips, true
+}
+
+// appleRunFn runs one Apple CLI command; a seam for tests.
+var appleRunFn = func(args ...string) error { return podman.AppleCmd(args...).Run() }
+
+func startAppleUnit(name string, args []string) error {
+	// After a reboot Apple's runtime is down until something starts it.
+	if appleRunFn("system", "status") != nil {
+		if err := appleRunFn("system", "start"); err != nil {
+			return fmt.Errorf("starting Apple's container runtime: %w", err)
+		}
+	}
+	appleRunFn("rm", "-f", name) //nolint:errcheck
+	if err := runPodmanFn(args); err != nil {
+		return fmt.Errorf("container run %s: %w", name, err)
+	}
+	// The new IP has to reach every container's hosts file before a dependent
+	// looks the service up.
+	return podman.WriteContainerHosts()
+}
+
+const appleStopLabel = "lerd.stop-timeout"
+
+func stopAppleUnit(name string) {
+	appleRunFn("stop", "--time", appleStopTimeout(name), name) //nolint:errcheck
+	appleRunFn("rm", "-f", name)                               //nolint:errcheck
+}
+
+func appleStopTimeout(name string) string {
+	args, _ := containerArgs(name)
+	for i, a := range args {
+		if a == "--label" && i+1 < len(args) {
+			if v, ok := strings.CutPrefix(args[i+1], appleStopLabel+"="); ok {
+				return v
+			}
+		}
+	}
+	return strconv.Itoa(config.DefaultStopTimeout)
+}

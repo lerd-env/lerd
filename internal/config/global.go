@@ -253,6 +253,12 @@ type GlobalConfig struct {
 		Exposed         bool `yaml:"exposed,omitempty"          mapstructure:"exposed"`
 		ServicesExposed bool `yaml:"services_exposed,omitempty" mapstructure:"services_exposed"`
 	} `yaml:"lan,omitempty" mapstructure:"lan"`
+	Container struct {
+		// Runtime picks what runs service containers on macOS: "podman" (default,
+		// one shared Podman Machine) or "apple" (one small VM per container).
+		// Read it through ContainerRuntimeMode().
+		Runtime string `yaml:"runtime,omitempty" mapstructure:"runtime"`
+	} `yaml:"container,omitempty" mapstructure:"container"`
 	Autostart struct {
 		// Disabled controls whether lerd boots itself at login. The
 		// zero value (false) means lerd autostarts as it always has:

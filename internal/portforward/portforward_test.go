@@ -119,6 +119,29 @@ func TestAllowedLetsTheLANInOnlyWhenExposed(t *testing.T) {
 	}
 }
 
+// Apple's containers reach the host's sites through the vmnet bridge, which only
+// local VMs sit on, so it is served like loopback.
+func TestAllowedServesTheVMBridge(t *testing.T) {
+	prev := onVMBridgeFn
+	onVMBridgeFn = func(ip net.IP) bool { return ip.Equal(net.ParseIP("192.168.64.1")) }
+	t.Cleanup(func() { onVMBridgeFn = prev })
+	never := func() bool { return false }
+	if !allowed(&net.TCPAddr{IP: net.ParseIP("192.168.64.1"), Port: 443}, never) {
+		t.Error("the vmnet bridge must be served while the LAN is unexposed")
+	}
+	if allowed(&net.TCPAddr{IP: net.ParseIP("192.168.0.166"), Port: 443}, never) {
+		t.Error("the LAN must still be dropped")
+	}
+}
+
+func TestVMNetBridgeNames(t *testing.T) {
+	for name, want := range map[string]bool{"bridge100": true, "bridge101": true, "bridge0": false, "en0": false, "bridge1": false} {
+		if got := vmnetBridge.MatchString(name); got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestInstalledIgnoresTheLegacyAnchor(t *testing.T) {
 	isolate(t)
 	if err := os.WriteFile(pfredirect.AnchorPath, []byte(pfredirect.Render([]int{80, 443})), 0644); err != nil {

@@ -62,6 +62,9 @@ func startContainerUnit(name string) error {
 	if err != nil {
 		return err
 	}
+	if filepath.Base(args[0]) == "container" {
+		return startAppleUnit(name, args)
+	}
 	if podman.MachineWake != nil {
 		release, err := podman.MachineWake(name)
 		if err != nil {
@@ -80,6 +83,10 @@ func startContainerUnit(name string) error {
 // stopContainerUnit removes the container, running or left in Created by a
 // stop that beat its start, so a stopped unit has no container at all.
 func stopContainerUnit(name string) {
+	if isAppleUnit(name) {
+		stopAppleUnit(name)
+		return
+	}
 	if exists, _ := containerExistsFn(name); exists {
 		removeContainerFn(name)
 	}
@@ -88,6 +95,9 @@ func stopContainerUnit(name string) {
 // containerUnitState reads podman: running is active, a container that exists
 // but isn't running died after starting, and none at all is a stopped unit.
 func containerUnitState(name string, snapshot map[string]bool) string {
+	if isAppleUnit(name) {
+		return appleUnitState(name)
+	}
 	if snapshot == nil {
 		if containerRunningFn(name) {
 			return "active"

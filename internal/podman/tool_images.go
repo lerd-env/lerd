@@ -43,8 +43,22 @@ func StripeListenExecStart(containerName string, auth config.StripeAuth, forward
 			events += " " + thin + " --forward-thin-to " + forward.ThinURL
 		}
 	}
-	return fmt.Sprintf("%s run --rm --replace --name %s --network host %s%s%s listen %s --forward-to %s --skip-verify %s",
-		PodmanBin(), containerName, UnitRunLogArgs(), mount, StripeCLIImage, signIn, forward.URL, events)
+	listen := fmt.Sprintf("listen %s --forward-to %s --skip-verify %s", signIn, forward.URL, events)
+	if appleContainersFn() {
+		return appleStripeExecStart(containerName, auth, listen)
+	}
+	return fmt.Sprintf("%s run --rm --replace --name %s --network host %s%s%s %s",
+		PodmanBin(), containerName, UnitRunLogArgs(), mount, StripeCLIImage, listen)
+}
+
+// appleStripeExecStart runs the listener on Apple's runtime. With no host
+// network there, the shared hosts file sends <site>.test to the Mac.
+func appleStripeExecStart(containerName string, auth config.StripeAuth, listen string) string {
+	mount := "-v " + config.ContainerHostsFile() + ":/etc/hosts:ro "
+	if auth.ProjectName != "" {
+		mount += "-v " + auth.ConfigDir + ":/root/.config/stripe "
+	}
+	return fmt.Sprintf("%s run --rm --name %s %s%s %s", AppleBin(), containerName, mount, StripeCLIImage, listen)
 }
 
 // ToolImages lists every image lerd runs as a throw-away container.
@@ -73,9 +87,16 @@ Type=simple
 Restart=on-failure
 RestartSec=5
 ExecStart=%s
-ExecStopPost=-%s rm -f --ignore %s
+ExecStopPost=-%s %s
 
 [Install]
 WantedBy=default.target
-`, siteName, StripeListenExecStart(containerName, auth, forward), PodmanBin(), containerName)
+`, siteName, StripeListenExecStart(containerName, auth, forward), stripeRemoveCmd(), containerName)
+}
+
+func stripeRemoveCmd() string {
+	if appleContainersFn() {
+		return AppleBin() + " rm -f"
+	}
+	return PodmanBin() + " rm -f --ignore"
 }
