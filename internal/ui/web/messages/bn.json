@@ -1803,6 +1803,7 @@
   "system_phpRuntime_apply": "প্রয়োগ করুন",
   "system_phpRuntime_applying": "প্রয়োগ হচ্ছে…",
   "system_phpRuntime_confirm": "এটি প্রতিটি সাইটের .env আবার লেখে, vhost আবার তৈরি করে, ফ্রেমওয়ার্কের কনফিগ ক্যাশ মোছে এবং ওয়ার্কার রিস্টার্ট করে। চলার সময় সাইটগুলো অল্প সময়ের জন্য পাওয়া যায় না।",
+  "system_phpRuntime_containerNeedsPodman": "কন্টেইনার PHP Podman VM-এ চলে। আগে কন্টেইনার রানটাইম Podman-এ বদলান।",
   "system_containerRuntime_title": "কন্টেইনার রানটাইম",
   "system_containerRuntime_short": "সার্ভিস কন্টেইনার কী দিয়ে চলে। Podman একটি VM ভাগ করে; Apple প্রতিটি সার্ভিস নিজের ছোট VM-এ চালায়, তাই ঘুমন্ত সার্ভিস তার মেমরি ফেরত দেয়।",
   "system_containerRuntime_podman_title": "Podman",

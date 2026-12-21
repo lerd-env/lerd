@@ -13,6 +13,7 @@
   import ConfirmModal from '$components/ConfirmModal.svelte';
   import RuntimeSwitchProgress from './RuntimeSwitchProgress.svelte';
   import { machineSize } from '$stores/machineSize';
+  import { containerRuntime } from '$stores/containerRuntime';
   import { m } from '../../paraglide/messages.js';
 
   // The page around this pane shows the worker-runtime choice only when the
@@ -94,7 +95,13 @@
         value={draft}
         onchange={pick}
         options={[
-          { value: 'container', label: m.system_phpRuntime_container_title(), title: m.system_phpRuntime_container_description(), disabled: $phpRuntimeLoading },
+          // Container PHP needs the Podman VM, which Apple's runtime replaces.
+          {
+            value: 'container',
+            label: m.system_phpRuntime_container_title(),
+            title: $containerRuntime === 'apple' ? m.system_phpRuntime_containerNeedsPodman() : m.system_phpRuntime_container_description(),
+            disabled: $phpRuntimeLoading || $containerRuntime === 'apple'
+          },
           { value: 'native', label: m.system_phpRuntime_native_title(), title: m.system_phpRuntime_native_description(), disabled: $phpRuntimeLoading }
         ]}
       />

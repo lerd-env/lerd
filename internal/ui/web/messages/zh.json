@@ -1803,6 +1803,7 @@
   "system_phpRuntime_apply": "应用",
   "system_phpRuntime_applying": "正在应用…",
   "system_phpRuntime_confirm": "此操作会重写每个站点的 .env、重新生成 vhost、清除框架配置缓存并重启队列进程。站点会短暂不可用。",
+  "system_phpRuntime_containerNeedsPodman": "容器 PHP 运行在 Podman 虚拟机中。请先把容器运行时切换为 Podman。",
   "system_containerRuntime_title": "容器运行时",
   "system_containerRuntime_short": "运行服务容器的方式。Podman 共享一个虚拟机；Apple 让每个服务在自己的小虚拟机中运行，休眠的服务会归还内存。",
   "system_containerRuntime_podman_title": "Podman",

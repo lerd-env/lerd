@@ -96,6 +96,14 @@ describe('RuntimeDetail', () => {
     expect(await screen.findByRole('slider', { name: 'VM memory' })).toBeInTheDocument();
   });
 
+  // Container PHP runs in the Podman VM, which Apple's runtime replaces.
+  it('disables container PHP while services run on Apple', async () => {
+    settings('native', {}, { container_runtime: 'apple', container_runtime_applies: true });
+    containerRuntime.set('apple');
+    render(RuntimeDetail);
+    expect(await screen.findByRole('button', { name: /^Container$/ })).toBeDisabled();
+  });
+
   it('hides the slider when there is no VM to size', async () => {
     settings('native', { max_mib: 0 });
     render(RuntimeDetail);

@@ -1803,6 +1803,7 @@
   "system_phpRuntime_apply": "Terapkan",
   "system_phpRuntime_applying": "Menerapkan…",
   "system_phpRuntime_confirm": "Ini menulis ulang .env setiap situs, membuat ulang vhost, menghapus cache konfigurasi framework, dan memulai ulang worker. Situs sesaat tidak tersedia.",
+  "system_phpRuntime_containerNeedsPodman": "PHP kontainer berjalan di VM Podman. Ganti dulu runtime kontainer ke Podman.",
   "system_containerRuntime_title": "Runtime kontainer",
   "system_containerRuntime_short": "Yang menjalankan kontainer layanan. Podman berbagi satu VM; Apple menjalankan setiap layanan di VM kecilnya sendiri, sehingga layanan yang tidur mengembalikan memorinya.",
   "system_containerRuntime_podman_title": "Podman",

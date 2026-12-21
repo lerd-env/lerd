@@ -1803,6 +1803,7 @@
   "system_phpRuntime_apply": "Aplică",
   "system_phpRuntime_applying": "Se aplică…",
   "system_phpRuntime_confirm": "Aceasta rescrie .env-ul fiecărui site, regenerează vhost-urile, șterge cache-urile de configurare ale framework-ului și repornește workerii. Site-urile sunt indisponibile pentru scurt timp.",
+  "system_phpRuntime_containerNeedsPodman": "PHP în container rulează în VM-ul Podman. Schimbă mai întâi runtime-ul de containere pe Podman.",
   "system_containerRuntime_title": "Runtime pentru containere",
   "system_containerRuntime_short": "Ce rulează containerele serviciilor. Podman folosește o singură VM comună; Apple rulează fiecare serviciu în propria VM mică, așa că un serviciu adormit își eliberează memoria.",
   "system_containerRuntime_podman_title": "Podman",

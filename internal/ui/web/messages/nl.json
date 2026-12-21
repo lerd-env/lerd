@@ -1803,6 +1803,7 @@
   "system_phpRuntime_apply": "Toepassen",
   "system_phpRuntime_applying": "Bezig…",
   "system_phpRuntime_confirm": "Dit herschrijft de .env van elke site, genereert de vhosts opnieuw, wist de framework-configuratiecaches en herstart de workers. Sites zijn even niet bereikbaar.",
+  "system_phpRuntime_containerNeedsPodman": "Container-PHP draait in de Podman-VM. Zet eerst de container-runtime op Podman.",
   "system_containerRuntime_title": "Container-runtime",
   "system_containerRuntime_short": "Wat de servicecontainers draait. Podman deelt één VM; Apple draait elke service in een eigen kleine VM, zodat een slapende service zijn geheugen teruggeeft.",
   "system_containerRuntime_podman_title": "Podman",

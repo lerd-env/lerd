@@ -1803,6 +1803,7 @@
   "system_phpRuntime_apply": "Áp dụng",
   "system_phpRuntime_applying": "Đang áp dụng…",
   "system_phpRuntime_confirm": "Thao tác này ghi lại .env của mọi trang, tạo lại vhost, xóa bộ nhớ đệm cấu hình framework và khởi động lại worker. Các trang sẽ tạm thời không truy cập được.",
+  "system_phpRuntime_containerNeedsPodman": "PHP trong container chạy trong VM Podman. Hãy chuyển môi trường container sang Podman trước.",
   "system_containerRuntime_title": "Môi trường chạy container",
   "system_containerRuntime_short": "Thứ chạy các container dịch vụ. Podman dùng chung một VM; Apple chạy mỗi dịch vụ trong VM nhỏ riêng, nên dịch vụ đang ngủ sẽ trả lại bộ nhớ.",
   "system_containerRuntime_podman_title": "Podman",

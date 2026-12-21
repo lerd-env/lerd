@@ -1803,6 +1803,7 @@
   "system_phpRuntime_apply": "Zastosuj",
   "system_phpRuntime_applying": "Stosowanie…",
   "system_phpRuntime_confirm": "Spowoduje to ponowne zapisanie pliku .env każdej strony, wygenerowanie vhostów, wyczyszczenie pamięci podręcznej konfiguracji i ponowne uruchomienie workerów. Strony będą przez chwilę niedostępne.",
+  "system_phpRuntime_containerNeedsPodman": "PHP w kontenerze działa w VM Podmana. Najpierw przełącz środowisko kontenerów na Podmana.",
   "system_containerRuntime_title": "Środowisko kontenerów",
   "system_containerRuntime_short": "Co uruchamia kontenery usług. Podman współdzieli jedną maszynę wirtualną; Apple uruchamia każdą usługę we własnej małej VM, więc uśpiona usługa oddaje pamięć.",
   "system_containerRuntime_podman_title": "Podman",

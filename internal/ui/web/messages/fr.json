@@ -1803,6 +1803,7 @@
   "system_phpRuntime_apply": "Appliquer",
   "system_phpRuntime_applying": "Application…",
   "system_phpRuntime_confirm": "Ceci réécrit le .env de chaque site, régénère les vhosts, vide les caches de configuration du framework et redémarre les workers. Les sites sont brièvement indisponibles.",
+  "system_phpRuntime_containerNeedsPodman": "Le PHP en conteneur tourne dans la VM Podman. Passez d'abord le runtime de conteneurs à Podman.",
   "system_containerRuntime_title": "Runtime de conteneurs",
   "system_containerRuntime_short": "Ce qui exécute les conteneurs de services. Podman partage une VM ; Apple exécute chaque service dans sa propre petite VM, donc un service en veille rend sa mémoire.",
   "system_containerRuntime_podman_title": "Podman",

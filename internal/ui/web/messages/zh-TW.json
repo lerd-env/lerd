@@ -1803,6 +1803,7 @@
   "system_phpRuntime_apply": "套用",
   "system_phpRuntime_applying": "正在套用…",
   "system_phpRuntime_confirm": "此操作會改寫每個網站的 .env、重新產生 vhost、清除框架的設定快取並重新啟動工作程序。執行期間網站會短暫無法使用。",
+  "system_phpRuntime_containerNeedsPodman": "容器 PHP 在 Podman 虛擬機中執行。請先將容器執行環境切換為 Podman。",
   "system_containerRuntime_title": "容器執行環境",
   "system_containerRuntime_short": "執行服務容器的方式。Podman 共用一個虛擬機；Apple 讓每個服務在自己的小虛擬機中執行，休眠的服務會釋放記憶體。",
   "system_containerRuntime_podman_title": "Podman",

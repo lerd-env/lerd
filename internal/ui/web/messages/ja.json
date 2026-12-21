@@ -1803,6 +1803,7 @@
   "system_phpRuntime_apply": "適用",
   "system_phpRuntime_applying": "適用中…",
   "system_phpRuntime_confirm": "各サイトの .env を書き換え、vhost を再生成し、フレームワークの設定キャッシュを破棄してワーカーを再起動します。実行中サイトは一時的に利用できません。",
+  "system_phpRuntime_containerNeedsPodman": "コンテナ PHP は Podman VM で動作します。先にコンテナランタイムを Podman に切り替えてください。",
   "system_containerRuntime_title": "コンテナランタイム",
   "system_containerRuntime_short": "サービスコンテナを実行する仕組み。Podman は 1 つの VM を共有し、Apple は各サービスを専用の小さな VM で実行するため、スリープ中のサービスはメモリを返却します。",
   "system_containerRuntime_podman_title": "Podman",
