@@ -176,20 +176,45 @@ func markNextRequestCold(site string) {
 	reqBufMu.Unlock()
 }
 
-// idleKeyToStatsKey maps an idle key (site or site/wtBase) to its stats key.
-func idleKeyToStatsKey(key string) string {
-	if strings.HasPrefix(key, svcKeyPrefix) {
-		return ""
+// idleKeyToStatsKeys maps an idle key (site or site/wtBase) to every stats key
+// it covers, including site and worktree instances.
+func idleKeyToStatsKeys(key string) []string {
+	if key == "" || strings.HasPrefix(key, svcKeyPrefix) {
+		return nil
+	}
+	seen := map[string]struct{}{}
+	var keys []string
+	add := func(k string) {
+		if k == "" {
+			return
+		}
+		if _, ok := seen[k]; !ok {
+			seen[k] = struct{}{}
+			keys = append(keys, k)
+		}
 	}
 	if site, wtBase, isWt := splitWtKey(key); isWt {
 		for _, ref := range wtIndex.forSite(site) {
 			if ref.Base == wtBase {
-				return ref.statsKey()
+				add(ref.statsKey())
 			}
 		}
-		return ""
+		for _, ref := range wtIndex.hosts() {
+			if ref.Site == site && ref.Base == wtBase {
+				add(ref.statsKey())
+			}
+		}
+		return keys
 	}
-	return key
+	add(key)
+	if s, err := config.FindSite(key); err == nil {
+		if insts, err := s.Instances(); err == nil {
+			for _, inst := range insts {
+				add(reqstats.InstanceKey(s.Name, "", inst.Name))
+			}
+		}
+	}
+	return keys
 }
 
 // handleAccessDatagram fans one nginx access datagram to idle-suspend and

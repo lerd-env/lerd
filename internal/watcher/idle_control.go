@@ -31,7 +31,9 @@ func dispatchControl(msg string) {
 		if arg != "" && idleActive.Load() {
 			activityTracker.TouchSite(arg, time.Now())
 			if idleEng.OnActivity(arg) {
-				markNextRequestCold(idleKeyToStatsKey(arg))
+				for _, statsKey := range idleKeyToStatsKeys(arg) {
+					markNextRequestCold(statsKey)
+				}
 			}
 			// Non-blocking coalesced refresh, so a slow/down lerd-ui can't stall
 			// the read loop.

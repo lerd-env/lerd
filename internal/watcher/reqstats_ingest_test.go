@@ -1,11 +1,13 @@
 package watcher
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/idle"
 	"github.com/geodro/lerd/internal/reqstats"
 )
@@ -486,5 +488,68 @@ func TestPendingCold_ExpiresPastColdGapAndClearsOnForget(t *testing.T) {
 	}
 	if _, ok := reqPendingCold["other"]; !ok {
 		t.Error("forgetSiteState removed unrelated site from reqPendingCold")
+	}
+}
+
+// A control-socket wake marks main and worktree instance stats keys cold so
+// the next request on an instance domain is still treated as a cold start.
+func TestDispatchControl_WakingSiteMarksInstanceKeysCold(t *testing.T) {
+	seedSiteWithWorktree(t, nil, nil)
+	dir := t.TempDir()
+	wtDir := filepath.Join(t.TempDir(), "acme-feat")
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte("instances:\n  eu:\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{Name: "acme", Path: dir, PHPVersion: "8.4", Domains: []string{"acme.test"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	prevDetect, prevIndex := detectWorktrees, wtIndex
+	prevPending := reqPendingCold
+	prevTracker, prevEng, prevActive := activityTracker, idleEng, idleActive.Load()
+	prevResume := resumeWorkers
+	t.Cleanup(func() {
+		if idleEng != nil {
+			idleEng.wait()
+		}
+		detectWorktrees, wtIndex = prevDetect, prevIndex
+		reqPendingCold = prevPending
+		activityTracker, idleEng = prevTracker, prevEng
+		idleActive.Store(prevActive)
+		resumeWorkers = prevResume
+	})
+
+	detectWorktrees = func(sitePath, primaryDomain string) ([]gitpkg.Worktree, error) {
+		if sitePath != dir {
+			return nil, nil
+		}
+		return []gitpkg.Worktree{{Branch: "feat", Path: wtDir, Domain: "feat.acme.test"}}, nil
+	}
+	wtIndex = newWorktreeIndex()
+	wtIndex.refresh()
+
+	resumeWorkers = func(*config.Site, []string) {}
+	reqPendingCold = map[string]time.Time{}
+	activityTracker = idle.NewTracker(func(string) (string, bool) { return "", false })
+	idleEng = newIdleEngine(activityTracker)
+	idleEng.suspended["acme"] = true
+	idleEng.suspended["acme/acme-feat"] = true
+	idleActive.Store(true)
+
+	dispatchControl("activity acme")
+	dispatchControl("activity acme/acme-feat")
+	idleEng.wait()
+
+	reqBufMu.Lock()
+	defer reqBufMu.Unlock()
+	for _, want := range []string{
+		"acme",
+		reqstats.InstanceKey("acme", "", "eu"),
+		"acme/feat",
+		reqstats.InstanceKey("acme", "feat", "eu"),
+	} {
+		if _, ok := reqPendingCold[want]; !ok {
+			t.Errorf("reqPendingCold missing %q after control wake (got %v)", want, reqPendingCold)
+		}
 	}
 }
