@@ -1836,6 +1836,32 @@ skipped rather than quietly passing it.
       `com.lerd.port-forward-*` job, `lerd php:runtime native` moves nginx to the
       host without a password, and a site answers **200** on 18443
 
+### Apple containers (Apple silicon only)
+
+- [ ] On native PHP with `container` not installed, `lerd container:runtime apple`
+      installs it with Homebrew, starts it, and every running service comes up
+      on Apple (`container ls`) with the same data, **a site that uses MySQL,
+      Postgres and Redis answers 200** and `lerd service list` agrees
+- [ ] The Podman Machine is stopped after the switch, the dashboard's
+      Resources card lists each service with its memory and no VM bar, and
+      System, Runtime hides VM memory and auto-stop and greys out container PHP
+- [ ] A service idle-suspend sleeps leaves `container ls`, and the next
+      request wakes it, **200**; Adminer reaches `lerd-mysql` by name
+- [ ] The MySQL and Postgres pages list their databases, every service's Logs
+      tab streams, `lerd db:shell` and a snapshot work
+- [ ] A FrankenPHP site moves with the switch, its image built by Apple's
+      `container build`, **200**, `lerd artisan --version` runs in it and its
+      queue worker runs inside the container
+- [ ] A Stripe listener connects and forwards to its site on Apple
+- [ ] Reclaim disk offers the Podman VM, removing it asks twice, and
+      `lerd container:runtime podman` afterwards creates a fresh VM and the
+      same site answers **200** on Podman
+- [ ] A switch where a service never becomes ready ends with everything back
+      on the previous runtime, nothing left running on the new one, ports
+      unchanged
+- [ ] A fresh `install.sh` on Apple silicon that picks native PHP asks about
+      Apple containers, Enter keeps Podman, yes ends on Apple
+
 ## Phase 15 — plugins
 
 Runs on its own guest state: it installs the build in `~/rc` when lerd is
