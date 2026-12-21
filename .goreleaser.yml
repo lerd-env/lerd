@@ -261,6 +261,17 @@ release:
   draft: false
   prerelease: auto
   replace_existing_artifacts: true
+  # Only `lerd update` (and install.sh on WSL) downloads these, so their counts
+  # separate updates from installs and WSL from native Linux.
+  extra_files:
+    - glob: ./.github/release-marker.txt
+      name_template: update-linux.txt
+    - glob: ./.github/release-marker.txt
+      name_template: update-darwin.txt
+    - glob: ./.github/release-marker.txt
+      name_template: update-wsl.txt
+    - glob: ./.github/release-marker.txt
+      name_template: install-wsl.txt
   header: |
     ## Lerd {{ .Version }}
 

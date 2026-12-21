@@ -42,7 +42,7 @@ function history(range = '1h'): StatsHistory {
 const listed = () =>
   [...document.querySelectorAll('[role="dialog"] [data-resources-list] [data-resource-row]')].map((r) => r.getAttribute('data-resource-row'));
 
-function open(props: Partial<{ open: boolean; rows: ContainerStat[] }> = {}) {
+function open(props: Partial<{ open: boolean; rows: ContainerStat[]; kind: 'all' | 'sites' }> = {}) {
   return render(ResourcesListModal, {
     open: true,
     rows: live,
@@ -250,5 +250,67 @@ describe('Everything running history', () => {
     loadStatsHistory.mockResolvedValue({ range: '1h', step_ms: MIN, series: [], points: [] });
     open();
     await waitFor(() => expect(document.querySelector('[data-history-empty]')?.textContent).toContain('No history yet'));
+  });
+});
+
+describe('Everything running, by site', () => {
+  beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    loadStatsHistory.mockReset();
+    loadStatsHistory.mockImplementation(async (r: string) => history(r));
+  });
+
+  const siteRows = [
+    row('lerd-queue-acme', { kind: 'worker', site: 'acme', worker: 'queue', mem_bytes: 40, cpu_percent: 2.5 }),
+    row('lerd-horizon-acme', { kind: 'worker', site: 'acme', worker: 'horizon', mem_bytes: 50, cpu_percent: 0.5 }),
+    row('lerd-fp-blog', { kind: 'site_runtime', site: 'blog', mem_bytes: 60, cpu_percent: 5 }),
+    row('lerd-native-php85', { kind: 'native_php', mem_bytes: 500, cpu_percent: 9 }),
+    ...live
+  ];
+  const groups = () =>
+    [...document.querySelectorAll('[role="dialog"] [data-site-group]')].map((g) => g.textContent?.replace(/\s+/g, ' ').trim());
+
+  it('groups the sites under a total each, with the shared runtimes last', async () => {
+    open({ rows: siteRows, kind: 'sites' });
+    expect(groups()).toEqual(['acme 90 B 3.00%', 'blog 60 B 5.00%', 'Shared 500 B 9.00%']);
+    expect(listed()).toEqual(['horizon-acme', 'queue-acme', 'fp-blog', 'native-php85']);
+    expect(document.querySelector('[data-site-total-hint]')).not.toBeNull();
+    expect(document.querySelector('[data-resource-row="horizon-acme"]')?.textContent).toContain('horizon');
+  });
+
+  it('ranks the sites by CPU with the list', async () => {
+    open({ rows: siteRows, kind: 'sites' });
+    await fireEvent.click(document.querySelector('[data-resources-sort="cpu"]')!);
+    expect(groups()).toEqual(['blog 60 B 5.00%', 'acme 90 B 3.00%', 'Shared 500 B 9.00%']);
+    expect(listed()).toEqual(['fp-blog', 'queue-acme', 'horizon-acme', 'native-php85']);
+  });
+
+  it('keeps every other filter as a flat list', async () => {
+    open({ rows: siteRows, kind: 'all' });
+    expect(groups()).toEqual([]);
+    expect(document.querySelector('[data-site-total-hint]')).toBeNull();
+    expect(listed()).toEqual(['native-php85', 'mysql', 'fp-blog', 'horizon-acme', 'ui', 'queue-acme']);
+  });
+
+  it('groups what was running at a pinned minute', async () => {
+    open({ rows: siteRows, kind: 'sites' });
+    await waitFor(() => expect(document.querySelector('[data-history-chart]')).not.toBeNull());
+    await fireEvent.keyDown(document.querySelector('[data-history-chart]')!, { key: 'End' });
+    expect(groups()).toEqual(['acme 95 B 3.00%']);
+    expect(listed()).toEqual(['queue-acme']);
+  });
+
+  // An instance runs the same workers as its app, so a pinned minute keeps them apart by it.
+  it("names an instance's workers at a pinned minute", async () => {
+    const h = history();
+    h.series.push({ name: 'lerd-queue-acme-staging', kind: 'worker', site: 'acme', worker: 'queue', instance: 'staging' });
+    h.points[3].rows.push({ s: 2, mem_bytes: 20, cpu_percent: 1 });
+    loadStatsHistory.mockResolvedValue(h);
+    open({ rows: siteRows, kind: 'sites' });
+    await waitFor(() => expect(document.querySelector('[data-history-chart]')).not.toBeNull());
+    await fireEvent.keyDown(document.querySelector('[data-history-chart]')!, { key: 'End' });
+    const label = (n: string) => document.querySelector(`[data-resource-row="${n}"]`)?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(label('queue-acme')).toMatch(/^queue /);
+    expect(label('queue-acme-staging')).toMatch(/^queue \(staging\) /);
   });
 });

@@ -9,13 +9,16 @@
   import { openPresetModal } from '$stores/modals';
   import { goToTab } from '$stores/route';
   import { accessMode } from '$stores/accessMode';
+  import { addFreed, asleepLabel } from '$lib/idleFreed';
   import { m } from '../../paraglide/messages.js';
 
   const total = $derived($coreServices.length);
   const running = $derived($coreServices.filter((s) => s.status === 'active').length);
   // A sleeping service is healthy, just stopped until the next request, so it
   // gets its own badge and does not turn the running count amber.
-  const asleep = $derived($coreServices.filter((s) => s.status !== 'active' && s.idle_suspended).length);
+  const sleeping = $derived($coreServices.filter((s) => s.status !== 'active' && s.idle_suspended));
+  const asleep = $derived(sleeping.length);
+  const asleepText = $derived(asleepLabel(asleep, total, addFreed(sleeping.map((s) => s.idle_freed))));
   const awake = $derived(running + asleep);
   const outdated = $derived($coreServices.filter((s) => s.update_available));
   const updates = $derived(outdated.length);
@@ -52,7 +55,7 @@
           label={m.dashboard_services_summary({ running, total })}
         />
         {#if asleep > 0}
-          <StatusPill size="sm" tone="asleep" label={m.dashboard_services_asleep({ count: asleep, total })} />
+          <StatusPill size="sm" tone="asleep" label={asleepText} title={asleepText} />
         {/if}
         {#if updates > 0}
           <StatusPill

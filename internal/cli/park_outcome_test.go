@@ -53,6 +53,21 @@ func TestParkAllUnrecognised(t *testing.T) {
 	}
 }
 
+// A monorepo root with its own composer.json would pass parkAdmits; park must
+// leave it to `lerd link`, which links the project's apps instead.
+func TestRegisterProjectSkipsAProjectRoot(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "composer.json", `{"name":"acme/tooling"}`)
+	writeFile(t, dir, ".lerd.yaml", "project: acme\napps:\n  web:\n    path: web\n    entry: true\n")
+	out, err := RegisterProjectDeferred(dir, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Registered || !out.Skipped || out.Reason != "is the root of project acme; run 'lerd link' in it" {
+		t.Errorf("outcome = %+v, want the root skipped as project acme", out)
+	}
+}
+
 func TestParkAdmits(t *testing.T) {
 	t.Run("a directory with no PHP in it is not a project", func(t *testing.T) {
 		if parkAdmits(t.TempDir()) {

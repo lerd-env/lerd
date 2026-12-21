@@ -317,6 +317,11 @@ func RegisterProjectDeferred(projectDir string, cfg *config.GlobalConfig, defer_
 		return out, nil
 	}
 
+	// A project's root is not a site: lerd link there links its apps.
+	if root, _ := config.LoadProjectRoot(projectDir); root != nil {
+		out.Skipped, out.Reason = true, "is the root of project "+root.Project+"; run 'lerd link' in it"
+		return out, nil
+	}
 	policy := linker.WatcherPolicy()
 	policy.DeferPublish = defer_
 	plan, err := linker.Resolve(projectDir, cfg, policy)

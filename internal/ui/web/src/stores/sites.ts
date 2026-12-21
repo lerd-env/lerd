@@ -1,3 +1,4 @@
+import type { IdleFreed } from '$lib/idleFreed';
 import { m } from '../paraglide/messages.js';
 import { writable, derived, get } from 'svelte/store';
 import { apiJson, apiFetch, postAction } from '$lib/api';
@@ -70,6 +71,8 @@ export interface Site {
   idle_suspended?: boolean;
   idle?: boolean;
   idle_suspended_workers?: string[];
+  // What those workers held when they went to sleep.
+  idle_freed?: IdleFreed;
   services?: string[];
   external_db?: string;
   // Plugins whose card the Overview shows; it arrives with every live update.
@@ -99,6 +102,7 @@ export interface Site {
   group_subdomain?: string;
   group_main_domain?: string;
   group_shared_db?: boolean;
+  project?: string;
   multi_tenant?: boolean;
   worktrees?: Array<{
     branch?: string;
@@ -131,6 +135,7 @@ export interface Site {
     // The worktree serves none of the site's instances.
     instances_left_out?: boolean;
     idle_suspended_workers?: string[];
+    idle_freed?: IdleFreed;
   }>;
   // How each instance is shared, by its share key.
   instance_shares?: Record<string, ShareState>;

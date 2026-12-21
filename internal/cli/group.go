@@ -89,6 +89,9 @@ func runGroupAdd(_ *cobra.Command, args []string) error {
 		}
 	}
 	label := strings.ToLower(strings.TrimSpace(args[1]))
+	if err := grouping.RefuseProjectApp(main, secondary); err != nil {
+		return err
+	}
 	if err := grouping.AssignSecondary(main, secondary, label, groupShareDB); err != nil {
 		return err
 	}
@@ -135,6 +138,9 @@ func runGroupRemove(_ *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	if err := grouping.RefuseProjectApp(secondary); err != nil {
+		return err
+	}
 	if err := grouping.UnassignSecondary(secondary); err != nil {
 		return err
 	}
@@ -151,6 +157,9 @@ func runGroupLabel(_ *cobra.Command, args []string) error {
 		return err
 	}
 	label := strings.ToLower(strings.TrimSpace(args[0]))
+	if err := grouping.RefuseProjectApp(secondary); err != nil {
+		return err
+	}
 	if err := grouping.SetSecondaryLabel(secondary, label); err != nil {
 		return err
 	}

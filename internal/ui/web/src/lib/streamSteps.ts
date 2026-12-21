@@ -24,10 +24,15 @@ export interface StashKept {
   files: string[] | null;
 }
 
-// streamSteps POSTs to a streamSteps endpoint, handing onEvent each output line
-// and then the done payload.
-export async function streamSteps(url: string, onEvent: (e: BranchSwitchEvent) => void): Promise<void> {
-  const res = await apiFetch(url, { method: 'POST' });
+// streamSteps POSTs to a streamSteps endpoint, with body as JSON when given,
+// handing onEvent each output line and then the done payload.
+export async function streamSteps(url: string, onEvent: (e: BranchSwitchEvent) => void, body?: unknown): Promise<void> {
+  const res = await apiFetch(
+    url,
+    body === undefined
+      ? { method: 'POST' }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+  );
   // A request refused before anything ran (the site or worktree is gone) answers in plain JSON.
   if (res.headers.get('Content-Type')?.includes('application/json')) {
     const r = (await res.json()) as { error?: string };

@@ -3,7 +3,9 @@
 package cli
 
 import (
+	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -288,6 +290,44 @@ func TestWriteHostWorkerUnitFile_toolDirsFollowLerdShims(t *testing.T) {
 	}
 	if !strings.Contains(unit, ":/usr/bin:/bin:") || !strings.Contains(unit, ":"+filepath.Join(home, "go", "bin")+"\n") {
 		t.Errorf("~/go/bin must come after the system dirs; got:\n%s", unit)
+	}
+}
+
+// NixOS has no bash in /usr/bin or /bin, so npm's `env bash` shebang fails
+// unless the unit's fixed PATH also carries the NixOS profiles.
+func TestWriteHostWorkerUnitFile_nixosProfiles(t *testing.T) {
+	u, err := user.Current()
+	if err != nil {
+		t.Skipf("no current user: %v", err)
+	}
+	for _, nixos := range []bool{true, false} {
+		t.Run(fmt.Sprintf("nixos=%v", nixos), func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", tmp)
+			t.Setenv("XDG_DATA_HOME", tmp)
+			t.Setenv("PATH", t.TempDir())
+			root := t.TempDir()
+			old := hostRoot
+			hostRoot = root
+			t.Cleanup(func() { hostRoot = old })
+			want := ":/usr/bin:/bin\n"
+			if nixos {
+				writeFiles(t, root, "etc/profiles/per-user/"+u.Username+"/bin/npm", "run/current-system/sw/bin/bash")
+				want = ":/usr/bin:/bin:" + filepath.Join(root, "etc/profiles/per-user", u.Username, "bin") +
+					":" + filepath.Join(root, "run/current-system/sw/bin") + "\n"
+			}
+
+			if _, err := writeHostWorkerUnitFile("lerd-app-mysite", "App", "mysite", t.TempDir(), "true", "on-failure", "", ""); err != nil {
+				t.Fatalf("writeHostWorkerUnitFile: %v", err)
+			}
+			data, err := os.ReadFile(filepath.Join(tmp, "systemd", "user", "lerd-app-mysite.service"))
+			if err != nil {
+				t.Fatalf("read unit: %v", err)
+			}
+			if unit := string(data); !strings.Contains(unit, want) {
+				t.Errorf("unit PATH must end with %q; got:\n%s", want, unit)
+			}
+		})
 	}
 }
 
@@ -660,5 +700,51 @@ func TestWriteHostWorkerUnitFile_capsTheStopWait(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "\nTimeoutStopSec=10\n") {
 		t.Errorf("host worker unit must cap its stop at 10s, got:\n%s", data)
+	}
+}
+
+// With Node declined, an unpinned site's worker runs the user's own nvm default,
+// the same Node `lerd npm` installs its packages with, not lerd's default_version.
+func TestWriteHostWorkerUnitFile_unmanagedNvmUnpinnedUsesUserDefault(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	home := filepath.Join(tmp, "home")
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", t.TempDir())
+	nvm := filepath.Join(home, ".nvm")
+	t.Setenv("NVM_DIR", nvm)
+	for _, v := range []string{"v20.1.0", "v22.1.0"} {
+		bin := filepath.Join(nvm, "versions", "node", v, "bin")
+		os.MkdirAll(bin, 0755)
+		os.WriteFile(filepath.Join(bin, "node"), []byte("#!/bin/sh"), 0755)
+		os.WriteFile(filepath.Join(bin, "npm"), []byte("#!/bin/sh"), 0755)
+	}
+	os.MkdirAll(filepath.Join(nvm, "alias"), 0755)
+	os.WriteFile(filepath.Join(nvm, "alias", "default"), []byte("20\n"), 0644)
+	cfg, _ := config.LoadGlobal()
+	cfg.SetNodeManaged(false)
+	cfg.SetNodeManager("nvm")
+	cfg.Node.DefaultVersion = "22"
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	sitePath := t.TempDir()
+	os.WriteFile(filepath.Join(sitePath, "package.json"), []byte("{}"), 0644)
+	if _, err := writeWorkerUnitFile(
+		"lerd-vite-nvmdef", "Vite", "nvmdef",
+		sitePath, "", "8.4", "npm run dev",
+		"on-failure", "", "lerd-php84-fpm", "", true,
+	); err != nil {
+		t.Fatalf("writeWorkerUnitFile (host): %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(tmp, "systemd", "user", "lerd-vite-nvmdef.service"))
+	if err != nil {
+		t.Fatalf("read unit: %v", err)
+	}
+	want := "Environment=PATH=" + filepath.Join(nvm, "versions", "node", "v20.1.0", "bin") + ":"
+	if !strings.Contains(string(data), want) {
+		t.Errorf("unit must run the user's nvm default 20; got:\n%s", data)
 	}
 }

@@ -90,6 +90,7 @@ func resolveSiteForWorktree(args map[string]any) (*config.Site, map[string]any) 
 
 type worktreeOut struct {
 	Branch      string `json:"branch"`
+	GitBranch   string `json:"git_branch,omitempty"`
 	Domain      string `json:"domain,omitempty"`
 	Path        string `json:"path,omitempty"`
 	DBIsolated  bool   `json:"db_isolated,omitempty"`
@@ -112,7 +113,7 @@ func execWorktreeList(args map[string]any) (any, *rpcError) {
 	live := map[string]bool{}
 	for _, wt := range worktrees {
 		live[wt.Branch] = true
-		entry := worktreeOut{Branch: wt.Branch, Domain: wt.Domain, Path: wt.Path}
+		entry := worktreeOut{Branch: wt.Branch, GitBranch: wt.GitBranch, Domain: wt.Domain, Path: wt.Path}
 		if e, ok, _ := config.FindWorktreeDB(site.Name, wt.Branch); ok {
 			entry.DBIsolated = true
 			entry.DBName = e.DBName
@@ -241,14 +242,11 @@ func execWorktreeWait(args map[string]any) (any, *rpcError) {
 	if errResp != nil {
 		return errResp, nil
 	}
-	branch := branchFromArgs(args, site)
-	if branch == "" {
-		return toolErr("branch required (or run from inside the worktree's checkout)"), nil
+	wt, errResp := worktreeFromArgs(args, site)
+	if errResp != nil {
+		return errResp, nil
 	}
-	wtPath := worktreePathFor(site, branch)
-	if wtPath == "" {
-		return toolErr("worktree path for branch " + branch + " not on disk"), nil
-	}
+	branch, wtPath := wt.Branch, wt.Path
 	code, out := worktreeWaitFn(wtPath, worktreeWaitTimeout(args))
 	resp := map[string]any{
 		"site":        site.Name,
@@ -278,7 +276,12 @@ func execWorktreeRemove(args map[string]any) (any, *rpcError) {
 	if v, ok := args["keep_db"].(bool); ok {
 		keepDB = v
 	}
-	sanitized := gitpkg.SanitizeBranch(branch)
+	// git knows worktrees by path, and a detached one's name here is synthetic.
+	wt, err := gitpkg.FindWorktree(site.Path, site.PrimaryDomain(), branch)
+	if err != nil {
+		return toolErr(fmt.Sprintf("site %q: %v", site.Name, err)), nil
+	}
+	wtPath := wt.Path
 
 	// If the caller wants the DB dropped, do it FIRST while the worktree
 	// path is still resolvable — `lerd db:share` needs the worktree dir on
@@ -287,24 +290,17 @@ func execWorktreeRemove(args map[string]any) (any, *rpcError) {
 	dbDropped := false
 	dbError := ""
 	if !keepDB {
-		if wtPath := worktreePathFor(site, sanitized); wtPath != "" {
-			out, err := worktreeDBShareFn(wtPath)
-			if err != nil {
-				dbError = out
-				if dbError == "" {
-					dbError = err.Error()
-				}
-			} else {
-				dbDropped = true
+		out, err := worktreeDBShareFn(wtPath)
+		if err != nil {
+			dbError = out
+			if dbError == "" {
+				dbError = err.Error()
 			}
+		} else {
+			dbDropped = true
 		}
 	}
 
-	// git knows worktrees by path, and a detached one's name here is synthetic.
-	wtPath := worktreePathFor(site, sanitized)
-	if wtPath == "" {
-		return toolErr(fmt.Sprintf("no worktree for branch %q on site %q", branch, site.Name)), nil
-	}
 	gitArgs := []string{"worktree", "remove"}
 	if boolArg(args, "force") {
 		gitArgs = append(gitArgs, "--force")
@@ -334,17 +330,14 @@ func execWorktreeDBIsolate(args map[string]any) (any, *rpcError) {
 	if errResp != nil {
 		return errResp, nil
 	}
-	branch := branchFromArgs(args, site)
-	if branch == "" {
-		return toolErr("branch required (or run from inside the worktree's checkout)"), nil
+	wt, errResp := worktreeFromArgs(args, site)
+	if errResp != nil {
+		return errResp, nil
 	}
+	branch, wtPath := wt.Branch, wt.Path
 	source := strArg(args, "source")
 	if source == "" {
 		source = "empty"
-	}
-	wtPath := worktreePathFor(site, branch)
-	if wtPath == "" {
-		return toolErr("worktree path for branch " + branch + " not on disk"), nil
 	}
 	cliArgs := []string{"db:isolate", "--source", source}
 	out, err := runIn(wtPath, lerdSelf(), cliArgs...)
@@ -364,14 +357,11 @@ func execWorktreeDBShare(args map[string]any) (any, *rpcError) {
 	if errResp != nil {
 		return errResp, nil
 	}
-	branch := branchFromArgs(args, site)
-	if branch == "" {
-		return toolErr("branch required (or run from inside the worktree's checkout)"), nil
+	wt, errResp := worktreeFromArgs(args, site)
+	if errResp != nil {
+		return errResp, nil
 	}
-	wtPath := worktreePathFor(site, branch)
-	if wtPath == "" {
-		return toolErr("worktree path for branch " + branch + " not on disk"), nil
-	}
+	branch, wtPath := wt.Branch, wt.Path
 	out, err := runIn(wtPath, lerdSelf(), "db:share")
 	if err != nil {
 		return toolErr("lerd db:share: " + out), nil
@@ -482,33 +472,20 @@ func addedWorktreePath(site *config.Site, before map[string]bool) string {
 	return ""
 }
 
-func worktreePathFor(site *config.Site, sanitizedBranch string) string {
-	wts, err := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
-	if err != nil {
-		return ""
-	}
-	for _, wt := range wts {
-		if wt.Branch == sanitizedBranch {
-			return wt.Path
-		}
-	}
-	return ""
-}
-
-func branchFromArgs(args map[string]any, site *config.Site) string {
+// worktreeFromArgs is the worktree args names by branch, or the one the caller
+// runs from.
+func worktreeFromArgs(args map[string]any, site *config.Site) (gitpkg.Worktree, map[string]any) {
 	if b := strArg(args, "branch"); b != "" {
-		return gitpkg.SanitizeBranch(b)
+		wt, err := gitpkg.FindWorktree(site.Path, site.PrimaryDomain(), b)
+		if err != nil {
+			return wt, toolErr(fmt.Sprintf("site %q: %v", site.Name, err))
+		}
+		return wt, nil
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-	abs, _ := filepath.Abs(cwd)
-	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
-	for _, wt := range wts {
-		if config.SamePath(wt.Path, abs) {
-			return wt.Branch
+	if cwd, err := os.Getwd(); err == nil {
+		if wt, ok := gitpkg.WorktreeAt(site.Path, site.PrimaryDomain(), cwd); ok {
+			return wt, nil
 		}
 	}
-	return ""
+	return gitpkg.Worktree{}, toolErr("branch required (or run from inside the worktree's checkout)")
 }

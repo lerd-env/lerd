@@ -157,7 +157,16 @@ func dbusUnitOp(op, verb, name string) error {
 	if op == "stop" {
 		maxAttempts = stopRetryAttempts
 	}
-	result, err := runUnitOpWithRetry(maxAttempts, settleBetweenStops, attempt)
+	pace := Paced
+	if waitsForLerdReady(unit) {
+		pace = func(fn func() error) error { return fn() }
+	}
+	var result string
+	err = pace(func() error {
+		var opErr error
+		result, opErr = runUnitOpWithRetry(maxAttempts, settleBetweenStops, attempt)
+		return opErr
+	})
 	if err != nil {
 		if errors.Is(err, errUnitOpTimedOut) {
 			return unitOpTimeoutError(verb, name, wait)
@@ -209,9 +218,12 @@ func DBusDaemonReload() error {
 	if err != nil {
 		return fmt.Errorf("daemon-reload: dbus connect: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if err := conn.ReloadContext(ctx); err != nil {
+	err = Paced(func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return conn.ReloadContext(ctx)
+	})
+	if err != nil {
 		return fmt.Errorf("daemon-reload failed: %w", err)
 	}
 	return nil
@@ -270,11 +282,14 @@ func DBusEnableService(name string) error {
 	if err != nil {
 		return fmt.Errorf("enable %s: dbus connect: %w", name, err)
 	}
-	_, _, err = conn.EnableUnitFilesContext(
-		context.Background(),
-		[]string{withServiceSuffix(name)},
-		false, true,
-	)
+	err = Paced(func() error {
+		_, _, err := conn.EnableUnitFilesContext(
+			context.Background(),
+			[]string{withServiceSuffix(name)},
+			false, true,
+		)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("enable %s: %w", name, err)
 	}
@@ -287,11 +302,15 @@ func DBusDisableService(name string) error {
 	if err != nil {
 		return fmt.Errorf("disable %s: dbus connect: %w", name, err)
 	}
-	if _, err := conn.DisableUnitFilesContext(
-		context.Background(),
-		[]string{withServiceSuffix(name)},
-		false,
-	); err != nil {
+	err = Paced(func() error {
+		_, err := conn.DisableUnitFilesContext(
+			context.Background(),
+			[]string{withServiceSuffix(name)},
+			false,
+		)
+		return err
+	})
+	if err != nil {
 		return fmt.Errorf("disable %s: %w", name, err)
 	}
 	return nil

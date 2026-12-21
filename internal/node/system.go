@@ -174,15 +174,20 @@ func fnmNodeBinDir(version string) string {
 	return ""
 }
 
-// nvmNodeBinDir resolves an nvm install's bin dir, matching what `nvm use
-// default` would run: the default alias when it names an installed version or
-// pins a major like "20", since that is how most people set a default. Alias
-// indirections lerd cannot resolve without nvm itself (lts/*, another alias)
-// fall through to the newest install.
+// nvmNodeBinDir resolves the bin dir `nvm use default` would run: a version, a
+// major like "20", or an alias naming another (lts/*). One that names nothing
+// installed falls through to the newest install.
 func nvmNodeBinDir() string {
 	versions := filepath.Join(nvmDir(), "versions", "node")
-	if alias, err := os.ReadFile(filepath.Join(nvmDir(), "alias", "default")); err == nil {
-		if dir := nvmAliasBinDir(versions, strings.TrimSpace(string(alias))); dir != "" {
+	alias := "default"
+	// lts/* takes three hops to a version; the bound is for aliases that loop.
+	for range 8 {
+		data, err := os.ReadFile(filepath.Join(nvmDir(), "alias", filepath.FromSlash(alias)))
+		if err != nil {
+			break
+		}
+		alias = strings.TrimSpace(string(data))
+		if dir := nvmAliasBinDir(versions, alias); dir != "" {
 			return dir
 		}
 	}

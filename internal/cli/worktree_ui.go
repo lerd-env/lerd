@@ -186,7 +186,6 @@ func RunWorktreeAdd(site *config.Site, req WorktreeAddRequest, log io.Writer) (s
 	if branchInput == "" {
 		branchInput = req.ExistingBranch
 	}
-	branch := gitpkg.SanitizeBranch(branchInput)
 	checkoutPath, err := gitpkg.WorktreeCheckoutPath(site.Path, branchInput)
 	if err != nil {
 		return "", "", capturer.warnings, err
@@ -208,6 +207,12 @@ func RunWorktreeAdd(site *config.Site, req WorktreeAddRequest, log io.Writer) (s
 	}
 	if err := gitpkg.EnsureNestedWorktreeExclude(site.Path); err != nil {
 		logf(log, "[WARN] writing .git/info/exclude: %v", err)
+	}
+
+	// Asked of git once it is there: another worktree may hold the plain name.
+	branch := gitpkg.BranchKey(site.Path, branchInput)
+	if wt, ok := gitpkg.WorktreeAt(site.Path, site.PrimaryDomain(), checkoutPath); ok {
+		branch = wt.Branch
 	}
 
 	if seeded, err := SeedWorktreeSQLite(site, checkoutPath); err != nil {
@@ -241,7 +246,7 @@ func RunWorktreeAdd(site *config.Site, req WorktreeAddRequest, log io.Writer) (s
 		}
 	}
 
-	logf(log, "Worktree ready: %s", config.SiteURL(branch+"."+site.PrimaryDomain(), site.Secured))
+	logf(log, "Worktree ready: %s", config.SiteURL(worktreeDomain, site.Secured))
 	return branch, checkoutPath, capturer.warnings, nil
 }
 
@@ -333,7 +338,14 @@ func RemoveWorktreeAndCleanup(site *config.Site, branch string, force, dropDB bo
 
 // yieldedDomainNote says why a worktree is not on its branch's own address.
 func yieldedDomainNote(site *config.Site, branch, domain string) string {
-	own := branch + "." + site.PrimaryDomain()
+	slug := branch
+	wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+	for _, wt := range wts {
+		if wt.Branch == branch {
+			slug = gitpkg.SanitizeBranch(wt.GitBranch)
+		}
+	}
+	own := slug + "." + site.PrimaryDomain()
 	if domain == own {
 		return ""
 	}

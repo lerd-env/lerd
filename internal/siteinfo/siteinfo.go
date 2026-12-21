@@ -199,6 +199,8 @@ type EnrichedSite struct {
 	Group          string
 	GroupSubdomain string
 	GroupSharedDB  bool
+	// Project names the project whose root .lerd.yaml sets the site's group.
+	Project string
 	// OverviewCards are the plugins whose card the site's Overview shows.
 	OverviewCards []string
 	// HiddenTabs are the plugins whose tab the site hides.
@@ -391,6 +393,7 @@ func enrich(s config.Site, flags EnrichFlag, declared func() []string) EnrichedS
 		Group:                 s.Group,
 		GroupSubdomain:        s.GroupSubdomain,
 		GroupSharedDB:         s.GroupSharedDB,
+		Project:               s.Project,
 		OverviewCards:         s.OverviewCards,
 		HiddenTabs:            s.HiddenTabs,
 		HasDatabase:           config.HasDatabase(s.Path),

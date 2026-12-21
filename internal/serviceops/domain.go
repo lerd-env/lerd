@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"regexp"
@@ -281,7 +282,9 @@ func AdoptDefaultServiceDomains() []string {
 		return nil
 	}
 	var adopted []string
-	for _, name := range config.DefaultPresetNames() {
+	candidates := domainCandidates()
+	for _, name := range slices.Sorted(maps.Keys(candidates)) {
+		presetName := candidates[name]
 		svcCfg := cfg.Services[name]
 		if svcCfg.Domain != "" || svcCfg.DomainOptOut {
 			continue
@@ -289,7 +292,7 @@ func AdoptDefaultServiceDomains() []string {
 		if !UnitInstalledFn("lerd-" + name) {
 			continue
 		}
-		preset, perr := config.LoadPreset(name)
+		preset, perr := config.LoadPreset(presetName)
 		if perr != nil || preset.Domain == "" {
 			continue
 		}
@@ -310,6 +313,31 @@ func AdoptDefaultServiceDomains() []string {
 		adopted = append(adopted, name)
 	}
 	return adopted
+}
+
+// domainCandidates maps each default preset and custom service to the preset
+// that declares its domain.
+func domainCandidates() map[string]string {
+	out := map[string]string{}
+	for _, name := range config.DefaultPresetNames() {
+		out[name] = name
+	}
+	customs, _ := config.ListCustomServices()
+	for _, svc := range customs {
+		if _, ok := out[svc.Name]; !ok {
+			out[svc.Name] = servicePreset(svc.Name)
+		}
+	}
+	return out
+}
+
+// servicePreset names the preset a service was installed from; a versioned
+// install is saved as <preset>-<tag> and records its preset apart.
+func servicePreset(service string) string {
+	if svc, err := config.LoadCustomService(service); err == nil && svc != nil && svc.Preset != "" {
+		return svc.Preset
+	}
+	return service
 }
 
 // ApplyServiceDomains reapplies every configured service domain. Called from
@@ -349,7 +377,7 @@ func serviceDomainCORS(service string) bool {
 	if sc.DomainCORS {
 		return true
 	}
-	preset, err := config.LoadPreset(service)
+	preset, err := config.LoadPreset(servicePreset(service))
 	return err == nil && preset != nil && preset.DomainCORS
 }
 
@@ -387,7 +415,7 @@ func serviceDomainPort(service string) int {
 	if sc.DomainPort > 0 {
 		return sc.DomainPort
 	}
-	preset, perr := config.LoadPreset(service)
+	preset, perr := config.LoadPreset(servicePreset(service))
 	if perr == nil && preset != nil && preset.DomainPort > 0 {
 		return preset.DomainPort
 	}
@@ -437,7 +465,7 @@ func serviceContainerPorts(service string) []int {
 			add(config.MappingContainerPort(mapping))
 		}
 	}
-	if preset, err := config.LoadPreset(service); err == nil && preset != nil {
+	if preset, err := config.LoadPreset(servicePreset(service)); err == nil && preset != nil {
 		for _, mapping := range preset.Ports {
 			add(config.MappingContainerPort(mapping))
 		}

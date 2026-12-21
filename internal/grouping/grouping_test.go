@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -210,6 +211,25 @@ func TestAssignSecondary_rejectsWorkerSubdomainCollision(t *testing.T) {
 	mustAdd(t, config.Site{Name: "docs", Domains: []string{"docs.test"}, Path: "/srv/docs"})
 	if err := AssignSecondary(reload(t, "starlane"), reload(t, "docs"), "docs", false); err == nil {
 		t.Error("expected error when a main-site worker already serves on the label")
+	}
+}
+
+// A label an instance of the main answers on is refused too, so an app and an
+// instance never both claim the same subdomain.
+func TestAssignSecondary_rejectsInstanceSubdomainCollision(t *testing.T) {
+	setup(t)
+	mainPath := t.TempDir()
+	if err := os.WriteFile(filepath.Join(mainPath, ".lerd.yaml"), []byte("instances:\n  web: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustAdd(t, config.Site{Name: "starlane", Domains: []string{"starlane.test"}, Path: mainPath})
+	mustAdd(t, config.Site{Name: "web", Domains: []string{"web.test"}, Path: "/srv/web"})
+	err := AssignSecondary(reload(t, "starlane"), reload(t, "web"), "web", false)
+	if err == nil || !strings.Contains(err.Error(), "has an instance on the subdomain") {
+		t.Errorf("err = %v, want the instance named", err)
+	}
+	if err := AssignSecondary(reload(t, "starlane"), reload(t, "web"), "app", false); err != nil {
+		t.Errorf("another label: %v", err)
 	}
 }
 

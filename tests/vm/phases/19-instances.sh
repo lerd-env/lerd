@@ -65,6 +65,12 @@ start_keeps_own_copy() {
 	wait_for 30 systemctl --user is-active -q "lerd-queue-$site-eu"
 }
 check "19.12 [partial] a start of the whole site keeps the copy eu started itself" start_keeps_own_copy
+# lerd-ui samples once a minute, so the history has the eu queue within two.
+check "19.51 [partial] the stats and their history name an instance's worker by its instance" wait_for 150 bash -c "for u in /api/stats /api/stats/history?range=15m; do curl -s \"http://127.0.0.1:7073\$u\" | python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+rows=d.get(\"containers\") or d.get(\"series\") or []
+sys.exit(0 if any(r[\"name\"]==\"lerd-queue-$site-eu\" and r.get(\"instance\")==\"eu\" for r in rows) else 1)' || exit 1; done"
 check "19.13 lerd worker stop queue stops the main's queue and every instance's copy" bash -c "lerd worker stop queue </dev/null >/dev/null 2>&1 && ! systemctl --user is-active -q 'lerd-queue-$site-us' && ! systemctl --user is-active -q 'lerd-queue-$site'"
 
 # The add migrates the new database and starts no worker: a new instance's
@@ -212,6 +218,15 @@ lerd worker stop vite </dev/null >/dev/null 2>&1
 lerd instance remove vo </dev/null >/dev/null 2>&1
 mysql_q "DROP DATABASE IF EXISTS \`${site//./_}_vo\`"
 check_out "19.21 an instance whose database is the worktree's copy of eu's is refused" "would be both" bash -c "cd '$wt' && lerd db:isolate </dev/null >/dev/null 2>&1 && cd '$DEMO_DIR' && lerd instance add 'eu-$b' </dev/null 2>&1"
+# gethostbyname hands back the name itself when nothing resolves it.
+container_resolves() {
+	local h ip
+	for h in "eu.$host" "$b.$host" "$b.eu.$host"; do
+		ip=$(lerd php -r "echo gethostbyname('$h');" </dev/null 2>/dev/null)
+		[ -n "$ip" ] && [ "$ip" != "$h" ] || { echo "$h does not resolve"; return 1; }
+	done
+}
+check "19.34 PHP in the container resolves an instance's, a worktree's and a worktree instance's domain" container_resolves
 
 # The worktree runs the queue as itself and once per instance. Jobs dispatched
 # by a request to <branch>.eu run there, as eu on that branch.

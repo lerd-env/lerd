@@ -51,6 +51,20 @@ describe('SitesTab workspace sections', () => {
     expect(current[0]).toContain('a.test');
   });
 
+  it("opens a project's dialog from an app's project icon without selecting the row", async () => {
+    const web = site({ domain: 'web.acme.test', name: 'acme-web', group: 'acme-edge', group_subdomain: 'web', project: 'acme' });
+    sites.set([site({ domain: 'acme.test', name: 'acme-edge', group: 'acme-edge', project: 'acme' }), web]);
+    location.hash = '#sites';
+    const { getAllByRole } = render(SitesTab);
+    const icons = getAllByRole('img', { name: 'project acme' });
+    expect(icons).toHaveLength(2);
+    await fireEvent.click(icons[1]);
+    const opened = get(modal);
+    expect(opened.kind).toBe('group');
+    expect((opened as { site: Site }).site.name).toBe('acme-web');
+    expect(location.hash).toBe('#sites');
+  });
+
   it('renders no section headers when no workspace is configured', () => {
     sites.set([site({ domain: 'a.test', name: 'a' })]);
     const { getByText, queryByLabelText } = render(SitesTab);

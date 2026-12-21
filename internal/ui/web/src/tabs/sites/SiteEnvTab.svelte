@@ -1,5 +1,6 @@
 <script lang="ts">
   import EnvEditor from '$components/EnvEditor.svelte';
+  import { accessMode } from '$stores/accessMode';
   import EditorTextSize from '$components/EditorTextSize.svelte';
   import Dropdown from '$components/Dropdown.svelte';
   import {
@@ -17,6 +18,7 @@
     openEnvRestoreModal,
     openEnvProposeModal,
     openEnvDuplicatesModal,
+    openEnvOverridesModal,
     pendingEnvDuplicates
   } from '$stores/modals';
   import { status } from '$stores/status';
@@ -175,6 +177,9 @@
     refreshProposal();
   });
 
+  // Bumped after the shared overrides are saved, which rewrite the .env on disk.
+  let reloads = $state(0);
+
   // Reload content + backups whenever the chosen file (or site/branch) changes.
   // Stay in the loading state until the file list has named a file: fetching on
   // the empty initial value would load one file and then immediately reload the
@@ -183,6 +188,7 @@
     const domain = siteDomain;
     const b = branch;
     const f = file;
+    void reloads;
     loading = true;
     error = '';
     if (!f) return;
@@ -357,6 +363,15 @@
         >
           {copied ? m.common_copied() : m.common_copy()}
         </button>
+        {#if !branch && $accessMode.localControl}
+          <button
+            type="button"
+            onclick={() => openEnvOverridesModal(site, () => reloads++)}
+            class="text-xs px-2 py-1 rounded-sm border border-gray-300 dark:border-lerd-border text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5"
+          >
+            {m.envOverrides_title()}
+          </button>
+        {/if}
         {#if backups.length > 0}
           <button
             type="button"

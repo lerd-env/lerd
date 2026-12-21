@@ -203,6 +203,29 @@ check_out "11.34 [partial] lerd status lists podman by its version alone" '^ *. 
 check "11.36 lerd machine auto-stop on is refused on Linux, naming why" bash -c '! out=$(lerd machine auto-stop on 2>&1) && grep -q "no VM to stop" <<<"$out"'
 check_out "11.36 the setting stays off" 'auto-stop is off' lerd machine auto-stop
 
+# The dashboard behind a reverse proxy on a hostname of the user's own (#3065).
+# ws_status <origin>: the status of a websocket handshake carrying that Origin.
+ws_status() {
+	curl -s -o /dev/null -w '%{http_code}\n' --http1.1 --max-time 2 -H 'Host: lerd.dev.example.com' -H "Origin: $1" \
+		-H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+		-H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$api/ws"
+}
+lerd_cfg=$HOME/.config/lerd/config.yaml
+cp "$lerd_cfg" /tmp/lerd-vm-config.yaml
+check_out "11.38 the websocket is refused on a hostname lerd was not told about" '^400$' ws_status https://lerd.dev.example.com
+python3 - "$lerd_cfg" <<'EOF'
+import sys, yaml
+path = sys.argv[1]
+cfg = yaml.safe_load(open(path)) or {}
+cfg.setdefault("ui", {})["trusted_origins"] = ["https://lerd.dev.example.com", "https://*.example.com"]
+yaml.safe_dump(cfg, open(path, "w"), sort_keys=False)
+EOF
+check_out "11.38 and accepted once ui.trusted_origins lists it" '^101$' ws_status https://lerd.dev.example.com
+check_out "11.38 another hostname stays refused" '^400$' ws_status https://evil.example.com
+check_out "11.38 the doctor names an entry it cannot use" 'dashboard trusted origin.*\*\.example\.com' lerd doctor
+cp /tmp/lerd-vm-config.yaml "$lerd_cfg"
+rm -f /tmp/lerd-vm-config.yaml
+
 check "lerd env:check" lerd env:check
 ignore_before=$(cat .gitignore 2>/dev/null)
 check "lerd env:override writes a key" bash -c 'lerd env:override LERD_VM_PROBE=1 && lerd env >/dev/null && grep -q "^LERD_VM_PROBE=1" .env'

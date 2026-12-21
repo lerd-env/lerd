@@ -75,9 +75,17 @@ However many of these happen at once, a service is started once. Every lerd proc
 
 An admin UI that lists the servers it finds, phpMyAdmin across your MySQL and MariaDB services for instance, takes that list from the services running when its unit was last written, and that can happen while they sleep. So after a wake that brings up such a service, lerd refreshes the admin UIs of the woken service's family in the background, never while another service is being put to sleep or woken, and restarts one only when its list changed. A phpMyAdmin you open right after a wake can therefore restart once and come back with every server instead of asking for a login.
 
-`lerd start` leaves sleeping services asleep, as it does sleeping workers, and so does a reboot: a sleeping service is taken off the login start-up until it wakes. Likewise `lerd install` keeps the waking vhost on every site whose services are asleep, so the next request still wakes them. `lerd status` and `lerd service list` show them as sleeping rather than stopped.
+`lerd start` leaves sleeping services asleep, as it does sleeping workers, and so does a reboot: a sleeping service is taken off the login start-up until it wakes. Likewise `lerd install` keeps the waking vhost on every site whose services are asleep, so the next request still wakes them. A site is recorded as asleep before its workers and dev server are stopped, so this holds even when `lerd install` runs while sites are going to sleep. `lerd status` and `lerd service list` show them as sleeping rather than stopped.
 
 A connection straight to a service's published host port, from a desktop database client for instance, reaches no part of lerd, so it cannot wake the service and does not keep it awake. The same holds for an app that reaches a service by its host port rather than its lerd name, such as a [host-proxy](host-proxy.md) dev server: list the service under `services:` in the site's `.lerd.yaml` so lerd counts the site as using it. [Pin the service](../reference/commands.md) (`lerd service pin <name>`) if you use it that way; a pinned service never sleeps, and neither does one used by a pinned site. Stopping a sleeping service yourself with `lerd service stop` keeps it stopped: idle-suspend only wakes what it put to sleep.
+
+## How much memory it freed
+
+As idle-suspend puts a site's workers, a worktree's workers or a service to sleep, it notes what each of them held, from a memory reading at most 30 seconds old, measured the way the dashboard's Resources card measures it. The dashboard's Services and Workers cards add those figures up beside their suspended count, for example `3/5 suspended, about 1.2 GB freed`. A figure goes when its owner wakes, and starting one sleeping worker yourself takes that worker's share off. It is what they held around the time they went to sleep rather than a live reading, so it reads as an estimate.
+
+On macOS the containers run in the Podman VM, so stopping a service frees memory inside the VM. That gives the containers still running more room and makes it less likely the VM runs out of memory, but the Mac does not get it back, since the VM keeps the size it was given. The cards say so, `freed in the VM`, and split the figure when some of it was freed on the host, as it is for workers running on the host. On Linux everything it frees is the host's.
+
+`/api/services` carries the figure as `idle_freed` on each sleeping service, and `/api/sites` on each site and worktree whose workers sleep, as `bytes` with `in_vm_bytes` for the part that was in the VM, so a widget or script can show it too.
 
 ## Pinning a site
 

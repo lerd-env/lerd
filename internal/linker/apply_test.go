@@ -310,6 +310,30 @@ func TestGateProxyCommand_dropsTheCommandWhenRepoCommandsAreWithheld(t *testing.
 	}
 }
 
+// An app relinked by a project change keeps the dev command it was already
+// approved for, even with no terminal to ask again.
+func TestGateProxyCommand_keepsACommandApprovedBeforeARelink(t *testing.T) {
+	plan := proxyPlan("npm run dev")
+	plan.Site.Path = "/srv/web"
+	p := Policy{RepoCommands: true, ApprovedCommands: map[string]string{"/srv/web": "npm run dev"}}
+	if err := gateProxyCommand(plan, p, &recorder{}); err != nil {
+		t.Fatalf("an already approved command must pass: %v", err)
+	}
+	if plan.Site.HostCommand != "npm run dev" {
+		t.Errorf("host command = %q, want it kept", plan.Site.HostCommand)
+	}
+}
+
+// A changed command is a new command: the earlier approval does not cover it.
+func TestGateProxyCommand_approvalDoesNotCoverAChangedCommand(t *testing.T) {
+	plan := proxyPlan("npm run evil")
+	plan.Site.Path = "/srv/web"
+	p := Policy{RepoCommands: true, ApprovedCommands: map[string]string{"/srv/web": "npm run dev"}}
+	if err := gateProxyCommand(plan, p, &recorder{}); err == nil {
+		t.Fatal("a changed command must still need consent")
+	}
+}
+
 func TestGateProxyCommand_proxyOnlyNeedsNoConsent(t *testing.T) {
 	plan := proxyPlan("")
 	if err := gateProxyCommand(plan, WatcherPolicy(), &recorder{}); err != nil {

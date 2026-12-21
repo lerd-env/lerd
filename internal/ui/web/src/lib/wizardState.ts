@@ -14,6 +14,16 @@ export interface WizardState {
   starter?: string;
   runId?: string;
   runKind?: string;
+  // The project the picked dir is the root of, so a reopened done step still
+  // ends on its entry app.
+  rootProject?: string;
+  // The apps under a linked monorepo root, which the done step points to.
+  monorepoApps?: string[];
+  // The name a monorepo's picked main app links under, for that dir only.
+  linkAs?: { dir: string; name: string };
+  // An app added to a project from its group dialog: dir is asked about as a
+  // new site, then added as name at path, run in the entry's directory.
+  projectAdd?: { dir: string; entryDir: string; name: string; path: string; share?: boolean };
   // Setup steps still to run, head first, so a parked setup resumes with the
   // rest of its list rather than an empty one.
   queue?: string[];

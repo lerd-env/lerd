@@ -366,7 +366,11 @@ lerd setup --all --skip-open
       wizard slugs the name as you type, and linking a folder with spaces in
       its name puts dashes in the domain, **200**
 - [ ] With nvm as the Node manager and a `prefix` set in `~/.npmrc`, `lerd
-      setup --all` runs every npm step, and `~/.npmrc` is left untouched
+      setup --all` runs every npm step, and `~/.npmrc` is left untouched;
+      with Node management declined, `lerd npm` outside a project adds no
+      version to nvm, and with nvm's default an alias of another alias
+      (`lts/*`) the Vite worker's unit names the same version `lerd node -v`
+      reports
 - [ ] On a project whose packages want a service (Redis, Meilisearch), the setup
       wizard suggests one, naming the package, and puts forward the one this
       machine already runs. A linked site shows the same as a Suggested card on
@@ -711,6 +715,8 @@ Removing a service and what it leaves behind:
       MCP server during a restore does not stop the load
 - [ ] `lerd env` on a host-proxy site whose name contains `lerd-` keeps that
       domain in `APP_URL` while it moves service hosts to `127.0.0.1`
+- [ ] `lerd service domain mailpit vmmail` serves its web UI on that domain
+      and a WebSocket handshake to `/api/events` there answers 101
 
 ---
 
@@ -889,6 +895,12 @@ The store's package layer sits under the definitions:
       `queue:stop` / `queue:start`, and a job already running finishes first
 - [ ] Opening sleeping Typesense Dashboard from the sidebar shows the waking
       page, then the dashboard already logged in, not its login form
+- [ ] Linux: with `/run/current-system/sw/bin` present, as on NixOS, `lerd worker
+      start vite` writes it into the unit's `PATH` after `/usr/bin:/bin`
+- [ ] With idle-suspend on, the dashboard's Services and Workers cards add
+      what the sleeping services and workers held to their suspended count,
+      `about … freed` on Linux and `freed in the VM` for the services on macOS,
+      and the figure goes once they wake
 
 ---
 
@@ -975,7 +987,8 @@ lerd worktree add -b feat-x
       checkout and the worktree's map-given `APP_URL` to `http` at once, with no wait
       for the watcher, and a connection key lerd writes for the
       database, set by the map, is skipped in the main checkout with a line naming it,
-      and an empty `APP_KEY` the map declares leaves the main checkout's working key in place
+      and a URL the worktree's own `.env.lerd_override` pins survives `lerd secure`
+      and `lerd unsecure`, and an empty `APP_KEY` the map declares leaves the main checkout's working key in place
 - [ ] With a site at `<name>.test` and another at `admin.<name>.test`, removing a
       worktree of the first and then unlinking it leaves the second site's worktree
       vhost in place, still serving its own branch
@@ -985,6 +998,11 @@ lerd worktree add -b feat-x
       the first `Worktree added` line, never `detached-0000000`
 - [ ] On a site whose database name is 13 characters or longer, `lerd db:isolate`
       in a worktree with a long branch creates a schema of at most 63 characters
+- [ ] Two branches whose names are cut to the same slug, long ones that differ
+      only at the end, each serve their own checkout on their own subdomain and
+      isolated schema
+- [ ] Removing the second of them over MCP with `keep_db: false` leaves the first
+      one's checkout and schema
 
 ---
 
@@ -1091,6 +1109,8 @@ lerd worktree add -b feat-x
       records no port for it
 - [ ] While exposed, nginx answers over IPv4 on both `127.0.0.1` and the LAN
       address, not only over IPv6
+- [ ] `lerd start` starts its units one at a time: no more than two lerd units
+      finish starting inside any 150 ms window in `journalctl --user`
 
 ---
 
@@ -1427,6 +1447,15 @@ Other surfaces:
       200, and its unread count goes past 50
 - [ ] The dashboard Sites card shows the sidebar's workspace headers, order,
       nested group secondaries and collapse state, with empty workspaces left off
+- [ ] Show all filtered to Sites groups its rows under each site with that
+      site's memory and CPU total, sites ranked by the sorted column and the
+      shared PHP runtimes in a Shared group last, each worker named by the
+      worker under its site, with a note that a site's total leaves out its
+      share of services; a pinned moment groups the same
+      way, and All and the other filters stay one flat list
+- [ ] On macOS, by hand, in the desktop app: the Profiler, full-screen Debug
+      and Tinker and a maximised plugin page start below the title strip with
+      their headers whole, and in a browser tab they still reach the top edge
 
 ---
 
@@ -1520,6 +1549,9 @@ Other surfaces:
 - [ ] The MCP `runtime` tool's `updates` reports nginx, each PHP version
       and the host tools, and `update` with `target: tools` brings the tools
       to their pins
+- [ ] The dashboard opened through a reverse proxy on a hostname of your own
+      updates live once `ui.trusted_origins` lists its address, any other
+      hostname stays refused, and `lerd doctor` names an entry it cannot use
 
 ---
 
@@ -1565,6 +1597,7 @@ Repeat the upgrade leg on the packaging lanes:
 - [ ] brew: `brew upgrade lerd` on `fedora43-2-clone`, **200 after**
 - [ ] The upgrade prints no "port already in use" warning for ports lerd itself
       holds (on macOS, the launchd port-forward jobs on 80/443)
+- [ ] The release `lerd update` moved to carries its update marker
 
 ---
 
@@ -1895,6 +1928,8 @@ prove what it draws through the API it reads.
       running, and is stopped by removing the plugin; with `lerd idle services
       on`, a process that belongs to no site sleeps once every site is idle and
       wakes on the next request to any of them, or when idle-suspend is turned off
+- [ ] A plugin service whose preset declares `domain:` is served on that
+      domain once installed, as a bundled preset's is
 - [ ] A plugin's `services/<name>.svg` is served as that service's mark in
       `/api/services/icons`, with its colours and event handlers dropped
 
@@ -2035,7 +2070,9 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] The MCP `logs` tool lists `build` for a compiled site and its fetch
       returns the compiler's error from a failed build
 - [ ] `lerd install` while a dev server sleeps keeps its waking vhost
-      (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port
+      (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port,
+      also when it runs the moment the server stops: `sites.yaml` lists the site's
+      `idle_suspended_workers` by then
 - [ ] The MCP `runtime` tool's `lang_list` shows a declared runtime as not
       installed, `lang_install` installs it through mise, and `lang_list` then
       shows it installed
@@ -2135,6 +2172,81 @@ began.
 - [ ] `lerd instance remove eu` undone within two seconds, by putting
       `.lerd.yaml` back, has eu served again, and one added and undone as fast
       is no longer served
+- [ ] With the main's and an instance's queue running, `/api/stats` and
+      `/api/stats/history` tag the instance's worker with its instance, and
+      Show all names it apart from the main's, live and at a pinned moment
+      under the Sites filter, after an upgrade from a version whose history
+      had no instance as well
+- [ ] PHP in the container resolves `eu.<site>`, `<branch>.<site>` and
+      `<branch>.eu.<site>` by name
+
+## Phase 20 — projects
+
+Builds a monorepo of its own, `vmproj`, with a host-proxy entry app `edge`, a
+host-proxy app `web` and a PHP app `server` with the instance `eu`, links it
+from its root and removes it again. Then starts a second project, `vmmono`,
+from a site at its root with `lerd project add`.
+
+- [ ] `lerd link` at the root links every app as `vmproj-<app>`, and the entry
+      answers on `vmproj.<tld>`
+- [ ] `web` answers on `web.vmproj.<tld>`, and `server`'s instance on
+      `eu.server.vmproj.<tld>`, as `eu`
+- [ ] Each app's `.lerd.yaml` carries its domain in the project
+- [ ] `lerd link` inside an app keeps its name and domain
+- [ ] `lerd group remove` in an app refuses and names the project
+- [ ] `lerd pause` at the root pauses every app, and `lerd unpause` brings
+      them back
+- [ ] An app taken out of `apps:` goes back to a domain of its own on the next
+      `lerd link`
+- [ ] `lerd unlink` at the root unlinks every app and leaves each app's domain
+      in its `.lerd.yaml`
+- [ ] The watcher applies an edit to the root's `apps:` with no `lerd link`:
+      an app taken out goes back to a domain of its own, and put back it
+      returns under the project
+- [ ] A value the root declares for `edge`, naming `web` and an instance of
+      `server`, reaches `edge`'s `.env` and its running dev server
+- [ ] On https, securing `web` rewrites `edge`'s value and restarts its dev
+      server
+- [ ] `lerd sites` lists the apps under a row naming the project
+- [ ] A value the root declares for `server`, naming `edge`, reaches
+      `server`'s instance `eu` over the instance's own URL
+- [ ] With an instance `web` declared on `edge`, `lerd link` at the root
+      refuses the app `web`, naming the instance, and links no app
+- [ ] The dashboard's project dialog names the entry and the full path of the
+      root `.lerd.yaml`; a value saved there is written to the root and reaches
+      `edge`'s `.env`, and Make entry, once confirmed, moves the entry to
+      `web`, which then answers on `vmproj.<tld>` with `edge` on
+      `edge.vmproj.<tld>`
+- [ ] Linking the project's root from the dashboard links every app, the
+      entry on the project's domain
+- [ ] In a second repository, `vmmono`, whose root is a PHP site linked on
+      its own, `lerd project add api apps/api` starts project `vmmono` with
+      the site as its entry on `vmmono.<tld>`, keeping its name, and `api` on
+      `api.vmmono.<tld>`
+- [ ] `apps/web`, linked on its own first as `web`, is taken over by
+      `lerd project add web apps/web` and answers on `web.vmmono.<tld>` as
+      site `web`
+- [ ] `lerd project values web API_URL={{api.url}}` writes the value into
+      `web`'s entry in the root `.lerd.yaml`, `lerd project values web`
+      lists it, and `lerd project values web API_URL=` drops it again
+- [ ] `lerd project add --yes orders apps/orders`, without a terminal, adds a
+      NestJS app with a dev server, which answers on `orders.vmmono.<tld>`
+- [ ] `lerd project remove api` gives `vmmono-api` a domain of its own,
+      `api.<tld>`
+- [ ] `lerd link` at a root with no framework and no index, over an app lerd
+      knows, names the app and points to `lerd project add`, and links
+      nothing there; the dashboard's link wizard names the same app before it
+      links the root, and opens it to link as the main app
+- [ ] `lerd setup --all` at `vmmono`'s root, after `lerd unlink` there, links
+      the project again, the root on `vmmono.<tld>` and `web` on
+      `web.vmmono.<tld>`, as `lerd link` there does
+- [ ] `lerd project entry edge --yes` at `vmproj`'s root moves the entry back
+      to `edge` on `vmproj.<tld>`, with `web` on `web.vmproj.<tld>`
+- [ ] With `vmmono`'s root linked as a plain site by `lerd link vmmono`, a root `.lerd.yaml`
+      written by hand and `lerd link` there unlink the root's site and link
+      `edge` as the entry on `vmmono.<tld>`, with no refusal
+- [ ] `lerd project list` at `vmproj`'s root lists `edge` first as the entry,
+      then `server` and `web`, each with its path and domain
 
 ## Sign-off
 

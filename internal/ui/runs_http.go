@@ -18,6 +18,7 @@ type RunRequest struct {
 	Kind             string   `json:"kind"`
 	Dir              string   `json:"dir"`
 	Name             string   `json:"name,omitempty"`
+	Path             string   `json:"path,omitempty"`
 	Framework        string   `json:"framework,omitempty"`
 	FrameworkVersion string   `json:"framework_version,omitempty"`
 	Starter          string   `json:"starter,omitempty"`
@@ -30,6 +31,8 @@ const (
 	runKindLink     = "link"
 	runKindEnv      = "env"
 	runKindSetup    = "setup"
+	// runKindProjectAdd adds the app at Path, from the project's root, as Name.
+	runKindProjectAdd = "project-add"
 )
 
 // runProjectName reports whether name is a single directory name lerd can
@@ -83,10 +86,28 @@ func runArgv(self string, req RunRequest) (argv []string, dir, label string, err
 	case runKindLink:
 		// --yes: choosing Link in the wizard is the explicit consent the
 		// host-proxy confirmation would otherwise ask for at the CLI.
-		return []string{self, "link", "--yes"}, dir, "", nil
+		argv = []string{self, "link", "--yes"}
+		// A monorepo's main app links under the folder it was picked from.
+		if req.Name != "" {
+			if !config.InstanceNamePattern.MatchString(req.Name) {
+				return nil, "", "", fmt.Errorf("invalid site name: %q", req.Name)
+			}
+			argv = append(argv, "--", req.Name)
+		}
+		return argv, dir, "", nil
 
 	case runKindEnv:
 		return []string{self, "env"}, dir, "", nil
+
+	case runKindProjectAdd:
+		if !config.InstanceNamePattern.MatchString(req.Name) {
+			return nil, "", "", fmt.Errorf("invalid app name: %q", req.Name)
+		}
+		if req.Path == "" || !filepath.IsLocal(req.Path) {
+			return nil, "", "", fmt.Errorf("invalid app path: %q", req.Path)
+		}
+		// --yes: choosing Add app is the consent to the app's dev command, as with Link.
+		return []string{self, "project", "add", "--yes", "--", req.Name, req.Path}, dir, "", nil
 
 	case runKindSetup:
 		if len(req.Steps) == 0 {

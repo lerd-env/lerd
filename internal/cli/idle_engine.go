@@ -62,8 +62,15 @@ func SuspendWorkersForIdle(site *config.Site) []string {
 		}
 		suspended = append(suspended, w)
 	}
-	stopForIdle(site, suspended)
 	procs := runningSiteProcesses(site)
+	// Recorded before anything stops: the stops are paced, and a lerd install that
+	// read sites.yaml meanwhile would put the awake site's vhost back.
+	if stopping := slices.Concat(suspended, procs); len(stopping) > 0 {
+		if err := config.SetSiteIdleSuspendedWorkers(site.Name, stopping); err != nil {
+			fmt.Printf("[WARN] idle-suspend persist %s: %v\n", site.Name, err)
+		}
+	}
+	stopForIdle(site, suspended)
 	stopSiteProcesses(site, procs)
 	final := append(appendLostSuspended(site, suspended), procs...)
 	// A dev server whose unit was already gone stopped no request; swap for it too.
@@ -489,11 +496,13 @@ func ClearIdleSuspendOnStart(siteName, sitePath, workerName string) {
 		wtBase := config.WorktreeUnitSlug(filepath.Base(sitePath))
 		if next, changed := removeWorker(site.WorktreeIdleSuspended[wtBase], workerName); changed {
 			_ = config.SetWorktreeIdleSuspendedWorkers(siteName, wtBase, next)
+			_ = config.ForgetIdleFreedWorker(config.IdleFreedWorktree(siteName, wtBase), workerName)
 		}
 		return
 	}
 	if next, changed := removeWorker(site.IdleSuspendedWorkers, workerName); changed {
 		_ = config.SetSiteIdleSuspendedWorkers(siteName, next)
+		_ = config.ForgetIdleFreedWorker(config.IdleFreedSite(siteName), workerName)
 	}
 }
 
