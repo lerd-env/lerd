@@ -47,6 +47,7 @@ External servers now cover redis, Meilisearch and mail as well as databases, and
 
 ### Changed
 
+- **Update badges sit in their own System health section** (#3157). The PHP, Node.js and Tools counts move from the card header to the section they belong to, and the Node.js section shows when a Node version has an update even if no site uses Node.
 - **One Disk dialog on the Resources card** (#3015, #3150). "Disk used by Lerd" and "Reclaim disk" are now two tabs of one dialog, with lerd's images marked in use or idle on the first and what a cleanup would take back on the second. The two disk figures on the card are buttons that open it on their own tab, and it stays open on what is left after a reclaim, contributed by @JonPurvis.
 - **Release downloads tell updates, new installs and WSL apart** (#3135). `lerd update`, and the installer under WSL, now also fetch a one-line marker file from the release, so its download count shows which it was. The fetch sends nothing about the machine, and a failed one is ignored.
 - **The Resources list groups by site** (#3075). With the Sites filter on, Show all puts each row under the site it runs for, with that site's memory and CPU added up, and the PHP runtimes every site shares in a group at the end, contributed by @JonPurvis.
