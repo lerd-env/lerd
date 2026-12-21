@@ -36,13 +36,14 @@ func PresetIcon(name string) (string, bool) {
 	return string(data), true
 }
 
-// pluginPresetIcon reads the mark beside the plugin YAML that serves name. A
-// plugin's file is not fetched through the store, so it is sanitised here.
+// pluginPresetIcon reads the mark beside the plugin YAML that serves name, only
+// when lerd's own layers do not serve it. A plugin's file is not fetched
+// through the store, so it is sanitised here.
 func pluginPresetIcon(name string) (string, bool) {
-	path := pluginDefinitionPath(PluginServices, name)
-	if path == "" {
+	if PresetPlugin(name) == "" {
 		return "", false
 	}
+	path := pluginDefinitionPath(PluginServices, name)
 	f, err := os.Open(strings.TrimSuffix(path, ".yaml") + ".svg")
 	if err != nil {
 		return "", false

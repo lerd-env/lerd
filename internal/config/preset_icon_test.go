@@ -284,3 +284,26 @@ func TestPresetIcon_RefusesAnOversizedPluginMark(t *testing.T) {
 		t.Fatal("an oversized mark must not be served")
 	}
 }
+
+// A plugin's mark is not drawn on a preset lerd's own layers serve, so the
+// store's mark can still be fetched for it.
+func TestPresetIcon_IgnoresAPluginMarkForLerdsOwnPreset(t *testing.T) {
+	storeSandbox(t)
+	if err := os.MkdirAll(StorePresetsDir(), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(StorePresetsDir(), "queuebox.yaml"), []byte(pluginPresetYAML), 0644); err != nil {
+		t.Fatal(err)
+	}
+	pluginDefinitions(t, map[string]string{
+		"services/queuebox.yaml": pluginPresetYAML,
+		"services/queuebox.svg":  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M1 1h2v2H1z"/></svg>`,
+	})
+
+	if svg, ok := PresetIcon("queuebox"); ok {
+		t.Fatalf("lerd's own preset must not take the plugin's mark, got %s", svg)
+	}
+	if _, ok := PresetIcons()["queuebox"]; ok {
+		t.Error("PresetIcons must not list the plugin's mark for lerd's own preset")
+	}
+}
