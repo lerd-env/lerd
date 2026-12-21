@@ -835,7 +835,7 @@ func (m *darwinServiceManager) WriteContainerUnit(name, content string) error {
 
 	c := parseSection(content, "Container")
 	build := containerToPodmanArgs
-	if appleRunsUnit(content) {
+	if appleRunsUnit(name, content) {
 		build = containerToAppleArgs
 	}
 	args, err := build(c)

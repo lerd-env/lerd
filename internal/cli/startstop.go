@@ -920,7 +920,7 @@ func startRestoredServices() {
 			continue
 		}
 		seen[image] = true
-		if podman.RunSilent("image", "exists", image) == nil {
+		if podman.ImageExists(image) {
 			continue
 		}
 		img := image

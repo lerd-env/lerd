@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"runtime"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/dns"
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/serviceops"
@@ -120,10 +122,12 @@ var (
 	appleRuntimeStatusFn    = func() error { return podman.AppleCmd("system", "status").Run() }
 	appleInstalledFn        = func() bool { _, err := exec.LookPath(podman.AppleBin()); return err == nil }
 	installAppleRuntimeFn   = installAppleRuntime
-	ensureMachineFn         = ensurePodmanMachineRunning
+	ensureMachineFn         = ensurePodmanForSwitch
 	stopUnitFn              = podman.StopUnit
 	listServicesFn          = podman.ListManagedServiceNames
 	nginxOnHostFn           = config.NginxOnHost
+	moveFrankenPHPSiteFn    = moveFrankenPHPSite
+	workerStopFn            = WorkerStopForSite
 )
 
 // installAppleRuntime installs Apple's container CLI and its runtime through
@@ -160,6 +164,13 @@ type runtimeSwitch struct {
 	services  []string
 	listeners []config.Site
 	running   []string
+	// franken are the FrankenPHP sites, each with the workers it had running.
+	franken []frankenSwitch
+}
+
+type frankenSwitch struct {
+	site    config.Site
+	workers []string
 }
 
 func planRuntimeSwitch() runtimeSwitch {
@@ -174,6 +185,12 @@ func planRuntimeSwitch() runtimeSwitch {
 		return plan
 	}
 	for _, s := range reg.Sites {
+		if s.IsFrankenPHP() {
+			plan.franken = append(plan.franken, frankenSwitch{site: s, workers: runningWorkers(s)})
+			if unit := podman.FrankenPHPContainerName(s.Name); serviceActiveFn(unit) {
+				plan.running = append(plan.running, unit)
+			}
+		}
 		unit := "lerd-stripe-" + s.Name
 		if !slices.Contains(services.Mgr.ListServiceUnits(unit), unit) {
 			continue
@@ -207,6 +224,11 @@ func moveServices(mode string, plan runtimeSwitch) error {
 	for _, s := range plan.listeners {
 		restoreStripeWorker(s)
 	}
+	for _, f := range plan.franken {
+		if err := moveFrankenPHPSiteFn(f.site); err != nil {
+			return fmt.Errorf("moving %s to %s: %w", f.site.Name, mode, err)
+		}
+	}
 	for _, unit := range plan.running {
 		feedback.Line("Starting " + strings.TrimPrefix(unit, "lerd-") + " on " + mode)
 		if err := podman.StartUnit(unit); err != nil {
@@ -218,7 +240,40 @@ func moveServices(mode string, plan runtimeSwitch) error {
 			}
 		}
 	}
+	// Restarting a worker rewrites its script for the runtime its container is on.
+	for _, f := range plan.franken {
+		if len(f.workers) > 0 {
+			resumeSiteWorkers(&f.site, f.workers, f.site.PHPVersion)
+		}
+	}
 	return nil
+}
+
+// runningWorkers stops a FrankenPHP site's running workers for the switch and
+// returns them, since their scripts exec into the container on one runtime.
+func runningWorkers(s config.Site) []string {
+	proj, err := config.LoadProjectConfig(s.Path)
+	if err != nil || proj == nil {
+		return nil
+	}
+	var running []string
+	for _, w := range proj.Workers {
+		if serviceActiveFn(config.WorkerUnit(w, s.Name, "")) {
+			running = append(running, w)
+			_ = workerStopFn(s.Name, s.Path, w)
+		}
+	}
+	return running
+}
+
+// moveFrankenPHPSite builds the site's image in the runtime now chosen and
+// rewrites its unit for it.
+func moveFrankenPHPSite(s config.Site) error {
+	if err := podman.BuildFrankenPHPImage(s.PHPVersion, false, os.Stdout); err != nil {
+		return err
+	}
+	entrypoint, env := s.FrankenPHPQuadletSpec()
+	return writeFrankenPHPQuadlet(s.Name, s.Path, s.PHPVersion, entrypoint, env)
 }
 
 // appleRuntimeReady refuses the switch with the next step to take, and starts
@@ -253,7 +308,7 @@ func appleRuntimeReady(cfg *config.GlobalConfig) error {
 }
 
 // containerServedSites names the sites still served by a container of their
-// own under native PHP: FrankenPHP, custom FPM and custom containers.
+// own that cannot move to Apple yet: custom FPM and custom containers.
 func containerServedSites(cfg *config.GlobalConfig) []string {
 	reg, err := config.LoadSites()
 	if err != nil {
@@ -261,9 +316,20 @@ func containerServedSites(cfg *config.GlobalConfig) []string {
 	}
 	var names []string
 	for _, s := range reg.Sites {
-		if !s.ServedNatively(cfg.PHPRuntimeMode()) && !s.IsHostProxy() {
+		// FrankenPHP moves with the services: host nginx reaches its loopback port.
+		if !s.ServedNatively(cfg.PHPRuntimeMode()) && !s.IsHostProxy() && !s.IsFrankenPHP() {
 			names = append(names, s.Name)
 		}
 	}
 	return names
+}
+
+// ensurePodmanForSwitch brings up what podman's containers need before any is
+// started: the machine, created again if it was removed, and the lerd network,
+// which a machine parked or recreated on Apple's watch may lack.
+func ensurePodmanForSwitch() error {
+	if err := ensurePodmanMachineRunning(); err != nil {
+		return err
+	}
+	return podman.EnsureNetwork("lerd", dns.ReadContainerDNS())
 }

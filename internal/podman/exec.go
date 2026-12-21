@@ -51,18 +51,21 @@ func PodmanBin() string {
 // Cmd returns an exec.Cmd for podman with the given arguments, using PodmanBin()
 // so the binary is found even under launchd's restricted PATH.
 func Cmd(args ...string) *exec.Cmd {
-	return execCommand(PodmanBin(), args...)
+	bin, args := engineFor(args)
+	return execCommand(bin, args...)
 }
 
 // CmdContext is Cmd bound to a context, for callers that stream output or need
 // cancellation (log tailing, nginx -t with a timeout, container migration).
 func CmdContext(ctx context.Context, args ...string) *exec.Cmd {
-	return execCommandContext(ctx, PodmanBin(), args...)
+	bin, args := engineFor(args)
+	return execCommandContext(ctx, bin, args...)
 }
 
 // Run executes podman with the given arguments and returns stdout.
 func Run(args ...string) (string, error) {
-	cmd := execCommand(PodmanBin(), args...)
+	bin, args := engineFor(args)
+	cmd := execCommand(bin, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

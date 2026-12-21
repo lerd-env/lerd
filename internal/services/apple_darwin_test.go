@@ -240,3 +240,38 @@ func TestAppleUnitStartBootsTheRuntimeWhenDown(t *testing.T) {
 		t.Errorf("calls = %v, want %v", *calls, want)
 	}
 }
+
+// Apple drops a mounted directory when a file inside it is mounted too, so the
+// file goes in through a hard link of its own and both mounts survive.
+func TestSeparateFileMountsLinksAFileFromAMountedDirectory(t *testing.T) {
+	useTempHome(t)
+	dir := filepath.Join(t.TempDir(), "dumps")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ini := filepath.Join(dir, "97-lerd-dump.ini")
+	if err := os.WriteFile(ini, []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "hosts")
+	if err := os.WriteFile(other, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vols, err := separateFileMounts("lerd-fp-shop", []string{dir + ":/usr/local/etc/lerd:ro", ini + ":/usr/local/etc/php/conf.d/97-lerd-dump.ini:ro", other + ":/etc/hosts:ro"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vols[0] != dir+":/usr/local/etc/lerd:ro" || vols[2] != other+":/etc/hosts:ro" {
+		t.Errorf("unrelated mounts changed: %v", vols)
+	}
+	link := strings.SplitN(vols[1], ":", 2)[0]
+	if filepath.Dir(link) == dir || !strings.HasSuffix(vols[1], ":/usr/local/etc/php/conf.d/97-lerd-dump.ini:ro") {
+		t.Fatalf("file mount = %q, want it moved off the mounted directory", vols[1])
+	}
+	if err := os.WriteFile(ini, []byte("b"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(link); string(got) != "b" {
+		t.Errorf("an in-place write must reach the linked mount, got %q", got)
+	}
+}

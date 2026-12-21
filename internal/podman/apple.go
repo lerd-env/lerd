@@ -3,7 +3,10 @@ package podman
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os/exec"
+	"runtime"
+	"strconv"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
@@ -124,4 +127,87 @@ func applePullArgs(image string) []string {
 		}
 	}
 	return []string{"image", "pull", "--platform", platform, PlatformImage(image)}
+}
+
+// appleImageLabel reads one label of an image in Apple's store, "" when unset.
+func appleImageLabel(image, key string) string {
+	out, err := AppleCmd("image", "inspect", image).Output()
+	if err != nil {
+		return ""
+	}
+	return parseAppleImageLabel(out, key)
+}
+
+func parseAppleImageLabel(out []byte, key string) string {
+	var images []struct {
+		Variants []struct {
+			Config struct {
+				Config struct {
+					Labels map[string]string `json:"Labels"`
+				} `json:"config"`
+			} `json:"config"`
+		} `json:"variants"`
+	}
+	if json.Unmarshal(out, &images) != nil || len(images) == 0 || len(images[0].Variants) == 0 {
+		return ""
+	}
+	return images[0].Variants[0].Config.Config.Labels[key]
+}
+
+// appleBuilderMemory sizes Apple's build VM. Its default of 2 CPUs and 2 GB
+// stalls for minutes on every compiler install a PHP extension build makes.
+const appleBuilderMemory = "8G"
+
+// appleBuildArgs gives the build VM every CPU and appleBuilderMemory.
+func appleBuildArgs(args []string) []string {
+	if len(args) == 0 || args[0] != "build" {
+		return args
+	}
+	sized := []string{"build", "--cpus", strconv.Itoa(runtime.NumCPU()), "--memory", appleBuilderMemory}
+	return append(sized, args[1:]...)
+}
+
+// runAppleBuild builds through Apple's runtime, then stops its build VM so the
+// memory it was given goes back to macOS, the point of running on Apple.
+func runAppleBuild(args []string, stdout, stderr io.Writer) error {
+	cmd := AppleCmd(appleBuildArgs(args)...)
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	err := cmd.Run()
+	AppleCmd("builder", "stop").Run() //nolint:errcheck
+	return err
+}
+
+// engineFor sends an exec or logs aimed at a container on Apple's runtime to
+// Apple's CLI, which takes the same verbs; everything else stays podman's.
+func engineFor(args []string) (string, []string) {
+	if len(args) > 0 && (args[0] == "exec" || args[0] == "logs") && AppleUnitFn(targetContainer(args)) {
+		return AppleBin(), appleArgs(args)
+	}
+	return PodmanBin(), args
+}
+
+// execValueFlags are the exec/logs flags that take a separate value, so the
+// container name is the first argument that is neither a flag nor one of these.
+var execValueFlags = map[string]bool{"-w": true, "--workdir": true, "-e": true, "--env": true, "-u": true, "--user": true, "--tail": true, "-n": true, "--since": true, "--until": true, "--detach-keys": true}
+
+func targetContainer(args []string) string {
+	for i := 1; i < len(args); i++ {
+		a := args[i]
+		if execValueFlags[a] {
+			i++
+			continue
+		}
+		if !strings.HasPrefix(a, "-") {
+			return a
+		}
+	}
+	return ""
+}
+
+// ExecBin is the CLI a script runs `exec` into container with.
+func ExecBin(container string) string {
+	if AppleUnitFn(container) {
+		return AppleBin()
+	}
+	return PodmanBin()
 }

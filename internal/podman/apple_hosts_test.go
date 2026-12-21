@@ -90,3 +90,43 @@ func TestApplePullArgsLimitsThePlatform(t *testing.T) {
 		t.Errorf("applePullArgs = %q, want one platform named", got)
 	}
 }
+
+func TestParseAppleImageLabel(t *testing.T) {
+	out := `[{"variants":[{"config":{"config":{"Labels":{"dev.lerd.hash":"abc"}}}}]}]`
+	if got := parseAppleImageLabel([]byte(out), "dev.lerd.hash"); got != "abc" {
+		t.Errorf("label = %q", got)
+	}
+	if got := parseAppleImageLabel([]byte(out), "missing"); got != "" {
+		t.Errorf("missing label = %q", got)
+	}
+}
+
+func TestAppleBuildArgsSizeTheBuildVM(t *testing.T) {
+	got := strings.Join(appleBuildArgs([]string{"build", "-t", "x:local", "-f", "Containerfile", "."}), " ")
+	if !strings.HasPrefix(got, "build --cpus ") || !strings.Contains(got, "--memory "+appleBuilderMemory+" -t x:local -f Containerfile .") {
+		t.Errorf("appleBuildArgs = %q", got)
+	}
+}
+
+// An exec or logs aimed at a container on Apple goes to Apple's CLI through
+// the same wrapper every caller uses; anything else stays with podman.
+func TestEngineForRoutesAppleContainers(t *testing.T) {
+	prev := AppleUnitFn
+	AppleUnitFn = func(u string) bool { return u == "lerd-fp-shop" }
+	t.Cleanup(func() { AppleUnitFn = prev })
+	cases := []struct {
+		args  []string
+		apple bool
+	}{
+		{[]string{"exec", "-i", "-w", "/srv/shop", "--env", "A=1", "lerd-fp-shop", "php", "artisan"}, true},
+		{[]string{"exec", "-it", "lerd-redis", "redis-cli"}, false},
+		{[]string{"logs", "--tail", "20", "lerd-fp-shop"}, true},
+		{[]string{"ps", "-a"}, false},
+	}
+	for _, c := range cases {
+		bin, _ := engineFor(c.args)
+		if (bin == AppleBin()) != c.apple {
+			t.Errorf("engineFor(%v) = %s, want apple=%v", c.args, bin, c.apple)
+		}
+	}
+}

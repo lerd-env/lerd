@@ -150,3 +150,26 @@ func TestApplyContainerRuntimeStopsTheNewRuntimeBeforeMovingBack(t *testing.T) {
 		t.Errorf("order = %s, want %s", got, want)
 	}
 }
+
+// A FrankenPHP site moves with the services: its image and unit are rewritten
+// for the runtime the switch records.
+func TestMoveServicesRewritesFrankenPHPSites(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	prev := moveFrankenPHPSiteFn
+	t.Cleanup(func() { moveFrankenPHPSiteFn = prev })
+	var moved []string
+	moveFrankenPHPSiteFn = func(s config.Site) error {
+		cfg, _ := config.LoadGlobal()
+		moved = append(moved, s.Name+"@"+cfg.Container.Runtime)
+		return nil
+	}
+	plan := runtimeSwitch{franken: []frankenSwitch{{site: config.Site{Name: "shop", Runtime: "frankenphp"}}}}
+	if err := moveServices(config.ContainerRuntimeApple, plan); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(moved, ",") != "shop@apple" {
+		t.Errorf("moved = %v, want shop rewritten after apple was recorded", moved)
+	}
+}

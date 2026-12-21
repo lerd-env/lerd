@@ -17,10 +17,13 @@ import (
 // so stopping one hands its memory back to macOS.
 
 // appleRunsUnit reports whether a freshly written unit belongs on Apple's
-// runtime: a lerd service while that runtime is chosen. Nginx, FPM and custom
-// site containers stay on podman, since they reach each other over its network.
-func appleRunsUnit(content string) bool {
-	return config.AppleContainers() && strings.Contains(content, podman.CustomServiceQuadletMarker)
+// runtime while it is chosen: a lerd service or a FrankenPHP site, which host
+// nginx reaches on its loopback port. Custom site containers stay on podman.
+func appleRunsUnit(name, content string) bool {
+	if !config.AppleContainers() {
+		return false
+	}
+	return strings.Contains(content, podman.CustomServiceQuadletMarker) || podman.IsFrankenPHPUnit(name)
 }
 
 // isAppleUnit reports whether the stored unit runs through Apple's runtime.
@@ -44,8 +47,15 @@ func containerToAppleArgs(c map[string][]string) ([]string, error) {
 		args = append(args, "-p", port)
 	}
 	mountsData := false
+	vols := make([]string, 0, len(c["Volume"]))
 	for _, vol := range c["Volume"] {
-		v := appleVolume(expandSpecifiers(vol))
+		vols = append(vols, appleVolume(expandSpecifiers(vol)))
+	}
+	vols, err := separateFileMounts(names[0], vols)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range vols {
 		mountsData = mountsData || strings.HasPrefix(v, serviceDataRoot())
 		args = append(args, "-v", v)
 	}
@@ -65,6 +75,10 @@ func containerToAppleArgs(c map[string][]string) ([]string, error) {
 			switch {
 			case field == "--init":
 				args = append(args, field)
+			case field == "--security-opt=label=disable":
+				// SELinux relabelling has no meaning in Apple's VMs.
+			case strings.HasPrefix(field, "--workdir="):
+				args = append(args, "--workdir", strings.TrimPrefix(field, "--workdir="))
 			case strings.HasPrefix(field, "--platform="):
 				args = append(args, "--platform", strings.TrimPrefix(field, "--platform="))
 			case strings.HasPrefix(field, stopTimeoutFlag+"="):
@@ -210,4 +224,35 @@ func appleStopTimeout(name string) string {
 		}
 	}
 	return strconv.Itoa(config.DefaultStopTimeout)
+}
+
+// separateFileMounts works around Apple dropping a mounted directory when a file
+// inside it is mounted too: such a file is mounted from a hard link of its own,
+// which a write in place keeps current.
+func separateFileMounts(container string, vols []string) ([]string, error) {
+	dirs := map[string]bool{}
+	for _, v := range vols {
+		src := strings.SplitN(v, ":", 2)[0]
+		if info, err := os.Stat(src); err == nil && info.IsDir() {
+			dirs[filepath.Clean(src)] = true
+		}
+	}
+	out := make([]string, 0, len(vols))
+	for i, v := range vols {
+		parts := strings.SplitN(v, ":", 2)
+		if len(parts) < 2 || !dirs[filepath.Dir(filepath.Clean(parts[0]))] {
+			out = append(out, v)
+			continue
+		}
+		link := filepath.Join(config.DataDir(), "apple-mounts", container, strconv.Itoa(i), filepath.Base(parts[0]))
+		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+			return nil, err
+		}
+		os.Remove(link) //nolint:errcheck
+		if err := os.Link(parts[0], link); err != nil {
+			return nil, fmt.Errorf("linking %s for Apple's runtime: %w", parts[0], err)
+		}
+		out = append(out, link+":"+parts[1])
+	}
+	return out, nil
 }
