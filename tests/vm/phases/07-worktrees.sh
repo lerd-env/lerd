@@ -175,6 +175,8 @@ check "7.31 [partial] lerd env inside the worktree keeps the URL env_overrides g
 if [ "$scheme" = https ]; then
 	check "7.31 [partial] lerd unsecure moves an env_overrides value to http in the main checkout" bash -c "lerd unsecure >/dev/null 2>&1 && grep -qx 'VM_ASSET_URL=http://cdn.$host' .env"
 	check "7.31 [partial] and moves the worktree's env_overrides URL to http at once" grep -qx "APP_URL=http://app.vmo$tag.$host" "$(wt "vmo$tag")/.env"
+	(cd "$(wt "vmo$tag")" && lerd env:override APP_URL=http://localhost:8000 && lerd env) </dev/null >/dev/null 2>&1
+	check "7.31 [partial] a URL the worktree's own override file pins survives lerd secure and unsecure" bash -c "pinned() { grep -qx 'APP_URL=http://localhost:8000' '$(wt "vmo$tag")/.env'; }; pinned && lerd secure >/dev/null 2>&1 && pinned && lerd unsecure >/dev/null 2>&1 && pinned"
 	lerd secure </dev/null >/dev/null 2>&1
 fi
 lerd worktree remove --force "$(wt "vmo$tag")" </dev/null >/dev/null 2>&1
