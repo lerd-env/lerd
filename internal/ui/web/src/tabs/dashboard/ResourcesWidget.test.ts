@@ -52,9 +52,9 @@ describe('ResourcesWidget disk block', () => {
   // reclaim still wants to know the cost of the install.
   it('shows what lerd uses even when there is nothing to reclaim', () => {
     disk.set(snap({ used_by_lerd_bytes: 5 * 1024 ** 3 }));
-    const { getByText, queryByText } = render(ResourcesWidget);
+    const { getByText, queryByRole } = render(ResourcesWidget);
     expect(getByText('Disk')).toBeTruthy();
-    expect(queryByText('Clean up')).toBeNull();
+    expect(queryByRole('button', { name: /^Clean up/ })).toBeNull();
   });
 
   // Memory runs two bars deep on macOS, so disk fills the space under CPU
@@ -70,9 +70,9 @@ describe('ResourcesWidget disk block', () => {
   // reads as a problem, so the whole column goes rather than showing 0 B.
   it('hides the reclaimable figure and the button when there is nothing to reclaim', () => {
     disk.set(snap({ used_by_lerd_bytes: 5 * 1024 ** 3 }));
-    const { queryByText } = render(ResourcesWidget);
+    const { queryByText, queryByRole } = render(ResourcesWidget);
     expect(queryByText('Reclaimable disk')).toBeNull();
-    expect(queryByText('Clean up')).toBeNull();
+    expect(queryByRole('button', { name: /^Clean up/ })).toBeNull();
   });
 
   it('opens the usage breakdown from the used figure', async () => {
@@ -89,7 +89,25 @@ describe('ResourcesWidget disk block', () => {
     expect(getByText('lerd-php84-fpm:local')).toBeTruthy();
   });
 
-  it('offers the button and the owner split once both sides have something', () => {
+  // The held figure explains the gap between the two numbers, which only
+  // matters to someone looking at the breakdown, so it lives in the dialog.
+  it('keeps the held-by-running-containers line in the dialog, off the card', async () => {
+    disk.set(snap({ used_by_lerd_bytes: 900, held_bytes: 215 * 1024 ** 2, held_count: 1 }));
+    const { getByText, queryByText } = render(ResourcesWidget);
+    expect(queryByText(/held by running containers/)).toBeNull();
+    getByText('900 B').click();
+    await tick();
+    expect(getByText(/215 MB more held by running containers/)).toBeTruthy();
+  });
+
+  // The label sits outside the button, so the button has to say it as well.
+  it('names the disk button by its label and size', () => {
+    disk.set(snap({ used_by_lerd_bytes: 5 * 1024 ** 3 }));
+    const { getByRole } = render(ResourcesWidget);
+    expect(getByRole('button', { name: 'Disk 5.00 GB' })).toBeTruthy();
+  });
+
+  it('keeps the owner split off the card and shows it on the reclaim tab', async () => {
     disk.set(
       snap({
         used_by_lerd_bytes: 5 * 1024 ** 3,
@@ -98,14 +116,16 @@ describe('ResourcesWidget disk block', () => {
         other_bytes: 2 * 1024 ** 3
       })
     );
-    const { getByText } = render(ResourcesWidget);
-    expect(getByText('Clean up')).toBeTruthy();
+    const { getByText, getByRole, queryByText } = render(ResourcesWidget);
+    expect(queryByText('1.00 GB Lerd, 2.00 GB other')).toBeNull();
+    getByRole('button', { name: 'Clean up 3.00 GB' }).click();
+    await tick();
     expect(getByText('1.00 GB Lerd, 2.00 GB other')).toBeTruthy();
   });
 
   // Clean up and the disk figure open the one dialog, so what lerd holds is
   // there beside what the cleanup would take.
-  it('opens the same dialog from Clean up, with lerd images beside what it reclaims', async () => {
+  it('opens the same dialog from Clean up, on the reclaim tab', async () => {
     disk.set(
       snap({
         used_by_lerd_bytes: 900,
@@ -115,11 +135,11 @@ describe('ResourcesWidget disk block', () => {
         images: [{ id: 'docker.io/library/redis:7.0', desc: 'unused service image', owner: 'lerd', bytes: 300 }]
       })
     );
-    const { getByText, getAllByRole } = render(ResourcesWidget);
-    getByText('Clean up').click();
+    const { getByText, getAllByRole, getByRole } = render(ResourcesWidget);
+    getByRole('button', { name: /^Clean up/ }).click();
     await tick();
     expect(getAllByRole('dialog')).toHaveLength(1);
-    expect(getByText('lerd-php84-fpm:local')).toBeTruthy();
+    expect(getByRole('tab', { name: 'Reclaim disk' }).getAttribute('aria-selected')).toBe('true');
     expect(getByText('docker.io/library/redis:7.0')).toBeTruthy();
   });
 
@@ -141,8 +161,8 @@ describe('ResourcesWidget disk block', () => {
       disk.set(snap({ used_by_lerd_bytes: 900, used_images: [before.used_images[0]] }));
       return { ok: true, removed: 1, reclaimedBytes: 300, refreshed: true };
     });
-    const { getByText, queryByText, getAllByRole } = render(ResourcesWidget);
-    getByText('Clean up').click();
+    const { getByText, queryByText, getAllByRole, getByRole } = render(ResourcesWidget);
+    getByRole('button', { name: /^Clean up/ }).click();
     await tick();
     await fireEvent.click(getByText('Reclaim'));
     await tick();
@@ -169,8 +189,8 @@ describe('ResourcesWidget disk block', () => {
       disk.set(snap({ used_by_lerd_bytes: 900, used_images: before.used_images }));
       return true;
     });
-    const { getByText, queryByText } = render(ResourcesWidget);
-    getByText('Clean up').click();
+    const { getByText, queryByText, getByRole } = render(ResourcesWidget);
+    getByRole('button', { name: /^Clean up/ }).click();
     await tick();
     await fireEvent.click(getByText('Reclaim'));
     await tick();

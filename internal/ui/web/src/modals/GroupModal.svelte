@@ -5,6 +5,7 @@
   import DetailButton from '$components/DetailButton.svelte';
   import Dropdown from '$components/Dropdown.svelte';
   import Icon from '$components/Icon.svelte';
+  import ModeTabs from '$components/ModeTabs.svelte';
   import { closeModal } from '$stores/modals';
   import { sites, isGroupSecondary, type Site } from '$stores/sites';
   import { accessMode } from '$stores/accessMode';
@@ -55,10 +56,10 @@
   // secondaries under it), make it a secondary of another site, or, with full
   // control, start a project with it as the entry.
   let mode = $state<'main' | 'secondary' | 'project'>('main');
-  const modes = $derived([
+  const modes = $derived<{ id: typeof mode; label: string }[]>([
     { id: 'main', label: m.group_modeMain() },
     { id: 'secondary', label: m.group_modeSecondary() },
-    ...($accessMode.localControl ? [{ id: 'project', label: m.group_modeProject() }] : [])
+    ...($accessMode.localControl ? [{ id: 'project' as const, label: m.group_modeProject() }] : [])
   ]);
 
   let pickDomain = $state('');
@@ -217,17 +218,8 @@
     </div>
   {:else}
     {#if ungrouped}
-      <div class="px-5 pt-4 flex gap-1.5">
-        {#each modes as opt (opt.id)}
-          <button
-            onclick={() => (mode = opt.id as 'main' | 'secondary' | 'project')}
-            class="flex-1 text-xs font-medium px-3 py-1.5 rounded-sm border transition-colors {mode === opt.id
-              ? 'border-lerd-red/40 bg-lerd-red/10 text-lerd-red'
-              : 'border-gray-200 dark:border-lerd-border text-gray-600 dark:text-gray-400 hover:border-lerd-red/30'}"
-          >
-            {opt.label}
-          </button>
-        {/each}
+      <div class="px-5 pt-4">
+        <ModeTabs options={modes} value={mode} onchange={(id) => (mode = id)} />
       </div>
     {/if}
 

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy, untrack } from 'svelte';
   import DashboardCard from './DashboardCard.svelte';
-  import DetailButton from '$components/DetailButton.svelte';
   import Icon from '$components/Icon.svelte';
   import DiskModal from './DiskModal.svelte';
   import ResourceKinds, { KIND_LABELS } from './ResourceKinds.svelte';
@@ -133,41 +132,35 @@
         {#if $disk.available && ($disk.used_by_lerd_bytes > 0 || $disk.reclaimable_bytes > 0)}
           <div class="mt-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex gap-5">
+              <!-- Labels sit in their own row so a long translation wraps above the
+                   buttons instead of squeezing them. -->
+              <div class="grid w-fit max-w-full gap-x-2 gap-y-1 {$disk.reclaimable_bytes > 0 ? 'grid-cols-[auto_auto]' : 'grid-cols-1'}">
+                <div class="self-end text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_disk_usedByLerd()}</div>
+                {#if $disk.reclaimable_bytes > 0}
+                  <div class="self-end text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_disk_reclaimable()}</div>
+                {/if}
                 <button
                   type="button"
-                  class="text-left rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-lerd-red/40"
+                  class="justify-self-start text-left whitespace-nowrap px-2.5 py-1 text-sm font-semibold tabular-nums text-gray-900 dark:text-white border border-gray-200 dark:border-lerd-border hover:bg-gray-50 dark:hover:bg-white/5 transition-colors rounded-md"
+                  aria-label={`${m.dashboard_disk_usedByLerd()} ${formatBytes($disk.used_by_lerd_bytes)}`}
                   onclick={() => openDisk('used')}
                 >
-                  <div class="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_disk_usedByLerd()}</div>
-                  <div class="text-sm font-semibold text-gray-900 dark:text-white tabular-nums underline decoration-dotted underline-offset-2">
-                    {formatBytes($disk.used_by_lerd_bytes)}
-                  </div>
+                  {formatBytes($disk.used_by_lerd_bytes)}
                 </button>
                 {#if $disk.reclaimable_bytes > 0}
-                  <div>
-                    <div class="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_disk_reclaimable()}</div>
-                    <div class="text-sm font-semibold text-gray-900 dark:text-white tabular-nums">{formatBytes($disk.reclaimable_bytes)}</div>
-                  </div>
+                  <button
+                    type="button"
+                    class="justify-self-start flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300 transition-colors"
+                    aria-label={`${m.dashboard_disk_cleanup()} ${formatBytes($disk.reclaimable_bytes)}`}
+                    use:tooltip={m.dashboard_disk_cleanup()}
+                    onclick={() => openDisk('reclaim')}
+                  >
+                    <Icon name="broom" class="w-4 h-4 shrink-0" />
+                    {formatBytes($disk.reclaimable_bytes)}
+                  </button>
                 {/if}
               </div>
-              {#if $disk.reclaimable_bytes > 0}
-                <DetailButton tone="warn" onclick={() => openDisk('reclaim')}>{m.dashboard_disk_cleanup()}</DetailButton>
-              {/if}
             </div>
-            {#if $disk.lerd_bytes > 0 && $disk.other_bytes > 0}
-              <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
-                {m.dashboard_disk_split({
-                  lerd: formatBytes($disk.lerd_bytes),
-                  other: formatBytes($disk.other_bytes)
-                })}
-              </div>
-            {/if}
-            {#if $disk.held_bytes > 0}
-              <div class="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
-                {m.dashboard_disk_held({ size: formatBytes($disk.held_bytes) })}
-              </div>
-            {/if}
           </div>
         {/if}
       </div>
@@ -273,6 +266,9 @@
   open={diskOpen}
   usedImages={$disk.used_images}
   usedBytes={$disk.used_by_lerd_bytes}
+  heldBytes={$disk.held_bytes}
+  lerdBytes={$disk.lerd_bytes}
+  otherBytes={$disk.other_bytes}
   images={$disk.images}
   reclaimableBytes={$disk.reclaimable_bytes}
   section={diskSection}
