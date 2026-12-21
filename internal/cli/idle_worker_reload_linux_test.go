@@ -269,3 +269,42 @@ func TestResumeWorkersForIdle_recordsNoWorkerChoice(t *testing.T) {
 		t.Errorf("waking wrote a worker choice:\n%s", data)
 	}
 }
+
+// recordWatcher notes what sites.yaml says is asleep each time a unit stops.
+type recordWatcher struct {
+	*unitTimeline
+	asleep func() []string
+	seen   [][]string
+}
+
+func (r *recordWatcher) Stop(name string) error {
+	r.seen = append(r.seen, r.asleep())
+	return r.unitTimeline.Stop(name)
+}
+
+// A lerd install that lands while a site falls asleep reads sites.yaml, so the
+// record has to be there before the first unit is down.
+func TestSuspendWorkersForIdle_recordsTheSleepBeforeStopping(t *testing.T) {
+	u, site := installUnitTimeline(t)
+	r := &recordWatcher{unitTimeline: u, asleep: func() []string {
+		s, err := config.FindSite("site")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.IdleSuspendedWorkers
+	}}
+	podman.UnitLifecycle, services.Mgr = r, r
+
+	want := []string{"horizon", "queue", "stripe"}
+	if got := SuspendWorkersForIdle(site); !reflect.DeepEqual(got, want) {
+		t.Fatalf("suspended %v, want %v", got, want)
+	}
+	if len(r.seen) == 0 {
+		t.Fatal("no unit was stopped")
+	}
+	for i, got := range r.seen {
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("at stop %d sites.yaml listed %v asleep, want %v", i+1, got, want)
+		}
+	}
+}
