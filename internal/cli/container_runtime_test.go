@@ -173,3 +173,12 @@ func TestMoveServicesRewritesFrankenPHPSites(t *testing.T) {
 		t.Errorf("moved = %v, want shop rewritten after apple was recorded", moved)
 	}
 }
+
+func TestAppleNetworkFindingPointsAtTheRestart(t *testing.T) {
+	if appleNetworkFinding(true) != "" {
+		t.Error("forwarding on needs no finding")
+	}
+	if msg := appleNetworkFinding(false); !strings.Contains(msg, "container system stop && container system start") {
+		t.Errorf("finding = %q, want the restart named", msg)
+	}
+}

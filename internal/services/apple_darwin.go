@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/podman"
@@ -150,9 +152,40 @@ func parseAppleList(out []byte) ([]appleContainer, error) {
 	return list, nil
 }
 
+// A status sweep asks after every unit at once, so one listing serves them
+// all for a moment; a start or stop drops it.
+var (
+	appleListMu  sync.Mutex
+	appleListAt  time.Time
+	appleListVal []appleContainer
+	appleListOK  bool
+)
+
+const appleListTTL = time.Second
+
+func appleList() ([]appleContainer, error) {
+	appleListMu.Lock()
+	defer appleListMu.Unlock()
+	if appleListOK && time.Since(appleListAt) < appleListTTL {
+		return appleListVal, nil
+	}
+	list, err := appleListFn()
+	if err != nil {
+		return nil, err
+	}
+	appleListVal, appleListAt, appleListOK = list, time.Now(), true
+	return list, nil
+}
+
+func forgetAppleList() {
+	appleListMu.Lock()
+	appleListOK = false
+	appleListMu.Unlock()
+}
+
 // appleUnitState reads Apple's runtime the way containerUnitState reads podman.
 func appleUnitState(name string) string {
-	list, _ := appleListFn()
+	list, _ := appleList()
 	for _, c := range list {
 		if c.Configuration.ID != name {
 			continue
@@ -172,7 +205,7 @@ func appleServiceHosts() (gateway string, ips map[string]string, ok bool) {
 	if !config.AppleContainers() {
 		return "", nil, false
 	}
-	list, err := appleListFn()
+	list, err := appleList()
 	if err != nil {
 		return "", nil, false
 	}
@@ -199,6 +232,7 @@ func startAppleUnit(name string, args []string) error {
 		}
 	}
 	appleRunFn("rm", "-f", name) //nolint:errcheck
+	defer forgetAppleList()
 	if err := runPodmanFn(args); err != nil {
 		return fmt.Errorf("container run %s: %w", name, err)
 	}
@@ -210,6 +244,7 @@ func startAppleUnit(name string, args []string) error {
 const appleStopLabel = "lerd.stop-timeout"
 
 func stopAppleUnit(name string) {
+	defer forgetAppleList()
 	appleRunFn("stop", "--time", appleStopTimeout(name), name) //nolint:errcheck
 	appleRunFn("rm", "-f", name)                               //nolint:errcheck
 }

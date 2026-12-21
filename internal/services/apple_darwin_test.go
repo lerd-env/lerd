@@ -31,7 +31,8 @@ func useFakeApple(t *testing.T, list []appleContainer) *[]string {
 	prevRun, prevList := appleRunFn, appleListFn
 	appleRunFn = func(args ...string) error { calls = append(calls, strings.Join(args, " ")); return nil }
 	appleListFn = func() ([]appleContainer, error) { return list, nil }
-	t.Cleanup(func() { appleRunFn, appleListFn = prevRun, prevList })
+	forgetAppleList()
+	t.Cleanup(func() { appleRunFn, appleListFn = prevRun, prevList; forgetAppleList() })
 	return &calls
 }
 
@@ -168,6 +169,7 @@ func TestAppleUnitLifecycle(t *testing.T) {
 	}
 
 	appleListFn = func() ([]appleContainer, error) { return []appleContainer{running}, nil }
+	forgetAppleList()
 	if got, _ := Mgr.UnitStatus("lerd-mysql"); got != "active" {
 		t.Errorf("running container: UnitStatus = %q, want active", got)
 	}
@@ -273,5 +275,18 @@ func TestSeparateFileMountsLinksAFileFromAMountedDirectory(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(link); string(got) != "b" {
 		t.Errorf("an in-place write must reach the linked mount, got %q", got)
+	}
+}
+
+// A sweep over every unit lists Apple's containers once, not once per unit.
+func TestAppleStateListsOncePerSweep(t *testing.T) {
+	useFakeApple(t, nil)
+	calls := 0
+	appleListFn = func() ([]appleContainer, error) { calls++; return nil, nil }
+	for _, u := range []string{"lerd-mysql", "lerd-redis", "lerd-postgres"} {
+		appleUnitState(u)
+	}
+	if calls != 1 {
+		t.Errorf("listed %d times for one sweep, want 1", calls)
 	}
 }

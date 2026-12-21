@@ -144,15 +144,23 @@ func allowed(local net.Addr, lanAllowed func() bool) bool {
 	return lanAllowed()
 }
 
-// onVMBridgeFn reports whether ip is the Mac's end of a vmnet bridge, where
-// Apple's containers reach the host's sites. Only local VMs sit on it.
+// onVMBridgeFn reports whether ip is the Mac's end of the vmnet bridge Apple's
+// containers reach the host's sites through. Only local VMs sit on it.
 var onVMBridgeFn = onVMBridge
 
 // vmnetBridge names the bridges vmnet creates (bridge100 and up); bridge0 is
 // Thunderbolt and faces other machines.
 var vmnetBridge = regexp.MustCompile(`^bridge1\d\d+$`)
 
+// appleContainerNet is the subnet Apple's container runtime puts its VMs on.
+// Internet Sharing also makes bridge1xx interfaces, on other subnets, and those
+// face other devices, so only this one is served like loopback.
+var appleContainerNet = &net.IPNet{IP: net.IPv4(192, 168, 64, 0), Mask: net.CIDRMask(24, 32)}
+
 func onVMBridge(ip net.IP) bool {
+	if !appleContainerNet.Contains(ip) {
+		return false
+	}
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return false

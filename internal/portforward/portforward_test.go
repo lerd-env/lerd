@@ -134,6 +134,17 @@ func TestAllowedServesTheVMBridge(t *testing.T) {
 	}
 }
 
+// Internet Sharing's bridge faces other devices, so a bridge address off Apple's
+// container subnet is never served like loopback.
+func TestOnVMBridgeOnlyServesAppleContainerSubnet(t *testing.T) {
+	if onVMBridge(net.ParseIP("192.168.2.1")) {
+		t.Error("an Internet Sharing address must not count as Apple's bridge")
+	}
+	if !appleContainerNet.Contains(net.ParseIP("192.168.64.1")) {
+		t.Error("Apple's gateway is in its container subnet")
+	}
+}
+
 func TestVMNetBridgeNames(t *testing.T) {
 	for name, want := range map[string]bool{"bridge100": true, "bridge101": true, "bridge0": false, "en0": false, "bridge1": false} {
 		if got := vmnetBridge.MatchString(name); got != want {

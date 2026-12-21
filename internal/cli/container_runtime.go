@@ -120,14 +120,18 @@ var (
 	liveMachineNeedsFn      = liveMachineNeeds
 	parkMachineFn           = parkMachine
 	appleRuntimeStatusFn    = func() error { return podman.AppleCmd("system", "status").Run() }
-	appleInstalledFn        = func() bool { _, err := exec.LookPath(podman.AppleBin()); return err == nil }
-	installAppleRuntimeFn   = installAppleRuntime
-	ensureMachineFn         = ensurePodmanForSwitch
-	stopUnitFn              = podman.StopUnit
-	listServicesFn          = podman.ListManagedServiceNames
-	nginxOnHostFn           = config.NginxOnHost
-	moveFrankenPHPSiteFn    = moveFrankenPHPSite
-	workerStopFn            = WorkerStopForSite
+	appleForwardingFn       = func() bool {
+		out, err := exec.Command("sysctl", "-n", "net.inet.ip.forwarding").Output()
+		return err != nil || strings.TrimSpace(string(out)) != "0"
+	}
+	appleInstalledFn      = func() bool { _, err := exec.LookPath(podman.AppleBin()); return err == nil }
+	installAppleRuntimeFn = installAppleRuntime
+	ensureMachineFn       = ensurePodmanForSwitch
+	stopUnitFn            = podman.StopUnit
+	listServicesFn        = podman.ListManagedServiceNames
+	nginxOnHostFn         = config.NginxOnHost
+	moveFrankenPHPSiteFn  = moveFrankenPHPSite
+	workerStopFn          = WorkerStopForSite
 )
 
 // installAppleRuntime installs Apple's container CLI and its runtime through
@@ -332,4 +336,13 @@ func ensurePodmanForSwitch() error {
 		return err
 	}
 	return podman.EnsureNetwork("lerd", dns.ReadContainerDNS())
+}
+
+// appleNetworkFinding is doctor's warning when macOS stops forwarding, seen
+// after a network change: Apple's containers reached the Mac but nothing past it.
+func appleNetworkFinding(forwarding bool) string {
+	if forwarding {
+		return ""
+	}
+	return "macOS is not forwarding traffic, so containers may not reach the internet: run container system stop && container system start"
 }

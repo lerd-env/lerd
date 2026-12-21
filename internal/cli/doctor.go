@@ -136,6 +136,9 @@ func runDoctorInto(w io.Writer, useColor bool) (DoctorReport, error) {
 		} else {
 			ok("Apple container runtime")
 		}
+		if msg := appleNetworkFinding(appleForwardingFn()); msg != "" {
+			warn("Apple container network", msg)
+		}
 	}
 
 	// podman 4.5 is lerd's minimum on every platform: older clients reject the
