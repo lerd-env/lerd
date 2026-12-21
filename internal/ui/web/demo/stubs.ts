@@ -3,6 +3,8 @@
 // before any store ever calls them. Everything below is fixtures + a tiny
 // in-memory mock backend so clicking around the demo behaves like the app.
 import version from './fixtures/version.json';
+import { answerProjects } from './projects';
+import { answerGit } from './git';
 import sitesFixture from './fixtures/sites.json';
 import servicesFixture from './fixtures/services.json';
 import presetsFixture from './fixtures/presets.json';
@@ -96,7 +98,6 @@ const ROUTES: Record<string, unknown> = {
     { name: 'before-migrate', created: '2026-12-06T15:39:50Z', service: 'mysql', family: 'mysql', database: 'acme', all_databases: false, dump_file: 'dump.sql.gz', compressed: true, size_bytes: 5150, site: 'acme', git_branch: 'main' },
     { name: 'auto-20261207-090308', created: '2026-12-07T09:03:08Z', service: 'mysql', family: 'mysql', database: 'acme', all_databases: false, dump_file: 'dump.sql.gz', compressed: true, size_bytes: 2631, site: 'acme', git_branch: 'main', auto: true, expires_at: '2026-12-14T09:03:08Z', runs_left: 7, estimated: true },
   ],
-  '/api/runs': { runs: [] },
   '/api/themes': { errors: [], themes: [] },
   '/api/notifications/target': {
     target: 'browser',
@@ -621,18 +622,6 @@ function presetInstallStream(name: string, version: string): Response {
 // stream's dump() calls too, or the Dumps tab would only ever say it is waiting.
 const DEMO_EVENTS = [...demoRequestEvents(), ...(debugEvents().filter((e) => e.kind === 'dump') as unknown as ReturnType<typeof demoRequestEvents>)];
 
-// Every checkout reports some local work and a commit to pull, so the site
-// header shows its git buttons the way it does on a busy branch.
-function gitCheckouts(domain: string): unknown[] {
-  const site = (sites as Array<{ domain: string; path: string; branch?: string; worktrees?: Array<{ branch: string; path: string }> }>).find((s) => s.domain === domain);
-  if (!site) return [];
-  const dirty = { staged: 1, modified: 3, untracked: 1, conflicted: 0, ahead: 2, behind: 1, upstream: true };
-  return [
-    { ...dirty, branch: site.branch || 'main', path: site.path, main: true },
-    ...(site.worktrees ?? []).map((w) => ({ ...dirty, modified: 1, staged: 0, untracked: 0, ahead: 0, behind: 0, branch: w.branch, path: w.path, main: false })),
-  ];
-}
-
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -670,6 +659,10 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
   }
 
   // Live (mutable) collections
+  const projectAnswer = answerProjects(sites as Array<Record<string, unknown>>, path, method, qs, init?.body);
+  if (projectAnswer) return projectAnswer;
+  const gitAnswer = answerGit(sites as Array<Record<string, unknown>>, path, qs);
+  if (gitAnswer) return gitAnswer;
   if (path === '/api/sites') return jsonResponse(sites);
   if (path === '/api/auto-snapshot') return jsonResponse(autoSnapshot);
   if (path === '/api/auto-snapshot/database' && method === 'POST') {
@@ -841,6 +834,37 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
     return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
   }
 
+  // The questions Add an app and Add a site ask about a folder.
+  if (path === '/api/project/questions' && method === 'GET')
+    return jsonResponse({
+      dir: qs.get('dir') || '',
+      kind: 'php',
+      kind_choice: false,
+      framework: 'laravel',
+      framework_label: 'Laravel 12',
+      php_version: '8.4',
+      php_installed: ['8.3', '8.4', '8.5'],
+      node_managed: true,
+      node_version: '22',
+      node_installed: ['22', '24'],
+      https_available: true,
+      secured: true,
+      database_options: [
+        { value: 'mysql', label: 'MySQL' },
+        { value: 'postgres', label: 'PostgreSQL' }
+      ],
+      database: 'mysql',
+      service_options: ['mailpit', 'meilisearch', 'redis'],
+      services: ['redis'],
+      frankenphp_offered: false,
+      frankenphp: false,
+      frankenphp_worker: false,
+      worker_options: ['queue', 'schedule'],
+      workers: ['queue']
+    });
+  if (/^\/api\/sites\/[^/]+\/service:linkable$/.test(path))
+    return jsonResponse({ services: ['mailpit', 'redis'], writes_env: true });
+
   // Managed host tools. The check re-reads the pins, which in the demo are the
   // ones already loaded, and an update applies the pin so the card that asked
   // lands on its up-to-date state instead of staying flagged.
@@ -913,7 +937,6 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
     return jsonResponse({ image: `docker.io/library/${preset}:${qs.get('version') || 'latest'}`, bytes: 118_400_000, local: false });
   }
   if (path === '/api/dumps') return jsonResponse(DEMO_EVENTS.filter((e) => e.ctx.rid === qs.get('rid')));
-  if (path === '/api/sites/git-status') return jsonResponse({ checkouts: gitCheckouts(qs.get('domain') || '') });
   if (path.startsWith('/api/dumps/') && path !== '/api/dumps/status' && path !== '/api/dumps/stream')
     return jsonResponse(fakeLensAnswer(DEMO_EVENTS, path + search));
   if (path.startsWith('/api/')) {

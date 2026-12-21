@@ -52,6 +52,10 @@ Lerd is built for PHP developers who want frictionless local development, on a L
 
 - 🔗 **Site groups.** Group related sites so a main site owns a base domain and the rest occupy its subdomains, with a shared or separate database per secondary.
 
+- 🗂️ **Monorepos as one project.** A `.lerd.yaml` at the root of the repository names the apps, puts the main one on the project's domain and the others under it, and lets an app's `env_overrides` use another's URL, rewritten whenever that address moves.
+
+- 👯 **One checkout, several instances.** `lerd instance add eu` serves the same code again on `eu.acme.test` with its own database, env values and workers, for an app deployed once per region or brand.
+
 - 🧱 **Node, Python, Rails and more.** `lerd init` recognises a Node, Python, Rails or Rack, Go or Rust project, runs its dev server on the host under lerd's supervision and serves it at a `.test` domain with HTTPS, services and worktrees included, or as a rootless container from a starter `Containerfile.lerd`.
 
 - 🌳 **First-class git worktrees.** Auto-detected branch domains, per-worktree PHP and Node versions, a database picked from the branch's migrations when a script adds it, wildcard cert SANs and a per-branch Vite worker. New worktrees go inside the site or, with `worktree_location: sibling`, next to it, and a bare `git worktree add` from any tool is provisioned automatically, and the site header fetches, pulls, pushes and switches branches, offering the installs and migrations the move needs with the database snapshotted first. Uncommitted changes open in a diff editor that stages, commits and stashes.
