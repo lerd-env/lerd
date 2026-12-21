@@ -622,18 +622,6 @@ function presetInstallStream(name: string, version: string): Response {
 // stream's dump() calls too, or the Dumps tab would only ever say it is waiting.
 const DEMO_EVENTS = [...demoRequestEvents(), ...(debugEvents().filter((e) => e.kind === 'dump') as unknown as ReturnType<typeof demoRequestEvents>)];
 
-// Every checkout reports some local work and a commit to pull, so the site
-// header shows its git buttons the way it does on a busy branch.
-function gitCheckouts(domain: string): unknown[] {
-  const site = (sites as Array<{ domain: string; path: string; branch?: string; worktrees?: Array<{ branch: string; path: string }> }>).find((s) => s.domain === domain);
-  if (!site) return [];
-  const dirty = { staged: 1, modified: 3, untracked: 1, conflicted: 0, ahead: 2, behind: 1, upstream: true };
-  return [
-    { ...dirty, branch: site.branch || 'main', path: site.path, main: true },
-    ...(site.worktrees ?? []).map((w) => ({ ...dirty, modified: 1, staged: 0, untracked: 0, ahead: 0, behind: 0, branch: w.branch, path: w.path, main: false })),
-  ];
-}
-
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -949,7 +937,6 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
     return jsonResponse({ image: `docker.io/library/${preset}:${qs.get('version') || 'latest'}`, bytes: 118_400_000, local: false });
   }
   if (path === '/api/dumps') return jsonResponse(DEMO_EVENTS.filter((e) => e.ctx.rid === qs.get('rid')));
-  if (path === '/api/sites/git-status') return jsonResponse({ checkouts: gitCheckouts(qs.get('domain') || '') });
   if (path.startsWith('/api/dumps/') && path !== '/api/dumps/status' && path !== '/api/dumps/stream')
     return jsonResponse(fakeLensAnswer(DEMO_EVENTS, path + search));
   if (path.startsWith('/api/')) {

@@ -103,6 +103,20 @@ describe('git', () => {
   it('lists what each section of the changes holds', async () => {
     const changes = await askGit('/api/sites/git-diff?domain=acme.test&path=/x')!.json();
     expect([changes.staged.length, changes.unstaged.length, changes.untracked.length]).toEqual([1, 3, 1]);
-    expect(askGit('/api/sites/git-status?domain=acme.test')).toBeNull();
+    expect(askGit('/api/sites/unknown?domain=acme.test')).toBeNull();
+  });
+
+  it('pulls a branch that is only behind, and undoes it', async () => {
+    const main = async () => (await askGit('/api/sites/git-status?domain=acme.test')!.json()).checkouts[0];
+    const plan = async () => askGit('/api/sites/pull-plan?domain=acme.test')!.json();
+    expect(await main()).toMatchObject({ ahead: 0, behind: 1 });
+    expect(await plan()).toMatchObject({ ahead: 0, behind: 1 });
+
+    await expectDone(askGit('/api/sites/pull?domain=acme.test'));
+    expect((await main()).behind).toBe(0);
+    expect((await plan()).behind).toBe(0);
+
+    await expectDone(askGit('/api/sites/pull-undo?domain=acme.test'));
+    expect((await main()).behind).toBe(1);
   });
 });
