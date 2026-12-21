@@ -54,27 +54,26 @@
   onMount(loadPHPRuntime);
 </script>
 
+{#snippet sectionHeader(title: string, kind: string, outdated: number, update: () => void)}
+  <div class="flex items-center justify-between gap-2 mb-2">
+    <div class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">{title}</div>
+    {#if outdated > 0}
+      <StatusPill
+        size="sm"
+        tone="warn"
+        label={updatesLabel(outdated)}
+        title={kind + ' · ' + updatesLabel(outdated)}
+        onclick={$accessMode.localControl ? update : undefined}
+      />
+    {/if}
+  </div>
+{/snippet}
+
 <DashboardCard title={m.dashboard_health_title()} tone={cardTone}>
   {#snippet badge()}
     <div class="flex flex-wrap items-center justify-end gap-1.5 min-w-0">
       <StatusPill size="sm" tone={headerTone.tone} label={headerTone.label} />
-      {#if outdatedPhp.length > 0}
-        <StatusPill
-          size="sm"
-          tone="warn"
-          label={'PHP · ' + updatesLabel(outdatedPhp.length)}
-          onclick={$accessMode.localControl ? () => (phpBatch = [...outdatedPhp]) : undefined}
-        />
-      {/if}
-      {#if outdatedNode.length > 0}
-        <StatusPill
-          size="sm"
-          tone="warn"
-          label={m.system_nodeJs() + ' · ' + updatesLabel(outdatedNode.length)}
-          onclick={$accessMode.localControl ? () => (nodeBatch = [...outdatedNode]) : undefined}
-        />
-      {/if}
-      <!-- One pill per runtime, opening its page, where Update fetches it. -->
+      <!-- Runtimes have no section below, so each gets a pill here, opening its page, where Update fetches it. -->
       {#each outdatedRuntimes as r (r.tool)}
         <StatusPill
           size="sm"
@@ -83,14 +82,6 @@
           onclick={() => goToTab('system', 'runtimes/' + r.tool)}
         />
       {/each}
-      {#if outdatedTools.length > 0}
-        <StatusPill
-          size="sm"
-          tone="warn"
-          label={m.system_tools_title() + ' · ' + updatesLabel(outdatedTools.length)}
-          onclick={$accessMode.localControl ? () => (toolBatch = [...outdatedTools]) : undefined}
-        />
-      {/if}
     </div>
   {/snippet}
 
@@ -159,9 +150,12 @@
 
   {#if $status.php_fpms.length > 0}
     <div class="pt-2 border-t border-gray-100 dark:border-lerd-border">
-      <div class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">
-        {$phpRuntime === 'native' ? m.dashboard_health_phpNative() : m.dashboard_health_php()}
-      </div>
+      {@render sectionHeader(
+        $phpRuntime === 'native' ? m.dashboard_health_phpNative() : m.dashboard_health_php(),
+        'PHP',
+        outdatedPhp.length,
+        () => (phpBatch = [...outdatedPhp])
+      )}
       <div class="flex flex-wrap gap-2">
         {#each $status.php_fpms as fpm (fpm.version)}
           {@const count = $sitesByPhp.get(fpm.version) ?? 0}
@@ -180,9 +174,14 @@
     </div>
   {/if}
 
-  {#if nodeVersions.length > 0 || $status.bun_available}
+  {#if nodeVersions.length > 0 || $status.bun_available || outdatedNode.length > 0}
     <div class="pt-2 border-t border-gray-100 dark:border-lerd-border">
-      <div class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">{$status.using_system_bun ? m.dashboard_health_jsRuntime() : m.dashboard_health_node()}</div>
+      {@render sectionHeader(
+        $status.using_system_bun ? m.dashboard_health_jsRuntime() : m.dashboard_health_node(),
+        m.system_nodeJs(),
+        outdatedNode.length,
+        () => (nodeBatch = [...outdatedNode])
+      )}
       <div class="flex flex-wrap gap-2">
         {#if !$status.using_system_bun}
           {#each nodeVersions as [version, count] (version)}
@@ -208,7 +207,12 @@
 
   {#if ($status.tools ?? []).some((t) => t.present)}
     <div class="pt-2 border-t border-gray-100 dark:border-lerd-border">
-      <div class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">{m.system_tools_title()}</div>
+      {@render sectionHeader(
+        m.system_tools_title(),
+        m.system_tools_title(),
+        outdatedTools.length,
+        () => (toolBatch = [...outdatedTools])
+      )}
       <div class="flex flex-wrap gap-2">
         {#each ($status.tools ?? []).filter((t) => t.present) as tool (tool.name)}
           <span

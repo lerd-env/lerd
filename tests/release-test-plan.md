@@ -1460,6 +1460,10 @@ Other surfaces:
 - [ ] On macOS, by hand, in the desktop app: the Profiler, full-screen Debug
       and Tinker and a maximised plugin page start below the title strip with
       their headers whole, and in a browser tab they still reach the top edge
+- [ ] With PHP, Node.js and tool updates waiting, the dashboard's System health
+      card counts each in its own section's header, not the card header, each
+      pill opens that kind's **Update all** dialog, and the Node.js section
+      shows even when no site runs on Node
 
 ---
 
