@@ -1811,6 +1811,7 @@
   "system_containerRuntime_apple_title": "Apple",
   "system_containerRuntime_apple_description": "每個服務透過 Apple 的容器執行環境在自己的小虛擬機中執行，lerd 會用 Homebrew 安裝它。需要原生 PHP。",
   "system_containerRuntime_confirm": "這會停止所有服務，以相同的資料與連接埠移至另一個執行環境，並啟動原本執行中的服務。期間服務會短暫無法使用。",
+  "system_containerRuntime_appleNeedsNative": "Apple 容器需要原生 PHP。請先將 PHP 執行環境切換為原生。",
   "system_runtime_listLabel": "執行環境",
   "sites_tabs_nativePhp": "PHP",
   "dashboard_health_phpNative": "PHP",

@@ -1811,6 +1811,7 @@
   "system_containerRuntime_apple_title": "Apple",
   "system_containerRuntime_apple_description": "हर सर्विस Apple के कंटेनर रनटाइम से अपनी छोटी VM में चलती है, जिसे lerd Homebrew से इंस्टॉल करता है। नेटिव PHP ज़रूरी है।",
   "system_containerRuntime_confirm": "यह सभी सर्विस रोकता है, उन्हें उसी डेटा और पोर्ट के साथ दूसरे रनटाइम पर ले जाता है और जो चल रही थीं उन्हें शुरू करता है। इस दौरान सर्विस कुछ देर उपलब्ध नहीं रहेंगी।",
+  "system_containerRuntime_appleNeedsNative": "Apple कंटेनर को नेटिव PHP चाहिए। पहले PHP रनटाइम को नेटिव पर बदलें।",
   "system_runtime_listLabel": "रनटाइम",
   "sites_tabs_nativePhp": "PHP",
   "dashboard_health_phpNative": "PHP",

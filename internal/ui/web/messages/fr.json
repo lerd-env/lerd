@@ -1811,6 +1811,7 @@
   "system_containerRuntime_apple_title": "Apple",
   "system_containerRuntime_apple_description": "Chaque service tourne dans sa propre petite VM via le runtime de conteneurs d'Apple, que lerd installe avec Homebrew. Nécessite PHP natif.",
   "system_containerRuntime_confirm": "Cela arrête tous les services, les déplace vers l'autre runtime avec les mêmes données et ports, puis démarre ceux qui tournaient. Les services sont brièvement indisponibles.",
+  "system_containerRuntime_appleNeedsNative": "Les conteneurs Apple nécessitent PHP natif. Passez d'abord le runtime PHP en Natif.",
   "system_runtime_listLabel": "Exécution",
   "sites_tabs_nativePhp": "PHP",
   "dashboard_health_phpNative": "PHP",

@@ -104,6 +104,15 @@ describe('RuntimeDetail', () => {
     expect(await screen.findByRole('button', { name: /^Container$/ })).toBeDisabled();
   });
 
+  // Apple carries services only, so with container PHP there is nothing to move.
+  it('offers Apple only with native PHP', async () => {
+    settings('container', {}, { container_runtime: 'podman', container_runtime_applies: true });
+    containerRuntime.set('podman');
+    phpRuntime.set('container');
+    render(RuntimeDetail);
+    expect(await screen.findByRole('button', { name: /^Apple$/ })).toBeDisabled();
+  });
+
   it('hides the slider when there is no VM to size', async () => {
     settings('native', { max_mib: 0 });
     render(RuntimeDetail);

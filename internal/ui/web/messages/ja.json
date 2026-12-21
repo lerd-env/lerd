@@ -1811,6 +1811,7 @@
   "system_containerRuntime_apple_title": "Apple",
   "system_containerRuntime_apple_description": "各サービスは Apple のコンテナランタイムで専用の小さな VM として動作します。ランタイムは lerd が Homebrew でインストールします。ネイティブ PHP が必要です。",
   "system_containerRuntime_confirm": "すべてのサービスを停止し、同じデータとポートのままもう一方のランタイムへ移し、実行中だったものを起動します。その間サービスは一時的に利用できません。",
+  "system_containerRuntime_appleNeedsNative": "Apple コンテナにはネイティブ PHP が必要です。先に PHP ランタイムをネイティブに切り替えてください。",
   "system_runtime_listLabel": "ランタイム",
   "sites_tabs_nativePhp": "PHP",
   "dashboard_health_phpNative": "PHP",

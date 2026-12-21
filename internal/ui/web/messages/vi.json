@@ -1811,6 +1811,7 @@
   "system_containerRuntime_apple_title": "Apple",
   "system_containerRuntime_apple_description": "Mỗi dịch vụ chạy trong VM nhỏ riêng qua môi trường container của Apple, được lerd cài bằng Homebrew. Cần PHP native.",
   "system_containerRuntime_confirm": "Thao tác này dừng mọi dịch vụ, chuyển chúng sang môi trường còn lại với cùng dữ liệu và cổng, rồi khởi động các dịch vụ đang chạy. Dịch vụ sẽ tạm thời không khả dụng.",
+  "system_containerRuntime_appleNeedsNative": "Container Apple cần PHP native. Hãy chuyển môi trường PHP sang Native trước.",
   "system_runtime_listLabel": "Môi trường",
   "sites_tabs_nativePhp": "PHP",
   "dashboard_health_phpNative": "PHP",

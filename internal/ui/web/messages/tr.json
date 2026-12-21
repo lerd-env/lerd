@@ -1811,6 +1811,7 @@
   "system_containerRuntime_apple_title": "Apple",
   "system_containerRuntime_apple_description": "Her servis, lerd'in Homebrew ile kurduğu Apple konteyner çalışma zamanıyla kendi küçük VM'inde çalışır. Yerel PHP gerekir.",
   "system_containerRuntime_confirm": "Bu, tüm servisleri durdurur, aynı veri ve portlarla diğer çalışma zamanına taşır ve çalışanları yeniden başlatır. Servisler kısa süre kullanılamaz.",
+  "system_containerRuntime_appleNeedsNative": "Apple konteynerleri yerel PHP gerektirir. Önce PHP çalışma zamanını Yerel yap.",
   "system_runtime_listLabel": "Çalışma zamanı",
   "sites_tabs_nativePhp": "PHP",
   "dashboard_health_phpNative": "PHP",

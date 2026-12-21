@@ -1811,6 +1811,7 @@
   "system_containerRuntime_apple_title": "Apple",
   "system_containerRuntime_apple_description": "Każda usługa działa we własnej małej VM w środowisku kontenerów Apple, które lerd instaluje przez Homebrew. Wymaga natywnego PHP.",
   "system_containerRuntime_confirm": "To zatrzymuje wszystkie usługi, przenosi je do drugiego środowiska z tymi samymi danymi i portami oraz uruchamia te, które działały. Usługi są przez chwilę niedostępne.",
+  "system_containerRuntime_appleNeedsNative": "Kontenery Apple wymagają natywnego PHP. Najpierw przełącz środowisko PHP na natywne.",
   "system_runtime_listLabel": "Środowisko",
   "sites_tabs_nativePhp": "PHP",
   "dashboard_health_phpNative": "PHP",

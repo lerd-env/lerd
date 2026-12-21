@@ -12,6 +12,7 @@
   import SegmentedControl from '$components/SegmentedControl.svelte';
   import ConfirmModal from '$components/ConfirmModal.svelte';
   import RuntimeSwitchProgress from './RuntimeSwitchProgress.svelte';
+  import { phpRuntime } from '$stores/phpRuntime';
   import { m } from '../../paraglide/messages.js';
 
   onMount(loadContainerRuntime);
@@ -61,7 +62,13 @@
         onchange={pick}
         options={[
           { value: 'podman', label: m.system_containerRuntime_podman_title(), title: m.system_containerRuntime_podman_description(), disabled: $containerRuntimeLoading },
-          { value: 'apple', label: m.system_containerRuntime_apple_title(), title: m.system_containerRuntime_apple_description(), disabled: $containerRuntimeLoading }
+          // Apple carries services only; container PHP needs Podman's VM and network.
+          {
+            value: 'apple',
+            label: m.system_containerRuntime_apple_title(),
+            title: $phpRuntime === 'native' ? m.system_containerRuntime_apple_description() : m.system_containerRuntime_appleNeedsNative(),
+            disabled: $containerRuntimeLoading || ($phpRuntime !== 'native' && $containerRuntime !== 'apple')
+          }
         ]}
       />
     {/snippet}

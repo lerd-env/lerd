@@ -1811,6 +1811,7 @@
   "system_containerRuntime_apple_title": "Apple",
   "system_containerRuntime_apple_description": "Setiap layanan berjalan di VM kecilnya sendiri melalui runtime kontainer Apple, yang dipasang lerd dengan Homebrew. Membutuhkan PHP native.",
   "system_containerRuntime_confirm": "Ini menghentikan semua layanan, memindahkannya ke runtime lain dengan data dan port yang sama, lalu menjalankan yang tadinya berjalan. Layanan tidak tersedia sebentar.",
+  "system_containerRuntime_appleNeedsNative": "Kontainer Apple membutuhkan PHP native. Ganti dulu runtime PHP ke Native.",
   "system_runtime_listLabel": "Runtime",
   "sites_tabs_nativePhp": "PHP",
   "dashboard_health_phpNative": "PHP",

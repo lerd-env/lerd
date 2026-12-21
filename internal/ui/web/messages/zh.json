@@ -1811,6 +1811,7 @@
   "system_containerRuntime_apple_title": "Apple",
   "system_containerRuntime_apple_description": "每个服务通过 Apple 的容器运行时在自己的小虚拟机中运行，lerd 会用 Homebrew 安装它。需要原生 PHP。",
   "system_containerRuntime_confirm": "这会停止所有服务，使用相同的数据和端口将其迁移到另一个运行时，并启动原本运行的服务。期间服务会短暂不可用。",
+  "system_containerRuntime_appleNeedsNative": "Apple 容器需要原生 PHP。请先把 PHP 运行时切换为原生。",
   "system_runtime_listLabel": "运行时",
   "sites_tabs_nativePhp": "PHP",
   "dashboard_health_phpNative": "PHP",
