@@ -277,6 +277,41 @@ apply_php_runtime() {
   fi
 }
 
+# Container runtime chosen on a first Apple silicon install with native PHP,
+# applied after the PHP switch through `lerd container:runtime`.
+CONTAINER_RUNTIME="podman"
+
+host_arch() { uname -m; }
+
+ask_container_runtime() {
+  [ "$PHP_RUNTIME" = "native" ] && [ "$(host_arch)" = "arm64" ] || return 0
+  header "Container runtime"
+  echo "  Services (databases, caches, mail) run in the Podman VM, the default,"
+  echo "  or each in its own small VM through Apple's container runtime, which"
+  echo "  hands a sleeping service's memory back to macOS. lerd installs it"
+  echo "  with Homebrew. Switch any time with 'lerd container:runtime'."
+  echo ""
+  # A scripted install has nobody to answer, so it keeps Podman.
+  if have_tty && ask "Run services in Apple containers?"; then
+    CONTAINER_RUNTIME="apple"
+  fi
+}
+
+# apply_container_runtime moves the services to Apple's runtime. The switch
+# moves them back to Podman itself when it fails, so the install only warns.
+apply_container_runtime() {
+  [ "$CONTAINER_RUNTIME" = "apple" ] || return 0
+  header "Container runtime"
+  local rc=0
+  if have_tty; then
+    "${INSTALL_DIR}/${BINARY}" container:runtime apple </dev/tty || rc=$?
+  else
+    "${INSTALL_DIR}/${BINARY}" container:runtime apple || rc=$?
+  fi
+  [ "$rc" -eq 0 ] && return 0
+  warn "Could not move services to Apple containers, they stay on Podman. Retry with: lerd container:runtime apple"
+}
+
 check_cmd() {
   local cmd="$1" pkg="${2:-$1}" desc="${3:-}"
   if command -v "$cmd" &>/dev/null; then
@@ -768,6 +803,7 @@ cmd_install() {
     ask_dns_mode
     if [ "$(uname -s)" = "Darwin" ]; then
       ask_php_runtime
+      ask_container_runtime
     fi
   else
     DNS_MODE="${saved_mode:-managed}"
@@ -847,6 +883,7 @@ cmd_install() {
   [ "$rc" -eq 0 ] || exit "$rc"
 
   apply_php_runtime
+  apply_container_runtime
 
   # Only a fresh install, so an update never re-adds a plugin the user removed.
   if [ -z "$was_installed" ] && [ "$(uname -s)" = "Linux" ]; then

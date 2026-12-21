@@ -1449,3 +1449,72 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"Run: lerd php:runtime container"* ]]
 }
+
+# ── ask_container_runtime / apply_container_runtime ──────────────────────────
+
+@test "ask_container_runtime keeps podman on the default answer" {
+  PHP_RUNTIME="native"; host_arch() { echo arm64; }
+  have_tty() { return 0; }
+  ask() { return 1; }
+  ask_container_runtime >/dev/null
+  [ "$CONTAINER_RUNTIME" = "podman" ]
+}
+
+@test "ask_container_runtime picks apple on yes" {
+  PHP_RUNTIME="native"; host_arch() { echo arm64; }
+  have_tty() { return 0; }
+  ask() { return 0; }
+  ask_container_runtime >/dev/null
+  [ "$CONTAINER_RUNTIME" = "apple" ]
+}
+
+@test "ask_container_runtime does not ask without native PHP" {
+  PHP_RUNTIME="container"; host_arch() { echo arm64; }
+  have_tty() { return 0; }
+  ask() { echo asked; return 0; }
+  run ask_container_runtime
+  [[ "$output" != *asked* ]]
+}
+
+@test "ask_container_runtime does not ask on an Intel Mac" {
+  PHP_RUNTIME="native"; host_arch() { echo x86_64; }
+  have_tty() { return 0; }
+  ask() { echo asked; return 0; }
+  run ask_container_runtime
+  [[ "$output" != *asked* ]]
+}
+
+@test "ask_container_runtime keeps podman when there is no terminal to ask" {
+  PHP_RUNTIME="native"; host_arch() { echo arm64; }
+  have_tty() { return 1; }
+  ask() { return 0; }
+  ask_container_runtime >/dev/null
+  [ "$CONTAINER_RUNTIME" = "podman" ]
+}
+
+@test "apply_container_runtime leaves a podman install alone" {
+  local d; d="$(_fake_lerd_dir)"
+  INSTALL_DIR="$d"; BINARY="lerd"; CONTAINER_RUNTIME="podman"
+  run apply_container_runtime
+  [ "$status" -eq 0 ]
+  [ ! -f "$d/calls" ]
+}
+
+@test "apply_container_runtime switches an apple choice" {
+  local d; d="$(_fake_lerd_dir)"
+  INSTALL_DIR="$d"; BINARY="lerd"; CONTAINER_RUNTIME="apple"
+  have_tty() { return 1; }
+  run apply_container_runtime
+  [ "$status" -eq 0 ]
+  grep -q "^container:runtime apple$" "$d/calls"
+}
+
+@test "apply_container_runtime warns with the retry when the switch fails" {
+  local d; d="$(_fake_lerd_dir)"
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$d/lerd"
+  INSTALL_DIR="$d"; BINARY="lerd"; CONTAINER_RUNTIME="apple"
+  have_tty() { return 1; }
+  run apply_container_runtime
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Retry with: lerd container:runtime apple"* ]]
+}
