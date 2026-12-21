@@ -368,7 +368,9 @@ lerd setup --all --skip-open
 - [ ] With nvm as the Node manager and a `prefix` set in `~/.npmrc`, `lerd
       setup --all` runs every npm step, and `~/.npmrc` is left untouched;
       with Node management declined, `lerd npm` outside a project adds no
-      version to nvm
+      version to nvm, and with nvm's default an alias of another alias
+      (`lts/*`) the Vite worker's unit names the same version `lerd node -v`
+      reports
 - [ ] On a project whose packages want a service (Redis, Meilisearch), the setup
       wizard suggests one, naming the package, and puts forward the one this
       machine already runs. A linked site shows the same as a Suggested card on
@@ -985,7 +987,8 @@ lerd worktree add -b feat-x
       checkout and the worktree's map-given `APP_URL` to `http` at once, with no wait
       for the watcher, and a connection key lerd writes for the
       database, set by the map, is skipped in the main checkout with a line naming it,
-      and an empty `APP_KEY` the map declares leaves the main checkout's working key in place
+      and a URL the worktree's own `.env.lerd_override` pins survives `lerd secure`
+      and `lerd unsecure`, and an empty `APP_KEY` the map declares leaves the main checkout's working key in place
 - [ ] With a site at `<name>.test` and another at `admin.<name>.test`, removing a
       worktree of the first and then unlinking it leaves the second site's worktree
       vhost in place, still serving its own branch
@@ -2065,7 +2068,9 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] The MCP `logs` tool lists `build` for a compiled site and its fetch
       returns the compiler's error from a failed build
 - [ ] `lerd install` while a dev server sleeps keeps its waking vhost
-      (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port
+      (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port,
+      also when it runs the moment the server stops: `sites.yaml` lists the site's
+      `idle_suspended_workers` by then
 - [ ] The MCP `runtime` tool's `lang_list` shows a declared runtime as not
       installed, `lang_install` installs it through mise, and `lang_list` then
       shows it installed

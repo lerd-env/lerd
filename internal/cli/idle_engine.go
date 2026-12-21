@@ -62,8 +62,15 @@ func SuspendWorkersForIdle(site *config.Site) []string {
 		}
 		suspended = append(suspended, w)
 	}
-	stopForIdle(site, suspended)
 	procs := runningSiteProcesses(site)
+	// Recorded before anything stops: the stops are paced, and a lerd install that
+	// read sites.yaml meanwhile would put the awake site's vhost back.
+	if stopping := slices.Concat(suspended, procs); len(stopping) > 0 {
+		if err := config.SetSiteIdleSuspendedWorkers(site.Name, stopping); err != nil {
+			fmt.Printf("[WARN] idle-suspend persist %s: %v\n", site.Name, err)
+		}
+	}
+	stopForIdle(site, suspended)
 	stopSiteProcesses(site, procs)
 	final := append(appendLostSuspended(site, suspended), procs...)
 	// A dev server whose unit was already gone stopped no request; swap for it too.

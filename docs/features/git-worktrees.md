@@ -135,7 +135,7 @@ lerd secure myapp
 # app.feature-auth.myapp.test         → https  (wildcard SAN)
 ```
 
-The framework's base-URL key in each worktree's env file (`APP_URL` for Laravel, `DEFAULT_URI` for Symfony) is rewritten to `https://` when you secure the parent (and back to `http://` on `lerd unsecure`).
+The framework's base-URL key in each worktree's env file (`APP_URL` for Laravel, `DEFAULT_URI` for Symfony) is rewritten to `https://` when you secure the parent (and back to `http://` on `lerd unsecure`). A URL the worktree's own [`.env.lerd_override`](env-setup.md#personal-overrides-envlerd_override) sets is left as it is, there and when the domain changes.
 
 ## Env overrides
 

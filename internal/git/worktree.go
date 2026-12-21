@@ -442,6 +442,11 @@ func EnsureWorktreeEnv(mainRepoPath, worktreePath, worktreeDomain string, secure
 			updates[k] = v
 		}
 	}
+	// The worktree's personal override file wins here as it does in lerd env.
+	personal, _ := envfile.ReadOverride(worktreePath)
+	for k := range personal {
+		delete(updates, k)
+	}
 
 	if len(updates) == 0 {
 		return
