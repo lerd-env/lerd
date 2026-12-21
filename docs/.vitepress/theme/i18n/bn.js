@@ -16,6 +16,10 @@ export default {
     php: 'PHP সংস্করণ', services: 'সার্ভিস প্রিসেট', frameworks: 'ফ্রেমওয়ার্ক সংজ্ঞা', plugins: 'কমিউনিটি প্লাগইন',
     sponsored: 'স্পনসর', dashAlt: 'সাইট, সার্ভিস ও ওয়ার্কারসহ Lerd ওয়েব ড্যাশবোর্ড',
   },
+  video: {
+    label: 'ভিডিও', h: ['Laravel Daily-তে', 'Lerd 2.0।'],
+    lead: 'Povilas Korop PHP, Rust ও Go-এর উদাহরণ দিয়ে Lerd 2.0 দেখিয়েছেন, ইংরেজিতে।', play: 'ভিডিও দেখুন', close: 'ভিডিও বন্ধ করুন',
+  },
   lineup: {
     label: 'যা যা আছে', h: ['একবার ইনস্টলের পরে', 'আপনি যা পান।'], tabs: 'ফিচার', enlarge: '{title} স্ক্রিনশট বড় করুন', stable: 'স্থিতিশীল', new: 'নতুন',
     items: {

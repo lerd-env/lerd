@@ -16,6 +16,10 @@ export default {
     php: 'PHP संस्करण', services: 'सर्विस प्रीसेट', frameworks: 'फ़्रेमवर्क परिभाषाएँ', plugins: 'कम्युनिटी प्लगइन',
     sponsored: 'प्रायोजक', dashAlt: 'साइटों, सर्विस और वर्करों के साथ Lerd वेब डैशबोर्ड',
   },
+  video: {
+    label: 'वीडियो', h: ['Laravel Daily पर', 'Lerd 2.0।'],
+    lead: 'Povilas Korop PHP, Rust और Go के उदाहरणों के साथ Lerd 2.0 दिखाते हैं, अंग्रेज़ी में।', play: 'वीडियो देखें', close: 'वीडियो बंद करें',
+  },
   lineup: {
     label: 'क्या-क्या है', h: ['एक इंस्टॉल के बाद', 'आपको क्या मिलता है।'], tabs: 'सुविधाएँ', enlarge: '{title} स्क्रीनशॉट बड़ा करें', stable: 'स्थिर', new: 'नया',
     items: {

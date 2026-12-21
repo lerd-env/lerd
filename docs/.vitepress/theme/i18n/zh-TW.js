@@ -16,6 +16,10 @@ export default {
     php: 'PHP 版本', services: '服務預設', frameworks: '框架定義', plugins: '社群外掛',
     sponsored: '贊助商', dashAlt: 'Lerd 網頁儀表板，顯示網站、服務和 worker',
   },
+  video: {
+    label: '影片', h: ['Laravel Daily', '介紹 Lerd 2.0。'],
+    lead: 'Povilas Korop 用 PHP、Rust 和 Go 範例介紹 Lerd 2.0，英文講解。', play: '播放影片', close: '關閉影片',
+  },
   lineup: {
     label: '功能一覽', h: ['安裝一次，', '就能得到這些。'], tabs: '功能', enlarge: '放大{title}截圖', stable: '穩定', new: '新',
     items: {

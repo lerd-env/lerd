@@ -16,6 +16,10 @@ export default {
     php: 'versiuni PHP', services: 'servicii gata făcute', frameworks: 'framework-uri definite', plugins: 'pluginuri ale comunității',
     sponsored: 'Sponsorizat de', dashAlt: 'Panoul web Lerd cu site-uri, servicii și workeri',
   },
+  video: {
+    label: 'Video', h: ['Laravel Daily', 'despre Lerd 2.0.'],
+    lead: 'Povilas Korop prezintă Lerd 2.0 cu exemple în PHP, Rust și Go, în engleză.', play: 'Vezi videoul', close: 'Închide videoul',
+  },
   lineup: {
     label: 'Pe scurt', h: ['Ce primești', 'după o singură instalare.'], tabs: 'Funcții', enlarge: 'Mărește captura {title}', stable: 'STABIL', new: 'NOU',
     items: {

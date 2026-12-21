@@ -16,6 +16,10 @@ export default {
     php: 'PHP-versies', services: 'dienst-presets', frameworks: 'framework-definities', plugins: 'communityplugins',
     sponsored: 'Gesponsord door', dashAlt: 'Webdashboard van Lerd met sites, diensten en workers',
   },
+  video: {
+    label: 'Video', h: ['Laravel Daily', 'over Lerd 2.0.'],
+    lead: 'Povilas Korop laat Lerd 2.0 zien met voorbeelden in PHP, Rust en Go, in het Engels.', play: 'Bekijk de video', close: 'Video sluiten',
+  },
   lineup: {
     label: 'Wat erin zit', h: ['Wat je krijgt', 'na één installatie.'], tabs: 'Functies', enlarge: 'Screenshot van {title} vergroten', stable: 'STABIEL', new: 'NIEUW',
     items: {
