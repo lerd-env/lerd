@@ -16,6 +16,13 @@ export default {
     php: 'versiuni PHP', services: 'servicii gata făcute', frameworks: 'framework-uri definite', plugins: 'pluginuri ale comunității',
     sponsored: 'Sponsorizat de', dashAlt: 'Panoul web Lerd cu site-uri, servicii și workeri',
   },
+  video: {
+    label: 'Video', play: 'Vezi videoul', close: 'Închide videoul',
+  },
+  written: {
+    label: 'S-a scris despre Lerd', h: ['Ce au scris', 'alții.'],
+    types: { article: 'Articol', podcast: 'Podcast' }, covered: 'Au vorbit despre Lerd',
+  },
   lineup: {
     label: 'Pe scurt', h: ['Ce primești', 'după o singură instalare.'], tabs: 'Funcții', enlarge: 'Mărește captura {title}', stable: 'STABIL', new: 'NOU',
     items: {

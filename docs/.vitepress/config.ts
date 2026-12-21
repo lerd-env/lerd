@@ -5,6 +5,7 @@ import { createMarkdownRenderer, defineConfig } from 'vitepress'
 import { atomFeed, parseReleases, recentChangelog } from './changelog.js'
 import { LOCALES, localeOf, redirectScript } from './theme/i18n/locales.js'
 import { MESSAGES } from './theme/i18n/index.js'
+import { mediaFor } from './theme/landing-media.js'
 import { SIDEBAR } from './sidebar.js'
 
 const SITE_URL = 'https://lerd.sh'
@@ -129,6 +130,7 @@ export default defineConfig({
     // The landing and about pages draw their copy from frontmatter.t, so each page ships only its own language.
     if (layout === 'landing' || layout === 'about') pageData.frontmatter.t = MESSAGES[locale]
     if (layout === 'landing') {
+      pageData.frontmatter.media = mediaFor(locale)
       pageData.title = pageData.frontmatter.title = MESSAGES[locale].meta.title
       pageData.description = pageData.frontmatter.description = MESSAGES[locale].meta.description
     }

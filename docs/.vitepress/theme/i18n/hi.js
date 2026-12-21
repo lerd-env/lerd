@@ -16,6 +16,13 @@ export default {
     php: 'PHP संस्करण', services: 'सर्विस प्रीसेट', frameworks: 'फ़्रेमवर्क परिभाषाएँ', plugins: 'कम्युनिटी प्लगइन',
     sponsored: 'प्रायोजक', dashAlt: 'साइटों, सर्विस और वर्करों के साथ Lerd वेब डैशबोर्ड',
   },
+  video: {
+    label: 'वीडियो', play: 'वीडियो देखें', close: 'वीडियो बंद करें',
+  },
+  written: {
+    label: 'Lerd के बारे में', h: ['दूसरों ने', 'क्या लिखा।'],
+    types: { article: 'लेख', podcast: 'पॉडकास्ट' }, covered: 'इनमें चर्चा',
+  },
   lineup: {
     label: 'क्या-क्या है', h: ['एक इंस्टॉल के बाद', 'आपको क्या मिलता है।'], tabs: 'सुविधाएँ', enlarge: '{title} स्क्रीनशॉट बड़ा करें', stable: 'स्थिर', new: 'नया',
     items: {
