@@ -746,6 +746,14 @@ lerd machine reset
 
 This stops the VM, removes it, and re-initialises it. Databases and site data are preserved (they live on the host); container images are rebuilt automatically on the next `lerd start`. See [Start, Stop & Autostart → `lerd machine reset`](usage/lifecycle.md#lerd-machine-reset-macos).
 
+### Building an image fails with "input/output error"
+
+Symptom: `lerd php:rebuild`, or any other command that builds an image, stops at the first step with `creating overlay mount to ... input/output error` and `exit status 125`, while running containers keep working.
+
+Cause: a write to the disk that holds the images failed earlier, most often because it ran out of space. On macOS that is the Podman Machine's disk, which fails when the Mac itself is full. Linux then refuses the kind of mount a build uses, even after the space is back.
+
+Fix: free up disk space and run the build again. lerd clears the leftover error and retries the build once by itself. On an older version, clear it by hand on macOS with `podman machine ssh "sync -f /var"`, on Linux with `sync -f ~/.local/share/containers`; the command may report the old error the first time. If the build still fails, restart the Podman Machine, or the computer on Linux.
+
 ### PHP-FPM fails with "statfs /run/lerd/env: no such file or directory" (macOS)
 
 Symptom: right after the Podman Machine boots, `lerd update` or another command that sets up PHP-FPM prints `podman run lerd-php84-fpm: exit status 125: Error: statfs /run/lerd/env: no such file or directory`, and the container is running a few seconds later anyway.

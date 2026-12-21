@@ -129,10 +129,3 @@ func customBaseImageArgs(iidFile, containerfile, buildCtx string, cfg *config.Co
 	}
 	return append(args, buildCtx)
 }
-
-func runImageBuild(args []string, stdout, stderr io.Writer) error {
-	cmd := execCommand(PodmanBin(), args...)
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-	return cmd.Run()
-}
