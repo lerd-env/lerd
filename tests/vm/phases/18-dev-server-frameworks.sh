@@ -543,6 +543,13 @@ wtconf="$CONFD/vmbranch.$(site_host "$nest").conf"
 check "18.25 a vite worker started in the worktree keeps its vhost a proxy" bash -c "grep -q proxy_pass '$wtconf' && ! grep -q fastcgi_pass '$wtconf'"
 check "18.25 and the worktree still serves its own code" wait_for 60 bash -c "curl -s --max-time 20 http://vmbranch.$(site_host "$nest")/ | grep -q 'Hello BRANCH'"
 (cd "$wt" && lerd worker stop vite) </dev/null >/dev/null 2>&1
+# Only creating a worktree starts its dev server: a commit and a watcher restart leave a stopped one down.
+wtunit=$(systemctl --user list-units --plain --no-legend "$(unit "$nest")-*" | awk '{ print $1; exit }')
+systemctl --user stop "$wtunit"
+(cd "$wt" && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m branch) </dev/null
+systemctl --user restart lerd-watcher
+sleep 20
+check "18.35 a stopped worktree dev server stays down through a commit and a watcher restart" bash -c "[ -n '$wtunit' ] && ! systemctl --user is-active -q '$wtunit'"
 (cd "$nest" && lerd worktree remove vmbranch) </dev/null
 
 # A project linked without the runtime its framework names, a small mise tool
