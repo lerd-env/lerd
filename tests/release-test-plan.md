@@ -717,6 +717,8 @@ Removing a service and what it leaves behind:
       domain in `APP_URL` while it moves service hosts to `127.0.0.1`
 - [ ] `lerd service domain mailpit vmmail` serves its web UI on that domain
       and a WebSocket handshake to `/api/events` there answers 101
+- [ ] `lerd service exec mysql -- <command>` prints the command's output and
+      exits with its code, and a name lerd never installed is refused
 
 ---
 
