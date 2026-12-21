@@ -38,8 +38,10 @@ check_out "7.8 [partial] the worktree's asset worker is its own unit on its own 
 mkdir -p "$(wt "$x")/emptypkg"
 check "7.10 [partial] a worktree whose package.json declares nothing settles" bash -c "cd '$(wt "$x")' && lerd worktree wait '$(wt "$x")' --timeout 3m"
 
+bare_since=$(date '+%Y-%m-%d %H:%M:%S')
 git worktree add -q "$(wt "$y")" -b "$y"
 check "7.11 lerd worktree setup finishes a plain git worktree" bash -c "cd '$(wt "$y")' && lerd worktree setup --db share"
+check_not "7.34 the watcher sets a plain git worktree up under its branch, never as detached" 'Worktree added: detached' journalctl --user -u lerd-watcher --since "$bare_since" --no-pager -o cat
 # Setup waits on the watcher's install lock; where /home is a link the two spelled the path apart.
 check "7.30 lerd worktree setup returns only once the worktree's own npm install is done" bash -c "cd '$(wt "$y")' && test node_modules/.package-lock.json -nt package-lock.json"
 expect_200 "7.12 [partial]" "$(wt_url "$y")"
@@ -65,7 +67,10 @@ check_out "7.17 db:isolate --source main clones into <parent_db>_<branch>" "^${d
 check "7.18 a bare db:isolate starts the schema empty" bash -c "cd '$(wt "$i")' && lerd db:share && lerd db:isolate && [ \"\$(podman exec '$dbc' mysql -h127.0.0.1 -uroot -plerd -N -e 'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=\"$idb\"' 2>/dev/null)\" = 0 ]"
 check "7.20 lerd db:share puts the worktree back on the parent's schema" bash -c "cd '$(wt "$i")' && lerd db:share && grep -q '^DB_DATABASE=$db\$' .env"
 expect_200 "$(wt_url "$i")"
+# What the local file holds once lerd removed its last key.
+echo '{}' >"$(wt "$i")/.lerd.local.yaml"
 check "isolate again from main" bash -c "cd '$(wt "$i")' && lerd db:isolate --source main"
+check "7.33 an emptied .lerd.local.yaml is written back as plain YAML, not in braces" grep -qx 'db_isolated: true' "$(wt "$i")/.lerd.local.yaml"
 check "7.19 db:isolate --source <branch> clones from another isolated worktree" bash -c "cd '$(wt "$x")' && lerd db:isolate --source '$i' && grep -q '^DB_DATABASE=${db}_' .env"
 (cd "$(wt "$x")" && lerd db:share </dev/null >/dev/null 2>&1)
 orig_port=$(podman port "$dbc" 3306/tcp 2>/dev/null | head -1 | awk -F: '{print $NF}')
@@ -102,6 +107,7 @@ todo "7.24 a SQLite project's worktree gets its own database file" "needs the SQ
 check_out "7.25 MCP worktree add returns ready with setup done" 'ready\\?": ?true' mcp_call worktree "{\"action\":\"add\",\"site\":\"$name\",\"branch\":\"vmm$tag\",\"base\":\"HEAD\"}"
 expect_200 "$(wt_url "vmm$tag")"
 todo "7.26 worktree.migrations picks share / clone / empty with its reason" "needs branches that add or lack migrations"
+todo "7.35 a long branch's isolated schema stays within the identifier limit" "needs a site whose database name is 13 characters or longer"
 
 for b in "$x" "vmm$tag" "vmw$tag"; do lerd worktree remove --force "$(wt "$b")" </dev/null >/dev/null 2>&1; done
 git branch -q -D "$x" "$y" "$i" "vmm$tag" "vmw$tag" 2>/dev/null
@@ -141,16 +147,21 @@ fi
 
 host=$(site_host "$DEMO_DIR")
 cp .lerd.yaml /tmp/lerd-vm-lerd.yaml && cp .env /tmp/lerd-vm-env
-printf 'env_overrides:\n  SESSION_DOMAIN: ".{{domain}}"\n  VM_ASSET_URL: "{{scheme}}://cdn.{{domain}}"\n  VM_BRANCH_DB: "{{parent}}_{{branch}}"\n' >>.lerd.yaml
+printf 'env_overrides:\n  APP_URL: "{{scheme}}://app.{{domain}}"\n  SESSION_DOMAIN: ".{{domain}}"\n  VM_ASSET_URL: "{{scheme}}://cdn.{{domain}}"\n  VM_BRANCH_DB: "{{parent}}_{{branch}}"\n' >>.lerd.yaml
 check "7.31 lerd env applies env_overrides to the main checkout, less a {{branch}} value" bash -c "lerd env >/dev/null 2>&1 && grep -qx 'SESSION_DOMAIN=.$host' .env && ! grep -q '^VM_BRANCH_DB=' .env"
 check "a worktree with env_overrides" lerd worktree add -b "vmo$tag"
 check "7.31 [partial] the worktree resolves both for its own domain" bash -c "grep -qx 'SESSION_DOMAIN=.vmo$tag.$host' '$(wt "vmo$tag")/.env' && grep -q '^VM_BRANCH_DB=.*_vmo$tag\$' '$(wt "vmo$tag")/.env'"
+check "7.31 [partial] lerd env inside the worktree keeps the URL env_overrides gives it" bash -c "cd '$(wt "vmo$tag")' && lerd env >/dev/null 2>&1 && grep -qx 'APP_URL=$scheme://app.vmo$tag.$host' .env"
 if [ "$scheme" = https ]; then
 	check "7.31 [partial] lerd unsecure moves an env_overrides value to http in the main checkout" bash -c "lerd unsecure >/dev/null 2>&1 && grep -qx 'VM_ASSET_URL=http://cdn.$host' .env"
+	check "7.31 [partial] and moves the worktree's env_overrides URL to http at once" grep -qx "APP_URL=http://app.vmo$tag.$host" "$(wt "vmo$tag")/.env"
 	lerd secure </dev/null >/dev/null 2>&1
 fi
 lerd worktree remove --force "$(wt "vmo$tag")" </dev/null >/dev/null 2>&1
 git branch -q -D "vmo$tag" 2>/dev/null
+key=$(grep '^APP_KEY=' .env)
+printf '  APP_KEY: ""\n' >>.lerd.yaml
+check "7.31 [partial] an empty APP_KEY in env_overrides leaves the main checkout's key in place" bash -c "[ -n '${key#APP_KEY=}' ] && lerd env >/dev/null 2>&1 && grep -Fqx '$key' .env"
 printf '  DB_CONNECTION: vmskipped\n' >>.lerd.yaml
 check_out "7.31 [partial] lerd env skips a connection key env_overrides sets in the main checkout" 'DB_CONNECTION, skipped in the main checkout' bash -c "lerd env 2>&1; ! grep -q '^DB_CONNECTION=vmskipped' .env"
 cp /tmp/lerd-vm-lerd.yaml .lerd.yaml && cp /tmp/lerd-vm-env .env

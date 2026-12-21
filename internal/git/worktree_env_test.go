@@ -858,3 +858,58 @@ func TestApplyWorktreeWorkerEnv_refusesUnknownPlaceholder(t *testing.T) {
 		t.Errorf("REDIS_PREFIX = %q, nothing may be written", got)
 	}
 }
+
+// Securing or renaming a site rewrites each worktree's URL in the same pass,
+// so the value env_overrides gives it must come out of that pass, not wait
+// for the watcher to restore it.
+func TestSyncWorktreeURL_keepsEnvOverridesURL(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	main := t.TempDir()
+	wt := t.TempDir()
+	if err := os.WriteFile(filepath.Join(main, ".env"), []byte("APP_URL=http://acme.test\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(main, ".lerd.yaml"), []byte("env_overrides:\n  APP_URL: \"{{scheme}}://app.{{domain}}\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt, ".env"), []byte("APP_URL=http://app.feat-a.acme.test\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SyncWorktreeURL(main, wt, "feat-a.acme.test", true); err != nil {
+		t.Fatal(err)
+	}
+
+	got, _ := os.ReadFile(filepath.Join(wt, ".env"))
+	if !strings.Contains(string(got), "APP_URL=https://app.feat-a.acme.test\n") {
+		t.Errorf("APP_URL lost its env_overrides value:\n%s", got)
+	}
+}
+
+// A URL the worktree's own .env.lerd_override pins survives a secure or domain
+// change, as it does in the main checkout.
+func TestSyncWorktreeURL_keepsTheLerdOverrideURL(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	main := t.TempDir()
+	wt := t.TempDir()
+	if err := os.WriteFile(filepath.Join(main, ".env"), []byte("APP_URL=http://acme.test\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt, ".env"), []byte("APP_URL=http://localhost:8000\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt, ".env.lerd_override"), []byte("APP_URL=http://localhost:8000\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SyncWorktreeURL(main, wt, "feat-a.acme.test", true); err != nil {
+		t.Fatal(err)
+	}
+
+	got, _ := os.ReadFile(filepath.Join(wt, ".env"))
+	if !strings.Contains(string(got), "APP_URL=http://localhost:8000\n") {
+		t.Errorf("APP_URL lost its .env.lerd_override value:\n%s", got)
+	}
+}

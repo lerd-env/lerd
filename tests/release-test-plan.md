@@ -324,6 +324,9 @@ Then the ways in that are not a terminal:
 - [ ] The Linux application entry cold-starts lerd and reports its progress
 - [ ] macOS: the Lerd app's splash reads the same stream
 - [ ] `lerd install` with no terminal asks nothing about the desktop app
+- [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443`, no
+      `/etc/sysctl.d/99-lerd-ports.conf` and the limit back at 1024, `lerd install`
+      leaves both alone and nginx is published on 18443
 
 ---
 
@@ -356,7 +359,9 @@ lerd setup --all --skip-open
       wizard slugs the name as you type, and linking a folder with spaces in
       its name puts dashes in the domain, **200**
 - [ ] With nvm as the Node manager and a `prefix` set in `~/.npmrc`, `lerd
-      setup --all` runs every npm step, and `~/.npmrc` is left untouched
+      setup --all` runs every npm step, and `~/.npmrc` is left untouched;
+      with Node management declined, `lerd npm` outside a project adds no
+      version to nvm
 - [ ] On a project whose packages want a service (Redis, Meilisearch), the setup
       wizard suggests one, naming the package, and puts forward the one this
       machine already runs. A linked site shows the same as a Suggested card on
@@ -671,6 +676,12 @@ Removing a service and what it leaves behind:
       runs `lerd service domain mysql` starts, setting and removing it
 - [ ] `lerd service remove` and `lerd service stop` on a name lerd never
       installed fail with `unknown service`, and neither records the name
+- [ ] MCP `db restore` answers, `db restore_status` says done, and killing the
+      MCP server during a restore does not stop the load
+- [ ] `lerd env` on a host-proxy site whose name contains `lerd-` keeps that
+      domain in `APP_URL` while it moves service hosts to `127.0.0.1`
+- [ ] `lerd service domain mailpit vmmail` serves its web UI on that domain
+      and a WebSocket handshake to `/api/events` there answers 101
 
 ---
 
@@ -698,7 +709,8 @@ and `lerd idle timeout 1m` so each round takes a couple of minutes:
       dns and php-fpm, and the dashboard shows the moon and "N/M suspended"
 - [ ] A cold request to a sleeping site answers the app's own response in the
       wake time, **https → 200**, with no redirect: `curl -sk` without `-L`.
-      Record the time; mysql lands around 1.3–1.6s, redis around 0.5s
+      Record the time; mysql lands around 1.3–1.6s, redis around 0.5s.
+      An unregistered subdomain (`tenant.<site>.test`) wakes the site the same way
 - [ ] A cold `curl -X POST -d a=1` reaches the app with its body and gets the
       app's own answer (a 405 or 419 is fine), not a 307 and not the waking page
 - [ ] Fire a request the instant `lerd idle status` lists mysql, while its stop
@@ -843,6 +855,13 @@ The store's package layer sits under the definitions:
       `lerd worker start queue` refuses and says to start redis
 - [ ] With idle-suspend on, a file in `database/` ending in `-wal` written every
       15s does not keep the site awake, and saving a migration wakes it
+- [ ] With the queue running, changing `CACHE_STORE` or `QUEUE_CONNECTION` in
+      `.env` restarts it: a job dispatched to the new queue runs with no manual
+      `queue:stop` / `queue:start`, and a job already running finishes first
+- [ ] Opening sleeping Typesense Dashboard from the sidebar shows the waking
+      page, then the dashboard already logged in, not its login form
+- [ ] Linux: with `/run/current-system/sw/bin` present, as on NixOS, `lerd worker
+      start vite` writes it into the unit's `PATH` after `/usr/bin:/bin`
 
 ---
 
@@ -924,12 +943,21 @@ lerd worktree add -b feat-x
 - [ ] With `env_overrides` in `.lerd.yaml`, `lerd env` writes a `{{domain}}`
       value into the main checkout's `.env` resolved for the parent and leaves
       a value naming `{{branch}}` out, while a new worktree still gets both
-      resolved for its own domain; `lerd unsecure` then moves a `{{scheme}}`
-      value in the main checkout to `http`, and a connection key lerd writes for the
-      database, set by the map, is skipped in the main checkout with a line naming it
+      resolved for its own domain and keeps an `APP_URL` from the map through `lerd env`
+      run inside it; `lerd unsecure` then moves a `{{scheme}}` value in the main
+      checkout and the worktree's map-given `APP_URL` to `http` at once, with no wait
+      for the watcher, and a connection key lerd writes for the
+      database, set by the map, is skipped in the main checkout with a line naming it,
+      and an empty `APP_KEY` the map declares leaves the main checkout's working key in place
 - [ ] With a site at `<name>.test` and another at `admin.<name>.test`, removing a
       worktree of the first and then unlinking it leaves the second site's worktree
       vhost in place, still serving its own branch
+- [ ] A worktree's `.lerd.local.yaml` that lerd emptied to `{}` is written back as
+      plain YAML on the next change, not in braces
+- [ ] A plain `git worktree add` is named by its branch in the watcher log from
+      the first `Worktree added` line, never `detached-0000000`
+- [ ] On a site whose database name is 13 characters or longer, `lerd db:isolate`
+      in a worktree with a long branch creates a schema of at most 63 characters
 
 ---
 
@@ -938,6 +966,7 @@ lerd worktree add -b feat-x
 - [ ] `lerd pause demo` swaps in the landing page and stops workers; the landing
       page itself answers **200**
 - [ ] `lerd unpause demo` restores the vhost and restarts workers, **200**
+      (Resume on the landing page does the same and reloads into the site)
 - [ ] `lerd restart demo`, **200**
 - [ ] `lerd domain add foo` on a linked site, **200 on foo.test**
 - [ ] `lerd unlink` stops serving it (connection refused or 404, not a stale 200)
@@ -1014,6 +1043,20 @@ lerd worktree add -b feat-x
 - [ ] With `lerd lan:expose` on, a dashboard claim issued on `127.0.0.1:7073`
       and redeemed on `lerd.localhost` redirects to the requested page on
       `http://lerd.localhost`
+- [ ] Pausing a site from the dashboard closes the public share of its worktree,
+      and resuming opens it again on the same port
+- [ ] A domain holding a shell character, such as `x$y`, is refused by `lerd
+      domain add` and by `lerd link` when `.lerd.yaml` declares it, and neither
+      registers it
+- [ ] A folder called `vm odd (copy)` links as `vm-odd-copy`, **200**
+- [ ] A domain holding a shell command, left in `sites.yaml` by a lerd older than
+      that refusal, is not run by a framework command naming `{{domain}}`
+- [ ] The dashboard refuses a LAN share of a branch that has no worktree, and
+      records no port for it
+- [ ] While exposed, nginx answers over IPv4 on both `127.0.0.1` and the LAN
+      address, not only over IPv6
+- [ ] `lerd start` starts its units one at a time: no more than two lerd units
+      finish starting inside any 150 ms window in `journalctl --user`
 
 ---
 
@@ -1334,6 +1377,9 @@ Other surfaces:
       the dashboard's System health pill stays Healthy, not Attention
 - [ ] With more than 50 notifications recorded, the bell lists them all, up to
       200, and its unread count goes past 50
+- [ ] On macOS, by hand, in the desktop app: the Profiler, full-screen Debug
+      and Tinker and a maximised plugin page start below the title strip with
+      their headers whole, and in a browser tab they still reach the top edge
 
 ---
 
@@ -1390,7 +1436,8 @@ Other surfaces:
       puts one back with every site serving **200** afterwards
 - [ ] `lerd tools:update` brings Composer, the Node manager and mkcert to the current pins
 - [ ] `lerd env:check`, `lerd env:override`, `lerd env:restore` round trip,
-      and the override file stays out of git without an edit to `.gitignore`
+      and the override file stays out of git without an edit to `.gitignore`;
+      an `APP_URL` it pins keeps its value through `lerd unsecure` and `lerd secure`
 - [ ] `lerd auth ssh` loads a key and `lerd composer` reaches a private repo
 - [ ] With no `~/.config/composer` and a global `auth.json` in `~/.composer`,
       `lerd composer` reads it, the way composer itself would
@@ -1417,6 +1464,9 @@ Other surfaces:
       `lerd start` has run, though tmpfs came back empty
 - [ ] `lerd status` lists podman by name and version only, and its card under
       System > Tools shows the version with no pill, hint or update button
+- [ ] The dashboard opened through a reverse proxy on a hostname of your own
+      updates live once `ui.trusted_origins` lists its address, any other
+      hostname stays refused, and `lerd doctor` names an entry it cannot use
 
 ---
 
@@ -1673,6 +1723,9 @@ skipped rather than quietly passing it.
 - [ ] With a second PHP version installed that no site uses and that is not
       the default, `lerd start` leaves its pool stopped and `lerd status`
       shows it as idle, not as a pool that is not running
+- [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443` and no
+      `com.lerd.port-forward-*` job, `lerd php:runtime native` moves nginx to the
+      host without a password, and a site answers **200** on 18443
 
 ## Phase 15 — plugins
 

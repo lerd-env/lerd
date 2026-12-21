@@ -541,16 +541,9 @@ func publishArgs(port string, redirected map[int]bool, lanCovered bool) []string
 	return []string{stripPrivilegedIPBind(port), held}
 }
 
-// stripIPv6PublishPorts normalises bracketed IPv6 PublishPort= lines for gvproxy,
-// which cannot bind both an IPv4 and an IPv6 address on the same port at once.
-//
-// Loopback IPv6 lines ("[::1]:3306:3306") are dropped: PairIPv6Binds always pairs
-// them with an IPv4 "127.0.0.1:" line that survives, so the published port lives on.
-//
-// Bind-all IPv6 lines ("[::]:80:80") have no IPv4 partner — PairIPv6Binds collapses a
-// bare/0.0.0.0 bind into the "[::]:" form only — so they are rewritten to "0.0.0.0:"
-// rather than dropped. Dropping them left LAN-exposed containers (lan.exposed: true,
-// where every publish ends up as "[::]:") with no published ports at all.
+// stripIPv6PublishPorts leaves gvproxy, which cannot bind both stacks on one port,
+// IPv4 lines only: a [::1] line is dropped for its 127.0.0.1 twin, while [::], alone
+// in a unit an older lerd wrote, becomes 0.0.0.0 so the port stays published.
 func stripIPv6PublishPorts(content string) string {
 	lines := strings.Split(content, "\n")
 	out := lines[:0]

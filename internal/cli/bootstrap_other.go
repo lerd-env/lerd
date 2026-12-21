@@ -4,7 +4,7 @@ package cli
 
 import "fmt"
 
-func runBootstrapSystem(string, bool) error {
+func runBootstrapSystem(string, bool, bool) error {
 	return fmt.Errorf("lerd bootstrap is only supported on Linux")
 }
 

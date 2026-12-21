@@ -44,6 +44,9 @@ check_out "8.1 [partial] lerd pause swaps in the landing page" 'paused' bash -c 
 check "pause stops both workers with one daemon-reload" at_most_one_reload "$t"
 expect_200 "$url"
 check_not "pause stops the site's workers" '^active$' systemctl --user is-active "lerd-queue-$name"
+# The page runs on the site's address, and reloads only when it may read this answer.
+check_out "8.2 [partial] the landing page may read the answer to its Resume" "allow-origin: $url.*\"ok\":true" curl -s -i -X POST -H "Origin: $url" -H 'Sec-Fetch-Site: cross-site' "http://127.0.0.1:7073/api/sites/$(site_host "$DEMO_DIR")/unpause"
+lerd pause "$name" </dev/null >/dev/null 2>&1
 t=$(journal_now)
 check "lerd unpause" lerd unpause "$name"
 check "unpause starts both workers with one daemon-reload" at_most_one_reload "$t"
@@ -168,6 +171,10 @@ rm -f "$jar"
 
 check "lerd lan:expose" lerd lan:expose
 check_out "lan:status reports exposed" 'expos' lerd lan:status
+for addr in 127.0.0.1 "$lan_ip"; do
+	check_out "8.44 nginx answers on IPv4 $addr while exposed" '^[1-5][0-9][0-9]$' \
+		curl -s -o /dev/null -w '%{http_code}' --retry 10 --retry-connrefused "http://$addr/"
+done
 claim_roundtrip() {
 	local back
 	back=$(curl -s -o /dev/null -w '%{redirect_url}' "http://127.0.0.1:7073/_lerd/claim?next=/_svc/x/")
@@ -454,3 +461,104 @@ nginx_conf_inode=$(stat -c %i "$nginx_conf")
 check "lerd start" lerd start
 check "8.34 [partial] lerd start rewrites nginx.conf without replacing it" test "$(stat -c %i "$nginx_conf")" = "$nginx_conf_inode"
 check "8.34 [partial] and nginx still reloads" podman exec lerd-nginx nginx -s reload
+
+# A public share only binds a port here, so this needs no tunnel and no account.
+# The dashboard holds the listeners, so it shares, pauses and resumes the site.
+cd "$DEMO_DIR" || exit 1
+swt="vms$(date +%s | tail -c 5)"
+swt_dir="$DEMO_DIR/$(basename "$DEMO_DIR")-$swt"
+dash() { curl -s --max-time 120 -X POST -H X-Lerd-CSRF:1 "$api/$1" | grep -q '"ok":true'; }
+share_base() { curl -s -X POST -H X-Lerd-CSRF:1 -H 'Content-Type: application/json' -d "{\"public_base_domain\":\"$1\"}" "$api/share-tools" | grep -q '"ok":true'; }
+swt_port() { site_entry "$(site_name "$DEMO_DIR")" | python3 -c 'import json, sys; print(next(iter((json.load(sys.stdin).get("worktree_public_ports") or {}).values()), ""))'; }
+resumed_share() {
+	local port
+	dash "sites/$host_name/public:share?branch=$swt" || return 1
+	port=$(swt_port)
+	[ -n "$port" ] && curl -s --max-time 30 -o /dev/null "http://127.0.0.1:$port/" || return 1
+	dash "sites/$host_name/pause" || return 1
+	! curl -s --max-time 10 -o /dev/null "http://127.0.0.1:$port/" || return 1
+	dash "sites/$host_name/unpause" || return 1
+	[ "$(swt_port)" = "$port" ] && wait_for 30 curl -s --max-time 10 -o /dev/null "http://127.0.0.1:$port/"
+}
+host_name=$(site_host "$DEMO_DIR")
+lerd worktree add -b "$swt" </dev/null >/dev/null 2>&1
+lerd worktree wait "$swt_dir" --timeout 10m </dev/null >/dev/null 2>&1
+check "a public base domain is set" share_base dev.example.com
+check "8.39 resuming a paused site opens its worktree's public share again on the same port" resumed_share
+dash "sites/$host_name/public:unshare?branch=$swt"
+share_base ""
+lerd worktree remove --force "$swt_dir" </dev/null >/dev/null 2>&1
+git branch -q -D "$swt" 2>/dev/null
+expect_200 "$url"
+
+check_out "lerd domain add refuses a shell character" 'invalid domain' lerd domain add 'x$y'
+odd_yaml=$PROJECTS/vmoddyaml
+mkdir -p "$odd_yaml/public" && echo "<?php echo 'ok';" >"$odd_yaml/public/index.php"
+printf 'domains:\n  - x$y\n' >"$odd_yaml/.lerd.yaml"
+check_out "lerd link refuses one declared in .lerd.yaml" 'invalid domain' bash -c "cd '$odd_yaml' && lerd link"
+check_not "8.40 neither domain is registered" 'x\$y' grep -F 'x$y' "$HOME/.local/share/lerd/sites.yaml"
+rm -rf "${PROJECTS:?}/vmoddyaml"
+
+odd_dir="$PROJECTS/vm odd (copy)"
+mkdir -p "$odd_dir/public" && echo "<?php echo 'ok';" >"$odd_dir/public/index.php"
+check "a folder with parentheses in its name links" bash -c "cd '$odd_dir' && lerd link"
+check_out "and leaves them out of its domain" '^vm-odd-copy\.' site_host "$odd_dir"
+expect_200 8.42 "$(site_url "$odd_dir")"
+(cd "$odd_dir" && lerd unlink </dev/null >/dev/null 2>&1)
+rm -rf "${PROJECTS:?}/vm odd (copy)"
+
+# A site linked before lerd refused such a domain keeps it in the registry.
+old_dir=$PROJECTS/vmolddomain
+old_fw=$HOME/.config/lerd/frameworks/vmolddomain.yaml
+mkdir -p "$old_dir/public" && echo "<?php echo 'ok';" >"$old_dir/public/index.php"
+touch "$old_dir/vmolddomain.txt"
+cat >"$old_fw" <<'EOF'
+name: vmolddomain
+label: Old domain
+public_dir: public
+detect:
+  - file: vmolddomain.txt
+commands:
+  - name: hello
+    label: Hello
+    command: echo ran for {{domain}}
+EOF
+(cd "$old_dir" && lerd link </dev/null >/dev/null 2>&1)
+check_out "a command gets the site's domain" 'ran for vmolddomain\.' bash -c "cd '$old_dir' && lerd run hello"
+sed -i 's/- vmolddomain\.\(test\|localhost\)$/- x$(id>marker).\1/' "$HOME/.local/share/lerd/sites.yaml"
+check_out "an older lerd's domain is in the registry" 'id>marker' grep -F 'x$(id>marker)' "$HOME/.local/share/lerd/sites.yaml"
+check_out "the command still runs" 'ran for' bash -c "cd '$old_dir' && lerd run hello"
+check "8.42 without running what the domain holds" test ! -e "$old_dir/marker"
+sed -i 's/- x$(id>marker)\./- vmolddomain./' "$HOME/.local/share/lerd/sites.yaml"
+(cd "$old_dir" && lerd unlink </dev/null >/dev/null 2>&1)
+rm -f "$old_fw"
+rm -rf "${PROJECTS:?}/vmolddomain"
+
+
+check_out "the dashboard refuses a LAN share of a branch without a worktree" 'no worktree for branch' curl -s --max-time 30 -X POST -H X-Lerd-CSRF:1 "$api/sites/$(site_host "$DEMO_DIR")/lan:share?branch=vmnobranch"
+check_not "8.43 and records no port for it" vmnobranch cat "$HOME/.local/share/lerd/worktree-lan-shares.yaml"
+
+# start_job_peak <since>: the most lerd units whose start job finished inside
+# any 150ms window. Fired at once they tipped the session bus over its fd limit.
+# lerd-ui and lerd-watcher start outside the queue, since they report ready.
+start_job_peak() {
+	journalctl --user --since "$1" -o json --no-pager 2>/dev/null | python3 -c '
+import json, sys
+done = []
+for line in sys.stdin:
+    d = json.loads(line)
+    u = d.get("USER_UNIT", "")
+    if d.get("JOB_TYPE") == "start" and d.get("JOB_RESULT") == "done" and u.startswith("lerd-") and u not in ("lerd-ui.service", "lerd-watcher.service"):
+        done.append((int(d["__REALTIME_TIMESTAMP"]), u))
+done.sort()
+peak = 0
+for i, (t, _) in enumerate(done):
+    peak = max(peak, len({u for s, u in done[i:] if s - t < 150000}))
+print("starts=%d peak=%d" % (len(done), peak))
+'
+}
+lerd stop </dev/null >/dev/null 2>&1
+t=$(journal_now)
+lerd start </dev/null >/dev/null 2>&1
+check_out "8.45 lerd start brings units up one at a time, never a burst" 'starts=[1-9][0-9]* peak=[12]$' start_job_peak "$t"
+expect_200 "$url"

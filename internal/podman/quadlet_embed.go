@@ -364,9 +364,9 @@ func BindForLAN(content string, lanExposed bool) string {
 	return strings.Join(lines, "\n")
 }
 
-// PairIPv6Binds normalises PublishPort lines for dual-stack reach:
-// 127.0.0.1:X gets paired with [::1]:X, bare/0.0.0.0:X is rewritten
-// to [::]:X. Idempotent; skipped when Network= is absent (pasta path).
+// PairIPv6Binds pairs 127.0.0.1:X with [::1]:X and turns 0.0.0.0:X and [::]:X into
+// one bare X: podman 6.2 opens [::] as IPv6 only, podman 5 rejects 0.0.0.0 beside it.
+// Idempotent; skipped when Network= is absent (pasta path).
 func PairIPv6Binds(content string) string {
 	hasNetwork := false
 	for _, line := range strings.Split(content, "\n") {
@@ -403,6 +403,7 @@ func PairIPv6Binds(content string) string {
 	}
 
 	out := make([]string, 0, len(lines)*2)
+	everyInterface := map[string]bool{}
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if !strings.HasPrefix(trimmed, "PublishPort=") {
@@ -410,6 +411,7 @@ func PairIPv6Binds(content string) string {
 			continue
 		}
 		value := strings.TrimPrefix(trimmed, "PublishPort=")
+		value = strings.TrimPrefix(value, "[::]:")
 		if strings.HasPrefix(value, "[") {
 			out = append(out, line)
 			if rest, ok := strings.CutPrefix(value, "[::1]:"); ok && !v4LoopbackPortSpecs[rest] {
@@ -423,11 +425,11 @@ func PairIPv6Binds(content string) string {
 		switch {
 		case !strings.ContainsRune(firstSeg, '.'), firstSeg == "0.0.0.0":
 			portSpec := strings.TrimPrefix(value, "0.0.0.0:")
-			if v6PortSpecs[portSpec] {
+			if everyInterface[portSpec] {
 				continue
 			}
-			v6PortSpecs[portSpec] = true
-			out = append(out, "PublishPort=[::]:"+portSpec)
+			everyInterface[portSpec] = true
+			out = append(out, "PublishPort="+portSpec)
 		case firstSeg == "127.0.0.1":
 			out = append(out, line)
 			portSpec := strings.TrimPrefix(value, "127.0.0.1:")

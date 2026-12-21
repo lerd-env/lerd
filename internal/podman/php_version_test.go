@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"sync"
 	"testing"
+	"time"
 )
 
 func resetPHPVerCache() {
@@ -119,5 +120,32 @@ func TestRefreshPHPVersion_unbuiltImageIsNoop(t *testing.T) {
 	phpVerMu.Unlock()
 	if ok {
 		t.Error("must not cache anything for an unbuilt image")
+	}
+}
+
+// The probe holds the shared systemd gate, so a podman run that hangs must be
+// killed at its deadline rather than block every unit job queued behind it.
+func TestRefreshPHPVersion_givesUpOnAHungProbe(t *testing.T) {
+	origID, origExec, origTimeout := imageIDFn, execCommand, phpProbeTimeout
+	t.Cleanup(func() {
+		imageIDFn, execCommand, phpProbeTimeout = origID, origExec, origTimeout
+		resetPHPVerCache()
+	})
+	resetPHPVerCache()
+
+	imageIDFn = func(string) string { return "sha256:aaa" }
+	execCommand = func(name string, arg ...string) *exec.Cmd { return exec.Command("sleep", "5") }
+	phpProbeTimeout = 50 * time.Millisecond
+
+	start := time.Now()
+	refreshPHPVersion("8.5")
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("a hung probe held on for %v, want it killed at the deadline", took)
+	}
+	phpVerMu.Lock()
+	got := phpVerCache["8.5"].patch
+	phpVerMu.Unlock()
+	if got != "" {
+		t.Errorf("cached %q from a probe that never answered", got)
 	}
 }

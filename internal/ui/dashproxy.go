@@ -586,7 +586,8 @@ func handleDashProxy(w http.ResponseWriter, r *http.Request) {
 		serveDashTokenLogin(w, r, svc, login, body)
 		return
 	}
-	if !dashProxyEligible(svc) {
+	handedOn := !dashProxyEligible(svc)
+	if handedOn && !dashboardHandedOn(svc) {
 		http.NotFound(w, r)
 		return
 	}
@@ -601,6 +602,10 @@ func handleDashProxy(w http.ResponseWriter, r *http.Request) {
 	// services) with the dashboard's injected credentials attached.
 	if !isLoopbackTarget(target.Hostname()) {
 		http.Error(w, fmt.Sprintf("dashboard for %s must be loopback", name), http.StatusBadGateway)
+		return
+	}
+	if handedOn {
+		serveHandOn(w, r, name, target)
 		return
 	}
 	// A dashboard served at its own path is reached there; what arrives here is

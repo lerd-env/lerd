@@ -2,11 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/envfile"
@@ -94,6 +97,11 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 		return fmt.Errorf("the database in %s is not on a lerd service, so this worktree cannot get its own", binding.File)
 	}
 	dbName := WorktreeDBName(parentDB, branch)
+	// A database recorded before names were capped keeps the name it has.
+	kept, isKept, _ := config.FindWorktreeDB(site.Name, branch)
+	if isKept && kept.Provider == "" && kept.Service == service {
+		dbName = kept.DBName
+	}
 	wtEnv := filepath.Join(wt.Path, binding.File)
 	readWorktree := worktreeEnvReader(binding, site.Path, wt.Path)
 
@@ -102,7 +110,7 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 			return err
 		}
 		p := plugins.ProviderOf(plugins.JobWorktreeDatabase)
-		if kept, ok, _ := config.FindWorktreeDB(site.Name, branch); ok && (kept.Provider != "" || p != nil) {
+		if isKept && (kept.Provider != "" || p != nil) {
 			return reconnectKeptDB(p, site, wt.Path, kept)
 		}
 		if p != nil {
@@ -345,10 +353,21 @@ func EnsureWorktreeIsolatedDB(site *config.Site, branch, worktreePath string) (b
 	return true, nil
 }
 
-// WorktreeDBName mirrors the projectDBName convention so a parent named
-// "acme_app" with branch "feat-x" becomes "acme_app_feat_x".
+// worktreeDBNameMax is PostgreSQL's identifier limit, one under MySQL's, so the
+// name a worktree gets works on either engine.
+const worktreeDBNameMax = 63
+
+// WorktreeDBName mirrors the projectDBName convention ("acme_app" + "feat-x" is
+// "acme_app_feat_x"). A name past the limit is cut and ends in a hash of the
+// full one, so long branches sharing a prefix still get databases of their own.
 func WorktreeDBName(parentDB, branch string) string {
-	return parentDB + "_" + config.SiteSlug(branch)
+	name := parentDB + "_" + config.SiteSlug(branch)
+	if len(name) <= worktreeDBNameMax {
+		return name
+	}
+	sum := sha256.Sum256([]byte(name))
+	suffix := "_" + hex.EncodeToString(sum[:4])
+	return strings.TrimRight(name[:worktreeDBNameMax-len(suffix)], "_") + suffix
 }
 
 func resolveCloneSource(site *config.Site, branch, source, parentDB string) string {

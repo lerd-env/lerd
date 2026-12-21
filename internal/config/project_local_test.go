@@ -227,3 +227,26 @@ func TestSaveProjectConfig_warnsWhenLocalSwallowsTheChange(t *testing.T) {
 		t.Errorf("unexpected warning on an ordinary save: %q", out.String())
 	}
 }
+
+// A local file lerd emptied reads back as {}, and must not leave every later
+// write in braces, whichever writer makes it.
+func TestLocalOverride_staysInBlockStyleAfterLerdEmptiesIt(t *testing.T) {
+	name := "acme-shared"
+	for want, write := range map[string]func(dir string) error{
+		"db_isolated: true\n":               func(dir string) error { return SetWorktreeDBIsolated(dir, true) },
+		"stripe:\n    project_name: acme\n": func(dir string) error { v := "acme"; return setLocalOverrideField(dir, "stripe", "project_name", &v) },
+	} {
+		dir := t.TempDir()
+		for _, v := range []*string{&name, nil} {
+			if err := setLocalOverrideField(dir, "stripe", "project_name", v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := write(dir); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(LocalOverridePath(dir)); string(got) != want {
+			t.Errorf("wrote %q, want %q", got, want)
+		}
+	}
+}

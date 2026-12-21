@@ -228,8 +228,8 @@ func TestSystemNodeBinDirs_nvmPartialDefaultAlias(t *testing.T) {
 	}
 }
 
-// A non version alias cannot be resolved without running nvm, so the newest
-// install stays the fallback rather than leaving the worker with no Node.
+// An alias that names nothing nvm has on disk leaves the newest install as the
+// fallback rather than leaving the worker with no Node.
 func TestSystemNodeBinDirs_nvmSymbolicDefaultAlias(t *testing.T) {
 	tmp := t.TempDir()
 	home := filepath.Join(tmp, "home")
@@ -440,6 +440,51 @@ func TestCommandUsesNode(t *testing.T) {
 	for _, c := range cases {
 		if got := CommandUsesNode(c.command); got != c.want {
 			t.Errorf("CommandUsesNode(%q) = %v, want %v", c.command, got, c.want)
+		}
+	}
+}
+
+// `nvm install --lts` leaves the default on lts/*, which names another alias
+// before it names a version, and `lerd npm` follows it through nvm itself.
+func TestNvmNodeBinDir_followsAliasesToTheirVersion(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("NVM_DIR", "")
+	for _, v := range []string{"v20.20.2", "v24.1.0"} {
+		dir := filepath.Join(home, ".nvm", "versions", "node", v, "bin")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, bin := range []string{"node", "npm"} {
+			if err := os.WriteFile(filepath.Join(dir, bin), []byte("#!/bin/sh\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	aliases := filepath.Join(home, ".nvm", "alias")
+	if err := os.MkdirAll(filepath.Join(aliases, "lts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, to := range map[string]string{
+		"lts/*": "lts/iron", "lts/iron": "v20.20.2", "work": "20", "loop": "loop", "lts/argon": "v4.9.1",
+	} {
+		if err := os.WriteFile(filepath.Join(aliases, name), []byte(to+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for def, want := range map[string]string{
+		"lts/*":     "v20.20.2",
+		"lts/iron":  "v20.20.2",
+		"work":      "v20.20.2",
+		"node":      "v24.1.0", // nvm's own name for the newest install
+		"loop":      "v24.1.0",
+		"lts/argon": "v24.1.0", // names a version that is not installed
+	} {
+		if err := os.WriteFile(filepath.Join(aliases, "default"), []byte(def+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := nvmNodeBinDir(); got != filepath.Join(home, ".nvm", "versions", "node", want, "bin") {
+			t.Errorf("default %q resolved to %q, want %s", def, got, want)
 		}
 	}
 }

@@ -18,7 +18,7 @@
     "vitepress": "^1.6.4"
   },
   "overrides": {
-    "vite": "^6.4.5",
+    "vite": "^6.4.6",
     "esbuild": "^0.25.0",
     "postcss": "^8.5.10",
     "seroval": "^1.6.3",

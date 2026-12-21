@@ -73,7 +73,7 @@ func bootstrapTargetUser(flagUser string) string {
 // non-interactive halves of setup so a deb/rpm postinst can finish the install
 // without prompting, pairing with `lerd install --unattended`.
 func NewBootstrapCmd() *cobra.Command {
-	var system, trustCA, untrustCA, skipSudoers bool
+	var system, trustCA, untrustCA, skipSudoers, skipPorts bool
 	var user, caRoot string
 	cmd := &cobra.Command{
 		Use:   "bootstrap",
@@ -91,7 +91,7 @@ func NewBootstrapCmd() *cobra.Command {
 			case untrustCA:
 				return runBootstrapUntrustCA(caRoot)
 			default:
-				return runBootstrapSystem(bootstrapTargetUser(user), skipSudoers)
+				return runBootstrapSystem(bootstrapTargetUser(user), skipSudoers, skipPorts)
 			}
 		},
 	}
@@ -100,6 +100,8 @@ func NewBootstrapCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&untrustCA, "untrust-ca", false, "Remove lerd's CA from the system store (run on uninstall)")
 	cmd.Flags().BoolVar(&skipSudoers, "skip-sudoers", false,
 		"With --system, leave out the passwordless DNS grant (for installs that manage no DNS)")
+	cmd.Flags().BoolVar(&skipPorts, "skip-ports", false,
+		"With --system, leave the unprivileged port limit alone (for installs whose nginx ports are all 1024 or above)")
 	cmd.Flags().StringVar(&user, "user", "", "Target user for per-user settings (defaults to SUDO_USER)")
 	cmd.Flags().StringVar(&caRoot, "ca-root", "",
 		"CAROOT holding the CA to trust or untrust (defaults to the target user's ~/.local/share/mkcert)")

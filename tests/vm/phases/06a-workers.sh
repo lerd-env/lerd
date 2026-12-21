@@ -26,6 +26,16 @@ check "lerd worker start vite" lerd worker start vite
 check "vite is running" wait_for 30 unit_active "lerd-vite-$name"
 check "lerd worker stop vite" lerd worker stop vite
 check "6.4 worker start/stop for a non-queue worker" bash -c "! systemctl --user is-active --quiet lerd-vite-$name"
+# NixOS keeps bash in its profiles, not /usr/bin, so a host worker's PATH must
+# carry them. The guest fakes the system profile and drops it again after.
+if [ "$(uname)" != Linux ] || [ -e /run/current-system ] || ! sudo -n mkdir -p /run/current-system/sw/bin 2>/dev/null; then
+	skip "6.69 a NixOS profile dir joins a host worker's PATH" "needs Linux, passwordless sudo and no real NixOS profile"
+else
+	lerd worker start vite >/dev/null 2>&1
+	check "6.69 a NixOS profile dir joins a host worker's PATH" grep -q '/usr/bin:/bin:/run/current-system/sw/bin' "$HOME/.config/systemd/user/lerd-vite-$name.service"
+	lerd worker stop vite >/dev/null 2>&1
+	sudo -n rm -rf /run/current-system
+fi
 
 # Horizon and Reverb commands come from the package definitions once a project
 # requires the package. Horizon supersedes the plain queue worker, so they get
@@ -146,6 +156,22 @@ unit_down() { ! unit_active "$1"; }
 check "6.57 the watcher stops a worker running on a paused site" wait_for 180 unit_down "lerd-queue-$name"
 check "lerd unpause" lerd unpause "$name"
 check "and unpause brings it back" wait_for 30 unit_active "lerd-queue-$name"
+# The restart command leaves its note in the cache the new .env names, which the
+# running worker does not read, so a change of cache used to leave it running.
+store=$(sed -n 's/^CACHE_STORE=//p' .env)
+other=file; [ "$store" = file ] && other=database
+queue_unit=lerd-queue-$name # check has a name of its own, so a helper it runs can't read $name
+queue_pid() { systemctl --user show -p MainPID --value "$queue_unit"; }
+# The unpause just above restarts the queue itself, so wait until that is over.
+queue_steady() { local p; p=$(queue_pid); sleep 10; [ "$p" != 0 ] && [ "$p" = "$(queue_pid)" ]; }
+check "the queue has settled" wait_for 6 queue_steady
+old_pid=$(queue_pid)
+queue_replaced() { local p; p=$(queue_pid); [ "$p" != 0 ] && [ "$p" != "$old_pid" ]; }
+sed -i "s/^CACHE_STORE=.*/CACHE_STORE=$other/" .env
+check "6.67 [partial] a .env change that moves the cache restarts the queue" wait_for 60 queue_replaced
+old_pid=$(queue_pid)
+sed -i "s/^CACHE_STORE=.*/CACHE_STORE=$store/" .env
+check "and moving it back restarts it again" wait_for 60 queue_replaced
 
 check_out "6.25 [partial] queue:start's flags match its tune_command placeholders" '--tries' lerd queue:start --help
 check_out "6.26 [partial] a worker with a reload variant gets its reload toggle" 'reload' bash -c "cd '$wk' && lerd horizon:reload --help"
