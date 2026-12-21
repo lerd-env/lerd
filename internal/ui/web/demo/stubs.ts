@@ -633,6 +633,26 @@ function gitCheckouts(domain: string): unknown[] {
   ];
 }
 
+const envOverrides: Record<string, Record<string, string>> = {
+  'acme.test': { APP_REGION: 'global' }
+};
+
+function projectFor(domain: string) {
+  const site = (sites as Array<{ domain: string; path: string; project?: string }>).find((s) => s.domain === domain);
+  if (!site?.project) return { project: '', root: '', dir: site?.path ?? '', apps: [] };
+  const root = '/home/dev/code/orbit';
+  return {
+    project: 'orbit',
+    root,
+    dir: root,
+    apps: [
+      { name: 'orbit', site: 'orbit', path: '.', entry: true, values: { ADMIN_URL: '{{admin.url}}' } },
+      { name: 'admin', site: 'orbit-admin', path: 'apps/admin', values: { SITE_URL: '{{orbit.url}}' } },
+      { name: 'blog', site: 'orbit-blog', path: 'apps/blog' }
+    ]
+  };
+}
+
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -831,6 +851,12 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
     return commandRunSSE(decodeURIComponent(cmdRun[1]), decodeURIComponent(cmdRun[2]));
   const cmdList = path.match(/^\/api\/sites\/([^/]+)\/commands$/);
   if (cmdList) return jsonResponse({ commands: commandsFor(decodeURIComponent(cmdList[1])) });
+  // Orbit is one project of three apps; every other site is in none.
+  const projectMatch = path.match(/^\/api\/sites\/([^/]+)\/project$/);
+  if (projectMatch) return jsonResponse(projectFor(decodeURIComponent(projectMatch[1])));
+  const overridesMatch = path.match(/^\/api\/sites\/([^/]+)\/env-overrides$/);
+  if (overridesMatch && method === 'GET')
+    return jsonResponse({ values: envOverrides[decodeURIComponent(overridesMatch[1])] ?? {} });
   const doctorMatch = path.match(/^\/api\/sites\/([^/]+)\/doctor$/);
   if (doctorMatch) {
     // The doctor streams each check as it finishes, then the report, like the daemon.
@@ -840,6 +866,37 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
       `event: done\ndata: ${JSON.stringify(report)}\n\n`;
     return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
   }
+
+  // The questions Add an app and Add a site ask about a folder.
+  if (path === '/api/project/questions' && method === 'GET')
+    return jsonResponse({
+      dir: qs.get('dir') || '',
+      kind: 'framework',
+      kind_choice: false,
+      framework: 'laravel',
+      framework_label: 'Laravel 12',
+      php_version: '8.4',
+      php_installed: ['8.3', '8.4', '8.5'],
+      node_managed: true,
+      node_version: '22',
+      node_installed: ['22', '24'],
+      https_available: true,
+      secured: true,
+      database_options: [
+        { value: 'mysql', label: 'MySQL' },
+        { value: 'postgres', label: 'PostgreSQL' }
+      ],
+      database: 'mysql',
+      service_options: ['mailpit', 'meilisearch', 'redis'],
+      services: ['redis'],
+      frankenphp_offered: false,
+      frankenphp: false,
+      frankenphp_worker: false,
+      worker_options: ['queue', 'schedule'],
+      workers: ['queue']
+    });
+  if (/^\/api\/sites\/[^/]+\/service:linkable$/.test(path))
+    return jsonResponse({ services: ['mailpit', 'redis'], writes_env: true });
 
   // Managed host tools. The check re-reads the pins, which in the demo are the
   // ones already loaded, and an update applies the pin so the card that asked
