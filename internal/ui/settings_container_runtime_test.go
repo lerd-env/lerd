@@ -10,6 +10,7 @@ import (
 
 func postContainerRuntime(body string) string {
 	req := httptest.NewRequest(http.MethodPost, "/api/settings/container-runtime", strings.NewReader(body))
+	req.RemoteAddr = "127.0.0.1:5555"
 	rec := httptest.NewRecorder()
 	handleSettingsContainerRuntime(rec, req)
 	return rec.Body.String()
@@ -41,5 +42,20 @@ func TestSettingsContainerRuntimeRefusesAnUnknownMode(t *testing.T) {
 func TestContainerRuntimeAppliesOnAppleSiliconOnly(t *testing.T) {
 	if !containerRuntimeApplies("darwin", "arm64") || containerRuntimeApplies("darwin", "amd64") || containerRuntimeApplies("linux", "arm64") {
 		t.Error("Apple's runtime applies on Apple silicon macOS only")
+	}
+}
+
+// Switching installs software and stops every service, so a remote user without
+// full host control is refused before anything runs.
+func TestSettingsContainerRuntimeRefusesRemoteUsers(t *testing.T) {
+	prev := applyContainerRuntimeFn
+	t.Cleanup(func() { applyContainerRuntimeFn = prev })
+	applyContainerRuntimeFn = func(string) error { t.Fatal("a remote request must not switch"); return nil }
+	req := httptest.NewRequest(http.MethodPost, "/api/settings/container-runtime", strings.NewReader(`{"mode":"apple"}`))
+	req.RemoteAddr = "192.168.1.50:5555"
+	rec := httptest.NewRecorder()
+	handleSettingsContainerRuntime(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want 403", rec.Code)
 	}
 }

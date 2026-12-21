@@ -290,3 +290,36 @@ func TestAppleStateListsOncePerSweep(t *testing.T) {
 		t.Errorf("listed %d times for one sweep, want 1", calls)
 	}
 }
+
+// A container list cached before a start lacks the new IP, so the hosts file
+// written after the start reads Apple afresh.
+func TestAppleStartWritesTheNewIPToTheHostsFile(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	useAppleRuntime(t)
+	useFakePodman(t, map[string]bool{})
+	useFakeApple(t, nil)
+	if err := os.MkdirAll(filepath.Dir(config.ContainerHostsFile()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.ContainerHostsFile(), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mgr.WriteContainerUnit("lerd-mysql", mysqlServiceUnit()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := appleList(); err != nil {
+		t.Fatal(err)
+	}
+	started := appleContainer{}
+	started.Configuration.ID = "lerd-mysql"
+	started.Status.State = "running"
+	started.Status.Networks = []appleNetwork{{"192.168.64.9/24", "192.168.64.1"}}
+	appleListFn = func() ([]appleContainer, error) { return []appleContainer{started}, nil }
+	if err := Mgr.Start("lerd-mysql"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(config.ContainerHostsFile()); !strings.Contains(string(b), "192.168.64.9 lerd-mysql") {
+		t.Errorf("hosts file lacks the new IP:\n%s", b)
+	}
+}

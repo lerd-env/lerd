@@ -24,6 +24,11 @@ func handleSettingsContainerRuntime(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	// It installs software and stops every service, so only full host control may.
+	if !hasHostActionAuthority(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
 	var body struct {
 		Mode string `json:"mode"`
 	}

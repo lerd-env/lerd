@@ -137,7 +137,12 @@ func entityCommandArgs(service, image string, env []string, shellCmd string, int
 	}
 	// --entrypoint sh: client images (mc, rclone) make their tool the
 	// entrypoint, which would swallow the shell command as its own arguments.
-	args = append(args, "--network", "lerd", "--entrypoint", "sh")
+	// Apple has no lerd network; the hosts file gives the client the service names.
+	if appleServicesFn() {
+		args = append(args, "-v", config.ContainerHostsFile()+":/etc/hosts:ro", "--entrypoint", "sh")
+	} else {
+		args = append(args, "--network", "lerd", "--entrypoint", "sh")
+	}
 	for _, kv := range env {
 		args = append(args, "-e", kv)
 	}
@@ -150,7 +155,11 @@ func entityCmd(ctx context.Context, service, image string, env []string, shellCm
 	if svc := externalServiceFor(service); svc != nil {
 		return ExternalShell(ctx, svc, shellCmd)
 	}
-	return podman.UnitCmdContext(ctx, "lerd-"+service, entityCommandArgs(service, image, env, shellCmd, interactive)...)
+	args := entityCommandArgs(service, image, env, shellCmd, interactive)
+	if image != "" && appleServicesFn() {
+		return podman.AppleCmdContext(ctx, args...)
+	}
+	return podman.UnitCmdContext(ctx, "lerd-"+service, args...)
 }
 
 // runEntityCommand runs one non-streaming declared command and returns its

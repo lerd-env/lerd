@@ -182,3 +182,17 @@ func TestAppleNetworkFindingPointsAtTheRestart(t *testing.T) {
 		t.Errorf("finding = %q, want the restart named", msg)
 	}
 }
+
+// A FrankenPHP site's running workers are found the instance-aware way and
+// stopped for the switch; its Stripe listener moves with the listeners instead.
+func TestRunningWorkersStopsWhatRunsButTheListener(t *testing.T) {
+	prevCollect, prevStop := collectRunningWorkersFn, stopWorkersFn
+	t.Cleanup(func() { collectRunningWorkersFn, stopWorkersFn = prevCollect, prevStop })
+	collectRunningWorkersFn = func(*config.Site) []string { return []string{"queue", "stripe", "horizon"} }
+	var stopped []string
+	stopWorkersFn = func(_ *config.Site, w []string) { stopped = w }
+	got := runningWorkers(config.Site{Name: "shop"})
+	if strings.Join(got, ",") != "queue,horizon" || strings.Join(stopped, ",") != "queue,horizon" {
+		t.Errorf("running = %v, stopped = %v", got, stopped)
+	}
+}

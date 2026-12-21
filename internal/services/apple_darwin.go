@@ -236,6 +236,8 @@ func startAppleUnit(name string, args []string) error {
 	if err := runPodmanFn(args); err != nil {
 		return fmt.Errorf("container run %s: %w", name, err)
 	}
+	// A list read while it started lacks its new IP, and the hosts file is built from it.
+	forgetAppleList()
 	// The new IP has to reach every container's hosts file before a dependent
 	// looks the service up.
 	return podman.WriteContainerHosts()

@@ -200,6 +200,18 @@ func TestEntityCommandArgs(t *testing.T) {
 	}
 }
 
+// Apple has no lerd network, so a client image reaches the service by the name
+// the shared hosts file maps to its IP.
+func TestEntityCommandArgsOnApple(t *testing.T) {
+	prev := appleServicesFn
+	appleServicesFn = func() bool { return true }
+	t.Cleanup(func() { appleServicesFn = prev })
+	joined := strings.Join(entityCommandArgs("rustfs", "docker.io/rclone/rclone:latest", nil, "tar-cmd", false), " ")
+	if strings.Contains(joined, "--network") || !strings.Contains(joined, ":/etc/hosts:ro --entrypoint sh") {
+		t.Errorf("apple run args = %s", joined)
+	}
+}
+
 // An action can override its entity's client image, so one entity lists
 // through one tool and streams archives through another.
 func TestActionRuntimeOverride(t *testing.T) {

@@ -124,14 +124,15 @@ var (
 		out, err := exec.Command("sysctl", "-n", "net.inet.ip.forwarding").Output()
 		return err != nil || strings.TrimSpace(string(out)) != "0"
 	}
-	appleInstalledFn      = func() bool { _, err := exec.LookPath(podman.AppleBin()); return err == nil }
-	installAppleRuntimeFn = installAppleRuntime
-	ensureMachineFn       = ensurePodmanForSwitch
-	stopUnitFn            = podman.StopUnit
-	listServicesFn        = podman.ListManagedServiceNames
-	nginxOnHostFn         = config.NginxOnHost
-	moveFrankenPHPSiteFn  = moveFrankenPHPSite
-	workerStopFn          = WorkerStopForSite
+	appleInstalledFn        = func() bool { _, err := exec.LookPath(podman.AppleBin()); return err == nil }
+	installAppleRuntimeFn   = installAppleRuntime
+	ensureMachineFn         = ensurePodmanForSwitch
+	stopUnitFn              = podman.StopUnit
+	listServicesFn          = podman.ListManagedServiceNames
+	nginxOnHostFn           = config.NginxOnHost
+	moveFrankenPHPSiteFn    = moveFrankenPHPSite
+	collectRunningWorkersFn = collectRunningWorkers
+	stopWorkersFn           = stopWorkersByName
 )
 
 // installAppleRuntime installs Apple's container CLI and its runtime through
@@ -244,6 +245,8 @@ func moveServices(mode string, plan runtimeSwitch) error {
 			}
 		}
 	}
+	// Dashboards that discover their engines read the hosts only once those are up.
+	serviceops.RefreshDiscoverFamilyConsumers()
 	// Restarting a worker rewrites its script for the runtime its container is on.
 	for _, f := range plan.franken {
 		if len(f.workers) > 0 {
@@ -256,17 +259,9 @@ func moveServices(mode string, plan runtimeSwitch) error {
 // runningWorkers stops a FrankenPHP site's running workers for the switch and
 // returns them, since their scripts exec into the container on one runtime.
 func runningWorkers(s config.Site) []string {
-	proj, err := config.LoadProjectConfig(s.Path)
-	if err != nil || proj == nil {
-		return nil
-	}
-	var running []string
-	for _, w := range proj.Workers {
-		if serviceActiveFn(config.WorkerUnit(w, s.Name, "")) {
-			running = append(running, w)
-			_ = workerStopFn(s.Name, s.Path, w)
-		}
-	}
+	// The Stripe listener moves with the listeners, not with the site's workers.
+	running := slices.DeleteFunc(collectRunningWorkersFn(&s), func(w string) bool { return w == "stripe" })
+	stopWorkersFn(&s, running)
 	return running
 }
 
