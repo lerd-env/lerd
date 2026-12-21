@@ -404,11 +404,15 @@ func (e *idleEngine) OnActivity(key string) {
 		e.wakeServicesAsync([]string{name})
 		return
 	}
-	e.wakeServicesAsync(e.sleepingFor(key))
+	sleeping := e.sleepingFor(key)
+	e.wakeServicesAsync(sleeping)
 	e.wakePluginProcessesAsync()
 	e.mu.Lock()
 	suspended := e.suspended[key]
 	e.mu.Unlock()
+	if len(sleeping) > 0 || suspended {
+		markNextRequestCold(key)
+	}
 	if !suspended {
 		return
 	}

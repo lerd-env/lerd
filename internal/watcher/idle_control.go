@@ -54,6 +54,10 @@ func forgetSiteState(site string) {
 		activityTracker.Forget(site)
 		_ = activityTracker.Save(config.IdleActivityFile())
 	}
+	reqBufMu.Lock()
+	delete(reqLastSeen, site)
+	delete(reqPendingCold, site)
+	reqBufMu.Unlock()
 }
 
 // parseControlMsg splits a control datagram into a verb and its optional
