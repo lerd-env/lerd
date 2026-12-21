@@ -26,19 +26,22 @@ const plan = (extra: object) => ({
   ...extra
 });
 
-// Domains whose main checkout was pulled, so its badge and plan stop asking for one.
+type Checkout = { path: string; branch: string; behind: number };
+
+// Paths of the checkouts that were pulled, so their badge and plan stop asking for one.
 const pulled = new Set<string>();
-const behind = (domain: string) => (pulled.has(domain) ? 0 : 1);
 
 // checkouts gives a site's git badges. A branch both ahead and behind cannot be
-// pulled, so the main one is only behind.
-function checkouts(site: Record<string, unknown> | undefined): unknown[] {
+// pulled, so each one is only behind.
+function checkouts(site: Record<string, unknown> | undefined): Checkout[] {
   if (!site) return [];
-  const clean = { staged: 0, modified: 1, untracked: 0, conflicted: 0, ahead: 0, behind: 0, upstream: true };
+  const clean = { staged: 0, modified: 1, untracked: 0, conflicted: 0, ahead: 0, upstream: true };
+  const behind = (path: string) => (pulled.has(path) ? 0 : 1);
+  const root = site.path as string;
   const worktrees = (site.worktrees ?? []) as Array<{ branch: string; path: string }>;
   return [
-    { ...clean, staged: 1, modified: 3, untracked: 1, behind: behind(site.domain as string), branch: site.branch || 'main', path: site.path, main: true },
-    ...worktrees.map((w) => ({ ...clean, branch: w.branch, path: w.path, main: false }))
+    { ...clean, staged: 1, modified: 3, untracked: 1, behind: behind(root), branch: (site.branch as string) || 'main', path: root, main: true },
+    ...worktrees.map((w) => ({ ...clean, behind: behind(w.path), branch: w.branch, path: w.path, main: false }))
   ];
 }
 
@@ -51,25 +54,27 @@ function diff(qs: URLSearchParams): unknown {
 
 // answerGit answers a git request about a site, and null for any other.
 export function answerGit(sites: Array<Record<string, unknown>>, path: string, qs: URLSearchParams): Response | null {
-  const domain = qs.get('domain') ?? '';
-  const site = sites.find((s) => s.domain === domain);
+  const site = sites.find((s) => s.domain === qs.get('domain'));
+  // The dialogs name a worktree by its branch, and the main checkout by none.
+  const all = checkouts(site);
+  const checkout = all.find((c) => c.branch === qs.get('branch')) ?? all[0];
   switch (path) {
     case '/api/sites/git-status':
-      return Response.json({ checkouts: checkouts(site) });
+      return Response.json({ checkouts: all });
     case '/api/sites/git-diff':
       return Response.json(diff(qs));
     case '/api/sites/branch-plan':
       return Response.json(plan({ target: 'a1b2c3d4' }));
     case '/api/sites/pull-plan':
-      return Response.json(plan({ behind: behind(domain), branch: qs.get('branch') || site?.branch, head: 'b2c3d4e5', target: 'a1b2c3d4' }));
+      return Response.json(plan({ behind: checkout?.behind, branch: checkout?.branch, head: 'b2c3d4e5', target: 'a1b2c3d4' }));
     case '/api/sites/branch-switch':
       if (site) site.branch = qs.get('branch') || site.branch;
       return streamed([`Switched to branch '${qs.get('branch')}'`]);
     case '/api/sites/pull':
-      pulled.add(domain);
+      if (checkout) pulled.add(checkout.path);
       return streamed(['Updating b2c3d4e5..a1b2c3d4', 'Fast-forward'], { ok: true, moved: true });
     case '/api/sites/pull-undo':
-      pulled.delete(domain);
+      if (checkout) pulled.delete(checkout.path);
       return streamed(['HEAD is now at b2c3d4e5']);
   }
   return null;

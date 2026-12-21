@@ -119,4 +119,13 @@ describe('git', () => {
     await expectDone(askGit('/api/sites/pull-undo?domain=acme.test'));
     expect((await main()).behind).toBe(1);
   });
+
+  it('pulls only the checkout asked for', async () => {
+    const row = sites.find((s) => s.worktrees?.length)!;
+    const behind = async () => (await askGit(`/api/sites/git-status?domain=${row.domain}`)!.json()).checkouts.map((c: Row) => c.behind);
+    const before = await behind();
+    await expectDone(askGit(`/api/sites/pull?domain=${row.domain}&branch=${row.worktrees[0].branch}`));
+    expect(await behind()).toEqual([before[0], 0, ...before.slice(2)]);
+    expect(before.slice(0, 2)).toEqual([1, 1]);
+  });
 });
