@@ -17,8 +17,11 @@ export default {
     sponsored: 'Sponsorisé par', dashAlt: 'Tableau de bord web de Lerd avec sites, services et workers',
   },
   video: {
-    label: 'Vidéo', h: ['Laravel Daily', 'présente Lerd 2.0.'],
-    lead: 'Povilas Korop présente Lerd 2.0 avec des exemples en PHP, Rust et Go, en anglais.', play: 'Voir la vidéo', close: 'Fermer la vidéo',
+    label: 'Vidéo', play: 'Voir la vidéo', close: 'Fermer la vidéo',
+  },
+  written: {
+    label: 'Ils parlent de Lerd', h: ["Ce que d'autres", 'ont écrit.'],
+    types: { article: 'Article', podcast: 'Podcast' }, covered: 'Ils en ont parlé',
   },
   lineup: {
     label: 'Au programme', h: ['Ce que vous obtenez', 'en une seule installation.'], tabs: 'Fonctionnalités', enlarge: 'Agrandir la capture {title}', stable: 'STABLE', new: 'NOUVEAU',

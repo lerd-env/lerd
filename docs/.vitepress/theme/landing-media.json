@@ -1,0 +1,297 @@
+{
+  "videos": [
+    {
+      "id": "B_eux-GzC8c",
+      "featured": [
+        "default",
+        "es"
+      ],
+      "channel": "Laravel Daily",
+      "title": "NEW Lerd 2.0: Local Server with PHP/Rust/Go Laravel Examples",
+      "length": "11:55",
+      "poster": "laravel-daily-lerd-2",
+      "heading": {
+        "en": [
+          "Laravel Daily",
+          "on Lerd 2.0."
+        ],
+        "pt": [
+          "Laravel Daily",
+          "apresenta o Lerd 2.0."
+        ],
+        "fr": [
+          "Laravel Daily",
+          "présente Lerd 2.0."
+        ],
+        "de": [
+          "Laravel Daily",
+          "über Lerd 2.0."
+        ],
+        "id": [
+          "Laravel Daily",
+          "tentang Lerd 2.0."
+        ],
+        "nl": [
+          "Laravel Daily",
+          "over Lerd 2.0."
+        ],
+        "tr": [
+          "Laravel Daily'den",
+          "Lerd 2.0 videosu."
+        ],
+        "zh": [
+          "Laravel Daily",
+          "介绍 Lerd 2.0。"
+        ],
+        "zh-TW": [
+          "Laravel Daily",
+          "介紹 Lerd 2.0。"
+        ],
+        "ja": [
+          "Laravel Daily による",
+          "Lerd 2.0 の紹介。"
+        ],
+        "ro": [
+          "Laravel Daily",
+          "despre Lerd 2.0."
+        ],
+        "it": [
+          "Laravel Daily",
+          "presenta Lerd 2.0."
+        ],
+        "pl": [
+          "Laravel Daily",
+          "o Lerd 2.0."
+        ],
+        "vi": [
+          "Laravel Daily",
+          "nói về Lerd 2.0."
+        ],
+        "hi": [
+          "Laravel Daily पर",
+          "Lerd 2.0।"
+        ],
+        "bn": [
+          "Laravel Daily-তে",
+          "Lerd 2.0।"
+        ]
+      },
+      "subtitle": {
+        "en": "Povilas Korop installs Lerd on a clean Mac, runs PHP, Rust and Go Laravel sites side by side, and ends with two AI agents working on separate worktrees with their own databases.",
+        "pt": "Povilas Korop instala o Lerd em um Mac limpo, roda sites Laravel em PHP, Rust e Go lado a lado e termina com dois agentes de IA trabalhando em worktrees separadas, cada um com seu próprio banco de dados.",
+        "fr": "Povilas Korop installe Lerd sur un Mac vierge, fait tourner côte à côte des sites Laravel en PHP, Rust et Go, et termine avec deux agents IA qui travaillent dans des worktrees séparés, chacun avec sa base de données.",
+        "de": "Povilas Korop installiert Lerd auf einem frischen Mac, betreibt Laravel-Sites in PHP, Rust und Go nebeneinander und lässt am Ende zwei KI-Agenten in getrennten Worktrees mit eigenen Datenbanken arbeiten.",
+        "id": "Povilas Korop menginstal Lerd di Mac yang masih bersih, menjalankan situs Laravel PHP, Rust, dan Go berdampingan, lalu menutup dengan dua agen AI yang bekerja di worktree terpisah dengan database masing-masing.",
+        "nl": "Povilas Korop installeert Lerd op een schone Mac, draait Laravel-sites in PHP, Rust en Go naast elkaar en sluit af met twee AI-agents die in aparte worktrees met hun eigen databases werken.",
+        "tr": "Povilas Korop, Lerd'i temiz bir Mac'e kuruyor, PHP, Rust ve Go ile yazılmış Laravel sitelerini yan yana çalıştırıyor ve sonunda iki yapay zekâ ajanını kendi veritabanları olan ayrı worktree'lerde çalıştırıyor.",
+        "zh": "Povilas Korop 在一台全新的 Mac 上安装 Lerd，同时运行 PHP、Rust 和 Go 的 Laravel 站点，最后让两个 AI 智能体在各自的 worktree 中工作，并使用各自的数据库。",
+        "zh-TW": "Povilas Korop 在一台全新的 Mac 上安裝 Lerd，同時執行 PHP、Rust 和 Go 的 Laravel 網站，最後讓兩個 AI 代理在各自的 worktree 中工作，並使用各自的資料庫。",
+        "ja": "Povilas Korop がまっさらな Mac に Lerd をインストールし、PHP、Rust、Go の Laravel サイトを並べて動かします。最後は 2 つの AI エージェントが、それぞれ専用のデータベースを持つ別々の worktree で作業します。",
+        "ro": "Povilas Korop instalează Lerd pe un Mac curat, rulează în paralel site-uri Laravel în PHP, Rust și Go și încheie cu doi agenți AI care lucrează în worktree-uri separate, fiecare cu baza lui de date.",
+        "it": "Povilas Korop installa Lerd su un Mac pulito, esegue fianco a fianco siti Laravel in PHP, Rust e Go e conclude con due agenti IA che lavorano in worktree separati, ognuno con il proprio database.",
+        "pl": "Povilas Korop instaluje Lerd na czystym Macu, uruchamia obok siebie strony Laravel w PHP, Rust i Go, a na koniec pokazuje dwóch agentów AI pracujących w osobnych worktree z własnymi bazami danych.",
+        "vi": "Povilas Korop cài Lerd trên một máy Mac mới tinh, chạy song song các trang Laravel bằng PHP, Rust và Go, rồi kết thúc với hai tác tử AI làm việc trên các worktree riêng, mỗi bên có cơ sở dữ liệu của mình.",
+        "hi": "Povilas Korop एक साफ़ Mac पर Lerd इंस्टॉल करते हैं, PHP, Rust और Go की Laravel साइटें साथ-साथ चलाते हैं, और अंत में दो AI एजेंट अलग-अलग worktree में अपने-अपने डेटाबेस के साथ काम करते हैं।",
+        "bn": "Povilas Korop একটি পরিষ্কার Mac-এ Lerd ইনস্টল করেন, PHP, Rust ও Go-এর Laravel সাইট পাশাপাশি চালান, আর শেষে দুটি AI এজেন্ট আলাদা worktree-তে নিজেদের ডেটাবেস নিয়ে কাজ করে।"
+      },
+      "chapters": [
+        {
+          "at": "1:31",
+          "title": {
+            "en": "Install on a clean Mac",
+            "pt": "Instalação em um Mac limpo",
+            "fr": "Installation sur un Mac vierge",
+            "de": "Installation auf einem frischen Mac",
+            "id": "Instalasi di Mac yang masih bersih",
+            "nl": "Installatie op een schone Mac",
+            "tr": "Temiz bir Mac'e kurulum",
+            "zh": "在全新的 Mac 上安装",
+            "zh-TW": "在全新的 Mac 上安裝",
+            "ja": "まっさらな Mac へのインストール",
+            "ro": "Instalare pe un Mac curat",
+            "it": "Installazione su un Mac pulito",
+            "pl": "Instalacja na czystym Macu",
+            "vi": "Cài đặt trên máy Mac mới tinh",
+            "hi": "साफ़ Mac पर इंस्टॉल",
+            "bn": "পরিষ্কার Mac-এ ইনস্টল"
+          }
+        },
+        {
+          "at": "2:30",
+          "title": {
+            "en": "PHP, Rust and Go sites side by side",
+            "pt": "Sites em PHP, Rust e Go lado a lado",
+            "fr": "Sites PHP, Rust et Go côte à côte",
+            "de": "PHP-, Rust- und Go-Sites nebeneinander",
+            "id": "Situs PHP, Rust, dan Go berdampingan",
+            "nl": "PHP-, Rust- en Go-sites naast elkaar",
+            "tr": "PHP, Rust ve Go siteleri yan yana",
+            "zh": "PHP、Rust 和 Go 站点并行运行",
+            "zh-TW": "PHP、Rust 和 Go 網站並行執行",
+            "ja": "PHP、Rust、Go のサイトを並べて動かす",
+            "ro": "Site-uri PHP, Rust și Go în paralel",
+            "it": "Siti PHP, Rust e Go fianco a fianco",
+            "pl": "Strony PHP, Rust i Go obok siebie",
+            "vi": "Các trang PHP, Rust và Go chạy song song",
+            "hi": "PHP, Rust और Go साइटें साथ-साथ",
+            "bn": "PHP, Rust ও Go সাইট পাশাপাশি"
+          }
+        },
+        {
+          "at": "6:10",
+          "title": {
+            "en": "Queue worker and Mailpit",
+            "pt": "Worker de fila e Mailpit",
+            "fr": "Worker de file et Mailpit",
+            "de": "Queue-Worker und Mailpit",
+            "id": "Queue worker dan Mailpit",
+            "nl": "Queue worker en Mailpit",
+            "tr": "Kuyruk worker'ı ve Mailpit",
+            "zh": "队列 worker 与 Mailpit",
+            "zh-TW": "佇列 worker 與 Mailpit",
+            "ja": "キューワーカーと Mailpit",
+            "ro": "Worker de coadă și Mailpit",
+            "it": "Worker della coda e Mailpit",
+            "pl": "Worker kolejki i Mailpit",
+            "vi": "Queue worker và Mailpit",
+            "hi": "क्यू वर्कर और Mailpit",
+            "bn": "কিউ ওয়ার্কার ও Mailpit"
+          }
+        },
+        {
+          "at": "7:35",
+          "title": {
+            "en": "N+1 detection, PHP vs Rust",
+            "pt": "Detecção de N+1, PHP vs Rust",
+            "fr": "Détection des N+1, PHP vs Rust",
+            "de": "N+1-Erkennung, PHP vs. Rust",
+            "id": "Deteksi N+1, PHP vs Rust",
+            "nl": "N+1-detectie, PHP vs Rust",
+            "tr": "N+1 tespiti, PHP ve Rust",
+            "zh": "N+1 检测，PHP 对比 Rust",
+            "zh-TW": "N+1 偵測，PHP 對比 Rust",
+            "ja": "N+1 の検出、PHP と Rust の比較",
+            "ro": "Detectarea N+1, PHP vs Rust",
+            "it": "Rilevamento N+1, PHP vs Rust",
+            "pl": "Wykrywanie N+1, PHP vs Rust",
+            "vi": "Phát hiện N+1, PHP so với Rust",
+            "hi": "N+1 की पहचान, PHP बनाम Rust",
+            "bn": "N+1 শনাক্তকরণ, PHP বনাম Rust"
+          }
+        },
+        {
+          "at": "9:04",
+          "title": {
+            "en": "Two AI agents on separate worktrees, separate databases",
+            "pt": "Dois agentes de IA em worktrees separadas, bancos de dados separados",
+            "fr": "Deux agents IA, worktrees et bases de données séparés",
+            "de": "Zwei KI-Agenten, getrennte Worktrees und Datenbanken",
+            "id": "Dua agen AI di worktree dan database terpisah",
+            "nl": "Twee AI-agents in aparte worktrees, aparte databases",
+            "tr": "Ayrı worktree ve veritabanlarında iki yapay zekâ ajanı",
+            "zh": "两个 AI 智能体，独立的 worktree 和数据库",
+            "zh-TW": "兩個 AI 代理，獨立的 worktree 和資料庫",
+            "ja": "2 つの AI エージェント、別々の worktree とデータベース",
+            "ro": "Doi agenți AI în worktree-uri separate, cu baze de date separate",
+            "it": "Due agenti IA in worktree separati, database separati",
+            "pl": "Dwóch agentów AI, osobne worktree i bazy danych",
+            "vi": "Hai tác tử AI, worktree và cơ sở dữ liệu riêng",
+            "hi": "दो AI एजेंट, अलग worktree और अलग डेटाबेस",
+            "bn": "দুটি AI এজেন্ট, আলাদা worktree ও আলাদা ডেটাবেস"
+          }
+        }
+      ]
+    },
+    {
+      "id": "BspV5IgnWWM",
+      "featured": [
+        "es"
+      ],
+      "channel": "Informática DP",
+      "title": "¡LERD 2.0! El nuevo entorno de desarrollo para LARAVEL con IA y GRATIS",
+      "length": "19:59",
+      "poster": "informatica-dp-lerd-2",
+      "heading": {
+        "es": [
+          "Lerd 2.0",
+          "en vídeo."
+        ]
+      },
+      "subtitle": {
+        "es": "Povilas Korop, de Laravel Daily, recorre Lerd 2.0 con ejemplos en PHP, Rust y Go, en inglés. Informática DP lo presenta en español."
+      },
+      "chapters": []
+    }
+  ],
+  "covered": [
+    {
+      "name": "php[architect]",
+      "url": "https://phparch.com/blog/lerd-the-herd-style-php-environment-i-actually-use-every-day-on-linux",
+      "logo": "php-architect.png"
+    },
+    {
+      "name": "Laravel Daily",
+      "url": "https://www.youtube.com/watch?v=B_eux-GzC8c",
+      "logo": "laravel-daily.svg",
+      "white": true
+    },
+    {
+      "name": "Laravel News",
+      "url": "https://laravel-news.com/lerd",
+      "logo": "laravel-news.svg"
+    },
+    {
+      "name": "The DropTimes",
+      "url": "https://www.thedroptimes.com/node/67891",
+      "logo": "the-droptimes.png"
+    }
+  ],
+  "written": [
+    {
+      "type": "article",
+      "title": "Lerd: The Herd-Style PHP Environment I Actually Use Every Day on Linux",
+      "author": "Eric Van Johnson",
+      "outlet": "php[architect]",
+      "date": "2026-11-30",
+      "url": "https://phparch.com/blog/lerd-the-herd-style-php-environment-i-actually-use-every-day-on-linux"
+    },
+    {
+      "type": "article",
+      "title": "A weekend with Lerd",
+      "author": "Jon Purvis",
+      "date": "2026-11-22",
+      "url": "https://jonathanpurvis.co.uk/a-weekend-with-lerd/"
+    },
+    {
+      "type": "podcast",
+      "title": "Why I'm ditching Docker for Lerd",
+      "author": "Scott Keck-Warren",
+      "outlet": "php[architect] Community Corner",
+      "date": "2026-11-18",
+      "url": "https://phparch.com/podcast/community-corner/episode/community-corner-podcast-why-im-ditching-docker-for-lerd-with-george-dumitrescu"
+    },
+    {
+      "type": "article",
+      "title": "Migrating from Laravel Herd to Lerd",
+      "author": "Jon Purvis",
+      "date": "2026-10-18",
+      "url": "https://jonathanpurvis.co.uk/migrating-from-laravel-herd-to-lerd/"
+    },
+    {
+      "type": "article",
+      "title": "Lerd: A Free, Open Source Herd Alternative for Linux and macOS",
+      "author": "George Dumitrescu",
+      "outlet": "Laravel News",
+      "date": "2026-08-18",
+      "url": "https://laravel-news.com/lerd"
+    },
+    {
+      "type": "article",
+      "title": "Lerd Uses Rootless Podman for Local PHP Development on Linux and macOS",
+      "author": "Allen Jason",
+      "outlet": "The DropTimes",
+      "date": "2026-05-20",
+      "url": "https://www.thedroptimes.com/node/67891"
+    }
+  ]
+}
