@@ -449,6 +449,7 @@ func TestCommandUsesNode(t *testing.T) {
 func TestNvmNodeBinDir_followsAliasesToTheirVersion(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("NVM_DIR", "")
 	for _, v := range []string{"v20.20.2", "v24.1.0"} {
 		dir := filepath.Join(home, ".nvm", "versions", "node", v, "bin")
