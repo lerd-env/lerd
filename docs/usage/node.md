@@ -114,7 +114,7 @@ A paused site does not hold its Node version, so a version only paused sites use
 
 A version pin like `24` means the newest Node 24 that is installed, so a newer patch only arrives when it is installed. The dashboard's Node page shows the full version behind each major and, when lerd manages Node, compares it with the releases published on nodejs.org. The list is cached for a day, and **Check for updates** on that page re-reads it right away.
 
-A major with a newer patch shows `24.22.3 available` with an **Update** button, and the System health card counts them in a **Node.js · N updates** pill. **Update all** in the page header, or that pill, lists them with a switch each and updates the ones left on, one at a time. From the terminal:
+A major with a newer patch shows `24.22.3 available` with an **Update** button, and the System health card counts them in an **N updates** pill in its Node.js section header. **Update all** in the page header, or that pill, lists them with a switch each and updates the ones left on, one at a time. From the terminal:
 
 ```bash
 lerd node:update        # every major with a newer patch
