@@ -3,6 +3,8 @@
 // before any store ever calls them. Everything below is fixtures + a tiny
 // in-memory mock backend so clicking around the demo behaves like the app.
 import version from './fixtures/version.json';
+import { answerProjects } from './projects';
+import { answerGit } from './git';
 import sitesFixture from './fixtures/sites.json';
 import servicesFixture from './fixtures/services.json';
 import presetsFixture from './fixtures/presets.json';
@@ -96,7 +98,6 @@ const ROUTES: Record<string, unknown> = {
     { name: 'before-migrate', created: '2026-12-06T15:39:50Z', service: 'mysql', family: 'mysql', database: 'acme', all_databases: false, dump_file: 'dump.sql.gz', compressed: true, size_bytes: 5150, site: 'acme', git_branch: 'main' },
     { name: 'auto-20261207-090308', created: '2026-12-07T09:03:08Z', service: 'mysql', family: 'mysql', database: 'acme', all_databases: false, dump_file: 'dump.sql.gz', compressed: true, size_bytes: 2631, site: 'acme', git_branch: 'main', auto: true, expires_at: '2026-12-14T09:03:08Z', runs_left: 7, estimated: true },
   ],
-  '/api/runs': { runs: [] },
   '/api/themes': { errors: [], themes: [] },
   '/api/notifications/target': {
     target: 'browser',
@@ -633,26 +634,6 @@ function gitCheckouts(domain: string): unknown[] {
   ];
 }
 
-const envOverrides: Record<string, Record<string, string>> = {
-  'acme.test': { APP_REGION: 'global' }
-};
-
-function projectFor(domain: string) {
-  const site = (sites as Array<{ domain: string; path: string; project?: string }>).find((s) => s.domain === domain);
-  if (!site?.project) return { project: '', root: '', dir: site?.path ?? '', apps: [] };
-  const root = '/home/dev/code/orbit';
-  return {
-    project: 'orbit',
-    root,
-    dir: root,
-    apps: [
-      { name: 'orbit', site: 'orbit', path: '.', entry: true, values: { ADMIN_URL: '{{admin.url}}' } },
-      { name: 'admin', site: 'orbit-admin', path: 'apps/admin', values: { SITE_URL: '{{orbit.url}}' } },
-      { name: 'blog', site: 'orbit-blog', path: 'apps/blog' }
-    ]
-  };
-}
-
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -690,6 +671,10 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
   }
 
   // Live (mutable) collections
+  const projectAnswer = answerProjects(sites as Array<Record<string, unknown>>, path, method, qs, init?.body);
+  if (projectAnswer) return projectAnswer;
+  const gitAnswer = answerGit(sites as Array<Record<string, unknown>>, path, qs);
+  if (gitAnswer) return gitAnswer;
   if (path === '/api/sites') return jsonResponse(sites);
   if (path === '/api/auto-snapshot') return jsonResponse(autoSnapshot);
   if (path === '/api/auto-snapshot/database' && method === 'POST') {
@@ -851,12 +836,6 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
     return commandRunSSE(decodeURIComponent(cmdRun[1]), decodeURIComponent(cmdRun[2]));
   const cmdList = path.match(/^\/api\/sites\/([^/]+)\/commands$/);
   if (cmdList) return jsonResponse({ commands: commandsFor(decodeURIComponent(cmdList[1])) });
-  // Orbit is one project of three apps; every other site is in none.
-  const projectMatch = path.match(/^\/api\/sites\/([^/]+)\/project$/);
-  if (projectMatch) return jsonResponse(projectFor(decodeURIComponent(projectMatch[1])));
-  const overridesMatch = path.match(/^\/api\/sites\/([^/]+)\/env-overrides$/);
-  if (overridesMatch && method === 'GET')
-    return jsonResponse({ values: envOverrides[decodeURIComponent(overridesMatch[1])] ?? {} });
   const doctorMatch = path.match(/^\/api\/sites\/([^/]+)\/doctor$/);
   if (doctorMatch) {
     // The doctor streams each check as it finishes, then the report, like the daemon.
@@ -871,7 +850,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (path === '/api/project/questions' && method === 'GET')
     return jsonResponse({
       dir: qs.get('dir') || '',
-      kind: 'framework',
+      kind: 'php',
       kind_choice: false,
       framework: 'laravel',
       framework_label: 'Laravel 12',
