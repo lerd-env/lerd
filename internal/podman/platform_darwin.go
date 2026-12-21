@@ -3,6 +3,7 @@
 package podman
 
 import (
+	"os/exec"
 	"runtime"
 	"strings"
 )
@@ -61,4 +62,20 @@ func PlatformPullArgs(image string) []string {
 // default driver serves.
 func UnitRunLogArgs() string {
 	return ""
+}
+
+const lostWriteAdvice = "free up disk space on the Mac and restart the Podman Machine"
+
+// imageStoreShell runs the script inside the Podman Machine, or returns nil
+// when there is no machine. /var holds the image store there, rootful or not.
+func imageStoreShell(script func(dir string) string) *exec.Cmd {
+	list, err := Run("machine", "list", "--format", "{{.Name}}")
+	if err != nil {
+		return nil
+	}
+	name := PickMachine(list)
+	if name == "" {
+		return nil
+	}
+	return Cmd("machine", "ssh", name, script("/var"))
 }
