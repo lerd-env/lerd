@@ -43,10 +43,8 @@ func RemovePodmanVM() error {
 	if err := ensurePodmanMachineRunning(); err != nil {
 		return fmt.Errorf("starting the Podman Machine to check what it holds: %w", err)
 	}
-	containers, _ := podman.Run("ps", "-a", "--format", "{{.Names}}")
-	volumes, _ := podman.Run("volume", "ls", "--format", "{{.Name}}")
-	if others := notLerds(strings.Fields(containers), strings.Fields(volumes)); len(others) > 0 {
-		return fmt.Errorf("the Podman Machine also holds %s, which lerd did not create: remove them first or keep the VM", strings.Join(others, ", "))
+	if err := holdsOnlyLerds(podman.Run); err != nil {
+		return err
 	}
 	_ = podman.Cmd("machine", "stop", name).Run()
 	if out, err := podman.Cmd("machine", "rm", "-f", name).CombinedOutput(); err != nil {
@@ -70,4 +68,21 @@ func notLerds(containers, volumes []string) []string {
 		}
 	}
 	return out
+}
+
+// holdsOnlyLerds refuses when the machine has containers or volumes lerd did not
+// create. A failed listing proves nothing about what is there, so it refuses too.
+func holdsOnlyLerds(run func(...string) (string, error)) error {
+	containers, err := run("ps", "-a", "--format", "{{.Names}}")
+	if err != nil {
+		return fmt.Errorf("listing the Podman Machine's containers: %w", err)
+	}
+	volumes, err := run("volume", "ls", "--format", "{{.Name}}")
+	if err != nil {
+		return fmt.Errorf("listing the Podman Machine's volumes: %w", err)
+	}
+	if others := notLerds(strings.Fields(containers), strings.Fields(volumes)); len(others) > 0 {
+		return fmt.Errorf("the Podman Machine also holds %s, which lerd did not create: remove them first or keep the VM", strings.Join(others, ", "))
+	}
+	return nil
 }
