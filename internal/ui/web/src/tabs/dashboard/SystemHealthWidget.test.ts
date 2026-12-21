@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/svelte';
+import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach } from 'vitest';
 import SystemHealthWidget from './SystemHealthWidget.svelte';
 import { status, type ToolStatus } from '$stores/status';
@@ -39,7 +39,7 @@ describe('SystemHealthWidget updates', () => {
   it('stays quiet while every Node version is current', () => {
     nodeVersionStatuses.set([{ major: '22', installed: '22.2.0', latest: '22.2.0', update_available: false }]);
     render(SystemHealthWidget);
-    expect(screen.queryByText(/Node\.js · /)).toBeNull();
+    expect(screen.queryByTitle(/Node\.js · /)).toBeNull();
   });
 
   it('stays quiet while every tool is current', () => {
@@ -61,14 +61,14 @@ describe('SystemHealthWidget updates', () => {
     status.set({ ...get(status), tools: [pending] });
     render(SystemHealthWidget);
 
-    expect(screen.getByText('Tools · 1 update')).toBeInTheDocument();
+    expect(screen.getByTitle('Tools · 1 update')).toHaveTextContent('1 update');
     expect(screen.queryByRole('button', { name: 'Tools · 1 update' })).toBeNull();
   });
 
   it('stays quiet while every PHP version is current', () => {
     status.set({ ...get(status), php_fpms: [{ version: '8.4', running: true }] as never });
     render(SystemHealthWidget);
-    expect(screen.queryByText(/PHP · /)).toBeNull();
+    expect(screen.queryByTitle(/PHP · /)).toBeNull();
   });
 
   it('counts the PHP versions with an update and opens the update dialog', async () => {
@@ -98,5 +98,30 @@ describe('SystemHealthWidget updates', () => {
     });
     render(SystemHealthWidget);
     expect(screen.getAllByLabelText('Base image updated')).toHaveLength(1);
+  });
+
+  it('puts each update pill in the header of its own section, not the card header', () => {
+    status.set({
+      ...get(status),
+      php_fpms: [{ version: '8.4', running: true, update_available: true }] as never,
+      tools: [pending]
+    });
+    nodeVersionStatuses.set([{ major: '24', installed: '24.1.0', latest: '24.2.0', update_available: true }]);
+    render(SystemHealthWidget);
+
+    for (const [title, name] of [
+      ['PHP-FPM', 'PHP · 1 update'],
+      ['Node.js', 'Node.js · 1 update'],
+      ['Tools', 'Tools · 1 update']
+    ]) {
+      const header = screen.getByText(title).parentElement as HTMLElement;
+      expect(within(header).getByRole('button', { name })).toHaveTextContent(/^1 update$/);
+    }
+  });
+
+  it('shows a Node update even when no site runs on Node', () => {
+    nodeVersionStatuses.set([{ major: '24', installed: '24.1.0', latest: '24.2.0', update_available: true }]);
+    render(SystemHealthWidget);
+    expect(screen.getByRole('button', { name: 'Node.js · 1 update' })).toBeInTheDocument();
   });
 });
