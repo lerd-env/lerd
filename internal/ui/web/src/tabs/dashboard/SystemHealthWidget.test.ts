@@ -125,3 +125,14 @@ describe('SystemHealthWidget updates', () => {
     expect(screen.getByRole('button', { name: 'Node.js · 1 update' })).toBeInTheDocument();
   });
 });
+
+describe('SystemHealthWidget container runtime', () => {
+  // Where the services run is shown where Apple's runtime exists at all.
+  it('names the runtime the services run on', async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ container_runtime: 'apple', container_runtime_applies: true }), { status: 200 })) as unknown as typeof fetch;
+    render(SystemHealthWidget);
+    expect(await screen.findByText('Container runtime')).toBeInTheDocument();
+    expect(screen.getByText('Apple')).toBeInTheDocument();
+  });
+});
