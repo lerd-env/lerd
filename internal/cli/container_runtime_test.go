@@ -21,6 +21,9 @@ func useContainerRuntimeSeams(t *testing.T, ready error, move func(mode string) 
 		return move(mode)
 	}
 	serviceActiveFn = func(string) bool { return false }
+	prevEnsure := ensureMachineFn
+	ensureMachineFn = func() error { moves = append(moves, "machine"); return nil }
+	t.Cleanup(func() { ensureMachineFn = prevEnsure })
 	prevNeeds, prevPark := liveMachineNeedsFn, parkMachineFn
 	liveMachineNeedsFn = func() []string { return nil }
 	parkMachineFn = func() { moves = append(moves, "park") }
@@ -62,6 +65,26 @@ func TestApplyContainerRuntimeMovesBackOnFailure(t *testing.T) {
 	}
 	if got := strings.Join(*moves, ","); got != "apple,podman" {
 		t.Errorf("moves = %s, want apple then back to podman", got)
+	}
+}
+
+// A switch back to podman brings its machine up first, creating it when the
+// user removed it while services ran on Apple.
+func TestApplyContainerRuntimeToPodmanEnsuresTheMachine(t *testing.T) {
+	moves := useContainerRuntimeSeams(t, nil, func(string) error { return nil })
+	cfg, _ := config.LoadGlobal()
+	cfg.Container.Runtime = config.ContainerRuntimeApple
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !config.AppleContainers() {
+		t.Skip("Apple containers exist only on Apple silicon macOS")
+	}
+	if err := ApplyContainerRuntime(config.ContainerRuntimePodman); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(*moves, ","); got != "machine,podman" {
+		t.Errorf("moves = %s, want the machine ensured before the move", got)
 	}
 }
 

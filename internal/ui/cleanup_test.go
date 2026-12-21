@@ -12,11 +12,12 @@ import (
 
 func stubDisk(t *testing.T, inspect func() (cleanup.Plan, error), apply func(cleanup.Plan) (int, int64)) {
 	t.Helper()
-	origInspect, origApply := inspectDisk, applyDisk
+	origInspect, origApply, origVM := inspectDisk, applyDisk, podmanVMDiskBytesFn
 	inspectDisk, applyDisk = inspect, apply
+	podmanVMDiskBytesFn = func() int64 { return 0 }
 	invalidateDiskCache()
 	t.Cleanup(func() {
-		inspectDisk, applyDisk = origInspect, origApply
+		inspectDisk, applyDisk, podmanVMDiskBytesFn = origInspect, origApply, origVM
 		invalidateDiskCache()
 	})
 }
@@ -127,5 +128,35 @@ func TestDiskGetServesPreview(t *testing.T) {
 	}
 	if !snap.Available || snap.ReclaimableBytes != 7 {
 		t.Errorf("snapshot: got %+v", snap)
+	}
+}
+
+// On Apple's runtime the Podman Machine's disk is reported on its own, and only
+// a request with dashboard-control authority may remove it.
+func TestDiskPodmanVMIsReportedAndRemovable(t *testing.T) {
+	stubDisk(t, func() (cleanup.Plan, error) { return cleanup.Plan{}, nil }, cleanup.Apply)
+	podmanVMDiskBytesFn = func() int64 { return 33 << 30 }
+	if got := scanDisk().PodmanVMBytes; got != 33<<30 {
+		t.Errorf("PodmanVMBytes = %d", got)
+	}
+	prev := removePodmanVMFn
+	t.Cleanup(func() { removePodmanVMFn = prev })
+	removed := 0
+	removePodmanVMFn = func() error { removed++; return nil }
+
+	req := httptest.NewRequest(http.MethodPost, "/api/disk/podman-vm", nil)
+	req.RemoteAddr = "192.168.1.50:5555"
+	rec := httptest.NewRecorder()
+	handleDiskPodmanVM(rec, req)
+	if rec.Code != http.StatusForbidden || removed != 0 {
+		t.Fatalf("a LAN request must be refused, got %d and %d removals", rec.Code, removed)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/disk/podman-vm", nil)
+	req.RemoteAddr = "127.0.0.1:5555"
+	rec = httptest.NewRecorder()
+	handleDiskPodmanVM(rec, req)
+	if rec.Code != http.StatusOK || removed != 1 {
+		t.Errorf("status %d, removals %d", rec.Code, removed)
 	}
 }

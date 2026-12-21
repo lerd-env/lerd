@@ -79,6 +79,12 @@ func ApplyContainerRuntime(mode string) error {
 			return err
 		}
 	}
+	// The Podman Machine may have been removed while services were on Apple.
+	if mode == config.ContainerRuntimePodman {
+		if err := ensureMachineFn(); err != nil {
+			return err
+		}
+	}
 	plan := planRuntimeSwitch()
 	for _, unit := range plan.running {
 		_ = podman.StopUnit(unit)
@@ -107,6 +113,7 @@ var (
 	appleRuntimeStatusFn    = func() error { return podman.AppleCmd("system", "status").Run() }
 	appleInstalledFn        = func() bool { _, err := exec.LookPath(podman.AppleBin()); return err == nil }
 	installAppleRuntimeFn   = installAppleRuntime
+	ensureMachineFn         = ensurePodmanMachineRunning
 )
 
 // installAppleRuntime installs Apple's container CLI and its runtime through

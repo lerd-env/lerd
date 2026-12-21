@@ -445,6 +445,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/stats", withCORS(handleStats))
 	mux.HandleFunc("/api/stats/history", withCORS(handleStatsHistory))
 	mux.HandleFunc("/api/disk", withCORS(handleDisk))
+	mux.HandleFunc("/api/disk/podman-vm", withCORS(handleDiskPodmanVM))
 	mux.HandleFunc("/api/xdebug/", withCORS(publishAfter(handleXdebugAction, eventbus.KindStatus)))
 	mux.HandleFunc("/api/lerd/start", withCORS(handleLerdStart))
 	mux.HandleFunc("/api/idle/services-suggestion", withCORS(handleIdleServicesSuggestion))
