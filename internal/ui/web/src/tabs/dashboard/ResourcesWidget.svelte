@@ -142,6 +142,7 @@
                 <button
                   type="button"
                   class="justify-self-start text-left whitespace-nowrap px-2.5 py-1 text-sm font-semibold tabular-nums text-gray-900 dark:text-white border border-gray-200 dark:border-lerd-border hover:bg-gray-50 dark:hover:bg-white/5 transition-colors rounded-md"
+                  aria-label={`${m.dashboard_disk_usedByLerd()} ${formatBytes($disk.used_by_lerd_bytes)}`}
                   onclick={() => openDisk('used')}
                 >
                   {formatBytes($disk.used_by_lerd_bytes)}

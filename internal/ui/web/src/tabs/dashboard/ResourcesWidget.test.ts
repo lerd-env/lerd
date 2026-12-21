@@ -100,6 +100,13 @@ describe('ResourcesWidget disk block', () => {
     expect(getByText(/215 MB more held by running containers/)).toBeTruthy();
   });
 
+  // The label sits outside the button, so the button has to say it as well.
+  it('names the disk button by its label and size', () => {
+    disk.set(snap({ used_by_lerd_bytes: 5 * 1024 ** 3 }));
+    const { getByRole } = render(ResourcesWidget);
+    expect(getByRole('button', { name: 'Disk 5.00 GB' })).toBeTruthy();
+  });
+
   it('keeps the owner split off the card and shows it on the reclaim tab', async () => {
     disk.set(
       snap({

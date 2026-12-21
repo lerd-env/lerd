@@ -62,6 +62,20 @@ describe('DiskModal', () => {
     expect(getByText('Reclaim')).toBeTruthy();
   });
 
+  it('moves between the tabs with the arrow, Home and End keys', async () => {
+    const { getByRole } = render(DiskModal, { props: props([img()]) });
+    const usage = getByRole('tab', { name: 'Disk used by Lerd' });
+    const reclaim = getByRole('tab', { name: 'Reclaim disk' });
+    expect([usage.tabIndex, reclaim.tabIndex]).toEqual([0, -1]);
+    usage.focus();
+    for (const [key, on] of [['ArrowRight', reclaim], ['ArrowLeft', usage], ['End', reclaim], ['Home', usage]] as const) {
+      await fireEvent.keyDown(document.activeElement!, { key });
+      expect(on.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(on);
+    }
+    expect([usage.tabIndex, reclaim.tabIndex]).toEqual([0, -1]);
+  });
+
   it('shows a refresh that failed in place of the lists, with Retry', () => {
     const { getByText, queryByText } = render(DiskModal, {
       props: props([img()], { stale: true, onretry: () => {} })
