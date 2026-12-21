@@ -392,17 +392,15 @@ func (e *idleEngine) pruneStaleWorktrees(siteName string, detected map[string]bo
 	}
 }
 
-// OnActivity is called for every request that resolves to an idle key (a site
-// name, or a worktree key). It resumes a currently-suspended target immediately
-// (off the feed's hot path) and is a cheap no-op for the common case of one that
-// isn't suspended.
-func (e *idleEngine) OnActivity(key string) {
+// OnActivity resumes a suspended target or sleeping service for an idle key
+// (site name or worktree key) and reports whether anything was woken.
+func (e *idleEngine) OnActivity(key string) bool {
 	if e == nil {
-		return
+		return false
 	}
 	if name, ok := strings.CutPrefix(key, svcKeyPrefix); ok {
 		e.wakeServicesAsync([]string{name})
-		return
+		return false
 	}
 	sleeping := e.sleepingFor(key)
 	e.wakeServicesAsync(sleeping)
@@ -410,11 +408,9 @@ func (e *idleEngine) OnActivity(key string) {
 	e.mu.Lock()
 	suspended := e.suspended[key]
 	e.mu.Unlock()
-	if len(sleeping) > 0 || suspended {
-		markNextRequestCold(key)
-	}
+	woke := len(sleeping) > 0 || suspended
 	if !suspended {
-		return
+		return woke
 	}
 	// If a suspend is mid-flight (slow build), resume() below no-ops on the
 	// inFlight guard and this wake is dropped. That is fine: the activity already
@@ -424,9 +420,10 @@ func (e *idleEngine) OnActivity(key string) {
 		if wtPath := wtIndex.pathFor(site, wtBase); wtPath != "" {
 			e.resumeWorktree(site, wtBase, wtPath) // resumeWorktree runs its own goroutine
 		}
-		return
+		return true
 	}
 	e.resume(key) // resume runs its own goroutine
+	return true
 }
 
 // startResumeUntilClear runs the disable-path drain, tracked so wait() covers it.

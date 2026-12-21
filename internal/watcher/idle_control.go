@@ -30,7 +30,9 @@ func dispatchControl(msg string) {
 	case "activity":
 		if arg != "" && idleActive.Load() {
 			activityTracker.TouchSite(arg, time.Now())
-			idleEng.OnActivity(arg)
+			if idleEng.OnActivity(arg) {
+				markNextRequestCold(idleKeyToStatsKey(arg))
+			}
 			// Non-blocking coalesced refresh, so a slow/down lerd-ui can't stall
 			// the read loop.
 			publishSitesChanged()
@@ -55,8 +57,16 @@ func forgetSiteState(site string) {
 		_ = activityTracker.Save(config.IdleActivityFile())
 	}
 	reqBufMu.Lock()
-	delete(reqLastSeen, site)
-	delete(reqPendingCold, site)
+	for k := range reqLastSeen {
+		if reqstats.KeyBelongsTo(k, site) {
+			delete(reqLastSeen, k)
+		}
+	}
+	for k := range reqPendingCold {
+		if reqstats.KeyBelongsTo(k, site) {
+			delete(reqPendingCold, k)
+		}
+	}
 	reqBufMu.Unlock()
 }
 

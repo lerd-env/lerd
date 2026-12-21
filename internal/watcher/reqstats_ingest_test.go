@@ -119,7 +119,7 @@ func TestHandleAccessDatagram_WakingIdleSiteIsColdWithoutHistory(t *testing.T) {
 		t.Fatalf("OpenStore: %v", err)
 	}
 	prevAgg, prevResolve, prevStore := reqAggregator, siteForHost, reqStore
-	prevLastSeen, prevBuf, prevGap := reqLastSeen, reqBuf, coldGap
+	prevLastSeen, prevPending, prevBuf, prevGap := reqLastSeen, reqPendingCold, reqBuf, coldGap
 	prevTracker, prevEng, prevActive := activityTracker, idleEng, idleActive.Load()
 	prevResume := resumeWorkers
 	t.Cleanup(func() {
@@ -127,7 +127,7 @@ func TestHandleAccessDatagram_WakingIdleSiteIsColdWithoutHistory(t *testing.T) {
 			idleEng.wait()
 		}
 		reqAggregator, siteForHost, reqStore = prevAgg, prevResolve, prevStore
-		reqLastSeen, reqBuf, coldGap = prevLastSeen, prevBuf, prevGap
+		reqLastSeen, reqPendingCold, reqBuf, coldGap = prevLastSeen, prevPending, prevBuf, prevGap
 		activityTracker, idleEng = prevTracker, prevEng
 		idleActive.Store(prevActive)
 		resumeWorkers = prevResume
@@ -149,6 +149,7 @@ func TestHandleAccessDatagram_WakingIdleSiteIsColdWithoutHistory(t *testing.T) {
 	reqAggregator = reqstats.New(resolve)
 	reqStore = store
 	reqLastSeen = map[string]time.Time{}
+	reqPendingCold = map[string]time.Time{}
 	reqBuf = nil
 	coldGap = 30 * time.Minute
 	activityTracker = idle.NewTracker(resolve)
@@ -211,7 +212,7 @@ func TestHandleAccessDatagram_WakingSleepingServiceIsColdWithoutHistory(t *testi
 		t.Fatalf("OpenStore: %v", err)
 	}
 	prevAgg, prevResolve, prevStore := reqAggregator, siteForHost, reqStore
-	prevLastSeen, prevBuf, prevGap := reqLastSeen, reqBuf, coldGap
+	prevLastSeen, prevPending, prevBuf, prevGap := reqLastSeen, reqPendingCold, reqBuf, coldGap
 	prevTracker, prevEng, prevActive := activityTracker, idleEng, idleActive.Load()
 	prevWake, prevRestore := wakeServices, restoreServiceSites
 	t.Cleanup(func() {
@@ -219,7 +220,7 @@ func TestHandleAccessDatagram_WakingSleepingServiceIsColdWithoutHistory(t *testi
 			idleEng.wait()
 		}
 		reqAggregator, siteForHost, reqStore = prevAgg, prevResolve, prevStore
-		reqLastSeen, reqBuf, coldGap = prevLastSeen, prevBuf, prevGap
+		reqLastSeen, reqPendingCold, reqBuf, coldGap = prevLastSeen, prevPending, prevBuf, prevGap
 		activityTracker, idleEng = prevTracker, prevEng
 		idleActive.Store(prevActive)
 		wakeServices, restoreServiceSites = prevWake, prevRestore
@@ -239,6 +240,7 @@ func TestHandleAccessDatagram_WakingSleepingServiceIsColdWithoutHistory(t *testi
 	reqAggregator = reqstats.New(resolve)
 	reqStore = store
 	reqLastSeen = map[string]time.Time{}
+	reqPendingCold = map[string]time.Time{}
 	reqBuf = nil
 	coldGap = 30 * time.Minute
 	activityTracker = idle.NewTracker(resolve)
@@ -258,5 +260,231 @@ func TestHandleAccessDatagram_WakingSleepingServiceIsColdWithoutHistory(t *testi
 	reqBufMu.Unlock()
 	if snap, ok := reqAggregator.SiteSnapshot("shop"); ok && snap.Samples != 0 {
 		t.Fatalf("aggregator samples = %d after service wake, want 0", snap.Samples)
+	}
+}
+
+// A worktree wakes under site/<dir> (idle key) while timing records under
+// site/<branch> (stats key); the waking request must still be flagged cold.
+func TestHandleAccessDatagram_WakingIdleWorktreeIsColdWithoutHistory(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	idleResolve := func(h string) (string, bool) {
+		if h == "feature-auth.myapp.test" {
+			return wtKey("myapp", "myapp-feature-auth"), true
+		}
+		return "", false
+	}
+	statsResolve := func(h string) (string, bool) {
+		if h == "feature-auth.myapp.test" {
+			return reqstats.Key("myapp", "feature-auth"), true
+		}
+		return "", false
+	}
+	store, err := reqstats.OpenStore(filepath.Join(t.TempDir(), "reqstats.db"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	prevAgg, prevResolve, prevStore := reqAggregator, siteForHost, reqStore
+	prevLastSeen, prevPending, prevBuf, prevGap := reqLastSeen, reqPendingCold, reqBuf, coldGap
+	prevTracker, prevEng, prevActive := activityTracker, idleEng, idleActive.Load()
+	t.Cleanup(func() {
+		if idleEng != nil {
+			idleEng.wait()
+		}
+		reqAggregator, siteForHost, reqStore = prevAgg, prevResolve, prevStore
+		reqLastSeen, reqPendingCold, reqBuf, coldGap = prevLastSeen, prevPending, prevBuf, prevGap
+		activityTracker, idleEng = prevTracker, prevEng
+		idleActive.Store(prevActive)
+		store.Close()
+	})
+
+	siteForHost = statsResolve
+	reqAggregator = reqstats.New(statsResolve)
+	reqStore = store
+	reqLastSeen = map[string]time.Time{}
+	reqPendingCold = map[string]time.Time{}
+	reqBuf = nil
+	coldGap = 30 * time.Minute
+	activityTracker = idle.NewTracker(idleResolve)
+	idleEng = newIdleEngine(activityTracker)
+	idleEng.suspended[wtKey("myapp", "myapp-feature-auth")] = true
+	idleActive.Store(true)
+
+	wakeLine := []byte("<190>Jun 12 10:00:00 lerdaccess: feature-auth.myapp.test|200|1.120|GET|/login")
+	handleAccessDatagram(wakeLine)
+	idleEng.wait()
+
+	reqBufMu.Lock()
+	if len(reqBuf) != 1 || !reqBuf[0].Cold || reqBuf[0].Site != "myapp/feature-auth" {
+		reqBufMu.Unlock()
+		t.Fatalf("worktree wake record = %+v, want 1 cold record for myapp/feature-auth", reqBuf)
+	}
+	if len(reqPendingCold) != 0 {
+		reqBufMu.Unlock()
+		t.Fatalf("reqPendingCold not drained after worktree wake: %+v", reqPendingCold)
+	}
+	reqBufMu.Unlock()
+	if snap, ok := reqAggregator.SiteSnapshot("myapp/feature-auth"); ok && snap.Samples != 0 {
+		t.Fatalf("aggregator samples = %d after worktree cold wake, want 0", snap.Samples)
+	}
+
+	// Mark awake and send a follow-up request; it must count as warm.
+	idleEng.mu.Lock()
+	delete(idleEng.suspended, wtKey("myapp", "myapp-feature-auth"))
+	idleEng.mu.Unlock()
+
+	warmLine := []byte("<190>Jun 12 10:00:02 lerdaccess: feature-auth.myapp.test|200|0.035|GET|/login")
+	handleAccessDatagram(warmLine)
+
+	reqBufMu.Lock()
+	if len(reqBuf) != 2 || reqBuf[1].Cold {
+		reqBufMu.Unlock()
+		t.Fatalf("second worktree request must be warm (got %+v)", reqBuf)
+	}
+	reqBufMu.Unlock()
+	snap, ok := reqAggregator.SiteSnapshot("myapp/feature-auth")
+	if !ok || snap.Samples != 1 {
+		t.Fatalf("aggregator samples = %d (ok=%v), want 1 warm sample", snap.Samples, ok)
+	}
+}
+
+// An instance domain wakes the parent site's idle key while timing records under
+// site/@instance; the waking request must still be flagged cold.
+func TestHandleAccessDatagram_WakingIdleInstanceIsColdWithoutHistory(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	idleResolve := func(h string) (string, bool) {
+		if h == "admin.app.test" {
+			return "app", true
+		}
+		return "", false
+	}
+	statsResolve := func(h string) (string, bool) {
+		if h == "admin.app.test" {
+			return reqstats.InstanceKey("app", "", "admin"), true
+		}
+		return "", false
+	}
+	store, err := reqstats.OpenStore(filepath.Join(t.TempDir(), "reqstats.db"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	prevAgg, prevResolve, prevStore := reqAggregator, siteForHost, reqStore
+	prevLastSeen, prevPending, prevBuf, prevGap := reqLastSeen, reqPendingCold, reqBuf, coldGap
+	prevTracker, prevEng, prevActive := activityTracker, idleEng, idleActive.Load()
+	prevResume := resumeWorkers
+	t.Cleanup(func() {
+		if idleEng != nil {
+			idleEng.wait()
+		}
+		reqAggregator, siteForHost, reqStore = prevAgg, prevResolve, prevStore
+		reqLastSeen, reqPendingCold, reqBuf, coldGap = prevLastSeen, prevPending, prevBuf, prevGap
+		activityTracker, idleEng = prevTracker, prevEng
+		idleActive.Store(prevActive)
+		resumeWorkers = prevResume
+		store.Close()
+	})
+
+	resumeWorkers = func(*config.Site, []string) {}
+	siteForHost = statsResolve
+	reqAggregator = reqstats.New(statsResolve)
+	reqStore = store
+	reqLastSeen = map[string]time.Time{}
+	reqPendingCold = map[string]time.Time{}
+	reqBuf = nil
+	coldGap = 30 * time.Minute
+	activityTracker = idle.NewTracker(idleResolve)
+	idleEng = newIdleEngine(activityTracker)
+	idleEng.suspended["app"] = true
+	idleActive.Store(true)
+
+	wakeLine := []byte("<190>Jun 12 10:00:00 lerdaccess: admin.app.test|200|0.900|GET|/users")
+	handleAccessDatagram(wakeLine)
+	idleEng.wait()
+
+	reqBufMu.Lock()
+	if len(reqBuf) != 1 || !reqBuf[0].Cold || reqBuf[0].Site != "app/@admin" {
+		reqBufMu.Unlock()
+		t.Fatalf("instance wake record = %+v, want 1 cold record for app/@admin", reqBuf)
+	}
+	reqBufMu.Unlock()
+}
+
+// A pending cold flag older than coldGap (for instance from an earlier control
+// wake) expires, and forgetSiteState sweeps site, worktree, and instance keys.
+func TestPendingCold_ExpiresPastColdGapAndClearsOnForget(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	resolve := func(h string) (string, bool) {
+		if h == "app.test" {
+			return "app", true
+		}
+		return "", false
+	}
+	store, err := reqstats.OpenStore(filepath.Join(t.TempDir(), "reqstats.db"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	prevAgg, prevResolve, prevStore := reqAggregator, siteForHost, reqStore
+	prevLastSeen, prevPending, prevBuf, prevGap := reqLastSeen, reqPendingCold, reqBuf, coldGap
+	prevTracker := activityTracker
+	t.Cleanup(func() {
+		reqAggregator, siteForHost, reqStore = prevAgg, prevResolve, prevStore
+		reqLastSeen, reqPendingCold, reqBuf, coldGap = prevLastSeen, prevPending, prevBuf, prevGap
+		activityTracker = prevTracker
+		store.Close()
+	})
+
+	siteForHost = resolve
+	reqAggregator = reqstats.New(resolve)
+	reqStore = store
+	reqLastSeen = map[string]time.Time{}
+	reqPendingCold = map[string]time.Time{"app": time.Now().Add(-time.Hour)}
+	reqBuf = nil
+	coldGap = 30 * time.Minute
+	activityTracker = nil
+
+	ingestAccessRecord(reqstats.AccessRecord{
+		Host: "app.test", Method: "GET", URI: "/dash", Status: 200, RequestTime: 0.05,
+	})
+	reqBufMu.Lock()
+	if len(reqBuf) != 1 || reqBuf[0].Cold {
+		reqBufMu.Unlock()
+		t.Fatalf("stale pending cold flag should have expired (got %+v)", reqBuf)
+	}
+	reqBufMu.Unlock()
+
+	now := time.Now()
+	reqBufMu.Lock()
+	reqLastSeen["myapp"] = now
+	reqLastSeen["myapp/feature-auth"] = now
+	reqLastSeen["myapp/@admin"] = now
+	reqLastSeen["other"] = now
+	reqPendingCold["myapp"] = now
+	reqPendingCold["myapp/feature-auth"] = now
+	reqPendingCold["myapp/@admin"] = now
+	reqPendingCold["other"] = now
+	reqBufMu.Unlock()
+
+	forgetSiteState("myapp")
+
+	reqBufMu.Lock()
+	defer reqBufMu.Unlock()
+	for _, k := range []string{"myapp", "myapp/feature-auth", "myapp/@admin"} {
+		if _, ok := reqLastSeen[k]; ok {
+			t.Errorf("reqLastSeen still has %q after forgetSiteState", k)
+		}
+		if _, ok := reqPendingCold[k]; ok {
+			t.Errorf("reqPendingCold still has %q after forgetSiteState", k)
+		}
+	}
+	if _, ok := reqLastSeen["other"]; !ok {
+		t.Error("forgetSiteState removed unrelated site from reqLastSeen")
+	}
+	if _, ok := reqPendingCold["other"]; !ok {
+		t.Error("forgetSiteState removed unrelated site from reqPendingCold")
 	}
 }

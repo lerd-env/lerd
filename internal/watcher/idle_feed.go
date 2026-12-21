@@ -32,12 +32,12 @@ var reqAggregator *reqstats.Aggregator
 // one batch so a busy site isn't a transaction per request. Best-effort: a failed
 // open leaves it nil and the aggregator snapshot still drives the live panel.
 var (
-	reqStore    *reqstats.Store
-	reqBufMu    sync.Mutex
-	reqBuf      []reqstats.Record
-	lastPrune   time.Time
+	reqStore       *reqstats.Store
+	reqBufMu       sync.Mutex
+	reqBuf         []reqstats.Record
+	lastPrune      time.Time
 	reqLastSeen    = map[string]time.Time{} // per-site last request time, for cold-start detection
-	reqPendingCold = map[string]bool{}      // sites woken from idle whose next app request is a cold start
+	reqPendingCold = map[string]time.Time{} // stats keys woken from idle whose next app request is cold
 	coldGap        time.Duration            // a gap this long or longer marks the next request a cold start
 	// reqExcluded mirrors the store's route exclusions so the flush can sieve a
 	// silenced route out without a query per request. Refreshed on the save tick,
@@ -166,34 +166,50 @@ func disableIdle() {
 	idleEng.startResumeUntilClear()
 }
 
-// markNextRequestCold marks site so its next app-served request is recorded as
-// a cold start even when the site has no prior request history (for example,
-// a fresh site whose workers or services were idle-suspended before its first
-// request).
+// markNextRequestCold flags a stats key so its next app request counts as cold.
 func markNextRequestCold(site string) {
 	if site == "" {
 		return
 	}
 	reqBufMu.Lock()
-	reqPendingCold[site] = true
+	reqPendingCold[site] = time.Now()
 	reqBufMu.Unlock()
 }
 
-// handleAccessDatagram fans one nginx access datagram out to both consumers:
-// idle activity while idle-suspend is enabled (evaluated first so a request
-// that wakes an idle site flags its timing record as a cold start), and
-// request-timing stats always. A single datagram carries both signals in one
-// pipe-delimited record.
+// idleKeyToStatsKey maps an idle key (site or site/wtBase) to its stats key.
+func idleKeyToStatsKey(key string) string {
+	if strings.HasPrefix(key, svcKeyPrefix) {
+		return ""
+	}
+	if site, wtBase, isWt := splitWtKey(key); isWt {
+		for _, ref := range wtIndex.forSite(site) {
+			if ref.Base == wtBase {
+				return ref.statsKey()
+			}
+		}
+		return ""
+	}
+	return key
+}
+
+// handleAccessDatagram fans one nginx access datagram to idle-suspend and
+// request timing. Idle runs first so a request waking a site flags it cold.
 func handleAccessDatagram(b []byte) {
+	woke := false
 	if idleActive.Load() {
 		if host := idle.ParseAccessHost(b); host != "" {
 			if site := activityTracker.TouchHost(host, time.Now()); site != "" {
-				idleEng.OnActivity(site)
+				woke = idleEng.OnActivity(site)
 			}
 		}
 	}
 	if reqAggregator != nil {
 		if rec, ok := reqstats.ParseAccessRecord(b); ok {
+			if woke {
+				if statsKey, ok := siteForHost(rec.Host); ok {
+					markNextRequestCold(statsKey)
+				}
+			}
 			ingestAccessRecord(rec)
 		}
 	}
@@ -203,12 +219,9 @@ func handleAccessDatagram(b []byte) {
 // test can inject a resolver without a live site registry.
 var siteForHost = resolveHostToStatsKey
 
-// ingestAccessRecord fans one parsed access record out to the durable store and
-// the live aggregator. It flags a cold start (either a request that woke an
-// idle-suspended site/service, or the first request after the site sat idle
-// past coldGap) and keeps it out of the aggregator, whose snapshot feeds the
-// slow-route notifier and the doctor: a wake's inflated time must not trip
-// them, while the store still records it (marked cold, excluded from its timing).
+// ingestAccessRecord records one parsed request in the store and live
+// aggregator, keeping cold starts (idle wakes or gaps past coldGap) out of
+// the aggregator so wake latency never trips slow-route alerts.
 func ingestAccessRecord(rec reqstats.AccessRecord) {
 	appServed := reqstats.IsAppRequest(rec.Status, rec.URI, rec.SecondsToMillis())
 	site, resolved := siteForHost(rec.Host)
@@ -217,8 +230,11 @@ func ingestAccessRecord(rec reqstats.AccessRecord) {
 		now := time.Now()
 		reqBufMu.Lock()
 		last, seen := reqLastSeen[site]
-		wokeCold := reqPendingCold[site]
+		markedAt, wokeCold := reqPendingCold[site]
 		delete(reqPendingCold, site)
+		if wokeCold && coldGap > 0 && now.Sub(markedAt) >= coldGap {
+			wokeCold = false
+		}
 		cold = wokeCold || reqstats.IsColdStart(last, seen, now, coldGap)
 		reqLastSeen[site] = now
 		if reqStore != nil {
