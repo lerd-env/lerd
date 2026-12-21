@@ -16,6 +16,13 @@ export default {
     php: 'PHP 版本', services: '服务预设', frameworks: '框架定义', plugins: '社区插件',
     sponsored: '赞助商', dashAlt: 'Lerd 网页控制台，显示站点、服务和 worker',
   },
+  video: {
+    label: '视频', play: '播放视频', close: '关闭视频',
+  },
+  written: {
+    label: '关于 Lerd 的报道', h: ['其他人', '写了什么。'],
+    types: { article: '文章', podcast: '播客' }, covered: '媒体报道',
+  },
   lineup: {
     label: '功能一览', h: ['安装一次，', '就能得到这些。'], tabs: '功能', enlarge: '放大{title}截图', stable: '稳定', new: '新',
     items: {

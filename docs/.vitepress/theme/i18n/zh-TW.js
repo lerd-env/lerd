@@ -16,6 +16,13 @@ export default {
     php: 'PHP 版本', services: '服務預設', frameworks: '框架定義', plugins: '社群外掛',
     sponsored: '贊助商', dashAlt: 'Lerd 網頁儀表板，顯示網站、服務和 worker',
   },
+  video: {
+    label: '影片', play: '播放影片', close: '關閉影片',
+  },
+  written: {
+    label: '關於 Lerd 的報導', h: ['其他人', '寫了什麼。'],
+    types: { article: '文章', podcast: 'Podcast' }, covered: '媒體報導',
+  },
   lineup: {
     label: '功能一覽', h: ['安裝一次，', '就能得到這些。'], tabs: '功能', enlarge: '放大{title}截圖', stable: '穩定', new: '新',
     items: {

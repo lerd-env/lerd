@@ -16,6 +16,13 @@ export default {
     php: 'PHP-Versionen', services: 'Dienst-Presets', frameworks: 'Framework-Definitionen', plugins: 'Community-Plugins',
     sponsored: 'Gesponsert von', dashAlt: 'Lerd-Web-Dashboard mit Sites, Diensten und Workern',
   },
+  video: {
+    label: 'Video', play: 'Video ansehen', close: 'Video schließen',
+  },
+  written: {
+    label: 'Über Lerd', h: ['Was andere', 'geschrieben haben.'],
+    types: { article: 'Artikel', podcast: 'Podcast' }, covered: 'Berichtet haben',
+  },
   lineup: {
     label: 'Überblick', h: ['Das bekommen Sie', 'mit einer einzigen Installation.'], tabs: 'Funktionen', enlarge: 'Screenshot {title} vergrößern', stable: 'STABIL', new: 'NEU',
     items: {

@@ -16,6 +16,13 @@ export default {
     php: 'PHP-versies', services: 'dienst-presets', frameworks: 'framework-definities', plugins: 'communityplugins',
     sponsored: 'Gesponsord door', dashAlt: 'Webdashboard van Lerd met sites, diensten en workers',
   },
+  video: {
+    label: 'Video', play: 'Bekijk de video', close: 'Video sluiten',
+  },
+  written: {
+    label: 'Over Lerd', h: ['Wat anderen', 'schreven.'],
+    types: { article: 'Artikel', podcast: 'Podcast' }, covered: 'Besproken door',
+  },
   lineup: {
     label: 'Wat erin zit', h: ['Wat je krijgt', 'na één installatie.'], tabs: 'Functies', enlarge: 'Screenshot van {title} vergroten', stable: 'STABIEL', new: 'NIEUW',
     items: {

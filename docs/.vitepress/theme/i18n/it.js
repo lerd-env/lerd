@@ -16,6 +16,13 @@ export default {
     php: 'versioni di PHP', services: 'servizi pronti', frameworks: 'framework definiti', plugins: 'plugin della community',
     sponsored: 'Sponsorizzato da', dashAlt: 'Dashboard web di Lerd con siti, servizi e worker',
   },
+  video: {
+    label: 'Video', play: 'Guarda il video', close: 'Chiudi il video',
+  },
+  written: {
+    label: 'Hanno scritto di Lerd', h: ['Cosa hanno scritto', 'gli altri.'],
+    types: { article: 'Articolo', podcast: 'Podcast' }, covered: 'Ne hanno parlato',
+  },
   lineup: {
     label: 'Cosa include', h: ['Cosa ottieni', 'con una sola installazione.'], tabs: 'Funzionalità', enlarge: 'Ingrandisci lo screenshot di {title}', stable: 'STABILE', new: 'NUOVO',
     items: {

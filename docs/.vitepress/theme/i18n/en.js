@@ -19,6 +19,13 @@ export default {
     php: 'PHP versions', services: 'service presets', frameworks: 'framework definitions', plugins: 'community plugins',
     sponsored: 'Sponsored by', dashAlt: 'Lerd web dashboard with sites, services and workers',
   },
+  video: {
+    label: 'Video', play: 'Play the video', close: 'Close the video',
+  },
+  written: {
+    label: 'Written about Lerd', h: ['What others', 'wrote.'],
+    types: { article: 'Article', podcast: 'Podcast' }, covered: 'Covered by',
+  },
   lineup: {
     label: 'The lineup', h: ['What you get', 'after one install.'], tabs: 'Features', enlarge: 'Enlarge the {title} screenshot', stable: 'STABLE', new: 'NEW',
     items: {

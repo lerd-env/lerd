@@ -16,6 +16,13 @@ export default {
     php: 'PHP sürümü', services: 'hazır servis', frameworks: 'framework tanımı', plugins: 'topluluk eklentisi',
     sponsored: 'Sponsor', dashAlt: 'Siteler, servisler ve worker’larla Lerd web paneli',
   },
+  video: {
+    label: 'Video', play: 'Videoyu izle', close: 'Videoyu kapat',
+  },
+  written: {
+    label: 'Lerd hakkında', h: ['Başkalarının', 'yazdıkları.'],
+    types: { article: 'Makale', podcast: 'Podcast' }, covered: 'Yer verenler',
+  },
   lineup: {
     label: 'Neler var', h: ['Tek kurulumla', 'elde ettikleriniz.'], tabs: 'Özellikler', enlarge: '{title} ekran görüntüsünü büyüt', stable: 'KARARLI', new: 'YENİ',
     items: {
