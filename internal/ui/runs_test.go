@@ -132,6 +132,43 @@ func TestRunRegistryListsByDirectory(t *testing.T) {
 	}
 }
 
+// A monorepo's app picked as its main is linked under the folder it was picked
+// from, so the name reaches lerd link as its domain, and only as a host label.
+func TestRunArgvLinksUnderTheNameGiven(t *testing.T) {
+	dir := t.TempDir()
+	argv, _, _, err := runArgv("/usr/bin/lerd", RunRequest{Kind: runKindLink, Dir: dir, Name: "storefront"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"/usr/bin/lerd", "link", "--yes", "--", "storefront"}; strings.Join(argv, " ") != strings.Join(want, " ") {
+		t.Errorf("argv = %v, want %v", argv, want)
+	}
+	for _, name := range []string{"-x", "Store Front", "../x"} {
+		if _, _, _, err := runArgv("/usr/bin/lerd", RunRequest{Kind: runKindLink, Dir: dir, Name: name}); err == nil {
+			t.Errorf("name %q should be refused", name)
+		}
+	}
+}
+
+// Adding an app to a project from the wizard runs lerd project add in the
+// entry's directory, with a name and a path from the root that stay inside it.
+func TestRunArgvAddsAnAppToAProject(t *testing.T) {
+	dir := t.TempDir()
+	argv, got, _, err := runArgv("/usr/bin/lerd", RunRequest{Kind: runKindProjectAdd, Dir: dir, Name: "admin", Path: "apps/admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"/usr/bin/lerd", "project", "add", "--yes", "--", "admin", "apps/admin"}; strings.Join(argv, " ") != strings.Join(want, " ") || got != dir {
+		t.Errorf("argv = %v in %s, want %v in %s", argv, got, want, dir)
+	}
+	for _, req := range []RunRequest{{Name: "Admin", Path: "apps/admin"}, {Name: "admin", Path: ""}, {Name: "admin", Path: "../x"}, {Name: "admin", Path: "/etc"}} {
+		req.Kind, req.Dir = runKindProjectAdd, dir
+		if _, _, _, err := runArgv("/usr/bin/lerd", req); err == nil {
+			t.Errorf("%+v should be refused", req)
+		}
+	}
+}
+
 // Every argv is built here from a named kind, so a page cannot ask lerd-ui to
 // run something of its own choosing.
 func TestRunArgvRejectsUnknownKind(t *testing.T) {

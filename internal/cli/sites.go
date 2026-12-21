@@ -142,6 +142,15 @@ func siteRows(s siteinfo.EnrichedSite, grouped, wide bool) [][]string {
 	status := siteStatus(s)
 
 	var rows [][]string
+	// A project's apps are listed under a row naming it, above its entry app.
+	if s.Project != "" && !grouped {
+		heading := make([]string, 6)
+		if wide {
+			heading = make([]string, 8)
+		}
+		heading[0] = "project " + truncate(s.Project, 14)
+		rows = append(rows, heading)
+	}
 	if wide {
 		name := truncate(s.Name, 22)
 		if grouped {
@@ -188,6 +197,9 @@ func printSiteCompact(s siteinfo.EnrichedSite, grouped bool) {
 		meta += " · " + s.FrameworkLabel
 	}
 
+	if s.Project != "" && !grouped {
+		fmt.Printf("%s\n", feedback.Dim("project "+s.Project))
+	}
 	if grouped {
 		fmt.Printf("  ↳ grp %s%s%s\n", s.PrimaryDomain(), tls, status)
 		fmt.Printf("    %s\n", truncate(s.Path, 74))

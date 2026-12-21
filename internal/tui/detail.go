@@ -746,7 +746,7 @@ func siteGroupLine(m *Model, site *siteinfo.EnrichedSite) string {
 		if site.GroupSharedDB {
 			line += " · shared db"
 		}
-		return line
+		return line + projectSuffix(site)
 	}
 	n := 0
 	for _, s := range m.snap.Sites {
@@ -758,7 +758,15 @@ func siteGroupLine(m *Model, site *siteinfo.EnrichedSite) string {
 	if n == 1 {
 		noun = "secondary"
 	}
-	return fmt.Sprintf("group: main · %d %s", n, noun)
+	return fmt.Sprintf("group: main · %d %s", n, noun) + projectSuffix(site)
+}
+
+// projectSuffix names the project whose root .lerd.yaml sets the site's group.
+func projectSuffix(site *siteinfo.EnrichedSite) string {
+	if site.Project == "" {
+		return ""
+	}
+	return " · project " + site.Project
 }
 
 func overviewDomains(m *Model, site *siteinfo.EnrichedSite, rows []detailRow, sel func(int) bool, scheme string, w int) []ovSection {

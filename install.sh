@@ -547,6 +547,15 @@ fetch_stdout() {
   esac
 }
 
+# fetch_marker <url>  — one short try for a download-count marker, never the
+# archive's retries: the install is already in place and must not wait on it.
+fetch_marker() {
+  case "$(_download_tool)" in
+    curl) curl -fsSL --max-time 5 -o /dev/null "$1" 2>/dev/null ;;
+    wget) wget -q --tries=1 --timeout=5 -O /dev/null "$1" 2>/dev/null ;;
+  esac
+}
+
 # ── GitHub release helpers ───────────────────────────────────────────────────
 latest_version() {
   # Use the HTML releases/latest redirect — no API key, not rate-limited.
@@ -603,6 +612,12 @@ download_binary() {
 
   if ! tar -xzf "${destdir}/${filename}" -C "$destdir" 2>&1; then
     die "Failed to extract archive: ${filename}"
+  fi
+
+  # WSL downloads the same archive as native Linux; this marker's download count
+  # tells the two apart. A release without it must not stop the install.
+  if is_wsl; then
+    fetch_marker "https://github.com/${REPO}/releases/download/v${version}/install-wsl.txt" || true
   fi
 }
 

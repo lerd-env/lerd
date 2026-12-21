@@ -105,7 +105,12 @@ func execRequestList(args map[string]any) (any, *rpcError) {
 	if errOut != nil {
 		return errOut, nil
 	}
-	path := queryPath("/api/sites/"+url.PathEscape(site.PrimaryDomain())+"/analytics", [][2]string{{"range", "1h"}, {"branch", branchFromArgs(args, site)}, {"instance", strArg(args, "instance")}})
+	// No worktree named and none to stand in means the main checkout.
+	wt, errOut := worktreeFromArgs(args, site)
+	if errOut != nil && strArg(args, "branch") != "" {
+		return errOut, nil
+	}
+	path := queryPath("/api/sites/"+url.PathEscape(site.PrimaryDomain())+"/analytics", [][2]string{{"range", "1h"}, {"branch", wt.Branch}, {"instance", strArg(args, "instance")}})
 	body, status, err := uiGET(path)
 	if err != nil {
 		return toolErr("lerd-ui not reachable: " + err.Error()), nil

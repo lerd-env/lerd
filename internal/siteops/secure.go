@@ -101,6 +101,9 @@ func SetSecuredCascade(site *config.Site, secured bool) ([]string, error) {
 	}
 	_ = config.SyncSiteURL(site.Path, site.PrimaryDomain(), secured)
 	_ = config.SetProjectSecured(site.Path, secured)
+	// Values naming the site are rewritten once the registry and .env hold the
+	// new scheme, as a DNS toggle does, so an app of its project reads it too.
+	config.RefreshInstanceValues(site)
 	if err := nginxReloadFn(); err != nil {
 		return nil, fmt.Errorf("reloading nginx: %w", err)
 	}

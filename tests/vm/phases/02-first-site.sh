@@ -71,8 +71,44 @@ if ! grep -q '✗' <<<"$out" && cmp -s "$HOME/.npmrc" /tmp/lerd-vm-npmrc-with-pr
 else
 	_fail "2.10 with nvm and an npm prefix, setup runs its npm steps and leaves ~/.npmrc alone" "see log"
 fi
+# Declined Node with nvm: outside a project lerd runs the user's nvm default and
+# installs nothing, even with lerd's default_version on a major nvm lacks.
+lerd_cfg=$HOME/.config/lerd/config.yaml
+managed_before=$(awk '/^node:/ {n=1; next} /^[^ ]/ {n=0} n && /managed:/ {print $2}' "$lerd_cfg")
+lerd node:unmanage </dev/null >/dev/null 2>&1
+cp "$lerd_cfg" /tmp/lerd-vm-config-node.yaml
+sed -i 's/^\(    default_version:\).*/\1 "19"/' "$lerd_cfg"
+nvm_before=$(ls "$HOME/.nvm/versions/node" 2>/dev/null)
+nvm_default=$(bash -c '. "$HOME/.nvm/nvm.sh"; nvm version default' 2>/dev/null)
+if [[ $nvm_default != v* ]]; then
+	# The lane's own nvm may have versions but no default alias yet.
+	nvm_default=$(ls "$HOME/.nvm/versions/node" 2>/dev/null | head -1)
+	bash -c '. "$HOME/.nvm/nvm.sh"; nvm alias default "$1"' _ "$nvm_default" >/dev/null 2>&1
+fi
+check_out "2.10 with Node declined, lerd node runs your nvm default" "^$nvm_default\$" bash -c 'cd "$HOME" && lerd node -v'
+check_out "2.10 with Node declined, lerd npm installs nothing into your nvm" '^same$' \
+	bash -c 'cd "$HOME" && lerd npm -v >/dev/null && [ "$1" = "$(ls "$HOME/.nvm/versions/node" 2>/dev/null)" ] && echo same' _ "$nvm_before"
+# `nvm install --lts` leaves the default on an alias of an alias. The version it
+# ends at is kept off the newest, which is where an unread alias falls back to.
+bash -c '. "$HOME/.nvm/nvm.sh"; nvm install 20 && nvm install 22' >/dev/null 2>&1
+chained=$(ls "$HOME/.nvm/versions/node" | grep '^v20\.' | sort -V | tail -1)
+cp "$HOME/.nvm/alias/default" /tmp/lerd-vm-nvm-default
+echo vmchain >"$HOME/.nvm/alias/default"
+echo "${chained:-none}" >"$HOME/.nvm/alias/vmchain"
+vite=lerd-vite-$name.service
+systemctl --user is-active -q "$vite" && vite_was=1 || vite_was=
+lerd worker stop vite </dev/null >/dev/null 2>&1
+lerd worker start vite </dev/null
+check_out "2.10 with nvm's default an alias of an alias, lerd node follows it" "^$chained\$" bash -c 'cd "$HOME" && lerd node -v'
+check_out "2.10 and a host worker runs on that same Node" "/versions/node/$chained/bin" systemctl --user cat "$vite"
+lerd worker stop vite </dev/null >/dev/null 2>&1
+cp /tmp/lerd-vm-nvm-default "$HOME/.nvm/alias/default"
+rm -f "$HOME/.nvm/alias/vmchain" /tmp/lerd-vm-nvm-default
+cp /tmp/lerd-vm-config-node.yaml "$lerd_cfg"
+[ "$managed_before" = "false" ] || lerd node:manage </dev/null >/dev/null 2>&1
 cp /tmp/lerd-vm-npmrc "$HOME/.npmrc"
 lerd node:manager "${manager_before:-mise}" </dev/null >/dev/null 2>&1
+[ -z "$vite_was" ] || lerd worker start vite </dev/null >/dev/null 2>&1
 
 # A package that wants a service gets it suggested, by package, and Add wires it.
 grep -q 'meilisearch/meilisearch-php' composer.json || lerd composer require meilisearch/meilisearch-php --no-interaction </dev/null >/dev/null 2>&1

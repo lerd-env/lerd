@@ -2,6 +2,7 @@ package siteops
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -381,6 +382,32 @@ func TestSetSecured_rewritesTheMainCheckoutsEnvOverrides(t *testing.T) {
 		if !strings.Contains(string(body), line) {
 			t.Errorf(".env lacks %q:\n%s", line, body)
 		}
+	}
+}
+
+// The values that name the site are rewritten only once the registry and the
+// .env hold the new scheme, so an app of its project reads https too.
+func TestSetSecured_refreshesValuesAfterTheNewSchemeIsSaved(t *testing.T) {
+	stubSecureDeps(t)
+	projectDir := withTempEnv(t)
+	site := &config.Site{Name: "myapp", Domains: []string{"myapp.test"}, Path: projectDir}
+	if err := config.AddSite(*site); err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	prev := config.OnInstanceURLChange
+	config.OnInstanceURLChange = func(*config.Site) {
+		reg, _ := config.FindSite("myapp")
+		body, _ := os.ReadFile(filepath.Join(projectDir, ".env"))
+		seen = append(seen, fmt.Sprintf("secured=%v env=%v", reg.Secured, strings.Contains(string(body), "APP_URL=https://myapp.test")))
+	}
+	t.Cleanup(func() { config.OnInstanceURLChange = prev })
+
+	if err := SetSecured(site, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(seen, ","); got != "secured=true env=true" {
+		t.Errorf("refreshed with %q, want once after the registry and .env hold https", got)
 	}
 }
 

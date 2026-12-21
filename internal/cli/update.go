@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/download"
@@ -678,6 +680,16 @@ func downloadReleaseBinary(version string) (string, func(), error) {
 	return tmp, cleanup, nil
 }
 
+// updateMarkerAsset names the release asset only `lerd update` fetches. Its
+// GitHub download count separates updates from new installs, per platform,
+// since native Linux and WSL download the same archive.
+func updateMarkerAsset(goos string, wsl bool) string {
+	if wsl {
+		return "update-wsl.txt"
+	}
+	return "update-" + goos + ".txt"
+}
+
 // downloadArchive fetches the release archive, trying each download base in
 // order until one succeeds, and returns an aggregated error if none do.
 func downloadArchive(ver, filename, archive string) error {
@@ -688,9 +700,22 @@ func downloadArchive(ver, filename, archive string) error {
 			errs = append(errs, fmt.Sprintf("%s: %v", url, err))
 			continue
 		}
+		fetchUpdateMarker(fmt.Sprintf("%s/v%s/%s", base, ver, updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide)))
 		return nil
 	}
 	return fmt.Errorf("download failed: %s", strings.Join(errs, "; "))
+}
+
+// fetchUpdateMarker requests the marker and ignores every outcome: a release
+// cut before the marker existed has none, and counting must never block an update.
+func fetchUpdateMarker(url string) {
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
+		return
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
 }
 
 // isHomebrewManaged reports whether the resolved binary path lives inside a

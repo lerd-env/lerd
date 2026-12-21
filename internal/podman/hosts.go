@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/lanip"
 )
 
@@ -84,13 +85,40 @@ func renderContainerHosts(reg *config.SiteRegistry, hostIP, nginxIP string, serv
 	sb.WriteString("::1 localhost\n")
 	fmt.Fprintf(&sb, "%s host.containers.internal host.docker.internal\n", hostIP)
 
-	for _, site := range reg.Sites {
-		for _, domain := range site.Domains {
-			fmt.Fprintf(&sb, "%s %s\n", nginxIP, domain)
-		}
-	}
+	writeSiteHosts(&sb, reg, nginxIP)
 	writeServiceDomains(&sb, nginxIP, serviceDomains)
 	return sb.String()
+}
+
+// writeSiteHosts points every host a site serves at nginx: its domains, its
+// instances' domains, and the domains its worktrees serve the site and each
+// instance under. A host file has no wildcards, so each name needs a line.
+func writeSiteHosts(sb *strings.Builder, reg *config.SiteRegistry, nginxIP string) {
+	seen := map[string]bool{}
+	add := func(host string) {
+		if host != "" && !seen[host] {
+			seen[host] = true
+			fmt.Fprintf(sb, "%s %s\n", nginxIP, host)
+		}
+	}
+	for _, site := range reg.Sites {
+		for _, domain := range site.Domains {
+			add(domain)
+		}
+		insts, _ := site.Instances()
+		for _, inst := range insts {
+			for _, d := range inst.Domains {
+				add(d)
+			}
+		}
+		wts, _ := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
+		for _, wt := range wts {
+			add(wt.Domain)
+			for _, inst := range insts {
+				add(inst.WorktreeDomain(wt.Branch))
+			}
+		}
+	}
 }
 
 // writeServiceDomains adds the hostnames services are served on. An app reaches
@@ -119,11 +147,7 @@ func writeBrowserHosts(reg *config.SiteRegistry, nginxIP string, serviceDomains 
 	sb.WriteString("127.0.0.1 localhost\n")
 	sb.WriteString("::1 localhost\n")
 
-	for _, site := range reg.Sites {
-		for _, domain := range site.Domains {
-			fmt.Fprintf(&sb, "%s %s\n", nginxIP, domain)
-		}
-	}
+	writeSiteHosts(&sb, reg, nginxIP)
 	writeServiceDomains(&sb, nginxIP, serviceDomains)
 
 	browserPath := config.BrowserHostsFile()

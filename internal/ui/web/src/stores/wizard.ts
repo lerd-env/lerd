@@ -42,6 +42,10 @@ export interface ChoiceOption {
 export interface ProjectQuestions {
   dir: string;
   kind: string;
+  // The project dir is the root of: nothing to ask, its .lerd.yaml links its apps.
+  project?: string;
+  // Apps under a linked dir lerd serves nothing from: a monorepo's root.
+  monorepo_apps?: string[];
   kind_choice: boolean;
   kind_options?: ChoiceOption[];
   kind_title?: string;
@@ -108,9 +112,11 @@ export interface RunSnapshot {
 }
 
 export interface RunRequest {
-  kind: 'scaffold' | 'link' | 'env' | 'setup';
+  kind: 'scaffold' | 'link' | 'env' | 'setup' | 'project-add';
   dir: string;
   name?: string;
+  // project-add: the app's directory from the project's root.
+  path?: string;
   framework?: string;
   framework_version?: string;
   starter?: string;

@@ -109,6 +109,26 @@ expect_200 "$(wt_url "vmm$tag")"
 todo "7.26 worktree.migrations picks share / clone / empty with its reason" "needs branches that add or lack migrations"
 todo "7.35 a long branch's isolated schema stays within the identifier limit" "needs a site whose database name is 13 characters or longer"
 
+# Two branches cut to one name: each serves its own checkout on its own database,
+# and an assistant removing the second must leave the first.
+long="vml$tag/ticket-1234-implement-the-new-checkout-flow-for"
+for b in paypal stripe; do
+	check "a long branch: add $b" lerd worktree add -b "$long-$b" "$DEMO_DIR-$b$tag"
+	(cd "$DEMO_DIR-$b$tag" && lerd db:isolate --source main </dev/null >/dev/null 2>&1)
+	echo "$b$tag" >"$DEMO_DIR-$b$tag/public/which.txt"
+done
+# From the env: lerd sites shortens a domain this long.
+long_url() { grep '^APP_URL=' "$DEMO_DIR-$1$tag/.env" | cut -d= -f2; }
+long_db() { grep '^DB_DATABASE=' "$DEMO_DIR-$1$tag/.env"; }
+check_out "7.36 the first of two lookalike branches serves its own checkout" "^paypal$tag\$" curl -sk "$(long_url paypal)/which.txt"
+check_out "7.36 [partial] so does the second" "^stripe$tag\$" curl -sk "$(long_url stripe)/which.txt"
+check "7.36 [partial] each has a database of its own" bash -c '[ "$1" != "$2" ] && [ "$1" != "DB_DATABASE=$3" ] && [ "$2" != "DB_DATABASE=$3" ]' _ "$(long_db paypal)" "$(long_db stripe)" "$db"
+mcp_call worktree "{\"action\":\"remove\",\"site\":\"$name\",\"branch\":\"$long-stripe\",\"keep_db\":false,\"force\":true}"
+check "7.37 removing the second over MCP leaves the first and its database" bash -c "[ ! -d '$DEMO_DIR-stripe$tag' ] && [ -d '$DEMO_DIR-paypal$tag' ] && podman exec '$dbc' mysql -h127.0.0.1 -uroot -plerd -N -e 'SHOW DATABASES' 2>/dev/null | grep -qx '$(long_db paypal | cut -d= -f2)'"
+(cd "$DEMO_DIR-paypal$tag" && lerd db:share </dev/null >/dev/null 2>&1)
+lerd worktree remove --force "$DEMO_DIR-paypal$tag" </dev/null >/dev/null 2>&1
+git branch -q -D "$long-paypal" "$long-stripe" 2>/dev/null
+
 for b in "$x" "vmm$tag" "vmw$tag"; do lerd worktree remove --force "$(wt "$b")" </dev/null >/dev/null 2>&1; done
 git branch -q -D "$x" "$y" "$i" "vmm$tag" "vmw$tag" 2>/dev/null
 expect_200 7.27 "$parent_url"
@@ -155,6 +175,8 @@ check "7.31 [partial] lerd env inside the worktree keeps the URL env_overrides g
 if [ "$scheme" = https ]; then
 	check "7.31 [partial] lerd unsecure moves an env_overrides value to http in the main checkout" bash -c "lerd unsecure >/dev/null 2>&1 && grep -qx 'VM_ASSET_URL=http://cdn.$host' .env"
 	check "7.31 [partial] and moves the worktree's env_overrides URL to http at once" grep -qx "APP_URL=http://app.vmo$tag.$host" "$(wt "vmo$tag")/.env"
+	(cd "$(wt "vmo$tag")" && lerd env:override APP_URL=http://localhost:8000 && lerd env) </dev/null >/dev/null 2>&1
+	check "7.31 [partial] a URL the worktree's own override file pins survives lerd secure and unsecure" bash -c "pinned() { grep -qx 'APP_URL=http://localhost:8000' '$(wt "vmo$tag")/.env'; }; pinned && lerd secure >/dev/null 2>&1 && pinned && lerd unsecure >/dev/null 2>&1 && pinned"
 	lerd secure </dev/null >/dev/null 2>&1
 fi
 lerd worktree remove --force "$(wt "vmo$tag")" </dev/null >/dev/null 2>&1

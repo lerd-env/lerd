@@ -44,6 +44,17 @@ func ValidateLabel(label string) error {
 	return nil
 }
 
+// RefuseProjectApp stops a group edit on a project's app, whose group and
+// domain its project's root .lerd.yaml decides.
+func RefuseProjectApp(sites ...*config.Site) error {
+	for _, s := range sites {
+		if s != nil && s.Project != "" {
+			return fmt.Errorf("site %q is an app of project %q, whose root .lerd.yaml sets its domain; edit apps: there and run lerd link at the project's root", s.Name, s.Project)
+		}
+	}
+	return nil
+}
+
 // AssignSecondary groups an existing site under main as a secondary occupying
 // the given subdomain label. The secondary's old standalone domain is replaced
 // by <label>.<main-primary>. main is promoted to a group main on first use.
@@ -395,6 +406,9 @@ func mainLabelFree(main *config.Site, label string) error {
 	}
 	if slices.Contains(config.WorkerSubdomainHosts(*main), ComputeSecondaryDomain(main.PrimaryDomain(), label)) {
 		return fmt.Errorf("the main site %q serves a worker on the subdomain %q; pick another label", main.Name, label)
+	}
+	if slices.Contains(main.DeclaredInstanceDomains(), ComputeSecondaryDomain(main.PrimaryDomain(), label)) {
+		return fmt.Errorf("the main site %q has an instance on the subdomain %q; pick another label", main.Name, label)
 	}
 	return nil
 }

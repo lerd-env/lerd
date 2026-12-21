@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/presetfixtures"
 )
 
 type domainCalls struct {
@@ -368,5 +370,72 @@ func TestSetServiceDomain_RejectsAPortTheServiceDoesNotExpose(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "9000") {
 		t.Errorf("the error should name the ports it does expose, got %v", err)
+	}
+}
+
+// A preset from the store or a plugin declares its domain the same way a
+// bundled one does, so once installed it takes that domain too.
+func TestAdoptDefaultServiceDomains_TakesAStoreOrPluginPresetDomain(t *testing.T) {
+	domainTestConfig(t)
+	rec := stubDomainSeams(t)
+	prev := UnitInstalledFn
+	UnitInstalledFn = func(unit string) bool { return unit == "lerd-queuebox" }
+	t.Cleanup(func() { UnitInstalledFn = prev })
+	config.SetExtraPresetsForTest(fstest.MapFS{"queuebox.yaml": {Data: []byte(
+		"name: queuebox\nimage: docker.io/library/queuebox:1\nports:\n  - \"18080:8080\"\ndomain: queuebox\n")}})
+	t.Cleanup(func() { config.SetExtraPresetsForTest(presetfixtures.FS()) })
+	if err := config.SaveCustomService(&config.CustomService{Name: "queuebox", Image: "docker.io/library/queuebox:1", Ports: []string{"18080:8080"}}); err != nil {
+		t.Fatalf("SaveCustomService: %v", err)
+	}
+
+	adopted := AdoptDefaultServiceDomains()
+
+	if len(adopted) != 1 || adopted[0] != "queuebox" {
+		t.Fatalf("expected queuebox to adopt its preset domain, got %v", adopted)
+	}
+	if got := config.ServiceDomain("queuebox"); got != "queuebox.test" {
+		t.Errorf("domain = %q, want queuebox.test", got)
+	}
+	if len(rec.vhosts) != 1 {
+		t.Errorf("expected the domain to be served, got %v", rec.vhosts)
+	}
+}
+
+// A non-canonical version is installed as <preset>-<tag>, and its domain is
+// still the one its preset declares.
+func TestAdoptDefaultServiceDomains_TakesTheDomainForAVersionedInstall(t *testing.T) {
+	domainTestConfig(t)
+	stubDomainSeams(t)
+	prev := UnitInstalledFn
+	UnitInstalledFn = func(unit string) bool { return unit == "lerd-queuebox-2" }
+	t.Cleanup(func() { UnitInstalledFn = prev })
+	config.SetExtraPresetsForTest(fstest.MapFS{"queuebox.yaml": {Data: []byte(
+		"name: queuebox\nimage: docker.io/library/queuebox:1\nports:\n  - \"18080:8080\"\ndomain: queuebox\n")}})
+	t.Cleanup(func() { config.SetExtraPresetsForTest(presetfixtures.FS()) })
+	if err := config.SaveCustomService(&config.CustomService{Name: "queuebox-2", Preset: "queuebox", Image: "docker.io/library/queuebox:2", Ports: []string{"18081:8080"}}); err != nil {
+		t.Fatalf("SaveCustomService: %v", err)
+	}
+
+	if adopted := AdoptDefaultServiceDomains(); len(adopted) != 1 || adopted[0] != "queuebox-2" {
+		t.Fatalf("expected queuebox-2 to adopt its preset's domain, got %v", adopted)
+	}
+}
+
+// A versioned install serves the port and answers the preflight its preset
+// declares, not the defaults of a name the preset does not carry.
+func TestServiceDomainPortAndCORS_FollowAVersionedInstallsPreset(t *testing.T) {
+	domainTestConfig(t)
+	config.SetExtraPresetsForTest(fstest.MapFS{"mailbox.yaml": {Data: []byte(
+		"name: mailbox\nimage: docker.io/library/mailbox:1\nports:\n  - \"18025:1025\"\n  - \"18080:8080\"\ndomain: mailbox\ndomain_port: 8080\ndomain_cors: true\n")}})
+	t.Cleanup(func() { config.SetExtraPresetsForTest(presetfixtures.FS()) })
+	if err := config.SaveCustomService(&config.CustomService{Name: "mailbox-2", Preset: "mailbox", Image: "docker.io/library/mailbox:2", Ports: []string{"18026:1025", "18081:8080"}}); err != nil {
+		t.Fatalf("SaveCustomService: %v", err)
+	}
+
+	if got := serviceDomainPort("mailbox-2"); got != 8080 {
+		t.Errorf("serviceDomainPort = %d, want the preset's 8080", got)
+	}
+	if !serviceDomainCORS("mailbox-2") {
+		t.Error("serviceDomainCORS = false, want the preset's domain_cors")
 	}
 }

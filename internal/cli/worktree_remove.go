@@ -41,7 +41,9 @@ func newWorktreeRemoveCmd() *cobra.Command {
 
 			// `worktree add -b feat-x` checks out at <project>-feat-x, so accept
 			// that branch name here and hand git the path it understands.
-			args = resolveWorktreeArgs(cwd, args)
+			if args, err = resolveWorktreeArgs(cwd, args); err != nil {
+				return err
+			}
 
 			// Best-effort: identify the branch about to be removed so we can
 			// warn about lerd-managed state. We pick the last positional arg
@@ -258,20 +260,28 @@ func guessBranchFromArgs(sitePath string, args []string) string {
 	if candidate == "" {
 		return ""
 	}
-	// `git worktree remove <name>` accepts either the worktree path or just
-	// the directory basename; lerd's watcher keys off basename-derived
-	// branches, so reading <site>/.git/worktrees/<basename>/HEAD covers
-	// both forms in practice.
-	wtMeta := filepath.Join(sitePath, ".git", "worktrees", filepath.Base(candidate))
-	headData, err := os.ReadFile(filepath.Join(wtMeta, "HEAD"))
-	if err != nil {
-		return ""
+	// git accepts the worktree's path or its basename, which is usually, not
+	// always, the name it keeps the worktree under.
+	wts, _ := gitpkg.DetectWorktrees(sitePath, "")
+	for _, wt := range wts {
+		if config.SamePath(wt.Path, absFrom(sitePath, candidate)) {
+			return wt.Branch
+		}
 	}
-	line := strings.TrimSpace(string(headData))
-	if strings.HasPrefix(line, "ref: refs/heads/") {
-		return gitpkg.SanitizeBranch(strings.TrimPrefix(line, "ref: refs/heads/"))
+	for _, wt := range wts {
+		if wt.Name == filepath.Base(candidate) {
+			return wt.Branch
+		}
 	}
 	return ""
+}
+
+// absFrom is path, taken from dir when relative.
+func absFrom(dir, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(dir, path)
 }
 
 // confirmRemovalIfManaged shows the user what lerd-managed state is about

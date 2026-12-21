@@ -111,7 +111,7 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 			if insts, _ := site.Instances(); len(insts) > 0 {
 				return fmt.Errorf("plugin %s makes one database per worktree, and each of %s's instances needs a copy of its own, so this worktree cannot get its own", p.Name, site.Name)
 			}
-			return isolateWithPlugin(p, site, wt.Path, branch, source, service, parentDB, dbName)
+			return isolateWithPlugin(p, site, wt, source, service, parentDB, dbName)
 		}
 		if err := serviceops.EnsureFamilyPreset(service); err != nil {
 			return err
@@ -139,6 +139,7 @@ func SetWorktreeDBIsolated(site *config.Site, branch string, isolated bool, sour
 		if err := config.AddWorktreeDB(config.WorktreeDBEntry{
 			Site:        site.Name,
 			Branch:      branch,
+			GitBranch:   wt.GitBranch,
 			Service:     service,
 			DBName:      dbName,
 			InstanceDBs: instanceDBs,
@@ -211,7 +212,14 @@ func isolateInstanceDBs(site *config.Site, branch, source, service string) ([]st
 	return made, nil
 }
 
-func init() { config.OnInstanceURLChange = RefreshInstanceValues }
+// A site's URL moving rewrites what bakes it in: its instances' values, and
+// the values of its project's apps, which may name it.
+func init() {
+	config.OnInstanceURLChange = func(site *config.Site) {
+		RefreshInstanceValues(site)
+		RefreshProjectValues(site)
+	}
+}
 
 // RefreshInstanceValues rewrites the instances' values once a worktree came,
 // went or changed databases, or the site's scheme or domain moved; a site
@@ -252,7 +260,8 @@ type providedDB struct {
 // isolateWithPlugin hands the worktree's database to the plugin in charge of
 // it. A failure leaves the worktree sharing the parent's database rather than
 // falling back to a full copy, the cost the plugin is there to avoid.
-func isolateWithPlugin(p *plugins.Plugin, site *config.Site, wtPath, branch, source, service, parentDB, dbName string) error {
+func isolateWithPlugin(p *plugins.Plugin, site *config.Site, wt gitpkg.Worktree, source, service, parentDB, dbName string) error {
+	wtPath, branch := wt.Path, wt.Branch
 	if source == "" {
 		source = "empty"
 	}
@@ -272,7 +281,7 @@ func isolateWithPlugin(p *plugins.Plugin, site *config.Site, wtPath, branch, sou
 	if got.Database == "" {
 		return fmt.Errorf("plugin %s answered create without a database", p.Name)
 	}
-	entry := config.WorktreeDBEntry{Site: site.Name, Branch: branch, Service: service, DBName: got.Database, Host: got.Host, Provider: p.Name}
+	entry := config.WorktreeDBEntry{Site: site.Name, Branch: branch, GitBranch: wt.GitBranch, Service: service, DBName: got.Database, Host: got.Host, Provider: p.Name}
 	if err := worktreeHostFits(site, entry); err != nil {
 		dropErr := dropWorktreeDB(entry)
 		if dropErr == nil {

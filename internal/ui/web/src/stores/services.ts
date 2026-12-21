@@ -1,3 +1,4 @@
+import type { IdleFreed } from '$lib/idleFreed';
 import { m } from '../paraglide/messages.js';
 import { writable, derived, get } from 'svelte/store';
 import { apiJson, apiFetch } from '$lib/api';
@@ -66,6 +67,8 @@ export interface Service {
   paused?: boolean;
   // Stopped by idle-suspend; it wakes on the next request or dashboard visit.
   idle_suspended?: boolean;
+  // What it held when idle-suspend put it to sleep.
+  idle_freed?: IdleFreed;
   depends_on?: string[];
   // Resolved from the service's preset YAML, so a service predating these
   // fields still renders with the right category, icon and brand colour.

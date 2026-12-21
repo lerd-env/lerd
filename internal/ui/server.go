@@ -958,6 +958,8 @@ type WorktreeResponse struct {
 	LastActive           int64    `json:"last_active,omitempty"`
 	Idle                 bool     `json:"idle,omitempty"`
 	IdleSuspendedWorkers []string `json:"idle_suspended_workers,omitempty"`
+	// IdleFreed is what those workers held when they went to sleep.
+	IdleFreed *config.IdleFreedTotal `json:"idle_freed,omitempty"`
 }
 
 // WorkerStatus represents a single framework worker and its running state.
@@ -1132,6 +1134,8 @@ type SiteResponse struct {
 	Branch               string             `json:"branch"`
 	Worktrees            []WorktreeResponse `json:"worktrees"`
 	Instances            []InstanceResponse `json:"instances,omitempty"`
+	// IdleFreed is what the idle-suspended workers held when they went to sleep.
+	IdleFreed *config.IdleFreedTotal `json:"idle_freed,omitempty"`
 	// InstanceShares is how each instance is shared, by its config.CheckoutKey,
 	// in the fields the site and a worktree carry for themselves.
 	InstanceShares map[string]ShareResponse `json:"instance_shares,omitempty"`
@@ -1200,6 +1204,9 @@ type SiteResponse struct {
 	GroupMainDomain string `json:"group_main_domain,omitempty"`
 	GroupSharedDB   bool   `json:"group_shared_db,omitempty"`
 	MultiTenant     bool   `json:"multi_tenant,omitempty"`
+	// Project names the project whose root .lerd.yaml sets the site's group,
+	// so the group controls point there instead of editing it.
+	Project string `json:"project,omitempty"`
 	// Workspace is the display-only grouping the site belongs to, if any. A
 	// group secondary reports its main's workspace so a group renders whole.
 	Workspace string `json:"workspace,omitempty"`
@@ -1257,6 +1264,7 @@ func buildSites() ([]SiteResponse, error) {
 	// showing their dots dimmed instead of dropping them.
 	suspendedWorkers := map[string][]string{}
 	wtSuspendedWorkers := map[string][]string{}
+	idleFreed := config.LoadIdleFreed()
 	pinnedSites := map[string]bool{}
 	streamingHidden := map[string]bool{}
 	hiddenWhileStreaming := map[string]bool{}
@@ -1373,6 +1381,7 @@ func buildSites() ([]SiteResponse, error) {
 				LastActive:           idleActivity[wtKeyStr],
 				Idle:                 idleSiteIsIdle(idleActivity, wtKeyStr, e.Paused, idleExempt, idleOn, idleTimeout, idleNow),
 				IdleSuspendedWorkers: wtSuspendedWorkers[wtKeyStr],
+				IdleFreed:            idleFreedFor(len(wtSuspendedWorkers[wtKeyStr]) > 0, idleFreed, config.IdleFreedWorktree(e.Name, config.WorktreeUnitSlug(filepath.Base(wt.Path)))),
 			})
 		}
 		if worktreeResponses == nil {
@@ -1437,6 +1446,7 @@ func buildSites() ([]SiteResponse, error) {
 			IdleSuspended:        len(suspendedWorkers[e.Name]) > 0,
 			Idle:                 idleSiteIsIdle(idleActivity, e.Name, e.Paused, idleExempt, idleOn, idleTimeout, idleNow),
 			IdleSuspendedWorkers: suspendedWorkers[e.Name],
+			IdleFreed:            idleFreedFor(len(suspendedWorkers[e.Name]) > 0, idleFreed, config.IdleFreedSite(e.Name)),
 			Pinned:               pinnedSites[e.Name],
 			HiddenWhileStreaming: hiddenWhileStreaming[e.Name],
 			Branch:               e.Branch,
@@ -1483,6 +1493,7 @@ func buildSites() ([]SiteResponse, error) {
 			GroupSubdomain:  e.GroupSubdomain,
 			GroupMainDomain: groupMainDomain[e.Group],
 			GroupSharedDB:   e.GroupSharedDB,
+			Project:         e.Project,
 			MultiTenant:     e.Group != "" && e.GroupSubdomain == "" && siteHasEnvOverrides(e.Path),
 			Workspace:       resolveSiteWorkspace(e, groupMainName, siteWorkspace),
 		})
@@ -1598,6 +1609,8 @@ type ServiceResponse struct {
 	WorkerSite         string   `json:"worker_site,omitempty"`
 	WorkerName         string   `json:"worker_name,omitempty"`
 	WorkerLabel        string   `json:"worker_label,omitempty"`
+	// IdleFreed is what the service held when idle-suspend put it to sleep.
+	IdleFreed *config.IdleFreedTotal `json:"idle_freed,omitempty"`
 	// PluginProcess is <plugin>/<process> for a plugin's long-lived process.
 	PluginProcess string `json:"plugin_process,omitempty"`
 	// Set when this worker entry is for a per-worktree unit
@@ -1870,6 +1883,9 @@ func buildServiceResponseWithPortList(services map[string]config.ServiceConfig, 
 		DependsOn:         serviceops.DependencyDisplayNames(dependsOn),
 	}
 	resp.SecondaryPorts = secondaryPortMappings(presetPorts, services[name])
+	if resp.IdleSuspended {
+		resp.IdleFreed = idleFreedFor(true, config.LoadIdleFreed(), config.IdleFreedService(name))
+	}
 	if sc, ok := services[name]; ok {
 		resp.PublishedPort = sc.PublishedPort
 		resp.ExtraPorts = sc.ExtraPorts
@@ -4320,6 +4336,17 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if action == "env-overrides" && r.Method == http.MethodGet {
+		handleSiteEnvOverrides(w, r, domain)
+		return
+	}
+
+	// A project's apps as its root .lerd.yaml lists them; the project:* POSTs edit it.
+	if action == "project" && r.Method == http.MethodGet {
+		handleSiteProject(w, r, domain)
+		return
+	}
+
 	if action == "unlink:preview" && r.Method == http.MethodGet {
 		handleSiteUnlinkPreview(w, r, domain)
 		return
@@ -4819,6 +4846,12 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
+	case "env-overrides":
+		handleSiteEnvOverridesSave(w, r, site)
+		return
+	case "project:app-add", "project:app-remove", "project:entry", "project:values":
+		handleSiteProjectEdit(w, r, site, action)
+		return
 	case "instance:add", "instance:remove":
 		name := r.URL.Query().Get("name")
 		if name == "" {
@@ -5005,6 +5038,10 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		shareDB := r.URL.Query().Get("share_db") == "1"
+		if err := grouping.RefuseProjectApp(site, secondary); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
+			return
+		}
 		if err := grouping.AssignSecondary(site, secondary, label, shareDB); err != nil {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
@@ -5020,6 +5057,10 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, SiteActionResponse{OK: true})
 		return
 	case "group:unassign":
+		if err := grouping.RefuseProjectApp(site); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
+			return
+		}
 		if err := grouping.UnassignSecondary(site); err != nil {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
@@ -5032,6 +5073,10 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, SiteActionResponse{Error: "label parameter required"})
 			return
 		}
+		if err := grouping.RefuseProjectApp(site); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
+			return
+		}
 		if err := grouping.SetSecondaryLabel(site, label); err != nil {
 			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
@@ -5041,6 +5086,10 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 	case "group:remove":
 		if site.Group == "" {
 			writeJSON(w, SiteActionResponse{Error: "site is not part of a group"})
+			return
+		}
+		if err := grouping.RefuseProjectApp(site); err != nil {
+			writeJSON(w, SiteActionResponse{Error: err.Error()})
 			return
 		}
 		if err := grouping.DissolveGroup(site.Group); err != nil {
@@ -7117,7 +7166,7 @@ func handleSiteWorktreeOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	branch := ""
 	if raw := r.URL.Query().Get("branch"); raw != "" {
-		branch = gitpkg.SanitizeBranch(raw)
+		branch = gitpkg.BranchKey(site.Path, raw)
 	}
 	localBranches, remoteBranches, currentBranch := worktreeBranchCandidates(site.Path)
 	// A new branch can start anywhere, including at a branch open in a worktree.

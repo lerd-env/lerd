@@ -64,7 +64,11 @@ Sharing rewrites the secondary's `DB_DATABASE`, so it only works between sites o
 
 **Worker subdomains.** A worker of the main site can be served on a subdomain of its own (a proxy `subdomain`, see [Framework Workers](framework-workers.md)). Lerd refuses to assign a label such a worker already serves on, and a secondary that held the label first keeps it: the worker subdomain is then not served.
 
+**Instances.** An [instance](instances.md) of the main answers on `<name>.<main domain>` by default. Lerd refuses to assign a label an instance of the main already answers on, so `lerd link` at a project's root refuses an app named as one of its entry's instances before it links anything.
+
 **Multi-tenant subdomains.** If the main uses wildcard tenant subdomains (via `env_overrides` in `.lerd.yaml`), a grouped subdomain is carved out of that wildcard space: `admin.astrolov.test` is served by the secondary instead of being treated as a tenant of the main. The UI shows a warning when you group a secondary under such a main.
+
+**Projects.** A [project](projects.md) builds a group from the `.lerd.yaml` at the root of a monorepo: its entry app is the main and each other app a secondary labelled with its name. That file decides the membership, so the group commands refuse to add, remove or relabel a project's app.
 
 **Renaming the base domain.** Changing the main's domain cascades to every secondary automatically: each one's subdomain is recomputed against the new base domain and its vhost, certificate and `.env` are regenerated.
 

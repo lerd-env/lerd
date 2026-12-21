@@ -40,6 +40,9 @@ svc_asleep() { svc_json "$1" idle_suspended | grep -q True; }
 wait_for 10 svc_asleep mysql
 check_out "6.11 [partial] the dashboard API marks mysql idle_suspended" '\[True\]' svc_json mysql idle_suspended
 check_out "6.11 [partial] the vhost is switched to the waking one" '_lerd/wake' cat "$vhost"
+# On Linux everything idle-suspend frees is the host's, so none of it is the VM's.
+mysql_freed() { local f; f=$(svc_json mysql idle_freed); [[ $f =~ \'bytes\':\ [1-9] ]] && [[ $f != *in_vm_bytes* ]]; }
+check "6.70 [partial] the dashboard API carries what mysql held before it slept" wait_for 10 mysql_freed
 r=$(cold "$url")
 echo "--- cold GET: $r"
 [ "${r%% *}" = 200 ] && _pass "6.12 a cold GET answers 200 with no redirect in ${r#* }s" || _fail "6.12 a cold GET answers 200 with no redirect" "got $r"

@@ -477,6 +477,7 @@ func execSites() (any, *rpcError) {
 		BuildFailed     bool           `json:"container_build_failed,omitempty"`
 		Workers         []workerStatus `json:"workers,omitempty"`
 		Instances       []instanceResp `json:"instances,omitempty"`
+		Project         string         `json:"project,omitempty"`
 	}
 
 	var out []siteInfoResp
@@ -541,6 +542,7 @@ func execSites() (any, *rpcError) {
 			BuildFailed:     e.ContainerBuildFailed,
 			Workers:         workers,
 			Instances:       instances,
+			Project:         e.Project,
 		})
 	}
 	if out == nil {
@@ -1001,6 +1003,10 @@ func execNodeInstall(args map[string]any) (any, *rpcError) {
 	version := strArg(args, "version")
 	if version == "" {
 		return toolErr("version is required"), nil
+	}
+	// The user declined at install; their own nvm or fnm is not lerd's to change.
+	if !lerdNode.Managed() {
+		return toolErr("lerd is not managing Node.js; ask the user to run 'lerd node:install' themselves or 'lerd install' to enable it"), nil
 	}
 
 	mgr := lerdNode.Active()
@@ -2968,12 +2974,11 @@ func resolveWorkerCwd(site *config.Site, branch string) (string, map[string]any)
 	if branch == "" {
 		return site.Path, nil
 	}
-	sanitized := gitpkg.SanitizeBranch(branch)
-	wtPath := worktreePathFor(site, sanitized)
-	if wtPath == "" {
-		return "", toolErr(fmt.Sprintf("worktree branch %q not found on site %q", branch, site.Name))
+	wt, err := gitpkg.FindWorktree(site.Path, site.PrimaryDomain(), branch)
+	if err != nil {
+		return "", toolErr(fmt.Sprintf("site %q: %v", site.Name, err))
 	}
-	return wtPath, nil
+	return wt.Path, nil
 }
 
 func execCommandsList(args map[string]any) (any, *rpcError) {
@@ -3283,12 +3288,11 @@ func execWorkerList(args map[string]any) (any, *rpcError) {
 	var worktree string
 	optionsDir := site.Path
 	if branchArg != "" {
-		sanitized := gitpkg.SanitizeBranch(branchArg)
-		optionsDir = worktreePathFor(site, sanitized)
-		if optionsDir == "" {
-			return toolErr(fmt.Sprintf("worktree branch %q not found on site %q", branchArg, siteName)), nil
+		wt, err := gitpkg.FindWorktree(site.Path, site.PrimaryDomain(), branchArg)
+		if err != nil {
+			return toolErr(fmt.Sprintf("site %q: %v", siteName, err)), nil
 		}
-		worktree = sanitized
+		optionsDir, worktree = wt.Path, wt.Branch
 	}
 
 	type workerInfo struct {

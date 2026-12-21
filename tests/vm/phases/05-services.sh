@@ -99,6 +99,10 @@ check_out "5.48 mailpit embedded on lerd.localhost answers its API and opens its
 	api=\$(dash_mailpit http://lerd.localhost/_svc/mailpit/api/v1/info)
 	ws=\$(dash_mailpit -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' http://lerd.localhost/_svc/mailpit/api/events)
 	echo api=\$api ws=\$ws cors=\$(podman logs --since \$since lerd-mailpit 2>&1 | grep -c '\[cors\]')"
+# A service on its own domain passes the upgrade too, so a WebSocket server is reachable there.
+lerd service domain mailpit vmmail </dev/null >/dev/null 2>&1
+check_out "5.58 mailpit on its own domain opens its websocket" '^101$' curl -sk -o /dev/null -w '%{http_code}' --max-time 3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "https://vmmail.$(tld)/api/events"
+lerd service domain mailpit --remove </dev/null >/dev/null 2>&1
 
 check_out "lerd service preset spamassassin" "Installed preset|already" lerd service preset spamassassin
 check "lerd service start spamassassin" lerd service start spamassassin
@@ -378,6 +382,6 @@ expect_200 "$url"
 check_out "5.53 service remove refuses a name lerd never installed" 'unknown service "msyql"' bash -c '! lerd service remove msyql'
 check_out "5.53 and so does service stop" 'unknown service "msyql"' bash -c '! lerd service stop msyql'
 check "5.53 neither records the name" bash -c '! grep -qx -- "- msyql" ~/.local/share/lerd/removed-services.yaml ~/.local/share/lerd/paused-services.yaml 2>/dev/null'
-check_out "5.58 lerd service exec passes output and the exit code through" 'vm-exec rc=7' bash -c 'lerd service exec mysql -- sh -c "echo vm-exec; exit 7"; echo "rc=$?"'
-check_out "5.58 and refuses a service lerd never installed" 'unknown service "msyql"' bash -c '! lerd service exec msyql -- true'
+check_out "5.59 lerd service exec passes output and the exit code through" 'vm-exec rc=7' bash -c 'lerd service exec mysql -- sh -c "echo vm-exec; exit 7"; echo "rc=$?"'
+check_out "5.59 and refuses a service lerd never installed" 'unknown service "msyql"' bash -c '! lerd service exec msyql -- true'
 reclaim

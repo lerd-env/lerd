@@ -17,7 +17,7 @@ import (
 // Worktree represents a git worktree checkout for a registered site.
 type Worktree struct {
 	Name      string // subdirectory name under .git/worktrees/
-	Branch    string // sanitized branch (subdomain-safe)
+	Branch    string // the branch's subdomain-safe key, unique within the site
 	GitBranch string // the branch as git names it, slashes and full length kept
 	Path      string // absolute path to checkout dir
 	Label     string // Branch, or a free label when something else serves on that one
@@ -77,7 +77,7 @@ func DetectWorktrees(sitePath, siteDomain string) ([]Worktree, error) {
 // WorktreePaths lists the site's worktree checkouts without resolving their
 // addresses, for config to read while it is still resolving the instances.
 func WorktreePaths(sitePath string) []string {
-	wts, _ := readWorktrees(sitePath)
+	wts, _ := listWorktrees(sitePath)
 	paths := make([]string, len(wts))
 	for i, wt := range wts {
 		paths[i] = wt.Path
@@ -125,8 +125,15 @@ func reservedLabels(sitePath string) map[string]bool {
 	return labels
 }
 
-// readWorktrees reads the checkouts git records for the site, Domain unset.
+// readWorktrees lists the site's checkouts with their keys, Domain unset.
 func readWorktrees(sitePath string) ([]Worktree, error) {
+	wts, err := listWorktrees(sitePath)
+	assignKeys(filepath.Join(sitePath, ".git", "worktrees"), wts)
+	return wts, err
+}
+
+// listWorktrees reads the checkouts git records for the site, Branch unset.
+func listWorktrees(sitePath string) ([]Worktree, error) {
 	if !IsMainRepo(sitePath) {
 		return nil, nil
 	}
@@ -157,10 +164,8 @@ func readWorktrees(sitePath string) ([]Worktree, error) {
 			continue // checkout dir gone
 		}
 
-		sanitized := SanitizeBranch(branch)
 		result = append(result, Worktree{
 			Name:      name,
-			Branch:    sanitized,
 			GitBranch: branch,
 			Path:      path,
 		})
@@ -437,6 +442,11 @@ func EnsureWorktreeEnv(mainRepoPath, worktreePath, worktreeDomain string, secure
 			updates[k] = v
 		}
 	}
+	// The worktree's personal override file wins here as it does in lerd env.
+	personal, _ := envfile.ReadOverride(worktreePath)
+	for k := range personal {
+		delete(updates, k)
+	}
 
 	if len(updates) == 0 {
 		return
@@ -536,8 +546,24 @@ func copyFile(src, dst string) error {
 var nonSlugChars = regexp.MustCompile(`[^a-z0-9-]`)
 var multiHyphen = regexp.MustCompile(`-{2,}`)
 
-// SanitizeBranch converts a branch name to a subdomain-safe slug.
+// maxSlug leaves room in a 63-character DNS label for what lerd adds to a slug.
+const maxSlug = 50
+
+// SanitizeBranch converts a branch name to a subdomain-safe slug. Two branches
+// can share one, so a worktree is looked up by its Branch, never by this.
 func SanitizeBranch(branch string) string {
+	s := slugify(branch)
+	if len(s) > maxSlug {
+		s = strings.TrimRight(s[:maxSlug], "-")
+	}
+	if s == "" {
+		return "branch"
+	}
+	return s
+}
+
+// slugify is SanitizeBranch at full length.
+func slugify(branch string) string {
 	s := strings.ToLower(branch)
 	// Replace common separators with hyphens
 	s = strings.NewReplacer("/", "-", "_", "-", ".", "-").Replace(s)
@@ -545,16 +571,7 @@ func SanitizeBranch(branch string) string {
 	s = nonSlugChars.ReplaceAllString(s, "")
 	// Collapse consecutive hyphens
 	s = multiHyphen.ReplaceAllString(s, "-")
-	// Trim leading/trailing hyphens
-	s = strings.Trim(s, "-")
-	// Truncate to 50 chars
-	if len(s) > 50 {
-		s = strings.TrimRight(s[:50], "-")
-	}
-	if s == "" {
-		return "branch"
-	}
-	return s
+	return strings.Trim(s, "-")
 }
 
 // EnsureNewWorktreeDeps provisions a worktree just created, outside a reconcile

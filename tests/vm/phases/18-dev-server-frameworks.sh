@@ -479,7 +479,11 @@ check "and it serves again" wait_for 60 answers "$nest" 'Hello SAVED'
 # Phase 6 leaves idle-suspend off, so turn it on for the sleep and put it back after.
 lerd idle on </dev/null >/dev/null 2>&1
 lerd idle timeout 1m </dev/null
-check "the site falls asleep" wait_for 240 bash -c "! systemctl --user is-active -q $(unit "$nest")"
+# An install reads the sleep record, so it has to be there once the unit is down.
+check "18.33 the site is on record as asleep by the time its dev server stops" bash -c '
+	for _ in $(seq 2400); do systemctl --user is-active -q "$1" || break; sleep 0.1; done
+	! systemctl --user is-active -q "$1" &&
+		awk -v s="$2" "\$1==\"-\" && \$2==\"name:\" {k=(\$3==s)} k && /idle_suspended_workers/ {f=1} END {exit !f}" "$3"' _ "$(unit "$nest")" "$(site_name "$nest")" "$SITES"
 check "18.33 lerd install succeeds while the site sleeps" lerd install
 check_out "18.33 and keeps the sleeping site on its waking vhost" '_lerd/wake' cat "$CONFD/$(site_host "$nest").conf"
 hold_port "$port"

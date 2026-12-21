@@ -15,13 +15,14 @@ SHARE_BINARY=$HOME/.local/bin/lerd-vmshare-test
 
 # A run left half way leaves plugins, a service and a catalog server behind.
 cleanup() {
-	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare vmmail vmproc vmsite; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
+	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare vmmail vmproc vmsite vmweb; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
 	rm -f "$SHARE_BINARY"
 	if [ -d "$PROJECTS/vmsitegone" ]; then
 		(cd "$PROJECTS/vmsitegone" && lerd unlink </dev/null >/dev/null 2>&1)
 		rm -rf "${PROJECTS:?}/vmsitegone"
 	fi
 	lerd service remove vmplugcache </dev/null >/dev/null 2>&1
+	lerd service remove vmplugweb --purge </dev/null >/dev/null 2>&1
 	pkill -f "http.server $CATPORT" 2>/dev/null
 	if [ -f "$HOME/.config/systemd/user/lerd-ui.service.d/vm-catalog.conf" ]; then
 		rm -f "$HOME/.config/systemd/user/lerd-ui.service.d/vm-catalog.conf"
@@ -342,6 +343,17 @@ check "15.24 [partial] a plugin providing mail_notification installs" lerd plugi
 lerd service start mailpit </dev/null >/dev/null 2>&1
 mailpit_at() { podman port lerd-mailpit "$1/tcp" 2>/dev/null | grep -m1 -o '[0-9]*$'; }
 wait_for 30 curl -fsS "http://127.0.0.1:$(mailpit_at 8025)/api/v1/info"
+# A plugin preset's declared domain is served once installed; Mailpit's image is
+# here now, so its web UI stands in for any HTTP service a plugin ships.
+write_plugin "$W/vmweb" $'api_version: 1\nname: vmweb\n'
+mkdir -p "$W/vmweb/services"
+printf 'name: vmplugweb\nimage: docker.io/axllent/mailpit:latest\nports:\n  - "18925:8025"\ndomain: vmplugweb\ndescription: A web UI the vmweb plugin ships\n' >"$W/vmweb/services/vmplugweb.yaml"
+check "15.30 [partial] the plugin with a web service installs" lerd plugin install "$W/vmweb"
+check "15.30 [partial] its service installs" lerd service preset vmplugweb
+check "15.30 [partial] its service starts" lerd service start vmplugweb
+check "15.30 the plugin service answers on the domain its preset declares" wait_for 60 curl -skf "https://vmplugweb.$(tld)/api/v1/info"
+lerd plugin remove vmweb </dev/null >/dev/null 2>&1
+lerd service remove vmplugweb --purge </dev/null >/dev/null 2>&1
 send_mail() {
 	# python, not curl: silverblue's curl is built without smtp.
 	python3 -I -c 'import smtplib, sys

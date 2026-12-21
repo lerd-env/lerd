@@ -100,3 +100,19 @@ func TestSiteStatusNamesAFailedImageBuild(t *testing.T) {
 		}
 	}
 }
+
+// A project's entry leads its apps with a row naming the project; its other
+// apps, listed under it, add none.
+func TestSiteRowsProjectHeading(t *testing.T) {
+	entry := statusSite(false, true)
+	entry.Project = "acme"
+	for _, wide := range []bool{true, false} {
+		rows := siteRows(entry, false, wide)
+		if len(rows) != 2 || rows[0][0] != "project acme" || rows[1][0] == "project acme" {
+			t.Errorf("wide=%v rows = %q, want a project row above the site's", wide, rows)
+		}
+		if got := len(siteRows(entry, true, wide)); got != 1 {
+			t.Errorf("wide=%v secondary rows = %d, want 1", wide, got)
+		}
+	}
+}

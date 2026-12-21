@@ -26,6 +26,7 @@ export function pointRows(h: StatsHistory, p: HistoryPoint): ContainerStat[] {
       site: s.site,
       worker: s.worker,
       worktree: s.worktree,
+      instance: s.instance,
       in_vm: s.in_vm,
       orphaned: s.kind === 'orphaned' || undefined,
       mem_bytes: r.mem_bytes + (prev?.mem_bytes ?? 0),

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -75,6 +76,7 @@ func newWorktreeAddCmd() *cobra.Command {
 				}
 			}
 			gitArgs := append([]string{"worktree", "add"}, args...)
+			before := gitpkg.WorktreePaths(site.Path)
 			feedback.Begin()
 			feedback.Line("git " + strings.Join(gitArgs, " "))
 			if err := gitpkg.RunTTY("", gitArgs...); err != nil {
@@ -84,11 +86,12 @@ func newWorktreeAddCmd() *cobra.Command {
 				feedback.Warn("writing .git/info/exclude: %v", err)
 			}
 
-			worktreePath, branch, err := newestWorktree(cwd)
+			added, err := addedWorktree(site, before)
 			if err != nil {
 				feedback.Warn("could not locate the new worktree on disk: %v", err)
 				return nil
 			}
+			worktreePath, branch := added.Path, added.Branch
 
 			deps := feedback.Start("installing dependencies (composer + JS)")
 			if err := WaitForWorktreeReady(worktreePath, 5*time.Minute); err != nil {
@@ -290,46 +293,19 @@ func hasHelpFlag(args []string) bool {
 	return false
 }
 
-// newestWorktree finds the most recently created worktree under sitePath and
-// returns its checkout path and sanitized branch. Used after `git worktree
-// add` returns so the wrapper doesn't need to know which positional arg was
-// the path or the branch.
-func newestWorktree(sitePath string) (string, string, error) {
-	worktreesDir := filepath.Join(sitePath, ".git", "worktrees")
-	entries, err := os.ReadDir(worktreesDir)
+// addedWorktree returns the checkout that appeared since before, so the wrapper
+// doesn't need to know which positional arg was the path or the branch.
+func addedWorktree(site *config.Site, before []string) (gitpkg.Worktree, error) {
+	wts, err := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain())
 	if err != nil {
-		return "", "", err
+		return gitpkg.Worktree{}, err
 	}
-	var newest os.DirEntry
-	var newestMtime time.Time
-	for _, e := range entries {
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		if newest == nil || info.ModTime().After(newestMtime) {
-			newest = e
-			newestMtime = info.ModTime()
+	for _, wt := range wts {
+		if !slices.Contains(before, wt.Path) {
+			return wt, nil
 		}
 	}
-	if newest == nil {
-		return "", "", fmt.Errorf("no worktrees found")
-	}
-	wtMeta := filepath.Join(worktreesDir, newest.Name())
-	gitdirData, err := os.ReadFile(filepath.Join(wtMeta, "gitdir"))
-	if err != nil {
-		return "", "", err
-	}
-	checkout := filepath.Dir(filepath.Clean(strings.TrimSpace(string(gitdirData))))
-	headData, _ := os.ReadFile(filepath.Join(wtMeta, "HEAD"))
-	line := strings.TrimSpace(string(headData))
-	branch := "detached"
-	if strings.HasPrefix(line, "ref: refs/heads/") {
-		branch = gitpkg.SanitizeBranch(strings.TrimPrefix(line, "ref: refs/heads/"))
-	} else if len(line) >= 7 {
-		branch = "detached-" + line[:7]
-	}
-	return checkout, branch, nil
+	return gitpkg.Worktree{}, fmt.Errorf("no new worktree found")
 }
 
 // WaitForWorktreeReady polls until the worktree's vendor + node_modules +

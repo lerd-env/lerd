@@ -425,6 +425,15 @@ func runDoctorInto(w io.Writer, useColor bool) (DoctorReport, error) {
 			rep.fixLast(manualFixWith(lanWideBindHint))
 		}
 
+		for _, origin := range cfg.UI.TrustedOrigins {
+			if bad, plain := trustedOriginFinding(origin); bad != "" {
+				fail("dashboard trusted origin", bad,
+					"set ui.trusted_origins in "+cfgFile+" to exact addresses, e.g. https://lerd.example.com")
+			} else if plain != "" {
+				warn("dashboard trusted origin", plain)
+			}
+		}
+
 		for _, dir := range cfg.ParkedDirectories {
 			if _, statErr := os.Stat(dir); os.IsNotExist(statErr) {
 				warn(fmt.Sprintf("parked dir: %s", truncate(dir, 26)), "directory does not exist — run: mkdir -p "+dir)
@@ -855,4 +864,16 @@ func phpMountsFinding(stale []string) (string, bool) {
 		return "", false
 	}
 	return "mounts folders that no longer exist, so PHP-FPM cannot start: " + strings.Join(stale, ", "), true
+}
+
+// trustedOriginFinding returns what doctor says about one ui.trusted_origins entry.
+func trustedOriginFinding(entry string) (fail, warn string) {
+	origin, err := config.NormalizeOrigin(entry)
+	if err != nil {
+		return err.Error() + "; ignored", ""
+	}
+	if strings.HasPrefix(origin, "http://") {
+		return "", origin + " is plain http, so anyone on the network can serve a page as it and drive lerd; put the proxy on https"
+	}
+	return "", ""
 }

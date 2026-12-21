@@ -6,8 +6,9 @@
     checked,
     label,
     disabled = false,
+    title = m.system_php_setDefault(),
     onpick
-  }: { checked: boolean; label: string; disabled?: boolean; onpick: () => void } = $props();
+  }: { checked: boolean; label: string; disabled?: boolean; title?: string; onpick: () => void } = $props();
 </script>
 
 <button
@@ -15,7 +16,7 @@
   role="radio"
   aria-checked={checked}
   aria-label={label}
-  title={m.system_php_setDefault()}
+  {title}
   onclick={onpick}
   {disabled}
   class="relative w-4 h-4 rounded-full border-2 shrink-0 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed

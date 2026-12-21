@@ -250,6 +250,28 @@ func keepIgnoredInstances(dir string, out *yaml.Node) error {
 	return nil
 }
 
+// projectRootKeys are the keys a project's root declares, which a root that is
+// also its entry app's directory keeps through every save of the app's config.
+var projectRootKeys = []string{"project", "domain", "apps"}
+
+// keepProjectRootKeys writes back, ahead of the app's own keys, the project
+// keys dir's .lerd.yaml declares, which ProjectConfig does not read.
+func keepProjectRootKeys(dir string, out *yaml.Node) error {
+	base, err := loadMapping(filepath.Join(dir, ".lerd.yaml"))
+	if err != nil {
+		return err
+	}
+	var head []*yaml.Node
+	for _, key := range projectRootKeys {
+		if v := mappingValue(base, key); v != nil {
+			deleteMappingKey(out, key)
+			head = append(head, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, v)
+		}
+	}
+	out.Content = append(head, out.Content...)
+	return nil
+}
+
 // restoreLocalOverrides rewrites out, the mapping about to be written to
 // .lerd.yaml, so every key the local override file owns keeps the committed
 // file's own value (or stays absent). Without it the first save from any code

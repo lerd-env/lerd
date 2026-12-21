@@ -161,7 +161,7 @@
   </button>{/if}
 {/snippet}
 
-<div bind:this={panel} class="flex flex-col overflow-hidden {fullscreen ? 'fixed inset-0 z-50 bg-white dark:bg-lerd-bg' : 'h-full'}">
+<div bind:this={panel} class="flex flex-col overflow-hidden {fullscreen ? 'fixed inset-0 top-titlebar z-50 bg-white dark:bg-lerd-bg' : 'h-full'}">
   {#if !$debugCaptureEnabled && !rid}
     <DebugDisabled />
   {:else if !phpLenses}

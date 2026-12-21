@@ -117,6 +117,9 @@ var InstanceNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,48}[a-z0-9])
 
 var envKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
 
+// ValidEnvKey reports whether k may name a key in env_overrides.
+func ValidEnvKey(k string) bool { return envKeyPattern.MatchString(k) }
+
 // ValidateInstanceName checks that name is a DNS label in the canonical form a
 // group label or a sanitized branch has, so it is safe in a domain, a unit name
 // and a file name.
@@ -894,8 +897,8 @@ func RefreshInstanceValues(site *Site) {
 }
 
 // InstanceValues are the values one instance's processes get on top of the
-// checkout's env file: the base URL and database name, the project's env_overrides,
-// the framework's instance_env, then its own env_overrides, a later one winning.
+// checkout's env file: the base URL and database name, the env_overrides of the
+// app and of its project's root, the framework's instance_env, then its own.
 func (s *Site) InstanceValues(inst Instance) map[string]string {
 	return s.instanceValues(inst, "", "")
 }
@@ -953,6 +956,17 @@ func (s *Site) instanceValues(inst Instance, branch, wtPath string) map[string]s
 	// The project's map never picks the database, as in the main checkout, so
 	// each instance keeps its own.
 	shared := EnvOverrides(s.Path, domain, scheme, wtPath != "")
+	// The root's values for an app of a project are its env_overrides too, and
+	// win on a clash as they do in its env file; one that cannot resolve is left out.
+	if s.Project != "" {
+		inSlot := *s
+		inSlot.Domains = []string{domain}
+		values, _ := ProjectAppValues(inSlot)
+		if shared == nil {
+			shared = map[string]string{}
+		}
+		maps.Copy(shared, values)
+	}
 	DropDBConnectionKeys(frameworkFor(s.Path), DBEnvBindingFor(s.Path), shared)
 	// An empty app key leaves the checkout's working one in place, as in the main checkout.
 	if fw := frameworkFor(s.Path); fw != nil && fw.Env.KeyGeneration != nil && envfile.Unquoted(shared)[fw.Env.KeyGeneration.EnvKey] == "" {
@@ -1032,6 +1046,22 @@ func (s *Site) DeclaredInstanceDomains() []string {
 		out = append(out, inst.Domains...)
 	}
 	return out
+}
+
+// DeclaredInstance is the named instance as .lerd.yaml declares it, one lerd
+// refuses to serve too, so naming its address needs none of Instances' checks.
+func (s *Site) DeclaredInstance(name string) (Instance, error) {
+	proj, err := LoadProjectConfig(s.Path)
+	if err != nil {
+		return Instance{}, err
+	}
+	all := s.resolveInstances(proj)
+	for _, inst := range all {
+		if inst.Name == name {
+			return inst, nil
+		}
+	}
+	return Instance{}, &UnknownInstanceError{Site: s.Name, Name: name, Names: InstanceNames(all)}
 }
 
 // InstanceNames lists the names of instances, in their order.

@@ -41,6 +41,9 @@ func execSiteGroupAssign(args map[string]any) (any, *rpcError) {
 			return toolErr(fmt.Sprintf("main site %q not found", mainRef)), nil
 		}
 	}
+	if err := grouping.RefuseProjectApp(main, secondary); err != nil {
+		return toolErr(err.Error()), nil
+	}
 	if err := grouping.AssignSecondary(main, secondary, label, boolArg(args, "share_db")); err != nil {
 		return toolErr(err.Error()), nil
 	}
@@ -59,6 +62,9 @@ func execSiteGroupUnassign(args map[string]any) (any, *rpcError) {
 	if msg != "" {
 		return toolErr(msg), nil
 	}
+	if err := grouping.RefuseProjectApp(secondary); err != nil {
+		return toolErr(err.Error()), nil
+	}
 	if err := grouping.UnassignSecondary(secondary); err != nil {
 		return toolErr(err.Error()), nil
 	}
@@ -76,6 +82,9 @@ func execSiteGroupLabel(args map[string]any) (any, *rpcError) {
 	label := strings.ToLower(strings.TrimSpace(strArg(args, "label")))
 	if label == "" {
 		return toolErr("label is required"), nil
+	}
+	if err := grouping.RefuseProjectApp(secondary); err != nil {
+		return toolErr(err.Error()), nil
 	}
 	if err := grouping.SetSecondaryLabel(secondary, label); err != nil {
 		return toolErr(err.Error()), nil

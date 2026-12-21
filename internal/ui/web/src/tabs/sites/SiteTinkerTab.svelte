@@ -321,7 +321,7 @@
 
 <!-- The flex column stays in both modes: full screen only swaps the box it
      lives in, so the panes keep filling the height they are given. -->
-<div bind:this={panel} class="flex flex-col min-h-0 overflow-hidden gap-3 {fullscreen ? 'fixed inset-0 z-50 bg-white dark:bg-lerd-bg p-3' : 'flex-1 pt-4 px-3 sm:px-5 pb-3 sm:pb-5'}">
+<div bind:this={panel} class="flex flex-col min-h-0 overflow-hidden gap-3 {fullscreen ? 'fixed inset-0 top-titlebar z-50 bg-white dark:bg-lerd-bg p-3' : 'flex-1 pt-4 px-3 sm:px-5 pb-3 sm:pb-5'}">
   <div class="flex items-center justify-between">
     <div class="flex items-center gap-2">
       <span

@@ -39,7 +39,7 @@
   };
 
   const pillClass = $derived(
-    `inline-flex items-center gap-1.5 whitespace-nowrap font-medium rounded-full ${sizeClass[size]} ${toneClass[tone]}`
+    `inline-flex items-center gap-1.5 max-w-full whitespace-nowrap font-medium rounded-full ${sizeClass[size]} ${toneClass[tone]}`
   );
 </script>
 
@@ -51,18 +51,18 @@
     {onclick}
     class="{pillClass} tabular-nums cursor-pointer hover:brightness-95 dark:hover:brightness-125"
   >
-    {@render mark()}{label}
+    {@render mark()}<span class="truncate">{label}</span>
   </button>
 {:else}
   <span {title} class={pillClass}>
-    {@render mark()}{label}
+    {@render mark()}<span class="truncate">{label}</span>
   </span>
 {/if}
 
 {#snippet mark()}
   {#if tone === 'asleep'}
-    <MoonMark class="w-3 h-3" />
+    <MoonMark class="w-3 h-3 shrink-0" />
   {:else}
-    <span class="w-1.5 h-1.5 rounded-full {dotClass[tone]}"></span>
+    <span class="shrink-0 w-1.5 h-1.5 rounded-full {dotClass[tone]}"></span>
   {/if}
 {/snippet}

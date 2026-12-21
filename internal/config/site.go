@@ -132,6 +132,9 @@ type Site struct {
 	// main's database instead of its own: DB_DATABASE in its .env is kept in
 	// sync with the main's database name.
 	GroupSharedDB bool `yaml:"group_shared_db,omitempty"`
+	// Project names the project whose root .lerd.yaml lists this site as one
+	// of its apps, and owns its group membership and domain.
+	Project string `yaml:"project,omitempty"`
 	// IdleSuspendedWorkers records the workers the idle engine gracefully
 	// stopped while the site was quiet, so activity can resume them. Kept
 	// distinct from PausedWorkers (manual `lerd pause`) so an automatic suspend
@@ -364,6 +367,7 @@ type siteYAML struct {
 	Group                 string              `yaml:"group,omitempty"`
 	GroupSubdomain        string              `yaml:"group_subdomain,omitempty"`
 	GroupSharedDB         bool                `yaml:"group_shared_db,omitempty"`
+	Project               string              `yaml:"project,omitempty"`
 	IdleSuspendedWorkers  []string            `yaml:"idle_suspended_workers,omitempty"`
 	WorktreeIdleSuspended map[string][]string `yaml:"worktree_idle_suspended,omitempty"`
 	PausedWorktreeWorkers map[string][]string `yaml:"paused_worktree_workers,omitempty"`
@@ -414,6 +418,7 @@ func (s Site) toYAML() siteYAML {
 		Group:                 s.Group,
 		GroupSubdomain:        s.GroupSubdomain,
 		GroupSharedDB:         s.GroupSharedDB,
+		Project:               s.Project,
 		IdleSuspendedWorkers:  s.IdleSuspendedWorkers,
 		WorktreeIdleSuspended: s.WorktreeIdleSuspended,
 		PausedWorktreeWorkers: s.PausedWorktreeWorkers,
@@ -469,6 +474,7 @@ func (sy siteYAML) toSite() Site {
 		Group:                 sy.Group,
 		GroupSubdomain:        sy.GroupSubdomain,
 		GroupSharedDB:         sy.GroupSharedDB,
+		Project:               sy.Project,
 		IdleSuspendedWorkers:  sy.IdleSuspendedWorkers,
 		WorktreeIdleSuspended: sy.WorktreeIdleSuspended,
 		PausedWorktreeWorkers: sy.PausedWorktreeWorkers,

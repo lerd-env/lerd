@@ -112,6 +112,13 @@ ui:
                           # the dashboard shows the same lerd. Empty means the
                           # default theme. Set from the dashboard's System page.
                           # See features/dashboard-themes.md.
+  trusted_origins:        # optional. Extra addresses the dashboard is opened on,
+    - https://lerd.dev.example.com # such as a reverse proxy on a hostname of
+                          # your own. Without it the page loads there but its live
+                          # updates are refused. Exact scheme://host[:port], no
+                          # wildcards; lerd doctor reports an entry it cannot use.
+                          # The proxy has to pass the Host header through.
+                          # Applied at once. See usage/remote-development.md.
 tray:
   disabled: false         # optional. Set true (or run lerd tray off) to keep the
                           # system tray applet out of lerd start and lerd install,
@@ -230,6 +237,7 @@ A portable, self-contained description of a project's local environment. Created
 | `db` | Database targeting for non-PHP projects: `service` (e.g. `mysql`, `postgres`) and `database` name |
 | `stripe` | Optional Stripe webhook listener config: `path` (forward route, defaults to `/stripe/webhook`), `secret_env_key` (which `.env` key holds the secret, defaults to auto-detection), `project_name` (a `stripe login --project-name` login used instead of the `.env` secret, written to `.lerd.local.yaml`), plus `thin_events` and `thin_path` to forward thin events. See [Stripe](./usage/stripe.md) |
 | `instances` | Runs the checkout as several sites. Each key is an instance name, a DNS label such as `eu`, and each instance may set `domains` (default `<name>.<site domain>`), `db` (`service` and `database`), `workers` (replaces the top-level list for that instance) and `env_overrides`. An instance shares the checkout, PHP and Node versions, framework, `vendor/` and `node_modules/`. Instances need the shared PHP-FPM runtime, so FrankenPHP, custom container and host-proxy sites are refused, and on SQLite each instance must name its own database file under its `env_overrides`. `.lerd.local.yaml` can change single fields of an instance. See [Instances](./usage/instances.md) |
+| `project`, `domain`, `apps` | Only in the `.lerd.yaml` at the root of a repository whose apps lerd links as one [project](./usage/projects.md): the project's name, its domain, each app's `path` with `entry: true` on the one that answers the domain, and an app's `env_overrides`, which may name another app such as <code v-pre>{{web.url}}</code> |
 | `mcp_inject` | Set `false` to opt the project out of automatic AI/MCP config refresh. `lerd update`/`install` then never rewrites this project's committed MCP config or skill files. An explicit `lerd mcp:inject` still writes. See [MCP](./features/mcp.md#project-scoped-registration) |
 
 ### Basic example
