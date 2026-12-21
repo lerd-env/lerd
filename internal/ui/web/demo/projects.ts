@@ -100,6 +100,16 @@ function removeApp(sites: Row[], key: string, name: string) {
   moveSite(site, `${app.site}.test`);
 }
 
+// The site's workers that run once per instance; a new instance starts none.
+function instanceWorkers(site: Row): Row[] {
+  const perInstance = [
+    [site.has_queue_worker, 'queue', 'Queue Worker'],
+    [site.has_schedule_worker, 'schedule', 'Task Scheduler'],
+    [site.has_horizon, 'horizon', 'Horizon']
+  ];
+  return perInstance.filter(([has]) => has).map(([, name, label]) => ({ name, label, running: false }));
+}
+
 function siteAction(sites: Row[], site: Row, action: string, method: string, qs: URLSearchParams, body: Row): Response | null {
   const name = qs.get('name') || '';
   if (action === 'env-overrides') {
@@ -113,8 +123,7 @@ function siteAction(sites: Row[], site: Row, action: string, method: string, qs:
     return json({ project: site.project, root: p.root, dir: p.root, apps: p.apps });
   }
   if (action === 'instance:add') {
-    const copies = (site.instances?.[0]?.workers ?? []).map((w: Row) => ({ ...w, running: false }));
-    (site.instances ??= []).push({ name, domain: `${name}.${site.domain}`, database: `${site.name}_${name}`, workers: copies });
+    (site.instances ??= []).push({ name, domain: `${name}.${site.domain}`, database: `${site.name}_${name}`, workers: instanceWorkers(site) });
     return streamed([`Serving ${name}.${site.domain}`]);
   }
   if (action === 'instance:remove') {

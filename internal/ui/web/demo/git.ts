@@ -24,7 +24,7 @@ const versions = {
 };
 
 const plan = (extra: object) => ({
-  ahead: 2, behind: 1, files: 4, migrations_added: 0, migrations_missing: 0,
+  ahead: 2, behind: 1, files: 1, migrations_added: 0, migrations_missing: 0,
   composer: { label: 'composer install', needed: false },
   js: { label: 'npm ci', needed: false },
   ...extra
@@ -44,7 +44,7 @@ export function answerGit(sites: Array<Record<string, unknown>>, path: string, q
     case '/api/sites/git-diff':
       return Response.json(diff(qs));
     case '/api/sites/branch-plan':
-      return Response.json(plan({}));
+      return Response.json(plan({ target: 'a1b2c3d4' }));
     case '/api/sites/pull-plan':
       return Response.json(plan({ branch: qs.get('branch') || site?.branch, head: 'b2c3d4e5', target: 'a1b2c3d4' }));
     case '/api/sites/branch-switch':
