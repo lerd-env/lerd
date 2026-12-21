@@ -152,6 +152,8 @@
 .lerd-landing .video-bar svg{width:18px;height:18px}
 .lerd-landing .video-bar i{margin-left:auto;padding-right:20px;font-style:normal}
 @media (max-width:600px){.lerd-landing .video-bar{gap:12px;font-size:12px}.lerd-landing .video-bar b{padding:16px 14px}.lerd-landing .video-bar i{padding-right:14px}}
+/* the narrowest phones: the play label takes the first row, the channel and length the second */
+@media (max-width:380px){.lerd-landing .video-bar{flex-wrap:wrap;gap:0}.lerd-landing .video-bar b{flex:1 0 100%}.lerd-landing .video-bar span,.lerd-landing .video-bar i{padding:14px}}
 
 /* The opened video takes 90% of the screen; the max() leaves the close button room
    beside or above it on small windows of the same shape. */
