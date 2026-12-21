@@ -40,6 +40,16 @@ describe('plugins store', () => {
 
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it('reloads the service marks after a plugin change, since a plugin can bring services', async () => {
+    const fetchSpy = vi.fn(async (_url: RequestInfo | URL) => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    const { installPlugin } = await import('./plugins');
+
+    await installPlugin('/tmp/acme');
+
+    expect(fetchSpy.mock.calls.some(([url]) => String(url).includes('/api/services/icons'))).toBe(true);
+  });
 });
 
 // The cases lerd's own tests run, with the condition as lerd hands it over, so

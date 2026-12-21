@@ -1,7 +1,9 @@
 package config
 
 import (
+	"io"
 	"os"
+	"strings"
 )
 
 // The service store's half of the mark handling; the sanitiser and the cache
@@ -29,9 +31,34 @@ func PresetIcon(name string) (string, bool) {
 	}
 	data, err := presetFS.ReadFile("presets/" + name + ".svg")
 	if err != nil {
-		return "", false
+		return pluginPresetIcon(name)
 	}
 	return string(data), true
+}
+
+// pluginPresetIcon reads the mark beside the plugin YAML that serves name, only
+// when lerd's own layers do not serve it. A plugin's file is not fetched
+// through the store, so it is sanitised here.
+func pluginPresetIcon(name string) (string, bool) {
+	if PresetPlugin(name) == "" {
+		return "", false
+	}
+	path := pluginDefinitionPath(PluginServices, name)
+	f, err := os.Open(strings.TrimSuffix(path, ".yaml") + ".svg")
+	if err != nil {
+		return "", false
+	}
+	defer f.Close()
+	// One byte over the cap is enough for the sanitiser to refuse it.
+	data, err := io.ReadAll(io.LimitReader(f, maxIconBytes+1))
+	if err != nil {
+		return "", false
+	}
+	clean, err := SanitizeStoreIcon(data)
+	if err != nil {
+		return "", false
+	}
+	return string(clean), true
 }
 
 // PresetIcons returns every mark either layer can serve, keyed by preset name,
@@ -45,6 +72,14 @@ func PresetIcons() map[string]string {
 		}
 	}
 	for _, name := range iconNames(os.DirFS(StorePresetsDir()), ".") {
+		if svg, ok := PresetIcon(name); ok {
+			out[name] = svg
+		}
+	}
+	for _, name := range pluginDefinitionNames(PluginServices) {
+		if _, seen := out[name]; seen {
+			continue
+		}
 		if svg, ok := PresetIcon(name); ok {
 			out[name] = svg
 		}

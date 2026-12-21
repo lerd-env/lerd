@@ -1932,6 +1932,8 @@ prove what it draws through the API it reads.
       wakes on the next request to any of them, or when idle-suspend is turned off
 - [ ] A plugin service whose preset declares `domain:` is served on that
       domain once installed, as a bundled preset's is
+- [ ] A plugin's `services/<name>.svg` is served as that service's mark in
+      `/api/services/icons`, with its colours and event handlers dropped
 
 ## Phase 16 — two users on one machine (Linux)
 
