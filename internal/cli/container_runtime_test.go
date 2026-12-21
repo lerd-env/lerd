@@ -21,6 +21,9 @@ func useContainerRuntimeSeams(t *testing.T, ready error, move func(mode string) 
 		return move(mode)
 	}
 	serviceActiveFn = func(string) bool { return false }
+	prevStop := stopUnitFn
+	stopUnitFn = func(unit string) error { moves = append(moves, "stop "+unit); return nil }
+	t.Cleanup(func() { stopUnitFn = prevStop })
 	prevEnsure := ensureMachineFn
 	ensureMachineFn = func() error { moves = append(moves, "machine"); return nil }
 	t.Cleanup(func() { ensureMachineFn = prevEnsure })
@@ -124,5 +127,26 @@ func TestInstallAppleRuntimeNeedsHomebrew(t *testing.T) {
 	hostNginxLookFn = func(string) (string, bool) { return "", false }
 	if err := installAppleRuntime(); err == nil || !strings.Contains(err.Error(), "brew.sh") {
 		t.Errorf("err = %v, want the Homebrew pointer", err)
+	}
+}
+
+// A failed switch stops what it already started on the new runtime before it
+// moves back, or those containers would keep their ports beyond lerd's reach.
+func TestApplyContainerRuntimeStopsTheNewRuntimeBeforeMovingBack(t *testing.T) {
+	moves := useContainerRuntimeSeams(t, nil, func(mode string) error {
+		if mode == config.ContainerRuntimeApple {
+			return errors.New("redis did not become ready")
+		}
+		return nil
+	})
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	serviceActiveFn = func(unit string) bool { return unit == "lerd-redis" }
+	prevList := listServicesFn
+	listServicesFn = func() []string { return []string{"redis"} }
+	t.Cleanup(func() { listServicesFn = prevList })
+	_ = ApplyContainerRuntime(config.ContainerRuntimeApple)
+	want := "stop lerd-redis,apple,stop lerd-redis,podman"
+	if got := strings.Join(*moves, ","); got != want {
+		t.Errorf("order = %s, want %s", got, want)
 	}
 }

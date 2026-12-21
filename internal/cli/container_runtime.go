@@ -17,6 +17,7 @@ import (
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/serviceops"
 	"github.com/geodro/lerd/internal/services"
+	"github.com/geodro/lerd/internal/webserver"
 )
 
 // NewContainerRuntimeCmd returns the `lerd container:runtime` command.
@@ -87,7 +88,7 @@ func ApplyContainerRuntime(mode string) error {
 	}
 	plan := planRuntimeSwitch()
 	for _, unit := range plan.running {
-		_ = podman.StopUnit(unit)
+		_ = stopUnitFn(unit)
 	}
 	err = moveServicesFn(mode, plan)
 	if err == nil {
@@ -95,6 +96,12 @@ func ApplyContainerRuntime(mode string) error {
 			parkMachineFn()
 		}
 		return nil
+	}
+	// What already started on the new runtime holds its ports: left running, the
+	// units rewritten for the old runtime could no longer stop it, and a service
+	// whose port is held would be moved to another one.
+	for _, unit := range plan.running {
+		_ = stopUnitFn(unit)
 	}
 	if back := moveServicesFn(prev, plan); back != nil {
 		return fmt.Errorf("%w; moving services back to %s also failed: %v", err, prev, back)
@@ -114,6 +121,9 @@ var (
 	appleInstalledFn        = func() bool { _, err := exec.LookPath(podman.AppleBin()); return err == nil }
 	installAppleRuntimeFn   = installAppleRuntime
 	ensureMachineFn         = ensurePodmanMachineRunning
+	stopUnitFn              = podman.StopUnit
+	listServicesFn          = podman.ListManagedServiceNames
+	nginxOnHostFn           = config.NginxOnHost
 )
 
 // installAppleRuntime installs Apple's container CLI and its runtime through
@@ -153,7 +163,7 @@ type runtimeSwitch struct {
 }
 
 func planRuntimeSwitch() runtimeSwitch {
-	plan := runtimeSwitch{services: podman.ListManagedServiceNames()}
+	plan := runtimeSwitch{services: listServicesFn()}
 	for _, name := range plan.services {
 		if serviceActiveFn("lerd-" + name) {
 			plan.running = append(plan.running, "lerd-"+name)
@@ -220,6 +230,10 @@ func appleRuntimeReady(cfg *config.GlobalConfig) error {
 	}
 	if cfg.PHPRuntimeMode() != config.PHPRuntimeNative {
 		return errors.New("Apple containers need the native PHP runtime: run `lerd php:runtime native` first")
+	}
+	// Apple's containers have no network for container nginx to reach them over.
+	if !nginxOnHostFn() {
+		return fmt.Errorf("Apple containers need nginx on the host, and it stays in its container: %s", webserver.HeldInContainer())
 	}
 	if sites := containerServedSites(cfg); len(sites) > 0 {
 		return fmt.Errorf("these sites run in containers that reach services over Podman's network, which Apple's runtime does not have: %s", strings.Join(sites, ", "))

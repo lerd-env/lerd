@@ -102,6 +102,9 @@ func Place() (bool, error) {
 	if want == was {
 		return false, nil
 	}
+	if !want && config.AppleContainers() {
+		return false, fmt.Errorf("services run on Apple containers, which container nginx cannot reach (%s): run lerd container:runtime podman first", HostModeBlocker())
+	}
 	return true, config.SetNginxOnHost(want)
 }
 
