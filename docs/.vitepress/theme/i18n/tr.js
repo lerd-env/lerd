@@ -17,8 +17,11 @@ export default {
     sponsored: 'Sponsor', dashAlt: 'Siteler, servisler ve worker’larla Lerd web paneli',
   },
   video: {
-    label: 'Video', h: ["Laravel Daily'den", 'Lerd 2.0 videosu.'],
-    lead: "Povilas Korop, Lerd 2.0'ı PHP, Rust ve Go örnekleriyle İngilizce anlatıyor.", play: 'Videoyu izle', close: 'Videoyu kapat',
+    label: 'Video', play: 'Videoyu izle', close: 'Videoyu kapat',
+  },
+  written: {
+    label: 'Lerd hakkında', h: ['Başkalarının', 'yazdıkları.'],
+    types: { article: 'Makale', podcast: 'Podcast' }, covered: 'Yer verenler',
   },
   lineup: {
     label: 'Neler var', h: ['Tek kurulumla', 'elde ettikleriniz.'], tabs: 'Özellikler', enlarge: '{title} ekran görüntüsünü büyüt', stable: 'KARARLI', new: 'YENİ',

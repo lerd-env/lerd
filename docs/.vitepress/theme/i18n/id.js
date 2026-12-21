@@ -17,8 +17,11 @@ export default {
     sponsored: 'Disponsori oleh', dashAlt: 'Dasbor web Lerd dengan situs, layanan, dan worker',
   },
   video: {
-    label: 'Video', h: ['Laravel Daily', 'tentang Lerd 2.0.'],
-    lead: 'Povilas Korop membahas Lerd 2.0 dengan contoh PHP, Rust, dan Go, dalam bahasa Inggris.', play: 'Putar video', close: 'Tutup video',
+    label: 'Video', play: 'Putar video', close: 'Tutup video',
+  },
+  written: {
+    label: 'Tulisan tentang Lerd', h: ['Yang ditulis', 'orang lain.'],
+    types: { article: 'Artikel', podcast: 'Podcast' }, covered: 'Diliput oleh',
   },
   lineup: {
     label: 'Sekilas', h: ['Yang Anda dapatkan', 'dari satu kali instal.'], tabs: 'Fitur', enlarge: 'Perbesar tangkapan layar {title}', stable: 'STABIL', new: 'BARU',

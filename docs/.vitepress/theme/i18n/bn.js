@@ -17,8 +17,11 @@ export default {
     sponsored: 'স্পনসর', dashAlt: 'সাইট, সার্ভিস ও ওয়ার্কারসহ Lerd ওয়েব ড্যাশবোর্ড',
   },
   video: {
-    label: 'ভিডিও', h: ['Laravel Daily-তে', 'Lerd 2.0।'],
-    lead: 'Povilas Korop PHP, Rust ও Go-এর উদাহরণ দিয়ে Lerd 2.0 দেখিয়েছেন, ইংরেজিতে।', play: 'ভিডিও দেখুন', close: 'ভিডিও বন্ধ করুন',
+    label: 'ভিডিও', play: 'ভিডিও দেখুন', close: 'ভিডিও বন্ধ করুন',
+  },
+  written: {
+    label: 'Lerd নিয়ে লেখা', h: ['অন্যরা', 'যা লিখেছেন।'],
+    types: { article: 'নিবন্ধ', podcast: 'পডকাস্ট' }, covered: 'যেখানে আলোচিত',
   },
   lineup: {
     label: 'যা যা আছে', h: ['একবার ইনস্টলের পরে', 'আপনি যা পান।'], tabs: 'ফিচার', enlarge: '{title} স্ক্রিনশট বড় করুন', stable: 'স্থিতিশীল', new: 'নতুন',

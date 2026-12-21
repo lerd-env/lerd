@@ -17,8 +17,11 @@ export default {
     sponsored: 'スポンサー', dashAlt: 'サイト、サービス、ワーカーを表示した Lerd の Web ダッシュボード',
   },
   video: {
-    label: '動画', h: ['Laravel Daily による', 'Lerd 2.0 の紹介。'],
-    lead: 'Povilas Korop が PHP、Rust、Go の例を使って Lerd 2.0 を英語で紹介しています。', play: '動画を見る', close: '動画を閉じる',
+    label: '動画', play: '動画を見る', close: '動画を閉じる',
+  },
+  written: {
+    label: 'Lerd についての記事', h: ['ほかの人が', '書いたこと。'],
+    types: { article: '記事', podcast: 'ポッドキャスト' }, covered: '掲載メディア',
   },
   lineup: {
     label: 'できること', h: ['一度のインストールで', '手に入るもの。'], tabs: '機能', enlarge: '{title} のスクリーンショットを拡大', stable: '安定版', new: '新機能',

@@ -12,7 +12,8 @@
     "dev": "vitepress dev .",
     "build": "vitepress build .",
     "preview": "vitepress preview .",
-    "test": "node --test \".vitepress/*.test.mjs\" \".vitepress/theme/*.test.mjs\""
+    "test": "node --test \".vitepress/*.test.mjs\" \".vitepress/theme/*.test.mjs\"",
+    "check:links": "node scripts/check-media-links.mjs"
   },
   "devDependencies": {
     "jsdom": "^31.3.0",

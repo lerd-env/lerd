@@ -141,8 +141,12 @@
 .lerd-landing .sec-head h2{font-size:clamp(34px,4.6vw,56px);line-height:1.02;letter-spacing:-.03em;font-weight:700}
 .lerd-landing .sec-head h2 span{color:var(--faint)}
 
-/* videos: one fills the row, two share it */
-.lerd-landing .videos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:24px}
+/* featured video beside its chapters */
+.lerd-landing .video-cols{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
+.lerd-landing .chapters{list-style:none;border-top:1px solid var(--line)}
+.lerd-landing .chapters a{display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:baseline;padding:18px 0;border-bottom:1px solid var(--line);font-weight:600;line-height:1.35}
+.lerd-landing .chapters i{font:500 13px/1 var(--mono);color:var(--accent)}
+.lerd-landing .chapters a:hover{color:var(--accent-2)}
 .lerd-landing .video{border:1px solid var(--line-2);background:var(--panel);display:grid}
 .lerd-landing .video button{display:block;width:100%;padding:0;border:0;background:none;color:var(--ink);text-align:left;cursor:pointer}
 .lerd-landing .video img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
@@ -163,6 +167,28 @@
 .lerd-landing .player iframe.on{opacity:1}
 .lerd-landing .player-x{position:absolute;right:16px;top:16px;width:40px;height:40px;border:0;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
 .lerd-landing .player-x:hover{background:rgba(255,255,255,.28)}
+
+/* the outlets that covered lerd, a row as quiet as the hero's sponsor */
+.lerd-landing .covered{display:grid;grid-template-columns:200px 1fr;gap:24px;align-items:center;margin-top:40px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.lerd-landing .covered p{display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px 32px;font:600 16px/1.2 var(--mono)}
+.lerd-landing .covered a{display:flex;align-items:center;gap:10px;color:var(--muted);white-space:nowrap;transition:color .2s}
+.lerd-landing .covered img{height:28px;width:auto;filter:grayscale(1);opacity:.8;transition:filter .2s,opacity .2s}
+/* plain white weighs more than the greyed colours beside it */
+.lerd-landing .covered img.white{opacity:.55}
+.lerd-landing .covered a:hover img{filter:none;opacity:1}
+/* a white logo turns black on the light page */
+:root:not(.dark) .lerd-landing .covered img.white{filter:invert(1)}
+@media (max-width:1100px){.lerd-landing .covered{grid-template-columns:1fr;gap:16px;padding:20px 0}}
+@media (max-width:600px){.lerd-landing .covered p{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:16px 12px;font-size:14px}.lerd-landing .covered a{gap:8px}.lerd-landing .covered img{height:22px}}
+.lerd-landing .covered a:hover{color:var(--ink)}
+
+/* written about */
+.lerd-landing .written{border-top:1px solid var(--line)}
+.lerd-landing .written li{display:grid;grid-template-columns:200px 1fr auto;gap:24px;align-items:baseline;padding:22px 0;border-bottom:1px solid var(--line)}
+.lerd-landing .written time{font:13px/1.4 var(--mono);color:var(--muted)}
+.lerd-landing .written a{font-size:19px;font-weight:600;letter-spacing:-.01em;line-height:1.35}
+.lerd-landing .written a:hover{color:var(--accent-2)}
+.lerd-landing .written p{margin-top:4px;font-size:15px;color:var(--muted)}
 
 /* lineup cards */
 .lerd-landing .card{display:grid;grid-template-columns:1fr 1.35fr;border:1px solid var(--line);background:var(--panel);overflow:hidden;margin-bottom:24px}
@@ -378,6 +404,8 @@
   .lerd-landing .shot{border:0;border-top:1px solid var(--line);min-height:0;height:280px}
   .lerd-landing .shot img{top:24px;left:24px;width:calc(100% - 24px);height:calc(100% - 24px)}
   .lerd-landing .fw-grid{grid-template-columns:repeat(3,1fr)}
+  .lerd-landing .video-cols{grid-template-columns:1fr;gap:24px}
+  .lerd-landing .written li{grid-template-columns:1fr;gap:10px}
   .lerd-landing .more-row{grid-template-columns:1fr;gap:10px}
   .lerd-landing .grid6{grid-template-columns:1fr 1fr}
   .lerd-landing .foot{grid-template-columns:1fr 1fr}

@@ -17,8 +17,11 @@ export default {
     sponsored: '赞助商', dashAlt: 'Lerd 网页控制台，显示站点、服务和 worker',
   },
   video: {
-    label: '视频', h: ['Laravel Daily', '介绍 Lerd 2.0。'],
-    lead: 'Povilas Korop 用 PHP、Rust 和 Go 示例介绍 Lerd 2.0，英文讲解。', play: '播放视频', close: '关闭视频',
+    label: '视频', play: '播放视频', close: '关闭视频',
+  },
+  written: {
+    label: '关于 Lerd 的报道', h: ['其他人', '写了什么。'],
+    types: { article: '文章', podcast: '播客' }, covered: '媒体报道',
   },
   lineup: {
     label: '功能一览', h: ['安装一次，', '就能得到这些。'], tabs: '功能', enlarge: '放大{title}截图', stable: '稳定', new: '新',

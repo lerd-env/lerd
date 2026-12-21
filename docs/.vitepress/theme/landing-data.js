@@ -197,9 +197,3 @@ export const CMP = {
 
 // Where each answer in i18n faq.items links out, in the same order; '' for none.
 export const FAQ_LINKS = ['', '', '/getting-started/wsl2', '', '', '/features/mcp', 'https://plugins.lerd.sh/', '/getting-started/installation#uninstall']
-
-// A video with a lang shows only on that language's page.
-export const VIDEOS = [
-  { id: 'B_eux-GzC8c', channel: 'Laravel Daily', length: '11:55', poster: 'laravel-daily-lerd-2', title: 'NEW Lerd 2.0: Local Server with PHP/Rust/Go Laravel Examples' },
-  { id: 'BspV5IgnWWM', channel: 'Informática DP', length: '19:59', poster: 'informatica-dp-lerd-2', lang: 'es', title: '¡LERD 2.0! El nuevo entorno de desarrollo para LARAVEL con IA y GRATIS' },
-]

@@ -65,7 +65,7 @@ function zoomVideo(el, done, closing) {
   play(el.querySelector('.player-x'), { opacity: 0 }, { opacity: 1 })
   play(frame, { transform: small }, { transform: 'none' }).onfinish = done
 }
-const videos = computed(() => D.VIDEOS.filter((v) => !v.lang || v.lang === lang.value))
+const media = computed(() => frontmatter.value.media)
 
 // The lineup advances when the active tab's progress bar finishes its CSS
 // animation, so the bar and the slide change can never drift apart.
@@ -195,17 +195,24 @@ onBeforeUnmount(() => { demoOpen.value = false; document.documentElement.style.o
         <div class="sec-head">
           <div class="label">{{ t.video.label }}</div>
           <div>
-            <h2>{{ t.video.h[0] }} <span>{{ t.video.h[1] }}</span></h2>
-            <p class="sec-lead">{{ t.video.lead }}</p>
+            <h2>{{ media.heading[0] }} <span>{{ media.heading[1] }}</span></h2>
+            <p class="sec-lead">{{ media.subtitle }}</p>
           </div>
         </div>
-        <div class="videos">
-          <div v-for="v in videos" :key="v.id" class="video">
+        <div class="video-cols">
+          <div v-for="v in media.videos" :key="v.id" class="video">
             <button type="button" :aria-label="`${t.video.play}: ${v.title}`" @click="openVideo(v, $event)">
               <img :src="withBase(`/assets/${v.poster}.webp`)" alt="" width="1280" height="720" loading="lazy">
               <span class="video-bar"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>{{ t.video.play }}</b><span>{{ v.channel }}</span><i>{{ v.length }}</i></span>
             </button>
           </div>
+          <ol v-if="media.chapters.length" class="chapters">
+            <li v-for="c in media.chapters" :key="c.at"><a :href="c.url" target="_blank" rel="noopener"><i>{{ c.at }}</i>{{ c.title }}</a></li>
+          </ol>
+        </div>
+        <div class="covered">
+          <div class="label">{{ t.written.covered }}</div>
+          <p><a v-for="c in media.covered" :key="c.name" :href="c.url" target="_blank" rel="noopener"><img :class="{ white: c.white }" :src="withBase(`/assets/press/${c.logo}`)" alt="">{{ c.name }}</a></p>
         </div>
       </div></section>
 
@@ -379,9 +386,26 @@ onBeforeUnmount(() => { demoOpen.value = false; document.documentElement.style.o
         </div>
       </div></section>
 
+      <section class="sec" id="written"><div class="wrap">
+        <div class="sec-head">
+          <div class="label"><b>{{ pad(D.LINEUP.length + 9) }}</b> / {{ t.written.label }}</div>
+          <h2>{{ t.written.h[0] }} <span>{{ t.written.h[1] }}</span></h2>
+        </div>
+        <ul class="written">
+          <li v-for="w in media.written" :key="w.url">
+            <time :datetime="w.date">{{ w.day }}</time>
+            <div>
+              <a :href="w.url" target="_blank" rel="noopener">{{ w.title }}</a>
+              <p>{{ [w.author, w.outlet].filter(Boolean).join(', ') }}</p>
+            </div>
+            <div><span class="badge">{{ t.written.types[w.type] }}</span></div>
+          </li>
+        </ul>
+      </div></section>
+
       <section class="sec" id="compare"><div class="wrap">
         <div class="sec-head">
-          <div class="label"><b>{{ pad(D.LINEUP.length + 9) }}</b> / {{ t.compare.label }}</div>
+          <div class="label"><b>{{ pad(D.LINEUP.length + 10) }}</b> / {{ t.compare.label }}</div>
           <h2>{{ t.compare.h[0] }} <span>{{ t.compare.h[1] }}</span></h2>
         </div>
         <div class="cmp-wrap">
@@ -400,7 +424,7 @@ onBeforeUnmount(() => { demoOpen.value = false; document.documentElement.style.o
 
       <section class="sec" id="pricing"><div class="wrap">
         <div class="sec-head">
-          <div class="label"><b>{{ pad(D.LINEUP.length + 10) }}</b> / {{ t.pricing.label }}</div>
+          <div class="label"><b>{{ pad(D.LINEUP.length + 11) }}</b> / {{ t.pricing.label }}</div>
           <h2>{{ t.pricing.h[0] }} <span>{{ t.pricing.h[1] }}</span></h2>
         </div>
         <div class="grid6 price">
@@ -427,7 +451,7 @@ onBeforeUnmount(() => { demoOpen.value = false; document.documentElement.style.o
 
       <section class="sec" id="faq"><div class="wrap">
         <div class="sec-head">
-          <div class="label"><b>{{ pad(D.LINEUP.length + 11) }}</b> / {{ t.faq.label }}</div>
+          <div class="label"><b>{{ pad(D.LINEUP.length + 12) }}</b> / {{ t.faq.label }}</div>
           <h2>{{ t.faq.h[0] }} <span>{{ t.faq.h[1] }}</span></h2>
         </div>
         <div class="faq">
@@ -439,7 +463,7 @@ onBeforeUnmount(() => { demoOpen.value = false; document.documentElement.style.o
       </div></section>
 
       <section class="cta" id="start"><div class="wrap">
-        <div class="label"><b>{{ pad(D.LINEUP.length + 12) }}</b> / {{ t.start.label }}</div>
+        <div class="label"><b>{{ pad(D.LINEUP.length + 13) }}</b> / {{ t.start.label }}</div>
         <h2>{{ t.start.h }}</h2>
         <p>{{ t.start.p }}</p>
         <div class="hero-row">
