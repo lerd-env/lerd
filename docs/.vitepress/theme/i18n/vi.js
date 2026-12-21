@@ -16,6 +16,10 @@ export default {
     php: 'phiên bản PHP', services: 'dịch vụ dựng sẵn', frameworks: 'định nghĩa framework', plugins: 'plugin cộng đồng',
     sponsored: 'Tài trợ bởi', dashAlt: 'Bảng điều khiển web của Lerd với site, dịch vụ và worker',
   },
+  video: {
+    label: 'Video', h: ['Laravel Daily', 'nói về Lerd 2.0.'],
+    lead: 'Povilas Korop giới thiệu Lerd 2.0 với các ví dụ PHP, Rust và Go, bằng tiếng Anh.', play: 'Xem video', close: 'Đóng video',
+  },
   lineup: {
     label: 'Có gì bên trong', h: ['Những gì bạn có', 'sau một lần cài đặt.'], tabs: 'Tính năng', enlarge: 'Phóng to ảnh chụp {title}', stable: 'ỔN ĐỊNH', new: 'MỚI',
     items: {

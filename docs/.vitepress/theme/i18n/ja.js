@@ -16,6 +16,10 @@ export default {
     php: 'PHP バージョン', services: 'サービスプリセット', frameworks: 'フレームワーク定義', plugins: 'コミュニティプラグイン',
     sponsored: 'スポンサー', dashAlt: 'サイト、サービス、ワーカーを表示した Lerd の Web ダッシュボード',
   },
+  video: {
+    label: '動画', h: ['Laravel Daily による', 'Lerd 2.0 の紹介。'],
+    lead: 'Povilas Korop が PHP、Rust、Go の例を使って Lerd 2.0 を英語で紹介しています。', play: '動画を見る', close: '動画を閉じる',
+  },
   lineup: {
     label: 'できること', h: ['一度のインストールで', '手に入るもの。'], tabs: '機能', enlarge: '{title} のスクリーンショットを拡大', stable: '安定版', new: '新機能',
     items: {

@@ -19,6 +19,10 @@ export default {
     php: 'PHP versions', services: 'service presets', frameworks: 'framework definitions', plugins: 'community plugins',
     sponsored: 'Sponsored by', dashAlt: 'Lerd web dashboard with sites, services and workers',
   },
+  video: {
+    label: 'Video', h: ['Laravel Daily', 'on Lerd 2.0.'],
+    lead: 'Povilas Korop goes through Lerd 2.0 with PHP, Rust and Go examples.', play: 'Play the video', close: 'Close the video',
+  },
   lineup: {
     label: 'The lineup', h: ['What you get', 'after one install.'], tabs: 'Features', enlarge: 'Enlarge the {title} screenshot', stable: 'STABLE', new: 'NEW',
     items: {

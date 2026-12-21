@@ -43,6 +43,30 @@ async function copy(text) {
 }
 onBeforeUnmount(() => clearTimeout(copyTimer))
 
+// YouTube loads only once someone presses play, so a visit alone sends it nothing.
+const video = ref(null)
+const videoReady = ref(false)
+let videoThumb = null
+function openVideo(v, e) {
+  videoThumb = e.currentTarget.querySelector('img')
+  videoReady.value = false
+  video.value = v
+}
+// The player grows out of the thumbnail it was opened from, and shrinks back into it.
+function zoomVideo(el, done, closing) {
+  if (closing) el.querySelector('iframe').remove()
+  const frame = el.querySelector('.player')
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return done()
+  const from = videoThumb.getBoundingClientRect(), to = frame.getBoundingClientRect()
+  const small = `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width})`
+  const opts = { duration: 320, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' }
+  const play = (node, hidden, shown) => node.animate(closing ? [shown, hidden] : [hidden, shown], opts)
+  play(el, { backgroundColor: 'rgba(0,0,0,0)', backdropFilter: 'blur(0px)' }, { backgroundColor: 'rgba(0,0,0,.82)', backdropFilter: 'blur(6px)' })
+  play(el.querySelector('.player-x'), { opacity: 0 }, { opacity: 1 })
+  play(frame, { transform: small }, { transform: 'none' }).onfinish = done
+}
+const videos = computed(() => D.VIDEOS.filter((v) => !v.lang || v.lang === lang.value))
+
 // The lineup advances when the active tab's progress bar finishes its CSS
 // animation, so the bar and the slide change can never drift apart.
 const slide = ref(0)
@@ -106,7 +130,7 @@ function keepTabInside(e) {
   else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
 }
 const onDemoKey = (e) => {
-  if (e.key === 'Escape') { demoOpen.value = false; zoom.value = '' }
+  if (e.key === 'Escape') { demoOpen.value = false; zoom.value = ''; video.value = null }
   else if (e.key === 'Tab' && overlay.value) keepTabInside(e)
 }
 // Tabbing out of the demo's frame skips the handler above, so focus that lands
@@ -115,7 +139,7 @@ const onFocusIn = (e) => {
   const el = overlay.value
   if (el && !el.contains(e.target)) (el.querySelector('button') || el).focus()
 }
-watch(() => demoOpen.value || Boolean(zoom.value), async (open) => {
+watch(() => demoOpen.value || Boolean(zoom.value) || Boolean(video.value), async (open) => {
   document.documentElement.style.overflow = open ? 'hidden' : ''
   if (open) {
     opener = document.activeElement
@@ -166,6 +190,24 @@ onBeforeUnmount(() => { demoOpen.value = false; document.documentElement.style.o
       </div>
         <div class="hero-art"><div class="win"><div class="win-bar"><i></i><i></i><i></i></div><img class="on-light" :src="withBase('/assets/landing/dashboard-light.png')" :srcset="shotSet({ shot: 'landing/dashboard' }, true)" sizes="min(1000px, 62vw)" width="1280" height="800" :alt="t.hero.dashAlt" loading="lazy"><img class="on-dark" :src="withBase('/assets/landing/dashboard.png')" :srcset="shotSet({ shot: 'landing/dashboard' }, false)" sizes="min(1000px, 62vw)" width="1280" height="800" :alt="t.hero.dashAlt" loading="lazy"></div></div>
       </section>
+
+      <section class="sec" id="video"><div class="wrap">
+        <div class="sec-head">
+          <div class="label">{{ t.video.label }}</div>
+          <div>
+            <h2>{{ t.video.h[0] }} <span>{{ t.video.h[1] }}</span></h2>
+            <p class="sec-lead">{{ t.video.lead }}</p>
+          </div>
+        </div>
+        <div class="videos">
+          <div v-for="v in videos" :key="v.id" class="video">
+            <button type="button" :aria-label="`${t.video.play}: ${v.title}`" @click="openVideo(v, $event)">
+              <img :src="withBase(`/assets/${v.poster}.webp`)" alt="" width="1280" height="720" loading="lazy">
+              <span class="video-bar"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>{{ t.video.play }}</b><span>{{ v.channel }}</span><i>{{ v.length }}</i></span>
+            </button>
+          </div>
+        </div>
+      </div></section>
 
       <section class="sec" id="lineup" ref="lineup"><div class="wrap">
         <div class="sec-head">
@@ -420,6 +462,15 @@ onBeforeUnmount(() => { demoOpen.value = false; document.documentElement.style.o
     </main>
 
     <SiteFooter />
+
+    <Transition :css="false" @enter="(el, done) => zoomVideo(el, done, false)" @leave="(el, done) => zoomVideo(el, done, true)">
+      <div v-if="video" ref="overlay" class="demo player-bg" role="dialog" aria-modal="true" :aria-label="video.title" @click.self="video = null">
+        <button class="player-x" type="button" :aria-label="t.video.close" @click="video = null"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 4l8 8m0-8l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+        <div class="player" :style="{ backgroundImage: `url(${withBase(`/assets/${video.poster}.webp`)})` }">
+          <iframe :class="{ on: videoReady }" :src="`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0`" :title="video.title" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen @load="videoReady = true"></iframe>
+        </div>
+      </div>
+    </Transition>
 
     <div v-if="zoom" ref="overlay" class="demo zoom" role="dialog" aria-modal="true" :aria-label="t.demo.screenshot" tabindex="-1" @click="zoom = ''">
       <img :src="zoom" alt="">
