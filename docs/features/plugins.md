@@ -426,6 +426,24 @@ The token is the plugin's own: lerd derives it from the plugin's name and a secr
 
 `/api/sites` gives each site's `has_database` and `databases`, the server databases it points at as `{service, database}` pairs, read the way lerd's own database commands read them: the `db:` block of `.lerd.yaml` first, which gives none when it names only a service, then the framework's env file and any connection string aimed at a lerd engine. A site on SQLite has `has_database` and no `databases`. Pass a pair to `lerd db:shell --service=<service> --database=<database>` to open it.
 
+### Backing up a service's data
+
+A plugin that backs up or restores what a service holds goes through the same export and import the dashboard uses, so the service's definition decides the format and the commands run inside its own container. The plugin only ever names a service and one of its entities, never a path inside it. Today that covers the databases on MySQL, MariaDB, PostgreSQL and the other database engines, and the buckets on RustFS. A cache or a search index has none, since a site rebuilds those from its database.
+
+```bash
+H="X-Lerd-Plugin-Token: $LERD_API_TOKEN"
+# A bucket out to the plugin's data folder, then back into a new bucket.
+curl -fsS -H "$H" -o "$LERD_PLUGIN_DATA/media.tar.gz" "$LERD_API_URL/api/entities/rustfs/buckets/export?name=media"
+curl -fsS -H "$H" -F name=media-restored -F file=@"$LERD_PLUGIN_DATA/media.tar.gz" "$LERD_API_URL/api/entities/rustfs/buckets/import"
+# A database, the same way.
+curl -fsS -H "$H" -o "$LERD_PLUGIN_DATA/shop.sql" "$LERD_API_URL/api/databases/mysql/export?database=shop"
+curl -fsS -H "$H" -F database=shop -F file=@"$LERD_PLUGIN_DATA/shop.sql" "$LERD_API_URL/api/databases/mysql/import"
+```
+
+`GET /api/entities/<service>` lists what a service holds and which actions it declares, and `/api/services` lists the services. `lerd db:export` and `lerd db:import` through `$LERD_BIN` do the same for a site's database.
+
+An import loads into what is already there rather than refusing it, and lerd does not ask the user first, so the plugin does. Before it replaces anything, it asks on its own page and takes a snapshot the user can go back to, `lerd db:snapshot` for a database, the way the Sync plugin does before a pull. The catalog review expects both.
+
 ### Telling the user something
 
 A hook runs where nobody watches, so a plugin that needs the user to act sends a notification instead. It says so in its manifest:

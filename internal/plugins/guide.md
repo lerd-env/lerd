@@ -84,6 +84,8 @@ For a server that must keep running, declare it under `processes` rather than wr
 | `LERD_BIN` | the lerd binary, for `$LERD_BIN php artisan ...` and every other lerd command |
 | `LERD_API_URL`, `LERD_API_TOKEN` | lerd's own API; send the token as `X-Lerd-Plugin-Token` |
 
+To back up or restore a service's data, use the export and import lerd already has, never the service's files: `GET /api/entities/<service>/<kind>/export?name=` and `POST .../import` (multipart `name`, `file`) for a bucket, `GET /api/databases/<service>/export?database=` and `POST .../import` (multipart `database`, `file`) for a database. An import loads into what exists without asking, so ask on the plugin's own page first and take a `lerd db:snapshot` before replacing a database.
+
 - CLI commands: argv, the terminal, the exit code. Run inside a linked project they get the site.
 - Site commands: run in the site's folder (a worktree's when one is picked), output streams to the dashboard.
 - MCP tools: the arguments as JSON on stdin; stdout is the answer, a non-zero exit is an error. A `site` argument hands over the site.
