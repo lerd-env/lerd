@@ -1,8 +1,10 @@
 package nativephp
 
 import (
+	"crypto/x509"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -358,6 +360,14 @@ func TestFPMConfigLetsIdlePoolsFallToZero(t *testing.T) {
 	}
 }
 
+func stubSystemRoots(t *testing.T, bundle, keychainPEM string) {
+	t.Helper()
+	origBundle, origKeychain := systemCABundle, systemKeychainRoots
+	systemCABundle = bundle
+	systemKeychainRoots = func() []byte { return []byte(keychainPEM) }
+	t.Cleanup(func() { systemCABundle, systemKeychainRoots = origBundle, origKeychain })
+}
+
 // Native PHP reads the system roots, which lack the lerd CA, so a request to
 // another .test site fails with cURL error 60. The bundle must carry both, or
 // pointing PHP at the lerd CA alone would break every public HTTPS call.
@@ -369,9 +379,7 @@ func TestWriteOverridesTrustsLerdCAAlongsideSystemRoots(t *testing.T) {
 	if err := os.WriteFile(system, []byte("SYSTEM ROOTS\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	orig := systemCABundle
-	systemCABundle = system
-	t.Cleanup(func() { systemCABundle = orig })
+	stubSystemRoots(t, system, "")
 	if err := os.MkdirAll(filepath.Join(tmp, "ca"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -394,6 +402,48 @@ func TestWriteOverridesTrustsLerdCAAlongsideSystemRoots(t *testing.T) {
 		if !strings.Contains(string(ini), want) {
 			t.Errorf("override missing %q:\n%s", want, ini)
 		}
+	}
+}
+
+// macOS leaves /etc/ssl/cert.pem years behind the roots it trusts itself, so a
+// host on a newer root fails in PHP while every other program accepts it.
+func TestWriteCABundlePrefersKeychainRoots(t *testing.T) {
+	const pem = "-----BEGIN CERTIFICATE-----\nKEYCHAIN\n-----END CERTIFICATE-----\n"
+	for _, tc := range []struct{ name, keychain, want string }{
+		{"keychain roots", pem, pem + "LERD CA\n"},
+		{"keychain unreadable", "", "STALE ROOTS\nLERD CA\n"},
+		{"keychain holds no certificate", "no certificates found\n", "STALE ROOTS\nLERD CA\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("XDG_DATA_HOME", tmp)
+			t.Setenv("CAROOT", tmp)
+			system := filepath.Join(tmp, "cert.pem")
+			if err := os.WriteFile(system, []byte("STALE ROOTS\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(tmp, "rootCA.pem"), []byte("LERD CA\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			stubSystemRoots(t, system, tc.keychain)
+
+			if err := writeCABundle(); err != nil {
+				t.Fatalf("writeCABundle: %v", err)
+			}
+			if got, _ := os.ReadFile(CABundlePath()); string(got) != tc.want {
+				t.Errorf("bundle = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSystemKeychainRootsReadsTheMacRootStore(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("the system roots keychain exists only on macOS")
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(systemKeychainRoots()) {
+		t.Error("no certificate read from the macOS system roots keychain")
 	}
 }
 
@@ -450,9 +500,7 @@ func TestWriteCABundleSurvivesConcurrentWriters(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmp, "rootCA.pem"), []byte("LERD CA\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	orig := systemCABundle
-	systemCABundle = system
-	t.Cleanup(func() { systemCABundle = orig })
+	stubSystemRoots(t, system, "")
 
 	const writers = 32
 	errs := make(chan error, writers)

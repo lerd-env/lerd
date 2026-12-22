@@ -5,6 +5,7 @@
 package nativephp
 
 import (
+	"bytes"
 	"fmt"
 	"net"
 	"os"
@@ -157,9 +158,24 @@ func xdebugLines(path string) string {
 	return "zend_extension=" + path + "\n" + "xdebug.client_host=127.0.0.1\n"
 }
 
-// systemCABundle is the macOS root store the native build's OpenSSL reads by
-// default. A var so tests can point it at a fixture.
+// systemCABundle is the bundle the native build's OpenSSL reads by default.
+// macOS barely updates it, so it is only the fallback for the keychain roots.
 var systemCABundle = "/etc/ssl/cert.pem"
+
+// systemKeychainRoots returns the roots macOS itself trusts as PEM, or nothing
+// when they cannot be read. A var so tests can stub it.
+var systemKeychainRoots = func() []byte {
+	out, _ := exec.Command("security", "find-certificate", "-a", "-p",
+		"/System/Library/Keychains/SystemRootCertificates.keychain").Output()
+	return out
+}
+
+func systemRoots() ([]byte, error) {
+	if roots := systemKeychainRoots(); bytes.Contains(roots, []byte("-----BEGIN CERTIFICATE-----")) {
+		return roots, nil
+	}
+	return os.ReadFile(systemCABundle)
+}
 
 // CABundlePath is the system roots plus the lerd CA, shared by every version.
 func CABundlePath() string {
@@ -192,7 +208,7 @@ func writeCABundle() error {
 	if err != nil {
 		return err
 	}
-	system, err := os.ReadFile(systemCABundle)
+	system, err := systemRoots()
 	if os.IsNotExist(err) {
 		return nil
 	}
