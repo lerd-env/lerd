@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
@@ -17,6 +20,15 @@ import (
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/siteops"
 	"github.com/spf13/cobra"
+)
+
+// The seams tests replace to drive a park without a container runtime or a
+// real Ctrl+C.
+var (
+	registerParkFn  = RegisterProjectDeferred
+	parkInterruptFn = func() (context.Context, context.CancelFunc) {
+		return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	}
 )
 
 // extMismatch is a composer.json requirement whose extension is in the image but
@@ -161,7 +173,8 @@ func runPark(_ *cobra.Command, args []string) error {
 			break
 		}
 	}
-	if !found {
+	newlyParked := !found
+	if newlyParked {
 		cfg.ParkedDirectories = append(cfg.ParkedDirectories, absDir)
 		if err := config.SaveGlobal(cfg); err != nil {
 			return err
@@ -190,8 +203,13 @@ func runPark(_ *cobra.Command, args []string) error {
 	bar := feedback.StartProgress(fmt.Sprintf("linking %d projects", len(projects)), len(projects))
 	var registered, skipped []ParkOutcome
 	versions := map[string]bool{}
+	ctx, stopInterrupt := parkInterruptFn()
+	defer stopInterrupt()
 	for _, projectDir := range projects {
-		out, err := RegisterProjectDeferred(projectDir, cfg, true)
+		if ctx.Err() != nil {
+			break
+		}
+		out, err := registerParkFn(projectDir, cfg, true)
 		switch {
 		case err != nil:
 			bar.Failed(out.Name, err.Error())
@@ -204,7 +222,13 @@ func runPark(_ *cobra.Command, args []string) error {
 			skipped = append(skipped, out)
 		}
 	}
+	interrupted := ctx.Err() != nil
+	// Only the linking loop is abandoned cleanly; a Ctrl+C from here ends lerd as before.
+	stopInterrupt()
 	bar.Done(parkTally(bar.Completed(), bar.Skipped(), bar.Failures()))
+	if interrupted && newlyParked {
+		return undoPark(absDir, registered)
+	}
 
 	if len(registered) == 0 {
 		if parkAllUnrecognised(skipped) {
@@ -234,6 +258,31 @@ func runPark(_ *cobra.Command, args []string) error {
 	reportParkSkips(skipped)
 
 	return nil
+}
+
+// undoPark takes a directory an interrupted park added back off the parked
+// list, or the watcher would go on linking its projects, and unlinks the sites
+// the park got through.
+func undoPark(absDir string, registered []ParkOutcome) error {
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		return err
+	}
+	cfg.ParkedDirectories = slices.DeleteFunc(cfg.ParkedDirectories, func(d string) bool { return config.SamePath(d, absDir) })
+	if err := config.SaveGlobal(cfg); err != nil {
+		return err
+	}
+	for _, r := range registered {
+		if site, err := config.FindSite(r.Name); err == nil {
+			teardownSiteFn(site, cfg.ParkedDirectories)
+		}
+	}
+	if len(registered) > 0 {
+		if err := finishSiteRemovalFn(); err != nil {
+			feedback.Warn("reloading nginx: %v", err)
+		}
+	}
+	return fmt.Errorf("park interrupted: %s is not parked, %d site(s) it linked were unlinked", absDir, len(registered))
 }
 
 // parkAllUnrecognised reports whether every skip was simply a directory that is
