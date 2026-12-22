@@ -1604,6 +1604,9 @@ func (c *GlobalConfig) SetNodeNvmDir(dir string) {
 
 // SaveGlobal writes the configuration to config.yaml.
 func SaveGlobal(cfg *GlobalConfig) error {
+	if binaryReplaced() {
+		return errReplacedBinary
+	}
 	if err := os.MkdirAll(ConfigDir(), 0755); err != nil {
 		return err
 	}

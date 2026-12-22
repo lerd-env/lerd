@@ -7,7 +7,7 @@ description: "Reference for Lerd's two config files, the global config.yaml and 
 
 ## Global config: `~/.config/lerd/config.yaml`
 
-Created automatically on first run with sensible defaults:
+Created automatically on first run with sensible defaults. When lerd saves it, keys that build does not know are kept, so an older lerd cannot drop a newer setting. A lerd process that was running when lerd was updated, such as an MCP server started by your editor, refuses to save it and asks to be restarted.
 
 ```yaml
 php:
