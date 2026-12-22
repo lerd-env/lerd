@@ -19,10 +19,17 @@ func TestWatchSiteFilesFollowsARecreatedFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	changed := make(chan string, 100)
+	stop := make(chan struct{})
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		_ = WatchSiteFiles(func() []string { return []string{site} }, 5*time.Millisecond,
-			func(path string) { changed <- path })
+			func(path string) { changed <- path }, stop)
 	}()
+	t.Cleanup(func() {
+		close(stop)
+		<-done
+	})
 
 	editIsNoticed := func() bool {
 		deadline := time.After(3 * time.Second)

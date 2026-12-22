@@ -895,6 +895,8 @@ The store's package layer sits under the definitions:
 - [ ] With the queue running, changing `CACHE_STORE` or `QUEUE_CONNECTION` in
       `.env` restarts it: a job dispatched to the new queue runs with no manual
       `queue:stop` / `queue:start`, and a job already running finishes first
+- [ ] Delete the site's folder and put it back at the same path, wait 30s, and
+      a `.env` change still restarts the queue, with no watcher restart
 - [ ] Opening sleeping Typesense Dashboard from the sidebar shows the waking
       page, then the dashboard already logged in, not its login form
 - [ ] Linux: with `/run/current-system/sw/bin` present, as on NixOS, `lerd worker
@@ -954,6 +956,8 @@ lerd worktree add -b feat-x
 - [ ] `lerd db:isolate --source <branch>` clones from another isolated worktree
 - [ ] `lerd db:share` drops the isolated schema and puts the worktree back on
       the parent's, **200**
+- [ ] Linux: `lerd db:isolate` then `lerd db:share` three times in a row on a
+      worktree with Vite running, every command succeeds and Vite is still active
 - [ ] `lerd service port mysql <port>` rewrites the worktrees' env as well as the
       parent's, and a worktree sharing the parent's database stays on it, **200
       on both**

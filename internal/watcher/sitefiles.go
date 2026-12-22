@@ -26,10 +26,10 @@ var watchedSiteFiles = map[string]bool{
 // siteFilesRescan is how often WatchSiteFiles looks for new site directories.
 var siteFilesRescan = 30 * time.Second
 
-// WatchSiteFiles monitors key config files in each site directory returned by
-// getSites. onChanged is called at most once per debounce period per site when
-// any of the watched files are written or replaced.
-func WatchSiteFiles(getSites func() []string, debounce time.Duration, onChanged func(sitePath string)) error {
+// WatchSiteFiles watches key config files in each site getSites returns and
+// calls onChanged at most once per debounce period per site, until stop is
+// closed (a nil stop never closes).
+func WatchSiteFiles(getSites func() []string, debounce time.Duration, onChanged func(sitePath string), stop <-chan struct{}) error {
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
 		return err
@@ -69,6 +69,14 @@ func WatchSiteFiles(getSites func() []string, debounce time.Duration, onChanged 
 
 	for {
 		select {
+		case <-stop:
+			mu.Lock()
+			for _, t := range timers {
+				t.Stop()
+			}
+			mu.Unlock()
+			return nil
+
 		case <-ticker.C:
 			for _, s := range getSites() {
 				addSite(s)
