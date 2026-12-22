@@ -432,13 +432,17 @@ A plugin that backs up or restores what a service holds goes through the same ex
 
 ```bash
 H="X-Lerd-Plugin-Token: $LERD_API_TOKEN"
+# An import answers 200 even when it fails, so read "ok" and any "errors" count.
+loaded() { case $1 in *'"ok":true'*) case $1 in *'"errors"'*) ;; *) return 0 ;; esac ;; esac; echo "restore failed: $1" >&2; exit 1; }
 # A bucket out to the plugin's data folder, then back into a new bucket.
 curl -fsS -H "$H" -o "$LERD_PLUGIN_DATA/media.tar.gz" "$LERD_API_URL/api/entities/rustfs/buckets/export?name=media"
-curl -fsS -H "$H" -F name=media-restored -F file=@"$LERD_PLUGIN_DATA/media.tar.gz" "$LERD_API_URL/api/entities/rustfs/buckets/import"
+loaded "$(curl -fsS -H "$H" -F name=media-restored -F file=@"$LERD_PLUGIN_DATA/media.tar.gz" "$LERD_API_URL/api/entities/rustfs/buckets/import")"
 # A database, the same way.
 curl -fsS -H "$H" -o "$LERD_PLUGIN_DATA/shop.sql" "$LERD_API_URL/api/databases/mysql/export?database=shop"
-curl -fsS -H "$H" -F database=shop -F file=@"$LERD_PLUGIN_DATA/shop.sql" "$LERD_API_URL/api/databases/mysql/import"
+loaded "$(curl -fsS -H "$H" -F database=shop -F file=@"$LERD_PLUGIN_DATA/shop.sql" "$LERD_API_URL/api/databases/mysql/import")"
 ```
+
+An import answers `{"ok": true}` once it loaded, and `{"ok": false, "error": "..."}` with the reason when it did not, both with `200`. A database load the engine only partly accepted still answers `ok`, with an `errors` count and the statements it refused under `issues`, so a plugin treats that as a failed restore too.
 
 `GET /api/entities/<service>` lists what a service holds and which actions it declares, and `/api/services` lists the services. `lerd db:export` and `lerd db:import` through `$LERD_BIN` do the same for a site's database.
 

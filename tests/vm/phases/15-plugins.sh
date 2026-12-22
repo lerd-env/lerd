@@ -467,13 +467,14 @@ H="X-Lerd-Plugin-Token: $LERD_API_TOKEN"
 B="$LERD_API_URL/api/entities/rustfs/buckets"
 cd "$LERD_PLUGIN_DATA" && rm -rf seed && mkdir seed && echo kept >seed/vm-backup.txt
 tar -C seed -czf seed.tar.gz .
-curl -fsS -H "$H" -F name=vmbaksrc -F file=@seed.tar.gz "$B/import" >/dev/null
+curl -fsS -H "$H" -F name=vmbaksrc -F file=@seed.tar.gz "$B/import" | grep -q '"ok":true'
 curl -fsS -H "$H" -o out.tar.gz "$B/export?name=vmbaksrc"
-curl -fsS -H "$H" -F name=vmbakcopy -F file=@out.tar.gz "$B/import" >/dev/null
+curl -fsS -H "$H" -F name=vmbakcopy -F file=@out.tar.gz "$B/import" | grep -q '"ok":true'
 curl -fsS -H "$H" -o copy.tar.gz "$B/export?name=vmbakcopy"
 tar -xzOf copy.tar.gz ./vm-backup.txt
 '
-lerd service start rustfs </dev/null >/dev/null 2>&1
+check "15.33 [partial] rustfs starts" bash -c "lerd service start rustfs </dev/null"
+check "15.33 [partial] rustfs answers" wait_for 60 curl -sf -o /dev/null "$UI/rustfs/console/"
 check "15.33 [partial] a backup plugin installs" lerd plugin install "$W/vmbak"
 check_out "15.33 it exports a bucket and imports it into a new one with its token" '^kept$' lerd vmbak:bak
 for b in vmbaksrc vmbakcopy; do
