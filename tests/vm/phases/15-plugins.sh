@@ -467,9 +467,9 @@ H="X-Lerd-Plugin-Token: $LERD_API_TOKEN"
 B="$LERD_API_URL/api/entities/rustfs/buckets"
 cd "$LERD_PLUGIN_DATA" && rm -rf seed && mkdir seed && echo kept >seed/vm-backup.txt
 tar -C seed -czf seed.tar.gz .
-curl -fsS -H "$H" -F name=vmbaksrc -F file=@seed.tar.gz "$B/import" | grep -q '"ok":true'
+curl -fsS -H "$H" -F name=vmbaksrc -F file=@seed.tar.gz "$B/import" | grep -q "\"ok\":true"
 curl -fsS -H "$H" -o out.tar.gz "$B/export?name=vmbaksrc"
-curl -fsS -H "$H" -F name=vmbakcopy -F file=@out.tar.gz "$B/import" | grep -q '"ok":true'
+curl -fsS -H "$H" -F name=vmbakcopy -F file=@out.tar.gz "$B/import" | grep -q "\"ok\":true"
 curl -fsS -H "$H" -o copy.tar.gz "$B/export?name=vmbakcopy"
 tar -xzOf copy.tar.gz ./vm-backup.txt
 '
