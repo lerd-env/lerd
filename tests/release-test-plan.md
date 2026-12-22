@@ -2087,6 +2087,10 @@ compiler skips Rails. The lane needs at least one guest with all four.
       shows it installed
 - [ ] A worktree dev server stopped by hand stays down through a commit in the
       worktree and a watcher restart
+- [ ] `lerd worker stop app` and `lerd worker start app` inside a host-proxy
+      worktree stop and start that worktree's dev server
+- [ ] A worktree added while the watcher is down gets its dev server after the
+      watcher comes back
 
 ## Phase 19 — instances
 

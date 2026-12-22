@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ import (
 	"github.com/geodro/lerd/internal/linker"
 	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/services"
 	"github.com/geodro/lerd/internal/sitedoctor"
 	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/webserver"
@@ -678,18 +680,27 @@ func StartHostProxyWorktreeServer(site config.Site, wtPath string) error {
 	if err := WorkerStartForSite(site.Name, wtPath, "", hostProxyWorkerName, w, false); err != nil {
 		return fmt.Errorf("starting worktree dev server: %w", err)
 	}
-	return nil
+	return config.MarkWorktreeHostStarted(site.Name, filepath.Base(wtPath))
 }
 
 // startHostProxyWorktreeServer is a seam so tests see the start without a unit.
 var startHostProxyWorktreeServer = StartHostProxyWorktreeServer
 
+// hostProxyUnitWritten reports whether the worker's unit exists, running or not.
+var hostProxyUnitWritten = func(unit string) bool { return len(services.Mgr.ListServiceUnits(unit)) > 0 }
+
 // RestoreHostProxyWorktreeServer is StartHostProxyWorktreeServer for a reconcile:
-// it refreshes only a dev server that is running, so a stopped, crashed or never
-// started one is left to the service manager rather than started for every branch.
+// it refreshes a running dev server and starts one lerd never started (a worktree
+// added while the watcher was down), leaving a stopped or crashed one down.
 func RestoreHostProxyWorktreeServer(site config.Site, wtPath string) error {
-	if !unitIsActiveOrActivating(WorkerUnitName(site.Name, wtPath, hostProxyWorkerName)) {
+	base, unit := filepath.Base(wtPath), WorkerUnitName(site.Name, wtPath, hostProxyWorkerName)
+	switch {
+	case unitIsActiveOrActivating(unit):
+	case slices.Contains(site.WorktreeHostStarted, base):
 		return nil
+	case hostProxyUnitWritten(unit):
+		// A unit from before the mark existed means lerd already started it once.
+		return config.MarkWorktreeHostStarted(site.Name, base)
 	}
 	return startHostProxyWorktreeServer(site, wtPath)
 }
