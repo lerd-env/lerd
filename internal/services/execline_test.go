@@ -69,3 +69,12 @@ func TestSplitExecStartKeepsAShellScriptWhole(t *testing.T) {
 		t.Errorf("SplitExecStart = %q", got)
 	}
 }
+
+// The Apple Stripe listener's script is double-quoted for the unit, with its
+// values single-quoted inside; the split hands sh exactly that script.
+func TestSplitExecStartDecodesADoubleQuotedScript(t *testing.T) {
+	got := SplitExecStart(`/bin/sh -c "'container' 'run' 'https://x/$(id)' 'a\"b'"`)
+	if len(got) != 3 || got[2] != `'container' 'run' 'https://x/$(id)' 'a"b'` {
+		t.Errorf("SplitExecStart = %q", got)
+	}
+}

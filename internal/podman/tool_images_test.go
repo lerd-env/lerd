@@ -1,6 +1,7 @@
 package podman
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -133,7 +134,10 @@ func TestStripeListenUnit_RunsOnApple(t *testing.T) {
 	}
 	got := StripeListenUnit("shop", config.StripeAuth{APIKey: "sk_test_x"}, config.StripeForward{URL: "https://shop.test/stripe/webhook"})
 	for _, want := range []string{
-		"ExecStart=/bin/sh -c '" + AppleBin() + " rm -f lerd-stripe-shop >/dev/null 2>&1; exec " + AppleBin() + " run --rm --name lerd-stripe-shop -v " + config.ContainerHostsFile() + ":/etc/hosts:ro " + StripeCLIImage + " listen --api-key sk_test_x",
+		"ExecStart=/bin/sh -c \"'" + AppleBin() + "' ",
+		"rm' '-f' 'lerd-stripe-shop'",
+		"'run' '--rm' '--name' 'lerd-stripe-shop'",
+		"'listen' '--api-key' 'sk_test_x' '--forward-to' 'https://shop.test/stripe/webhook'",
 		"ExecStopPost=-" + AppleBin() + " rm -f lerd-stripe-shop\n",
 	} {
 		if !strings.Contains(got, want) {
@@ -142,5 +146,27 @@ func TestStripeListenUnit_RunsOnApple(t *testing.T) {
 	}
 	if strings.Contains(got, "--network host") {
 		t.Errorf("Apple has no host network: %q", got)
+	}
+}
+
+// A project's webhook path reaches the Apple listener's shell script, so shell
+// syntax in it stays inside single quotes and never runs.
+func TestStripeListenExecStart_QuotesAProjectPathOnApple(t *testing.T) {
+	useRuntimeConfig(t, config.ContainerRuntimeApple)
+	if !config.AppleContainers() {
+		t.Skip("Apple containers exist only on Apple silicon macOS")
+	}
+	evil := "https://shop.test/hook$(touch${IFS}/tmp/pwned)"
+	got := StripeListenExecStart("lerd-stripe-shop", config.StripeAuth{APIKey: "k"}, config.StripeForward{URL: evil})
+	script, ok := strings.CutPrefix(got, `/bin/sh -c "`)
+	if !ok {
+		t.Fatalf("ExecStart = %q", got)
+	}
+	// Undo the unit's double quoting, then drop every single-quoted value: what
+	// is left is what sh reads as code, and the URL must not be in it.
+	inner := strings.NewReplacer(`\"`, `"`, `\\`, `\`).Replace(strings.TrimSuffix(script, `"`))
+	code := regexp.MustCompile(`'[^']*'`).ReplaceAllString(inner, "")
+	if strings.Contains(code, "$(") || !strings.Contains(inner, ShellQuote(evil)) {
+		t.Errorf("unquoted shell code in %q", code)
 	}
 }

@@ -27,42 +27,62 @@ const StripeCLIImage = "docker.io/stripe/stripe-cli:v1.53.1"
 // events are named through --events, as --thin-events only prints them, and only
 // --forward-thin-to gives them a route beside the --all-snapshot one.
 func StripeListenExecStart(containerName string, auth config.StripeAuth, forward config.StripeForward) string {
-	mount, signIn := "", "--api-key "+auth.APIKey
+	listen := stripeListenArgs(auth, forward)
+	if appleContainersFn() {
+		return appleStripeExecStart(containerName, auth, listen)
+	}
+	mount := ""
 	if auth.ProjectName != "" {
 		// Read-write and the whole folder: a login keeps its OAuth token in
 		// credentials.json beside config.toml and refreshes it there.
 		mount = strings.Join(HostMountRunArgs(), " ") + " -v " + auth.ConfigDir + ":/root/.config/stripe "
-		signIn = "--project-name " + auth.ProjectName
-	}
-	events := "--all-snapshot"
-	if len(forward.ThinEvents) > 0 {
-		thin := "--events " + strings.Join(forward.ThinEvents, ",")
-		if forward.ThinURL == "" {
-			events = thin
-		} else {
-			events += " " + thin + " --forward-thin-to " + forward.ThinURL
-		}
-	}
-	listen := fmt.Sprintf("listen %s --forward-to %s --skip-verify %s", signIn, forward.URL, events)
-	if appleContainersFn() {
-		return appleStripeExecStart(containerName, auth, listen)
 	}
 	return fmt.Sprintf("%s run --rm --replace --name %s --network host %s%s%s %s",
-		PodmanBin(), containerName, UnitRunLogArgs(), mount, StripeCLIImage, listen)
+		PodmanBin(), containerName, UnitRunLogArgs(), mount, StripeCLIImage, strings.Join(listen, " "))
+}
+
+// stripeListenArgs are the listen command's arguments, one value each.
+func stripeListenArgs(auth config.StripeAuth, forward config.StripeForward) []string {
+	args := []string{"listen", "--api-key", auth.APIKey}
+	if auth.ProjectName != "" {
+		args = []string{"listen", "--project-name", auth.ProjectName}
+	}
+	args = append(args, "--forward-to", forward.URL, "--skip-verify")
+	if len(forward.ThinEvents) == 0 {
+		return append(args, "--all-snapshot")
+	}
+	thin := []string{"--events", strings.Join(forward.ThinEvents, ",")}
+	if forward.ThinURL == "" {
+		return append(args, thin...)
+	}
+	args = append(args, "--all-snapshot")
+	return append(append(args, thin...), "--forward-thin-to", forward.ThinURL)
 }
 
 // appleStripeExecStart runs the listener on Apple's runtime. With no host
 // network there, the shared hosts file sends <site>.test to the Mac.
-func appleStripeExecStart(containerName string, auth config.StripeAuth, listen string) string {
-	mount := "-v " + config.ContainerHostsFile() + ":/etc/hosts:ro "
+func appleStripeExecStart(containerName string, auth config.StripeAuth, listen []string) string {
+	run := []string{AppleBin(), "run", "--rm", "--name", containerName, "-v", config.ContainerHostsFile() + ":/etc/hosts:ro"}
 	if auth.ProjectName != "" {
-		mount += "-v " + auth.ConfigDir + ":/root/.config/stripe "
+		run = append(run, "-v", auth.ConfigDir+":/root/.config/stripe")
 	}
+	run = append(append(run, StripeCLIImage), listen...)
 	// Apple has no --replace and launchd never runs ExecStopPost, so a record left
-	// by a sleep or reboot is removed first or every later run fails on the name.
-	run := fmt.Sprintf("%s rm -f %s >/dev/null 2>&1; exec %s run --rm --name %s %s%s %s",
-		AppleBin(), containerName, AppleBin(), containerName, mount, StripeCLIImage, listen)
-	return "/bin/sh -c " + ShellQuote(run)
+	// by a sleep or reboot is removed first. Every value is quoted: a project's
+	// webhook path reaches this script, and sh must never read it as code.
+	script := shQuoteAll(AppleBin(), "rm", "-f", containerName) + " >/dev/null 2>&1; exec " + shQuoteAll(run...)
+	// Double-quoted for the unit's own parser, which undoes \" and \\ there.
+	esc := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(script)
+	return `/bin/sh -c "` + esc + `"`
+}
+
+// shQuoteAll single-quotes each argument for sh.
+func shQuoteAll(args ...string) string {
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		quoted[i] = ShellQuote(a)
+	}
+	return strings.Join(quoted, " ")
 }
 
 // ToolImages lists every image lerd runs as a throw-away container.

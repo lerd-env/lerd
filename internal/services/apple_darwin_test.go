@@ -358,13 +358,14 @@ func TestHealAppleUnitsRestartsDiedServicesWithACap(t *testing.T) {
 	if err := Mgr.WriteContainerUnit("lerd-redis", strings.Replace(mysqlServiceUnit(), "lerd-mysql", "lerd-redis", 1)); err != nil {
 		t.Fatal(err)
 	}
-	prev := appleRestartFn
+	prev, prevLock := appleRestartFn, appleHealLockFn
 	var restarted []string
 	appleRestartFn = func(u string) error { restarted = append(restarted, u); return nil }
+	appleHealLockFn = func() (func(), bool, error) { return func() {}, true, nil }
 	appleHealMu.Lock()
 	appleHealTries = map[string][]time.Time{}
 	appleHealMu.Unlock()
-	t.Cleanup(func() { appleRestartFn = prev })
+	t.Cleanup(func() { appleRestartFn, appleHealLockFn = prev, prevLock })
 
 	now := time.Now()
 	for i := 0; i < appleHealMax+2; i++ {
@@ -372,5 +373,27 @@ func TestHealAppleUnitsRestartsDiedServicesWithACap(t *testing.T) {
 	}
 	if len(restarted) != appleHealMax || restarted[0] != "lerd-mysql" {
 		t.Errorf("restarted = %v, want lerd-mysql %d times and lerd-redis never", restarted, appleHealMax)
+	}
+}
+
+// While a start or stop holds the lifecycle lock, the heal leaves every
+// container to it rather than race a stop into bringing a service back.
+func TestHealAppleUnitsWaitsOutAStartOrStop(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	useAppleRuntime(t)
+	died := appleContainer{}
+	died.Configuration.ID = "lerd-mysql"
+	died.Status.State = "stopped"
+	useFakeApple(t, []appleContainer{died})
+	if err := Mgr.WriteContainerUnit("lerd-mysql", mysqlServiceUnit()); err != nil {
+		t.Fatal(err)
+	}
+	prev, prevLock := appleRestartFn, appleHealLockFn
+	appleRestartFn = func(string) error { t.Error("restarted while a stop held the lock"); return nil }
+	appleHealLockFn = func() (func(), bool, error) { return nil, false, nil }
+	t.Cleanup(func() { appleRestartFn, appleHealLockFn = prev, prevLock })
+	if got := HealAppleUnits(time.Now()); len(got) != 0 {
+		t.Errorf("healed %v while locked", got)
 	}
 }

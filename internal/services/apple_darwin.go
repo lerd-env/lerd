@@ -325,20 +325,27 @@ const (
 )
 
 var (
-	appleHealMu    sync.Mutex
-	appleHealTries = map[string][]time.Time{}
-	appleRestartFn = podman.StartUnit
+	appleHealMu     sync.Mutex
+	appleHealTries  = map[string][]time.Time{}
+	appleRestartFn  = podman.StartUnit
+	appleHealLockFn = podman.TryLockLifecycle
 )
 
 // HealAppleUnits restarts each Apple unit whose container exists but stopped,
 // and returns the ones it restarted.
 func HealAppleUnits(now time.Time) []string {
-	if !config.AppleContainers() {
+	if !config.AppleContainers() || config.IsStopped() {
 		return nil
 	}
+	// A start or stop in flight owns the containers; this tick leaves them to it.
+	release, ok, err := appleHealLockFn()
+	if err != nil || !ok {
+		return nil
+	}
+	defer release()
 	var healed []string
 	for _, name := range containerUnitNames("lerd-*") {
-		if !isAppleUnit(name) || appleUnitState(name) != "failed" || !appleHealAllowed(name, now) {
+		if !isAppleUnit(name) || !appleDied(name) || !appleHealAllowed(name, now) {
 			continue
 		}
 		if appleRestartFn(name) == nil {
@@ -346,6 +353,13 @@ func HealAppleUnits(now time.Time) []string {
 		}
 	}
 	return healed
+}
+
+// appleDied reads Apple afresh, so a container a stop removed a moment ago is
+// not taken from a cached listing as one that crashed.
+func appleDied(name string) bool {
+	forgetAppleList()
+	return appleUnitState(name) == "failed"
 }
 
 func appleHealAllowed(name string, now time.Time) bool {
