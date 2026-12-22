@@ -681,13 +681,13 @@ func downloadReleaseBinary(version string) (string, func(), error) {
 }
 
 // updateMarkerAsset names the release asset only `lerd update` fetches. Its
-// GitHub download count separates updates from new installs, per platform,
-// since native Linux and WSL download the same archive.
-func updateMarkerAsset(goos string, wsl bool) string {
+// GitHub download count separates updates from new installs per archive, and
+// native Linux from WSL, which download the same one.
+func updateMarkerAsset(goos, goarch string, wsl bool) string {
 	if wsl {
-		return "update-wsl.txt"
+		goos = "wsl"
 	}
-	return "update-" + goos + ".txt"
+	return "update-" + goos + "-" + goarch + ".txt"
 }
 
 // downloadArchive fetches the release archive, trying each download base in
@@ -720,7 +720,7 @@ func downloadUpdate(version string) (string, func(), error) {
 // counting must never block an update.
 func fetchUpdateMarker(version string) {
 	client := &http.Client{Timeout: 5 * time.Second}
-	asset := updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide)
+	asset := updateMarkerAsset(runtime.GOOS, runtime.GOARCH, platform.Current.WindowsSide)
 	for _, base := range githubDownloadBases() {
 		resp, err := client.Get(fmt.Sprintf("%s/v%s/%s", base, stripV(version), asset))
 		if err != nil {

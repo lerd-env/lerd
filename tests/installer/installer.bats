@@ -785,18 +785,18 @@ stub_release_download() {
   detect_os() { echo linux; }
 }
 
-@test "download_binary fetches install-wsl.txt on WSL" {
+@test "download_binary fetches the WSL marker for its architecture" {
   stub_release_download
   is_wsl() { return 0; }
-  download_binary 1.0.0 amd64 "$BATS_TEST_TMPDIR"
-  grep -qx "https://github.com/${REPO}/releases/download/v1.0.0/install-wsl.txt" "$URLS"
+  download_binary 1.0.0 arm64 "$BATS_TEST_TMPDIR"
+  grep -qx "https://github.com/${REPO}/releases/download/v1.0.0/install-wsl-arm64.txt" "$URLS"
 }
 
 @test "download_binary skips install-wsl.txt on native Linux" {
   stub_release_download
   is_wsl() { return 1; }
   download_binary 1.0.0 amd64 "$BATS_TEST_TMPDIR"
-  ! grep -q install-wsl.txt "$URLS"
+  ! grep -q install-wsl "$URLS"
 }
 
 @test "download_binary installs even when install-wsl.txt is missing" {

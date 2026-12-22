@@ -338,7 +338,7 @@ func TestFetchUpdateMarker_requestsPlatformMarker(t *testing.T) {
 	defer func() { githubDownloadBases = orig }()
 
 	fetchUpdateMarker("v0.1.0")
-	want := []string{"/v0.1.0/" + updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide)}
+	want := []string{"/v0.1.0/" + updateMarkerAsset(runtime.GOOS, runtime.GOARCH, platform.Current.WindowsSide)}
 	if !reflect.DeepEqual(paths, want) {
 		t.Errorf("requests = %v, want %v", paths, want)
 	}
@@ -393,26 +393,30 @@ func TestDownloadUpdate_fetchesArchiveThenOneMarker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	marker := "/v0.1.0/" + updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide)
+	marker := "/v0.1.0/" + updateMarkerAsset(runtime.GOOS, runtime.GOARCH, platform.Current.WindowsSide)
 	if len(paths) != 2 || !strings.HasSuffix(paths[0], ".tar.gz") || paths[1] != marker {
 		t.Errorf("requests = %v, want the archive then %s", paths, marker)
 	}
 }
 
-// Linux under WSL counts apart from native Linux, though both fetch the same archive.
+// Linux under WSL counts apart from native Linux, though both fetch the same
+// archive, and each architecture apart since each has its own archive.
 func TestUpdateMarkerAsset(t *testing.T) {
 	cases := []struct {
-		goos string
-		wsl  bool
-		want string
+		goos, goarch string
+		wsl          bool
+		want         string
 	}{
-		{"linux", false, "update-linux.txt"},
-		{"linux", true, "update-wsl.txt"},
-		{"darwin", false, "update-darwin.txt"},
+		{"linux", "amd64", false, "update-linux-amd64.txt"},
+		{"linux", "arm64", false, "update-linux-arm64.txt"},
+		{"linux", "amd64", true, "update-wsl-amd64.txt"},
+		{"linux", "arm64", true, "update-wsl-arm64.txt"},
+		{"darwin", "amd64", false, "update-darwin-amd64.txt"},
+		{"darwin", "arm64", false, "update-darwin-arm64.txt"},
 	}
 	for _, c := range cases {
-		if got := updateMarkerAsset(c.goos, c.wsl); got != c.want {
-			t.Errorf("updateMarkerAsset(%q, %v) = %q, want %q", c.goos, c.wsl, got, c.want)
+		if got := updateMarkerAsset(c.goos, c.goarch, c.wsl); got != c.want {
+			t.Errorf("updateMarkerAsset(%q, %q, %v) = %q, want %q", c.goos, c.goarch, c.wsl, got, c.want)
 		}
 	}
 }
