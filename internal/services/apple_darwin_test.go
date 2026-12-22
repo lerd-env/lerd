@@ -397,3 +397,28 @@ func TestHealAppleUnitsWaitsOutAStartOrStop(t *testing.T) {
 		t.Errorf("healed %v while locked", got)
 	}
 }
+
+// The sweep lists Apple once for every unit, and again only for one that died.
+func TestHealAppleUnitsListsOncePerSweep(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	useAppleRuntime(t)
+	up := appleContainer{}
+	up.Configuration.ID = "lerd-mysql"
+	up.Status.State = "running"
+	useFakeApple(t, nil)
+	calls := 0
+	appleListFn = func() ([]appleContainer, error) { calls++; return []appleContainer{up}, nil }
+	for _, u := range []string{"lerd-mysql", "lerd-redis", "lerd-postgres"} {
+		if err := Mgr.WriteContainerUnit(u, strings.Replace(mysqlServiceUnit(), "lerd-mysql", u, 1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prevLock := appleHealLockFn
+	appleHealLockFn = func() (func(), bool, error) { return func() {}, true, nil }
+	t.Cleanup(func() { appleHealLockFn = prevLock })
+	HealAppleUnits(time.Now())
+	if calls != 1 {
+		t.Errorf("listed Apple %d times for a sweep with nothing died, want 1", calls)
+	}
+}

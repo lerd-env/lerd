@@ -343,9 +343,12 @@ func HealAppleUnits(now time.Time) []string {
 		return nil
 	}
 	defer release()
+	// One fresh listing serves the sweep; only a unit that reads as died is
+	// checked again, so a stalled apiserver costs one timeout, not one per unit.
+	forgetAppleList()
 	var healed []string
 	for _, name := range containerUnitNames("lerd-*") {
-		if !isAppleUnit(name) || !appleDied(name) || !appleHealAllowed(name, now) {
+		if !isAppleUnit(name) || appleUnitState(name) != "failed" || !appleDied(name) || !appleHealAllowed(name, now) {
 			continue
 		}
 		if appleRestartFn(name) == nil {
