@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -125,8 +126,9 @@ type appleContainer struct {
 		ID string `json:"id"`
 	} `json:"configuration"`
 	Status struct {
-		State    string         `json:"state"`
-		Networks []appleNetwork `json:"networks"`
+		State       string         `json:"state"`
+		StartedDate string         `json:"startedDate"`
+		Networks    []appleNetwork `json:"networks"`
 	} `json:"status"`
 }
 
@@ -137,7 +139,10 @@ type appleNetwork struct {
 
 // appleListFn is a seam for tests.
 var appleListFn = func() ([]appleContainer, error) {
-	out, err := podman.AppleCmd("ls", "-a", "--format", "json").Output()
+	// Bounded: a stuck apiserver must not hold every status read behind it.
+	ctx, cancel := context.WithTimeout(context.Background(), appleListTimeout)
+	defer cancel()
+	out, err := podman.AppleCmdContext(ctx, "ls", "-a", "--format", "json").Output()
 	if err != nil {
 		return nil, fmt.Errorf("container ls: %w", err)
 	}
@@ -163,17 +168,24 @@ var (
 
 const appleListTTL = time.Second
 
+const appleListTimeout = 5 * time.Second
+
+// appleList holds its lock only around the cache, never across the CLI call.
 func appleList() ([]appleContainer, error) {
 	appleListMu.Lock()
-	defer appleListMu.Unlock()
 	if appleListOK && time.Since(appleListAt) < appleListTTL {
-		return appleListVal, nil
+		list := appleListVal
+		appleListMu.Unlock()
+		return list, nil
 	}
+	appleListMu.Unlock()
 	list, err := appleListFn()
 	if err != nil {
 		return nil, err
 	}
+	appleListMu.Lock()
 	appleListVal, appleListAt, appleListOK = list, time.Now(), true
+	appleListMu.Unlock()
 	return list, nil
 }
 
@@ -201,13 +213,10 @@ func appleUnitState(name string) string {
 // appleServiceHosts gives the host gateway and each running service's IP by
 // container name. Apple has no name service between containers and hands out a
 // new IP on every start, so lerd writes these into the mounted hosts file.
-func appleServiceHosts() (gateway string, ips map[string]string, ok bool) {
-	if !config.AppleContainers() {
-		return "", nil, false
-	}
+func appleServiceHosts() (gateway string, ips map[string]string, err error) {
 	list, err := appleList()
 	if err != nil {
-		return "", nil, false
+		return "", nil, err
 	}
 	ips = map[string]string{}
 	for _, c := range list {
@@ -218,7 +227,7 @@ func appleServiceHosts() (gateway string, ips map[string]string, ok bool) {
 		ips[c.Configuration.ID] = strings.SplitN(n.IPv4Address, "/", 2)[0]
 		gateway = n.IPv4Gateway
 	}
-	return gateway, ips, true
+	return gateway, ips, nil
 }
 
 // appleRunFn runs one Apple CLI command; a seam for tests.
@@ -292,4 +301,66 @@ func separateFileMounts(container string, vols []string) ([]string, error) {
 		out = append(out, link+":"+parts[1])
 	}
 	return out, nil
+}
+
+// appleStartedAt reads a running Apple container's start time, which tells a
+// config rewritten since apart from one it already runs on.
+func appleStartedAt(name string) (time.Time, bool) {
+	list, _ := appleList()
+	for _, c := range list {
+		if c.Configuration.ID != name || c.Status.State != "running" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, c.Status.StartedDate)
+		return t, err == nil
+	}
+	return time.Time{}, false
+}
+
+// Apple has no restart policy, so lerd restarts a service whose container died,
+// a stop by lerd removing it instead. Capped, so a crash loop does not spin.
+const (
+	appleHealMax    = 3
+	appleHealWindow = 10 * time.Minute
+)
+
+var (
+	appleHealMu    sync.Mutex
+	appleHealTries = map[string][]time.Time{}
+	appleRestartFn = podman.StartUnit
+)
+
+// HealAppleUnits restarts each Apple unit whose container exists but stopped,
+// and returns the ones it restarted.
+func HealAppleUnits(now time.Time) []string {
+	if !config.AppleContainers() {
+		return nil
+	}
+	var healed []string
+	for _, name := range containerUnitNames("lerd-*") {
+		if !isAppleUnit(name) || appleUnitState(name) != "failed" || !appleHealAllowed(name, now) {
+			continue
+		}
+		if appleRestartFn(name) == nil {
+			healed = append(healed, name)
+		}
+	}
+	return healed
+}
+
+func appleHealAllowed(name string, now time.Time) bool {
+	appleHealMu.Lock()
+	defer appleHealMu.Unlock()
+	recent := appleHealTries[name][:0]
+	for _, t := range appleHealTries[name] {
+		if now.Sub(t) < appleHealWindow {
+			recent = append(recent, t)
+		}
+	}
+	if len(recent) >= appleHealMax {
+		appleHealTries[name] = recent
+		return false
+	}
+	appleHealTries[name] = append(recent, now)
+	return true
 }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
@@ -36,8 +37,8 @@ var nginxInspectTimeout = 5 * time.Second
 // verified reachable from inside lerd-nginx; .test domains point at
 // lerd-nginx directly on the lerd bridge network.
 func WriteContainerHosts() error {
-	if gateway, ips, ok := AppleServiceHostsFn(); ok {
-		return writeAppleContainerHosts(gateway, ips)
+	if appleContainersFn() {
+		return writeAppleHostsLocked()
 	}
 	hostIP := DetectHostGatewayIP()
 	return WriteContainerHostsWith(hostIP, siteDomainsIP(hostIP))
@@ -63,6 +64,40 @@ func WriteContainerHostsWith(hostIP, nginxIP string) error {
 // appleDefaultGateway is the host as Apple's default network sees it, used
 // while no service container is running to report its own gateway.
 const appleDefaultGateway = "192.168.64.1"
+
+// writeAppleHostsLocked lists Apple's containers and writes the file under one
+// lock, so parallel starts cannot write a listing older than another's. A failed
+// listing leaves the file as it is rather than drop the names still in use.
+func writeAppleHostsLocked() error {
+	release, err := lockHostsWrite()
+	if err != nil {
+		return err
+	}
+	defer release()
+	gateway, ips, err := AppleServiceHostsFn()
+	if err != nil {
+		return fmt.Errorf("listing Apple's containers, hosts file left as it was: %w", err)
+	}
+	return writeAppleContainerHosts(gateway, ips)
+}
+
+func lockHostsWrite() (func(), error) {
+	if err := os.MkdirAll(config.DataDir(), 0755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(config.DataDir(), "hosts.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = f.Close()
+	}, nil
+}
 
 // writeAppleContainerHosts maps each Apple service container's name to its IP,
 // since Apple's runtime has no name service between containers. nginx runs on

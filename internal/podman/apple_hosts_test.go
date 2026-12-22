@@ -1,6 +1,7 @@
 package podman
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -16,11 +17,12 @@ func TestWriteContainerHostsMapsAppleServices(t *testing.T) {
 	t.Setenv("HOME", tmp)
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("XDG_DATA_HOME", tmp)
-	prev := AppleServiceHostsFn
-	AppleServiceHostsFn = func() (string, map[string]string, bool) {
-		return "192.168.64.1", map[string]string{"lerd-redis": "192.168.64.9", "lerd-mysql": "192.168.64.7"}, true
+	prev, prevApple := AppleServiceHostsFn, appleContainersFn
+	appleContainersFn = func() bool { return true }
+	AppleServiceHostsFn = func() (string, map[string]string, error) {
+		return "192.168.64.1", map[string]string{"lerd-redis": "192.168.64.9", "lerd-mysql": "192.168.64.7"}, nil
 	}
-	t.Cleanup(func() { AppleServiceHostsFn = prev })
+	t.Cleanup(func() { AppleServiceHostsFn, appleContainersFn = prev, prevApple })
 
 	if err := os.MkdirAll(config.DataDir(), 0o755); err != nil {
 		t.Fatal(err)
@@ -128,5 +130,30 @@ func TestEngineForRoutesAppleContainers(t *testing.T) {
 		if (bin == AppleBin()) != c.apple {
 			t.Errorf("engineFor(%v) = %s, want apple=%v", c.args, bin, c.apple)
 		}
+	}
+}
+
+// A listing that fails while services run on Apple keeps the file as it was:
+// falling back to podman's layout would drop the names those services use.
+func TestWriteContainerHostsKeepsTheFileWhenAppleCannotList(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	prev, prevApple := AppleServiceHostsFn, appleContainersFn
+	appleContainersFn = func() bool { return true }
+	AppleServiceHostsFn = func() (string, map[string]string, error) { return "", nil, errors.New("apiserver not answering") }
+	t.Cleanup(func() { AppleServiceHostsFn, appleContainersFn = prev, prevApple })
+	if err := os.MkdirAll(config.DataDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.ContainerHostsFile(), []byte("192.168.64.7 lerd-mysql\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteContainerHosts(); err == nil {
+		t.Error("a failed listing must be reported")
+	}
+	if b, _ := os.ReadFile(config.ContainerHostsFile()); string(b) != "192.168.64.7 lerd-mysql\n" {
+		t.Errorf("hosts file changed to %q", b)
 	}
 }

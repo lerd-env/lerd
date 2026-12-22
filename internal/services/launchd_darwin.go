@@ -81,6 +81,7 @@ func init() {
 	podman.RemoveContainerUnitFn = mgr.RemoveContainerUnit
 	podman.AppleUnitFn = isAppleUnit
 	podman.AppleStateFn = appleUnitState
+	podman.AppleStartedAtFn = appleStartedAt
 	podman.AppleServiceHostsFn = appleServiceHosts
 	// Keep launchd plists in sync when WriteQuadletDiff updates a .container file.
 	podman.AfterQuadletWriteFn = func(name, content string) error {

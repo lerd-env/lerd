@@ -58,7 +58,11 @@ func appleStripeExecStart(containerName string, auth config.StripeAuth, listen s
 	if auth.ProjectName != "" {
 		mount += "-v " + auth.ConfigDir + ":/root/.config/stripe "
 	}
-	return fmt.Sprintf("%s run --rm --name %s %s%s %s", AppleBin(), containerName, mount, StripeCLIImage, listen)
+	// Apple has no --replace and launchd never runs ExecStopPost, so a record left
+	// by a sleep or reboot is removed first or every later run fails on the name.
+	run := fmt.Sprintf("%s rm -f %s >/dev/null 2>&1; exec %s run --rm --name %s %s%s %s",
+		AppleBin(), containerName, AppleBin(), containerName, mount, StripeCLIImage, listen)
+	return "/bin/sh -c " + ShellQuote(run)
 }
 
 // ToolImages lists every image lerd runs as a throw-away container.

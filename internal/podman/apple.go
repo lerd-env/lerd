@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 )
@@ -88,10 +89,13 @@ func appleArgs(args []string) []string {
 	return out
 }
 
+// AppleStartedAtFn reports when an Apple unit's running container started,
+// false when it is not running; set alongside AppleUnitFn.
+var AppleStartedAtFn = func(string) (time.Time, bool) { return time.Time{}, false }
+
 // AppleServiceHostsFn, set on macOS, returns the gateway to the host and each
-// running Apple service container's IP by name; ok is false when services are
-// not on Apple's runtime.
-var AppleServiceHostsFn = func() (gateway string, ips map[string]string, ok bool) { return "", nil, false }
+// running Apple container's IP by name, or the error that stopped the listing.
+var AppleServiceHostsFn = func() (gateway string, ips map[string]string, err error) { return "", nil, nil }
 
 // appleImageDigest is LocalImageDigest for Apple's image store: the digest the
 // image was pulled by, which is what a registry reports for its tag.

@@ -179,6 +179,9 @@ func TestParseEntityRows(t *testing.T) {
 // network with only its own env, and the image's entrypoint is overridden
 // because client images make their tool the entrypoint.
 func TestEntityCommandArgs(t *testing.T) {
+	prev := appleServicesFn
+	appleServicesFn = func() bool { return false }
+	t.Cleanup(func() { appleServicesFn = prev })
 	execArgs := entityCommandArgs("mysql", "", nil, "list-cmd", false)
 	joined := strings.Join(execArgs, " ")
 	if execArgs[0] != "exec" || !strings.Contains(joined, "lerd-mysql sh -c list-cmd") {

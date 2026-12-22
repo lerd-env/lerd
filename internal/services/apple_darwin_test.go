@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/podman"
@@ -199,9 +200,9 @@ func TestAppleServiceHostsMapsRunningContainers(t *testing.T) {
 	stopped.Status.State = "stopped"
 	useFakeApple(t, []appleContainer{c, stopped})
 
-	gw, ips, ok := appleServiceHosts()
-	if !ok || gw != "192.168.64.1" || len(ips) != 1 || ips["lerd-mysql"] != "192.168.64.7" {
-		t.Errorf("appleServiceHosts = %q %v %v", gw, ips, ok)
+	gw, ips, err := appleServiceHosts()
+	if err != nil || gw != "192.168.64.1" || len(ips) != 1 || ips["lerd-mysql"] != "192.168.64.7" {
+		t.Errorf("appleServiceHosts = %q %v %v", gw, ips, err)
 	}
 }
 
@@ -321,5 +322,55 @@ func TestAppleStartWritesTheNewIPToTheHostsFile(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(config.ContainerHostsFile()); !strings.Contains(string(b), "192.168.64.9 lerd-mysql") {
 		t.Errorf("hosts file lacks the new IP:\n%s", b)
+	}
+}
+
+// A config rewrite restarts a service only when it is newer than the running
+// container, so Apple's start time has to be read like podman's.
+func TestAppleStartedAtReadsTheRunningContainer(t *testing.T) {
+	c := appleContainer{}
+	c.Configuration.ID = "lerd-mysql"
+	c.Status.State = "running"
+	c.Status.StartedDate = "2026-12-21T20:12:36Z"
+	useFakeApple(t, []appleContainer{c})
+	got, ok := appleStartedAt("lerd-mysql")
+	if !ok || !got.Equal(time.Date(2026, 12, 21, 20, 12, 36, 0, time.UTC)) {
+		t.Errorf("appleStartedAt = %v, %v", got, ok)
+	}
+	if _, ok := appleStartedAt("lerd-redis"); ok {
+		t.Error("a container that is not there has no start time")
+	}
+}
+
+// A service whose container died is restarted, up to a cap, so a crash loop
+// does not spin; one lerd stopped has no container and is left alone.
+func TestHealAppleUnitsRestartsDiedServicesWithACap(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	useAppleRuntime(t)
+	died := appleContainer{}
+	died.Configuration.ID = "lerd-mysql"
+	died.Status.State = "stopped"
+	useFakeApple(t, []appleContainer{died})
+	if err := Mgr.WriteContainerUnit("lerd-mysql", mysqlServiceUnit()); err != nil {
+		t.Fatal(err)
+	}
+	if err := Mgr.WriteContainerUnit("lerd-redis", strings.Replace(mysqlServiceUnit(), "lerd-mysql", "lerd-redis", 1)); err != nil {
+		t.Fatal(err)
+	}
+	prev := appleRestartFn
+	var restarted []string
+	appleRestartFn = func(u string) error { restarted = append(restarted, u); return nil }
+	appleHealMu.Lock()
+	appleHealTries = map[string][]time.Time{}
+	appleHealMu.Unlock()
+	t.Cleanup(func() { appleRestartFn = prev })
+
+	now := time.Now()
+	for i := 0; i < appleHealMax+2; i++ {
+		HealAppleUnits(now.Add(time.Duration(i) * time.Second))
+	}
+	if len(restarted) != appleHealMax || restarted[0] != "lerd-mysql" {
+		t.Errorf("restarted = %v, want lerd-mysql %d times and lerd-redis never", restarted, appleHealMax)
 	}
 }

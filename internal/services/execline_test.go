@@ -60,3 +60,12 @@ func TestSplitExecStart(t *testing.T) {
 		})
 	}
 }
+
+// The Apple Stripe listener runs through sh -c; its quoted script must reach sh
+// as one argument.
+func TestSplitExecStartKeepsAShellScriptWhole(t *testing.T) {
+	got := SplitExecStart("/bin/sh -c 'container rm -f x >/dev/null 2>&1; exec container run --rm x'")
+	if len(got) != 3 || got[2] != "container rm -f x >/dev/null 2>&1; exec container run --rm x" {
+		t.Errorf("SplitExecStart = %q", got)
+	}
+}

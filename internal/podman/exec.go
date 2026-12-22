@@ -357,6 +357,9 @@ func ContainerRunningKnown(name string) (running, known bool) {
 // Used to tell whether a bind-mounted config file has been rewritten since the
 // container booted, i.e. whether it is running stale config.
 func ContainerStartedAt(name string) (time.Time, bool) {
+	if AppleUnitFn(name) {
+		return AppleStartedAtFn(name)
+	}
 	// Render StartedAt via its .Format method: the bare {{.State.StartedAt}} emits
 	// Go's time.String() ("2006-01-02 15:04:05 -0700 MST"), not RFC3339, which does
 	// not round-trip through time.Parse.

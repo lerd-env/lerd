@@ -309,10 +309,8 @@ var faviconCandidates = []string{
 // no longer fans out into 125+ subprocesses per /api/sites request.
 var (
 	unitStatusFn       = unitStatusCached
-	containerRunningFn = func(name string) (bool, error) {
-		return podman.Cache.Running(name), nil
-	}
-	nativeRuntimeFn = func() bool {
+	containerRunningFn = siteContainerRunning
+	nativeRuntimeFn    = func() bool {
 		cfg, err := config.LoadGlobal()
 		return err == nil && cfg.PHPRuntimeMode() == config.PHPRuntimeNative
 	}
@@ -1303,4 +1301,13 @@ func DetectFavicon(sitePath, publicDir, framework string, fw *config.Framework, 
 		}
 	}
 	return ""
+}
+
+// siteContainerRunning reads podman's cache, which sees podman's containers
+// only, so a site container on Apple's runtime is asked of Apple instead.
+func siteContainerRunning(name string) (bool, error) {
+	if podman.AppleUnitFn(name) {
+		return podman.ContainerRunning(name)
+	}
+	return podman.Cache.Running(name), nil
 }

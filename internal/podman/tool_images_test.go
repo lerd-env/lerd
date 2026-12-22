@@ -133,7 +133,7 @@ func TestStripeListenUnit_RunsOnApple(t *testing.T) {
 	}
 	got := StripeListenUnit("shop", config.StripeAuth{APIKey: "sk_test_x"}, config.StripeForward{URL: "https://shop.test/stripe/webhook"})
 	for _, want := range []string{
-		"ExecStart=" + AppleBin() + " run --rm --name lerd-stripe-shop -v " + config.ContainerHostsFile() + ":/etc/hosts:ro " + StripeCLIImage + " listen --api-key sk_test_x",
+		"ExecStart=/bin/sh -c '" + AppleBin() + " rm -f lerd-stripe-shop >/dev/null 2>&1; exec " + AppleBin() + " run --rm --name lerd-stripe-shop -v " + config.ContainerHostsFile() + ":/etc/hosts:ro " + StripeCLIImage + " listen --api-key sk_test_x",
 		"ExecStopPost=-" + AppleBin() + " rm -f lerd-stripe-shop\n",
 	} {
 		if !strings.Contains(got, want) {
