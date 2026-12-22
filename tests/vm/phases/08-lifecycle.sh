@@ -100,6 +100,23 @@ expect_200 8.8 "$(site_url "$park/parkone")"
 check "lerd unpark" lerd unpark "$park"
 check_not "8.7 unpark unlinks them" 'parkone|parktwo' lerd sites
 
+# Ctrl+C partway through a park, sent to the whole group as a terminal does.
+# A background job starts with SIGINT ignored, so python puts the default back.
+# After it, a watcher restart and a composer.json write would link the rest if
+# the directory were still parked.
+intr=$HOME/ParkIntr
+for i in $(seq 1 30); do mkdir -p "$intr/intr$i/public" && echo '{}' >"$intr/intr$i/composer.json" && echo "<?php echo 'ok';" >"$intr/intr$i/public/index.php"; done
+setsid python3 -c 'import os,signal,sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp("lerd", ["lerd","park",sys.argv[1]])' "$intr" </dev/null >/dev/null 2>&1 &
+intr_pid=$!
+for _ in $(seq 1 240); do lerd sites 2>/dev/null | grep -q 'intr[0-9]' && break; sleep 0.25; done
+kill -INT -- -"$intr_pid"
+wait "$intr_pid"
+systemctl --user restart lerd-watcher
+echo '{}' >"$intr/intr30/composer.json"
+check_not "8.49 an interrupted park leaves the directory unparked and none of its sites linked" 'intr[0-9]' bash -c 'sleep 15; lerd sites'
+lerd unpark "$intr" </dev/null >/dev/null 2>&1
+rm -rf "$intr"
+
 # Groups need a second site on the same database engine as demo.
 grp=$PROJECTS/grp
 if [ ! -d "$grp/vendor" ]; then

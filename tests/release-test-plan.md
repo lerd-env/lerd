@@ -1119,6 +1119,8 @@ lerd worktree add -b feat-x
       finish starting inside any 150 ms window in `journalctl --user`
 - [ ] After the disk under podman's image store filled up and got its space back,
       `lerd rebuild` says a disk write had failed, retries once and builds the image
+- [ ] Ctrl+C partway through `lerd park` on a new directory leaves it unparked
+      and unlinks the sites it had linked; the watcher links nothing from it after
 
 ---
 
