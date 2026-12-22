@@ -5,7 +5,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/geodro/lerd/internal/plugins"
 )
@@ -95,5 +97,30 @@ func TestPluginFile_RefusesWhatIsNotAFileOfItsOwn(t *testing.T) {
 	handlePluginFile(rec, localRequest(http.MethodPost, "/api/plugin-files/echo?path=archives/keep.txt", ""))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST: status = %d", rec.Code)
+	}
+}
+
+// A named pipe with no writer used to block the open, so the request never
+// answered and the page waited on it for good.
+func TestPluginFile_RefusesANamedPipeWithoutHanging(t *testing.T) {
+	installAPIPlugin(t)
+	dir := echoData(t, map[string]string{"keep.txt": "x"})
+	if err := syscall.Mkfifo(filepath.Join(dir, "pipe"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan int, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		handlePluginFile(rec, localRequest(http.MethodHead, "/api/plugin-files/echo?path=pipe", ""))
+		done <- rec.Code
+	}()
+	select {
+	case code := <-done:
+		if code != http.StatusBadRequest {
+			t.Errorf("status = %d, want 400", code)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a named pipe blocked the request")
 	}
 }

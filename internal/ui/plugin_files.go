@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/geodro/lerd/internal/plugins"
 )
@@ -29,13 +30,15 @@ func handlePluginFile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "path must be relative to the plugin's data directory: "+rel, http.StatusBadRequest)
 		return
 	}
-	dir := plugins.DataDirFor(p.Name)
-	file, ok := resolveWithin(dir, filepath.Join(dir, rel))
-	if !ok {
+	// os.Root refuses a link out of the folder at the open itself, so nothing
+	// swapped in after a check can escape it; O_NONBLOCK keeps a pipe from hanging.
+	root, err := os.OpenRoot(plugins.DataDirFor(p.Name))
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	f, err := os.Open(file)
+	defer root.Close()
+	f, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -49,6 +52,6 @@ func handlePluginFile(w http.ResponseWriter, r *http.Request) {
 	// Never rendered on the dashboard's origin, whatever the plugin wrote.
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(file)}))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(rel)}))
 	http.ServeContent(w, r, "", info.ModTime(), f)
 }
