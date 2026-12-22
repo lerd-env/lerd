@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -176,5 +177,61 @@ func TestPark_interruptedKeepsAParkSavedUnderAnotherSpelling(t *testing.T) {
 	}
 	if len(cfg.ParkedDirectories) != 1 || cfg.ParkedDirectories[0] != link {
 		t.Errorf("parked list is %v after the interrupt, want the existing %s kept", cfg.ParkedDirectories, link)
+	}
+}
+
+// A link made in another terminal while the park runs is not the park's to undo.
+func TestPark_interruptedKeepsASiteLinkedElsewhereMeanwhile(t *testing.T) {
+	parked, interrupt := parkFixture(t)
+	nested := filepath.Join(parked, "beta", "nested")
+	registerParkFn = func(dir string, _ *config.GlobalConfig, _ bool) (ParkOutcome, error) {
+		name := filepath.Base(dir)
+		for _, s := range []config.Site{
+			{Name: name, Domains: []string{name + ".test"}, Path: dir, PHPVersion: "8.5"},
+			{Name: "nested", Domains: []string{"nested.test"}, Path: nested, PHPVersion: "8.5"},
+		} {
+			if err := config.AddSite(s); err != nil {
+				t.Fatal(err)
+			}
+		}
+		interrupt()
+		return ParkOutcome{Name: name, Registered: true, PHPVersion: "8.5"}, nil
+	}
+	_ = runPark(nil, []string{parked})
+	if names := siteNames(t); len(names) != 1 || names[0] != "nested" {
+		t.Errorf("sites after the interrupt are %v, want only the one linked elsewhere", names)
+	}
+}
+
+// Linking saves settings of its own, such as what a first PHP build realised;
+// parking the directory afterwards must not write an older copy over them.
+func TestPark_savingTheDirectoryKeepsSettingsSavedWhileLinking(t *testing.T) {
+	parked, _ := parkFixture(t)
+	registerParkFn = func(dir string, _ *config.GlobalConfig, _ bool) (ParkOutcome, error) {
+		cfg, err := config.LoadGlobal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Mounts = append(cfg.Mounts, "/srv/saved-while-linking")
+		if err := config.SaveGlobal(cfg); err != nil {
+			t.Fatal(err)
+		}
+		return ParkOutcome{Name: filepath.Base(dir), Skipped: true, Reason: reasonNotPHP}, nil
+	}
+	prevRewrite := rewriteFPMQuadletsFn
+	rewriteFPMQuadletsFn = func() error { return nil }
+	t.Cleanup(func() { rewriteFPMQuadletsFn = prevRewrite })
+	if err := runPark(nil, []string{parked}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(cfg.Mounts, "/srv/saved-while-linking") {
+		t.Errorf("mounts are %v, the one saved while linking was overwritten", cfg.Mounts)
+	}
+	if !slices.ContainsFunc(cfg.ParkedDirectories, func(d string) bool { return config.SamePath(d, parked) }) {
+		t.Errorf("%s was not parked", parked)
 	}
 }

@@ -25,8 +25,9 @@ import (
 // The seams tests replace to drive a park without a container runtime or a
 // real Ctrl+C.
 var (
-	registerParkFn  = RegisterProjectDeferred
-	parkInterruptFn = func() (context.Context, context.CancelFunc) {
+	registerParkFn       = RegisterProjectDeferred
+	rewriteFPMQuadletsFn = podman.RewriteFPMQuadlets
+	parkInterruptFn      = func() (context.Context, context.CancelFunc) {
 		return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	}
 )
@@ -173,8 +174,14 @@ func runPark(_ *cobra.Command, args []string) error {
 		if !newlyParked {
 			return nil
 		}
-		cfg.ParkedDirectories = append(cfg.ParkedDirectories, absDir)
-		return config.SaveGlobal(cfg)
+		// Read again: linking saves settings of its own, such as what a first
+		// PHP build realised, which the copy loaded above would write over.
+		current, err := config.LoadGlobal()
+		if err != nil {
+			return err
+		}
+		current.ParkedDirectories = append(current.ParkedDirectories, absDir)
+		return config.SaveGlobal(current)
 	}
 
 	// Scan subdirectories
@@ -202,17 +209,20 @@ func runPark(_ *cobra.Command, args []string) error {
 	bar := feedback.StartProgress(fmt.Sprintf("linking %d projects", len(projects)), len(projects))
 	var registered, skipped []ParkOutcome
 	versions := map[string]bool{}
-	before, err := siteNamesUnder(absDir)
-	if err != nil {
-		return err
-	}
+	// The sites this run created, a link that failed halfway included, so an
+	// interrupt undoes those and not a link made meanwhile in another terminal.
+	var created []string
 	ctx, stopInterrupt := parkInterruptFn()
 	defer stopInterrupt()
 	for _, projectDir := range projects {
 		if ctx.Err() != nil {
 			break
 		}
+		_, notThereBefore := config.FindSiteByPath(projectDir)
 		out, err := registerParkFn(projectDir, cfg, true)
+		if site, findErr := config.FindSiteByPath(projectDir); findErr == nil && notThereBefore != nil {
+			created = append(created, site.Name)
+		}
 		switch {
 		case err != nil:
 			bar.Failed(out.Name, err.Error())
@@ -230,7 +240,7 @@ func runPark(_ *cobra.Command, args []string) error {
 	stopInterrupt()
 	bar.Done(parkTally(bar.Completed(), bar.Skipped(), bar.Failures()))
 	if interrupted && newlyParked {
-		return undoPark(absDir, before)
+		return undoPark(absDir, created)
 	}
 	if err := saveParked(); err != nil {
 		return err
@@ -242,7 +252,7 @@ func runPark(_ *cobra.Command, args []string) error {
 		}
 		// Still refresh the mounts when the parked directory itself is new.
 		if newlyParked {
-			_ = podman.RewriteFPMQuadlets()
+			_ = rewriteFPMQuadletsFn()
 		}
 		reportParkSkips(skipped)
 		return nil
@@ -268,46 +278,24 @@ func runPark(_ *cobra.Command, args []string) error {
 	return nil
 }
 
-// siteNamesUnder returns the names of the sites registered inside dir.
-func siteNamesUnder(dir string) (map[string]bool, error) {
-	reg, err := config.LoadSites()
-	if err != nil {
-		return nil, err
-	}
-	names := map[string]bool{}
-	for _, site := range reg.Sites {
-		if underDir(site.Path, dir) {
-			names[site.Name] = true
-		}
-	}
-	return names, nil
-}
-
-// undoPark unlinks every site an interrupted park left inside absDir, a link
-// that failed halfway included, and keeps those that were there before it.
-func undoPark(absDir string, before map[string]bool) error {
-	reg, err := config.LoadSites()
-	if err != nil {
-		return err
-	}
+// undoPark unlinks the sites an interrupted park created inside absDir, which
+// it never saved to the parked list.
+func undoPark(absDir string, created []string) error {
 	cfg, err := config.LoadGlobal()
 	if err != nil {
 		return err
 	}
-	removed := 0
-	for _, site := range reg.Sites {
-		if before[site.Name] || !underDir(site.Path, absDir) {
-			continue
+	for _, name := range created {
+		if site, err := config.FindSite(name); err == nil {
+			teardownSiteFn(site, cfg.ParkedDirectories)
 		}
-		teardownSiteFn(&site, cfg.ParkedDirectories)
-		removed++
 	}
-	if removed > 0 {
+	if len(created) > 0 {
 		if err := finishSiteRemovalFn(); err != nil {
 			feedback.Warn("reloading nginx: %v", err)
 		}
 	}
-	return fmt.Errorf("park interrupted: %s was not parked, %d site(s) it linked were unlinked", absDir, removed)
+	return fmt.Errorf("park interrupted: %s was not parked, %d site(s) it linked were unlinked", absDir, len(created))
 }
 
 // parkAllUnrecognised reports whether every skip was simply a directory that is
