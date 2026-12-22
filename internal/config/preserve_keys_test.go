@@ -83,3 +83,16 @@ func TestSaveGlobalKeepsKeysItDoesNotKnow(t *testing.T) {
 		t.Errorf("unknown key dropped:\n%s", data)
 	}
 }
+
+// A section the save leaves out as empty still carries the newer keys under it.
+func TestKeepUnknownKeysUnderAnOmittedSection(t *testing.T) {
+	old := []byte("lan:\n    exposed: true\n    from_newer: on\n")
+	got, err := keepUnknownKeys([]byte("{}\n"), old, GlobalConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(got)
+	if !strings.Contains(s, "from_newer: on") || strings.Contains(s, "exposed") {
+		t.Errorf("want only the unknown key kept under lan:\n%s", s)
+	}
+}

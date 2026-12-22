@@ -41,7 +41,15 @@ func mergeUnknown(dst, src *yaml.Node, t reflect.Type) bool {
 			}
 			continue
 		}
-		if d := mappingValue(dst, key.Value); d != nil && mergeUnknown(d, val, child) {
+		d := mappingValue(dst, key.Value)
+		if d == nil {
+			if kept := unknownOnly(val, child); kept != nil {
+				dst.Content = append(dst.Content, key, kept)
+				added = true
+			}
+			continue
+		}
+		if mergeUnknown(d, val, child) {
 			added = true
 		}
 	}
@@ -77,4 +85,21 @@ func childType(t reflect.Type, key string) (reflect.Type, bool) {
 		return nil, false
 	}
 	return nil, true
+}
+
+// unknownOnly is src cut down to the keys t has no field for, for a section the
+// fresh save left out as empty: its known values stay cleared. A map is data,
+// not schema, so an omitted one stays omitted.
+func unknownOnly(src *yaml.Node, t reflect.Type) *yaml.Node {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil || t.Kind() != reflect.Struct || src.Kind != yaml.MappingNode {
+		return nil
+	}
+	kept := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	if mergeUnknown(kept, src, t) {
+		return kept
+	}
+	return nil
 }
