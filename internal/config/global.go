@@ -1612,6 +1612,11 @@ func SaveGlobal(cfg *GlobalConfig) error {
 	if err != nil {
 		return err
 	}
+	if old, err := os.ReadFile(GlobalConfigFile()); err == nil {
+		if data, err = keepUnknownKeys(data, old, *cfg); err != nil {
+			return err
+		}
+	}
 	guardRealWrite(GlobalConfigFile())
 	if err := os.WriteFile(GlobalConfigFile(), data, 0644); err != nil {
 		return err
