@@ -165,20 +165,16 @@ func runPark(_ *cobra.Command, args []string) error {
 	feedback.Line("parking " + feedback.Val(absDir))
 	warnWindowsDrive(absDir)
 
-	// Add to parked directories in global config
-	found := false
-	for _, pd := range cfg.ParkedDirectories {
-		if pd == absDir {
-			found = true
-			break
+	// The directory goes on the parked list only once its projects are linked:
+	// the watcher reads that list on its own and would link alongside the park,
+	// out of reach of an interrupt's undo.
+	newlyParked := !slices.ContainsFunc(cfg.ParkedDirectories, func(d string) bool { return config.SamePath(d, absDir) })
+	saveParked := func() error {
+		if !newlyParked {
+			return nil
 		}
-	}
-	newlyParked := !found
-	if newlyParked {
 		cfg.ParkedDirectories = append(cfg.ParkedDirectories, absDir)
-		if err := config.SaveGlobal(cfg); err != nil {
-			return err
-		}
+		return config.SaveGlobal(cfg)
 	}
 
 	// Scan subdirectories
@@ -193,6 +189,9 @@ func runPark(_ *cobra.Command, args []string) error {
 		}
 	}
 	if len(projects) == 0 {
+		if err := saveParked(); err != nil {
+			return err
+		}
 		feedback.Line("no subdirectories to scan")
 		return nil
 	}
@@ -203,6 +202,10 @@ func runPark(_ *cobra.Command, args []string) error {
 	bar := feedback.StartProgress(fmt.Sprintf("linking %d projects", len(projects)), len(projects))
 	var registered, skipped []ParkOutcome
 	versions := map[string]bool{}
+	before, err := siteNamesUnder(absDir)
+	if err != nil {
+		return err
+	}
 	ctx, stopInterrupt := parkInterruptFn()
 	defer stopInterrupt()
 	for _, projectDir := range projects {
@@ -227,15 +230,20 @@ func runPark(_ *cobra.Command, args []string) error {
 	stopInterrupt()
 	bar.Done(parkTally(bar.Completed(), bar.Skipped(), bar.Failures()))
 	if interrupted && newlyParked {
-		return undoPark(absDir, registered)
+		return undoPark(absDir, before)
+	}
+	if err := saveParked(); err != nil {
+		return err
 	}
 
 	if len(registered) == 0 {
 		if parkAllUnrecognised(skipped) {
 			feedback.Line("no PHP projects found in directory")
 		}
-		// Still refresh the mounts: the parked directory itself is new.
-		_ = podman.RewriteFPMQuadlets()
+		// Still refresh the mounts when the parked directory itself is new.
+		if newlyParked {
+			_ = podman.RewriteFPMQuadlets()
+		}
 		reportParkSkips(skipped)
 		return nil
 	}
@@ -260,29 +268,46 @@ func runPark(_ *cobra.Command, args []string) error {
 	return nil
 }
 
-// undoPark takes a directory an interrupted park added back off the parked
-// list, or the watcher would go on linking its projects, and unlinks the sites
-// the park got through.
-func undoPark(absDir string, registered []ParkOutcome) error {
+// siteNamesUnder returns the names of the sites registered inside dir.
+func siteNamesUnder(dir string) (map[string]bool, error) {
+	reg, err := config.LoadSites()
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]bool{}
+	for _, site := range reg.Sites {
+		if underDir(site.Path, dir) {
+			names[site.Name] = true
+		}
+	}
+	return names, nil
+}
+
+// undoPark unlinks every site an interrupted park left inside absDir, a link
+// that failed halfway included, and keeps those that were there before it.
+func undoPark(absDir string, before map[string]bool) error {
+	reg, err := config.LoadSites()
+	if err != nil {
+		return err
+	}
 	cfg, err := config.LoadGlobal()
 	if err != nil {
 		return err
 	}
-	cfg.ParkedDirectories = slices.DeleteFunc(cfg.ParkedDirectories, func(d string) bool { return config.SamePath(d, absDir) })
-	if err := config.SaveGlobal(cfg); err != nil {
-		return err
-	}
-	for _, r := range registered {
-		if site, err := config.FindSite(r.Name); err == nil {
-			teardownSiteFn(site, cfg.ParkedDirectories)
+	removed := 0
+	for _, site := range reg.Sites {
+		if before[site.Name] || !underDir(site.Path, absDir) {
+			continue
 		}
+		teardownSiteFn(&site, cfg.ParkedDirectories)
+		removed++
 	}
-	if len(registered) > 0 {
+	if removed > 0 {
 		if err := finishSiteRemovalFn(); err != nil {
 			feedback.Warn("reloading nginx: %v", err)
 		}
 	}
-	return fmt.Errorf("park interrupted: %s is not parked, %d site(s) it linked were unlinked", absDir, len(registered))
+	return fmt.Errorf("park interrupted: %s was not parked, %d site(s) it linked were unlinked", absDir, removed)
 }
 
 // parkAllUnrecognised reports whether every skip was simply a directory that is

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -68,5 +69,112 @@ func TestPark_interruptedUnparksTheNewDirectoryAndUnlinksWhatItLinked(t *testing
 		if config.SamePath(d, parked) {
 			t.Errorf("%s is still parked after the interrupt", parked)
 		}
+	}
+}
+
+// parkFixture makes a home with Projects/alpha and Projects/beta and stubs
+// the seams, returning the canonical Projects path and the interrupt to fire.
+func parkFixture(t *testing.T) (string, context.CancelFunc) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
+	parked := filepath.Join(home, "Projects")
+	for _, name := range []string{"alpha", "beta"} {
+		if err := os.MkdirAll(filepath.Join(parked, name), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, interrupt := context.WithCancel(context.Background())
+	prevRegister, prevInterrupt := registerParkFn, parkInterruptFn
+	prevTeardown, prevFinish := teardownSiteFn, finishSiteRemovalFn
+	parkInterruptFn = func() (context.Context, context.CancelFunc) { return ctx, interrupt }
+	teardownSiteFn = func(s *config.Site, _ []string) { _ = config.RemoveSite(s.Name) }
+	finishSiteRemovalFn = func() error { return nil }
+	t.Cleanup(func() {
+		registerParkFn, parkInterruptFn = prevRegister, prevInterrupt
+		teardownSiteFn, finishSiteRemovalFn = prevTeardown, prevFinish
+	})
+	return config.CanonicalPath(parked), interrupt
+}
+
+func siteNames(t *testing.T) []string {
+	t.Helper()
+	reg, err := config.LoadSites()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range reg.Sites {
+		names = append(names, s.Name)
+	}
+	return names
+}
+
+// The watcher reads the parked list on its own; a directory on it mid-park is
+// one it can start linking behind the park's back.
+func TestPark_directoryIsNotParkedWhileItsProjectsLink(t *testing.T) {
+	parked, interrupt := parkFixture(t)
+	registerParkFn = func(dir string, _ *config.GlobalConfig, _ bool) (ParkOutcome, error) {
+		cfg, err := config.LoadGlobal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range cfg.ParkedDirectories {
+			if config.SamePath(d, parked) {
+				t.Errorf("%s was already on the parked list while %s linked", parked, filepath.Base(dir))
+			}
+		}
+		interrupt()
+		return ParkOutcome{Name: filepath.Base(dir), Skipped: true, Reason: reasonNotPHP}, nil
+	}
+	_ = runPark(nil, []string{parked})
+}
+
+// A link that registered the site and then failed is still this park's to undo.
+func TestPark_interruptedUnlinksASiteWhoseLinkFailedHalfway(t *testing.T) {
+	parked, interrupt := parkFixture(t)
+	registerParkFn = func(dir string, _ *config.GlobalConfig, _ bool) (ParkOutcome, error) {
+		name := filepath.Base(dir)
+		if err := config.AddSite(config.Site{Name: name, Domains: []string{name + ".test"}, Path: dir, PHPVersion: "8.5"}); err != nil {
+			t.Fatal(err)
+		}
+		interrupt()
+		return ParkOutcome{Name: name}, errors.New("vhost write failed")
+	}
+	_ = runPark(nil, []string{parked})
+	if names := siteNames(t); len(names) != 0 {
+		t.Errorf("sites %v survived the interrupted park", names)
+	}
+}
+
+// The same directory reached through a symlink is the park already there, and
+// an interrupt must leave it parked.
+func TestPark_interruptedKeepsAParkSavedUnderAnotherSpelling(t *testing.T) {
+	parked, interrupt := parkFixture(t)
+	link := filepath.Join(filepath.Dir(parked), "Code")
+	if err := os.Symlink(parked, link); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ParkedDirectories = []string{link}
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	registerParkFn = func(dir string, _ *config.GlobalConfig, _ bool) (ParkOutcome, error) {
+		interrupt()
+		return ParkOutcome{Name: filepath.Base(dir), Skipped: true, Reason: reasonNotPHP}, nil
+	}
+	_ = runPark(nil, []string{parked})
+	cfg, err = config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.ParkedDirectories) != 1 || cfg.ParkedDirectories[0] != link {
+		t.Errorf("parked list is %v after the interrupt, want the existing %s kept", cfg.ParkedDirectories, link)
 	}
 }
