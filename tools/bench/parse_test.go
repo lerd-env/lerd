@@ -296,3 +296,13 @@ func TestBenchOwnedRow_followsSymlinkedHomes(t *testing.T) {
 		t.Error("a same-named site elsewhere was taken for the fixture")
 	}
 }
+
+func TestParseAppleUsage(t *testing.T) {
+	got, err := parseAppleUsage([]byte(`[{"id":"lerd-redis","cpuUsageUsec":1500000,"memoryUsageBytes":46000000},{"id":"other","cpuUsageUsec":1,"memoryUsageBytes":1}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["lerd-redis"].cpu != 1500*time.Millisecond || got["lerd-redis"].memMB != 46 {
+		t.Errorf("got %+v", got)
+	}
+}

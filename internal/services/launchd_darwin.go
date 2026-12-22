@@ -184,6 +184,10 @@ func containerRunning(name string, snapshot map[string]bool) bool {
 	if isAppleUnit(name) {
 		return appleUnitState(name) == "active"
 	}
+	// On Apple every container moved off Podman and its VM is parked.
+	if config.AppleContainers() {
+		return false
+	}
 	if snapshot != nil {
 		return snapshot[name]
 	}
@@ -1170,7 +1174,7 @@ func (m *darwinServiceManager) IsActive(name string) bool {
 	if IsContainerUnitFile(name) {
 		return containerRunning(name, nil)
 	}
-	if podman.Cache.Running(name) {
+	if containerRunning(name, nil) {
 		return true
 	}
 	domain := uidDomain()

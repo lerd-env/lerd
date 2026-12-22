@@ -422,3 +422,28 @@ func TestHealAppleUnitsListsOncePerSweep(t *testing.T) {
 		t.Errorf("listed Apple %d times for a sweep with nothing died, want 1", calls)
 	}
 }
+
+// On Apple the Podman VM is parked and holds nothing, so a unit that is not an
+// Apple container is answered without a podman round trip that would time out.
+func TestContainerRunningSkipsPodmanOnApple(t *testing.T) {
+	useTempHome(t)
+	useAppleRuntime(t)
+	useFakeApple(t, nil)
+	prev := containerRunningFn
+	containerRunningFn = func(name string) bool { t.Errorf("podman asked about %s", name); return true }
+	t.Cleanup(func() { containerRunningFn = prev })
+	if containerRunning("lerd-queue-app", nil) {
+		t.Error("a non-Apple unit cannot be running while services are on Apple")
+	}
+}
+
+func TestIsActiveSkipsPodmanOnApple(t *testing.T) {
+	useTempHome(t)
+	useFakeLaunchctl(t)
+	useAppleRuntime(t)
+	useFakeApple(t, nil)
+	prev := containerRunningFn
+	containerRunningFn = func(name string) bool { t.Errorf("podman asked about %s", name); return true }
+	t.Cleanup(func() { containerRunningFn = prev })
+	Mgr.IsActive("lerd-php84-fpm")
+}
