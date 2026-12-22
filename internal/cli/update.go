@@ -141,6 +141,7 @@ func runUpdate(currentVersion string, beta bool) error {
 	}
 	defer cleanup()
 	dl.OK("")
+	fetchUpdateMarker(latest)
 
 	// Atomically replace lerd.
 	tmp := self + ".tmp"
@@ -700,7 +701,6 @@ func downloadArchive(ver, filename, archive string) error {
 			errs = append(errs, fmt.Sprintf("%s: %v", url, err))
 			continue
 		}
-		fetchUpdateMarker(fmt.Sprintf("%s/v%s/%s", base, ver, updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide)))
 		return nil
 	}
 	return fmt.Errorf("download failed: %s", strings.Join(errs, "; "))
@@ -708,7 +708,9 @@ func downloadArchive(ver, filename, archive string) error {
 
 // fetchUpdateMarker requests the marker and ignores every outcome: a release
 // cut before the marker existed has none, and counting must never block an update.
-func fetchUpdateMarker(url string) {
+// Only a real update calls it; restoring lerd.exe downloads the same archive.
+func fetchUpdateMarker(version string) {
+	url := fmt.Sprintf("%s/v%s/%s", githubDownloadBases()[0], stripV(version), updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide))
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Get(url)
 	if err != nil {

@@ -293,9 +293,9 @@ func TestDownloadReleaseBinary_serverError(t *testing.T) {
 	}
 }
 
-// The marker's GitHub download count is how updates are told apart from new
-// installs, which fetch the same archive.
-func TestDownloadReleaseBinary_fetchesUpdateMarker(t *testing.T) {
+// Restoring a missing lerd.exe downloads the archive too, without updating
+// anything, so the archive download itself must not count as an update.
+func TestDownloadReleaseBinary_fetchesNoUpdateMarker(t *testing.T) {
 	tmp := t.TempDir()
 	archiveBytes, err := os.ReadFile(makeFakeTarGz(t, tmp, "lerd"))
 	if err != nil {
@@ -304,9 +304,7 @@ func TestDownloadReleaseBinary_fetchesUpdateMarker(t *testing.T) {
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.URL.Path)
-		if strings.HasSuffix(r.URL.Path, ".tar.gz") {
-			w.Write(archiveBytes)
-		}
+		w.Write(archiveBytes)
 	}))
 	defer srv.Close()
 
@@ -319,9 +317,30 @@ func TestDownloadReleaseBinary_fetchesUpdateMarker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "/v0.1.0/" + updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide)
-	if !reflect.DeepEqual(paths[len(paths)-1:], []string{want}) {
-		t.Errorf("requests = %v, want the last one to be %s", paths, want)
+	for _, p := range paths {
+		if strings.HasSuffix(p, ".txt") {
+			t.Errorf("archive download requested marker %s", p)
+		}
+	}
+}
+
+// The marker's GitHub download count is how updates are told apart from new
+// installs, which fetch the same archive.
+func TestFetchUpdateMarker_requestsPlatformMarker(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+	}))
+	defer srv.Close()
+
+	orig := githubDownloadBases
+	githubDownloadBases = func() []string { return []string{srv.URL} }
+	defer func() { githubDownloadBases = orig }()
+
+	fetchUpdateMarker("v0.1.0")
+	want := []string{"/v0.1.0/" + updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide)}
+	if !reflect.DeepEqual(paths, want) {
+		t.Errorf("requests = %v, want %v", paths, want)
 	}
 }
 
@@ -340,34 +359,6 @@ func TestUpdateMarkerAsset(t *testing.T) {
 		if got := updateMarkerAsset(c.goos, c.wsl); got != c.want {
 			t.Errorf("updateMarkerAsset(%q, %v) = %q, want %q", c.goos, c.wsl, got, c.want)
 		}
-	}
-}
-
-// A release published before the marker existed has no such asset, and the
-// update must go ahead anyway.
-func TestDownloadReleaseBinary_missingMarkerDoesNotFail(t *testing.T) {
-	tmp := t.TempDir()
-	archiveBytes, err := os.ReadFile(makeFakeTarGz(t, tmp, "lerd"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasSuffix(r.URL.Path, ".tar.gz") {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		w.Write(archiveBytes)
-	}))
-	defer srv.Close()
-
-	orig := githubDownloadBases
-	githubDownloadBases = func() []string { return []string{srv.URL} }
-	defer func() { githubDownloadBases = orig }()
-
-	_, cleanup, err := downloadReleaseBinary("v0.1.0")
-	cleanup()
-	if err != nil {
-		t.Fatalf("a missing marker failed the update: %v", err)
 	}
 }
 

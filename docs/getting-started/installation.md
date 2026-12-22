@@ -171,7 +171,7 @@ lerd update
 
 Fetches the latest release from GitHub, downloads the binary for your architecture, and atomically replaces the running binary. No restart needed.
 
-It also fetches a one-line file attached to every release, `update-linux.txt`, `update-darwin.txt` or `update-wsl.txt` depending on where it runs, and the installer fetches `install-wsl.txt` when it runs under WSL. Nothing about you or your machine is sent; the GitHub download counts of those files are only how lerd tells updates apart from new installs, and WSL apart from native Linux, since they all download the same archives.
+It also fetches a one-line file attached to every release, `update-linux.txt`, `update-darwin.txt` or `update-wsl.txt` depending on where it runs, and the installer fetches `install-wsl.txt` when it runs under WSL. Nothing about you or your machine is sent; the GitHub download counts of those files are only how lerd tells updates apart from new installs, and WSL apart from native Linux, since they all download the same archives. Homebrew fetches none of them, so a `brew upgrade` counts as an install.
 
 This applies to script and source installs in `~/.local/bin`. On a packaged install the binary is owned by apt or dnf, so `lerd update` prints that package manager's upgrade command instead of self-replacing; a Homebrew install updates with `brew upgrade lerd`.
 
