@@ -763,3 +763,41 @@ func TestReplaceProjectRoleService_ReplacesAnUninstalledPresetEntry(t *testing.T
 		t.Errorf("services = %v", got)
 	}
 }
+
+// A project with no .lerd.yaml yet used to lose the worker silently.
+func TestSetProjectCustomWorker_CreatesTheFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := SetProjectCustomWorker(dir, "long", FrameworkWorker{Command: "php artisan queue:work --queue=long"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.CustomWorkers["long"].Command; got != "php artisan queue:work --queue=long" {
+		t.Errorf("custom worker not saved, got %q", got)
+	}
+}
+
+// A removed worker left in workers: would be brought back by name with no
+// definition behind it.
+func TestRemoveProjectCustomWorker_ForgetsItIsWanted(t *testing.T) {
+	dir := t.TempDir()
+	yml := "workers:\n  - long\n  - queue\ncustom_workers:\n  long:\n    command: php artisan queue:work --queue=long\n"
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(yml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.local.yaml"), []byte("worker_overrides:\n  long: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveProjectCustomWorker(dir, "long"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.WantedWorkers(); len(got) != 1 || got[0] != "queue" {
+		t.Errorf("wanted workers: got %v, want [queue]", got)
+	}
+}

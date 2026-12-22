@@ -22,6 +22,8 @@
     options?: WorkerOption[];
     onToggle: () => void;
     onSaveOptions?: (values: Record<string, string>) => void;
+    // A worker the project added: the gear edits its command instead.
+    onEdit?: () => void;
     onLogs?: () => void;
   }
   let {
@@ -36,12 +38,14 @@
     options = [],
     onToggle,
     onSaveOptions = () => {},
+    onEdit,
     onLogs
   }: Props = $props();
 
   let modalOpen = $state(false);
 
-  const hasGear = $derived(options.length > 0);
+  const hasOptions = $derived(options.length > 0);
+  const hasGear = $derived(hasOptions || Boolean(onEdit));
   const segmented = $derived(hasGear || Boolean(onLogs));
 </script>
 
@@ -62,7 +66,7 @@
     <GearButton
       title={m.sites_controls_workerOptions()}
       rounding={onLogs ? 'border-r-0' : 'rounded-r-md'}
-      onclick={() => (modalOpen = true)}
+      onclick={() => (onEdit ? onEdit() : (modalOpen = true))}
     />
   {/if}
   {#if onLogs}
@@ -70,7 +74,7 @@
   {/if}
 </div>
 
-{#if hasGear}
+{#if hasOptions}
   <WorkerOptionsModal
     open={modalOpen}
     {label}

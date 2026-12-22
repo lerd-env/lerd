@@ -39,6 +39,17 @@ lerd queue:start --tries 3 </dev/null >/dev/null 2>&1
 check_not "6.36 a value equal to the default is not stored" 'tries' bash -c "sed -n '/worker_options/,/^[a-z]/p' .lerd.yaml"
 check_out "6.37 a value carrying whitespace is refused" 'whitespace|space|invalid' lerd queue:start --queue "a b"
 todo "6.38 the dashboard gear offers one field per option" "dashboard; the API route for worker options is not wired into this script yet"
+
+# A second queue worker added from the dashboard, through the same site actions it posts.
+post() { curl -s -X POST -H 'X-Lerd-CSRF: 1' -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:7073/api/sites/$(site_host "$DEMO_DIR")/$1"; }
+check_out "6.72 the dashboard adds a project worker" '"ok":true' post worker:add '{"name":"vmlong","label":"VM long","command":"php artisan queue:work --queue=vmlong"}'
+check_out "6.72 it lands in .lerd.yaml" 'queue:work --queue=vmlong' cat .lerd.yaml
+check_out "6.72 a name the site already has is refused" 'already has a worker' post worker:add '{"name":"queue","command":"php artisan queue:work"}'
+check "lerd worker start vmlong" lerd worker start vmlong
+post worker:vmlong:edit '{"command":"php artisan queue:work --queue=vmlong --timeout=600"}' >/dev/null
+check_out "6.73 editing a running project worker restarts it on the new command" 'active.*timeout=600' bash -c "systemctl --user is-active lerd-vmlong-$name; systemctl --user cat lerd-vmlong-$name | grep ExecStart"
+post worker:vmlong:remove >/dev/null
+check_out "6.74 removing it stops it and forgets it" 'gone' bash -c "! systemctl --user is-active -q lerd-vmlong-$name && ! grep -q vmlong .lerd.yaml && echo gone"
 skip "6.39 lerd workers mode" "macOS only"
 skip "6.49 workers run under lerd-supervisor, not one launchd job each" "macOS only"
 skip "6.50 a supervisor killed outright adopts its running workers" "macOS only"
