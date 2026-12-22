@@ -974,6 +974,21 @@ type WorkerStatus struct {
 	Unreachable bool `json:"unreachable,omitempty"`
 }
 
+// siteWorkerDef finds a worker in the site's framework, or in the project's
+// custom_workers when it has none, as on a custom container site.
+func siteWorkerDef(framework, path, name string) (config.FrameworkWorker, bool) {
+	if fw, ok := config.GetFrameworkForDir(framework, path); ok {
+		w, ok := fw.Workers[name]
+		return w, ok
+	}
+	proj, err := config.LoadProjectConfig(path)
+	if err != nil || proj == nil {
+		return config.FrameworkWorker{}, false
+	}
+	w, ok := proj.CustomWorkers[name]
+	return w, ok
+}
+
 // CustomWorkerDef is what the dashboard edits of a project's own worker.
 type CustomWorkerDef struct {
 	Label   string `json:"label,omitempty"`
@@ -987,7 +1002,14 @@ func customWorkerDefs(sitePath string) map[string]CustomWorkerDef {
 	}
 	out := make(map[string]CustomWorkerDef, len(proj.CustomWorkers))
 	for name, w := range proj.CustomWorkers {
+		// The dashboard edits only what .lerd.yaml owns and what has a gear.
+		if siteinfo.HasOwnControl(name) || config.LocalOwnsCustomWorker(sitePath, name) {
+			continue
+		}
 		out[name] = CustomWorkerDef{Label: w.Label, Command: w.Command}
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }
@@ -5176,10 +5198,21 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		// lerd-<wname>-<site>-<wtBase> instead of the parent's lerd-<wname>-<site>.
 		if strings.HasPrefix(action, "worker:") {
 			parts := strings.SplitN(action, ":", 3)
+			// Adding, editing and removing a worker sets a command lerd runs.
+			isWorkerWrite := (len(parts) == 2 && parts[1] == "add") || (len(parts) == 3 && (parts[2] == "edit" || parts[2] == "remove"))
+			if isWorkerWrite && !hasHostActionAuthority(r) {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
 			if len(parts) == 2 && parts[1] == "add" {
 				var body struct{ Name, Label, Command string }
 				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 					writeJSON(w, SiteActionResponse{Error: "invalid request body"})
+					return
+				}
+				// Those names get their own control, which has no gear to edit them with.
+				if siteinfo.HasOwnControl(body.Name) {
+					writeJSON(w, SiteActionResponse{Error: fmt.Sprintf("%q is a name lerd keeps for its own worker control, pick another", body.Name)})
 					return
 				}
 				if err := cli.AddProjectWorker(site.Name, site.Path, body.Name, body.Label, body.Command); err != nil {
@@ -5318,15 +5351,9 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 						cli.RecordWorkerStopped(site, workerName)
 					}
 				} else {
-					fwN := site.Framework
-					fw, ok := config.GetFrameworkForDir(fwN, targetPath)
-					if !ok || fw.Workers == nil {
-						writeJSON(w, SiteActionResponse{Error: "framework has no workers defined"})
-						return
-					}
-					worker, ok := fw.Workers[workerName]
+					worker, ok := siteWorkerDef(site.Framework, targetPath, workerName)
 					if !ok {
-						writeJSON(w, SiteActionResponse{Error: "worker " + workerName + " not defined for this framework"})
+						writeJSON(w, SiteActionResponse{Error: "worker " + workerName + " not defined for this site"})
 						return
 					}
 					phpVersion := phpPkg.SiteVersion(targetPath, site.PHPVersion)

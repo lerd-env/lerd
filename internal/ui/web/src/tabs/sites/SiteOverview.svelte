@@ -7,7 +7,7 @@
   import type { SiteBuild } from '$lib/siteBuild';
   import PluginFrame from '$components/PluginFrame.svelte';
   import Icon from '$components/Icon.svelte';
-  import { openSiteServiceLinkModal } from '$stores/modals';
+  import { openSiteServiceLinkModal, openErrorModal } from '$stores/modals';
   import { coreServices } from '$stores/services';
   import { plugins } from '$stores/plugins';
   import { activeWorktreeDomain, addCustomWorker, toggleWorker, type Site } from '$stores/sites';
@@ -36,7 +36,10 @@
   // A worker is added to be run, so it starts straight away.
   async function addWorker(name: string, w: { label?: string; command: string }) {
     const r = await addCustomWorker(site, name, w);
-    if (r.ok) void toggleWorker(site, { name, running: false });
+    if (r.ok) {
+      const started = await toggleWorker(site, { name, running: false });
+      if (!started.ok) openErrorModal(started.error || '');
+    }
     return r;
   }
 

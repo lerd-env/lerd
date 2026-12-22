@@ -728,8 +728,7 @@ func (e *EnrichedSite) enrichWorkers(fw *config.Framework, hasFw bool) {
 	// reports per-worktree unit state separately on each worktree row.
 	names := make([]string, 0, len(fw.Workers))
 	for n := range fw.Workers {
-		switch n {
-		case "queue", "schedule", "reverb", "horizon":
+		if HasOwnControl(n) {
 			continue
 		}
 		if !offered(n) || suppressed[n] {
@@ -1303,4 +1302,14 @@ func DetectFavicon(sitePath, publicDir, framework string, fw *config.Framework, 
 		}
 	}
 	return ""
+}
+
+// HasOwnControl reports whether the dashboard shows the worker with its own
+// control rather than as a row of FrameworkWorkers.
+func HasOwnControl(name string) bool {
+	switch name {
+	case "queue", "schedule", "reverb", "horizon":
+		return true
+	}
+	return false
 }

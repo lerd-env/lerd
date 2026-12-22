@@ -47,9 +47,9 @@ func UpdateProjectWorker(siteName, sitePath, phpVersion, name, label, command st
 	if command == "" {
 		return errors.New("command is required")
 	}
-	w, ok := projectCustomWorker(sitePath, name)
-	if !ok {
-		return &config.WorkerNotFoundError{Name: name}
+	w, err := ownedProjectWorker(sitePath, name)
+	if err != nil {
+		return err
 	}
 	w.Label = strings.TrimSpace(label)
 	w.Command = command
@@ -62,7 +62,10 @@ func UpdateProjectWorker(siteName, sitePath, phpVersion, name, label, command st
 	if err := StopFrameworkWorker(siteName, name); err != nil {
 		return fmt.Errorf("stop %s: %w", name, err)
 	}
-	if err := StartFrameworkWorker(siteName, sitePath, phpVersion, name); err != nil {
+	// persist false brings back only the copies the site wants, main or
+	// instances, without recording a new choice; the definition is the
+	// project's own, so a site without a framework restarts it too.
+	if err := WorkerStartForSite(siteName, sitePath, phpVersion, name, w, false); err != nil {
 		return fmt.Errorf("restart %s: %w", name, err)
 	}
 	return nil
@@ -71,27 +74,36 @@ func UpdateProjectWorker(siteName, sitePath, phpVersion, name, label, command st
 // RemoveProjectWorker stops a worker the project added, on the site and on
 // every worktree, then drops it from .lerd.yaml.
 func RemoveProjectWorker(site *config.Site, name string) error {
-	if _, ok := projectCustomWorker(site.Path, name); !ok {
-		return &config.WorkerNotFoundError{Name: name}
+	if _, err := ownedProjectWorker(site.Path, name); err != nil {
+		return err
 	}
 	stopWorkerEverywhere(site, name)
 	return config.RemoveProjectCustomWorker(site.Path, name)
 }
 
-// stopWorkerEverywhere stops the worker on the site and on each worktree, so
-// per-worktree units don't keep running a definition about to be deleted.
+// stopWorkerEverywhere stops the worker on the site, its instances and each
+// worktree, whatever the main unit's state: a timer between runs or an
+// instance copy still runs while it is inactive.
 func stopWorkerEverywhere(site *config.Site, name string) {
-	paths := []string{site.Path}
+	_ = WorkerStopForSite(site.Name, "", name)
 	if worktrees, err := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain()); err == nil {
 		for _, wt := range worktrees {
-			paths = append(paths, wt.Path)
+			_ = WorkerStopForSite(site.Name, wt.Path, name)
 		}
 	}
-	for _, p := range paths {
-		if isServiceActiveOrRestarting(WorkerUnitName(site.Name, p, name)) {
-			_ = WorkerStopForSite(site.Name, p, name)
-		}
+}
+
+// ownedProjectWorker returns a worker .lerd.yaml defines, refusing one the
+// local file owns, since a save to .lerd.yaml would put that one back.
+func ownedProjectWorker(sitePath, name string) (config.FrameworkWorker, error) {
+	if config.LocalOwnsCustomWorker(sitePath, name) {
+		return config.FrameworkWorker{}, fmt.Errorf("worker %q is defined in .lerd.local.yaml, change it there", name)
 	}
+	w, ok := projectCustomWorker(sitePath, name)
+	if !ok {
+		return config.FrameworkWorker{}, &config.WorkerNotFoundError{Name: name}
+	}
+	return w, nil
 }
 
 func projectCustomWorker(sitePath, name string) (config.FrameworkWorker, bool) {

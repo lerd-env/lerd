@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -123,4 +126,20 @@ func mustLoadCustomWorker(t *testing.T, dir, name string) config.FrameworkWorker
 		t.Fatalf("custom worker %q missing", name)
 	}
 	return w
+}
+
+// A worker .lerd.local.yaml defines is put back on every save to .lerd.yaml,
+// so an edit or remove there would report success and change nothing.
+func TestProjectWorkerInTheLocalFileIsRefused(t *testing.T) {
+	dir := siteWithTunableQueue(t)
+	local := "custom_workers:\n  mine:\n    command: php artisan queue:work --queue=mine\n"
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.local.yaml"), []byte(local), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateProjectWorker("shop", dir, "8.4", "mine", "", "php other"); err == nil || !strings.Contains(err.Error(), ".lerd.local.yaml") {
+		t.Errorf("edit: got %v, want a refusal naming .lerd.local.yaml", err)
+	}
+	if err := RemoveProjectWorker(&config.Site{Name: "shop", Path: dir}, "mine"); err == nil || !strings.Contains(err.Error(), ".lerd.local.yaml") {
+		t.Errorf("remove: got %v, want a refusal naming .lerd.local.yaml", err)
+	}
 }

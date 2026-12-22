@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,15 +14,95 @@ import (
 
 func postWorkerAction(t *testing.T, action, body string) SiteActionResponse {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/api/sites/shop.test/"+action, strings.NewReader(body))
-	req.RemoteAddr = "127.0.0.1:54321"
-	rec := httptest.NewRecorder()
-	handleSiteAction(rec, req)
+	rec := postWorkerActionFrom(t, "127.0.0.1:54321", action, body)
 	var resp SiteActionResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("%s: %v (%s)", action, err, rec.Body.String())
 	}
 	return resp
+}
+
+func postWorkerActionFrom(t *testing.T, addr, action, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/api/sites/shop.test/"+action, strings.NewReader(body))
+	req.RemoteAddr = addr
+	rec := httptest.NewRecorder()
+	handleSiteAction(rec, req)
+	return rec
+}
+
+func linkShop(t *testing.T) string {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := config.AddSite(config.Site{Name: "shop", Path: dir, Domains: []string{"shop.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// The command a project worker runs is set from the dashboard, so a remote
+// session without full access may not add, edit or remove one.
+func TestRemoteSessionCannotWriteProjectWorkers(t *testing.T) {
+	dir := linkShop(t)
+	if err := config.SetProjectCustomWorker(dir, "long", config.FrameworkWorker{Command: "php artisan queue:work"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []string{"worker:add", "worker:long:edit", "worker:long:remove"} {
+		rec := postWorkerActionFrom(t, "192.168.1.50:40000", a, `{"name":"x","command":"php evil"}`)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s from a remote address: status %d, want 403", a, rec.Code)
+		}
+	}
+	if got := customWorkerDefs(dir)["long"].Command; got != "php artisan queue:work" {
+		t.Errorf("worker changed to %q", got)
+	}
+}
+
+// queue, schedule, reverb and horizon get their own controls, which carry no
+// gear to edit or remove a project worker with.
+func TestDashboardRefusesANameWithItsOwnControl(t *testing.T) {
+	dir := linkShop(t)
+	if r := postWorkerAction(t, "worker:add", `{"name":"schedule","command":"php artisan schedule:work"}`); r.OK {
+		t.Fatal("want schedule refused")
+	}
+	if _, ok := customWorkerDefs(dir)["schedule"]; ok {
+		t.Error("schedule was saved")
+	}
+}
+
+// A worker .lerd.local.yaml defines is changed there, so it gets no gear.
+func TestCustomWorkerDefsLeaveOutTheLocalFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := config.SetProjectCustomWorker(dir, "team", config.FrameworkWorker{Command: "php a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".lerd.local.yaml"), []byte("custom_workers:\n  mine:\n    command: php b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := customWorkerDefs(dir)
+	if _, ok := got["team"]; !ok {
+		t.Errorf("team worker missing: %v", got)
+	}
+	if _, ok := got["mine"]; ok {
+		t.Errorf("local worker offered for editing: %v", got)
+	}
+}
+
+// A custom container site has no framework; its toggle starts the project's own worker.
+func TestSiteWorkerDefFallsBackToTheProject(t *testing.T) {
+	dir := t.TempDir()
+	if err := config.SetProjectCustomWorker(dir, "jobs", config.FrameworkWorker{Command: "node jobs.js"}); err != nil {
+		t.Fatal(err)
+	}
+	w, ok := siteWorkerDef("", dir, "jobs")
+	if !ok || w.Command != "node jobs.js" {
+		t.Errorf("got %+v %v, want the project's jobs worker", w, ok)
+	}
+	if _, ok := siteWorkerDef("", dir, "missing"); ok {
+		t.Error("an unknown worker was found")
+	}
 }
 
 // A worker added from the dashboard lands in .lerd.yaml, comes back in the
