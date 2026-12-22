@@ -174,6 +174,19 @@ check "6.67 [partial] a .env change that moves the cache restarts the queue" wai
 old_pid=$(queue_pid)
 sed -i "s/^CACHE_STORE=.*/CACHE_STORE=$store/" .env
 check "and moving it back restarts it again" wait_for 60 queue_replaced
+# A folder deleted and put back at the same path, as a fresh clone does, used
+# to lose its watch until the watcher restarted. The rescan runs every 30s.
+lerd queue:stop </dev/null >/dev/null 2>&1
+cd / && cp -a "$DEMO_DIR" "$DEMO_DIR.copy" && rm -rf "$DEMO_DIR" && mv "$DEMO_DIR.copy" "$DEMO_DIR" && cd "$DEMO_DIR" || exit 1
+lerd queue:start </dev/null >/dev/null 2>&1
+check "the queue runs from the recreated folder" wait_for 30 unit_active "$queue_unit"
+sleep 35
+old_pid=$(queue_pid)
+sed -i "s/^CACHE_STORE=.*/CACHE_STORE=$other/" .env
+check "6.71 a .env change in a recreated site folder still restarts the queue" wait_for 60 queue_replaced
+old_pid=$(queue_pid)
+sed -i "s/^CACHE_STORE=.*/CACHE_STORE=$store/" .env
+check "and moving it back restarts it again" wait_for 60 queue_replaced
 todo "6.47 after a reboot a PHP version only a paused site uses is stopped" "needs a reboot"
 
 check_out "6.26 [partial] queue:start's flags match its tune_command placeholders" '--tries' lerd queue:start --help

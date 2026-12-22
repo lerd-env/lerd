@@ -899,6 +899,7 @@ func newWatchCmd() *cobra.Command {
 						}
 						announceSiteFilesChanged()
 					},
+					nil,
 				)
 				if err != nil {
 					fmt.Printf("[WARN] site file watcher: %v\n", err)

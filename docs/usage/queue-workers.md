@@ -160,6 +160,8 @@ The lerd watcher daemon monitors `.env`, `composer.json`, `composer.lock`, and `
 
 This ensures queue workers and nginx stay in sync after deploys or PHP version changes without manual intervention.
 
+A site folder that is deleted and put back at the same path, as a fresh clone does, is watched again within thirty seconds, with no watcher restart.
+
 ---
 
 ## Failing and restarting workers
@@ -167,6 +169,8 @@ This ensures queue workers and nginx stay in sync after deploys or PHP version c
 `lerd status` includes a Workers section that lists all active, restarting, or failed workers across sites. Paused sites are excluded from this list.
 
 Workers that are crash-looping (repeatedly failing and restarting) are detected automatically. When you unlink a site, lerd stops any crash-looping workers for that site to prevent them from consuming resources after the site is gone.
+
+On Linux, systemd allows a unit five starts in ten seconds. A restart lerd asks for itself, such as one after `lerd db:isolate` or `lerd db:share`, clears that count first, so a few in a row never leave a worker stopped. A worker that keeps crashing on its own is still stopped by the limit.
 
 In the web UI, a failing worker shows a pulsing red toggle and its log tab appears with a **!** indicator so you can inspect the error output immediately.
 

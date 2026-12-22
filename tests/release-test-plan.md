@@ -903,6 +903,8 @@ The store's package layer sits under the definitions:
       what the sleeping services and workers held to their suspended count,
       `about … freed` on Linux and `freed in the VM` for the services on macOS,
       and the figure goes once they wake
+- [ ] Delete the site's folder and put it back at the same path, wait 30s, and
+      a `.env` change still restarts the queue, with no watcher restart
 
 ---
 
@@ -1005,6 +1007,8 @@ lerd worktree add -b feat-x
       isolated schema
 - [ ] Removing the second of them over MCP with `keep_db: false` leaves the first
       one's checkout and schema
+- [ ] Linux: `lerd db:isolate` then `lerd db:share` three times in a row on a
+      worktree with Vite running, every command succeeds and Vite is still active
 
 ---
 
