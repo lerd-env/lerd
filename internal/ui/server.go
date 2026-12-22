@@ -280,6 +280,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/plugin-revocations", withCORS(handlePluginRevocations))
 	mux.HandleFunc("/api/plugins/", withCORS(handlePluginAPI))
 	mux.HandleFunc("/plugins/", withCORS(handlePluginUI))
+	mux.HandleFunc("/api/plugin-files/", withCORS(handlePluginFile))
 	mux.HandleFunc("/api/plugin-manager", withCORS(handlePluginManager))
 	mux.HandleFunc("/api/plugin-manager/", withCORS(handlePluginManager))
 	mux.HandleFunc("/api/page-plugins", withCORS(publishAfter(handlePagePlugins, eventbus.KindSites)))

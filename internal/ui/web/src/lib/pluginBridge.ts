@@ -1,4 +1,4 @@
-import { apiFetch, wsUrl } from './api';
+import { apiFetch, apiUrl, wsUrl } from './api';
 
 // A plugin page runs in a sandboxed frame with no origin of its own, so it asks
 // the dashboard to call its endpoints for it (see the skeleton's ui/lerd.js).
@@ -187,4 +187,41 @@ export function pluginMaximizeRequest(e: MessageEvent, frame: Window | null | un
   const msg = e.data;
   if (!frame || e.source !== frame || msg?.type !== 'lerd:maximize' || typeof msg.on !== 'boolean') return null;
   return msg.on;
+}
+
+// saveDownload hands a URL on the dashboard's own origin to the browser's
+// download path, whose save dialog picks where the file lands.
+function saveDownload(url: string) {
+  const a = document.createElement('a');
+  a.href = apiUrl(url);
+  a.download = '';
+  a.click();
+}
+
+// answerPluginDownload saves a file from the page's plugin data directory,
+// which a sandboxed frame cannot download itself. The file is checked first,
+// so a refusal comes back to the page instead of as a broken download.
+export function answerPluginDownload(
+  e: MessageEvent,
+  plugin: string,
+  frame: Window | null | undefined,
+  fetcher: Fetcher = apiFetch,
+  save: (url: string) => void = saveDownload
+): boolean {
+  const msg = e.data;
+  if (!frame || e.source !== frame || msg?.type !== 'lerd:download' || typeof msg.path !== 'string' || !msg.path) return false;
+  const url = `/api/plugin-files/${plugin}?path=${encodeURIComponent(msg.path)}`;
+  const reply = (ok: boolean, error?: string) =>
+    frame.postMessage({ type: 'lerd:download:result', id: msg.id, ok, ...(error ? { error } : {}) }, '*');
+  // Tells the page this lerd can, so it waits for the check however long it takes.
+  frame.postMessage({ type: 'lerd:download:opened', id: msg.id }, '*');
+  fetcher(url, { method: 'HEAD' }).then(
+    (res) => {
+      if (!res.ok) return reply(false, `cannot export ${msg.path}: ${res.status === 404 ? 'no such file' : `HTTP ${res.status}`}`);
+      save(url);
+      reply(true);
+    },
+    (err) => reply(false, err instanceof Error ? err.message : String(err))
+  );
+  return true;
 }

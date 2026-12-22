@@ -511,6 +511,20 @@ A terminal runs anything as you, so lerd treats it as `loopback_only` whatever t
 
 A page that wants more room, such as a terminal, can cover the whole dashboard with `await lerd.maximize(true)` and go back to its place with `lerd.maximize(false)`; each resolves with whether the page is now maximized. The dashboard puts the page back whenever it is replaced, and leaves Escape to the page, so the page draws its own button to restore it. The call rejects after a moment on an older lerd, so a page can hide that button there.
 
+### Saving a file to the user's disk
+
+A plugin keeps what it makes, such as a backup archive, in its own data folder. A page lets the user save a copy anywhere, a USB drive or a Windows folder under WSL included, with `lerd.download`, naming the file relative to that folder:
+
+```js
+try {
+  await lerd.download('archives/shop-2026-12-22.tar.zst');
+} catch (err) {
+  showError(err.message); // no such file, or a path outside the data folder
+}
+```
+
+The dashboard checks the file, then hands it to the browser as a normal download, so the browser's save dialog decides where it lands and the plugin never learns the path. The file streams from disk however large it is. Only a regular file inside the plugin's own data folder is served: a path that climbs out of it, a symlink pointing outside it, or a folder is refused, so pack a folder into one archive first. Like a database export, it is served only on the lerd host itself unless `lerd remote-control full-access on` is set. The promise resolves once the download has started. The call rejects after a moment on an older lerd, so a plugin that relies on it declares the release that added it in `lerd:`.
+
 ### Linking to a site tab
 
 A link can open a site tab, and one thing inside it: `#sites/<domain>/plugin:<name>/<id>` shows the tab on that site, or on a worktree or an instance when the domain is its own, and hands the page `<id>` as `open`, `lerd.context.open` in the boilerplate's `ui/lerd.js`. Escape an id that is not plain letters and digits with `encodeURIComponent`; the page gets it unescaped. Use it as the `url` of a notification about one item, and let the page open that item when it loads. Lerd before 2.1 opens the tab and drops the id.

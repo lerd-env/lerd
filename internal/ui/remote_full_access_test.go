@@ -16,6 +16,7 @@ var hostActionPaths = []string{
 	"/api/lerd/stop",
 	"/api/logs/terminal",
 	"/api/runs",
+	"/api/plugin-files/echo",
 	"/api/browse",
 	"/api/tools/composer/update",
 	"/api/databases/mysql/drop",
