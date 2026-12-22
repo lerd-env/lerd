@@ -184,8 +184,9 @@ func containerRunning(name string, snapshot map[string]bool) bool {
 	if isAppleUnit(name) {
 		return appleUnitState(name) == "active"
 	}
-	// On Apple every container moved off Podman and its VM is parked.
-	if config.AppleContainers() {
+	// On Apple a unit with no Podman container file has nothing in the parked VM
+	// to ask about; a container-mode worker still runs there and is asked.
+	if config.AppleContainers() && !IsContainerUnitFile(name) {
 		return false
 	}
 	if snapshot != nil {

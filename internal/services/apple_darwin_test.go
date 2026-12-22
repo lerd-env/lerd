@@ -447,3 +447,20 @@ func TestIsActiveSkipsPodmanOnApple(t *testing.T) {
 	t.Cleanup(func() { containerRunningFn = prev })
 	Mgr.IsActive("lerd-php84-fpm")
 }
+
+// A container-mode worker is a stored Podman unit that keeps running on Podman
+// while services are on Apple, so its state still comes from Podman.
+func TestContainerRunningAsksPodmanForPodmanUnitsOnApple(t *testing.T) {
+	useTempHome(t)
+	useAppleRuntime(t)
+	useFakeApple(t, nil)
+	if err := writeContainerArgs("lerd-queue-fp", []string{"podman", "run", "--name", "lerd-queue-fp"}); err != nil {
+		t.Fatal(err)
+	}
+	prev := containerRunningFn
+	containerRunningFn = func(string) bool { return true }
+	t.Cleanup(func() { containerRunningFn = prev })
+	if !containerRunning("lerd-queue-fp", nil) {
+		t.Error("a running Podman worker container must show as running")
+	}
+}
