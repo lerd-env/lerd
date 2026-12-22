@@ -10,7 +10,7 @@ tools:
   # unsigned, loses it on every pin (#1906). Only installed when the host has no
   # mise of its own.
   mise:
-    version: v2026.12.14
+    version: v2026.12.15
     url: https://github.com/jdx/mise/releases/download/{version}/{asset}
     assets:
       linux/amd64: mise-{version}-linux-x64.tar.gz
@@ -18,10 +18,10 @@ tools:
       darwin/amd64: mise-{version}-macos-x64.tar.gz
       darwin/arm64: mise-{version}-macos-arm64.tar.gz
     digests:
-      linux/amd64: 96d3df4db1da424866732d9b0c1b7341b9ecc7b8e683268b301369e7bd8321a3
-      linux/arm64: c89d1af453f34a5042d274ea84bba4a4ac31f26ef129f1c7ce0a0d86dbb1e648
-      darwin/amd64: 14556265f847538d9a0a5a3c40fc2f70e7802a94ce2e69fa3bee7bfaf11d2afd
-      darwin/arm64: 57ee48b83441b48cecab84b88037f114621befa97ec0b67eba05d10a63155548
+      linux/amd64: 9dc994017cf6af3c8f73cd9ab06539bc76282561259d6b34af4577e36a08eaec
+      linux/arm64: 325f3dc74db7a37945af0468d0a37b08af5fa30f29c81b765c53e1d4e812488b
+      darwin/amd64: c7a732edb8b0bf6756fb5f033e69dc14ae7d7274d1482c8666bdaaa8ad7e2813
+      darwin/arm64: faabf95980a7394b976e059c09f95d33cc25ea2f7f896950e3d80103bc8520e4
   fnm:
     version: v1.39.0
     url: https://github.com/Schniz/fnm/releases/download/{version}/{asset}
