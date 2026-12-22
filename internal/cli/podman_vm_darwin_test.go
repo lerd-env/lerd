@@ -45,3 +45,21 @@ func TestHoldsOnlyLerdsRefusesWhenItCannotLook(t *testing.T) {
 		t.Errorf("err = %v, want the foreign container named", err)
 	}
 }
+
+// Unused anonymous volumes are an image's leftovers, so they do not block the
+// removal; an unused named volume still does, since it may hold someone's data.
+func TestHoldsOnlyLerdsIgnoresUnusedAnonymousVolumes(t *testing.T) {
+	run := func(args ...string) (string, error) {
+		switch {
+		case args[0] == "ps":
+			return "lerd-mysql\n", nil
+		case strings.Contains(strings.Join(args, " "), "dangling=true"):
+			return "a8474f true\npgdata false\n", nil
+		}
+		return "a8474f\nlerd-ssh-agent\npgdata\n", nil
+	}
+	err := holdsOnlyLerds(run)
+	if err == nil || !strings.Contains(err.Error(), "volume pgdata") || strings.Contains(err.Error(), "a8474f") {
+		t.Errorf("err = %v, want only pgdata named", err)
+	}
+}

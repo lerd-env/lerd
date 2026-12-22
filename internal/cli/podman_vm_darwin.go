@@ -81,8 +81,30 @@ func holdsOnlyLerds(run func(...string) (string, error)) error {
 	if err != nil {
 		return fmt.Errorf("listing the Podman Machine's volumes: %w", err)
 	}
-	if others := notLerds(strings.Fields(containers), strings.Fields(volumes)); len(others) > 0 {
+	unused, err := run("volume", "ls", "--filter", "dangling=true", "--format", "{{.Name}} {{.Anonymous}}")
+	if err != nil {
+		return fmt.Errorf("listing the Podman Machine's unused volumes: %w", err)
+	}
+	if others := notLerds(strings.Fields(containers), withoutUnusedAnonymous(strings.Fields(volumes), unused)); len(others) > 0 {
 		return fmt.Errorf("the Podman Machine also holds %s, which lerd did not create: remove them first or keep the VM", strings.Join(others, ", "))
 	}
 	return nil
+}
+
+// withoutUnusedAnonymous drops anonymous volumes no container uses: an image's
+// VOLUME leaves them behind, and nothing can reach their data any more.
+func withoutUnusedAnonymous(volumes []string, unused string) []string {
+	skip := map[string]bool{}
+	for _, line := range strings.Split(unused, "\n") {
+		if f := strings.Fields(line); len(f) == 2 && f[1] == "true" {
+			skip[f[0]] = true
+		}
+	}
+	var out []string
+	for _, v := range volumes {
+		if !skip[v] {
+			out = append(out, v)
+		}
+	}
+	return out
 }
