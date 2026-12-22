@@ -502,11 +502,9 @@ func StopUnit(name string) error {
 	return nil
 }
 
-// ResetFailedUnit clears a unit's failed / start-rate-limit state so a
-// following RestartUnit recovers a crash-looped worker instead of being
-// refused. Linux only: DBusRestartUnit does not reset-failed the way
-// DBusStartUnit does. On macOS launchd has no separate failed state (the
-// bootstrap path replaces the job), so this is a no-op. Best-effort.
+// ResetFailedUnit clears a unit's failed / start-rate-limit state without
+// starting it; StartUnit and RestartUnit already do so first. Linux only: on
+// macOS launchd has no separate failed state. Best-effort.
 func ResetFailedUnit(name string) {
 	if UnitLifecycle != nil || realSystemdBlocked() {
 		return

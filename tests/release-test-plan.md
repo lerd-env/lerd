@@ -862,6 +862,8 @@ The store's package layer sits under the definitions:
       page, then the dashboard already logged in, not its login form
 - [ ] Linux: with `/run/current-system/sw/bin` present, as on NixOS, `lerd worker
       start vite` writes it into the unit's `PATH` after `/usr/bin:/bin`
+- [ ] Delete the site's folder and put it back at the same path, wait 30s, and
+      a `.env` change still restarts the queue, with no watcher restart
 
 ---
 
@@ -958,6 +960,8 @@ lerd worktree add -b feat-x
       the first `Worktree added` line, never `detached-0000000`
 - [ ] On a site whose database name is 13 characters or longer, `lerd db:isolate`
       in a worktree with a long branch creates a schema of at most 63 characters
+- [ ] Linux: `lerd db:isolate` then `lerd db:share` three times in a row on a
+      worktree with Vite running, every command succeeds and Vite is still active
 
 ---
 
