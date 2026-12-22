@@ -62,8 +62,9 @@ echo "$upgrade_out"
 after=$(lerd --version | awk '{print $3}')
 check "12.4 lerd update upgrades without a reinstall" test "$after" != "$before"
 # Only lerd update fetches its marker; HEAD checks it is there without adding to its count.
-marker="update-$(uname -s | tr '[:upper:]' '[:lower:]').txt"
-grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null && marker=update-wsl.txt
+os=$(uname -s | tr '[:upper:]' '[:lower:]')
+grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null && os=wsl
+marker="update-$os-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').txt"
 check "12.24 the release lerd update moved to carries $marker" curl -fsSIL -o /dev/null "https://github.com/lerd-env/lerd/releases/download/v$after/$marker"
 # Every check below judges an upgrade; with none there is nothing to judge.
 if [ "$after" = "$before" ]; then

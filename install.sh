@@ -617,7 +617,7 @@ download_binary() {
   # WSL downloads the same archive as native Linux; this marker's download count
   # tells the two apart. A release without it must not stop the install.
   if is_wsl; then
-    fetch_marker "https://github.com/${REPO}/releases/download/v${version}/install-wsl.txt" || true
+    fetch_marker "https://github.com/${REPO}/releases/download/v${version}/install-wsl-${arch}.txt" || true
   fi
 }
 
