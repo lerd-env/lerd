@@ -50,3 +50,48 @@ describe('lerd.maximize', () => {
     await expect(asked).rejects.toThrow('cannot maximize');
   });
 });
+
+describe('lerd.download', () => {
+  let lerd: { download(path: string): Promise<void> };
+  let sent: { id: number; path: string }[];
+  const reply = (data: object) => window.dispatchEvent(new MessageEvent('message', { source: window.parent, data }));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    sent = [];
+    vi.spyOn(window.parent, 'postMessage').mockImplementation((m: unknown) => {
+      if ((m as { type?: string }).type === 'lerd:download') sent.push(m as { id: number; path: string });
+    });
+    lerd = new Function(kit + '\nreturn window.lerd;')() as typeof lerd;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('waits past the timeout once lerd took the request, then resolves', async () => {
+    const asked = lerd.download('archives/site.tar');
+    expect(sent[0].path).toBe('archives/site.tar');
+    reply({ type: 'lerd:download:opened', id: sent[0].id });
+    vi.advanceTimersByTime(5000);
+    reply({ type: 'lerd:download:result', id: sent[0].id, ok: true });
+    await expect(asked).resolves.toBeUndefined();
+  });
+
+  it('rejects with what lerd refused', async () => {
+    const asked = lerd.download('gone.tar');
+    reply({ type: 'lerd:download:opened', id: sent[0].id });
+    reply({ type: 'lerd:download:result', id: sent[0].id, ok: false, error: 'cannot export gone.tar: no such file' });
+    await expect(asked).rejects.toThrow('no such file');
+  });
+
+  it('rejects when no lerd answers', async () => {
+    const asked = lerd.download('a.tar');
+    vi.advanceTimersByTime(1500);
+    await expect(asked).rejects.toThrow('cannot download');
+  });
+});

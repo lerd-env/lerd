@@ -1945,6 +1945,9 @@ prove what it draws through the API it reads.
       domain once installed, as a bundled preset's is
 - [ ] A plugin's `services/<name>.svg` is served as that service's mark in
       `/api/services/icons`, with its colours and event handlers dropped
+- [ ] A file in a plugin's data folder downloads from the dashboard through
+      `lerd.download()` with the browser's save dialog, and a path outside the
+      folder is refused
 
 ## Phase 16 — two users on one machine (Linux)
 

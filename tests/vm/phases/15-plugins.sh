@@ -71,6 +71,10 @@ host=$(site_host "$SITE_DIR")
 name=$(site_name "$SITE_DIR")
 check_out "15.7 the site.linked hook wrote to the plugin's data folder" "site\.linked .*\"site\":\"$name\"" cat "$DATA/vmplug/events.log"
 check_out "15.7 the hook's run is logged as ok" 'site\.linked bin/on-event: ok' cat "$DATA/vmplug/hooks.log"
+check_out "15.32 [partial] the dashboard serves a file from the plugin's data folder as a download" 'attachment; filename=events\.log' \
+	curl -fsS -D - -o /dev/null "$UI/api/plugin-files/vmplug?path=events.log"
+check_out "15.32 [partial] and refuses a path that climbs out of it" '^400$' \
+	curl -s -o /dev/null -w '%{http_code}' "$UI/api/plugin-files/vmplug?path=../plugins/vmplug/plugin.yaml"
 
 check_out "15.2 the CLI command gets the site inside the project" "Hello from vmplug, $name! \(via cli\)" \
 	bash -c "cd '$SITE_DIR' && lerd vmplug:greet"
