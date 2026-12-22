@@ -15,7 +15,7 @@ SHARE_BINARY=$HOME/.local/bin/lerd-vmshare-test
 
 # A run left half way leaves plugins, a service and a catalog server behind.
 cleanup() {
-	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare vmmail vmproc vmsite vmweb; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
+	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare vmmail vmproc vmsite vmweb vmbak; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
 	rm -f "$SHARE_BINARY"
 	if [ -d "$PROJECTS/vmsitegone" ]; then
 		(cd "$PROJECTS/vmsitegone" && lerd unlink </dev/null >/dev/null 2>&1)
@@ -458,6 +458,29 @@ check "15.29 and leaves the first site's running" siteproc_up "$name"
 rm -rf "${gone:?}"
 check "15.29 [partial] removing the plugin" lerd plugin remove vmsite
 check "15.29 stops the site's process" wait_for 15 siteproc_down "$name"
+
+# A backup plugin round-trips a bucket through lerd's own export and import
+# with its token, never touching the service's files.
+write_plugin "$W/vmbak" $'api_version: 1\nname: vmbak\ncommands:\n  - {name: bak, usage: round-trip a bucket, run: bin/bak}\n' bin/bak '#!/bin/sh
+set -e
+H="X-Lerd-Plugin-Token: $LERD_API_TOKEN"
+B="$LERD_API_URL/api/entities/rustfs/buckets"
+cd "$LERD_PLUGIN_DATA" && rm -rf seed && mkdir seed && echo kept >seed/vm-backup.txt
+tar -C seed -czf seed.tar.gz .
+curl -fsS -H "$H" -F name=vmbaksrc -F file=@seed.tar.gz "$B/import" | grep -q "\"ok\":true"
+curl -fsS -H "$H" -o out.tar.gz "$B/export?name=vmbaksrc"
+curl -fsS -H "$H" -F name=vmbakcopy -F file=@out.tar.gz "$B/import" | grep -q "\"ok\":true"
+curl -fsS -H "$H" -o copy.tar.gz "$B/export?name=vmbakcopy"
+tar -xzOf copy.tar.gz ./vm-backup.txt
+'
+check "15.33 [partial] rustfs starts" bash -c "lerd service start rustfs </dev/null"
+check "15.33 [partial] rustfs answers" wait_for 60 curl -sf -o /dev/null "$UI/rustfs/console/"
+check "15.33 [partial] a backup plugin installs" lerd plugin install "$W/vmbak"
+check_out "15.33 it exports a bucket and imports it into a new one with its token" '^kept$' lerd vmbak:bak
+for b in vmbaksrc vmbakcopy; do
+	curl -s -X POST -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' -d "{\"name\":\"$b\"}" "$UI/api/entities/rustfs/buckets/delete" >/dev/null
+done
+lerd plugin remove vmbak </dev/null >/dev/null 2>&1
 
 check "15.19 [partial] lerd plugin remove takes the plugin away" lerd plugin remove vmplug
 check "15.19 its data folder is kept" test -s "$DATA/vmplug/events.log"

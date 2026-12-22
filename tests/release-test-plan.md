@@ -1950,6 +1950,8 @@ prove what it draws through the API it reads.
 - [ ] A file in a plugin's data folder downloads from the dashboard through
       `lerd.download()` with the browser's save dialog, and a path outside the
       folder is refused
+- [ ] A plugin exports a RustFS bucket into its data folder and imports it
+      into a new bucket through lerd's API with its own token
 
 ## Phase 16 — two users on one machine (Linux)
 
