@@ -43,6 +43,11 @@ func mergeUnknown(dst, src *yaml.Node, t reflect.Type) bool {
 		}
 		d := mappingValue(dst, key.Value)
 		if d == nil {
+			// A map entry missing from the save was deleted; only a struct
+			// field is left out for being empty.
+			if t.Kind() == reflect.Map {
+				continue
+			}
 			if kept := unknownOnly(val, child); kept != nil {
 				dst.Content = append(dst.Content, key, kept)
 				added = true

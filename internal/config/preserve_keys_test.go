@@ -96,3 +96,16 @@ func TestKeepUnknownKeysUnderAnOmittedSection(t *testing.T) {
 		t.Errorf("want only the unknown key kept under lan:\n%s", s)
 	}
 }
+
+// A deleted map entry stays deleted even when it held a newer key.
+func TestKeepUnknownKeysLeavesDeletedEntriesOut(t *testing.T) {
+	old := []byte("services:\n    mysql:\n        image: mysql:8.4\n        from_newer: x\n    redis:\n        image: redis:7\n")
+	fresh := []byte("services:\n    redis:\n        image: redis:7\n")
+	got, err := keepUnknownKeys(fresh, old, GlobalConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(got), "mysql") || strings.Contains(string(got), "from_newer") {
+		t.Errorf("a deleted entry came back:\n%s", got)
+	}
+}
