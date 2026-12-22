@@ -344,6 +344,61 @@ func TestFetchUpdateMarker_requestsPlatformMarker(t *testing.T) {
 	}
 }
 
+// An update served by a fallback base must still be counted, so the marker
+// moves past a base that cannot serve it.
+func TestFetchUpdateMarker_fallsBackPastAFailingBase(t *testing.T) {
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer down.Close()
+	var paths []string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+	}))
+	defer up.Close()
+
+	orig := githubDownloadBases
+	githubDownloadBases = func() []string { return []string{down.URL, up.URL} }
+	defer func() { githubDownloadBases = orig }()
+
+	fetchUpdateMarker("v0.1.0")
+	if len(paths) != 1 {
+		t.Errorf("fallback base got %v, want one marker request", paths)
+	}
+}
+
+// The download lerd update makes is the one that counts: the archive, then
+// exactly one marker request.
+func TestDownloadUpdate_fetchesArchiveThenOneMarker(t *testing.T) {
+	tmp := t.TempDir()
+	archiveBytes, err := os.ReadFile(makeFakeTarGz(t, tmp, "lerd"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		if strings.HasSuffix(r.URL.Path, ".tar.gz") {
+			w.Write(archiveBytes)
+		}
+	}))
+	defer srv.Close()
+
+	orig := githubDownloadBases
+	githubDownloadBases = func() []string { return []string{srv.URL} }
+	defer func() { githubDownloadBases = orig }()
+
+	_, cleanup, err := downloadUpdate("v0.1.0")
+	cleanup()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	marker := "/v0.1.0/" + updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide)
+	if len(paths) != 2 || !strings.HasSuffix(paths[0], ".tar.gz") || paths[1] != marker {
+		t.Errorf("requests = %v, want the archive then %s", paths, marker)
+	}
+}
+
 // Linux under WSL counts apart from native Linux, though both fetch the same archive.
 func TestUpdateMarkerAsset(t *testing.T) {
 	cases := []struct {

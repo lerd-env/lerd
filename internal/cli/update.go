@@ -134,14 +134,13 @@ func runUpdate(currentVersion string, beta bool) error {
 	backupBinary(self, currentVersion)
 
 	dl := feedback.Start("downloading lerd v" + lat)
-	extracted, cleanup, err := downloadReleaseBinary(latest)
+	extracted, cleanup, err := downloadUpdate(latest)
 	if err != nil {
 		dl.Fail(err)
 		return err
 	}
 	defer cleanup()
 	dl.OK("")
-	fetchUpdateMarker(latest)
 
 	// Atomically replace lerd.
 	tmp := self + ".tmp"
@@ -706,18 +705,33 @@ func downloadArchive(ver, filename, archive string) error {
 	return fmt.Errorf("download failed: %s", strings.Join(errs, "; "))
 }
 
-// fetchUpdateMarker requests the marker and ignores every outcome: a release
-// cut before the marker existed has none, and counting must never block an update.
-// Only a real update calls it; restoring lerd.exe downloads the same archive.
-func fetchUpdateMarker(version string) {
-	url := fmt.Sprintf("%s/v%s/%s", githubDownloadBases()[0], stripV(version), updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide))
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Get(url)
-	if err != nil {
-		return
+// downloadUpdate downloads the release lerd update moves to and counts it with
+// the update marker. Restoring lerd.exe downloads the same archive uncounted.
+func downloadUpdate(version string) (string, func(), error) {
+	extracted, cleanup, err := downloadReleaseBinary(version)
+	if err == nil {
+		fetchUpdateMarker(version)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	return extracted, cleanup, err
+}
+
+// fetchUpdateMarker requests the marker from each base until one serves it and
+// ignores every failure: a release cut before the marker existed has none, and
+// counting must never block an update.
+func fetchUpdateMarker(version string) {
+	client := &http.Client{Timeout: 5 * time.Second}
+	asset := updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide)
+	for _, base := range githubDownloadBases() {
+		resp, err := client.Get(fmt.Sprintf("%s/v%s/%s", base, stripV(version), asset))
+		if err != nil {
+			continue
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode < 300 {
+			return
+		}
+	}
 }
 
 // isHomebrewManaged reports whether the resolved binary path lives inside a
