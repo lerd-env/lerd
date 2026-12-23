@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1127,6 +1128,7 @@ func scanWorktrees() ([]func(), bool) {
 		if len(removeStaleWorktreeVhosts(&site, worktrees)) > 0 {
 			generated = true
 		}
+		releaseRemovedWorktreeHostState(site, worktrees)
 		if len(worktrees) > 0 {
 			if err := webserver.RefuseWorktree(site); err != nil {
 				fmt.Printf("[WARN] worktrees of %s not served: %v\n", site.Name, err)
@@ -1365,6 +1367,18 @@ func syncWorktree(sitePath, worktreeName, action string, pruneStale bool) bool {
 		return true
 	}
 	return false
+}
+
+// releaseRemovedWorktreeHostState forgets the host-proxy port and started mark
+// of each worktree removed while the watcher was down.
+func releaseRemovedWorktreeHostState(site config.Site, worktrees []gitpkg.Worktree) {
+	for _, base := range site.WorktreeHostStarted {
+		if !slices.ContainsFunc(worktrees, func(wt gitpkg.Worktree) bool { return filepath.Base(wt.Path) == base }) {
+			if err := config.ReleaseWorktreeHostPort(site.Name, base); err != nil {
+				fmt.Printf("[WARN] releasing worktree port %s/%s: %v\n", site.Name, base, err)
+			}
+		}
+	}
 }
 
 // setupHostProxyWorktree is a seam so tests see which syncs start a dev server.

@@ -312,3 +312,36 @@ func TestWorktreeAddCmd_refusesAFrankenPHPWorktreeWithNginxOnTheHost(t *testing.
 		t.Error("git created the worktree's branch before the refusal")
 	}
 }
+
+// Removing a worktree from the dashboard forgets its started mark itself, since
+// the watcher that would otherwise do it may be down.
+func TestRemoveWorktreeAndCleanup_forgetsTheStartedMark(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("XDG_DATA_HOME", tmp)
+	repo := gitRepo(t, "")
+	if out, err := exec.Command("git", "-C", repo, "commit", "-q", "--allow-empty", "-m", "init").CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v\n%s", err, out)
+	}
+	wt := filepath.Join(repo, filepath.Base(repo)+"-feat")
+	if out, err := exec.Command("git", "-C", repo, "worktree", "add", "-q", wt, "-b", "feat").CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v\n%s", err, out)
+	}
+	site := config.Site{Name: "acme", Path: repo, Domains: []string{"acme.test"}, HostPort: 3000}
+	if err := config.AddSite(site); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.MarkWorktreeHostStarted("acme", filepath.Base(wt)); err != nil {
+		t.Fatal(err)
+	}
+	orig := stopWorktreeUnitsFn
+	stopWorktreeUnitsFn = func(string, string) {}
+	t.Cleanup(func() { stopWorktreeUnitsFn = orig })
+
+	if err := RemoveWorktreeAndCleanup(&site, "feat", false, false, nil); err != nil {
+		t.Fatalf("RemoveWorktreeAndCleanup: %v", err)
+	}
+	if s, err := config.FindSite("acme"); err != nil || len(s.WorktreeHostStarted) != 0 {
+		t.Errorf("WorktreeHostStarted = %v (err %v), want none", s.WorktreeHostStarted, err)
+	}
+}
