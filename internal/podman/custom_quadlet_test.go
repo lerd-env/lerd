@@ -3,6 +3,7 @@ package podman
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -129,8 +130,56 @@ func TestGenerateCustomContainerQuadlet_MountsLinkedComposerHome(t *testing.T) {
 	}
 }
 
+// COMPOSER_HOME may be exported in the user's shell only, so the dashboard and
+// the shell write the same quadlet with different homes. Both stay mounted.
+func TestWriteCustomContainerQuadlet_KeepsTheShellsComposerHome(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+	stubCustomImageID(t, "sha256:aaa")
+	stubCustomPHPProbe(t, true)
+	shell, fallback := filepath.Join(tmp, "shell"), filepath.Join(tmp, "config", "composer")
+	write := func(composerHome string) (bool, string) {
+		t.Helper()
+		t.Setenv("COMPOSER_HOME", composerHome)
+		changed, err := WriteCustomContainerQuadlet("app", "/srv/app", 80)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(filepath.Join(config.QuadletDir(), "lerd-custom-app.container"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return changed, string(data)
+	}
+	mounted := func(content, dir string) bool { return strings.Contains(content, "Volume="+dir+":"+dir+":rw\n") }
+
+	write(shell)
+	if _, got := write(""); !mounted(got, shell) || !mounted(got, fallback) {
+		t.Errorf("a write without COMPOSER_HOME must keep the shell's home and add its own\n%s", got)
+	}
+	if changed, got := write(shell); changed {
+		t.Errorf("the two writers must agree, or every write restarts the container\n%s", got)
+	}
+	if err := os.RemoveAll(shell); err != nil {
+		t.Fatal(err)
+	}
+	if _, got := write(""); mounted(got, shell) {
+		t.Errorf("a home that is gone keeps the container from starting\n%s", got)
+	}
+
+	write(shell)
+	if err := RemoveCustomContainerQuadlet("app"); err != nil {
+		t.Fatal(err)
+	}
+	if _, got := write(""); mounted(got, shell) {
+		t.Errorf("an unlinked site must not hand its composer home to the next one\n%s", got)
+	}
+}
+
 // A refresh while podman does not answer must not take the mount away.
-func TestCustomComposerHome_KeepsLastAnswerWithoutPodman(t *testing.T) {
+func TestCustomComposerHomes_KeepsLastAnswerWithoutPodman(t *testing.T) {
 	for _, php := range []bool{true, false} {
 		t.Setenv("XDG_DATA_HOME", t.TempDir())
 		home := filepath.Join(t.TempDir(), "composer")
@@ -140,8 +189,8 @@ func TestCustomComposerHome_KeepsLastAnswerWithoutPodman(t *testing.T) {
 		CustomImageHasPHP("app")
 
 		stubCustomImageID(t, "")
-		if got := customComposerHome("app"); (got == home) != php {
-			t.Errorf("php %v: composer home = %q", php, got)
+		if got := customComposerHomes("app"); slices.Contains(got, home) != php {
+			t.Errorf("php %v: composer homes = %q", php, got)
 		}
 	}
 }

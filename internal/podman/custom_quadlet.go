@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/geodro/lerd/internal/composer"
@@ -18,7 +19,7 @@ import (
 // A project path that cannot be bind-mounted is refused rather than rendered
 // without its Volume= line, which would leave the container with a --workdir
 // pointing at nothing (#884).
-func GenerateCustomContainerQuadlet(siteName, projectPath string, port int, composerHome string) (string, error) {
+func GenerateCustomContainerQuadlet(siteName, projectPath string, port int, composerHomes ...string) (string, error) {
 	if !bindMountable(projectPath) {
 		return "", fmt.Errorf("invalid project path %q for site %s: cannot be bind-mounted into a container", projectPath, siteName)
 	}
@@ -41,9 +42,11 @@ func GenerateCustomContainerQuadlet(siteName, projectPath string, port int, comp
 	// this directory), so an image that carries PHP can only be handed the
 	// project's composer work if the directory is visible under the same path.
 	fmt.Fprintf(&b, "Volume=%s:%s:ro,z\n", config.BinDir(), config.BinDir())
-	// Compared as written: a link into the project is still missing at its own path.
-	if bindMountable(composerHome) && !strings.HasPrefix(filepath.Clean(composerHome)+"/", filepath.Clean(projectPath)+"/") {
-		fmt.Fprintf(&b, "Volume=%s:%s:rw\n", composerHome, composerHome)
+	for _, home := range composerHomes {
+		// Compared as written: a link into the project is still missing at its own path.
+		if bindMountable(home) && !strings.HasPrefix(filepath.Clean(home)+"/", filepath.Clean(projectPath)+"/") {
+			fmt.Fprintf(&b, "Volume=%s:%s:rw\n", home, home)
+		}
 	}
 	fmt.Fprintf(&b, "PodmanArgs=--security-opt=label=disable --workdir=%s\n", projectPath)
 
@@ -56,29 +59,59 @@ func GenerateCustomContainerQuadlet(siteName, projectPath string, port int, comp
 	return b.String(), nil
 }
 
-// customComposerHome returns the composer home a site's container needs, where
+// customComposerHomes returns the composer homes a site's container needs, where
 // lerd points composer for its global auth.json and packages. An image without
-// PHP never runs composer, so it gets "" and never sees those credentials.
-func customComposerHome(siteName string) string {
+// PHP never runs composer, so it gets none and never sees those credentials.
+func customComposerHomes(siteName string) []string {
 	if !CustomImageHasPHP(siteName) {
 		// With podman unreachable the last answer stands, or a refresh drops the mount.
 		if last, ok := readCustomTools(siteName); !ok || !last.PHP || LocalImageID(CustomImageName(siteName)) != "" {
-			return ""
+			return nil
 		}
 	}
-	home := composer.HomeDir()
 	// Podman refuses to start a container whose bind source is missing.
-	if !bindMountable(home) || os.MkdirAll(home, 0755) != nil {
-		return ""
+	known := readComposerHomes(siteName)
+	homes := slices.DeleteFunc(slices.Clone(known), func(dir string) bool {
+		info, err := os.Stat(dir)
+		return err != nil || !info.IsDir()
+	})
+	home := composer.HomeDir()
+	if bindMountable(home) && !slices.Contains(homes, home) && os.MkdirAll(home, 0755) == nil {
+		homes = append(homes, home)
 	}
-	return home
+	if !slices.Equal(homes, known) {
+		writeComposerHomes(siteName, homes)
+	}
+	return homes
+}
+
+// composerHomesPath holds the composer homes a site was given. COMPOSER_HOME may
+// be exported in the user's shell only, so a write from the dashboard or the
+// watcher resolves another directory and must not take the shell's away.
+func composerHomesPath(siteName string) string {
+	return filepath.Join(config.DataDir(), "container-composer-homes", siteName)
+}
+
+func readComposerHomes(siteName string) []string {
+	data, err := os.ReadFile(composerHomesPath(siteName))
+	if err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(strings.Split(string(data), "\n"), func(dir string) bool { return !bindMountable(dir) })
+}
+
+func writeComposerHomes(siteName string, homes []string) {
+	path := composerHomesPath(siteName)
+	if os.MkdirAll(filepath.Dir(path), 0755) == nil {
+		_ = os.WriteFile(path, []byte(strings.Join(homes, "\n")+"\n"), 0644)
+	}
 }
 
 // WriteCustomContainerQuadlet writes the quadlet for a custom container site
 // and reports whether it changed, which a running container only picks up
 // through a restart.
 func WriteCustomContainerQuadlet(siteName, projectPath string, port int) (bool, error) {
-	content, err := GenerateCustomContainerQuadlet(siteName, projectPath, port, customComposerHome(siteName))
+	content, err := GenerateCustomContainerQuadlet(siteName, projectPath, port, customComposerHomes(siteName)...)
 	if err != nil {
 		return false, err
 	}
@@ -90,6 +123,7 @@ func WriteCustomContainerQuadlet(siteName, projectPath string, port int) (bool, 
 // launchd plist via RemoveContainerUnitFn (macOS), so this is now a thin
 // wrapper kept for naming clarity at call sites.
 func RemoveCustomContainerQuadlet(siteName string) error {
+	_ = os.Remove(composerHomesPath(siteName))
 	return RemoveQuadlet(CustomContainerName(siteName))
 }
 
