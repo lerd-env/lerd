@@ -6,6 +6,7 @@ import { loadMachineSize, machineSize } from '$stores/machineSize';
 import { workerExecMode } from '$stores/workerMode';
 import { status } from '$stores/status';
 import { phpRuntime } from '$stores/phpRuntime';
+import { containerRuntime } from '$stores/containerRuntime';
 
 describe('RuntimeDetail', () => {
   beforeEach(() => vi.resetModules());
@@ -80,6 +81,36 @@ describe('RuntimeDetail', () => {
     await fireEvent.input(slider, { target: { value: '4096' } });
     expect(container.textContent).not.toContain('only fits native PHP');
     expect(screen.getByRole('button', { name: 'Restart with 4 GB' })).toBeEnabled();
+  });
+
+  // Apple's runtime gives each service its own VM, so the Podman VM's memory
+  // and auto-stop settings have nothing to act on there.
+  it('shows the VM settings only while services run on podman', async () => {
+    accessMode.update((a) => ({ ...a, localControl: true }));
+    settings('native', smallVM, { container_runtime: 'apple', container_runtime_applies: true });
+    const { container } = render(RuntimeDetail);
+    await waitFor(() => expect(container.textContent).toContain('Container runtime'));
+    await waitFor(() => expect(screen.queryByRole('slider', { name: 'VM memory' })).not.toBeInTheDocument());
+
+    containerRuntime.set('podman');
+    expect(await screen.findByRole('slider', { name: 'VM memory' })).toBeInTheDocument();
+  });
+
+  // Container PHP runs in the Podman VM, which Apple's runtime replaces.
+  it('disables container PHP while services run on Apple', async () => {
+    settings('native', {}, { container_runtime: 'apple', container_runtime_applies: true });
+    containerRuntime.set('apple');
+    render(RuntimeDetail);
+    expect(await screen.findByRole('button', { name: /^Container$/ })).toBeDisabled();
+  });
+
+  // Apple carries services only, so with container PHP there is nothing to move.
+  it('offers Apple only with native PHP', async () => {
+    settings('container', {}, { container_runtime: 'podman', container_runtime_applies: true });
+    containerRuntime.set('podman');
+    phpRuntime.set('container');
+    render(RuntimeDetail);
+    expect(await screen.findByRole('button', { name: /^Apple$/ })).toBeDisabled();
   });
 
   it('hides the slider when there is no VM to size', async () => {

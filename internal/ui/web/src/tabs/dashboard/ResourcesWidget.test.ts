@@ -30,6 +30,7 @@ function snap(over: Partial<DiskSnapshot> = {}): DiskSnapshot {
     images: [],
     held_bytes: 0,
     held_count: 0,
+    podman_vm_bytes: 0,
     ...over
   };
 }

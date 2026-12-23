@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
@@ -36,6 +37,9 @@ var nginxInspectTimeout = 5 * time.Second
 // verified reachable from inside lerd-nginx; .test domains point at
 // lerd-nginx directly on the lerd bridge network.
 func WriteContainerHosts() error {
+	if appleContainersFn() {
+		return writeAppleHostsLocked()
+	}
 	hostIP := DetectHostGatewayIP()
 	return WriteContainerHostsWith(hostIP, siteDomainsIP(hostIP))
 }
@@ -54,13 +58,76 @@ func siteDomainsIP(hostIP string) string {
 // in, so a recreation mid-write cannot pin the two files to different IPs, and
 // a caller repointing one address cannot silently move the other.
 func WriteContainerHostsWith(hostIP, nginxIP string) error {
+	return writeContainerHosts(hostIP, nginxIP, "")
+}
+
+// appleDefaultGateway is the host as Apple's default network sees it, used
+// while no service container is running to report its own gateway.
+const appleDefaultGateway = "192.168.64.1"
+
+// writeAppleHostsLocked lists Apple's containers and writes the file under one
+// lock, so parallel starts cannot write a listing older than another's. A failed
+// listing leaves the file as it is rather than drop the names still in use.
+func writeAppleHostsLocked() error {
+	release, err := lockHostsWrite()
+	if err != nil {
+		return err
+	}
+	defer release()
+	gateway, ips, err := AppleServiceHostsFn()
+	if err != nil {
+		return fmt.Errorf("listing Apple's containers, hosts file left as it was: %w", err)
+	}
+	return writeAppleContainerHosts(gateway, ips)
+}
+
+func lockHostsWrite() (func(), error) {
+	if err := os.MkdirAll(config.DataDir(), 0755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(config.DataDir(), "hosts.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = f.Close()
+	}, nil
+}
+
+// writeAppleContainerHosts maps each Apple service container's name to its IP,
+// since Apple's runtime has no name service between containers. nginx runs on
+// the host there, so sites resolve to the gateway too.
+func writeAppleContainerHosts(gateway string, ips map[string]string) error {
+	if gateway == "" {
+		gateway = appleDefaultGateway
+	}
+	names := make([]string, 0, len(ips))
+	for name := range ips {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var extra strings.Builder
+	for _, name := range names {
+		fmt.Fprintf(&extra, "%s %s\n", ips[name], name)
+	}
+	return writeContainerHosts(gateway, gateway, extra.String())
+}
+
+// writeContainerHosts rewrites the file in place: a running container sees the
+// change only while the bind-mounted inode stays the same.
+func writeContainerHosts(hostIP, nginxIP, extra string) error {
 	reg, err := config.LoadSites()
 	if err != nil {
 		return fmt.Errorf("loading sites: %w", err)
 	}
 
 	serviceDomains := config.ServiceDomains()
-	content := renderContainerHosts(reg, hostIP, nginxIP, serviceDomains)
+	content := renderContainerHosts(reg, hostIP, nginxIP, serviceDomains) + extra
 	hostsPath := config.ContainerHostsFile()
 	if err := os.MkdirAll(filepath.Dir(hostsPath), 0755); err != nil {
 		return err
@@ -73,7 +140,7 @@ func WriteContainerHostsWith(hostIP, nginxIP string) error {
 	// Write the browser-testing variant: same domains but resolved to
 	// lerd-nginx's IP on the Podman network so Chromium inside Selenium
 	// (or similar containers) can reach sites via HTTP/HTTPS.
-	return writeBrowserHosts(reg, nginxIP, serviceDomains)
+	return writeBrowserHosts(reg, nginxIP, serviceDomains, extra)
 }
 
 // renderContainerHosts builds the /etc/hosts contents for PHP-FPM containers.
@@ -142,13 +209,14 @@ func writeServiceDomains(sb *strings.Builder, nginxIP string, serviceDomains map
 // domains to nginxIP. When nginx isn't running the caller passes loopback and
 // the file stays well-formed (safe no-op — Selenium simply can't reach sites
 // until nginx starts).
-func writeBrowserHosts(reg *config.SiteRegistry, nginxIP string, serviceDomains map[string]string) error {
+func writeBrowserHosts(reg *config.SiteRegistry, nginxIP string, serviceDomains map[string]string, extra string) error {
 	var sb strings.Builder
 	sb.WriteString("127.0.0.1 localhost\n")
 	sb.WriteString("::1 localhost\n")
 
 	writeSiteHosts(&sb, reg, nginxIP)
 	writeServiceDomains(&sb, nginxIP, serviceDomains)
+	sb.WriteString(extra)
 
 	browserPath := config.BrowserHostsFile()
 	config.GuardRealWrite(browserPath)

@@ -113,6 +113,7 @@ func StartIdle(notify func(), sourceWatcher func(stop <-chan struct{}) error) {
 	// there is a single always-on reader here.
 	startAccessFeed()
 	go runReqStatsSaver()
+	go runAppleHeal()
 
 	// Boot memory is the persisted config flag, not the ephemeral socket. When
 	// off, still resume any workers a prior session left suspended (e.g. toggled

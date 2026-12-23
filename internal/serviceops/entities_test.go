@@ -179,6 +179,9 @@ func TestParseEntityRows(t *testing.T) {
 // network with only its own env, and the image's entrypoint is overridden
 // because client images make their tool the entrypoint.
 func TestEntityCommandArgs(t *testing.T) {
+	prev := appleServicesFn
+	appleServicesFn = func() bool { return false }
+	t.Cleanup(func() { appleServicesFn = prev })
 	execArgs := entityCommandArgs("mysql", "", nil, "list-cmd", false)
 	joined := strings.Join(execArgs, " ")
 	if execArgs[0] != "exec" || !strings.Contains(joined, "lerd-mysql sh -c list-cmd") {
@@ -197,6 +200,18 @@ func TestEntityCommandArgs(t *testing.T) {
 	}
 	if strings.Contains(joined, "MYSQL_PWD=") {
 		t.Errorf("a client run must not carry the exec admin env: %v", runArgs)
+	}
+}
+
+// Apple has no lerd network, so a client image reaches the service by the name
+// the shared hosts file maps to its IP.
+func TestEntityCommandArgsOnApple(t *testing.T) {
+	prev := appleServicesFn
+	appleServicesFn = func() bool { return true }
+	t.Cleanup(func() { appleServicesFn = prev })
+	joined := strings.Join(entityCommandArgs("rustfs", "docker.io/rclone/rclone:latest", nil, "tar-cmd", false), " ")
+	if strings.Contains(joined, "--network") || !strings.Contains(joined, ":/etc/hosts:ro --entrypoint sh") {
+		t.Errorf("apple run args = %s", joined)
 	}
 }
 

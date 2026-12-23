@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/podman"
 )
 
 // The VM is needed by whatever lerd runs as a container, which leaves out the
@@ -166,5 +167,14 @@ func TestRestoredUnitsNeedMachine(t *testing.T) {
 		if got := restoredUnitsNeedMachine(c.parked); got != c.want {
 			t.Errorf("%s: restoredUnitsNeedMachine = %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+func TestMachineNeedsSkipsUnitsOnApple(t *testing.T) {
+	prev := podman.AppleUnitFn
+	podman.AppleUnitFn = func(u string) bool { return u == "lerd-mysql" }
+	t.Cleanup(func() { podman.AppleUnitFn = prev })
+	if got := machineNeeds([]string{"lerd-mysql", "lerd-redis"}, true); len(got) != 1 || got[0] != "lerd-redis" {
+		t.Errorf("machineNeeds = %v, want only the podman unit", got)
 	}
 }

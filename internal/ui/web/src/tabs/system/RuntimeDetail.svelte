@@ -8,6 +8,8 @@
   import WorkerModeDetail from './WorkerModeDetail.svelte';
   import MachineMemoryDetail from './MachineMemoryDetail.svelte';
   import MachineAutoStopDetail from './MachineAutoStopDetail.svelte';
+  import ContainerRuntimeDetail from './ContainerRuntimeDetail.svelte';
+  import { containerRuntime } from '$stores/containerRuntime';
   import { machineSize, loadMachineSize } from '$stores/machineSize';
   import { machineStoppedByChoice } from '$stores/status';
 
@@ -42,10 +44,14 @@
       {#if $phpRuntimeApplies && !$machineStoppedByChoice}
         <PHPRuntimeDetail onselect={(m) => (selected = m)} />
       {/if}
-      {#if $machineSize && $machineSize.max_mib > 0}
-        <MachineMemoryDetail size={$machineSize} />
+      <ContainerRuntimeDetail />
+      <!-- The VM settings size and stop the Podman Machine, which Apple's runtime does not use. -->
+      {#if $containerRuntime === 'podman'}
+        {#if $machineSize && $machineSize.max_mib > 0}
+          <MachineMemoryDetail size={$machineSize} />
+        {/if}
+        <MachineAutoStopDetail />
       {/if}
-      <MachineAutoStopDetail />
       {#if showWorkerMode}
         <WorkerModeDetail />
       {/if}

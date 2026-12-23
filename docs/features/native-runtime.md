@@ -32,6 +32,8 @@ Or from the dashboard: **System → PHP runtime**. Either way, a move to native 
 
 `lerd cleanup` keeps the image of every installed PHP version, so this offer is the way to get that disk back. Most of it sits in the base images they were built on, so removing them also sweeps those bases straight away. With automatic cleanup turned off (`lerd cleanup auto off`) that sweep is skipped, and the bases keep their layers until you run `lerd cleanup`. On macOS the space stays inside the Podman Machine disk until `lerd machine reclaim` returns it, and the command says so after removing them.
 
+With PHP native, the services can also leave the Podman VM: [Apple containers](apple-containers.md) runs each in its own small VM that hands its memory back to macOS when it sleeps.
+
 The setting is install-wide, not per site. The FPM container is shared by every site on a PHP version, so sites cannot be moved one at a time.
 
 Switching rewrites each site's `.env` so its services point at the loopback addresses and published ports a host process can reach, regenerates the vhosts, drops the framework config caches so they re-read those files, and restarts the workers. Going native also stops the shared FPM containers, which have nothing left to serve. Going back reverses all of it. The sites about to be rewritten are named first, and a site whose database is [not one of lerd's](env-setup.md#runs-lerd-starts-itself) keeps that connection.

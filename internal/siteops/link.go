@@ -268,7 +268,7 @@ func FinishFrankenPHPLink(site config.Site) error {
 	// reads the "localhost/" prefix as a registry and the unit restart-loops on a
 	// TLS error that says nothing about the real problem.
 	if err := frankenPHPPreflight(site.PHPVersion, buildErr,
-		podman.RunSilent("image", "exists", podman.FrankenPHPImage(site.PHPVersion)) == nil); err != nil {
+		podman.ImageExists(podman.FrankenPHPImage(site.PHPVersion))); err != nil {
 		return err
 	}
 

@@ -131,6 +131,7 @@ const DOCS = [
       { text: 'Git Worktrees', link: '/features/git-worktrees' },
       { text: 'FrankenPHP runtime', link: '/features/frankenphp' },
       { text: 'Native runtime', link: '/features/native-runtime' },
+      { text: 'Apple containers', link: '/features/apple-containers' },
     ],
   },
   {

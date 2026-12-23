@@ -129,6 +129,18 @@ func runDoctorInto(w io.Writer, useColor bool) (DoctorReport, error) {
 		ok("podman")
 	}
 
+	if config.AppleContainers() {
+		if err := appleRuntimeStatusFn(); err != nil {
+			fail("Apple container runtime", "not running", "run: container system start")
+			rep.fixLast(manualFix)
+		} else {
+			ok("Apple container runtime")
+		}
+		if msg := appleNetworkFinding(appleForwardingFn()); msg != "" {
+			warn("Apple container network", msg)
+		}
+	}
+
 	// podman 4.5 is lerd's minimum on every platform: older clients reject the
 	// quadlet units lerd emits and hit build regressions (#636). Probes the
 	// binary directly, so it reports even when the daemon/machine is down.

@@ -11,7 +11,9 @@
   import SettingRow from '$components/SettingRow.svelte';
   import SegmentedControl from '$components/SegmentedControl.svelte';
   import ConfirmModal from '$components/ConfirmModal.svelte';
+  import RuntimeSwitchProgress from './RuntimeSwitchProgress.svelte';
   import { machineSize } from '$stores/machineSize';
+  import { containerRuntime } from '$stores/containerRuntime';
   import { m } from '../../paraglide/messages.js';
 
   // The page around this pane shows the worker-runtime choice only when the
@@ -93,7 +95,13 @@
         value={draft}
         onchange={pick}
         options={[
-          { value: 'container', label: m.system_phpRuntime_container_title(), title: m.system_phpRuntime_container_description(), disabled: $phpRuntimeLoading },
+          // Container PHP needs the Podman VM, which Apple's runtime replaces.
+          {
+            value: 'container',
+            label: m.system_phpRuntime_container_title(),
+            title: $containerRuntime === 'apple' ? m.system_phpRuntime_containerNeedsPodman() : m.system_phpRuntime_container_description(),
+            disabled: $phpRuntimeLoading || $containerRuntime === 'apple'
+          },
           { value: 'native', label: m.system_phpRuntime_native_title(), title: m.system_phpRuntime_native_description(), disabled: $phpRuntimeLoading }
         ]}
       />
@@ -131,12 +139,7 @@
           </span>
         </label>
       {/if}
-      {#if progress.length > 0}
-        <pre class="mt-3 max-h-40 overflow-y-auto rounded-lg bg-gray-50 dark:bg-white/5 p-2 text-[11px] leading-relaxed text-gray-600 dark:text-gray-400 whitespace-pre-wrap">{progress.join('\n')}</pre>
-      {/if}
-      {#if applyError}
-        <p class="mt-2 text-sm text-red-600 dark:text-red-400">{applyError}</p>
-      {/if}
+      <RuntimeSwitchProgress {progress} error={applyError} />
     {/snippet}
   </ConfirmModal>
 {/if}
