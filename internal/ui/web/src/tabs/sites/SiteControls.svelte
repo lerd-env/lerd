@@ -18,6 +18,8 @@
     instanceWorker,
     checkoutInstances,
     saveWorkerOptions,
+    editCustomWorker,
+    removeCustomWorker,
     setWorktreeDBIsolated,
     siteHasLogSources,
     loadSites
@@ -36,6 +38,7 @@
   import OctaneReloadWatcherModal from './OctaneReloadWatcherModal.svelte';
   import StripeControl from './StripeControl.svelte';
   import WorkerControl from './WorkerControl.svelte';
+  import CustomWorkerModal from './CustomWorkerModal.svelte';
   import CommandsDropdown from '$components/CommandsDropdown.svelte';
   import SiteDoctorModal from './SiteDoctorModal.svelte';
   import Dropdown from '$components/Dropdown.svelte';
@@ -271,6 +274,9 @@
     }
     await loadSites();
   }
+
+  // The project worker whose gear was clicked, edited in CustomWorkerModal.
+  let editingWorker = $state('');
 
   let watcherModalOpen = $state(false);
   // Held for the whole reload toggle, which restarts Horizon under the hood.
@@ -582,6 +588,7 @@
           unreachable={Boolean(w.unreachable)}
           options={site.worker_options?.[w.name] || []}
           onSaveOptions={(values) => saveOptions(w.name, values)}
+          onEdit={site.custom_workers?.[w.name] ? () => (editingWorker = w.name) : undefined}
           onLogs={logsFor('worker:' + w.name)}
           title={isVite
             ? c.running
@@ -664,6 +671,15 @@
     }}
   />
 {/if}
+
+<CustomWorkerModal
+  open={editingWorker !== ''}
+  name={editingWorker}
+  worker={site.custom_workers?.[editingWorker]}
+  onclose={() => (editingWorker = '')}
+  onsave={(name, w) => editCustomWorker(site, name, w)}
+  onremove={() => removeCustomWorker(site, editingWorker)}
+/>
 
 <HorizonReloadWatcherModal
   open={watcherModalOpen}

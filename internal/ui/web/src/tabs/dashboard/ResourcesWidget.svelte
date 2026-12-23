@@ -9,7 +9,7 @@
   import { stats, statsLoaded, startStatsPolling, formatBytes } from '$stores/stats';
   import { tooltip } from '$lib/tooltip';
   import { goToTab } from '$stores/route';
-  import { disk, startDiskPolling, runCleanup, refreshDisk } from '$stores/disk';
+  import { disk, startDiskPolling, runCleanup, refreshDisk, removePodmanVM } from '$stores/disk';
   import { serviceAction } from '$stores/services';
   import { accessMode } from '$stores/accessMode';
   import { KIND_COLORS, kindTotals, memorySegments, type KindGroup } from '$lib/resourceKinds';
@@ -53,6 +53,17 @@
     if (!res.ok) cleanupError = res.error ?? 'Cleanup failed';
     else if (!res.refreshed) stale = true;
   }
+
+  async function doRemoveVM() {
+    cleaning = true;
+    cleanupError = undefined;
+    const res = await removePodmanVM();
+    cleaning = false;
+    if (!res.ok) cleanupError = res.error ?? 'Removing the Podman VM failed';
+  }
+
+  // The Podman VM's disk counts toward what can be reclaimed while it sits unused.
+  const reclaimTotal = $derived($disk.reclaimable_bytes + ($disk.podman_vm_bytes ?? 0));
 
   async function retryRefresh() {
     cleaning = true;
@@ -129,14 +140,14 @@
           <div class="h-full bg-emerald-500 transition-[width] duration-500 ease-out" style="width: {cpuBarWidth}%"></div>
         </div>
 
-        {#if $disk.available && ($disk.used_by_lerd_bytes > 0 || $disk.reclaimable_bytes > 0)}
+        {#if $disk.available && ($disk.used_by_lerd_bytes > 0 || reclaimTotal > 0)}
           <div class="mt-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <!-- Labels sit in their own row so a long translation wraps above the
                    buttons instead of squeezing them. -->
-              <div class="grid w-fit max-w-full gap-x-2 gap-y-1 {$disk.reclaimable_bytes > 0 ? 'grid-cols-[auto_auto]' : 'grid-cols-1'}">
+              <div class="grid w-fit max-w-full gap-x-2 gap-y-1 {reclaimTotal > 0 ? 'grid-cols-[auto_auto]' : 'grid-cols-1'}">
                 <div class="self-end text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_disk_usedByLerd()}</div>
-                {#if $disk.reclaimable_bytes > 0}
+                {#if reclaimTotal > 0}
                   <div class="self-end text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{m.dashboard_disk_reclaimable()}</div>
                 {/if}
                 <button
@@ -147,16 +158,16 @@
                 >
                   {formatBytes($disk.used_by_lerd_bytes)}
                 </button>
-                {#if $disk.reclaimable_bytes > 0}
+                {#if reclaimTotal > 0}
                   <button
                     type="button"
                     class="justify-self-start flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300 transition-colors"
-                    aria-label={`${m.dashboard_disk_cleanup()} ${formatBytes($disk.reclaimable_bytes)}`}
+                    aria-label={`${m.dashboard_disk_cleanup()} ${formatBytes(reclaimTotal)}`}
                     use:tooltip={m.dashboard_disk_cleanup()}
                     onclick={() => openDisk('reclaim')}
                   >
                     <Icon name="broom" class="w-4 h-4 shrink-0" />
-                    {formatBytes($disk.reclaimable_bytes)}
+                    {formatBytes(reclaimTotal)}
                   </button>
                 {/if}
               </div>
@@ -271,6 +282,8 @@
   otherBytes={$disk.other_bytes}
   images={$disk.images}
   reclaimableBytes={$disk.reclaimable_bytes}
+  podmanVMBytes={$disk.podman_vm_bytes}
+  onremovevm={doRemoveVM}
   section={diskSection}
   loading={cleaning}
   error={cleanupError}

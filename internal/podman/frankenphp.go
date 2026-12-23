@@ -18,6 +18,9 @@ func FrankenPHPContainerName(siteName string) string {
 	return "lerd-fp-" + siteName
 }
 
+// IsFrankenPHPUnit reports whether a unit is a site's FrankenPHP container.
+func IsFrankenPHPUnit(name string) bool { return strings.HasPrefix(name, "lerd-fp-") }
+
 // FrankenPHPImage returns the lerd-derived FrankenPHP image tag for the
 // requested PHP version, e.g. "localhost/lerd-frankenphp84:local". This is the
 // image the per-site quadlet runs: the dunglas base with lerd's standard

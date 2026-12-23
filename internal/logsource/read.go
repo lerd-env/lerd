@@ -156,6 +156,10 @@ func readFile(src Source, opts Opts) (Result, error) {
 const podmanScanCap = 5000
 
 func readPodman(src Source, opts Opts) (Result, error) {
+	// Apple's logs have no timestamps, so a time window would return the whole tail as recent.
+	if (opts.Since != "" || opts.Until != "") && podman.AppleUnitFn(src.Locator) {
+		return Result{}, fmt.Errorf("%s runs on Apple's container runtime, whose logs carry no timestamps, so since and until cannot filter them: use lines or grep", src.Locator)
+	}
 	tail := opts.Lines
 	if opts.Grep != "" || opts.Since != "" || opts.Until != "" {
 		tail = podmanScanCap
@@ -170,7 +174,7 @@ func readPodman(src Source, opts Opts) (Result, error) {
 	args = append(args, src.Locator)
 
 	var buf bytes.Buffer
-	cmd := podman.Cmd(args...)
+	cmd := podman.UnitCmd(src.Locator, args...)
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
 	_ = cmd.Run() // non-zero when the container isn't running — return what we have

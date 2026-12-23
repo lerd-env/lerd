@@ -79,6 +79,10 @@ func init() {
 	// systemctl batched-list path covers Linux callers).
 	podman.UsePlatformUnitLifecycle(mgr)
 	podman.RemoveContainerUnitFn = mgr.RemoveContainerUnit
+	podman.AppleUnitFn = isAppleUnit
+	podman.AppleStateFn = appleUnitState
+	podman.AppleStartedAtFn = appleStartedAt
+	podman.AppleServiceHostsFn = appleServiceHosts
 	// Keep launchd plists in sync when WriteQuadletDiff updates a .container file.
 	podman.AfterQuadletWriteFn = func(name, content string) error {
 		return mgr.WriteContainerUnit(name, content)
@@ -177,6 +181,14 @@ var (
 // invocation, and the MCP server) the per-unit path is a `podman inspect`
 // subprocess, which on macOS is a round trip into the podman VM.
 func containerRunning(name string, snapshot map[string]bool) bool {
+	if isAppleUnit(name) {
+		return appleUnitState(name) == "active"
+	}
+	// On Apple a unit with no Podman container file has nothing in the parked VM
+	// to ask about; a container-mode worker still runs there and is asked.
+	if config.AppleContainers() && !IsContainerUnitFile(name) {
+		return false
+	}
 	if snapshot != nil {
 		return snapshot[name]
 	}
@@ -828,7 +840,11 @@ func (m *darwinServiceManager) WriteContainerUnit(name, content string) error {
 	content = stripIPv6PublishPorts(content)
 
 	c := parseSection(content, "Container")
-	args, err := containerToPodmanArgs(c)
+	build := containerToPodmanArgs
+	if appleRunsUnit(name, content) {
+		build = containerToAppleArgs
+	}
+	args, err := build(c)
 	if err != nil {
 		return fmt.Errorf("container unit %s: %w", name, err)
 	}
@@ -1157,9 +1173,9 @@ func (m *darwinServiceManager) IsActive(name string) bool {
 		return runnerUnitStatus(name) == "active"
 	}
 	if IsContainerUnitFile(name) {
-		return containerRunningFn(name)
+		return containerRunning(name, nil)
 	}
-	if podman.Cache.Running(name) {
+	if containerRunning(name, nil) {
 		return true
 	}
 	domain := uidDomain()

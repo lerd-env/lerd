@@ -429,14 +429,17 @@ func SetProjectFrameworkDef(dir string, def *Framework) error {
 }
 
 // SetProjectCustomWorker adds or replaces a custom worker entry.
-// No-op if .lerd.yaml does not exist.
 func SetProjectCustomWorker(dir string, name string, w FrameworkWorker) error {
-	return updateProjectConfig(dir, func(cfg *ProjectConfig) {
-		if cfg.CustomWorkers == nil {
-			cfg.CustomWorkers = make(map[string]FrameworkWorker)
-		}
-		cfg.CustomWorkers[name] = w
-	})
+	// Creates .lerd.yaml when missing: the file is the worker's only home.
+	cfg, err := LoadProjectConfig(dir)
+	if err != nil {
+		return err
+	}
+	if cfg.CustomWorkers == nil {
+		cfg.CustomWorkers = make(map[string]FrameworkWorker)
+	}
+	cfg.CustomWorkers[name] = w
+	return SaveProjectConfig(dir, cfg)
 }
 
 // RemoveProjectCustomWorker deletes a custom worker by name.
@@ -457,7 +460,14 @@ func RemoveProjectCustomWorker(dir string, name string) error {
 	if len(cfg.CustomWorkers) == 0 {
 		cfg.CustomWorkers = nil
 	}
-	return SaveProjectConfig(dir, cfg)
+	// Forget it is wanted too, or lerd start brings back a name with no definition.
+	cfg.Workers = slices.DeleteFunc(cfg.Workers, func(w string) bool { return w == name })
+	if err := SaveProjectConfig(dir, cfg); err != nil {
+		return err
+	}
+	err = setLocalOverrideFieldNode(dir, "worker_overrides", name, nil)
+	invalidateProjectConfigCache(dir)
+	return err
 }
 
 // WorkerNotFoundError is returned when a custom worker name is not in .lerd.yaml.

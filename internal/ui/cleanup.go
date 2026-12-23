@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/cleanup"
+	"github.com/geodro/lerd/internal/cli"
 )
 
 // diskCacheTTL bounds how often the dashboard triggers a full podman image
@@ -20,8 +21,10 @@ const diskCacheTTL = 20 * time.Second
 // runs the deep scope, matching the interactive CLI default, so both the
 // preview and the reclaim work off ScopeDeep.
 var (
-	inspectDisk = func() (cleanup.Plan, error) { return cleanup.Inspect(cleanup.ScopeDeep) }
-	applyDisk   = cleanup.Apply
+	inspectDisk         = func() (cleanup.Plan, error) { return cleanup.Inspect(cleanup.ScopeDeep) }
+	applyDisk           = cleanup.Apply
+	podmanVMDiskBytesFn = cli.PodmanVMDiskBytes
+	removePodmanVMFn    = cli.RemovePodmanVM
 )
 
 // diskImage is one reclaimable image in the preview the modal lists. Owner
@@ -55,6 +58,9 @@ type diskSnapshot struct {
 	Images           []diskImage `json:"images"`
 	HeldBytes        int64       `json:"held_bytes"`
 	HeldCount        int         `json:"held_count"`
+	// PodmanVMBytes is the Podman Machine's disk left behind while services run
+	// on Apple's runtime, offered for removal on its own.
+	PodmanVMBytes int64 `json:"podman_vm_bytes"`
 }
 
 var (
@@ -109,6 +115,7 @@ func scanDisk() diskSnapshot {
 		Images:           imgs,
 		HeldBytes:        plan.Held.Bytes,
 		HeldCount:        plan.Held.Count,
+		PodmanVMBytes:    podmanVMDiskBytesFn(),
 	}
 }
 
@@ -150,4 +157,24 @@ func handleDiskCleanup(w http.ResponseWriter) {
 	removed, reclaimed := applyDisk(plan)
 	invalidateDiskCache()
 	writeJSON(w, map[string]any{"ok": true, "removed": removed, "reclaimed_bytes": reclaimed})
+}
+
+// handleDiskPodmanVM removes the Podman Machine left behind on Apple's runtime.
+// Like the reclaim it needs dashboard-control authority: it deletes from the host.
+func handleDiskPodmanVM(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !hasHostActionAuthority(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	err := removePodmanVMFn()
+	invalidateDiskCache()
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
 }

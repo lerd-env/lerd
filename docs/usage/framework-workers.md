@@ -305,6 +305,8 @@ lerd worker remove pulse
 lerd worker remove pulse --global
 ```
 
+The dashboard does the same for project workers. **Add worker** in the site's Runtime & workers header asks for a name, an optional label and the command, saves it to `.lerd.yaml` and starts it, so a second queue such as `php artisan queue:work --queue=long-running --timeout=600` gets its own toggle beside the framework's. The gear on a project worker's toggle edits its label and command, restarting it when it runs, and removes it. The dashboard never replaces a worker: a name the site already has is refused, and so are `queue`, `schedule`, `reverb` and `horizon`, which have controls of their own, and `stripe` and `app`, which lerd runs itself. A worker defined in `.lerd.local.yaml` is changed in that file, and one with a `tune_command` keeps its options gear, so neither gets the command editor. A host-proxy site has no container for a worker to run in, so it has no **Add worker**. A project with no `.lerd.yaml` yet gets one. Since these actions set a command lerd runs, a remote dashboard session needs full access to use them.
+
 Project workers (`.lerd.yaml`) apply to a single project and are committed to git. Global workers (user overlay) apply to all projects using that framework. Both survive framework store updates.
 
 The resulting `.lerd.yaml` looks like:

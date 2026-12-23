@@ -905,6 +905,9 @@ The store's package layer sits under the definitions:
       and the figure goes once they wake
 - [ ] Delete the site's folder and put it back at the same path, wait 30s, and
       a `.env` change still restarts the queue, with no watcher restart
+- [ ] **Add worker** on the site page saves a project worker to `.lerd.yaml`
+      and starts it beside the framework's, a name the site already has is
+      refused, and its gear edits the command (restarting it) and removes it
 - [ ] With idle-suspend on, the request that wakes an idle-suspended site is
       marked cold in Recent requests and the following request is warm
 
@@ -1121,6 +1124,8 @@ lerd worktree add -b feat-x
       finish starting inside any 150 ms window in `journalctl --user`
 - [ ] After the disk under podman's image store filled up and got its space back,
       `lerd rebuild` says a disk write had failed, retries once and builds the image
+- [ ] Ctrl+C partway through `lerd park` on a new directory leaves it unparked
+      and unlinks the sites it had linked; the watcher links nothing from it after
 
 ---
 
@@ -1842,6 +1847,32 @@ skipped rather than quietly passing it.
       `com.lerd.port-forward-*` job, `lerd php:runtime native` moves nginx to the
       host without a password, and a site answers **200** on 18443
 
+### Apple containers (Apple silicon only)
+
+- [ ] On native PHP with `container` not installed, `lerd container:runtime apple`
+      installs it with Homebrew, starts it, and every running service comes up
+      on Apple (`container ls`) with the same data, **a site that uses MySQL,
+      Postgres and Redis answers 200** and `lerd service list` agrees
+- [ ] The Podman Machine is stopped after the switch, the dashboard's
+      Resources card lists each service with its memory and no VM bar, and
+      System, Runtime hides VM memory and auto-stop and greys out container PHP
+- [ ] A service idle-suspend sleeps leaves `container ls`, and the next
+      request wakes it, **200**; Adminer reaches `lerd-mysql` by name
+- [ ] The MySQL and Postgres pages list their databases, every service's Logs
+      tab streams, `lerd db:shell` and a snapshot work
+- [ ] A FrankenPHP site moves with the switch, its image built by Apple's
+      `container build`, **200**, `lerd artisan --version` runs in it and its
+      queue worker runs inside the container
+- [ ] A Stripe listener connects and forwards to its site on Apple
+- [ ] Reclaim disk offers the Podman VM, removing it asks twice, and
+      `lerd container:runtime podman` afterwards creates a fresh VM and the
+      same site answers **200** on Podman
+- [ ] A switch where a service never becomes ready ends with everything back
+      on the previous runtime, nothing left running on the new one, ports
+      unchanged
+- [ ] A fresh `install.sh` on Apple silicon that picks native PHP asks about
+      Apple containers, Enter keeps Podman, yes ends on Apple
+
 ## Phase 15 — plugins
 
 Runs on its own guest state: it installs the build in `~/rc` when lerd is
@@ -1947,6 +1978,14 @@ prove what it draws through the API it reads.
       domain once installed, as a bundled preset's is
 - [ ] A plugin's `services/<name>.svg` is served as that service's mark in
       `/api/services/icons`, with its colours and event handlers dropped
+- [ ] A file in a plugin's data folder downloads from the dashboard through
+      `lerd.download()` with the browser's save dialog, and a path outside the
+      folder is refused
+- [ ] A plugin exports a RustFS bucket into its data folder and imports it
+      into a new bucket through lerd's API with its own token
+- [ ] `lerd mcp:inject` puts lerd's skill in `.agents/skills/lerd/` for Codex,
+      Gemini and Copilot, and strips the block an older lerd left in
+      `AGENTS.md` while keeping the user's own text
 
 ## Phase 16 — two users on one machine (Linux)
 

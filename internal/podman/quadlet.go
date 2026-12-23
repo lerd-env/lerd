@@ -656,22 +656,22 @@ func WaitReady(service string, timeout time.Duration) error {
 	case "mysql":
 		args := append([]string{"exec", unit}, mysqlReadyArgs...)
 		probe = func() bool {
-			return execCommand(PodmanBin(), args...).Run() == nil
+			return UnitCmd(unit, args...).Run() == nil
 		}
 	case "mariadb":
 		args := append([]string{"exec", unit}, mariadbReadyArgs...)
 		probe = func() bool {
-			return execCommand(PodmanBin(), args...).Run() == nil
+			return UnitCmd(unit, args...).Run() == nil
 		}
 	case "postgres":
 		probe = func() bool {
-			cmd := execCommand(PodmanBin(), "exec", unit,
+			cmd := UnitCmd(unit, "exec", unit,
 				"pg_isready", "-U", "postgres")
 			return cmd.Run() == nil
 		}
 	case "redis":
 		probe = func() bool {
-			cmd := execCommand(PodmanBin(), "exec", unit,
+			cmd := UnitCmd(unit, "exec", unit,
 				"redis-cli", "ping")
 			return cmd.Run() == nil
 		}

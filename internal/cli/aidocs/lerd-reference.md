@@ -178,7 +178,7 @@ Actions: `list`, `create`, `rename`, `delete`, `assign`, `move`.
 
 #### `plugin` — build a plugin for the user
 Actions: `guide`, `new`, `list`, `install`, `failures`.
-- when the user wants lerd to do something it does not, build a plugin; read `guide` first (Claude Code: `plugins.md` beside this skill). A framework or service for everyone goes in the stores
+- when the user wants lerd to do something it does not, build a plugin; read `guide` first (or `plugins.md` beside this skill). A framework or service for everyone goes in the stores
 - `new` scaffolds into the plugins folder, edits apply at once; `list` shows what loaded and why not; `install` copies a local folder only; `failures` (`name`) shows why its commands, hooks or processes failed, newest first
 
 ### Key conventions

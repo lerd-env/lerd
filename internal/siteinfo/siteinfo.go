@@ -309,10 +309,8 @@ var faviconCandidates = []string{
 // no longer fans out into 125+ subprocesses per /api/sites request.
 var (
 	unitStatusFn       = unitStatusCached
-	containerRunningFn = func(name string) (bool, error) {
-		return podman.Cache.Running(name), nil
-	}
-	nativeRuntimeFn = func() bool {
+	containerRunningFn = siteContainerRunning
+	nativeRuntimeFn    = func() bool {
 		cfg, err := config.LoadGlobal()
 		return err == nil && cfg.PHPRuntimeMode() == config.PHPRuntimeNative
 	}
@@ -728,8 +726,7 @@ func (e *EnrichedSite) enrichWorkers(fw *config.Framework, hasFw bool) {
 	// reports per-worktree unit state separately on each worktree row.
 	names := make([]string, 0, len(fw.Workers))
 	for n := range fw.Workers {
-		switch n {
-		case "queue", "schedule", "reverb", "horizon":
+		if HasOwnControl(n) {
 			continue
 		}
 		if !offered(n) || suppressed[n] {
@@ -1303,4 +1300,23 @@ func DetectFavicon(sitePath, publicDir, framework string, fw *config.Framework, 
 		}
 	}
 	return ""
+}
+
+// HasOwnControl reports whether the dashboard shows the worker with its own
+// control rather than as a row of FrameworkWorkers.
+func HasOwnControl(name string) bool {
+	switch name {
+	case "queue", "schedule", "reverb", "horizon":
+		return true
+	}
+	return false
+}
+
+// siteContainerRunning reads podman's cache, which sees podman's containers
+// only, so a site container on Apple's runtime is asked of Apple instead.
+func siteContainerRunning(name string) (bool, error) {
+	if podman.AppleUnitFn(name) {
+		return podman.ContainerRunning(name)
+	}
+	return podman.Cache.Running(name), nil
 }

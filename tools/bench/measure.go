@@ -225,6 +225,13 @@ func parsePSTime(s string) (time.Duration, error) {
 }
 
 func containerUsage() (map[string]usage, error) {
+	if config.AppleContainers() {
+		out, err := podman.AppleCmd("stats", "--no-stream", "--format", "json").Output()
+		if err != nil {
+			return nil, fmt.Errorf("container stats: %w", err)
+		}
+		return parseAppleUsage(out)
+	}
 	out, err := podman.Run("stats", "--no-stream", "--format", "json")
 	if err != nil {
 		return nil, err
@@ -252,6 +259,26 @@ func containerUsage() (map[string]usage, error) {
 			return nil, fmt.Errorf("podman stats %s: %w", r.Name, err)
 		}
 		res[r.Name] = usage{cpu: cpu, memMB: mb}
+	}
+	return res, nil
+}
+
+// parseAppleUsage reads Apple's stats, where each container is its own VM and
+// reports cumulative CPU in microseconds and memory in bytes.
+func parseAppleUsage(out []byte) (map[string]usage, error) {
+	var rows []struct {
+		ID      string `json:"id"`
+		CPUUsec int64  `json:"cpuUsageUsec"`
+		Mem     int64  `json:"memoryUsageBytes"`
+	}
+	if err := json.Unmarshal(out, &rows); err != nil {
+		return nil, fmt.Errorf("container stats: %w", err)
+	}
+	res := map[string]usage{}
+	for _, r := range rows {
+		if strings.HasPrefix(r.ID, "lerd-") {
+			res[r.ID] = usage{cpu: time.Duration(r.CPUUsec) * time.Microsecond, memMB: float64(r.Mem) / 1e6}
+		}
 	}
 	return res, nil
 }

@@ -23,7 +23,11 @@ func fakeSwitch(t *testing.T, savedBeforeFail bool, fail ...string) *[]string {
 		return true, nil
 	}
 	currentPHPRuntimeFn = func() (string, error) { return config.PHPRuntimeContainer, nil }
-	t.Cleanup(func() { switchPHPRuntimeFn, currentPHPRuntimeFn = origSwitch, origCurrent })
+	origApple := servicesOnAppleFn
+	servicesOnAppleFn = func() bool { return false }
+	t.Cleanup(func() {
+		switchPHPRuntimeFn, currentPHPRuntimeFn, servicesOnAppleFn = origSwitch, origCurrent, origApple
+	})
 	return &calls
 }
 

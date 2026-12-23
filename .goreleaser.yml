@@ -262,7 +262,8 @@ release:
   prerelease: auto
   replace_existing_artifacts: true
   # Only `lerd update` (and install.sh on WSL) downloads these, so their counts
-  # separate updates from installs and WSL from native Linux.
+  # separate updates from installs per archive, and WSL from native Linux.
+  # The names without an architecture serve binaries from before 2.1.0.
   extra_files:
     - glob: ./.github/release-marker.txt
       name_template: update-linux.txt
@@ -272,6 +273,22 @@ release:
       name_template: update-wsl.txt
     - glob: ./.github/release-marker.txt
       name_template: install-wsl.txt
+    - glob: ./.github/release-marker.txt
+      name_template: update-linux-amd64.txt
+    - glob: ./.github/release-marker.txt
+      name_template: update-linux-arm64.txt
+    - glob: ./.github/release-marker.txt
+      name_template: update-darwin-amd64.txt
+    - glob: ./.github/release-marker.txt
+      name_template: update-darwin-arm64.txt
+    - glob: ./.github/release-marker.txt
+      name_template: update-wsl-amd64.txt
+    - glob: ./.github/release-marker.txt
+      name_template: update-wsl-arm64.txt
+    - glob: ./.github/release-marker.txt
+      name_template: install-wsl-amd64.txt
+    - glob: ./.github/release-marker.txt
+      name_template: install-wsl-arm64.txt
   header: |
     ## Lerd {{ .Version }}
 

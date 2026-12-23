@@ -434,3 +434,13 @@ func LocalOverrideRefusal(key string) error {
 		LocalOverrideFile, key, LocalOverrideFile,
 	)
 }
+
+// LocalOwnsCustomWorker reports whether .lerd.local.yaml defines the custom
+// worker. A save to .lerd.yaml puts such an entry back, so it is edited there.
+func LocalOwnsCustomWorker(dir, name string) bool {
+	local, err := loadMapping(LocalOverridePath(dir))
+	if err != nil {
+		return false
+	}
+	return mappingValue(mappingValue(local, "custom_workers"), name) != nil
+}

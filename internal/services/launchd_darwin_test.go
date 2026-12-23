@@ -134,6 +134,7 @@ func TestAllUnitStates_ReadsOneListInsteadOfPrintPerUnit(t *testing.T) {
 // A container launcher that exited 0 with its container down is either crashed
 // or never ran, and only launchctl print tells those apart.
 func TestListedStatus_ContainerExitZeroDefersToPrint(t *testing.T) {
+	useTempHome(t)
 	plist := filepath.Join(t.TempDir(), "lerd-mysql.plist")
 	if err := os.WriteFile(plist, []byte("<string>/opt/homebrew/bin/podman</string><string>run</string>"), 0644); err != nil {
 		t.Fatal(err)

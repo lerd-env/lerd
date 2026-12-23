@@ -21,7 +21,7 @@ func TestMySQLStartsOutsideTheHostAppArmorPath(t *testing.T) {
 			t.Fatalf("resolve %s: %v", v.Tag, err)
 		}
 		out := GenerateCustomQuadlet(svc)
-		want := `Exec=sh -c "cp -f /usr/sbin/mysqld /usr/local/sbin/mysqld && exec docker-entrypoint.sh mysqld --basedir=/usr"`
+		want := `Exec=sh -c "cp -f /usr/sbin/mysqld /usr/local/sbin/mysqld 2>/dev/null; exec docker-entrypoint.sh mysqld --basedir=/usr"`
 		if !strings.Contains(out, want) {
 			t.Errorf("mysql %s quadlet does not move mysqld off /usr/sbin, got:\n%s", v.Tag, out)
 		}

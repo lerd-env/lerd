@@ -253,6 +253,12 @@ type GlobalConfig struct {
 		Exposed         bool `yaml:"exposed,omitempty"          mapstructure:"exposed"`
 		ServicesExposed bool `yaml:"services_exposed,omitempty" mapstructure:"services_exposed"`
 	} `yaml:"lan,omitempty" mapstructure:"lan"`
+	Container struct {
+		// Runtime picks what runs service containers on macOS: "podman" (default,
+		// one shared Podman Machine) or "apple" (one small VM per container).
+		// Read it through ContainerRuntimeMode().
+		Runtime string `yaml:"runtime,omitempty" mapstructure:"runtime"`
+	} `yaml:"container,omitempty" mapstructure:"container"`
 	Autostart struct {
 		// Disabled controls whether lerd boots itself at login. The
 		// zero value (false) means lerd autostarts as it always has:
@@ -1598,6 +1604,9 @@ func (c *GlobalConfig) SetNodeNvmDir(dir string) {
 
 // SaveGlobal writes the configuration to config.yaml.
 func SaveGlobal(cfg *GlobalConfig) error {
+	if binaryReplaced() {
+		return errReplacedBinary
+	}
 	if err := os.MkdirAll(ConfigDir(), 0755); err != nil {
 		return err
 	}
@@ -1605,6 +1614,11 @@ func SaveGlobal(cfg *GlobalConfig) error {
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
 		return err
+	}
+	if old, err := os.ReadFile(GlobalConfigFile()); err == nil {
+		if data, err = keepUnknownKeys(data, old, *cfg); err != nil {
+			return err
+		}
 	}
 	guardRealWrite(GlobalConfigFile())
 	if err := os.WriteFile(GlobalConfigFile(), data, 0644); err != nil {

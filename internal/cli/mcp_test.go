@@ -42,79 +42,6 @@ func TestEveryMCPActionIsDocumented(t *testing.T) {
 	}
 }
 
-func TestWriteGlobalAISkills_writesEveryClientFile(t *testing.T) {
-	home := t.TempDir()
-
-	if err := WriteGlobalAISkills(home, false); err != nil {
-		t.Fatalf("WriteGlobalAISkills: %v", err)
-	}
-
-	expect := []string{
-		filepath.Join(home, ".claude", "skills", "lerd", "SKILL.md"),
-		filepath.Join(home, ".claude", "skills", "lerd", "plugins.md"),
-		filepath.Join(home, ".cursor", "rules", "lerd.mdc"),
-		filepath.Join(home, ".junie", "guidelines.md"),
-	}
-	for _, path := range expect {
-		info, err := os.Stat(path)
-		if err != nil {
-			t.Fatalf("expected %s to exist: %v", path, err)
-		}
-		if info.Size() == 0 {
-			t.Errorf("%s is empty", path)
-		}
-	}
-
-	skill, err := os.ReadFile(filepath.Join(home, ".claude", "skills", "lerd", "SKILL.md"))
-	if err != nil {
-		t.Fatalf("read SKILL.md: %v", err)
-	}
-	if string(skill) != renderClaudeSkill() {
-		t.Errorf("SKILL.md content does not match renderClaudeSkill()")
-	}
-
-	rules, err := os.ReadFile(filepath.Join(home, ".cursor", "rules", "lerd.mdc"))
-	if err != nil {
-		t.Fatalf("read lerd.mdc: %v", err)
-	}
-	if string(rules) != renderCursorRules() {
-		t.Errorf("lerd.mdc content does not match renderCursorRules()")
-	}
-
-	guidelines, err := os.ReadFile(filepath.Join(home, ".junie", "guidelines.md"))
-	if err != nil {
-		t.Fatalf("read guidelines.md: %v", err)
-	}
-	if !strings.Contains(string(guidelines), "<!-- lerd:begin -->") {
-		t.Errorf("guidelines.md missing lerd block sentinel")
-	}
-	if !strings.Contains(string(guidelines), "<!-- lerd:end -->") {
-		t.Errorf("guidelines.md missing lerd end sentinel")
-	}
-}
-
-func TestWriteGlobalAISkills_idempotent(t *testing.T) {
-	home := t.TempDir()
-
-	if err := WriteGlobalAISkills(home, false); err != nil {
-		t.Fatalf("first call: %v", err)
-	}
-	if err := WriteGlobalAISkills(home, false); err != nil {
-		t.Fatalf("second call: %v", err)
-	}
-
-	guidelines, err := os.ReadFile(filepath.Join(home, ".junie", "guidelines.md"))
-	if err != nil {
-		t.Fatalf("read guidelines: %v", err)
-	}
-	if got := strings.Count(string(guidelines), "<!-- lerd:begin -->"); got != 1 {
-		t.Errorf("expected 1 lerd:begin sentinel, got %d", got)
-	}
-	if got := strings.Count(string(guidelines), "<!-- lerd:end -->"); got != 1 {
-		t.Errorf("expected 1 lerd:end sentinel, got %d", got)
-	}
-}
-
 func TestWriteGlobalAISkills_preservesExistingGuidelines(t *testing.T) {
 	home := t.TempDir()
 
@@ -135,11 +62,8 @@ func TestWriteGlobalAISkills_preservesExistingGuidelines(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read guidelines: %v", err)
 	}
-	if !strings.Contains(string(got), "Follow house style.") {
-		t.Errorf("existing guidelines content was dropped")
-	}
-	if !strings.Contains(string(got), "<!-- lerd:begin -->") {
-		t.Errorf("lerd block not appended")
+	if string(got) != existing {
+		t.Errorf("the user's own guidelines.md was changed:\n%s", got)
 	}
 }
 
@@ -207,7 +131,7 @@ func TestMCPGlobalConfigured_neverAsksClaude(t *testing.T) {
 	}
 }
 
-func TestWriteGlobalAISkills_replacesExistingLerdBlock(t *testing.T) {
+func TestWriteGlobalAISkills_removesTheOldLerdBlock(t *testing.T) {
 	home := t.TempDir()
 
 	guidelinesPath := filepath.Join(home, ".junie", "guidelines.md")
@@ -227,11 +151,8 @@ func TestWriteGlobalAISkills_replacesExistingLerdBlock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read guidelines: %v", err)
 	}
-	if strings.Contains(string(got), "stale lerd content") {
-		t.Errorf("stale lerd block was not replaced")
-	}
-	if !strings.Contains(string(got), "Lerd, a local PHP development environment") {
-		t.Errorf("fresh lerd block not written")
+	if strings.Contains(string(got), "lerd:begin") || !strings.Contains(string(got), "# guidelines") {
+		t.Errorf("the old lerd block should go and the rest stay, got:\n%s", got)
 	}
 }
 
@@ -285,11 +206,10 @@ func TestWriteProjectAISkills_writesAllArtefacts(t *testing.T) {
 		".gemini/settings.json",
 		".vscode/mcp.json",
 		".claude/skills/lerd/SKILL.md",
-		".cursor/rules/lerd.mdc",
-		".junie/guidelines.md",
-		"GEMINI.md",
-		"AGENTS.md",
-		".github/copilot-instructions.md",
+		".cursor/skills/lerd/SKILL.md",
+		".junie/skills/lerd/SKILL.md",
+		".agents/skills/lerd/SKILL.md",
+		".agents/skills/lerd/plugins.md",
 	}
 	for _, rel := range want {
 		info, err := os.Stat(filepath.Join(dir, rel))
@@ -393,7 +313,7 @@ func TestWriteProjectAISkills_skipsUnchangedFiles(t *testing.T) {
 	}
 
 	skill := filepath.Join(dir, ".claude", "skills", "lerd", "SKILL.md")
-	rules := filepath.Join(dir, ".cursor", "rules", "lerd.mdc")
+	rules := filepath.Join(dir, ".agents", "skills", "lerd", "SKILL.md")
 
 	oldSkillMtime := mtimeOrFail(t, skill)
 	oldRulesMtime := mtimeOrFail(t, rules)
@@ -408,7 +328,7 @@ func TestWriteProjectAISkills_skipsUnchangedFiles(t *testing.T) {
 		t.Errorf("SKILL.md was rewritten despite unchanged content (mtime changed from %v to %v)", oldSkillMtime, got)
 	}
 	if got := mtimeOrFail(t, rules); !got.Equal(oldRulesMtime) {
-		t.Errorf("lerd.mdc was rewritten despite unchanged content (mtime changed from %v to %v)", oldRulesMtime, got)
+		t.Errorf("the .agents skill was rewritten despite unchanged content (mtime changed from %v to %v)", oldRulesMtime, got)
 	}
 }
 
@@ -430,7 +350,7 @@ func TestWriteProjectAISkills_rewritesWhenContentChanges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
-	if string(got) != renderClaudeSkill() {
+	if string(got) != renderSkill() {
 		t.Errorf("stale SKILL.md was not refreshed")
 	}
 }
@@ -761,10 +681,8 @@ func TestSkillDescription_mentionsWorktrees(t *testing.T) {
 }
 
 func TestSkillDescription_mentionsBrowserErrors(t *testing.T) {
-	for name, d := range map[string]string{"skill": skillDescription, "cursor": cursorDescription} {
-		if !strings.Contains(d, "JavaScript errors") || !strings.Contains(d, "console warnings") {
-			t.Errorf("%s description should name JavaScript errors and console warnings so a broken page loads the skill", name)
-		}
+	if !strings.Contains(skillDescription, "JavaScript errors") || !strings.Contains(skillDescription, "console warnings") {
+		t.Error("skill description should name JavaScript errors and console warnings so a broken page loads the skill")
 	}
 }
 
@@ -798,7 +716,7 @@ func TestGlobalAISkills_followClaudeConfigDir(t *testing.T) {
 // TestRenderClaudeSkill_frontmatterIsValidYAML guards against unquoted colons
 // such as "MCP tools: run", which make strict YAML readers reject the skill.
 func TestRenderClaudeSkill_frontmatterIsValidYAML(t *testing.T) {
-	skill := renderClaudeSkill()
+	skill := renderSkill()
 	rest, ok := strings.CutPrefix(skill, "---\n")
 	if !ok {
 		t.Fatal("SKILL.md does not start with frontmatter")

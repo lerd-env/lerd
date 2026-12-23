@@ -51,18 +51,21 @@ func PodmanBin() string {
 // Cmd returns an exec.Cmd for podman with the given arguments, using PodmanBin()
 // so the binary is found even under launchd's restricted PATH.
 func Cmd(args ...string) *exec.Cmd {
-	return execCommand(PodmanBin(), args...)
+	bin, args := engineFor(args)
+	return execCommand(bin, args...)
 }
 
 // CmdContext is Cmd bound to a context, for callers that stream output or need
 // cancellation (log tailing, nginx -t with a timeout, container migration).
 func CmdContext(ctx context.Context, args ...string) *exec.Cmd {
-	return execCommandContext(ctx, PodmanBin(), args...)
+	bin, args := engineFor(args)
+	return execCommandContext(ctx, bin, args...)
 }
 
 // Run executes podman with the given arguments and returns stdout.
 func Run(args ...string) (string, error) {
-	cmd := execCommand(PodmanBin(), args...)
+	bin, args := engineFor(args)
+	cmd := execCommand(bin, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -85,6 +88,9 @@ func RunSilent(args ...string) error {
 // stored and doesn't force a needless re-pull. PlatformImage is identity for
 // every other image and platform.
 func ImageExists(image string) bool {
+	if appleContainersFn() {
+		return AppleCmd("image", "inspect", PlatformImage(image)).Run() == nil
+	}
 	return RunSilent("image", "exists", PlatformImage(image)) == nil
 }
 
@@ -94,6 +100,9 @@ func ImageExists(image string) bool {
 // list digest used by Docker Hub for multi-arch images). Returns nil when
 // the image isn't present locally.
 func LocalImageDigest(image string) []string {
+	if appleContainersFn() {
+		return appleImageDigest(image)
+	}
 	out, err := Run("image", "inspect", image, "--format", "{{.Digest}}|{{range .RepoDigests}}{{.}} {{end}}")
 	if err != nil {
 		return nil
@@ -140,6 +149,9 @@ func runPull(image string, stdout, stderr io.Writer) error {
 		return nil
 	}
 	cmd := Cmd(pullArgs(image)...)
+	if appleContainersFn() {
+		cmd = AppleCmd(applePullArgs(image)...)
+	}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
@@ -302,6 +314,9 @@ func ServiceVersionLabel(image string) string {
 
 // ContainerRunning returns true if the named container is running.
 func ContainerRunning(name string) (bool, error) {
+	if AppleUnitFn(name) {
+		return AppleStateFn(name) == "active", nil
+	}
 	if _, running, listed := memoRunID(name); running || listed {
 		return running, nil
 	}
@@ -327,6 +342,9 @@ func ContainerImageID(name string) string {
 // apart from a podman that could not be asked: known is false when inspect
 // failed for any reason other than the container not existing.
 func ContainerRunningKnown(name string) (running, known bool) {
+	if AppleUnitFn(name) {
+		return AppleStateFn(name) == "active", true
+	}
 	out, err := Run("inspect", "--format={{.State.Running}}", name)
 	if err != nil {
 		return false, strings.Contains(err.Error(), "no such")
@@ -339,6 +357,9 @@ func ContainerRunningKnown(name string) (running, known bool) {
 // Used to tell whether a bind-mounted config file has been rewritten since the
 // container booted, i.e. whether it is running stale config.
 func ContainerStartedAt(name string) (time.Time, bool) {
+	if AppleUnitFn(name) {
+		return AppleStartedAtFn(name)
+	}
 	// Render StartedAt via its .Format method: the bare {{.State.StartedAt}} emits
 	// Go's time.String() ("2006-01-02 15:04:05 -0700 MST"), not RFC3339, which does
 	// not round-trip through time.Parse.
@@ -359,6 +380,9 @@ func ContainerStartedAt(name string) (time.Time, bool) {
 
 // ContainerExists returns true if the named container exists (running or not).
 func ContainerExists(name string) (bool, error) {
+	if AppleUnitFn(name) {
+		return AppleStateFn(name) != "inactive", nil
+	}
 	_, err := Run("inspect", "--format={{.Name}}", name)
 	if err != nil {
 		return false, nil

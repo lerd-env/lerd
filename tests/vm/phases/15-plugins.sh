@@ -15,7 +15,7 @@ SHARE_BINARY=$HOME/.local/bin/lerd-vmshare-test
 
 # A run left half way leaves plugins, a service and a catalog server behind.
 cleanup() {
-	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare vmmail vmproc vmsite vmweb; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
+	for p in vmplug vmcopy vmbroken vmsvc vmcat vmnew vmsched vmterm vmshare vmmail vmproc vmsite vmweb vmbak; do lerd plugin remove "$p" </dev/null >/dev/null 2>&1; done
 	rm -f "$SHARE_BINARY"
 	if [ -d "$PROJECTS/vmsitegone" ]; then
 		(cd "$PROJECTS/vmsitegone" && lerd unlink </dev/null >/dev/null 2>&1)
@@ -71,6 +71,10 @@ host=$(site_host "$SITE_DIR")
 name=$(site_name "$SITE_DIR")
 check_out "15.7 the site.linked hook wrote to the plugin's data folder" "site\.linked .*\"site\":\"$name\"" cat "$DATA/vmplug/events.log"
 check_out "15.7 the hook's run is logged as ok" 'site\.linked bin/on-event: ok' cat "$DATA/vmplug/hooks.log"
+check_out "15.32 [partial] the dashboard serves a file from the plugin's data folder as a download" 'attachment; filename=events\.log' \
+	curl -fsS -D - -o /dev/null "$UI/api/plugin-files/vmplug?path=events.log"
+check_out "15.32 [partial] and refuses a path that climbs out of it" '^400$' \
+	curl -s -o /dev/null -w '%{http_code}' "$UI/api/plugin-files/vmplug?path=../plugins/vmplug/plugin.yaml"
 
 check_out "15.2 the CLI command gets the site inside the project" "Hello from vmplug, $name! \(via cli\)" \
 	bash -c "cd '$SITE_DIR' && lerd vmplug:greet"
@@ -80,9 +84,15 @@ check_out "15.4 the MCP tool is listed" '"name":"vmplug_greet"' mcp_tools
 check_out "15.4 the MCP tool answers" "Hello from vmplug, $name! \(via mcp\)" mcp_call vmplug_greet "{\"site\":\"$name\"}"
 check_out "15.5 [partial] the plugin MCP tool returns the guide" 'Building a lerd plugin' mcp_call plugin '{"action":"guide"}'
 
+# An AGENTS.md an older lerd wrote its whole guide into, beside the user's own notes.
+printf '# house rules\n\n<!-- lerd:begin -->\nold lerd guide\n<!-- lerd:end -->\n' >"$SITE_DIR/AGENTS.md"
 check "15.6 [partial] lerd mcp:inject runs in the project" lerd mcp:inject --path "$SITE_DIR"
 check "15.6 [partial] plugins.md sits beside lerd's skill" test -s "$SITE_DIR/.claude/skills/lerd/plugins.md"
 check "15.6 [partial] the plugin's own skill is written" test -s "$SITE_DIR/.claude/skills/lerd-vmplug/SKILL.md"
+check "15.34 [partial] Codex, Gemini and Copilot get the skill in .agents" test -s "$SITE_DIR/.agents/skills/lerd/SKILL.md"
+check "15.34 [partial] lerd's old block leaves AGENTS.md" bash -c "! grep -q 'lerd:begin' '$SITE_DIR/AGENTS.md'"
+check "15.34 the user's own AGENTS.md text stays" grep -q 'house rules' "$SITE_DIR/AGENTS.md"
+rm -f "$SITE_DIR/AGENTS.md"
 
 (cd "$SITE_DIR" && lerd plugin page vmplug on </dev/null >/dev/null 2>&1)
 check_out "15.8 the page script is in the site's HTML" '_lerd/plugins/vmplug/page\.js' curl -s "http://$host/"
@@ -454,6 +464,29 @@ check "15.29 and leaves the first site's running" siteproc_up "$name"
 rm -rf "${gone:?}"
 check "15.29 [partial] removing the plugin" lerd plugin remove vmsite
 check "15.29 stops the site's process" wait_for 15 siteproc_down "$name"
+
+# A backup plugin round-trips a bucket through lerd's own export and import
+# with its token, never touching the service's files.
+write_plugin "$W/vmbak" $'api_version: 1\nname: vmbak\ncommands:\n  - {name: bak, usage: round-trip a bucket, run: bin/bak}\n' bin/bak '#!/bin/sh
+set -e
+H="X-Lerd-Plugin-Token: $LERD_API_TOKEN"
+B="$LERD_API_URL/api/entities/rustfs/buckets"
+cd "$LERD_PLUGIN_DATA" && rm -rf seed && mkdir seed && echo kept >seed/vm-backup.txt
+tar -C seed -czf seed.tar.gz .
+curl -fsS -H "$H" -F name=vmbaksrc -F file=@seed.tar.gz "$B/import" | grep -q "\"ok\":true"
+curl -fsS -H "$H" -o out.tar.gz "$B/export?name=vmbaksrc"
+curl -fsS -H "$H" -F name=vmbakcopy -F file=@out.tar.gz "$B/import" | grep -q "\"ok\":true"
+curl -fsS -H "$H" -o copy.tar.gz "$B/export?name=vmbakcopy"
+tar -xzOf copy.tar.gz ./vm-backup.txt
+'
+check "15.33 [partial] rustfs starts" bash -c "lerd service start rustfs </dev/null"
+check "15.33 [partial] rustfs answers" wait_for 60 curl -sf -o /dev/null "$UI/rustfs/console/"
+check "15.33 [partial] a backup plugin installs" lerd plugin install "$W/vmbak"
+check_out "15.33 it exports a bucket and imports it into a new one with its token" '^kept$' lerd vmbak:bak
+for b in vmbaksrc vmbakcopy; do
+	curl -s -X POST -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' -d "{\"name\":\"$b\"}" "$UI/api/entities/rustfs/buckets/delete" >/dev/null
+done
+lerd plugin remove vmbak </dev/null >/dev/null 2>&1
 
 check "15.19 [partial] lerd plugin remove takes the plugin away" lerd plugin remove vmplug
 check "15.19 its data folder is kept" test -s "$DATA/vmplug/events.log"

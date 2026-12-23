@@ -94,6 +94,12 @@ func rewriteEnvForHostProxy(updates map[string]string, serviceNames []string) {
 	applyHostProxyEnvWithPorts(updates, containerToHost, serviceContainerPort, serviceHostPorts)
 }
 
+// LoopbackServiceEnv rewrites one service's suggested env the way a site
+// served from the host gets it: 127.0.0.1 and the published port.
+func LoopbackServiceEnv(env map[string]string, service string) {
+	rewriteEnvForHostProxy(env, []string{service})
+}
+
 // loopbackServiceNames lists the services whose container port must be mapped
 // to the published host port. Every known service is included, not just the
 // ones a .lerd.yaml declares: a project without that file still has a DSN

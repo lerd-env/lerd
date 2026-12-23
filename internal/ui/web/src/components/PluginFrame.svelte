@@ -1,6 +1,6 @@
 <script lang="ts">
   import { apiUrl } from '$lib/api';
-  import { answerPluginRequest, openPluginTerminal, pluginDiffRequest, pluginMaximizeRequest, pluginEditRequest, pluginTheme, type PluginDiff, type PluginEdit } from '$lib/pluginBridge';
+  import { answerPluginDownload, answerPluginRequest, openPluginTerminal, pluginDiffRequest, pluginMaximizeRequest, pluginEditRequest, pluginTheme, type PluginDiff, type PluginEdit } from '$lib/pluginBridge';
   import PluginDiffModal from './PluginDiffModal.svelte';
   import { locale } from '$stores/locale';
 
@@ -83,6 +83,7 @@
         frame?.contentWindow?.postMessage({ type: 'lerd:maximized', on: max }, '*');
         return;
       }
+      if (answerPluginDownload(e, plugin, frame?.contentWindow)) return;
       const terminal = openPluginTerminal(e, plugin, frame?.contentWindow);
       if (terminal) {
         terminals.push(terminal);

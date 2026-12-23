@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { pluginApiPath, answerPluginRequest, pluginTheme, pluginDiffRequest, pluginEditRequest, openPluginTerminal, pluginMaximizeRequest } from './pluginBridge';
+import { pluginApiPath, answerPluginRequest, pluginTheme, pluginDiffRequest, pluginEditRequest, openPluginTerminal, pluginMaximizeRequest, answerPluginDownload } from './pluginBridge';
 
 describe('pluginApiPath', () => {
   it('keeps a plugin inside its own endpoints', () => {
@@ -260,5 +260,45 @@ describe('pluginMaximizeRequest', () => {
     expect(pluginMaximizeRequest(msg({ type: 'lerd:maximize', on: true }, {} as Window), win)).toBeNull();
     expect(pluginMaximizeRequest(msg({ type: 'lerd:api', on: true }), win)).toBeNull();
     expect(pluginMaximizeRequest(msg({ type: 'lerd:maximize', on: 'yes' }), win)).toBeNull();
+  });
+});
+
+describe('answerPluginDownload', () => {
+  function frame() {
+    return { postMessage: vi.fn() } as unknown as Window & { postMessage: ReturnType<typeof vi.fn> };
+  }
+  const ask = (win: Window, data: unknown) => ({ source: win, data }) as unknown as MessageEvent;
+
+  it('checks the file, then hands it to the browser as a download of its own plugin', async () => {
+    const win = frame();
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    const save = vi.fn();
+    const handled = answerPluginDownload(ask(win, { type: 'lerd:download', id: 3, path: 'archives/a b.tar' }), 'backup', win, fetcher, save);
+    expect(handled).toBe(true);
+    await vi.waitFor(() => expect(save).toHaveBeenCalled());
+    expect(fetcher).toHaveBeenCalledWith('/api/plugin-files/backup?path=archives%2Fa%20b.tar', { method: 'HEAD' });
+    expect(save).toHaveBeenCalledWith('/api/plugin-files/backup?path=archives%2Fa%20b.tar');
+    expect(win.postMessage).toHaveBeenCalledWith({ type: 'lerd:download:opened', id: 3 }, '*');
+    expect(win.postMessage).toHaveBeenCalledWith({ type: 'lerd:download:result', id: 3, ok: true }, '*');
+  });
+
+  it('reports a refused file back to the page and saves nothing', async () => {
+    const win = frame();
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
+    const save = vi.fn();
+    answerPluginDownload(ask(win, { type: 'lerd:download', id: 4, path: 'gone.tar' }), 'backup', win, fetcher, save);
+    await vi.waitFor(() =>
+      expect(win.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'lerd:download:result', id: 4, ok: false }), '*')
+    );
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('ignores other windows and malformed requests', () => {
+    const fetcher = vi.fn();
+    const win = frame();
+    expect(answerPluginDownload(ask(frame(), { type: 'lerd:download', id: 1, path: 'a' }), 'backup', win, fetcher)).toBe(false);
+    expect(answerPluginDownload(ask(win, { type: 'lerd:download', id: 1, path: 42 }), 'backup', win, fetcher)).toBe(false);
+    expect(answerPluginDownload(ask(win, { type: 'lerd:download', id: 1, path: '' }), 'backup', win, fetcher)).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });

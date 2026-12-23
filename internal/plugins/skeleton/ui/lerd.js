@@ -5,6 +5,7 @@ window.lerd = (() => {
   const pending = new Map();
   const edits = new Map();
   const terminals = new Map();
+  const downloads = new Map();
   let maximizing = null;
   let next = 0;
 
@@ -22,6 +23,12 @@ window.lerd = (() => {
       terminals.delete(msg.id);
       clearTimeout(term.timer);
       return term.resolve(e.ports[0]);
+    }
+    const dl = downloads.get(msg.id);
+    if (dl && msg.type === 'lerd:download:opened') return clearTimeout(dl.timer);
+    if (dl && msg.type === 'lerd:download:result') {
+      downloads.delete(msg.id);
+      return msg.ok ? dl.resolve() : dl.reject(new Error(msg.error || 'download refused'));
     }
     const ed = edits.get(msg.id);
     if (ed && msg.type === 'lerd:edit:opened') return clearTimeout(ed.timer);
@@ -104,6 +111,20 @@ window.lerd = (() => {
         }, 1500);
         terminals.set(id, { resolve, timer });
         window.parent.postMessage({ type: 'lerd:terminal', id, path: path + sep + 'cols=' + cols + '&rows=' + rows }, '*');
+      });
+    },
+    // Saves a file from this plugin's data directory, path relative to it,
+    // through the browser's download, so the user picks where it goes. An
+    // older lerd never answers, so it rejects after a moment.
+    download(path) {
+      const id = ++next;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          downloads.delete(id);
+          reject(new Error('this lerd cannot download plugin files'));
+        }, 1500);
+        downloads.set(id, { resolve, reject, timer });
+        window.parent.postMessage({ type: 'lerd:download', id, path }, '*');
       });
     },
     // Opens a file in the dashboard's editor and resolves with the saved text,

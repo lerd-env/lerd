@@ -354,6 +354,27 @@ func TestOnHost_staysUntilPlaceMovesIt(t *testing.T) {
 	}
 }
 
+// On Apple's runtime container nginx could reach no container at all, so a
+// site that needs it cannot pull nginx back off the host.
+func TestPlace_refusesContainerNginxOnApple(t *testing.T) {
+	hostModeLegs(t)
+	cfg, _ := config.LoadGlobal()
+	cfg.Container.Runtime = config.ContainerRuntimeApple
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !config.AppleContainers() {
+		t.Skip("Apple containers exist only on Apple silicon macOS")
+	}
+	custom := config.Site{Name: "custom", Domains: []string{"custom.test"}, Path: "/srv/custom", ContainerPort: 3000}
+	if err := config.SaveSites(&config.SiteRegistry{Sites: []config.Site{custom}}); err != nil {
+		t.Fatal(err)
+	}
+	if moved, err := Place(); err == nil || moved || !OnHost() {
+		t.Errorf("Place() = %v, %v, OnHost() = %v; want a refusal that keeps nginx on the host", moved, err, OnHost())
+	}
+}
+
 // A FrankenPHP site no longer keeps nginx in its container: the host's nginx
 // proxies to the loopback port its container is published on.
 func TestHostMode_FrankenPHPProxiesToItsLoopbackPort(t *testing.T) {

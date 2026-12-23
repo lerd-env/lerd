@@ -280,6 +280,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/plugin-revocations", withCORS(handlePluginRevocations))
 	mux.HandleFunc("/api/plugins/", withCORS(handlePluginAPI))
 	mux.HandleFunc("/plugins/", withCORS(handlePluginUI))
+	mux.HandleFunc("/api/plugin-files/", withCORS(handlePluginFile))
 	mux.HandleFunc("/api/plugin-manager", withCORS(handlePluginManager))
 	mux.HandleFunc("/api/plugin-manager/", withCORS(handlePluginManager))
 	mux.HandleFunc("/api/page-plugins", withCORS(publishAfter(handlePagePlugins, eventbus.KindSites)))
@@ -425,6 +426,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/settings/mcp", withCORS(handleSettingsMCP))
 	mux.HandleFunc("/api/settings/worker-mode", withCORS(handleSettingsWorkerMode))
 	mux.HandleFunc("/api/settings/php-runtime", withCORS(handleSettingsPHPRuntime))
+	mux.HandleFunc("/api/settings/container-runtime", withCORS(publishAfter(handleSettingsContainerRuntime, eventbus.KindServices, eventbus.KindStatus)))
 	mux.HandleFunc("/api/settings/php-ondemand", withCORS(handleSettingsPHPOnDemand))
 	mux.HandleFunc("/api/settings/idle-suspend", withCORS(publishAfter(handleSettingsIdleSuspend, eventbus.KindSites)))
 	mux.HandleFunc("/api/settings/dns-upstream", withCORS(handleSettingsDNSUpstream))
@@ -444,6 +446,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/stats", withCORS(handleStats))
 	mux.HandleFunc("/api/stats/history", withCORS(handleStatsHistory))
 	mux.HandleFunc("/api/disk", withCORS(handleDisk))
+	mux.HandleFunc("/api/disk/podman-vm", withCORS(handleDiskPodmanVM))
 	mux.HandleFunc("/api/xdebug/", withCORS(publishAfter(handleXdebugAction, eventbus.KindStatus)))
 	mux.HandleFunc("/api/lerd/start", withCORS(handleLerdStart))
 	mux.HandleFunc("/api/idle/services-suggestion", withCORS(handleIdleServicesSuggestion))
@@ -973,6 +976,49 @@ type WorkerStatus struct {
 	Unreachable bool `json:"unreachable,omitempty"`
 }
 
+// siteWorkerDef finds a worker in the site's framework, or in the project's
+// custom_workers when it has none, as on a custom container site.
+func siteWorkerDef(framework, path, name string) (config.FrameworkWorker, bool) {
+	if fw, ok := config.GetFrameworkForDir(framework, path); ok {
+		w, ok := fw.Workers[name]
+		return w, ok
+	}
+	proj, err := config.LoadProjectConfig(path)
+	if err != nil || proj == nil {
+		return config.FrameworkWorker{}, false
+	}
+	w, ok := proj.CustomWorkers[name]
+	// It is the project's, so a host: true command still asks for approval.
+	w.ProjectOrigin = true
+	return w, ok
+}
+
+// CustomWorkerDef is what the dashboard edits of a project's own worker.
+type CustomWorkerDef struct {
+	Label   string `json:"label,omitempty"`
+	Command string `json:"command"`
+}
+
+func customWorkerDefs(sitePath string) map[string]CustomWorkerDef {
+	proj, err := config.LoadProjectConfig(sitePath)
+	if err != nil || proj == nil || len(proj.CustomWorkers) == 0 {
+		return nil
+	}
+	out := make(map[string]CustomWorkerDef, len(proj.CustomWorkers))
+	for name, w := range proj.CustomWorkers {
+		// The dashboard edits only what .lerd.yaml owns and what has no other
+		// gear: a tunable worker's gear opens its options.
+		if siteinfo.HasOwnControl(name) || w.TuneCommand != "" || config.LocalOwnsCustomWorker(sitePath, name) {
+			continue
+		}
+		out[name] = CustomWorkerDef{Label: w.Label, Command: w.Command}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // workerStatuses maps siteinfo's worker states to their JSON form.
 func workerStatuses(workers []siteinfo.WorkerInfo) []WorkerStatus {
 	var out []WorkerStatus
@@ -1101,10 +1147,13 @@ type SiteResponse struct {
 	// lets a project change, so the dashboard can offer the same knobs the
 	// `lerd <worker>:start` flags expose. Only tunable workers appear.
 	WorkerOptions map[string][]config.WorkerTuneOption `json:"worker_options,omitempty"`
-	HasAppLogs    bool                                 `json:"has_app_logs"`
-	HasFavicon    bool                                 `json:"has_favicon"`
-	HasEnv        bool                                 `json:"has_env"`
-	Paused        bool                                 `json:"paused"`
+	// CustomWorkers are the workers the project added in .lerd.yaml, which the
+	// dashboard can edit and remove; framework workers are not in it.
+	CustomWorkers map[string]CustomWorkerDef `json:"custom_workers,omitempty"`
+	HasAppLogs    bool                       `json:"has_app_logs"`
+	HasFavicon    bool                       `json:"has_favicon"`
+	HasEnv        bool                       `json:"has_env"`
+	Paused        bool                       `json:"paused"`
 	// Pinned excludes the site from idle-suspend (kept always-warm).
 	Pinned bool `json:"pinned,omitempty"`
 	// HiddenWhileStreaming marks a site hidden through its workspace or group
@@ -1436,6 +1485,7 @@ func buildSites() ([]SiteResponse, error) {
 			FrameworkWorkers:     fwWorkers,
 			PluginProcesses:      pluginProcs,
 			WorkerOptions:        e.WorkerOptions,
+			CustomWorkers:        customWorkerDefs(e.Path),
 			HasAppLogs:           e.HasAppLogs,
 			HasFavicon:           e.HasFavicon,
 			HasEnv:               siteHasEnv(e.FrameworkName, e.Path),
@@ -1832,6 +1882,12 @@ func buildServiceResponseWithPortList(services map[string]config.ServiceConfig, 
 			v = strings.ReplaceAll(v, "{{site_testing}}", handle+config.TestingDBSuffix)
 			envMap[parts[0]] = v
 		}
+	}
+
+	// Native PHP serves every site from the host, so the env a site gets names
+	// 127.0.0.1 and the published port, not the container's name and port.
+	if cfg, err := config.LoadGlobal(); err == nil && cfg.PHPRuntimeMode() == config.PHPRuntimeNative {
+		loopbackServiceEnvFn(envMap, name)
 	}
 
 	hostPort := effectiveHostPort(services, name, presetPorts)
@@ -5153,6 +5209,52 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		// lerd-<wname>-<site>-<wtBase> instead of the parent's lerd-<wname>-<site>.
 		if strings.HasPrefix(action, "worker:") {
 			parts := strings.SplitN(action, ":", 3)
+			// Adding, editing and removing a worker sets a command lerd runs.
+			isWorkerWrite := (len(parts) == 2 && parts[1] == "add") || (len(parts) == 3 && (parts[2] == "edit" || parts[2] == "remove"))
+			if isWorkerWrite && !hasHostActionAuthority(r) {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			if len(parts) == 2 && parts[1] == "add" {
+				var body struct{ Name, Label, Command string }
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					writeJSON(w, SiteActionResponse{Error: "invalid request body"})
+					return
+				}
+				// Those names get their own control, which has no gear to edit them with.
+				if siteinfo.HasOwnControl(body.Name) {
+					writeJSON(w, SiteActionResponse{Error: fmt.Sprintf("%q is a name lerd keeps for its own worker control, pick another", body.Name)})
+					return
+				}
+				if err := cli.AddProjectWorker(site.Name, site.Path, body.Name, body.Label, body.Command); err != nil {
+					writeJSON(w, SiteActionResponse{Error: err.Error()})
+					return
+				}
+				writeJSON(w, SiteActionResponse{OK: true})
+				return
+			}
+			if len(parts) == 3 && parts[2] == "edit" {
+				var body struct{ Label, Command string }
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					writeJSON(w, SiteActionResponse{Error: "invalid request body"})
+					return
+				}
+				phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
+				if err := cli.UpdateProjectWorker(site.Name, site.Path, phpVersion, parts[1], body.Label, body.Command); err != nil {
+					writeJSON(w, SiteActionResponse{Error: err.Error()})
+					return
+				}
+				writeJSON(w, SiteActionResponse{OK: true})
+				return
+			}
+			if len(parts) == 3 && parts[2] == "remove" {
+				if err := cli.RemoveProjectWorker(site, parts[1]); err != nil {
+					writeJSON(w, SiteActionResponse{Error: err.Error()})
+					return
+				}
+				writeJSON(w, SiteActionResponse{OK: true})
+				return
+			}
 			// worker:{name}:options saves the values for the worker's
 			// tune_command placeholders to .lerd.yaml and restarts it if running.
 			if len(parts) == 3 && parts[2] == "options" {
@@ -5260,15 +5362,9 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 						cli.RecordWorkerStopped(site, workerName)
 					}
 				} else {
-					fwN := site.Framework
-					fw, ok := config.GetFrameworkForDir(fwN, targetPath)
-					if !ok || fw.Workers == nil {
-						writeJSON(w, SiteActionResponse{Error: "framework has no workers defined"})
-						return
-					}
-					worker, ok := fw.Workers[workerName]
+					worker, ok := siteWorkerDef(site.Framework, targetPath, workerName)
 					if !ok {
-						writeJSON(w, SiteActionResponse{Error: "worker " + workerName + " not defined for this framework"})
+						writeJSON(w, SiteActionResponse{Error: "worker " + workerName + " not defined for this site"})
 						return
 					}
 					phpVersion := phpPkg.SiteVersion(targetPath, site.PHPVersion)
@@ -5840,6 +5936,9 @@ const errFeedbackBusy = "another operation is streaming its output; try again on
 // applyPHPRuntimeFn is cli.ApplyPHPRuntime; a seam so tests switch nothing.
 var applyPHPRuntimeFn = cli.ApplyPHPRuntime
 
+// loopbackServiceEnvFn is the seam tests override.
+var loopbackServiceEnvFn = cli.LoopbackServiceEnv
+
 func handleNodeVersionStatuses(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, lerdNode.Statuses(r.Context()))
 }
@@ -5951,7 +6050,7 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pr, pw := io.Pipe()
-	cmd := podman.CmdContext(streamCtx, "logs", "-f", "--tail", tail, container)
+	cmd := podman.UnitCmdContext(streamCtx, container, "logs", "-f", "--tail", tail, container)
 	cmd.Stdout = pw
 	cmd.Stderr = pw
 
@@ -5996,8 +6095,10 @@ type SettingsResponse struct {
 	WorkerExecMode            string   `json:"worker_exec_mode"`
 	WorkerModeApplies         bool     `json:"worker_mode_applies"` // true on macOS only
 	PHPRuntime                string   `json:"php_runtime"`
-	PHPRuntimeApplies         bool     `json:"php_runtime_applies"`   // macOS only, both architectures
-	PHPRuntimeSwitching       bool     `json:"php_runtime_switching"` // a switch is running; every red row below is transient
+	PHPRuntimeApplies         bool     `json:"php_runtime_applies"`       // macOS only, both architectures
+	PHPRuntimeSwitching       bool     `json:"php_runtime_switching"`     // a switch is running; every red row below is transient
+	ContainerRuntime          string   `json:"container_runtime"`         // podman or apple
+	ContainerRuntimeApplies   bool     `json:"container_runtime_applies"` // Apple silicon macOS only
 	IdleSuspendEnabled        bool     `json:"idle_suspend_enabled"`
 	IdleSuspendTimeoutMinutes int      `json:"idle_suspend_timeout_minutes"`
 	IdleSuspendServices       bool     `json:"idle_suspend_services"`
@@ -6052,6 +6153,8 @@ func handleSettings(w http.ResponseWriter, _ *http.Request) {
 		PHPRuntime:                cfg.PHPRuntimeMode(),
 		PHPRuntimeSwitching:       config.RuntimeSwitchInProgress(),
 		PHPRuntimeApplies:         nativeRuntimeApplies(runtime.GOOS, runtime.GOARCH),
+		ContainerRuntime:          cfg.ContainerRuntimeMode(),
+		ContainerRuntimeApplies:   containerRuntimeApplies(runtime.GOOS, runtime.GOARCH),
 		WorkerModeApplies:         platform.Current.WorkerModes,
 		IdleSuspendEnabled:        idleEnabled,
 		IdleSuspendTimeoutMinutes: idleMinutes,

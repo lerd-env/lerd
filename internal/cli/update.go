@@ -134,7 +134,7 @@ func runUpdate(currentVersion string, beta bool) error {
 	backupBinary(self, currentVersion)
 
 	dl := feedback.Start("downloading lerd v" + lat)
-	extracted, cleanup, err := downloadReleaseBinary(latest)
+	extracted, cleanup, err := downloadUpdate(latest)
 	if err != nil {
 		dl.Fail(err)
 		return err
@@ -631,8 +631,11 @@ func mcpEnabledGlobally(home string) bool {
 // every settings load without starting a process.
 func MCPGlobalConfigured(home string) bool {
 	markers := []string{
-		globalContextPath(home, filepath.Join(".claude", "skills", "lerd", "SKILL.md")),
-		filepath.Join(home, ".cursor", "rules", "lerd.mdc"),
+		globalContextPath(home, filepath.Join(claudeSkills, "lerd", "SKILL.md")),
+		filepath.Join(home, cursorSkills, "lerd", "SKILL.md"),
+		filepath.Join(home, junieSkills, "lerd", "SKILL.md"),
+		filepath.Join(home, agentsSkills, "lerd", "SKILL.md"),
+		filepath.Join(home, ".cursor", "rules", "lerd.mdc"), // written by an older lerd
 	}
 	for _, p := range markers {
 		if _, err := os.Stat(p); err == nil {
@@ -681,13 +684,13 @@ func downloadReleaseBinary(version string) (string, func(), error) {
 }
 
 // updateMarkerAsset names the release asset only `lerd update` fetches. Its
-// GitHub download count separates updates from new installs, per platform,
-// since native Linux and WSL download the same archive.
-func updateMarkerAsset(goos string, wsl bool) string {
+// GitHub download count separates updates from new installs per archive, and
+// native Linux from WSL, which download the same one.
+func updateMarkerAsset(goos, goarch string, wsl bool) string {
 	if wsl {
-		return "update-wsl.txt"
+		goos = "wsl"
 	}
-	return "update-" + goos + ".txt"
+	return "update-" + goos + "-" + goarch + ".txt"
 }
 
 // downloadArchive fetches the release archive, trying each download base in
@@ -700,22 +703,38 @@ func downloadArchive(ver, filename, archive string) error {
 			errs = append(errs, fmt.Sprintf("%s: %v", url, err))
 			continue
 		}
-		fetchUpdateMarker(fmt.Sprintf("%s/v%s/%s", base, ver, updateMarkerAsset(runtime.GOOS, platform.Current.WindowsSide)))
 		return nil
 	}
 	return fmt.Errorf("download failed: %s", strings.Join(errs, "; "))
 }
 
-// fetchUpdateMarker requests the marker and ignores every outcome: a release
-// cut before the marker existed has none, and counting must never block an update.
-func fetchUpdateMarker(url string) {
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Get(url)
-	if err != nil {
-		return
+// downloadUpdate downloads the release lerd update moves to and counts it with
+// the update marker. Restoring lerd.exe downloads the same archive uncounted.
+func downloadUpdate(version string) (string, func(), error) {
+	extracted, cleanup, err := downloadReleaseBinary(version)
+	if err == nil {
+		fetchUpdateMarker(version)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	return extracted, cleanup, err
+}
+
+// fetchUpdateMarker requests the marker from each base until one serves it and
+// ignores every failure: a release cut before the marker existed has none, and
+// counting must never block an update.
+func fetchUpdateMarker(version string) {
+	client := &http.Client{Timeout: 5 * time.Second}
+	asset := updateMarkerAsset(runtime.GOOS, runtime.GOARCH, platform.Current.WindowsSide)
+	for _, base := range githubDownloadBases() {
+		resp, err := client.Get(fmt.Sprintf("%s/v%s/%s", base, stripV(version), asset))
+		if err != nil {
+			continue
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode < 300 {
+			return
+		}
+	}
 }
 
 // isHomebrewManaged reports whether the resolved binary path lives inside a
