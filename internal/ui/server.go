@@ -976,6 +976,49 @@ type WorkerStatus struct {
 	Unreachable bool `json:"unreachable,omitempty"`
 }
 
+// siteWorkerDef finds a worker in the site's framework, or in the project's
+// custom_workers when it has none, as on a custom container site.
+func siteWorkerDef(framework, path, name string) (config.FrameworkWorker, bool) {
+	if fw, ok := config.GetFrameworkForDir(framework, path); ok {
+		w, ok := fw.Workers[name]
+		return w, ok
+	}
+	proj, err := config.LoadProjectConfig(path)
+	if err != nil || proj == nil {
+		return config.FrameworkWorker{}, false
+	}
+	w, ok := proj.CustomWorkers[name]
+	// It is the project's, so a host: true command still asks for approval.
+	w.ProjectOrigin = true
+	return w, ok
+}
+
+// CustomWorkerDef is what the dashboard edits of a project's own worker.
+type CustomWorkerDef struct {
+	Label   string `json:"label,omitempty"`
+	Command string `json:"command"`
+}
+
+func customWorkerDefs(sitePath string) map[string]CustomWorkerDef {
+	proj, err := config.LoadProjectConfig(sitePath)
+	if err != nil || proj == nil || len(proj.CustomWorkers) == 0 {
+		return nil
+	}
+	out := make(map[string]CustomWorkerDef, len(proj.CustomWorkers))
+	for name, w := range proj.CustomWorkers {
+		// The dashboard edits only what .lerd.yaml owns and what has no other
+		// gear: a tunable worker's gear opens its options.
+		if siteinfo.HasOwnControl(name) || w.TuneCommand != "" || config.LocalOwnsCustomWorker(sitePath, name) {
+			continue
+		}
+		out[name] = CustomWorkerDef{Label: w.Label, Command: w.Command}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // workerStatuses maps siteinfo's worker states to their JSON form.
 func workerStatuses(workers []siteinfo.WorkerInfo) []WorkerStatus {
 	var out []WorkerStatus
@@ -1104,10 +1147,13 @@ type SiteResponse struct {
 	// lets a project change, so the dashboard can offer the same knobs the
 	// `lerd <worker>:start` flags expose. Only tunable workers appear.
 	WorkerOptions map[string][]config.WorkerTuneOption `json:"worker_options,omitempty"`
-	HasAppLogs    bool                                 `json:"has_app_logs"`
-	HasFavicon    bool                                 `json:"has_favicon"`
-	HasEnv        bool                                 `json:"has_env"`
-	Paused        bool                                 `json:"paused"`
+	// CustomWorkers are the workers the project added in .lerd.yaml, which the
+	// dashboard can edit and remove; framework workers are not in it.
+	CustomWorkers map[string]CustomWorkerDef `json:"custom_workers,omitempty"`
+	HasAppLogs    bool                       `json:"has_app_logs"`
+	HasFavicon    bool                       `json:"has_favicon"`
+	HasEnv        bool                       `json:"has_env"`
+	Paused        bool                       `json:"paused"`
 	// Pinned excludes the site from idle-suspend (kept always-warm).
 	Pinned bool `json:"pinned,omitempty"`
 	// HiddenWhileStreaming marks a site hidden through its workspace or group
@@ -1439,6 +1485,7 @@ func buildSites() ([]SiteResponse, error) {
 			FrameworkWorkers:     fwWorkers,
 			PluginProcesses:      pluginProcs,
 			WorkerOptions:        e.WorkerOptions,
+			CustomWorkers:        customWorkerDefs(e.Path),
 			HasAppLogs:           e.HasAppLogs,
 			HasFavicon:           e.HasFavicon,
 			HasEnv:               siteHasEnv(e.FrameworkName, e.Path),
@@ -5162,6 +5209,52 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 		// lerd-<wname>-<site>-<wtBase> instead of the parent's lerd-<wname>-<site>.
 		if strings.HasPrefix(action, "worker:") {
 			parts := strings.SplitN(action, ":", 3)
+			// Adding, editing and removing a worker sets a command lerd runs.
+			isWorkerWrite := (len(parts) == 2 && parts[1] == "add") || (len(parts) == 3 && (parts[2] == "edit" || parts[2] == "remove"))
+			if isWorkerWrite && !hasHostActionAuthority(r) {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			if len(parts) == 2 && parts[1] == "add" {
+				var body struct{ Name, Label, Command string }
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					writeJSON(w, SiteActionResponse{Error: "invalid request body"})
+					return
+				}
+				// Those names get their own control, which has no gear to edit them with.
+				if siteinfo.HasOwnControl(body.Name) {
+					writeJSON(w, SiteActionResponse{Error: fmt.Sprintf("%q is a name lerd keeps for its own worker control, pick another", body.Name)})
+					return
+				}
+				if err := cli.AddProjectWorker(site.Name, site.Path, body.Name, body.Label, body.Command); err != nil {
+					writeJSON(w, SiteActionResponse{Error: err.Error()})
+					return
+				}
+				writeJSON(w, SiteActionResponse{OK: true})
+				return
+			}
+			if len(parts) == 3 && parts[2] == "edit" {
+				var body struct{ Label, Command string }
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					writeJSON(w, SiteActionResponse{Error: "invalid request body"})
+					return
+				}
+				phpVersion := phpPkg.SiteVersion(site.Path, site.PHPVersion)
+				if err := cli.UpdateProjectWorker(site.Name, site.Path, phpVersion, parts[1], body.Label, body.Command); err != nil {
+					writeJSON(w, SiteActionResponse{Error: err.Error()})
+					return
+				}
+				writeJSON(w, SiteActionResponse{OK: true})
+				return
+			}
+			if len(parts) == 3 && parts[2] == "remove" {
+				if err := cli.RemoveProjectWorker(site, parts[1]); err != nil {
+					writeJSON(w, SiteActionResponse{Error: err.Error()})
+					return
+				}
+				writeJSON(w, SiteActionResponse{OK: true})
+				return
+			}
 			// worker:{name}:options saves the values for the worker's
 			// tune_command placeholders to .lerd.yaml and restarts it if running.
 			if len(parts) == 3 && parts[2] == "options" {
@@ -5269,15 +5362,9 @@ func handleSiteAction(w http.ResponseWriter, r *http.Request) {
 						cli.RecordWorkerStopped(site, workerName)
 					}
 				} else {
-					fwN := site.Framework
-					fw, ok := config.GetFrameworkForDir(fwN, targetPath)
-					if !ok || fw.Workers == nil {
-						writeJSON(w, SiteActionResponse{Error: "framework has no workers defined"})
-						return
-					}
-					worker, ok := fw.Workers[workerName]
+					worker, ok := siteWorkerDef(site.Framework, targetPath, workerName)
 					if !ok {
-						writeJSON(w, SiteActionResponse{Error: "worker " + workerName + " not defined for this framework"})
+						writeJSON(w, SiteActionResponse{Error: "worker " + workerName + " not defined for this site"})
 						return
 					}
 					phpVersion := phpPkg.SiteVersion(targetPath, site.PHPVersion)

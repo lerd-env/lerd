@@ -7,10 +7,11 @@
   import type { SiteBuild } from '$lib/siteBuild';
   import PluginFrame from '$components/PluginFrame.svelte';
   import Icon from '$components/Icon.svelte';
-  import { openSiteServiceLinkModal } from '$stores/modals';
+  import { openSiteServiceLinkModal, openErrorModal } from '$stores/modals';
   import { coreServices } from '$stores/services';
   import { plugins } from '$stores/plugins';
-  import { activeWorktreeDomain, type Site } from '$stores/sites';
+  import { activeWorktreeDomain, addCustomWorker, toggleWorker, type Site } from '$stores/sites';
+  import CustomWorkerModal from './CustomWorkerModal.svelte';
   import { m } from '../../paraglide/messages.js';
 
   interface Props {
@@ -27,6 +28,24 @@
 
   const unused = $derived($coreServices.some((s) => !svcNames.includes(s.name)));
 
+  // Project workers show in the toggle row only where it lists the site's
+  // workers: the main checkout of a framework or custom-container site. A
+  // host-proxy site has no container for a worker to run in.
+  const canAddWorker = $derived(
+    !instance && !activeWorktreeBranch && !site.host_proxy && Boolean(site.framework || site.custom_container)
+  );
+  let addWorkerOpen = $state(false);
+
+  // A worker is added to be run, so it starts straight away.
+  async function addWorker(name: string, w: { label?: string; command: string }) {
+    const r = await addCustomWorker(site, name, w);
+    if (r.ok) {
+      const started = await toggleWorker(site, { name, running: false });
+      if (!started.ok) openErrorModal(started.error || '');
+    }
+    return r;
+  }
+
   // The cards plugins draw here, the ones switched on for this site. They come
   // with the site, so a switch made in another dashboard lands here too.
   const cards = $derived(
@@ -42,7 +61,20 @@
 
 <div class="flex-1 min-h-0 overflow-y-auto scrollbar-autohide p-4 space-y-4 @container" use:scrollbarInPadding={'y'}>
   <section>
-    {@render sectionTitle(m.sites_overview_runtimeWorkers())}
+    <div class="mb-2.5 flex items-center justify-between gap-3">
+      <h3 class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+        {m.sites_overview_runtimeWorkers()}
+      </h3>
+      {#if canAddWorker}
+        <button
+          type="button"
+          onclick={() => (addWorkerOpen = true)}
+          class="flex items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400 hover:text-lerd-red transition-colors"
+        >
+          <Icon name="plus" class="w-3 h-3" />{m.sites_customWorker_addButton()}
+        </button>
+      {/if}
+    </div>
     <SiteControls {site} {activeWorktreeBranch} {instance} {build} />
   </section>
 
@@ -98,3 +130,7 @@
 
   <SiteRequestTiming {site} {activeWorktreeBranch} {instance} />
 </div>
+
+{#if canAddWorker}
+  <CustomWorkerModal open={addWorkerOpen} onclose={() => (addWorkerOpen = false)} onsave={addWorker} />
+{/if}

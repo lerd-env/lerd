@@ -185,6 +185,8 @@ export interface Site {
   // Plugin processes run for the site, switched on and off like its workers.
   plugin_processes?: FrameworkWorker[];
   worker_options?: Record<string, WorkerOption[]>;
+  // Workers the project added in .lerd.yaml, keyed by name.
+  custom_workers?: Record<string, CustomWorker>;
   last_request_at?: number;
   request_count?: number;
   [k: string]: unknown;
@@ -999,6 +1001,25 @@ export async function saveWorkerOptions(
 ): Promise<{ ok: boolean; error?: string }> {
   return postAction(site(s.domain, `worker:${worker}:options`), { values });
 }
+
+export interface CustomWorker {
+  label?: string;
+  command: string;
+}
+// A worker the project defines itself, kept in .lerd.yaml next to the
+// framework's. Add refuses a name the site already has a worker under. Each
+// reloads the sites on success so the toggle row shows the change at once.
+async function customWorkerAction(path: string, body?: unknown) {
+  const r = await postAction(path, body);
+  if (r.ok) await loadSites();
+  return r;
+}
+export const addCustomWorker = (s: Site, name: string, w: CustomWorker) =>
+  customWorkerAction(site(s.domain, 'worker:add'), { name, ...w });
+export const editCustomWorker = (s: Site, name: string, w: CustomWorker) =>
+  customWorkerAction(site(s.domain, `worker:${name}:edit`), w);
+export const removeCustomWorker = (s: Site, name: string) =>
+  customWorkerAction(site(s.domain, `worker:${name}:remove`));
 
 // An instance names that instance's copy of the worker, as lerd worker -i does;
 // main names the main checkout's own unit alone, on an app with instances.

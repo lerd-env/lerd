@@ -36,6 +36,8 @@ worker_options:
 
 The keys are the placeholders the framework definition declares in the worker's `tune_command`, so Laravel's queue worker offers `queue`, `tries` and `timeout` while CodeIgniter's offers `queue` and `tries`. A value that matches the definition's own default is not stored, which keeps a later store update to that default in play. Values are interpolated into the command the worker's unit runs, so whitespace is refused; a list of queues is comma separated, exactly as the framework expects it.
 
+A worker runs its queues in priority order, so a slow job on one holds up the rest. To run a queue on its own, add a second worker for it with **Add worker** on the site page or `lerd worker add`, see [Managing custom workers](framework-workers.md#managing-custom-workers).
+
 The dashboard offers the same knobs: a worker whose definition declares options gets a gear next to its toggle, with one field per option prefilled with what the project committed and showing the definition's default as the placeholder. Saving writes `.lerd.yaml` and restarts the worker when it is running, so the new command takes effect without touching the toggle. `lerd_worker` and the MCP worker tool write to the same place; arguments they leave out keep whatever the project already runs. The MCP tool derives its knobs from the definition too rather than naming any of them itself: `worker(action: "list")` reports each worker's `options` with the definition's default and the project's value, and `start` takes them back as `options: ["queue=emails", "tries=5"]`, so a definition that makes another worker tunable reaches an assistant with no new argument.
 
 ---

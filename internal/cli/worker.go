@@ -11,7 +11,6 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
-	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/lifecycle"
 	phpDet "github.com/geodro/lerd/internal/php"
 	"github.com/geodro/lerd/internal/plugins"
@@ -788,22 +787,7 @@ func newWorkerRemoveCmd() *cobra.Command {
 				return err
 			}
 
-			// Stop the worker if running — on the parent and on every
-			// worktree. Without the worktree pass, per-worktree units
-			// (lerd-<name>-<site>-<wt>) keep running against a
-			// definition that's about to be deleted from .lerd.yaml.
-			paths := []string{site.Path}
-			if worktrees, err := gitpkg.DetectWorktrees(site.Path, site.PrimaryDomain()); err == nil {
-				for _, wt := range worktrees {
-					paths = append(paths, wt.Path)
-				}
-			}
-			for _, p := range paths {
-				unit := WorkerUnitName(site.Name, p, name)
-				if isServiceActiveOrRestarting(unit) {
-					_ = WorkerStopForSite(site.Name, p, name)
-				}
-			}
+			stopWorkerEverywhere(site, name)
 
 			if global {
 				fwName := site.Framework
