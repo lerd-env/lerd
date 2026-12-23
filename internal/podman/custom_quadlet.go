@@ -75,7 +75,7 @@ func customComposerHomes(siteName string) []string {
 		info, err := os.Stat(dir)
 		return err != nil || !info.IsDir()
 	})
-	home := composer.HomeDir()
+	home := filepath.Clean(composer.HomeDir())
 	if bindMountable(home) && !slices.Contains(homes, home) && os.MkdirAll(home, 0755) == nil {
 		homes = append(homes, home)
 	}

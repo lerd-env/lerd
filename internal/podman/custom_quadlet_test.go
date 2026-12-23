@@ -162,6 +162,9 @@ func TestWriteCustomContainerQuadlet_KeepsTheShellsComposerHome(t *testing.T) {
 	if changed, got := write(shell); changed {
 		t.Errorf("the two writers must agree, or every write restarts the container\n%s", got)
 	}
+	if changed, got := write(shell + "/"); changed {
+		t.Errorf("podman refuses the same directory mounted twice\n%s", got)
+	}
 	if err := os.RemoveAll(shell); err != nil {
 		t.Fatal(err)
 	}
