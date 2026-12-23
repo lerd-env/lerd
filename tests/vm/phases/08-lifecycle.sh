@@ -424,6 +424,42 @@ else
 	[ "$scheme" = https ] || lerd unsecure "$name" </dev/null
 fi
 
+# Composer in a custom container uses the user's own composer home, so a login in
+# the global auth.json works there. The login is a made-up host, removed again.
+cch=$PROJECTS/cccomposer
+cch_php() { printf 'FROM docker.io/library/php:8.4-cli\nCMD ["sleep", "infinity"]\n' >"$cch/Containerfile.lerd"; }
+mkdir -p "$cch"
+cch_php
+printf 'container:\n  port: 8000\n' >"$cch/.lerd.yaml"
+check "a custom container with PHP links" bash -c "cd $cch && lerd link"
+cch_unit=lerd-custom-$(site_name "$cch")
+cch_quadlet=${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/$cch_unit.container
+cch_home=$(cd "$DEMO_DIR" && lerd composer config --global home </dev/null 2>/dev/null | tail -1)
+cch_mounted() { podman inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$cch_unit" 2>/dev/null | grep -qx "$cch_home"; }
+cch_unmounted() { podman exec "$cch_unit" true && ! cch_mounted; }
+# cch_strip: the container as a lerd without this mount left it, running.
+cch_strip() {
+	sed -i "\\|^Volume=$cch_home:|d" "$cch_quadlet"
+	systemctl --user daemon-reload && systemctl --user restart "$cch_unit" && wait_for 60 cch_unmounted
+}
+(cd "$DEMO_DIR" && lerd composer config --global http-basic.vm-private.test vm vm-pass) </dev/null >/dev/null 2>&1
+check "the container with PHP runs" wait_for 60 podman exec "$cch_unit" true
+check_out "8.50 [partial] composer in a custom container reads the global auth.json" 'http-basic\.vm-private\.test' bash -c "cd $cch && lerd composer config --global --list"
+check "the mount is taken away" cch_strip
+check "lerd link with the mount missing" bash -c "cd $cch && lerd link"
+check "8.50 [partial] lerd link brings the mount back into the running container" wait_for 60 cch_mounted
+check "the mount is taken away again" cch_strip
+check "lerd install with the mount missing" lerd install --unattended
+check "8.50 [partial] lerd install brings the mount back into the running container" wait_for 60 cch_mounted
+printf 'FROM docker.io/library/busybox:latest\nCMD ["sleep", "infinity"]\n' >"$cch/Containerfile.lerd"
+check "lerd rebuild on an image without PHP" bash -c "cd $cch && lerd rebuild"
+check "8.50 [partial] an image without PHP does not get the composer home" wait_for 60 cch_unmounted
+cch_php
+check "lerd rebuild on an image with PHP again" bash -c "cd $cch && lerd rebuild"
+check "8.50 an image with PHP gets the composer home again" wait_for 60 cch_mounted
+(cd "$DEMO_DIR" && lerd composer config --global --unset http-basic.vm-private.test) </dev/null >/dev/null 2>&1
+check "unlink the site with PHP" bash -c "cd $cch && lerd unlink"
+
 # Deleting a site's folder on unlink. Each folder is new to this run (mkdir
 # without -p fails on one that exists), so cleanup removes only what it made.
 mkdeletable() { mkdir -p "$1/public" && echo '{}' >"$1/composer.json" && echo "<?php echo 'ok';" >"$1/public/index.php"; }
