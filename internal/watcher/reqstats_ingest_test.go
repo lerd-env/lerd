@@ -520,7 +520,7 @@ func TestDispatchControl_WakingSiteMarksInstanceKeysCold(t *testing.T) {
 	})
 
 	detectWorktrees = func(sitePath, primaryDomain string) ([]gitpkg.Worktree, error) {
-		if sitePath != dir {
+		if !config.SamePath(sitePath, dir) {
 			return nil, nil
 		}
 		return []gitpkg.Worktree{{Branch: "feat", Path: wtDir, Domain: "feat.acme.test"}}, nil

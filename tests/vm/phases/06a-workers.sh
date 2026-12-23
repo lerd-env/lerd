@@ -110,13 +110,13 @@ curl -ks -o /dev/null "$url"
 check "6.8 hitting the site resumes them" wait_for 60 idle_logged "$t" resumed "$name"
 host=$(site_host "$DEMO_DIR")
 recent_cold_is() { curl -s -H 'X-Lerd-CSRF: 1' "http://127.0.0.1:7073/api/sites/$host/analytics?range=1h" | python3 -c 'import json,sys; want=sys.argv[2]=="true"; rows=[r for r in json.load(sys.stdin).get("recent",[]) if r["at_millis"]>=int(sys.argv[1])]; sys.exit(0 if any(r.get("cold") is want for r in rows) else 1)' "$1" "$2"; }
-check "6.71 the waking request is marked cold in Recent requests" wait_for 15 recent_cold_is "$wake_ms" true
+check "6.73 the waking request is marked cold in Recent requests" wait_for 15 recent_cold_is "$wake_ms" true
 check "the queue is back" wait_for 30 unit_active "lerd-queue-$name"
 check "and the schedule" wait_for 30 unit_active "lerd-schedule-$name"
 check "they wake with one daemon-reload" one_reload_per_batch "$t"
 warm_ms=$(( $(date +%s%N) / 1000000 ))
 expect_200 "$url"
-check "6.71 the following request is warm" wait_for 15 recent_cold_is "$warm_ms" false
+check "6.73 the following request is warm" wait_for 15 recent_cold_is "$warm_ms" false
 check "lerd idle pin" lerd idle pin "$name"
 check_out "6.9 [partial] idle status reports the pinned site" "$name.*pin" bash -c 'lerd idle status | tr "\n" " "'
 check "lerd idle unpin" lerd idle unpin "$name"
