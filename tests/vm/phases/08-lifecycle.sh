@@ -465,6 +465,10 @@ check "the worker stops" bash -c "cd $cch && lerd worker stop tick"
 # COMPOSER_HOME exported in one shell only: a write without it keeps the mount.
 cch_shell=$HOME/lerd-vm-composer-home
 check "lerd link with COMPOSER_HOME set" bash -c "cd $cch && COMPOSER_HOME=$cch_shell lerd link"
+rm -rf "${cch_shell:?}"
+check "lerd restart after a composer home was deleted" bash -c "cd $cch && lerd restart"
+check "8.51 [partial] the container runs without the deleted composer home" bash -c "sleep 3; podman exec $cch_unit true && ! podman exec $cch_unit test -d $cch_shell"
+check "lerd link with COMPOSER_HOME set again" bash -c "cd $cch && COMPOSER_HOME=$cch_shell lerd link"
 check "lerd link without COMPOSER_HOME" bash -c "cd $cch && lerd link"
 check "8.50 [partial] the shell's COMPOSER_HOME stays mounted" wait_for 60 bash -c "podman exec $cch_unit test -d $cch_shell"
 check "8.50 [partial] next to the default one" wait_for 60 cch_mounted
@@ -488,6 +492,19 @@ check "8.50 [partial] an image without PHP does not get the composer home" wait_
 cch_php
 check "lerd rebuild on an image with PHP again" bash -c "cd $cch && lerd rebuild"
 check "8.50 an image with PHP gets the composer home again" wait_for 60 cch_mounted
+printf 'FROM docker.io/library/php:8.4-cli\nUSER www-data\nCMD ["sleep", "infinity"]\n' >"$cch/Containerfile.lerd"
+check "lerd rebuild on an image with its own user" bash -c "cd $cch && lerd rebuild"
+check "8.51 [partial] an image with its own user does not get the composer home" wait_for 60 cch_unmounted
+cch_php
+check "lerd rebuild on an image running as root" bash -c "cd $cch && lerd rebuild"
+cch_pause_auto=$(lerd autostart status </dev/null 2>&1 | grep -qi 'disabled' && echo off || echo on)
+lerd autostart enable </dev/null >/dev/null 2>&1
+check "the custom container is paused" bash -c "cd $cch && lerd pause"
+check "lerd rebuild on the paused site" bash -c "cd $cch && lerd rebuild"
+check "8.51 [partial] a rebuild leaves the paused container off the boot target" bash -c "test -s $cch_quadlet && ! grep -q WantedBy $cch_quadlet"
+check "the custom container is unpaused" bash -c "cd $cch && lerd unpause"
+check "8.51 unpause puts it back on the boot target" grep -q WantedBy "$cch_quadlet"
+[ "$cch_pause_auto" = on ] || lerd autostart disable </dev/null >/dev/null 2>&1
 (cd "$DEMO_DIR" && lerd composer config --global --unset http-basic.vm-private.test) </dev/null >/dev/null 2>&1
 check "unlink the site with PHP" bash -c "cd $cch && lerd unlink"
 rm -rf "$cch_shell"

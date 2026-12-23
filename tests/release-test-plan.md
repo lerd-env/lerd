@@ -1127,6 +1127,9 @@ lerd worktree add -b feat-x
       autostart off too, and `lerd rebuild` drops it for an image without PHP and
       adds it again for one with it; a `COMPOSER_HOME` set in one shell only stays
       mounted, and a missing image built by `lerd install` or `lerd start` gets it
+- [ ] `lerd rebuild` leaves a paused custom container off the boot target and
+      `lerd unpause` puts it back; one whose Composer home was deleted comes up on
+      `lerd restart`, and an image with a `USER` of its own gets no Composer home
 
 ---
 
