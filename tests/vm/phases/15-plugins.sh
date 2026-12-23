@@ -84,9 +84,15 @@ check_out "15.4 the MCP tool is listed" '"name":"vmplug_greet"' mcp_tools
 check_out "15.4 the MCP tool answers" "Hello from vmplug, $name! \(via mcp\)" mcp_call vmplug_greet "{\"site\":\"$name\"}"
 check_out "15.5 [partial] the plugin MCP tool returns the guide" 'Building a lerd plugin' mcp_call plugin '{"action":"guide"}'
 
+# An AGENTS.md an older lerd wrote its whole guide into, beside the user's own notes.
+printf '# house rules\n\n<!-- lerd:begin -->\nold lerd guide\n<!-- lerd:end -->\n' >"$SITE_DIR/AGENTS.md"
 check "15.6 [partial] lerd mcp:inject runs in the project" lerd mcp:inject --path "$SITE_DIR"
 check "15.6 [partial] plugins.md sits beside lerd's skill" test -s "$SITE_DIR/.claude/skills/lerd/plugins.md"
 check "15.6 [partial] the plugin's own skill is written" test -s "$SITE_DIR/.claude/skills/lerd-vmplug/SKILL.md"
+check "15.34 [partial] Codex, Gemini and Copilot get the skill in .agents" test -s "$SITE_DIR/.agents/skills/lerd/SKILL.md"
+check "15.34 [partial] lerd's old block leaves AGENTS.md" bash -c "! grep -q 'lerd:begin' '$SITE_DIR/AGENTS.md'"
+check "15.34 the user's own AGENTS.md text stays" grep -q 'house rules' "$SITE_DIR/AGENTS.md"
+rm -f "$SITE_DIR/AGENTS.md"
 
 (cd "$SITE_DIR" && lerd plugin page vmplug on </dev/null >/dev/null 2>&1)
 check_out "15.8 the page script is in the site's HTML" '_lerd/plugins/vmplug/page\.js' curl -s "http://$host/"

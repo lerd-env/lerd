@@ -1978,6 +1978,9 @@ prove what it draws through the API it reads.
       folder is refused
 - [ ] A plugin exports a RustFS bucket into its data folder and imports it
       into a new bucket through lerd's API with its own token
+- [ ] `lerd mcp:inject` puts lerd's skill in `.agents/skills/lerd/` for Codex,
+      Gemini and Copilot, and strips the block an older lerd left in
+      `AGENTS.md` while keeping the user's own text
 
 ## Phase 16 — two users on one machine (Linux)
 

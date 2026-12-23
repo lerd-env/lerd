@@ -232,8 +232,8 @@ func TestRemoveCodexTOML_deletesFileWhenEmpty(t *testing.T) {
 	}
 }
 
-// TestCopilotInstructionsPreserveUserContent confirms the sentinel merge keeps a
-// user's existing copilot-instructions.md content when the lerd block is added.
+// TestCopilotInstructionsPreserveUserContent confirms lerd leaves a user's own
+// copilot-instructions.md alone now that its guide is a skill.
 func TestCopilotInstructionsPreserveUserContent(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, ".github", "copilot-instructions.md")
@@ -249,11 +249,8 @@ func TestCopilotInstructionsPreserveUserContent(t *testing.T) {
 	}
 
 	got, _ := os.ReadFile(p)
-	if !strings.Contains(string(got), "Use tabs.") {
-		t.Errorf("user instructions were dropped:\n%s", got)
-	}
-	if !strings.Contains(string(got), "<!-- lerd:begin -->") {
-		t.Errorf("lerd block not added:\n%s", got)
+	if string(got) != "# House rules\n\nUse tabs.\n" {
+		t.Errorf("user instructions were changed:\n%s", got)
 	}
 }
 
