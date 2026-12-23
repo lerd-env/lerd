@@ -14,7 +14,9 @@ func parkMachine(t *testing.T) {
 	t.Helper()
 	prev := podman.MachineParked
 	podman.MachineParked = func() bool { return true }
-	t.Cleanup(func() { podman.MachineParked = prev })
+	prevApple := appleServicesFn
+	appleServicesFn = func() bool { return false }
+	t.Cleanup(func() { podman.MachineParked, appleServicesFn = prev, prevApple })
 }
 
 func wantAutoStopHint(t *testing.T, err error) {
@@ -194,5 +196,25 @@ func TestActionDownloadReportsNothingWhileTheVMSleeps(t *testing.T) {
 		if err != nil || d.Image != "" {
 			t.Errorf("%s: estimate = %+v, %v, want nothing to download", action, d, err)
 		}
+	}
+}
+
+// On Apple's runtime a service runs in its own VM, so the parked Podman Machine
+// neither closes the store nor gets woken for an install.
+func TestWakeForStartOnAppleLeavesTheMachineAlone(t *testing.T) {
+	withServiceHome(t)
+	parkMachine(t)
+	appleServicesFn = func() bool { return true }
+	woke := false
+	prevWake := podman.MachineWake
+	podman.MachineWake = func(string) (func(), error) { woke = true; return func() {}, nil }
+	t.Cleanup(func() { podman.MachineWake = prevWake })
+	release, err := WakeForStart("redis")
+	if err != nil {
+		t.Fatalf("WakeForStart refused on Apple: %v", err)
+	}
+	release()
+	if woke {
+		t.Error("an install on Apple must not wake the Podman Machine")
 	}
 }

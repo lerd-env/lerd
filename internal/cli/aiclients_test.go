@@ -10,6 +10,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/hostbin"
 	"github.com/geodro/lerd/internal/platform"
+	"github.com/geodro/lerd/internal/podman"
 	toml "github.com/pelletier/go-toml/v2"
 )
 
@@ -32,6 +33,9 @@ func TestMain(m *testing.M) {
 	pruneInstanceSharesFn = func(*config.Site) {}
 	// Nor read the machine's own PHP containers when deciding what to stop.
 	fpmRunsACommand = func(string) bool { return false }
+	// Nor the machine's own choice of runtime for its service containers.
+	podman.AppleUnitFn = func(string) bool { return false }
+	servicesOnAppleFn = func() bool { return false }
 	// A developer running Claude Code under another profile would otherwise
 	// have the global skill tests write into that real profile.
 	os.Unsetenv("CLAUDE_CONFIG_DIR")

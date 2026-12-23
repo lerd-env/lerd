@@ -216,8 +216,10 @@ func writeWorkerExecUnit(unitName, siteName, sitePath, instance, phpVersion, com
 	_ = fpmUnit
 	container := resolveWorkerFPMUnit(siteName, phpVersion)
 
-	podmanExec := buildWorkerExecCommand(podman.PodmanBin(), podman.ShellQuote(sitePath), siteName, unitName, container, command, append(instanceEnvArgs(sitePath, instance), workerExecEnvArgs(sitePath)...))
-	script := buildDarwinExecWorkerGuardScript(pidFile, podman.PodmanBin(), container, unitName, sitePath, command, podmanExec)
+	// A container on Apple's runtime is exec'd into through Apple's CLI.
+	execBin := podman.ExecBin(container)
+	podmanExec := buildWorkerExecCommand(execBin, podman.ShellQuote(sitePath), siteName, unitName, container, command, append(instanceEnvArgs(sitePath, instance), workerExecEnvArgs(sitePath)...))
+	script := buildDarwinExecWorkerGuardScript(pidFile, execBin, container, unitName, sitePath, command, podmanExec)
 	if err := os.WriteFile(scriptPath, []byte(script), 0755); err != nil {
 		return false, fmt.Errorf("writing worker guard script: %w", err)
 	}
@@ -228,7 +230,7 @@ func writeWorkerExecUnit(unitName, siteName, sitePath, instance, phpVersion, com
 	// which is why idle-suspended sites kept burning CPU. Best-effort: a failure
 	// here only degrades stop cleanup, it must not block starting the worker.
 	reapPath := filepath.Join(workersDir, unitName+".reap")
-	reapCmd := buildWorkerReapCommand(podman.PodmanBin(), container, unitName, sitePath, command)
+	reapCmd := buildWorkerReapCommand(execBin, container, unitName, sitePath, command)
 	if err := os.WriteFile(reapPath, []byte(reapCmd+"\n"), 0644); err != nil {
 		feedback.Warn("worker %s: writing reap sidecar: %v (stop may leave an orphan)", unitName, err)
 	}

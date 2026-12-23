@@ -16,11 +16,12 @@ import (
 )
 
 // machineNeeds keeps the units that run as containers, which are what need the
-// Podman Machine. lerd-dns always runs on the host, and nginx does once moved.
+// Podman Machine. lerd-dns always runs on the host, nginx does once moved, and
+// a unit on Apple's runtime runs in its own VM.
 func machineNeeds(units []string, nginxOnHost bool) []string {
 	var out []string
 	for _, u := range units {
-		if u == "lerd-dns" || (u == podman.WebServerUnit && nginxOnHost) || slices.Contains(out, u) {
+		if u == "lerd-dns" || (u == podman.WebServerUnit && nginxOnHost) || podman.AppleUnitFn(u) || slices.Contains(out, u) {
 			continue
 		}
 		out = append(out, u)
@@ -67,7 +68,9 @@ func liveMachineNeeds() []string {
 
 func liveMachineAutoStop(cfg *config.GlobalConfig) (on bool, refusal string) {
 	native := cfg.PHPRuntimeMode() == config.PHPRuntimeNative
-	return cfg != nil && cfg.MachineAutoStop, machineAutoStopRefusal(runtime.GOOS, native)
+	// Apple's runtime replaces the Podman Machine, so it stops whenever idle there.
+	on = cfg != nil && (cfg.MachineAutoStop || cfg.ContainerRuntimeMode() == config.ContainerRuntimeApple)
+	return on, machineAutoStopRefusal(runtime.GOOS, native)
 }
 
 // machineStoppedByChoice reports that the user lets the VM stay stopped and
@@ -85,8 +88,9 @@ func machineStoppedByChoice() bool {
 var machineParkedFn = machineStoppedByChoice
 
 // MachineStoppedByChoice reports the state lerd status shows as stopped by
-// choice, for the dashboard to close what would need the VM.
-func MachineStoppedByChoice() bool { return machineParkedFn() }
+// choice, for the dashboard to close what would need the VM. On Apple's
+// runtime services never need it, so nothing is closed.
+func MachineStoppedByChoice() bool { return machineParkedFn() && !servicesOnAppleFn() }
 
 // refuseContainerRuntimeWhileParked keeps a switch to container PHP from
 // needing a VM auto-stop holds down.

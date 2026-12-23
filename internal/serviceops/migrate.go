@@ -170,7 +170,7 @@ func serviceCmd(ctx context.Context, container string, stdin bool, envPairs []st
 	for _, kv := range envPairs {
 		args = append(args, "--env", kv)
 	}
-	return podman.CmdContext(ctx, append(args, container, "sh", "-c", shellCmd)...)
+	return podman.UnitCmdContext(ctx, container, append(args, container, "sh", "-c", shellCmd)...)
 }
 
 // containerExec runs shellCmd inside a running container with a hard timeout.

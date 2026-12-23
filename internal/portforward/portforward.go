@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	"github.com/geodro/lerd/internal/pfredirect"
@@ -137,10 +138,45 @@ func Serve(ln net.Listener, to int, lanAllowed func() bool) error {
 
 // allowed asks lanAllowed per connection, so an unexpose takes effect at once.
 func allowed(local net.Addr, lanAllowed func() bool) bool {
-	if a, ok := local.(*net.TCPAddr); ok && a.IP.IsLoopback() {
+	if a, ok := local.(*net.TCPAddr); ok && (a.IP.IsLoopback() || onVMBridgeFn(a.IP)) {
 		return true
 	}
 	return lanAllowed()
+}
+
+// onVMBridgeFn reports whether ip is the Mac's end of the vmnet bridge Apple's
+// containers reach the host's sites through. Only local VMs sit on it.
+var onVMBridgeFn = onVMBridge
+
+// vmnetBridge names the bridges vmnet creates (bridge100 and up); bridge0 is
+// Thunderbolt and faces other machines.
+var vmnetBridge = regexp.MustCompile(`^bridge1\d\d+$`)
+
+// appleContainerNet is the subnet Apple's container runtime puts its VMs on.
+// Internet Sharing also makes bridge1xx interfaces, on other subnets, and those
+// face other devices, so only this one is served like loopback.
+var appleContainerNet = &net.IPNet{IP: net.IPv4(192, 168, 64, 0), Mask: net.CIDRMask(24, 32)}
+
+func onVMBridge(ip net.IP) bool {
+	if !appleContainerNet.Contains(ip) {
+		return false
+	}
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return false
+	}
+	for _, iface := range ifaces {
+		if !vmnetBridge.MatchString(iface.Name) {
+			continue
+		}
+		addrs, _ := iface.Addrs()
+		for _, addr := range addrs {
+			if n, ok := addr.(*net.IPNet); ok && n.IP.Equal(ip) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func relay(c net.Conn, to string) {

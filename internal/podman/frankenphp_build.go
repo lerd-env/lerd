@@ -142,7 +142,7 @@ func buildFrankenPHPImage(version string, force bool, customExts, packages []str
 		return fmt.Errorf("hashing FrankenPHP Containerfile: %w", err)
 	}
 	if !force {
-		if execCommand(PodmanBin(), "image", "exists", imageName).Run() == nil &&
+		if ImageExists(imageName) &&
 			imageLabelFn(imageName, frankenPHPContainerfileHashLabel) == hash {
 			return nil // image exists and is current
 		}

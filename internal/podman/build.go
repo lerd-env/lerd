@@ -310,6 +310,9 @@ func FPMImageWouldBuild(version string) bool {
 // error (image missing, podman unreachable, label absent) so callers
 // treat that as "doesn't match" and fall back to a rebuild.
 func imageLabel(image, key string) string {
+	if appleContainersFn() {
+		return appleImageLabel(image, key)
+	}
 	out, err := execCommand(PodmanBin(), "inspect",
 		"--format", "{{index .Config.Labels \""+key+"\"}}",
 		image,

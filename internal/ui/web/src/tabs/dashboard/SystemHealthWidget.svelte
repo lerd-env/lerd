@@ -1,5 +1,6 @@
 <script lang="ts">
   import { phpRuntime, loadPHPRuntime } from '$stores/phpRuntime';
+  import { containerRuntime, containerRuntimeApplies, loadContainerRuntime } from '$stores/containerRuntime';
   import { onMount } from 'svelte';
   import DashboardCard from './DashboardCard.svelte';
   import StatusPill from '$components/StatusPill.svelte';
@@ -51,7 +52,10 @@
   const cardTone = $derived(
     $lerdStatusColor === 'red' ? 'critical' : outdatedTools.length + outdatedPhp.length + outdatedNode.length + outdatedRuntimes.length > 0 ? 'warn' : 'default'
   );
-  onMount(loadPHPRuntime);
+  onMount(() => {
+    loadPHPRuntime();
+    loadContainerRuntime();
+  });
 </script>
 
 {#snippet sectionHeader(title: string, kind: string, outdated: number, update: () => void)}
@@ -101,6 +105,15 @@
       <StatusDot color={$status.nginx.running ? 'green' : 'red'} />
     </span>
   </div>
+
+  {#if $containerRuntimeApplies}
+    <div class="flex items-center justify-between text-sm">
+      <span class="text-gray-600 dark:text-gray-300">{m.system_containerRuntime_title()}</span>
+      <span class="text-xs font-mono text-gray-600 dark:text-gray-300">
+        {$containerRuntime === 'apple' ? m.system_containerRuntime_apple_title() : m.system_containerRuntime_podman_title()}
+      </span>
+    </div>
+  {/if}
 
   <div class="flex items-center justify-between text-sm">
     <span class="text-gray-600 dark:text-gray-300">{m.dashboard_health_watcher()}</span>

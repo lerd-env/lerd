@@ -26,6 +26,8 @@ export interface DiskSnapshot {
   images: DiskImage[];
   held_bytes: number;
   held_count: number;
+  /** The Podman Machine's disk left behind while services run on Apple. */
+  podman_vm_bytes: number;
 }
 
 const empty: DiskSnapshot = {
@@ -37,7 +39,8 @@ const empty: DiskSnapshot = {
   other_bytes: 0,
   images: [],
   held_bytes: 0,
-  held_count: 0
+  held_count: 0,
+  podman_vm_bytes: 0
 };
 
 export const disk = writable<DiskSnapshot>(empty);
@@ -117,5 +120,18 @@ export async function runCleanup(): Promise<CleanupResult> {
       refreshed: false,
       error: e instanceof Error ? e.message : m.common_requestFailed()
     };
+  }
+}
+
+// removePodmanVM deletes the Podman Machine left behind on Apple's runtime, then
+// reads the snapshot again so the dialog drops it.
+export async function removePodmanVM(): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await apiFetch('/api/disk/podman-vm', { method: 'POST' });
+    const data = (await res.json()) as { ok?: boolean; error?: string };
+    if (data.ok) await refreshDisk();
+    return { ok: Boolean(data.ok), error: data.error };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : m.common_requestFailed() };
   }
 }

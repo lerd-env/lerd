@@ -12,6 +12,10 @@ const lostWriteMarker = "lerd-lost-write"
 // runImageBuild runs a podman build, retrying once when a lost disk write is
 // what stopped it.
 func runImageBuild(args []string, stdout, stderr io.Writer) error {
+	// Apple's build takes the same flags; its store has no lost-write case.
+	if appleContainersFn() {
+		return runAppleBuild(args, stdout, stderr)
+	}
 	build := func() error {
 		cmd := execCommand(PodmanBin(), args...)
 		cmd.Stdout = stdout

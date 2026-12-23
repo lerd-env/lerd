@@ -95,7 +95,7 @@ func applyPHPImageChange(version string) {
 // bounce a running container onto a missing image.
 func restartFrankenPHPUnits(units []frankenRestart) {
 	for _, u := range units {
-		if podman.RunSilent("image", "exists", podman.FrankenPHPImageName(u.version)) != nil {
+		if !podman.ImageExists(podman.FrankenPHPImageName(u.version)) {
 			feedback.Warn("%s: image not built, leaving container as-is", u.unit)
 			continue
 		}

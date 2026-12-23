@@ -80,10 +80,12 @@ func ensureImages() []string {
 	})
 }
 
-// imageUnits lists the units whose image a start has to have.
+// imageUnits lists the units whose image a start has to have in podman's store.
+// A unit on Apple's runtime is left out: `container run` pulls its own image.
 func imageUnits() []string {
 	units := append(lifecycle.CoreUnits(), lifecycle.InstalledServiceUnits()...)
-	return append(units, lifecycle.InstalledCustomContainerUnits()...)
+	units = append(units, lifecycle.InstalledCustomContainerUnits()...)
+	return slices.DeleteFunc(units, podman.AppleUnitFn)
 }
 
 // unitImage returns the image unit runs, or "" when it names none.
@@ -918,7 +920,7 @@ func startRestoredServices() {
 			continue
 		}
 		seen[image] = true
-		if podman.RunSilent("image", "exists", image) == nil {
+		if podman.ImageExists(image) {
 			continue
 		}
 		img := image

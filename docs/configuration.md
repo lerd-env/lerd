@@ -7,7 +7,7 @@ description: "Reference for Lerd's two config files, the global config.yaml and 
 
 ## Global config: `~/.config/lerd/config.yaml`
 
-Created automatically on first run with sensible defaults:
+Created automatically on first run with sensible defaults. When lerd saves it, keys that build does not know are kept, so an older lerd cannot drop a newer setting. A lerd process that was running when lerd was updated, such as an MCP server started by your editor, refuses to save it and asks to be restarted.
 
 ```yaml
 php:
@@ -80,6 +80,12 @@ nginx:
                         # Applied on the next lerd php:runtime or lerd install.
                         # See the native runtime page for what else keeps it
                         # in its container.
+container:
+  runtime: podman       # optional, macOS on Apple silicon. podman (the default)
+                        # runs every service in the Podman VM; apple runs each
+                        # in its own VM through Apple's container runtime. Set
+                        # it with lerd container:runtime, which moves the
+                        # services; see the Apple containers page.
 dns:
   enabled: true          # whether lerd manages DNS (lerd-dns, .test, HTTPS). Asked
                          # once at first install, then flipped with lerd dns:enable

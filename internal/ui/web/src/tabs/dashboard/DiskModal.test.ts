@@ -1,5 +1,5 @@
 import { render, fireEvent } from '@testing-library/svelte';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import DiskModal from './DiskModal.svelte';
 import type { DiskImage, UsedImage } from '$stores/disk';
 
@@ -115,5 +115,19 @@ describe('DiskModal', () => {
       props: props([img({ id: 'docker.io/library/golang:1.25', desc: 'unused image', owner: 'other' })], { section: 'reclaim' })
     });
     expect(getByText('docker.io/library/golang:1.25')).toBeTruthy();
+  });
+
+  // On Apple's runtime the Podman VM's disk is offered on its own, and removing
+  // it asks twice since it cannot be undone.
+  it('offers the Podman VM for removal and confirms before removing it', async () => {
+    const onremovevm = vi.fn();
+    const { getByRole, getByText } = render(DiskModal, {
+      props: props([], { section: 'reclaim', podmanVMBytes: 33 * 1024 ** 3, onremovevm })
+    });
+    expect(getByText('Podman VM')).toBeTruthy();
+    await fireEvent.click(getByRole('button', { name: 'Remove the Podman VM' }));
+    expect(onremovevm).not.toHaveBeenCalled();
+    await fireEvent.click(getByRole('button', { name: 'Yes, remove it' }));
+    expect(onremovevm).toHaveBeenCalledOnce();
   });
 });

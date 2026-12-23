@@ -426,6 +426,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/settings/mcp", withCORS(handleSettingsMCP))
 	mux.HandleFunc("/api/settings/worker-mode", withCORS(handleSettingsWorkerMode))
 	mux.HandleFunc("/api/settings/php-runtime", withCORS(handleSettingsPHPRuntime))
+	mux.HandleFunc("/api/settings/container-runtime", withCORS(publishAfter(handleSettingsContainerRuntime, eventbus.KindServices, eventbus.KindStatus)))
 	mux.HandleFunc("/api/settings/php-ondemand", withCORS(handleSettingsPHPOnDemand))
 	mux.HandleFunc("/api/settings/idle-suspend", withCORS(publishAfter(handleSettingsIdleSuspend, eventbus.KindSites)))
 	mux.HandleFunc("/api/settings/dns-upstream", withCORS(handleSettingsDNSUpstream))
@@ -445,6 +446,7 @@ func Start(currentVersion string) error {
 	mux.HandleFunc("/api/stats", withCORS(handleStats))
 	mux.HandleFunc("/api/stats/history", withCORS(handleStatsHistory))
 	mux.HandleFunc("/api/disk", withCORS(handleDisk))
+	mux.HandleFunc("/api/disk/podman-vm", withCORS(handleDiskPodmanVM))
 	mux.HandleFunc("/api/xdebug/", withCORS(publishAfter(handleXdebugAction, eventbus.KindStatus)))
 	mux.HandleFunc("/api/lerd/start", withCORS(handleLerdStart))
 	mux.HandleFunc("/api/idle/services-suggestion", withCORS(handleIdleServicesSuggestion))
@@ -1879,6 +1881,12 @@ func buildServiceResponseWithPortList(services map[string]config.ServiceConfig, 
 			v = strings.ReplaceAll(v, "{{site_testing}}", handle+config.TestingDBSuffix)
 			envMap[parts[0]] = v
 		}
+	}
+
+	// Native PHP serves every site from the host, so the env a site gets names
+	// 127.0.0.1 and the published port, not the container's name and port.
+	if cfg, err := config.LoadGlobal(); err == nil && cfg.PHPRuntimeMode() == config.PHPRuntimeNative {
+		loopbackServiceEnvFn(envMap, name)
 	}
 
 	hostPort := effectiveHostPort(services, name, presetPorts)
@@ -5927,6 +5935,9 @@ const errFeedbackBusy = "another operation is streaming its output; try again on
 // applyPHPRuntimeFn is cli.ApplyPHPRuntime; a seam so tests switch nothing.
 var applyPHPRuntimeFn = cli.ApplyPHPRuntime
 
+// loopbackServiceEnvFn is the seam tests override.
+var loopbackServiceEnvFn = cli.LoopbackServiceEnv
+
 func handleNodeVersionStatuses(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, lerdNode.Statuses(r.Context()))
 }
@@ -6038,7 +6049,7 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pr, pw := io.Pipe()
-	cmd := podman.CmdContext(streamCtx, "logs", "-f", "--tail", tail, container)
+	cmd := podman.UnitCmdContext(streamCtx, container, "logs", "-f", "--tail", tail, container)
 	cmd.Stdout = pw
 	cmd.Stderr = pw
 
@@ -6083,8 +6094,10 @@ type SettingsResponse struct {
 	WorkerExecMode            string   `json:"worker_exec_mode"`
 	WorkerModeApplies         bool     `json:"worker_mode_applies"` // true on macOS only
 	PHPRuntime                string   `json:"php_runtime"`
-	PHPRuntimeApplies         bool     `json:"php_runtime_applies"`   // macOS only, both architectures
-	PHPRuntimeSwitching       bool     `json:"php_runtime_switching"` // a switch is running; every red row below is transient
+	PHPRuntimeApplies         bool     `json:"php_runtime_applies"`       // macOS only, both architectures
+	PHPRuntimeSwitching       bool     `json:"php_runtime_switching"`     // a switch is running; every red row below is transient
+	ContainerRuntime          string   `json:"container_runtime"`         // podman or apple
+	ContainerRuntimeApplies   bool     `json:"container_runtime_applies"` // Apple silicon macOS only
 	IdleSuspendEnabled        bool     `json:"idle_suspend_enabled"`
 	IdleSuspendTimeoutMinutes int      `json:"idle_suspend_timeout_minutes"`
 	IdleSuspendServices       bool     `json:"idle_suspend_services"`
@@ -6139,6 +6152,8 @@ func handleSettings(w http.ResponseWriter, _ *http.Request) {
 		PHPRuntime:                cfg.PHPRuntimeMode(),
 		PHPRuntimeSwitching:       config.RuntimeSwitchInProgress(),
 		PHPRuntimeApplies:         nativeRuntimeApplies(runtime.GOOS, runtime.GOARCH),
+		ContainerRuntime:          cfg.ContainerRuntimeMode(),
+		ContainerRuntimeApplies:   containerRuntimeApplies(runtime.GOOS, runtime.GOARCH),
 		WorkerModeApplies:         platform.Current.WorkerModes,
 		IdleSuspendEnabled:        idleEnabled,
 		IdleSuspendTimeoutMinutes: idleMinutes,

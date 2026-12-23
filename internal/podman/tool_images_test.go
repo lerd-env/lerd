@@ -1,6 +1,7 @@
 package podman
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -23,6 +24,7 @@ func TestToolImagesCarryNoS3Client(t *testing.T) {
 // :latest moved onto it under every install; a listener has to name its events
 // on an image that knows the flag.
 func TestStripeListenExecStart_NamesItsEventsOnAPinnedImage(t *testing.T) {
+	useRuntimeConfig(t, "")
 	got := StripeListenExecStart("lerd-stripe-shop", config.StripeAuth{APIKey: "sk_test_x"}, config.StripeForward{URL: "https://shop.test/stripe/webhook"})
 	for _, want := range []string{
 		" run --rm --replace --name lerd-stripe-shop --network host ",
@@ -40,6 +42,7 @@ func TestStripeListenExecStart_NamesItsEventsOnAPinnedImage(t *testing.T) {
 // A listener stopped before its container started leaves it in Created, where
 // --rm never fires and lerd uninstall, which removes units, leaves it behind.
 func TestStripeListenUnit_RemovesItsContainerOnStop(t *testing.T) {
+	useRuntimeConfig(t, "")
 	got := StripeListenUnit("shop", config.StripeAuth{APIKey: "sk_test_x"}, config.StripeForward{URL: "https://shop.test/stripe/webhook"})
 	for _, want := range []string{
 		"Description=Lerd Stripe Listener (shop)\n",
@@ -55,6 +58,7 @@ func TestStripeListenUnit_RemovesItsContainerOnStop(t *testing.T) {
 // A saved Stripe CLI project is read from the host's config folder, mounted
 // unlabelled so SELinux lets the container use a folder under home.
 func TestStripeListenExecStart_SignsInWithASavedProject(t *testing.T) {
+	useRuntimeConfig(t, "")
 	auth := config.StripeAuth{ProjectName: "acme", ConfigDir: "/home/dev/.config/stripe"}
 	got := StripeListenExecStart("lerd-stripe-shop", auth, config.StripeForward{URL: "https://shop.test/stripe/webhook"})
 	want := PodmanBin() + " run --rm --replace --name lerd-stripe-shop --network host " + UnitRunLogArgs() +
@@ -95,5 +99,74 @@ func TestStripeListenExecStart_ThinEvents(t *testing.T) {
 	want = " --forward-to https://shop.test/webhook --skip-verify --all-snapshot --events v2.core.account.updated,v2.core.account[requirements].updated --forward-thin-to https://shop.test/thin"
 	if !strings.HasSuffix(two, want) {
 		t.Errorf("two routes: ExecStart = %q, want suffix %q", two, want)
+	}
+}
+
+// useRuntimeConfig points the config at a temp home with the given service
+// container runtime, so a test never reads the developer's own choice.
+func useRuntimeConfig(t *testing.T, runtime string) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	prev := appleContainersFn
+	appleContainersFn = config.AppleContainers
+	t.Cleanup(func() { appleContainersFn = prev })
+	if runtime == "" {
+		return
+	}
+	cfg, err := config.LoadGlobal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Container.Runtime = runtime
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// On Apple's runtime there is no host network, so the listener reaches
+// <site>.test through the shared hosts file, and its stop removes it there.
+func TestStripeListenUnit_RunsOnApple(t *testing.T) {
+	useRuntimeConfig(t, config.ContainerRuntimeApple)
+	if !config.AppleContainers() {
+		t.Skip("Apple containers exist only on Apple silicon macOS")
+	}
+	got := StripeListenUnit("shop", config.StripeAuth{APIKey: "sk_test_x"}, config.StripeForward{URL: "https://shop.test/stripe/webhook"})
+	for _, want := range []string{
+		"ExecStart=/bin/sh -c \"'" + AppleBin() + "' ",
+		"rm' '-f' 'lerd-stripe-shop'",
+		"'run' '--rm' '--name' 'lerd-stripe-shop'",
+		"'listen' '--api-key' 'sk_test_x' '--forward-to' 'https://shop.test/stripe/webhook'",
+		"ExecStopPost=-" + AppleBin() + " rm -f lerd-stripe-shop\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("unit = %q, want it to contain %q", got, want)
+		}
+	}
+	if strings.Contains(got, "--network host") {
+		t.Errorf("Apple has no host network: %q", got)
+	}
+}
+
+// A project's webhook path reaches the Apple listener's shell script, so shell
+// syntax in it stays inside single quotes and never runs.
+func TestStripeListenExecStart_QuotesAProjectPathOnApple(t *testing.T) {
+	useRuntimeConfig(t, config.ContainerRuntimeApple)
+	if !config.AppleContainers() {
+		t.Skip("Apple containers exist only on Apple silicon macOS")
+	}
+	evil := "https://shop.test/hook$(touch${IFS}/tmp/pwned)"
+	got := StripeListenExecStart("lerd-stripe-shop", config.StripeAuth{APIKey: "k"}, config.StripeForward{URL: evil})
+	script, ok := strings.CutPrefix(got, `/bin/sh -c "`)
+	if !ok {
+		t.Fatalf("ExecStart = %q", got)
+	}
+	// Undo the unit's double quoting, then drop every single-quoted value: what
+	// is left is what sh reads as code, and the URL must not be in it.
+	inner := strings.NewReplacer(`\"`, `"`, `\\`, `\`).Replace(strings.TrimSuffix(script, `"`))
+	code := regexp.MustCompile(`'[^']*'`).ReplaceAllString(inner, "")
+	if strings.Contains(code, "$(") || !strings.Contains(inner, ShellQuote(evil)) {
+		t.Errorf("unquoted shell code in %q", code)
 	}
 }
