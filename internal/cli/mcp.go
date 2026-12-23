@@ -48,17 +48,19 @@ func NewMCPInjectCmd() *cobra.Command {
 assistant into the target project directory:
 
   .mcp.json                        Claude Code MCP config
-  .claude/skills/lerd/SKILL.md     Claude Code skill (lerd tools reference)
+  .claude/skills/lerd/             Claude Code skill (lerd tools reference)
   .cursor/mcp.json                 Cursor MCP config
-  .cursor/rules/lerd.mdc           Cursor rules file
+  .cursor/skills/lerd/             Cursor skill
   .junie/mcp/mcp.json              JetBrains Junie MCP config
-  .junie/guidelines.md             JetBrains Junie guidelines
+  .junie/skills/lerd/              JetBrains Junie skill
   .gemini/settings.json            Gemini CLI MCP config
-  GEMINI.md                        Gemini CLI context
   .vscode/mcp.json                 GitHub Copilot (VS Code) MCP config
-  .github/copilot-instructions.md  GitHub Copilot instructions
-  AGENTS.md                        Codex CLI context (also read by OpenCode)
   opencode.json                    OpenCode MCP config
+  .agents/skills/lerd/             skill for Codex, Gemini, Copilot, Antigravity, OpenCode
+
+The skill loads only when a task needs lerd, so it never fills the startup
+instructions (AGENTS.md, GEMINI.md, ...). A lerd block an older release left
+in one of those is moved into the skill.
 
 Run this from a Laravel project root, or use --path to specify a directory.`,
 		RunE: func(_ *cobra.Command, _ []string) error {
@@ -133,11 +135,9 @@ func runMCPInject(targetPath string) error {
 	return nil
 }
 
-// WriteProjectAISkills writes the per-project AI artefacts for abs by iterating
-// the aiClients registry, creating every client's files. MCP config files and
-// sentinel context docs preserve non-lerd entries; overwrite docs (SKILL.md,
-// lerd.mdc) are replaced only when their content changed. verbose=true prints
-// each written path. This is the opt-in path (mcp:inject).
+// WriteProjectAISkills creates every client's MCP config and skill files under
+// abs, the opt-in path (mcp:inject), and strips the guide an older lerd wrote
+// into AGENTS.md and the like. verbose=true prints each path.
 func WriteProjectAISkills(abs string, verbose bool) error {
 	return writeProjectArtefacts(abs, verbose, true)
 }
@@ -161,6 +161,7 @@ func writeProjectArtefacts(abs string, verbose, createMissing bool) error {
 		}
 	}
 
+	written := map[string]bool{} // several clients share .agents/skills
 	for _, c := range aiClients {
 		if c.ProjectMCP != "" {
 			full := filepath.Join(abs, c.ProjectMCP)
@@ -174,21 +175,31 @@ func writeProjectArtefacts(abs string, verbose, createMissing bool) error {
 				log("  updated " + filepath.Base(resolveClientConfigPath(full)))
 			}
 		}
-		for _, cx := range clientContexts(c) {
+		projectPath := func(cx ctxFile) string {
 			if cx.Project == "" {
+				return ""
+			}
+			return filepath.Join(abs, cx.Project)
+		}
+		moving := anyContextPresent(c.Replaces, projectPath)
+		for _, cx := range clientContexts(c) {
+			full := projectPath(cx)
+			if full == "" || written[full] {
 				continue
 			}
-			full := filepath.Join(abs, cx.Project)
-			if createMissing || contextAlreadyPresent(full, cx) {
+			if createMissing || moving || contextAlreadyPresent(full, cx) {
 				if err := writeClientContext(full, cx); err != nil {
 					return fmt.Errorf("writing %s: %w", cx.Project, err)
 				}
+				written[full] = true
 				log("  wrote   " + cx.Project)
 			}
 		}
-		for _, cx := range staleSkillContexts(c) {
-			if changed, _ := removeClientContext(filepath.Join(abs, cx.Project), cx); changed {
-				log("  removed " + cx.Project)
+		for _, cx := range append(staleSkillContexts(c), c.Replaces...) {
+			if full := projectPath(cx); full != "" {
+				if changed, _ := removeClientContext(full, cx); changed {
+					log("  " + removedVerb(full) + " " + cx.Project)
+				}
 			}
 		}
 	}
@@ -203,14 +214,20 @@ func writeProjectArtefacts(abs string, verbose, createMissing bool) error {
 // iff at least one lerd-owned marker file exists. Shared JSON configs are not
 // checked because they may contain unrelated MCP servers.
 func ProjectHasLerdSkills(abs string) bool {
-	if _, err := os.Stat(filepath.Join(abs, ".claude", "skills", "lerd", "SKILL.md")); err == nil {
-		return true
+	for _, dir := range []string{claudeSkills, cursorSkills, junieSkills, agentsSkills} {
+		if _, err := os.Stat(filepath.Join(abs, dir, "lerd", "SKILL.md")); err == nil {
+			return true
+		}
 	}
-	if _, err := os.Stat(filepath.Join(abs, ".cursor", "rules", "lerd.mdc")); err == nil {
-		return true
+	// Docs an older lerd wrote, so a project not refreshed since still counts.
+	projectPath := func(cx ctxFile) string {
+		if cx.Project == "" {
+			return ""
+		}
+		return filepath.Join(abs, cx.Project)
 	}
-	if data, err := os.ReadFile(filepath.Join(abs, ".junie", "guidelines.md")); err == nil {
-		if strings.Contains(string(data), "<!-- lerd:begin -->") {
+	for _, c := range aiClients {
+		if anyContextPresent(c.Replaces, projectPath) {
 			return true
 		}
 	}
@@ -249,12 +266,12 @@ This command updates:
   ~/.config/Code/User/mcp.json     GitHub Copilot (VS Code) global MCP config
   ~/.gemini/config/mcp_config.json Google Antigravity global MCP config
   ~/.config/opencode/opencode.json OpenCode global MCP config
-  ~/.claude/skills/lerd/SKILL.md   Claude Code user-scope skill
-  ~/.cursor/rules/lerd.mdc         Cursor user-scope rules
-  ~/.junie/guidelines.md           JetBrains Junie user-scope guidelines
-  ~/.gemini/GEMINI.md              Gemini CLI user-scope context
-  ~/.codex/AGENTS.md               Codex CLI user-scope context
-  ~/.config/opencode/AGENTS.md     OpenCode user-scope context`,
+  ~/.claude/skills/lerd/           Claude Code skill
+  ~/.cursor/skills/lerd/           Cursor skill
+  ~/.junie/skills/lerd/            JetBrains Junie skill
+  ~/.agents/skills/lerd/           Codex CLI and Gemini CLI skill
+  ~/.gemini/config/skills/lerd/    Google Antigravity skill
+  ~/.config/opencode/skills/lerd/  OpenCode skill`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return RunMCPEnableGlobal()
 		},
@@ -426,17 +443,15 @@ func writeHomeMCPConfigs(h aiHome, verbose bool) error {
 }
 
 // WriteGlobalAISkills writes the user-scope context/instructions docs for every
-// client in the registry (SKILL.md, lerd.mdc, guidelines.md, GEMINI.md,
-// AGENTS.md), creating any that are missing. Called from mcp:enable-global.
+// client in the registry (each one's lerd skill), creating any that are missing. Called from mcp:enable-global.
 // MCP registration itself is handled separately by writeGlobalMCPConfigs.
 func WriteGlobalAISkills(home string, verbose bool) error {
 	return writeGlobalContexts(home, verbose, true)
 }
 
-// RefreshGlobalAISkills re-writes only the user-scope context docs that already
-// exist, so `lerd update` keeps them aligned with the installed binary's tool
-// set without creating files (~/.codex/AGENTS.md, ~/.gemini/GEMINI.md) for
-// clients the user never enabled.
+// RefreshGlobalAISkills keeps the user-scope skills in step with the installed
+// binary on `lerd update`, only for clients already set up. The guide an older
+// lerd left in ~/.codex/AGENTS.md and the like moves to the skill.
 func RefreshGlobalAISkills(home string, verbose bool) error {
 	return writeGlobalContexts(home, verbose, false)
 }
@@ -452,33 +467,65 @@ func writeGlobalContexts(home string, verbose, createMissing bool) error {
 }
 
 func writeHomeContexts(h aiHome, verbose, createMissing bool) error {
+	globalPath := func(cx ctxFile) string {
+		if cx.Global == "" {
+			return ""
+		}
+		return h.contextPath(cx.Global)
+	}
+	written := map[string]bool{} // several clients share ~/.agents/skills
 	for _, c := range aiClients {
 		if !h.has(c) {
 			continue
 		}
+		moving := anyContextPresent(c.Replaces, globalPath)
 		for _, cx := range clientContexts(c) {
-			if cx.Global == "" {
+			full := globalPath(cx)
+			if full == "" || written[full] {
 				continue
 			}
-			full := h.contextPath(cx.Global)
-			if !createMissing && !contextAlreadyPresent(full, cx) {
+			if !createMissing && !moving && !contextAlreadyPresent(full, cx) {
 				continue
 			}
 			if err := writeClientContext(full, cx); err != nil {
 				return fmt.Errorf("writing %s: %w", cx.Global, err)
 			}
+			written[full] = true
 			if verbose {
 				feedback.Note("wrote " + full)
 			}
 		}
-		for _, cx := range staleSkillContexts(c) {
-			full := h.contextPath(cx.Global)
+		for _, cx := range append(staleSkillContexts(c), c.Replaces...) {
+			full := globalPath(cx)
+			if full == "" {
+				continue
+			}
 			if changed, _ := removeClientContext(full, cx); changed && verbose {
-				feedback.Note("removed " + full)
+				feedback.Note(removedVerb(full) + " " + full)
 			}
 		}
 	}
 	return nil
+}
+
+// removedVerb says whether stripping lerd's part deleted the file or left the
+// user's own text in it.
+func removedVerb(path string) string {
+	if _, err := os.Stat(path); err == nil {
+		return "cleaned"
+	}
+	return "removed"
+}
+
+// anyContextPresent reports whether lerd's content is in any of docs, each
+// resolved by path; a doc path leaves out ("") is skipped.
+func anyContextPresent(docs []ctxFile, path func(ctxFile) string) bool {
+	for _, cx := range docs {
+		if full := path(cx); full != "" && contextAlreadyPresent(full, cx) {
+			return true
+		}
+	}
+	return false
 }
 
 // claudeAvailable and claudeMCP are the single seam for the Claude Code CLI.
@@ -562,47 +609,6 @@ func ensureClaudeMCPRegistered() {
 		feedback.Warn("could not register lerd with Claude Code: %v", err)
 		fmt.Println("  Run manually: claude mcp add -s user lerd -- lerd mcp")
 	}
-}
-
-// mergeSentinelSection upserts the lerd section inside a shared markdown doc
-// (Junie guidelines, GEMINI.md, AGENTS.md, copilot-instructions.md). If the
-// file does not exist it is created. If a lerd section already exists (delimited
-// by the sentinel comments) it is replaced; otherwise the section is appended.
-func mergeSentinelSection(path, section string) error {
-	const begin = "<!-- lerd:begin -->"
-	const end = "<!-- lerd:end -->"
-
-	existing := ""
-	if data, err := os.ReadFile(path); err == nil {
-		existing = string(data)
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-
-	block := begin + "\n" + section + "\n" + end
-
-	if strings.Contains(existing, begin) {
-		// Replace the existing lerd block.
-		startIdx := strings.Index(existing, begin)
-		endIdx := strings.Index(existing, end)
-		if endIdx == -1 {
-			// Malformed — replace from begin to EOF.
-			existing = strings.TrimRight(existing[:startIdx], "\n") + "\n\n" + block + "\n"
-		} else {
-			existing = existing[:startIdx] + block + existing[endIdx+len(end):]
-		}
-	} else {
-		// Append, ensuring a blank line separator.
-		if existing != "" {
-			existing = strings.TrimRight(existing, "\n") + "\n\n"
-		}
-		existing += block + "\n"
-	}
-
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, []byte(existing), 0644)
 }
 
 // stripSentinelSection removes the lerd-delimited block from a shared markdown
@@ -726,24 +732,15 @@ func RemoveProjectAISkills(abs string, verbose bool) error {
 	return nil
 }
 
-// lerdReference is the single canonical lerd tool reference shared by every AI
-// assistant. Each client wraps it with its own thin frontmatter (Claude SKILL,
-// Cursor .mdc) or embeds it sentinel-wrapped (Junie, Codex, Gemini, Copilot),
-// so the docs an assistant reads never drift between clients.
+// lerdReference is the one lerd tool reference. Every client gets it as the same
+// on-demand skill (renderSkill), so the docs never drift between clients.
 //
 //go:embed aidocs/lerd-reference.md
 var lerdReference string
 
 const skillDescription = "Manage the lerd local PHP development environment via MCP tools: run a project's tests (Pest, PHPUnit), run framework console commands (artisan, bin/console, etc.), manage services, start/stop queue workers, run composer, create and remove git worktrees, manage Node.js versions, and inspect site status. Also the way to diagnose and optimize a slow site: find N+1 and slow queries, read per-site response-time and slow-route timings, profile requests, and run site health checks, from real captured traffic rather than reading code. And the way to see why a page breaks in the browser: read the JavaScript errors and console warnings its pages report (browser logs)."
 
-const cursorDescription = "Lerd local PHP development environment — use the lerd MCP tools to manage sites, services, workers, and PHP/Node runtimes, and to diagnose slow sites (N+1 and slow queries, request timing, slow routes, profiling) from real traffic, and to read the JavaScript errors and console warnings a site's pages report."
-
-// renderClaudeSkill wraps the reference with Claude Code skill frontmatter.
-func renderClaudeSkill() string {
+// renderSkill wraps the reference with Agent Skills frontmatter.
+func renderSkill() string {
 	return "---\nname: lerd\ndescription: " + strconv.Quote(skillDescription) + "\n---\n" + lerdReference
-}
-
-// renderCursorRules wraps the reference with Cursor .mdc frontmatter.
-func renderCursorRules() string {
-	return "---\ndescription: " + cursorDescription + "\nglobs:\nalwaysApply: true\n---\n" + lerdReference
 }

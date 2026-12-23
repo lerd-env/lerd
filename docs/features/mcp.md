@@ -49,30 +49,32 @@ Context / instructions files:
 
 | File | Purpose |
 |---|---|
-| `~/.claude/skills/lerd/SKILL.md` | Claude Code user-scope skill |
-| `~/.cursor/rules/lerd.mdc` | Cursor user-scope rules |
-| `~/.junie/guidelines.md` | JetBrains Junie user-scope guidelines (merged, not overwritten) |
-| `~/.gemini/GEMINI.md` | Gemini CLI user-scope context (merged) |
-| `~/.codex/AGENTS.md` | Codex CLI user-scope context (merged) |
-| `~/.config/opencode/AGENTS.md` | OpenCode user-scope context (merged) |
+| `~/.claude/skills/lerd/` | Claude Code skill |
+| `~/.cursor/skills/lerd/` | Cursor skill |
+| `~/.junie/skills/lerd/` | JetBrains Junie skill |
+| `~/.agents/skills/lerd/` | Codex CLI and Gemini CLI skill |
+| `~/.gemini/config/skills/lerd/` | Google Antigravity skill |
+| `~/.config/opencode/skills/lerd/` | OpenCode skill |
 
-All clients share a single canonical tool reference, so the guidance never drifts between assistants. When running globally, the server uses the **directory the assistant is opened in** as the site context: no further configuration is needed.
+All clients share a single canonical tool reference, so the guidance never drifts between assistants. It is installed as a skill, a `SKILL.md` with `plugins.md` beside it, which an assistant loads only when a task needs lerd. The guide is around 40 KB, so putting it in a file every session reads at startup would crowd out your own instructions, and Codex warns once those pass 32 KiB.
+
+> **Upgrading from an older release:** earlier versions wrote the guide into `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.junie/guidelines.md`, `~/.config/opencode/AGENTS.md` and `~/.cursor/rules/lerd.mdc`. The next `lerd update` installs the skill in their place and removes only lerd's block from each file, keeping anything you wrote there. A file that held nothing but lerd's block is deleted. When running globally, the server uses the **directory the assistant is opened in** as the site context: no further configuration is needed.
 
 > **Valid YAML frontmatter:** the Claude skill's `description` is written as a quoted string because the text itself contains colons, so strict readers such as `gh skill update` can parse the file. Skills written by older releases carry the unquoted form, which those readers reject; the next `lerd update` rewrites them in place, and `lerd mcp:enable-global` refreshes on demand.
 
 > **Claude Code** is registered via its own `claude mcp add` CLI rather than by editing `~/.claude.json` directly, since that file holds all of Claude's user state. If you run Claude Code under a separate profile with `CLAUDE_CONFIG_DIR` set, run `lerd mcp:enable-global` from a shell where it is set: the skill then goes to `$CLAUDE_CONFIG_DIR/skills/lerd/SKILL.md` and the registration to that profile. Repeat it once per profile.
 
-> **GitHub Copilot** uses VS Code's `servers` key (each entry typed `stdio`), which differs from the `mcpServers` key the other clients use. Its instructions file (`.github/copilot-instructions.md`) is project-scoped only.
+> **GitHub Copilot** uses VS Code's `servers` key (each entry typed `stdio`), which differs from the `mcpServers` key the other clients use. VS Code finds the skill in a project's `.agents/skills/`, so lerd sets it up per project only.
 
-> **Google Antigravity** registers at `~/.gemini/config/mcp_config.json` (its project-scoped MCP config is not honoured, so it is global only). It auto-loads `GEMINI.md` and `AGENTS.md`, which the Gemini and Codex entries already write, so no separate Antigravity context file is needed.
+> **Google Antigravity** registers at `~/.gemini/config/mcp_config.json` (its project-scoped MCP config is not honoured, so it is global only). In a project it reads the `.agents/skills/` skill the Codex and Gemini entries write; its user-scope skill lives apart, in `~/.gemini/config/skills/lerd/`.
 
-> **OpenCode** uses neither of the other two shapes: its entry sits under an `mcp` key, is typed `local` rather than `stdio`, and takes the whole invocation as a single `command` array. It reads `AGENTS.md` from the project root, which the Codex entry already writes, so only its own `~/.config/opencode/AGENTS.md` is written separately. OpenCode also reads `opencode.jsonc`, and its own documentation asks for one format per directory, so where a `.jsonc` already exists lerd merges into that file rather than leaving a `.json` beside it that may never be read. The rewrite emits plain JSON, so comments in that file are not preserved.
+> **OpenCode** uses neither of the other two shapes: its entry sits under an `mcp` key, is typed `local` rather than `stdio`, and takes the whole invocation as a single `command` array. In a project it reads the `.agents/skills/` skill the Codex entry already writes, so only its own `~/.config/opencode/skills/lerd/` is written separately. OpenCode also reads `opencode.jsonc`, and its own documentation asks for one format per directory, so where a `.jsonc` already exists lerd merges into that file rather than leaving a `.json` beside it that may never be read. The rewrite emits plain JSON, so comments in that file are not preserved.
 
 > **Windows (WSL2):** most assistants on a WSL install run as Windows apps, so `mcp:enable-global` also registers lerd with the ones installed in your Windows profile: Claude Code through the Windows `claude mcp add`, and Cursor, VS Code, Windsurf, Junie, Gemini, Codex, Antigravity and OpenCode through their user configs there (VS Code's sits in `%APPDATA%\Code\User\mcp.json`). Their entries run `lerd.exe mcp` by its full path, and lerd.exe hands the folder the assistant is opened in to lerd, so a project opened through `\\wsl.localhost\...` resolves to its site. Only clients whose folder exists on Windows get an entry. `wsl:setup` does the same when global MCP is already on, `lerd update` refreshes their skills, and `mcp:disable-global` or `lerd uninstall` takes them back out.
 
 > **During `lerd install`:** If Claude Code is detected, you'll be prompted to run this automatically.
 
-> **During `lerd update`:** When MCP is globally registered, the context files that already exist are rewritten from the newly installed binary so they stay in sync with any added or renamed tools. Update never creates files for a client you haven't set up, to pick up a newly supported assistant, re-run `lerd mcp:enable-global`.
+> **During `lerd update`:** When MCP is globally registered, the skills that already exist are rewritten from the newly installed binary so they stay in sync with any added or renamed tools. Update never creates files for a client you haven't set up, to pick up a newly supported assistant, re-run `lerd mcp:enable-global`.
 
 ### Project-scoped registration
 
@@ -88,23 +90,23 @@ This writes MCP config and context files for every supported client into the pro
 | File | Client |
 |---|---|
 | `.mcp.json` | Claude Code MCP config |
-| `.claude/skills/lerd/SKILL.md` | Claude Code skill |
+| `.claude/skills/lerd/` | Claude Code skill |
 | `.cursor/mcp.json` | Cursor MCP config |
-| `.cursor/rules/lerd.mdc` | Cursor rules |
+| `.cursor/skills/lerd/` | Cursor skill |
 | `.junie/mcp/mcp.json` | JetBrains Junie MCP config |
-| `.junie/guidelines.md` | JetBrains Junie guidelines (merged) |
+| `.junie/skills/lerd/` | JetBrains Junie skill |
 | `.gemini/settings.json` | Gemini CLI MCP config |
-| `GEMINI.md` | Gemini CLI context (merged) |
 | `.vscode/mcp.json` | GitHub Copilot (VS Code) MCP config |
-| `.github/copilot-instructions.md` | GitHub Copilot instructions (merged) |
-| `AGENTS.md` | Codex CLI context, also read by OpenCode (merged) |
 | `opencode.json` | OpenCode MCP config |
+| `.agents/skills/lerd/` | Skill for Codex, Gemini, Copilot, Antigravity and OpenCode |
+
+A project's `AGENTS.md`, `GEMINI.md`, `.junie/guidelines.md` and `.github/copilot-instructions.md` stay yours: lerd no longer writes into them, and strips the block an older release left there.
 
 The written entries carry no machine-specific data: the server resolves the site from the directory the assistant is opened in, exactly like a global registration. A committed `.mcp.json` therefore stays identical across every teammate's checkout, with no absolute path to drift or break on another machine. (An older lerd wrote a `LERD_SITE_PATH` absolute path into these files; it is still honoured if you set it by hand, but no longer written.)
 
-> **Codex and Windsurf** have no project-scoped MCP config (Codex reads only `~/.codex/config.toml`, Windsurf only `~/.codeium/windsurf/mcp_config.json`), so `mcp:inject` writes their context but not a per-project server entry. Register them once with `lerd mcp:enable-global`. lerd used to write a Windsurf entry into `.ai/mcp/mcp.json`, but that path was never Windsurf's (it belongs to Laravel Boost), so lerd no longer touches it and strips any entry an older version left behind.
+> **Codex and Windsurf** have no project-scoped MCP config (Codex reads only `~/.codex/config.toml`, Windsurf only `~/.codeium/windsurf/mcp_config.json`), so `mcp:inject` writes their skill but not a per-project server entry. Register them once with `lerd mcp:enable-global`. lerd used to write a Windsurf entry into `.ai/mcp/mcp.json`, but that path was never Windsurf's (it belongs to Laravel Boost), so lerd no longer touches it and strips any entry an older version left behind.
 
-The command **merges** into existing configs; other MCP servers (e.g. `laravel-boost`, `herd`) and any existing instructions content are left untouched. Re-running it is safe.
+The command **merges** into existing configs; other MCP servers (e.g. `laravel-boost`, `herd`) are left untouched. Re-running it is safe.
 
 To target a different directory:
 
@@ -114,7 +116,7 @@ lerd mcp:inject --path ~/Lerd/another-app
 
 To reverse an injection, `lerd mcp:eject` (with an optional `--path`) strips every lerd-owned entry and skill file back out of the project, leaving other MCP servers and your own instructions content intact. The user-scope equivalent is `lerd mcp:disable-global`.
 
-> **During `lerd update`:** Projects that previously ran `mcp:inject` are detected automatically (by the presence of `.claude/skills/lerd/SKILL.md`, `.cursor/rules/lerd.mdc`, or the lerd marker in `.junie/guidelines.md`) and refreshed in place. Only files that already exist for a client are rewritten, so update never drops new client files into your repo; re-run `mcp:inject` to add a newly supported assistant. Directories whose content already matches the new binary stay untouched, so git status stays clean. Projects that never opted in are skipped.
+> **During `lerd update`:** Projects that previously ran `mcp:inject` are detected automatically (by a lerd skill under `.claude/`, `.cursor/`, `.junie/` or `.agents/`, or by what an older release wrote: `.cursor/rules/lerd.mdc`, or lerd's block in `AGENTS.md`, `GEMINI.md`, `.junie/guidelines.md` or `.github/copilot-instructions.md`) and refreshed in place. Only files that already exist for a client are rewritten, so update never drops new client files into your repo; re-run `mcp:inject` to add a newly supported assistant. Directories whose content already matches the new binary stay untouched, so git status stays clean. Projects that never opted in are skipped.
 
 To opt a project out of this automatic refresh entirely, set `mcp_inject: false` in its `.lerd.yaml`. lerd then never rewrites that project's MCP config or skill files on a self-update, which is the right choice when you keep those files under version control and want them changed only when you say so. An explicit `lerd mcp:inject` still writes when you run it, since that is you asking directly.
 

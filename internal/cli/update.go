@@ -631,8 +631,11 @@ func mcpEnabledGlobally(home string) bool {
 // every settings load without starting a process.
 func MCPGlobalConfigured(home string) bool {
 	markers := []string{
-		globalContextPath(home, filepath.Join(".claude", "skills", "lerd", "SKILL.md")),
-		filepath.Join(home, ".cursor", "rules", "lerd.mdc"),
+		globalContextPath(home, filepath.Join(claudeSkills, "lerd", "SKILL.md")),
+		filepath.Join(home, cursorSkills, "lerd", "SKILL.md"),
+		filepath.Join(home, junieSkills, "lerd", "SKILL.md"),
+		filepath.Join(home, agentsSkills, "lerd", "SKILL.md"),
+		filepath.Join(home, ".cursor", "rules", "lerd.mdc"), // written by an older lerd
 	}
 	for _, p := range markers {
 		if _, err := os.Stat(p); err == nil {

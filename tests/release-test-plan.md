@@ -1888,6 +1888,9 @@ prove what it draws through the API it reads.
 - [ ] `lerd mcp:inject` writes `plugins.md` beside lerd's skill and the
       plugin's own skill, and `lerd mcp:eject` takes the plugin's skill away
       after the plugin is removed
+- [ ] `lerd mcp:inject` puts lerd's skill in `.agents/skills/lerd/` for Codex,
+      Gemini and Copilot, and strips the block an older lerd left in
+      `AGENTS.md` while keeping the user's own text
 - [ ] Its `site.linked` hook runs when a site is linked, and writes to the
       plugin's data folder
 - [ ] `lerd plugin page vmplug on` puts its script into the site's HTML, the

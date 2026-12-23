@@ -36,15 +36,13 @@ const (
 type ctxFormat int
 
 const (
-	ctxOverwrite ctxFormat = iota // lerd owns the whole file (SKILL.md, lerd.mdc)
-	ctxSentinel                   // upsert the lerd block between sentinel comments
+	ctxOverwrite ctxFormat = iota // lerd owns the whole file (SKILL.md)
+	ctxSentinel                   // the user's file, holding a lerd block between sentinel comments
 )
 
-// ctxFile describes one context/instructions document a client auto-loads.
-// Project and Global are paths relative to the project root and $HOME; an empty
-// value means the file is not written at that scope. Content yields the bytes to
-// write — a func so each client can wrap the shared embedded reference with its
-// own frontmatter (renderClaudeSkill / renderCursorRules) lazily.
+// ctxFile is one doc a client loads. Project and Global are relative to the
+// project root and $HOME, "" when not used at that scope. Content is lazy, so a
+// plugin's skill is read only when it is written.
 type ctxFile struct {
 	Project string
 	Global  string
@@ -64,6 +62,7 @@ type aiClient struct {
 	GlobalViaCLI bool      // register global scope via `claude mcp add` instead of a file
 	Contexts     []ctxFile // context/instructions docs this client loads
 	SkillsDir    string    // where the client loads skills from, rel to project root and $HOME; "" = no skills
+	Replaces     []ctxFile // always-loaded docs an older lerd put the guide in; refresh moves them to the skill, eject removes them
 	WindowsDir   string    // folder in a Windows profile that means the client is installed there
 	WindowsMCP   string    // GlobalMCP in a Windows profile when it differs
 }
@@ -123,9 +122,39 @@ func staleSkillContexts(c aiClient) []ctxFile {
 }
 
 // removableContexts is everything eject removes for a client: what lerd
-// writes now plus the skills of plugins removed since.
+// writes now, the skills of plugins removed since, and docs it used to write.
 func removableContexts(c aiClient) []ctxFile {
-	return append(clientContexts(c), staleSkillContexts(c)...)
+	out := append(clientContexts(c), staleSkillContexts(c)...)
+	return append(out, c.Replaces...)
+}
+
+// lerdSkill is lerd's skill and the plugin guide beside it, in a client's
+// project and user skills folders; "" leaves that scope out.
+func lerdSkill(projectDir, globalDir string) []ctxFile {
+	at := func(dir, name string) string {
+		if dir == "" {
+			return ""
+		}
+		return filepath.Join(dir, "lerd", name)
+	}
+	return []ctxFile{{
+		Project: at(projectDir, "SKILL.md"),
+		Global:  at(globalDir, "SKILL.md"),
+		Format:  ctxOverwrite,
+		Content: renderSkill,
+	}, {
+		// A topic guide beside the skill, so plugin authoring loads only when needed.
+		Project: at(projectDir, "plugins.md"),
+		Global:  at(globalDir, "plugins.md"),
+		Format:  ctxOverwrite,
+		Content: func() string { return plugins.Guide },
+	}}
+}
+
+// oldGuide is a doc an older lerd wrote the whole guide into, which every
+// client loaded at startup whether lerd was needed or not.
+func oldGuide(project, global string, format ctxFormat) ctxFile {
+	return ctxFile{Project: project, Global: global, Format: format}
 }
 
 // pluginSkillsFile records every plugin lerd has written a skill for. A
@@ -158,6 +187,14 @@ func recordPluginSkill(name string) error {
 	return os.WriteFile(pluginSkillsFile(), data, 0o644)
 }
 
+// Skills folders, relative to a project root and to $HOME alike.
+var (
+	claudeSkills = filepath.Join(".claude", "skills")
+	cursorSkills = filepath.Join(".cursor", "skills")
+	junieSkills  = filepath.Join(".junie", "skills")
+	agentsSkills = filepath.Join(".agents", "skills") // Codex, Gemini, VS Code, Antigravity, OpenCode
+)
+
 // aiClients is the single source of truth for every assistant lerd integrates
 // with. Adding a client is a table entry, not new write/remove code. Claude
 // global MCP is the one file-write exception: ~/.claude.json holds all Claude
@@ -171,21 +208,9 @@ var aiClients = []aiClient{
 		MCPFormat:    fmtJSONMcpServers,
 		ServerKey:    "mcpServers",
 		GlobalViaCLI: true,
-		SkillsDir:    filepath.Join(".claude", "skills"),
+		SkillsDir:    claudeSkills,
 		WindowsDir:   ".claude",
-		Contexts: []ctxFile{{
-			Project: filepath.Join(".claude", "skills", "lerd", "SKILL.md"),
-			Global:  filepath.Join(".claude", "skills", "lerd", "SKILL.md"),
-			Format:  ctxOverwrite,
-			Content: renderClaudeSkill,
-		}, {
-			// A topic guide beside the skill, the way Omarchy's skill keeps one
-			// per area, so plugin authoring loads only when it is needed.
-			Project: filepath.Join(".claude", "skills", "lerd", "plugins.md"),
-			Global:  filepath.Join(".claude", "skills", "lerd", "plugins.md"),
-			Format:  ctxOverwrite,
-			Content: func() string { return plugins.Guide },
-		}},
+		Contexts:     lerdSkill(claudeSkills, claudeSkills),
 	},
 	{
 		Name:       "cursor",
@@ -193,13 +218,12 @@ var aiClients = []aiClient{
 		GlobalMCP:  filepath.Join(".cursor", "mcp.json"),
 		MCPFormat:  fmtJSONMcpServers,
 		ServerKey:  "mcpServers",
+		SkillsDir:  cursorSkills,
 		WindowsDir: ".cursor",
-		Contexts: []ctxFile{{
-			Project: filepath.Join(".cursor", "rules", "lerd.mdc"),
-			Global:  filepath.Join(".cursor", "rules", "lerd.mdc"),
-			Format:  ctxOverwrite,
-			Content: renderCursorRules,
-		}},
+		Contexts:   lerdSkill(cursorSkills, cursorSkills),
+		Replaces: []ctxFile{oldGuide(
+			filepath.Join(".cursor", "rules", "lerd.mdc"),
+			filepath.Join(".cursor", "rules", "lerd.mdc"), ctxOverwrite)},
 	},
 	{
 		Name:       "junie",
@@ -207,13 +231,12 @@ var aiClients = []aiClient{
 		GlobalMCP:  filepath.Join(".junie", "mcp", "mcp.json"),
 		MCPFormat:  fmtJSONMcpServers,
 		ServerKey:  "mcpServers",
+		SkillsDir:  junieSkills,
 		WindowsDir: ".junie",
-		Contexts: []ctxFile{{
-			Project: filepath.Join(".junie", "guidelines.md"),
-			Global:  filepath.Join(".junie", "guidelines.md"),
-			Format:  ctxSentinel,
-			Content: func() string { return lerdReference },
-		}},
+		Contexts:   lerdSkill(junieSkills, junieSkills),
+		Replaces: []ctxFile{oldGuide(
+			filepath.Join(".junie", "guidelines.md"),
+			filepath.Join(".junie", "guidelines.md"), ctxSentinel)},
 	},
 	{
 		Name: "windsurf",
@@ -231,13 +254,11 @@ var aiClients = []aiClient{
 		// Codex has no project-scope MCP config; only ~/.codex/config.toml.
 		GlobalMCP:  filepath.Join(".codex", "config.toml"),
 		MCPFormat:  fmtTOMLCodex,
+		SkillsDir:  agentsSkills,
 		WindowsDir: ".codex",
-		Contexts: []ctxFile{{
-			Project: "AGENTS.md",
-			Global:  filepath.Join(".codex", "AGENTS.md"),
-			Format:  ctxSentinel,
-			Content: func() string { return lerdReference },
-		}},
+		Contexts:   lerdSkill(agentsSkills, agentsSkills),
+		Replaces: []ctxFile{oldGuide(
+			"AGENTS.md", filepath.Join(".codex", "AGENTS.md"), ctxSentinel)},
 	},
 	{
 		Name:       "gemini",
@@ -245,13 +266,13 @@ var aiClients = []aiClient{
 		GlobalMCP:  filepath.Join(".gemini", "settings.json"),
 		MCPFormat:  fmtJSONMcpServers,
 		ServerKey:  "mcpServers",
+		// Gemini reads .agents/skills too, so it shares Codex's copy rather
+		// than listing the same skill twice from .gemini/skills.
+		SkillsDir:  agentsSkills,
 		WindowsDir: ".gemini",
-		Contexts: []ctxFile{{
-			Project: "GEMINI.md",
-			Global:  filepath.Join(".gemini", "GEMINI.md"),
-			Format:  ctxSentinel,
-			Content: func() string { return lerdReference },
-		}},
+		Contexts:   lerdSkill(agentsSkills, agentsSkills),
+		Replaces: []ctxFile{oldGuide(
+			"GEMINI.md", filepath.Join(".gemini", "GEMINI.md"), ctxSentinel)},
 	},
 	{
 		Name:       "copilot",
@@ -262,22 +283,21 @@ var aiClients = []aiClient{
 		NeedsType:  true,
 		WindowsDir: filepath.Join("AppData", "Roaming", "Code"),
 		WindowsMCP: filepath.Join("AppData", "Roaming", "Code", "User", "mcp.json"),
-		Contexts: []ctxFile{{
-			// VS Code has no fixed global instructions file; project only.
-			Project: filepath.Join(".github", "copilot-instructions.md"),
-			Format:  ctxSentinel,
-			Content: func() string { return lerdReference },
-		}},
+		// VS Code finds skills in .agents/skills; lerd sets it up per project only.
+		Contexts: lerdSkill(agentsSkills, ""),
+		Replaces: []ctxFile{oldGuide(
+			filepath.Join(".github", "copilot-instructions.md"), "", ctxSentinel)},
 	},
 	{
 		Name: "antigravity",
 		// Antigravity reads only the HOME-level MCP config; its project scope is
-		// a known no-op, so register globally only. No Contexts: it auto-loads
-		// GEMINI.md and AGENTS.md, which the gemini and codex entries already write.
+		// a known no-op, so register globally only. Its project skills are the
+		// .agents/skills copy Codex and Gemini write; its user ones live apart.
 		GlobalMCP:  filepath.Join(".gemini", "config", "mcp_config.json"),
 		MCPFormat:  fmtJSONMcpServers,
 		ServerKey:  "mcpServers",
 		WindowsDir: filepath.Join(".gemini", "config"),
+		Contexts:   lerdSkill("", filepath.Join(".gemini", "config", "skills")),
 	},
 	{
 		Name:       "opencode",
@@ -286,13 +306,11 @@ var aiClients = []aiClient{
 		MCPFormat:  fmtJSONOpenCode,
 		ServerKey:  "mcp",
 		WindowsDir: filepath.Join(".config", "opencode"),
-		Contexts: []ctxFile{{
-			// OpenCode reads AGENTS.md from the project root, which the codex
-			// entry already writes; only its own global copy is unclaimed.
-			Global:  filepath.Join(".config", "opencode", "AGENTS.md"),
-			Format:  ctxSentinel,
-			Content: func() string { return lerdReference },
-		}},
+		// OpenCode reads project skills from .agents/skills, which the codex
+		// entry already writes; only its own user folder is unclaimed.
+		Contexts: lerdSkill("", filepath.Join(".config", "opencode", "skills")),
+		Replaces: []ctxFile{oldGuide(
+			"", filepath.Join(".config", "opencode", "AGENTS.md"), ctxSentinel)},
 	},
 }
 
@@ -396,13 +414,10 @@ func writeClientMCPCommand(path string, c aiClient, command string) error {
 	return mergeServerJSON(resolveClientConfigPath(path), c.ServerKey, lerdJSONEntry(c, command))
 }
 
-// writeClientContext writes a context/instructions doc per its format.
+// writeClientContext writes a skill file.
 func writeClientContext(path string, cx ctxFile) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return fmt.Errorf("creating %s: %w", filepath.Dir(path), err)
-	}
-	if cx.Format == ctxSentinel {
-		return mergeSentinelSection(path, cx.Content())
 	}
 	if cx.Plugin != "" {
 		if err := recordPluginSkill(cx.Plugin); err != nil {
