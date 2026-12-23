@@ -319,11 +319,6 @@ func RemoveWorktreeAndCleanup(site *config.Site, branch string, force, dropDB bo
 	if err := StopAllWorkersForWorktree(site.Name, wtBase); err != nil {
 		logf(log, "[WARN] stopping worktree workers: %v", err)
 	}
-	// The watcher does this too, but it may be down; a stale started mark keeps a
-	// new worktree of the same name from getting its dev server at boot.
-	if err := config.ReleaseWorktreeHostPort(site.Name, wtBase); err != nil {
-		logf(log, "[WARN] releasing worktree port: %v", err)
-	}
 
 	if dropDB {
 		if entry, ok, _ := config.FindWorktreeDB(site.Name, branch); ok {

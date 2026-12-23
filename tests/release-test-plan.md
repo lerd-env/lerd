@@ -2091,6 +2091,9 @@ compiler skips Rails. The lane needs at least one guest with all four.
       worktree stop and start that worktree's dev server
 - [ ] A worktree added while the watcher is down gets its dev server after the
       watcher comes back
+- [ ] A worktree removed with `git worktree remove` and added again at the same
+      path while the watcher is down gets its dev server after the watcher comes
+      back
 
 ## Phase 19 — instances
 

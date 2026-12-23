@@ -2,11 +2,13 @@ package cli
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
-	"slices"
 	"testing"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/podman"
 )
 
@@ -23,80 +25,98 @@ func (u *unitStates) UnitStatus(name string) (string, error) {
 	return "inactive", nil
 }
 
-// A reconcile (the watcher's boot scan) refreshes a running worktree dev server
-// and starts one lerd never started, but never brings back one lerd started that
-// is now down: that started a dev server per idle branch at once.
+func (u *unitStates) Stop(name string) error {
+	delete(u.states, name)
+	return nil
+}
+
+// addGitWorktree checks out a new branch of repo at wt with plain git, as a user
+// does while the watcher is down.
+func addGitWorktree(t *testing.T, repo, wt string) {
+	t.Helper()
+	if out, err := exec.Command("git", "-C", repo, "worktree", "add", "-q", "--detach", wt).CombinedOutput(); err != nil {
+		t.Fatalf("git worktree add: %v\n%s", err, out)
+	}
+}
+
+// The boot scan refreshes a running dev server and starts one never started, but
+// leaves a stopped one down, or every idle branch would get a server at once. A
+// worktree added again at the same path counts as never started.
 func TestRestoreHostProxyWorktreeServer(t *testing.T) {
-	unit := config.WorkerUnit(hostProxyWorkerName, "myapp", "myapp-feat")
+	const before, after = -time.Hour, time.Hour // the unit file's age against the worktree's
 
 	for _, c := range []struct {
-		name         string
-		state        string
-		started      bool // lerd marked it started
-		unitWritten  bool
-		wantStart    bool
-		wantMarkSeen bool
+		name      string
+		state     string
+		started   bool // lerd marked it started
+		recreated bool // removed and added again since the mark
+		unit      time.Duration
+		wantStart bool
+		wantMark  bool
 	}{
-		{name: "running is refreshed", state: "active", started: true, unitWritten: true, wantStart: true, wantMarkSeen: true},
-		{name: "never started is started", state: "inactive", wantStart: true},
-		{name: "stopped by the user stays down", state: "inactive", started: true, unitWritten: true, wantMarkSeen: true},
-		{name: "stopped and its unit removed stays down", state: "inactive", started: true, wantMarkSeen: true},
-		{name: "crashed stays down", state: "failed", started: true, unitWritten: true, wantMarkSeen: true},
-		{name: "unit from before the mark stays down and is marked", state: "inactive", unitWritten: true, wantMarkSeen: true},
+		{name: "running is refreshed", state: "active", started: true, unit: after, wantStart: true, wantMark: true},
+		{name: "running from before the mark is refreshed", state: "active", unit: after, wantStart: true, wantMark: true},
+		{name: "never started is started", wantStart: true},
+		{name: "stopped by the user stays down", started: true, unit: after, wantMark: true},
+		{name: "stopped and its unit removed stays down", started: true, wantMark: true},
+		{name: "crashed stays down", state: "failed", started: true, unit: after, wantMark: true},
+		{name: "unit from before the mark stays down and is marked", unit: after, wantMark: true},
+		{name: "recreated is started", started: true, recreated: true, wantStart: true},
+		{name: "recreated over a leftover unit is started", started: true, recreated: true, unit: before, wantStart: true},
+		{name: "recreated under a leftover server is started anew", state: "active", started: true, recreated: true, unit: before, wantStart: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			registerSite(t, "myapp", "/srv/myapp")
-			site := config.Site{Name: "myapp", Path: "/srv/myapp", HostPort: 3000}
+			repo := gitRepo(t, "")
+			if out, err := exec.Command("git", "-C", repo, "commit", "-q", "--allow-empty", "-m", "init").CombinedOutput(); err != nil {
+				t.Fatalf("git commit: %v\n%s", err, out)
+			}
+			wt := filepath.Join(t.TempDir(), "myapp-feat")
+			addGitWorktree(t, repo, wt)
 			if c.started {
-				site.WorktreeHostStarted = []string{"myapp-feat"}
-				if err := config.MarkWorktreeHostStarted("myapp", "myapp-feat"); err != nil {
+				if err := gitpkg.MarkDevServerStarted(repo, wt); err != nil {
 					t.Fatal(err)
 				}
 			}
-			prevLife, prevStart, prevWritten := podman.UnitLifecycle, startHostProxyWorktreeServer, hostProxyUnitWritten
-			t.Cleanup(func() {
-				podman.UnitLifecycle, startHostProxyWorktreeServer, hostProxyUnitWritten = prevLife, prevStart, prevWritten
-			})
-			podman.UnitLifecycle = &unitStates{states: map[string]string{unit: c.state}}
-			hostProxyUnitWritten = func(u string) bool { return c.unitWritten && u == unit }
-			started := false
-			startHostProxyWorktreeServer = func(config.Site, string) error { started = true; return nil }
+			if c.recreated {
+				if out, err := exec.Command("git", "-C", repo, "worktree", "remove", wt).CombinedOutput(); err != nil {
+					t.Fatalf("git worktree remove: %v\n%s", err, out)
+				}
+				addGitWorktree(t, repo, wt)
+			}
+			site := config.Site{Name: "myapp", Path: repo, HostPort: 3000}
+			unit := WorkerUnitName("myapp", wt, hostProxyWorkerName)
 
-			if err := RestoreHostProxyWorktreeServer(site, "/srv/myapp-feat"); err != nil {
+			prevLife, prevStart, prevWritten := podman.UnitLifecycle, startHostProxyWorktreeServer, unitWrittenAt
+			t.Cleanup(func() {
+				podman.UnitLifecycle, startHostProxyWorktreeServer, unitWrittenAt = prevLife, prevStart, prevWritten
+			})
+			units := &unitStates{states: map[string]string{unit: c.state}}
+			podman.UnitLifecycle = units
+			unitWrittenAt = func(u string) time.Time {
+				if u != unit || c.unit == 0 {
+					return time.Time{}
+				}
+				return gitpkg.WorktreeCreatedAt(repo, wt).Add(c.unit)
+			}
+			started := false
+			startHostProxyWorktreeServer = func(config.Site, string) error {
+				started = true
+				if c.unit == before && units.states[unit] == "active" {
+					t.Error("the removed worktree's server was still running at the start")
+				}
+				return nil
+			}
+
+			if err := RestoreHostProxyWorktreeServer(site, wt); err != nil {
 				t.Fatal(err)
 			}
 			if started != c.wantStart {
 				t.Errorf("started = %v, want %v", started, c.wantStart)
 			}
-			s, err := config.FindSite("myapp")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := slices.Contains(s.WorktreeHostStarted, "myapp-feat"); got != c.wantMarkSeen {
-				t.Errorf("marked started = %v, want %v", got, c.wantMarkSeen)
+			if got := gitpkg.DevServerStarted(repo, wt); got != c.wantMark {
+				t.Errorf("marked started = %v, want %v", got, c.wantMark)
 			}
 		})
-	}
-}
-
-// Removing a worktree forgets its started mark, so a new one of the same name
-// added while the watcher is down still gets its dev server at the next boot.
-func TestReleaseWorktreeHostPort_forgetsTheStartedMark(t *testing.T) {
-	registerSite(t, "myapp", "/srv/myapp")
-	for _, base := range []string{"myapp-feat", "myapp-other", "myapp-feat"} {
-		if err := config.MarkWorktreeHostStarted("myapp", base); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := config.ReleaseWorktreeHostPort("myapp", "myapp-feat"); err != nil {
-		t.Fatal(err)
-	}
-	s, err := config.FindSite("myapp")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(s.WorktreeHostStarted, []string{"myapp-other"}) {
-		t.Errorf("WorktreeHostStarted = %v, want [myapp-other]", s.WorktreeHostStarted)
 	}
 }
 

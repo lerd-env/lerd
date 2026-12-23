@@ -157,9 +157,6 @@ type Site struct {
 	// WorktreeHostPorts records a host-proxy worktree's dev server port, keyed
 	// by the worktree's directory base, for a worktree with no .env to hold it.
 	WorktreeHostPorts map[string]int `yaml:"worktree_host_proxy_ports,omitempty"`
-	// WorktreeHostStarted lists the worktrees, by directory base, whose dev
-	// server lerd has started once, so the boot pass starts only the others.
-	WorktreeHostStarted []string `yaml:"worktree_host_proxy_started,omitempty"`
 
 	// WorktreeIdleSuspended records, per git worktree (keyed by the worktree's
 	// unit-slug base), the workers the idle engine stopped while that worktree was
@@ -350,7 +347,6 @@ type siteYAML struct {
 	FrankenPHPHostPort    int                 `yaml:"frankenphp_host_port,omitempty"`
 	WorktreeDevPorts      map[string]int      `yaml:"worktree_dev_server_ports,omitempty"`
 	WorktreeHostPorts     map[string]int      `yaml:"worktree_host_proxy_ports,omitempty"`
-	WorktreeHostStarted   []string            `yaml:"worktree_host_proxy_started,omitempty"`
 	ContainerPort         int                 `yaml:"container_port,omitempty"`
 	ContainerSSL          bool                `yaml:"container_ssl,omitempty"`
 	Runtime               string              `yaml:"runtime,omitempty"`
@@ -402,7 +398,6 @@ func (s Site) toYAML() siteYAML {
 		FrankenPHPHostPort:    s.FrankenPHPHostPort,
 		WorktreeDevPorts:      s.WorktreeDevPorts,
 		WorktreeHostPorts:     s.WorktreeHostPorts,
-		WorktreeHostStarted:   s.WorktreeHostStarted,
 		ContainerPort:         s.ContainerPort,
 		ContainerSSL:          s.ContainerSSL,
 		Runtime:               s.Runtime,
@@ -459,7 +454,6 @@ func (sy siteYAML) toSite() Site {
 		FrankenPHPHostPort:    sy.FrankenPHPHostPort,
 		WorktreeDevPorts:      sy.WorktreeDevPorts,
 		WorktreeHostPorts:     sy.WorktreeHostPorts,
-		WorktreeHostStarted:   sy.WorktreeHostStarted,
 		ContainerPort:         sy.ContainerPort,
 		ContainerSSL:          sy.ContainerSSL,
 		Runtime:               sy.Runtime,
@@ -612,9 +606,6 @@ func cloneSiteRegistry(in *SiteRegistry) *SiteRegistry {
 		}
 		if s.HiddenTabs != nil {
 			cp.HiddenTabs = append([]string(nil), s.HiddenTabs...)
-		}
-		if s.WorktreeHostStarted != nil {
-			cp.WorktreeHostStarted = append([]string(nil), s.WorktreeHostStarted...)
 		}
 		if s.BrowserLogs != nil {
 			cp.BrowserLogs = s.BrowserLogs.clone()
@@ -1373,34 +1364,8 @@ func SetSiteHostPort(name string, port, movedFrom int) error {
 	return fmt.Errorf("site %q not found", name)
 }
 
-// MarkWorktreeHostStarted records that lerd has started the worktree's dev
-// server, so a later boot pass leaves it to the user once it is down.
-func MarkWorktreeHostStarted(name, wtBase string) error {
-	unlock, err := lockSites()
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	reg, err := loadSitesFresh()
-	if err != nil {
-		return err
-	}
-	for i := range reg.Sites {
-		if reg.Sites[i].Name != name {
-			continue
-		}
-		if slices.Contains(reg.Sites[i].WorktreeHostStarted, wtBase) {
-			return nil
-		}
-		reg.Sites[i].WorktreeHostStarted = append(reg.Sites[i].WorktreeHostStarted, wtBase)
-		return SaveSites(reg)
-	}
-	return fmt.Errorf("site %q not found", name)
-}
-
-// ReleaseWorktreeHostPort forgets a removed worktree's host-proxy port and its
-// started mark, so the port stops being reserved and a new worktree of the same
-// name counts as never started.
+// ReleaseWorktreeHostPort forgets a removed worktree's host-proxy port, so it
+// stops being reserved.
 func ReleaseWorktreeHostPort(name, wtBase string) error {
 	unlock, err := lockSites()
 	if err != nil {
@@ -1415,18 +1380,12 @@ func ReleaseWorktreeHostPort(name, wtBase string) error {
 		if reg.Sites[i].Name != name {
 			continue
 		}
-		_, claimed := reg.Sites[i].WorktreeHostPorts[wtBase]
-		started := slices.Contains(reg.Sites[i].WorktreeHostStarted, wtBase)
-		if !claimed && !started {
+		if _, ok := reg.Sites[i].WorktreeHostPorts[wtBase]; !ok {
 			return nil
 		}
 		delete(reg.Sites[i].WorktreeHostPorts, wtBase)
 		if len(reg.Sites[i].WorktreeHostPorts) == 0 {
 			reg.Sites[i].WorktreeHostPorts = nil
-		}
-		reg.Sites[i].WorktreeHostStarted = slices.DeleteFunc(reg.Sites[i].WorktreeHostStarted, func(b string) bool { return b == wtBase })
-		if len(reg.Sites[i].WorktreeHostStarted) == 0 {
-			reg.Sites[i].WorktreeHostStarted = nil
 		}
 		return SaveSites(reg)
 	}

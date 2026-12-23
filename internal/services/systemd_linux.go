@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/podman"
@@ -138,4 +139,13 @@ func (m *linuxServiceManager) IsEnabled(name string) bool {
 
 func (m *linuxServiceManager) UnitStatus(name string) (string, error) {
 	return podman.UnitStatus(name)
+}
+
+// UnitWrittenAt is when a service unit's file was last written, zero for none.
+func UnitWrittenAt(name string) time.Time {
+	info, err := os.Stat(filepath.Join(config.SystemdUserDir(), name+".service"))
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
 }

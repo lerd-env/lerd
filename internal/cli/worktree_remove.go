@@ -78,9 +78,6 @@ func newWorktreeRemoveCmd() *cobra.Command {
 				if err := StopAllWorkersForWorktree(site.Name, wtBase); err != nil {
 					feedback.Warn("stopping worktree workers: %v", err)
 				}
-				if err := config.ReleaseWorktreeHostPort(site.Name, wtBase); err != nil {
-					feedback.Warn("releasing worktree port: %v", err)
-				}
 			}
 
 			if branch != "" {

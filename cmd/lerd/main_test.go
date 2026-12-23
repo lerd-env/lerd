@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,7 +15,6 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/dns"
-	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/reqstats"
 	"github.com/geodro/lerd/internal/siteops"
@@ -998,29 +996,5 @@ func TestSyncWorktree_onlyCreationStartsAHostProxyDevServer(t *testing.T) {
 		if started != wantStart {
 			t.Errorf("%s: started a dev server = %v, want %v", action, started, wantStart)
 		}
-	}
-}
-
-// The boot pass forgets the started mark of a worktree removed while the
-// watcher was down, and keeps the mark of one still on disk.
-func TestReleaseRemovedWorktreeHostState(t *testing.T) {
-	isolateConfig(t)
-	if err := config.AddSite(config.Site{Name: "myapp", Domains: []string{"myapp.test"}, Path: "/srv/myapp", HostPort: 3000}); err != nil {
-		t.Fatal(err)
-	}
-	for _, base := range []string{"myapp-gone", "myapp-live"} {
-		if err := config.MarkWorktreeHostStarted("myapp", base); err != nil {
-			t.Fatal(err)
-		}
-	}
-	site, err := config.FindSite("myapp")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	releaseRemovedWorktreeHostState(*site, []gitpkg.Worktree{{Path: "/srv/myapp-live"}})
-
-	if site, _ = config.FindSite("myapp"); !slices.Equal(site.WorktreeHostStarted, []string{"myapp-live"}) {
-		t.Errorf("WorktreeHostStarted = %v, want [myapp-live]", site.WorktreeHostStarted)
 	}
 }

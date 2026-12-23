@@ -562,7 +562,15 @@ git -C "$nest" worktree add -q -b vmlate "$late" </dev/null >/dev/null 2>&1
 [ -d "$late/node_modules" ] || (cd "$late" && npm ci) </dev/null >/dev/null 2>&1
 systemctl --user start lerd-watcher
 check "18.37 a worktree added while the watcher is down gets its dev server" wait_for 240 bash -c "curl -s --max-time 20 http://vmlate.$(site_host "$nest")/ | grep -q 'Hello LATE'"
-(cd "$nest" && lerd worktree remove vmlate) </dev/null
+# One removed and added again at the same path meanwhile is a new worktree, not the stopped one.
+systemctl --user stop lerd-watcher
+git -C "$nest" worktree remove --force "$late" </dev/null
+git -C "$nest" worktree add -q "$late" vmlate </dev/null >/dev/null 2>&1
+[ -d "$late" ] && sed -i 's/Hello SAVED/Hello AGAIN/' "$late/src/app.service.ts"
+[ -d "$late/node_modules" ] || (cd "$late" && npm ci) </dev/null >/dev/null 2>&1
+systemctl --user start lerd-watcher
+check "18.38 a worktree removed and added again while the watcher is down gets its dev server" wait_for 240 bash -c "curl -s --max-time 20 http://vmlate.$(site_host "$nest")/ | grep -q 'Hello AGAIN'"
+(cd "$nest" && lerd worktree remove --force vmlate) </dev/null
 (cd "$nest" && lerd worktree remove vmbranch) </dev/null
 
 # A project linked without the runtime its framework names, a small mise tool

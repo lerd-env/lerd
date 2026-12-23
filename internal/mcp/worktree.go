@@ -315,8 +315,6 @@ func execWorktreeRemove(args map[string]any) (any, *rpcError) {
 	if err != nil {
 		return toolErr("git " + strings.Join(gitArgs, " ") + ": " + out), nil
 	}
-	// Not left to the watcher, which may be down: see cli.RemoveWorktreeAndCleanup.
-	_ = config.ReleaseWorktreeHostPort(site.Name, filepath.Base(wtPath))
 	resp := map[string]any{
 		"ok":                  true,
 		"site":                site.Name,

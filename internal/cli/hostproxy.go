@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -680,27 +679,34 @@ func StartHostProxyWorktreeServer(site config.Site, wtPath string) error {
 	if err := WorkerStartForSite(site.Name, wtPath, "", hostProxyWorkerName, w, false); err != nil {
 		return fmt.Errorf("starting worktree dev server: %w", err)
 	}
-	return config.MarkWorktreeHostStarted(site.Name, filepath.Base(wtPath))
+	return gitpkg.MarkDevServerStarted(site.Path, wtPath)
 }
 
 // startHostProxyWorktreeServer is a seam so tests see the start without a unit.
 var startHostProxyWorktreeServer = StartHostProxyWorktreeServer
 
-// hostProxyUnitWritten reports whether the worker's unit exists, running or not.
-var hostProxyUnitWritten = func(unit string) bool { return len(services.Mgr.ListServiceUnits(unit)) > 0 }
+// unitWrittenAt is a seam so tests date a unit without writing one.
+var unitWrittenAt = services.UnitWrittenAt
 
 // RestoreHostProxyWorktreeServer is StartHostProxyWorktreeServer for a reconcile:
 // it refreshes a running dev server and starts one lerd never started (a worktree
 // added while the watcher was down), leaving a stopped or crashed one down.
 func RestoreHostProxyWorktreeServer(site config.Site, wtPath string) error {
-	base, unit := filepath.Base(wtPath), WorkerUnitName(site.Name, wtPath, hostProxyWorkerName)
-	switch {
-	case unitIsActiveOrActivating(unit):
-	case slices.Contains(site.WorktreeHostStarted, base):
+	unit := WorkerUnitName(site.Name, wtPath, hostProxyWorkerName)
+	started := gitpkg.DevServerStarted(site.Path, wtPath)
+	if written := unitWrittenAt(unit); !started && !written.IsZero() {
+		if written.Before(gitpkg.WorktreeCreatedAt(site.Path, wtPath)) {
+			// Left by a removed worktree of the same name, whose checkout is gone.
+			_ = podman.StopUnit(unit)
+		} else if err := gitpkg.MarkDevServerStarted(site.Path, wtPath); err != nil {
+			return err
+		} else {
+			// A unit from before the mark existed means lerd already started it once.
+			started = true
+		}
+	}
+	if started && !unitIsActiveOrActivating(unit) {
 		return nil
-	case hostProxyUnitWritten(unit):
-		// A unit from before the mark existed means lerd already started it once.
-		return config.MarkWorktreeHostStarted(site.Name, base)
 	}
 	return startHostProxyWorktreeServer(site, wtPath)
 }

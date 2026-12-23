@@ -1513,3 +1513,13 @@ func inDomain(target string) bool {
 	_, err := launchctl("print", target)
 	return err == nil
 }
+
+// UnitWrittenAt is when a service unit's file was last written, zero for none.
+func UnitWrittenAt(name string) time.Time {
+	for _, path := range []string{runnerUnitPath(name), containerUnitPath(name), plistPath(name)} {
+		if info, err := os.Stat(path); err == nil {
+			return info.ModTime()
+		}
+	}
+	return time.Time{}
+}
