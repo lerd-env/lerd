@@ -828,7 +828,8 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	// pull after that point uses the overridden resolver which may not yet
 	// forward non-.test queries correctly on a fresh install.
 	if lerdSystemd.IsAutostartEnabled() {
-		ensureImages()
+		_, changed := prepareImages()
+		changedQuadlets = append(changedQuadlets, changed...)
 	}
 
 	// 8. Systemd / services

@@ -90,9 +90,12 @@ An image with PHP also gets your Composer home, `~/.config/composer` or
 `~/.composer`, mounted at the same path as on the host. Credentials for a
 private registry in its global `auth.json` therefore work in `lerd composer`
 without being copied into the image or the project, the same as on a PHP-FPM
-site. A `COMPOSER_HOME` exported in your shell is mounted as well once you run
-`lerd link` there, and stays mounted when the dashboard, which does not see that
-variable, updates the site. An image without PHP does not get the mount.
+site. A `COMPOSER_HOME` exported in your shell is mounted as well once a command
+you run there links, updates or starts the site. It stays mounted when the
+dashboard, which does not see that variable, does so later, until you unlink it. An `auth.json` that is itself a
+link to a file elsewhere is not found in the container. An image without PHP does
+not get the mount, nor does one whose `USER` is not root, which could not read
+your `auth.json`.
 
 ## Services
 

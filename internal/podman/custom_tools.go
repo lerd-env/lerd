@@ -19,12 +19,44 @@ import (
 type customTools struct {
 	ImageID string `json:"image_id"`
 	PHP     bool   `json:"php"`
+	// User is the image's own, nil when it was not asked yet.
+	User *string `json:"user,omitempty"`
 }
 
 // probeCustomPHPFn is the probe itself, a seam so the cache can be tested
 // without building an image.
 var probeCustomPHPFn = func(image string) bool {
 	return RunSilent("run", "--rm", "--entrypoint", "php", PlatformImage(image), "--version") == nil
+}
+
+// imageUserFn reads the user an image runs as, a seam like the probe above.
+var imageUserFn = func(image string) (string, error) {
+	return Run("image", "inspect", PlatformImage(image), "--format", "{{.Config.User}}")
+}
+
+// customImageRunsAsRoot reports whether a site's custom image runs as root, who
+// is the host's user in a rootless container. The answer is cached like the PHP
+// one, and holds while podman does not respond.
+func customImageRunsAsRoot(siteName string) bool {
+	image := CustomImageName(siteName)
+	id := LocalImageID(image)
+	cached, ok := readCustomTools(siteName)
+	if !ok || (id != "" && (cached.ImageID != id || cached.User == nil)) {
+		user, err := imageUserFn(image)
+		if err != nil {
+			return true
+		}
+		user = strings.TrimSpace(user)
+		cached.User = &user
+		if cached.ImageID == id {
+			writeCustomTools(siteName, cached)
+		}
+	}
+	if cached.User == nil {
+		return true
+	}
+	name, _, _ := strings.Cut(*cached.User, ":")
+	return name == "" || name == "root" || name == "0"
 }
 
 func customToolsPath(siteName string) string {

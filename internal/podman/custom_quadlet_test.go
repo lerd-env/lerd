@@ -99,7 +99,7 @@ func TestWriteCustomContainerQuadlet_ComposerHome(t *testing.T) {
 // A second mount of a path the project already covers would shadow it, "/" would
 // replace the container's own root, and the rest keep the container from starting.
 func TestGenerateCustomContainerQuadlet_SkipsUnusableComposerHome(t *testing.T) {
-	for _, home := range []string{"", "/", "relative", "/srv/app", "/srv/app/.composer", "/srv/a:b", "/srv/a%hb", config.BinDir()} {
+	for _, home := range []string{"", "/", "relative", "/srv/app", "/srv/app/.composer", "/srv/a:b", "/srv/a%hb", "/srv/a$b", config.BinDir()} {
 		content, err := GenerateCustomContainerQuadlet("app", "/srv/app", 80, home)
 		if err != nil {
 			t.Fatal(err)
@@ -171,6 +171,12 @@ func TestWriteCustomContainerQuadlet_KeepsTheShellsComposerHome(t *testing.T) {
 	if _, got := write(""); mounted(got, shell) {
 		t.Errorf("a home that is gone keeps the container from starting\n%s", got)
 	}
+	if err := os.Mkdir(shell, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, got := write(""); !mounted(got, shell) {
+		t.Errorf("a home that came back, as on a drive plugged in again, must be mounted\n%s", got)
+	}
 
 	write(shell)
 	if err := RemoveCustomContainerQuadlet("app"); err != nil {
@@ -178,6 +184,49 @@ func TestWriteCustomContainerQuadlet_KeepsTheShellsComposerHome(t *testing.T) {
 	}
 	if _, got := write(""); mounted(got, shell) {
 		t.Errorf("an unlinked site must not hand its composer home to the next one\n%s", got)
+	}
+}
+
+// auth.json is readable by its owner alone, who is root in the container, and
+// composer stops on one it cannot read. An image with its own user goes without.
+func TestCustomComposerHomes_SkipsAnImageWithItsOwnUser(t *testing.T) {
+	for user, want := range map[string]bool{"": true, "root": true, "0:0": true, "www-data": false, "1000:1000": false} {
+		t.Setenv("XDG_DATA_HOME", t.TempDir())
+		home := filepath.Join(t.TempDir(), "composer")
+		t.Setenv("COMPOSER_HOME", home)
+		stubCustomImageID(t, "sha256:aaa")
+		stubCustomPHPProbe(t, true)
+		imageUserFn = func(string) (string, error) { return user + "\n", nil }
+		if got := customComposerHomes("app"); slices.Contains(got, home) != want {
+			t.Errorf("image user %q: composer homes = %q, want mounted = %v", user, got, want)
+		}
+
+		// The answer holds while podman does not respond.
+		stubCustomImageID(t, "")
+		imageUserFn = func(string) (string, error) { return "", os.ErrDeadlineExceeded }
+		if got := customComposerHomes("app"); slices.Contains(got, home) != want {
+			t.Errorf("image user %q without podman: composer homes = %q, want mounted = %v", user, got, want)
+		}
+	}
+}
+
+// The Podman Machine sees only the trees shared with it, and a mount from
+// anywhere else keeps the container from starting.
+func TestCustomComposerHomes_SkipsAHomeTheMachineDoesNotSee(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	home := filepath.Join(t.TempDir(), "composer")
+	t.Setenv("COMPOSER_HOME", home)
+	stubCustomImageID(t, "sha256:aaa")
+	stubCustomPHPProbe(t, true)
+	orig := HostPathShared
+	t.Cleanup(func() { HostPathShared = orig })
+	HostPathShared = func(string) bool { return false }
+
+	if got := customComposerHomes("app"); len(got) != 0 {
+		t.Errorf("composer homes = %q, want none", got)
+	}
+	if _, err := os.Stat(home); !os.IsNotExist(err) {
+		t.Errorf("a home that is not mounted was created: %v", err)
 	}
 }
 

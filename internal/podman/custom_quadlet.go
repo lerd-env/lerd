@@ -59,16 +59,22 @@ func GenerateCustomContainerQuadlet(siteName, projectPath string, port int, comp
 	return b.String(), nil
 }
 
+// HostPathShared reports whether the Podman Machine sees a host path. Set on
+// macOS; nil on Linux, where containers run beside the files.
+var HostPathShared func(path string) bool
+
 // composerHomeMountable refuses a home that would keep the container from
-// starting: podman splits a volume at ":", systemd expands "%", and lerd's bin
-// directory is mounted already. Composer goes without its home there.
+// starting: one podman or systemd misreads, lerd's bin directory, which is
+// mounted already, and one the VM does not see. Composer goes without it there.
 func composerHomeMountable(home string) bool {
-	return bindMountable(home) && !strings.ContainsAny(home, ":%\n") && filepath.Clean(home) != filepath.Clean(config.BinDir())
+	return bindMountable(home) && !strings.ContainsAny(home, ":%$\"\\\n") &&
+		filepath.Clean(home) != filepath.Clean(config.BinDir()) &&
+		(HostPathShared == nil || HostPathShared(home))
 }
 
-// customComposerHomes returns the composer homes a site's container needs, where
-// lerd points composer for its global auth.json and packages. An image without
-// PHP never runs composer, so it gets none and never sees those credentials.
+// customComposerHomes returns the composer homes a site's container needs. An
+// image without PHP never runs composer, and one with its own user cannot read
+// auth.json, which composer takes as fatal, so neither gets the credentials.
 func customComposerHomes(siteName string) []string {
 	if !CustomImageHasPHP(siteName) {
 		// With podman unreachable the last answer stands, or a refresh drops the mount.
@@ -76,20 +82,22 @@ func customComposerHomes(siteName string) []string {
 			return nil
 		}
 	}
-	// Podman refuses to start a container whose bind source is missing.
-	known := readComposerHomes(siteName)
-	homes := slices.DeleteFunc(slices.Clone(known), func(dir string) bool {
+	if !customImageRunsAsRoot(siteName) {
+		return nil
+	}
+	home := filepath.Clean(composer.HomeDir())
+	homes := readComposerHomes(siteName)
+	if composerHomeMountable(home) && os.MkdirAll(home, 0755) == nil && !slices.Contains(homes, home) {
+		recordComposerHome(siteName, home)
+		homes = append(homes, home)
+		slices.Sort(homes)
+	}
+	// Podman refuses to start a container whose bind source is missing. One that is
+	// gone stays recorded, it may be on a drive that comes back.
+	return slices.DeleteFunc(homes, func(dir string) bool {
 		info, err := os.Stat(dir)
 		return err != nil || !info.IsDir()
 	})
-	home := filepath.Clean(composer.HomeDir())
-	if bindMountable(home) && !slices.Contains(homes, home) && os.MkdirAll(home, 0755) == nil {
-		homes = append(homes, home)
-	}
-	if !slices.Equal(homes, known) {
-		writeComposerHomes(siteName, homes)
-	}
-	return homes
 }
 
 // composerHomesPath holds the composer homes a site was given. COMPOSER_HOME may
@@ -104,13 +112,21 @@ func readComposerHomes(siteName string) []string {
 	if err != nil {
 		return nil
 	}
-	return slices.DeleteFunc(strings.Split(string(data), "\n"), func(dir string) bool { return !bindMountable(dir) })
+	homes := slices.DeleteFunc(strings.Split(string(data), "\n"), func(dir string) bool { return !composerHomeMountable(dir) })
+	slices.Sort(homes)
+	return slices.Compact(homes)
 }
 
-func writeComposerHomes(siteName string, homes []string) {
+// recordComposerHome appends, so the shell and the dashboard writing at once
+// cannot lose each other's home.
+func recordComposerHome(siteName, home string) {
 	path := composerHomesPath(siteName)
-	if os.MkdirAll(filepath.Dir(path), 0755) == nil {
-		_ = os.WriteFile(path, []byte(strings.Join(homes, "\n")+"\n"), 0644)
+	if os.MkdirAll(filepath.Dir(path), 0755) != nil {
+		return
+	}
+	if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644); err == nil {
+		_, _ = f.WriteString(home + "\n")
+		_ = f.Close()
 	}
 }
 
