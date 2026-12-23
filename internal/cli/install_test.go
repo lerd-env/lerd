@@ -435,7 +435,13 @@ func TestRefreshUnreferencedCustomQuadlets_rewritesCustomContainerSite(t *testin
 		},
 	}
 
-	refreshUnreferencedCustomQuadlets(map[string]bool{}, reg)
+	// A running container keeps its old mounts until it restarts, so a changed one is reported.
+	if got := refreshUnreferencedCustomQuadlets(map[string]bool{}, reg); len(got) != 1 || got[0] != "lerd-custom-my-app" {
+		t.Errorf("changed units = %v, want [lerd-custom-my-app]", got)
+	}
+	if got := refreshUnreferencedCustomQuadlets(map[string]bool{}, reg); len(got) != 0 {
+		t.Errorf("changed units on a second refresh = %v, want none", got)
+	}
 
 	path := filepath.Join(config.QuadletDir(), "lerd-custom-my-app.container")
 	data, err := os.ReadFile(path)

@@ -108,3 +108,40 @@ func TestGenerateCustomContainerQuadlet_SkipsUnusableComposerHome(t *testing.T) 
 		}
 	}
 }
+
+// lerd hands composer the path as written, so a link into the project needs a
+// mount of its own even though its target is covered.
+func TestGenerateCustomContainerQuadlet_MountsLinkedComposerHome(t *testing.T) {
+	project := t.TempDir()
+	if err := os.Mkdir(filepath.Join(project, ".composer"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(t.TempDir(), "composer")
+	if err := os.Symlink(filepath.Join(project, ".composer"), home); err != nil {
+		t.Fatal(err)
+	}
+	content, err := GenerateCustomContainerQuadlet("app", project, 80, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(content, "Volume="+home+":"+home+":rw\n") {
+		t.Errorf("linked composer home not mounted\n%s", content)
+	}
+}
+
+// A refresh while podman does not answer must not take the mount away.
+func TestCustomComposerHome_KeepsLastAnswerWithoutPodman(t *testing.T) {
+	for _, php := range []bool{true, false} {
+		t.Setenv("XDG_DATA_HOME", t.TempDir())
+		home := filepath.Join(t.TempDir(), "composer")
+		t.Setenv("COMPOSER_HOME", home)
+		stubCustomImageID(t, "sha256:aaa")
+		stubCustomPHPProbe(t, php)
+		CustomImageHasPHP("app")
+
+		stubCustomImageID(t, "")
+		if got := customComposerHome("app"); (got == home) != php {
+			t.Errorf("php %v: composer home = %q", php, got)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package podman
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/geodro/lerd/internal/composer"
@@ -40,7 +41,8 @@ func GenerateCustomContainerQuadlet(siteName, projectPath string, port int, comp
 	// this directory), so an image that carries PHP can only be handed the
 	// project's composer work if the directory is visible under the same path.
 	fmt.Fprintf(&b, "Volume=%s:%s:ro,z\n", config.BinDir(), config.BinDir())
-	if bindMountable(composerHome) && !config.PathWithin(composerHome, projectPath) {
+	// Compared as written: a link into the project is still missing at its own path.
+	if bindMountable(composerHome) && !strings.HasPrefix(filepath.Clean(composerHome)+"/", filepath.Clean(projectPath)+"/") {
 		fmt.Fprintf(&b, "Volume=%s:%s:rw\n", composerHome, composerHome)
 	}
 	fmt.Fprintf(&b, "PodmanArgs=--security-opt=label=disable --workdir=%s\n", projectPath)
@@ -59,7 +61,10 @@ func GenerateCustomContainerQuadlet(siteName, projectPath string, port int, comp
 // PHP never runs composer, so it gets "" and never sees those credentials.
 func customComposerHome(siteName string) string {
 	if !CustomImageHasPHP(siteName) {
-		return ""
+		// With podman unreachable the last answer stands, or a refresh drops the mount.
+		if last, ok := readCustomTools(siteName); !ok || !last.PHP || LocalImageID(CustomImageName(siteName)) != "" {
+			return ""
+		}
 	}
 	home := composer.HomeDir()
 	// Podman refuses to start a container whose bind source is missing.
