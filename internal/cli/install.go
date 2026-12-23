@@ -863,6 +863,13 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		}
 	}
 
+	// Workers run inside a custom container, and with autostart off nothing
+	// below would start one that its restart left down.
+	var runningWorkers []string
+	if len(changedQuadlets) > 0 {
+		runningWorkers = runningInContainerWorkers()
+	}
+
 	// Migration safety net: restart any container whose quadlet content
 	// actually changed during this install run, EXCEPT lerd-nginx /
 	// lerd-dns (handled separately) and anything we just started above.
@@ -880,6 +887,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 			ok()
 		}
 	}
+	restoreInContainerWorkers(runningWorkers)
 
 	if wantDNS {
 		// Always restart: lerd-dns runs the lerd binary, so this is what moves it
