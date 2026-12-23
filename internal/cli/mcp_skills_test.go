@@ -180,3 +180,50 @@ func TestProjectHasLerdSkills_seesEveryOldGuideDoc(t *testing.T) {
 		}
 	}
 }
+
+// Antigravity read the guide from Gemini's GEMINI.md, so it moves with that file.
+func TestRefreshGlobalAISkills_givesAntigravityItsSkill(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	home := t.TempDir()
+	seed(t, filepath.Join(home, ".gemini", "GEMINI.md"), oldLerdBlock)
+
+	if err := RefreshGlobalAISkills(home, false); err != nil {
+		t.Fatal(err)
+	}
+	assertSkill(t, filepath.Join(home, ".gemini", "config", "skills"))
+}
+
+// A file lerd cannot clean still loads the whole guide, so the user must hear of
+// it, and one bad file must not stop the others from moving.
+func TestRefreshAISkills_reportsAnOldGuideItCannotRemove(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes read-only files")
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	for name, tc := range map[string]struct {
+		refresh           func(string, bool) error
+		readOnly, movable string
+	}{
+		"global":  {RefreshGlobalAISkills, filepath.Join(".codex", "AGENTS.md"), filepath.Join(".gemini", "GEMINI.md")},
+		"project": {RefreshProjectAISkills, "AGENTS.md", "GEMINI.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			locked := filepath.Join(dir, tc.readOnly)
+			seed(t, locked, userNotes+"\n"+oldLerdBlock)
+			seed(t, filepath.Join(dir, tc.movable), oldLerdBlock)
+			if err := os.Chmod(locked, 0o444); err != nil {
+				t.Fatal(err)
+			}
+
+			err := tc.refresh(dir, false)
+			if err == nil || !strings.Contains(err.Error(), locked) {
+				t.Errorf("want an error naming %s, got %v", locked, err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, tc.movable)); !os.IsNotExist(err) {
+				t.Errorf("%s should still have been moved (err=%v)", tc.movable, err)
+			}
+			assertSkill(t, filepath.Join(dir, agentsSkills))
+		})
+	}
+}

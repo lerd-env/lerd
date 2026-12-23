@@ -89,9 +89,9 @@ printf '# house rules\n\n<!-- lerd:begin -->\nold lerd guide\n<!-- lerd:end -->\
 check "15.6 [partial] lerd mcp:inject runs in the project" lerd mcp:inject --path "$SITE_DIR"
 check "15.6 [partial] plugins.md sits beside lerd's skill" test -s "$SITE_DIR/.claude/skills/lerd/plugins.md"
 check "15.6 [partial] the plugin's own skill is written" test -s "$SITE_DIR/.claude/skills/lerd-vmplug/SKILL.md"
-check "15.6 [partial] Codex, Gemini and Copilot get the skill in .agents" test -s "$SITE_DIR/.agents/skills/lerd/SKILL.md"
-check "15.6 [partial] lerd's old block leaves AGENTS.md" bash -c "! grep -q 'lerd:begin' '$SITE_DIR/AGENTS.md'"
-check "15.6 [partial] the user's own AGENTS.md text stays" grep -q 'house rules' "$SITE_DIR/AGENTS.md"
+check "15.34 [partial] Codex, Gemini and Copilot get the skill in .agents" test -s "$SITE_DIR/.agents/skills/lerd/SKILL.md"
+check "15.34 [partial] lerd's old block leaves AGENTS.md" bash -c "! grep -q 'lerd:begin' '$SITE_DIR/AGENTS.md'"
+check "15.34 the user's own AGENTS.md text stays" grep -q 'house rules' "$SITE_DIR/AGENTS.md"
 rm -f "$SITE_DIR/AGENTS.md"
 
 (cd "$SITE_DIR" && lerd plugin page vmplug on </dev/null >/dev/null 2>&1)

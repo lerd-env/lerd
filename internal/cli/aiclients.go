@@ -298,6 +298,8 @@ var aiClients = []aiClient{
 		ServerKey:  "mcpServers",
 		WindowsDir: filepath.Join(".gemini", "config"),
 		Contexts:   lerdSkill("", filepath.Join(".gemini", "config", "skills")),
+		// It read the guide from Gemini's file, so it moves along with Gemini.
+		Replaces: []ctxFile{oldGuide("", filepath.Join(".gemini", "GEMINI.md"), ctxSentinel)},
 	},
 	{
 		Name:       "opencode",

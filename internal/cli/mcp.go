@@ -161,7 +161,6 @@ func writeProjectArtefacts(abs string, verbose, createMissing bool) error {
 		}
 	}
 
-	written := map[string]bool{} // several clients share .agents/skills
 	for _, c := range aiClients {
 		if c.ProjectMCP != "" {
 			full := filepath.Join(abs, c.ProjectMCP)
@@ -175,39 +174,15 @@ func writeProjectArtefacts(abs string, verbose, createMissing bool) error {
 				log("  updated " + filepath.Base(resolveClientConfigPath(full)))
 			}
 		}
-		projectPath := func(cx ctxFile) string {
-			if cx.Project == "" {
-				return ""
-			}
-			return filepath.Join(abs, cx.Project)
-		}
-		moving := anyContextPresent(c.Replaces, projectPath)
-		for _, cx := range clientContexts(c) {
-			full := projectPath(cx)
-			if full == "" || written[full] {
-				continue
-			}
-			if createMissing || moving || contextAlreadyPresent(full, cx) {
-				if err := writeClientContext(full, cx); err != nil {
-					return fmt.Errorf("writing %s: %w", cx.Project, err)
-				}
-				written[full] = true
-				log("  wrote   " + cx.Project)
-			}
-		}
-		for _, cx := range append(staleSkillContexts(c), c.Replaces...) {
-			if full := projectPath(cx); full != "" {
-				if changed, _ := removeClientContext(full, cx); changed {
-					log("  " + removedVerb(full) + " " + cx.Project)
-				}
-			}
-		}
 	}
 
+	err := syncContexts(aiClients, projectPathIn(abs), createMissing, func(verb string, cx ctxFile) {
+		log(fmt.Sprintf("  %-7s %s", verb, cx.Project))
+	})
 	if sweepLegacySharedAIMCP(abs) {
 		log("  cleaned " + legacySharedAIMCP + " (no longer written)")
 	}
-	return nil
+	return err
 }
 
 // ProjectHasLerdSkills is the opt-in signal for project-scoped refresh: true
@@ -220,14 +195,8 @@ func ProjectHasLerdSkills(abs string) bool {
 		}
 	}
 	// Docs an older lerd wrote, so a project not refreshed since still counts.
-	projectPath := func(cx ctxFile) string {
-		if cx.Project == "" {
-			return ""
-		}
-		return filepath.Join(abs, cx.Project)
-	}
 	for _, c := range aiClients {
-		if anyContextPresent(c.Replaces, projectPath) {
+		if anyContextPresent(c.Replaces, projectPathIn(abs)) {
 			return true
 		}
 	}
@@ -292,10 +261,11 @@ func RunMCPEnableGlobal() error {
 	if err := writeGlobalMCPConfigs(home, true); err != nil {
 		return err
 	}
-	if err := WriteGlobalAISkills(home, true); err != nil {
+	err = WriteGlobalAISkills(home, true)
+	enableWindowsAIClients(true)
+	if err != nil {
 		return err
 	}
-	enableWindowsAIClients(true)
 
 	feedback.Done("done — restart your AI assistant for changes to take effect")
 	feedback.Note("lerd uses the directory you open Claude in as the site context")
@@ -473,14 +443,38 @@ func writeHomeContexts(h aiHome, verbose, createMissing bool) error {
 		}
 		return h.contextPath(cx.Global)
 	}
-	written := map[string]bool{} // several clients share ~/.agents/skills
+	var clients []aiClient
 	for _, c := range aiClients {
-		if !h.has(c) {
-			continue
+		if h.has(c) {
+			clients = append(clients, c)
 		}
-		moving := anyContextPresent(c.Replaces, globalPath)
+	}
+	return syncContexts(clients, globalPath, createMissing, func(verb string, cx ctxFile) {
+		if verbose {
+			feedback.Note(verb + " " + globalPath(cx))
+		}
+	})
+}
+
+// projectPathIn resolves a doc's place under the project at abs, "" for none.
+func projectPathIn(abs string) func(ctxFile) string {
+	return func(cx ctxFile) string {
+		if cx.Project == "" {
+			return ""
+		}
+		return filepath.Join(abs, cx.Project)
+	}
+}
+
+// syncContexts writes the clients' skills, then strips the docs they replace.
+// Clients share those docs, so nothing goes until every skill is written. A doc
+// that cannot be stripped is returned as an error once the rest are done.
+func syncContexts(clients []aiClient, path func(ctxFile) string, createMissing bool, done func(verb string, cx ctxFile)) error {
+	written := map[string]bool{} // several clients share .agents/skills
+	for _, c := range clients {
+		moving := anyContextPresent(c.Replaces, path)
 		for _, cx := range clientContexts(c) {
-			full := globalPath(cx)
+			full := path(cx)
 			if full == "" || written[full] {
 				continue
 			}
@@ -488,24 +482,28 @@ func writeHomeContexts(h aiHome, verbose, createMissing bool) error {
 				continue
 			}
 			if err := writeClientContext(full, cx); err != nil {
-				return fmt.Errorf("writing %s: %w", cx.Global, err)
+				return fmt.Errorf("writing %s: %w", full, err)
 			}
 			written[full] = true
-			if verbose {
-				feedback.Note("wrote " + full)
-			}
+			done("wrote", cx)
 		}
+	}
+	var failed []error
+	for _, c := range clients {
 		for _, cx := range append(staleSkillContexts(c), c.Replaces...) {
-			full := globalPath(cx)
+			full := path(cx)
 			if full == "" {
 				continue
 			}
-			if changed, _ := removeClientContext(full, cx); changed && verbose {
-				feedback.Note(removedVerb(full) + " " + full)
+			changed, err := removeClientContext(full, cx)
+			if err != nil {
+				failed = append(failed, fmt.Errorf("removing the old lerd guide from %s: %w", full, err))
+			} else if changed {
+				done(removedVerb(full), cx)
 			}
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 // removedVerb says whether stripping lerd's part deleted the file or left the
