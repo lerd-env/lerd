@@ -445,20 +445,43 @@ cch_strip() {
 (cd "$DEMO_DIR" && lerd composer config --global http-basic.vm-private.test vm vm-pass) </dev/null >/dev/null 2>&1
 check "the container with PHP runs" wait_for 60 podman exec "$cch_unit" true
 check_out "8.50 [partial] composer in a custom container reads the global auth.json" 'http-basic\.vm-private\.test' bash -c "cd $cch && lerd composer config --global --list"
-check "the mount is taken away" cch_strip
-check "lerd link with the mount missing" bash -c "cd $cch && lerd link"
-check "8.50 [partial] lerd link brings the mount back into the running container" wait_for 60 cch_mounted
-check "the mount is taken away again" cch_strip
 # With autostart off nothing but the restart itself brings the worker back.
 cch_worker=lerd-tick-$(site_name "$cch")
-check "a worker runs in the container" bash -c "cd $cch && lerd worker start tick"
 cch_auto=$(lerd autostart status </dev/null 2>&1 | grep -qi 'disabled' && echo off || echo on)
 lerd autostart disable </dev/null >/dev/null 2>&1
+check "a worker runs in the container" bash -c "cd $cch && lerd worker start tick"
+check "the mount is taken away" cch_strip
+check "the worker runs before lerd link" wait_for 30 systemctl --user is-active --quiet "$cch_worker"
+check "lerd link with the mount missing" bash -c "cd $cch && lerd link"
+check "8.50 [partial] lerd link brings the mount back into the running container" wait_for 60 cch_mounted
+check "8.50 [partial] the worker is running after lerd link" wait_for 30 systemctl --user is-active --quiet "$cch_worker"
+check "the mount is taken away again" cch_strip
+check "the worker runs before lerd install" wait_for 30 systemctl --user is-active --quiet "$cch_worker"
 check "lerd install with the mount missing" lerd install --unattended
 check "8.50 [partial] lerd install brings the mount back into the running container" wait_for 60 cch_mounted
 check "8.50 [partial] the worker is running after lerd install" wait_for 30 systemctl --user is-active --quiet "$cch_worker"
 [ "$cch_auto" = off ] || lerd autostart enable </dev/null >/dev/null 2>&1
 check "the worker stops" bash -c "cd $cch && lerd worker stop tick"
+# COMPOSER_HOME exported in one shell only: a write without it keeps the mount.
+cch_shell=$HOME/lerd-vm-composer-home
+check "lerd link with COMPOSER_HOME set" bash -c "cd $cch && COMPOSER_HOME=$cch_shell lerd link"
+check "lerd link without COMPOSER_HOME" bash -c "cd $cch && lerd link"
+check "8.50 [partial] the shell's COMPOSER_HOME stays mounted" wait_for 60 bash -c "podman exec $cch_unit test -d $cch_shell"
+check "8.50 [partial] next to the default one" wait_for 60 cch_mounted
+# cch_forget: no image, and nothing that remembers whether it carried PHP.
+cch_forget() {
+	systemctl --user stop "$cch_unit"
+	podman rmi -f "$cch_unit:local"
+	rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/lerd/container-tools/$(site_name "$cch").json"
+	sed -i "\\|^Volume=$cch_home:|d" "$cch_quadlet"
+	systemctl --user daemon-reload && ! podman image exists "$cch_unit:local"
+}
+for cch_cmd in "install --unattended" start; do
+	check "the image is gone before lerd $cch_cmd" cch_forget
+	# shellcheck disable=SC2086
+	check "lerd $cch_cmd builds the missing image" lerd $cch_cmd
+	check "8.50 [partial] lerd $cch_cmd mounts the composer home of the image it built" wait_for 90 cch_mounted
+done
 printf 'FROM docker.io/library/busybox:latest\nCMD ["sleep", "infinity"]\n' >"$cch/Containerfile.lerd"
 check "lerd rebuild on an image without PHP" bash -c "cd $cch && lerd rebuild"
 check "8.50 [partial] an image without PHP does not get the composer home" wait_for 60 cch_unmounted
@@ -467,6 +490,7 @@ check "lerd rebuild on an image with PHP again" bash -c "cd $cch && lerd rebuild
 check "8.50 an image with PHP gets the composer home again" wait_for 60 cch_mounted
 (cd "$DEMO_DIR" && lerd composer config --global --unset http-basic.vm-private.test) </dev/null >/dev/null 2>&1
 check "unlink the site with PHP" bash -c "cd $cch && lerd unlink"
+rm -rf "$cch_shell"
 
 # Deleting a site's folder on unlink. Each folder is new to this run (mkdir
 # without -p fails on one that exists), so cleanup removes only what it made.
