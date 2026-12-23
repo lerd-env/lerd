@@ -107,7 +107,7 @@ func TestInjectExtraVolumes_refusesUnmountablePaths(t *testing.T) {
 // must refuse to render rather than emit one (#884).
 func TestGenerators_refuseUnmountableProjectPath(t *testing.T) {
 	for _, path := range []string{"/", "//", "", "rel/path"} {
-		if _, err := GenerateCustomContainerQuadlet("app", path, 3000); err == nil {
+		if _, err := GenerateCustomContainerQuadlet("app", path, 3000, ""); err == nil {
 			t.Errorf("GenerateCustomContainerQuadlet(%q) should have been refused", path)
 		}
 		if _, err := GenerateFrankenPHPQuadlet("app", path, "8.4", nil, nil); err == nil {
@@ -115,7 +115,7 @@ func TestGenerators_refuseUnmountableProjectPath(t *testing.T) {
 		}
 	}
 
-	if _, err := GenerateCustomContainerQuadlet("app", "/var/www/app", 3000); err != nil {
+	if _, err := GenerateCustomContainerQuadlet("app", "/var/www/app", 3000, ""); err != nil {
 		t.Errorf("GenerateCustomContainerQuadlet with a real path should succeed: %v", err)
 	}
 	if _, err := GenerateFrankenPHPQuadlet("app", "/var/www/app", "8.4", nil, nil); err != nil {

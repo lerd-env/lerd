@@ -1216,7 +1216,7 @@ func restoreSiteInfrastructure() (ruledOut []string) {
 			if !services.Mgr.ContainerUnitInstalled(unitName) {
 				proj, _ := config.LoadProjectConfig(s.Path)
 				if proj != nil && proj.Container != nil {
-					if err := podman.WriteCustomContainerQuadlet(s.Name, s.Path, s.ContainerPort); err != nil {
+					if _, err := podman.WriteCustomContainerQuadlet(s.Name, s.Path, s.ContainerPort); err != nil {
 						feedback.Warn("restoring custom container unit for %s: %v", s.Name, err)
 					}
 				}

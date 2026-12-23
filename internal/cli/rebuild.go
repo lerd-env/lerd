@@ -53,6 +53,13 @@ func RebuildSite(name string) error {
 	feedback.Begin()
 	feedback.Line("building " + podman.CustomImageName(name))
 	err = podman.RebuildCustomImage(name, site.Path, proj.Container, func() error {
+		// What the new image carries decides what the container mounts.
+		if site.IsCustomContainer() {
+			if _, err := podman.WriteCustomContainerQuadlet(name, site.Path, site.ContainerPort); err != nil {
+				return fmt.Errorf("writing custom quadlet: %w", err)
+			}
+			_ = podman.DaemonReloadFn()
+		}
 		if !running {
 			return nil
 		}

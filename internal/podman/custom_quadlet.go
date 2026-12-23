@@ -2,8 +2,10 @@ package podman
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
+	"github.com/geodro/lerd/internal/composer"
 	"github.com/geodro/lerd/internal/config"
 )
 
@@ -15,7 +17,7 @@ import (
 // A project path that cannot be bind-mounted is refused rather than rendered
 // without its Volume= line, which would leave the container with a --workdir
 // pointing at nothing (#884).
-func GenerateCustomContainerQuadlet(siteName, projectPath string, port int) (string, error) {
+func GenerateCustomContainerQuadlet(siteName, projectPath string, port int, composerHome string) (string, error) {
 	if !bindMountable(projectPath) {
 		return "", fmt.Errorf("invalid project path %q for site %s: cannot be bind-mounted into a container", projectPath, siteName)
 	}
@@ -38,6 +40,9 @@ func GenerateCustomContainerQuadlet(siteName, projectPath string, port int) (str
 	// this directory), so an image that carries PHP can only be handed the
 	// project's composer work if the directory is visible under the same path.
 	fmt.Fprintf(&b, "Volume=%s:%s:ro,z\n", config.BinDir(), config.BinDir())
+	if bindMountable(composerHome) && !config.PathWithin(composerHome, projectPath) {
+		fmt.Fprintf(&b, "Volume=%s:%s:rw\n", composerHome, composerHome)
+	}
 	fmt.Fprintf(&b, "PodmanArgs=--security-opt=label=disable --workdir=%s\n", projectPath)
 
 	b.WriteString("\n[Service]\n")
@@ -49,14 +54,30 @@ func GenerateCustomContainerQuadlet(siteName, projectPath string, port int) (str
 	return b.String(), nil
 }
 
-// WriteCustomContainerQuadlet writes the quadlet for a custom container site.
-func WriteCustomContainerQuadlet(siteName, projectPath string, port int) error {
-	content, err := GenerateCustomContainerQuadlet(siteName, projectPath, port)
-	if err != nil {
-		return err
+// customComposerHome returns the composer home a site's container needs, where
+// lerd points composer for its global auth.json and packages. An image without
+// PHP never runs composer, so it gets "" and never sees those credentials.
+func customComposerHome(siteName string) string {
+	if !CustomImageHasPHP(siteName) {
+		return ""
 	}
-	_, err = WriteQuadletDiff(CustomContainerName(siteName), content)
-	return err
+	home := composer.HomeDir()
+	// Podman refuses to start a container whose bind source is missing.
+	if !bindMountable(home) || os.MkdirAll(home, 0755) != nil {
+		return ""
+	}
+	return home
+}
+
+// WriteCustomContainerQuadlet writes the quadlet for a custom container site
+// and reports whether it changed, which a running container only picks up
+// through a restart.
+func WriteCustomContainerQuadlet(siteName, projectPath string, port int) (bool, error) {
+	content, err := GenerateCustomContainerQuadlet(siteName, projectPath, port, customComposerHome(siteName))
+	if err != nil {
+		return false, err
+	}
+	return WriteQuadletDiff(CustomContainerName(siteName), content)
 }
 
 // RemoveCustomContainerQuadlet removes the unit file for a custom container.

@@ -159,7 +159,7 @@ func TestCustomContainer_NestJS_NamingConventions(t *testing.T) {
 func TestCustomContainer_NestJS_QuadletGeneration(t *testing.T) {
 	projectDir, _ := setupCustomContainerEnv(t)
 
-	content, err := podman.GenerateCustomContainerQuadlet("nestjs-app", projectDir, 3000)
+	content, err := podman.GenerateCustomContainerQuadlet("nestjs-app", projectDir, 3000, "")
 	if err != nil {
 		t.Fatalf("GenerateCustomContainerQuadlet: %v", err)
 	}
@@ -287,7 +287,7 @@ func TestCustomContainer_NestJS_UnlinkCleanup(t *testing.T) {
 	}
 
 	// Write the quadlet so removal can clean it up.
-	if err := podman.WriteCustomContainerQuadlet("nestjs-app", projectDir, 3000); err != nil {
+	if _, err := podman.WriteCustomContainerQuadlet("nestjs-app", projectDir, 3000); err != nil {
 		t.Fatal(err)
 	}
 

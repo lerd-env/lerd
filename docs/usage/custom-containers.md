@@ -86,6 +86,13 @@ rather than with anything you can act on. Composer runs from lerd's own pinned
 phar either way, so lerd's bin directory is mounted read-only into the
 container.
 
+An image with PHP also gets your Composer home, `~/.config/composer` or
+`~/.composer`, mounted at the same path as on the host. Credentials for a
+private registry in its global `auth.json` therefore work in `lerd composer`
+without being copied into the image or the project, the same as on a PHP-FPM
+site. An image without PHP does not get the mount. A site linked before this
+was added picks it up with `lerd restart` after the update.
+
 ## Services
 
 Services work exactly the same as for PHP sites. Containers on the `lerd` network can reach services by name:

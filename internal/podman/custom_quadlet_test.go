@@ -1,13 +1,16 @@
 package podman
 
 import (
-	"github.com/geodro/lerd/internal/config"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
 
 func TestGenerateCustomContainerQuadlet(t *testing.T) {
-	content, err := GenerateCustomContainerQuadlet("nestapp", "/home/user/projects/nestapp", 3000)
+	content, err := GenerateCustomContainerQuadlet("nestapp", "/home/user/projects/nestapp", 3000, "")
 	if err != nil {
 		t.Fatalf("GenerateCustomContainerQuadlet: %v", err)
 	}
@@ -37,7 +40,7 @@ func TestGenerateCustomContainerQuadlet(t *testing.T) {
 }
 
 func TestGenerateCustomContainerQuadlet_DifferentSite(t *testing.T) {
-	content, err := GenerateCustomContainerQuadlet("goapp", "/var/www/goapp", 8080)
+	content, err := GenerateCustomContainerQuadlet("goapp", "/var/www/goapp", 8080, "")
 	if err != nil {
 		t.Fatalf("GenerateCustomContainerQuadlet: %v", err)
 	}
@@ -53,5 +56,55 @@ func TestGenerateCustomContainerQuadlet_DifferentSite(t *testing.T) {
 	}
 	if !strings.Contains(content, "--workdir=/var/www/goapp") {
 		t.Error("wrong workdir")
+	}
+}
+
+// lerd points composer at the user's own home on every exec, so an image with
+// PHP has to see that directory or a global auth.json is never read.
+func TestWriteCustomContainerQuadlet_ComposerHome(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		php  bool
+	}{{"php image", true}, {"image without php", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("XDG_DATA_HOME", t.TempDir())
+			home := filepath.Join(t.TempDir(), "composer")
+			t.Setenv("COMPOSER_HOME", home)
+			stubCustomImageID(t, "sha256:aaa")
+			stubCustomPHPProbe(t, tc.php)
+
+			changed, err := WriteCustomContainerQuadlet("app", "/srv/app", 80)
+			if err != nil || !changed {
+				t.Fatalf("first write = %v, %v, want a change", changed, err)
+			}
+			data, err := os.ReadFile(filepath.Join(config.QuadletDir(), "lerd-custom-app.container"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(string(data), "Volume="+home+":"+home+":rw\n"); got != tc.php {
+				t.Errorf("composer home mounted = %v, want %v\n%s", got, tc.php, data)
+			}
+			if _, err := os.Stat(home); (err == nil) != tc.php {
+				t.Errorf("composer home created = %v, want %v", err == nil, tc.php)
+			}
+			if changed, err := WriteCustomContainerQuadlet("app", "/srv/app", 80); err != nil || changed {
+				t.Errorf("second write = %v, %v, want no change", changed, err)
+			}
+		})
+	}
+}
+
+// A second mount of a path the project already covers would shadow it, and "/"
+// would replace the container's own root.
+func TestGenerateCustomContainerQuadlet_SkipsUnusableComposerHome(t *testing.T) {
+	for _, home := range []string{"", "/", "relative", "/srv/app", "/srv/app/.composer"} {
+		content, err := GenerateCustomContainerQuadlet("app", "/srv/app", 80, home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(content, "Volume="); n != 3 {
+			t.Errorf("composer home %q: %d volumes, want 3\n%s", home, n, content)
+		}
 	}
 }

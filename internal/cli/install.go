@@ -1396,7 +1396,7 @@ func refreshUnreferencedCustomQuadlets(seenSvc map[string]bool, reg *config.Site
 		}
 		switch {
 		case s.IsCustomContainer():
-			if err := podman.WriteCustomContainerQuadlet(s.Name, s.Path, s.ContainerPort); err != nil {
+			if _, err := podman.WriteCustomContainerQuadlet(s.Name, s.Path, s.ContainerPort); err != nil {
 				fmt.Printf("  WARN: refreshing %s quadlet: %v\n", podman.CustomContainerName(s.Name), err)
 			}
 		case s.IsFrankenPHP():
