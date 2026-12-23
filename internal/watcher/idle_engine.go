@@ -407,8 +407,11 @@ func (e *idleEngine) OnActivity(key string) bool {
 	e.wakePluginProcessesAsync()
 	e.mu.Lock()
 	suspended := e.suspended[key]
+	resuming := suspended && e.inFlight[key]
 	e.mu.Unlock()
-	woke := len(sleeping) > 0 || suspended
+	// Only the request that starts a resume is a wake: PHP serves the ones after
+	// it while the workers restart. A service still asleep holds up every request.
+	woke := len(sleeping) > 0 || (suspended && !resuming)
 	if !suspended {
 		return woke
 	}
@@ -420,10 +423,10 @@ func (e *idleEngine) OnActivity(key string) bool {
 		if wtPath := wtIndex.pathFor(site, wtBase); wtPath != "" {
 			e.resumeWorktree(site, wtBase, wtPath) // resumeWorktree runs its own goroutine
 		}
-		return true
+		return woke
 	}
 	e.resume(key) // resume runs its own goroutine
-	return true
+	return woke
 }
 
 // startResumeUntilClear runs the disable-path drain, tracked so wait() covers it.
