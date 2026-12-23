@@ -570,6 +570,10 @@ git -C "$nest" worktree add -q "$late" vmlate </dev/null >/dev/null 2>&1
 [ -d "$late/node_modules" ] || (cd "$late" && npm ci) </dev/null >/dev/null 2>&1
 systemctl --user start lerd-watcher
 check "18.38 a worktree removed and added again while the watcher is down gets its dev server" wait_for 240 bash -c "curl -s --max-time 20 http://vmlate.$(site_host "$nest")/ | grep -q 'Hello AGAIN'"
+# An unlink takes the dev servers down with the site, which is not the user stopping them.
+(cd "$nest" && lerd unlink && lerd link --yes) </dev/null
+systemctl --user restart lerd-watcher
+check "18.39 a site unlinked and linked again gets its worktree's dev server back" wait_for 120 bash -c "curl -s --max-time 20 http://vmlate.$(site_host "$nest")/ | grep -q 'Hello AGAIN'"
 (cd "$nest" && lerd worktree remove --force vmlate) </dev/null
 (cd "$nest" && lerd worktree remove vmbranch) </dev/null
 

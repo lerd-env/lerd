@@ -32,6 +32,15 @@ func DevServerStarted(sitePath, wtPath string) bool {
 	return err == nil
 }
 
+// ForgetDevServersStarted clears the mark on every worktree of the site. The
+// mark outlives lerd's own state, so whatever drops the site's units calls it.
+func ForgetDevServersStarted(sitePath string) {
+	wts, _ := listWorktrees(sitePath)
+	for _, wt := range wts {
+		_ = os.Remove(filepath.Join(sitePath, ".git", "worktrees", wt.Name, devServerFile))
+	}
+}
+
 // WorktreeCreatedAt is when git made the worktree, zero when it is unknown.
 func WorktreeCreatedAt(sitePath, wtPath string) time.Time {
 	dir, ok := worktreeGitDir(sitePath, wtPath)
