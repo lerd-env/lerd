@@ -91,7 +91,7 @@
         "it": "Povilas Korop installa Lerd su un Mac pulito, esegue fianco a fianco siti Laravel in PHP, Rust e Go e conclude con due agenti IA che lavorano in worktree separati, ognuno con il proprio database.",
         "pl": "Povilas Korop instaluje Lerd na czystym Macu, uruchamia obok siebie strony Laravel w PHP, Rust i Go, a na koniec pokazuje dwóch agentów AI pracujących w osobnych worktree z własnymi bazami danych.",
         "vi": "Povilas Korop cài Lerd trên một máy Mac mới tinh, chạy song song các trang Laravel bằng PHP, Rust và Go, rồi kết thúc với hai tác tử AI làm việc trên các worktree riêng, mỗi bên có cơ sở dữ liệu của mình.",
-        "hi": "Povilas Korop एक साफ़ Mac पर Lerd इंस्टॉल करते हैं, PHP, Rust और Go की Laravel साइटें साथ-साथ चलाते हैं, और अंत में दो AI एजेंट अलग-अलग worktree में अपने-अपने डेटाबेस के साथ काम करते हैं।",
+        "hi": "Povilas Korop नए macOS सेटअप पर Lerd इंस्टॉल करते हैं और PHP, Rust और Go की Laravel साइटें साथ-साथ चलाते हैं। अंत में वे दिखाते हैं कि दो AI एजेंट अलग-अलग वर्कट्री में अपने-अपने डेटाबेस के साथ कैसे काम करते हैं।",
         "bn": "Povilas Korop একটি পরিষ্কার Mac-এ Lerd ইনস্টল করেন, PHP, Rust ও Go-এর Laravel সাইট পাশাপাশি চালান, আর শেষে দুটি AI এজেন্ট আলাদা worktree-তে নিজেদের ডেটাবেস নিয়ে কাজ করে।"
       },
       "chapters": [
@@ -112,7 +112,7 @@
             "it": "Installazione su un Mac pulito",
             "pl": "Instalacja na czystym Macu",
             "vi": "Cài đặt trên máy Mac mới tinh",
-            "hi": "साफ़ Mac पर इंस्टॉल",
+            "hi": "नए macOS सेटअप पर इंस्टॉल",
             "bn": "পরিষ্কার Mac-এ ইনস্টল"
           }
         },
@@ -196,7 +196,7 @@
             "it": "Due agenti IA in worktree separati, database separati",
             "pl": "Dwóch agentów AI, osobne worktree i bazy danych",
             "vi": "Hai tác tử AI, worktree và cơ sở dữ liệu riêng",
-            "hi": "दो AI एजेंट, अलग worktree और अलग डेटाबेस",
+            "hi": "दो AI एजेंट, अलग वर्कट्री और अलग डेटाबेस",
             "bn": "দুটি AI এজেন্ট, আলাদা worktree ও আলাদা ডেটাবেস"
           }
         }
