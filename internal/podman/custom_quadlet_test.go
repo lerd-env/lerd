@@ -96,10 +96,10 @@ func TestWriteCustomContainerQuadlet_ComposerHome(t *testing.T) {
 	}
 }
 
-// A second mount of a path the project already covers would shadow it, and "/"
-// would replace the container's own root.
+// A second mount of a path the project already covers would shadow it, "/" would
+// replace the container's own root, and the rest keep the container from starting.
 func TestGenerateCustomContainerQuadlet_SkipsUnusableComposerHome(t *testing.T) {
-	for _, home := range []string{"", "/", "relative", "/srv/app", "/srv/app/.composer"} {
+	for _, home := range []string{"", "/", "relative", "/srv/app", "/srv/app/.composer", "/srv/a:b", "/srv/a%hb", config.BinDir()} {
 		content, err := GenerateCustomContainerQuadlet("app", "/srv/app", 80, home)
 		if err != nil {
 			t.Fatal(err)

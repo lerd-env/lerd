@@ -44,7 +44,7 @@ func GenerateCustomContainerQuadlet(siteName, projectPath string, port int, comp
 	fmt.Fprintf(&b, "Volume=%s:%s:ro,z\n", config.BinDir(), config.BinDir())
 	for _, home := range composerHomes {
 		// Compared as written: a link into the project is still missing at its own path.
-		if bindMountable(home) && !strings.HasPrefix(filepath.Clean(home)+"/", filepath.Clean(projectPath)+"/") {
+		if composerHomeMountable(home) && !strings.HasPrefix(filepath.Clean(home)+"/", filepath.Clean(projectPath)+"/") {
 			fmt.Fprintf(&b, "Volume=%s:%s:rw\n", home, home)
 		}
 	}
@@ -57,6 +57,13 @@ func GenerateCustomContainerQuadlet(siteName, projectPath string, port int, comp
 	b.WriteString("WantedBy=default.target\n")
 
 	return b.String(), nil
+}
+
+// composerHomeMountable refuses a home that would keep the container from
+// starting: podman splits a volume at ":", systemd expands "%", and lerd's bin
+// directory is mounted already. Composer goes without its home there.
+func composerHomeMountable(home string) bool {
+	return bindMountable(home) && !strings.ContainsAny(home, ":%\n") && filepath.Clean(home) != filepath.Clean(config.BinDir())
 }
 
 // customComposerHomes returns the composer homes a site's container needs, where
