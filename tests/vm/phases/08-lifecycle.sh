@@ -430,7 +430,7 @@ cch=$PROJECTS/cccomposer
 cch_php() { printf 'FROM docker.io/library/php:8.4-cli\nCMD ["sleep", "infinity"]\n' >"$cch/Containerfile.lerd"; }
 mkdir -p "$cch"
 cch_php
-printf 'container:\n  port: 8000\n' >"$cch/.lerd.yaml"
+printf 'container:\n  port: 8000\ncustom_workers:\n  tick:\n    label: Tick\n    command: sleep 100000\n    restart: always\n' >"$cch/.lerd.yaml"
 check "a custom container with PHP links" bash -c "cd $cch && lerd link"
 cch_unit=lerd-custom-$(site_name "$cch")
 cch_quadlet=${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/$cch_unit.container
@@ -449,8 +449,16 @@ check "the mount is taken away" cch_strip
 check "lerd link with the mount missing" bash -c "cd $cch && lerd link"
 check "8.50 [partial] lerd link brings the mount back into the running container" wait_for 60 cch_mounted
 check "the mount is taken away again" cch_strip
+# With autostart off nothing but the restart itself brings the worker back.
+cch_worker=lerd-tick-$(site_name "$cch")
+check "a worker runs in the container" bash -c "cd $cch && lerd worker start tick"
+cch_auto=$(lerd autostart status </dev/null 2>&1 | grep -qi 'disabled' && echo off || echo on)
+lerd autostart disable </dev/null >/dev/null 2>&1
 check "lerd install with the mount missing" lerd install --unattended
 check "8.50 [partial] lerd install brings the mount back into the running container" wait_for 60 cch_mounted
+check "8.50 [partial] the worker is running after lerd install" wait_for 30 systemctl --user is-active --quiet "$cch_worker"
+[ "$cch_auto" = off ] || lerd autostart enable </dev/null >/dev/null 2>&1
+check "the worker stops" bash -c "cd $cch && lerd worker stop tick"
 printf 'FROM docker.io/library/busybox:latest\nCMD ["sleep", "infinity"]\n' >"$cch/Containerfile.lerd"
 check "lerd rebuild on an image without PHP" bash -c "cd $cch && lerd rebuild"
 check "8.50 [partial] an image without PHP does not get the composer home" wait_for 60 cch_unmounted

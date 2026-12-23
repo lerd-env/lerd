@@ -1123,8 +1123,9 @@ lerd worktree add -b feat-x
       and unlinks the sites it had linked; the watcher links nothing from it after
 - [ ] `lerd composer` in a custom container with PHP reads the login in the global
       `auth.json`; `lerd link` and `lerd install` bring a missing Composer home
-      mount back into the running container, and `lerd rebuild` drops it for an
-      image without PHP and adds it again for one with it
+      mount back into the running container and leave its workers running, with
+      autostart off too, and `lerd rebuild` drops it for an image without PHP and
+      adds it again for one with it
 
 ---
 
