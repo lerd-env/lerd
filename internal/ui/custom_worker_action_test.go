@@ -94,6 +94,19 @@ func TestCustomWorkerDefsLeaveOutTheLocalFile(t *testing.T) {
 	}
 }
 
+// A project worker with a tune_command keeps the options gear, so it is not
+// offered to the command editor, which would take that gear over.
+func TestCustomWorkerDefsLeaveOutTunableWorkers(t *testing.T) {
+	dir := t.TempDir()
+	tunable := config.FrameworkWorker{Command: "php artisan queue:work --queue=x", TuneCommand: "php artisan queue:work --queue={queue}"}
+	if err := config.SetProjectCustomWorker(dir, "tuned", tunable); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := customWorkerDefs(dir)["tuned"]; ok {
+		t.Error("tunable worker offered to the command editor")
+	}
+}
+
 // A custom container site has no framework; its toggle starts the project's own worker.
 func TestSiteWorkerDefFallsBackToTheProject(t *testing.T) {
 	dir := t.TempDir()

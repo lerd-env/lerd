@@ -26,12 +26,14 @@ func TestAddProjectWorker(t *testing.T) {
 	})
 
 	refused := map[string]struct{ name, command string }{
-		"a framework worker's name": {"queue", "php artisan queue:work"},
-		"a name with a space":       {"long queue", "php artisan queue:work"},
-		"a name with a slash":       {"../x", "php artisan queue:work"},
-		"a plugin process's prefix": {"plugin-x", "php artisan queue:work"},
-		"an empty name":             {"", "php artisan queue:work"},
-		"an empty command":          {"long", "   "},
+		"a framework worker's name":   {"queue", "php artisan queue:work"},
+		"a name with a space":         {"long queue", "php artisan queue:work"},
+		"a name with a slash":         {"../x", "php artisan queue:work"},
+		"a plugin process's prefix":   {"plugin-x", "php artisan queue:work"},
+		"the Stripe listener's name":  {"stripe", "php artisan queue:work"},
+		"the host-proxy dev server's": {"app", "php artisan queue:work"},
+		"an empty name":               {"", "php artisan queue:work"},
+		"an empty command":            {"long", "   "},
 	}
 	for what, in := range refused {
 		t.Run("refuses "+what, func(t *testing.T) {

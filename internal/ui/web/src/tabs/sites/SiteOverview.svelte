@@ -29,8 +29,11 @@
   const unused = $derived($coreServices.some((s) => !svcNames.includes(s.name)));
 
   // Project workers show in the toggle row only where it lists the site's
-  // workers: the main checkout of a framework or custom-container site.
-  const canAddWorker = $derived(!instance && !activeWorktreeBranch && Boolean(site.framework || site.custom_container));
+  // workers: the main checkout of a framework or custom-container site. A
+  // host-proxy site has no container for a worker to run in.
+  const canAddWorker = $derived(
+    !instance && !activeWorktreeBranch && !site.host_proxy && Boolean(site.framework || site.custom_container)
+  );
   let addWorkerOpen = $state(false);
 
   // A worker is added to be run, so it starts straight away.

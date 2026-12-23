@@ -22,6 +22,9 @@ func AddProjectWorker(siteName, sitePath, name, label, command string) error {
 	if !projectWorkerName.MatchString(name) || strings.HasPrefix(name, "plugin-") {
 		return fmt.Errorf("worker name %q: use letters, digits, - and _, not starting with plugin-", name)
 	}
+	if config.IsBuiltinWorker(name) {
+		return fmt.Errorf("%q is the unit lerd runs its own %s worker as, pick another name", name, name)
+	}
 	if command == "" {
 		return errors.New("command is required")
 	}

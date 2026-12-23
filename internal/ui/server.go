@@ -1006,8 +1006,9 @@ func customWorkerDefs(sitePath string) map[string]CustomWorkerDef {
 	}
 	out := make(map[string]CustomWorkerDef, len(proj.CustomWorkers))
 	for name, w := range proj.CustomWorkers {
-		// The dashboard edits only what .lerd.yaml owns and what has a gear.
-		if siteinfo.HasOwnControl(name) || config.LocalOwnsCustomWorker(sitePath, name) {
+		// The dashboard edits only what .lerd.yaml owns and what has no other
+		// gear: a tunable worker's gear opens its options.
+		if siteinfo.HasOwnControl(name) || w.TuneCommand != "" || config.LocalOwnsCustomWorker(sitePath, name) {
 			continue
 		}
 		out[name] = CustomWorkerDef{Label: w.Label, Command: w.Command}
