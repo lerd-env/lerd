@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/geodro/lerd/internal/cli"
 	"github.com/geodro/lerd/internal/config"
 )
 
@@ -33,6 +34,9 @@ func postWorkerActionFrom(t *testing.T, addr, action, body string) *httptest.Res
 
 func linkShop(t *testing.T) string {
 	t.Helper()
+	prev := cli.StopWorkerEverywhereFn
+	cli.StopWorkerEverywhereFn = func(*config.Site, string) {}
+	t.Cleanup(func() { cli.StopWorkerEverywhereFn = prev })
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	dir := t.TempDir()
@@ -100,6 +104,10 @@ func TestSiteWorkerDefFallsBackToTheProject(t *testing.T) {
 	if !ok || w.Command != "node jobs.js" {
 		t.Errorf("got %+v %v, want the project's jobs worker", w, ok)
 	}
+	// It comes from the project, so a host: true worker still needs approval.
+	if !w.ProjectOrigin {
+		t.Error("worker read from .lerd.yaml is not marked as project origin")
+	}
 	if _, ok := siteWorkerDef("", dir, "missing"); ok {
 		t.Error("an unknown worker was found")
 	}
@@ -108,12 +116,7 @@ func TestSiteWorkerDefFallsBackToTheProject(t *testing.T) {
 // A worker added from the dashboard lands in .lerd.yaml, comes back in the
 // site's custom_workers, and the dashboard can edit and remove it.
 func TestDashboardAddsEditsAndRemovesAProjectWorker(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	dir := t.TempDir()
-	if err := config.AddSite(config.Site{Name: "shop", Path: dir, Domains: []string{"shop.test"}}); err != nil {
-		t.Fatal(err)
-	}
+	dir := linkShop(t)
 
 	if r := postWorkerAction(t, "worker:add", `{"name":"long","label":"Long","command":"php artisan queue:work --queue=long"}`); !r.OK {
 		t.Fatalf("add: %s", r.Error)

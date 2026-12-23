@@ -812,9 +812,6 @@ A project's answers to those flags are committed rather than retyped:
 - [ ] The dashboard's gear beside a worker offers one field per declared option,
       prefilled from the project and showing the definition's default, and
       saving restarts a running worker
-- [ ] **Add worker** on the site page saves a project worker to `.lerd.yaml`
-      and starts it beside the framework's, a name the site already has is
-      refused, and its gear edits the command (restarting it) and removes it
 - [ ] macOS: `lerd workers mode` shows and sets how workers are launched. On
       Linux the command is config only and reports nothing about what is running
 
@@ -908,6 +905,9 @@ The store's package layer sits under the definitions:
       and the figure goes once they wake
 - [ ] Delete the site's folder and put it back at the same path, wait 30s, and
       a `.env` change still restarts the queue, with no watcher restart
+- [ ] **Add worker** on the site page saves a project worker to `.lerd.yaml`
+      and starts it beside the framework's, a name the site already has is
+      refused, and its gear edits the command (restarting it) and removes it
 
 ---
 

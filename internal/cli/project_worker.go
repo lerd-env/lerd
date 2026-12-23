@@ -77,9 +77,12 @@ func RemoveProjectWorker(site *config.Site, name string) error {
 	if _, err := ownedProjectWorker(site.Path, name); err != nil {
 		return err
 	}
-	stopWorkerEverywhere(site, name)
+	StopWorkerEverywhereFn(site, name)
 	return config.RemoveProjectCustomWorker(site.Path, name)
 }
+
+// StopWorkerEverywhereFn is swapped by tests so a remove touches no real units.
+var StopWorkerEverywhereFn = stopWorkerEverywhere
 
 // stopWorkerEverywhere stops the worker on the site, its instances and each
 // worktree, whatever the main unit's state: a timer between runs or an
@@ -103,6 +106,8 @@ func ownedProjectWorker(sitePath, name string) (config.FrameworkWorker, error) {
 	if !ok {
 		return config.FrameworkWorker{}, &config.WorkerNotFoundError{Name: name}
 	}
+	// As mergeProjectWorkers marks it, so a host: true command still asks first.
+	w.ProjectOrigin = true
 	return w, nil
 }
 

@@ -97,8 +97,19 @@ func TestUpdateProjectWorker(t *testing.T) {
 	})
 }
 
+// stubWorkerStops records the workers a remove stops instead of stopping units.
+func stubWorkerStops(t *testing.T) *[]string {
+	t.Helper()
+	var stopped []string
+	prev := StopWorkerEverywhereFn
+	StopWorkerEverywhereFn = func(_ *config.Site, name string) { stopped = append(stopped, name) }
+	t.Cleanup(func() { StopWorkerEverywhereFn = prev })
+	return &stopped
+}
+
 func TestRemoveProjectWorker(t *testing.T) {
 	dir := siteWithTunableQueue(t)
+	stopped := stubWorkerStops(t)
 	if err := config.SetProjectCustomWorker(dir, "long", config.FrameworkWorker{Command: "php artisan queue:work"}); err != nil {
 		t.Fatal(err)
 	}
@@ -109,6 +120,9 @@ func TestRemoveProjectWorker(t *testing.T) {
 	proj, _ := config.LoadProjectConfig(dir)
 	if _, ok := proj.CustomWorkers["long"]; ok {
 		t.Error("worker still in .lerd.yaml")
+	}
+	if len(*stopped) != 1 || (*stopped)[0] != "long" {
+		t.Errorf("stopped %v, want [long]", *stopped)
 	}
 	if err := RemoveProjectWorker(site, "queue"); err == nil {
 		t.Error("want an error removing a framework worker")
@@ -132,6 +146,7 @@ func mustLoadCustomWorker(t *testing.T, dir, name string) config.FrameworkWorker
 // so an edit or remove there would report success and change nothing.
 func TestProjectWorkerInTheLocalFileIsRefused(t *testing.T) {
 	dir := siteWithTunableQueue(t)
+	stubWorkerStops(t)
 	local := "custom_workers:\n  mine:\n    command: php artisan queue:work --queue=mine\n"
 	if err := os.WriteFile(filepath.Join(dir, ".lerd.local.yaml"), []byte(local), 0o644); err != nil {
 		t.Fatal(err)
@@ -141,5 +156,21 @@ func TestProjectWorkerInTheLocalFileIsRefused(t *testing.T) {
 	}
 	if err := RemoveProjectWorker(&config.Site{Name: "shop", Path: dir}, "mine"); err == nil || !strings.Contains(err.Error(), ".lerd.local.yaml") {
 		t.Errorf("remove: got %v, want a refusal naming .lerd.local.yaml", err)
+	}
+}
+
+// A worker read from .lerd.yaml is the project's, so the start that follows an
+// edit asks for approval before a host: true command runs.
+func TestOwnedProjectWorkerIsMarkedAsTheProjects(t *testing.T) {
+	dir := siteWithTunableQueue(t)
+	if err := config.SetProjectCustomWorker(dir, "hostjob", config.FrameworkWorker{Command: "make watch", Host: true}); err != nil {
+		t.Fatal(err)
+	}
+	w, err := ownedProjectWorker(dir, "hostjob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !w.ProjectOrigin {
+		t.Error("ProjectOrigin not set, approveHostCommand would be skipped")
 	}
 }

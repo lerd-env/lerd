@@ -986,6 +986,8 @@ func siteWorkerDef(framework, path, name string) (config.FrameworkWorker, bool) 
 		return config.FrameworkWorker{}, false
 	}
 	w, ok := proj.CustomWorkers[name]
+	// It is the project's, so a host: true command still asks for approval.
+	w.ProjectOrigin = true
 	return w, ok
 }
 
