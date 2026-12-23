@@ -180,7 +180,10 @@ func pendingImageWork() []imageWork {
 						if err != nil {
 							return err
 						}
-						return podman.BuildCustomImageTo(sn, site.Path, proj.Container, w)
+						if err := podman.BuildCustomImageTo(sn, site.Path, proj.Container, w); err != nil {
+							return err
+						}
+						return refreshBuiltCustomQuadlet(*site)
 					},
 				},
 				// The site's own Containerfile decides what this downloads, so
@@ -203,6 +206,23 @@ func pendingImageWork() []imageWork {
 	}
 
 	return work
+}
+
+// refreshBuiltCustomQuadlet writes a custom container's quadlet again once its
+// image is there: what the image carries decides the mounts, and a quadlet
+// written before the build could not know.
+func refreshBuiltCustomQuadlet(site config.Site) error {
+	if !site.IsCustomContainer() {
+		return nil
+	}
+	changed, err := podman.WriteCustomContainerQuadlet(site.Name, site.Path, site.ContainerPort)
+	if err != nil {
+		return fmt.Errorf("writing custom quadlet: %w", err)
+	}
+	if changed {
+		_ = podman.DaemonReloadFn()
+	}
+	return nil
 }
 
 // NewStartCmd returns the start command.
