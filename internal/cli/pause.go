@@ -298,6 +298,11 @@ func UnpauseSite(name string) error {
 		}
 	}
 
+	// A rebuild and an update leave a paused site's quadlet alone.
+	if site.IsCustomContainer() {
+		refreshCustomQuadlet(*site)
+	}
+
 	// Re-arm the container's quadlet [Install] that PauseSite stripped, before
 	// starting it, so it autostarts at login again. Gated on the global autostart
 	// flag inside the helper, so unpause never re-arms a globally-disabled site.

@@ -22,8 +22,11 @@ func (f *fakeUnitLifecycle) UnitStatus(name string) (string, error) { return "ac
 func (f *fakeUnitLifecycle) AllUnitStates() map[string]string       { return nil }
 
 func TestRestartSite_CustomContainer(t *testing.T) {
+	stubPodman(t)
 	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
 	t.Setenv("XDG_DATA_HOME", tmp)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	siteDir := t.TempDir()
 	config.AddSite(config.Site{

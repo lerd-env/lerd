@@ -205,6 +205,54 @@ func pendingImageWork() []imageWork {
 	return work
 }
 
+// prepareImages makes sure every image is there and then brings the custom
+// containers' quadlets up to date, since what an image carries decides what its
+// container mounts. It returns the units left without an image and those changed.
+func prepareImages() (noImage, changed []string) {
+	noImage = ensureImages()
+	reg, err := config.LoadSites()
+	if err != nil {
+		return noImage, nil
+	}
+	for _, s := range reg.Sites {
+		unit := podman.CustomContainerName(s.Name)
+		if s.IsCustomContainer() && services.Mgr.ContainerUnitInstalled(unit) && refreshUnpausedQuadlet(s.Name, false) {
+			changed = append(changed, unit)
+		}
+	}
+	return noImage, changed
+}
+
+// refreshUnpausedQuadlet is refreshCustomQuadlet for a site that is not paused,
+// whose container it would put back on the boot target. A pause or unpause under
+// way is waited for, or with wait=false left to write the quadlet itself.
+func refreshUnpausedQuadlet(name string, wait bool) bool {
+	unlock, ok := lockSitePause(name, wait)
+	if !ok && !wait {
+		return false
+	}
+	defer unlock()
+	site, err := config.FindSite(name)
+	return err == nil && !site.Paused && refreshCustomQuadlet(*site)
+}
+
+// refreshCustomQuadlet writes a custom container's quadlet again ahead of a
+// start, which fails on a composer home deleted since, and reports a change. An
+// unlinked site stays gone, and so does a project folder, which macOS would create.
+func refreshCustomQuadlet(site config.Site) bool {
+	if _, err := os.Stat(site.Path); err != nil || site.Ignored {
+		return false
+	}
+	changed, err := podman.WriteCustomContainerQuadlet(site.Name, site.Path, site.ContainerPort)
+	if err != nil {
+		feedback.Warn("updating the quadlet for %s: %v", site.Name, err)
+	}
+	if changed {
+		_ = podman.DaemonReloadFn()
+	}
+	return changed
+}
+
 // NewStartCmd returns the start command.
 func NewStartCmd() *cobra.Command {
 	var dryRun bool
@@ -637,8 +685,21 @@ func startLerd(emit func(StartEvent), skip []string) error {
 	report(StartEvent{Phase: "step", Step: "images"})
 	// A unit whose image could not be fetched is not started: its quadlet would
 	// only pull again inside systemd and time out minutes later.
-	noImage := ensureImages()
+	noImage, changed := prepareImages()
 	skip = append(skip, noImage...)
+	var runningWorkers []string
+	if len(changed) > 0 {
+		runningWorkers = runningInContainerWorkers()
+	}
+	for _, unit := range changed {
+		// A start leaves a running container on its old mounts.
+		if status, _ := services.Mgr.UnitStatus(unit); status == "active" {
+			if err := podman.RestartUnit(unit); err != nil {
+				fmt.Printf("  WARN: restarting %s: %v\n", unit, err)
+			}
+		}
+	}
+	restoreInContainerWorkers(runningWorkers)
 
 	// Rewrite nginx.conf so any config changes in new binary versions take effect.
 	if err := webserver.EnsureConfig(); err != nil {
@@ -1216,7 +1277,7 @@ func restoreSiteInfrastructure() (ruledOut []string) {
 			if !services.Mgr.ContainerUnitInstalled(unitName) {
 				proj, _ := config.LoadProjectConfig(s.Path)
 				if proj != nil && proj.Container != nil {
-					if err := podman.WriteCustomContainerQuadlet(s.Name, s.Path, s.ContainerPort); err != nil {
+					if _, err := podman.WriteCustomContainerQuadlet(s.Name, s.Path, s.ContainerPort); err != nil {
 						feedback.Warn("restoring custom container unit for %s: %v", s.Name, err)
 					}
 				}

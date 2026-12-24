@@ -113,6 +113,7 @@ func RestartSite(name string) error {
 
 	if site.IsCustomContainer() {
 		unit := podman.CustomContainerName(site.Name)
+		refreshUnpausedQuadlet(site.Name, true)
 		if err := podman.RestartUnit(unit); err != nil {
 			return fmt.Errorf("restarting container: %w", err)
 		}

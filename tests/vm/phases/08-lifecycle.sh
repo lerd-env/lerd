@@ -424,6 +424,91 @@ else
 	[ "$scheme" = https ] || lerd unsecure "$name" </dev/null
 fi
 
+# Composer in a custom container uses the user's own composer home, so a login in
+# the global auth.json works there. The login is a made-up host, removed again.
+cch=$PROJECTS/cccomposer
+cch_php() { printf 'FROM docker.io/library/php:8.4-cli\nCMD ["sleep", "infinity"]\n' >"$cch/Containerfile.lerd"; }
+mkdir -p "$cch"
+cch_php
+printf 'container:\n  port: 8000\ncustom_workers:\n  tick:\n    label: Tick\n    command: sleep 100000\n    restart: always\n' >"$cch/.lerd.yaml"
+check "a custom container with PHP links" bash -c "cd $cch && lerd link"
+cch_unit=lerd-custom-$(site_name "$cch")
+cch_quadlet=${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/$cch_unit.container
+cch_home=$(cd "$DEMO_DIR" && lerd composer config --global home </dev/null 2>/dev/null | tail -1)
+cch_mounted() { podman inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$cch_unit" 2>/dev/null | grep -qx "$cch_home"; }
+cch_unmounted() { podman exec "$cch_unit" true && ! cch_mounted; }
+# cch_strip: the container as a lerd without this mount left it, running.
+cch_strip() {
+	sed -i "\\|^Volume=$cch_home:|d" "$cch_quadlet"
+	systemctl --user daemon-reload && systemctl --user restart "$cch_unit" && wait_for 60 cch_unmounted
+}
+(cd "$DEMO_DIR" && lerd composer config --global http-basic.vm-private.test vm vm-pass) </dev/null >/dev/null 2>&1
+check "the container with PHP runs" wait_for 60 podman exec "$cch_unit" true
+check_out "8.50 [partial] composer in a custom container reads the global auth.json" 'http-basic\.vm-private\.test' bash -c "cd $cch && lerd composer config --global --list"
+# With autostart off nothing but the restart itself brings the worker back.
+cch_worker=lerd-tick-$(site_name "$cch")
+cch_auto=$(lerd autostart status </dev/null 2>&1 | grep -qi 'disabled' && echo off || echo on)
+lerd autostart disable </dev/null >/dev/null 2>&1
+check "a worker runs in the container" bash -c "cd $cch && lerd worker start tick"
+check "the mount is taken away" cch_strip
+check "the worker runs before lerd link" wait_for 30 systemctl --user is-active --quiet "$cch_worker"
+check "lerd link with the mount missing" bash -c "cd $cch && lerd link"
+check "8.50 [partial] lerd link brings the mount back into the running container" wait_for 60 cch_mounted
+check "8.50 [partial] the worker is running after lerd link" wait_for 30 systemctl --user is-active --quiet "$cch_worker"
+check "the mount is taken away again" cch_strip
+check "the worker runs before lerd install" wait_for 30 systemctl --user is-active --quiet "$cch_worker"
+check "lerd install with the mount missing" lerd install --unattended
+check "8.50 [partial] lerd install brings the mount back into the running container" wait_for 60 cch_mounted
+check "8.50 [partial] the worker is running after lerd install" wait_for 30 systemctl --user is-active --quiet "$cch_worker"
+[ "$cch_auto" = off ] || lerd autostart enable </dev/null >/dev/null 2>&1
+check "the worker stops" bash -c "cd $cch && lerd worker stop tick"
+# COMPOSER_HOME exported in one shell only: a write without it keeps the mount.
+cch_shell=$HOME/lerd-vm-composer-home
+check "lerd link with COMPOSER_HOME set" bash -c "cd $cch && COMPOSER_HOME=$cch_shell lerd link"
+rm -rf "${cch_shell:?}"
+check "lerd restart after a composer home was deleted" bash -c "cd $cch && lerd restart"
+check "8.51 [partial] the container runs without the deleted composer home" bash -c "sleep 3; podman exec $cch_unit true && ! podman exec $cch_unit test -d $cch_shell"
+check "lerd link with COMPOSER_HOME set again" bash -c "cd $cch && COMPOSER_HOME=$cch_shell lerd link"
+check "lerd link without COMPOSER_HOME" bash -c "cd $cch && lerd link"
+check "8.50 [partial] the shell's COMPOSER_HOME stays mounted" wait_for 60 bash -c "podman exec $cch_unit test -d $cch_shell"
+check "8.50 [partial] next to the default one" wait_for 60 cch_mounted
+# cch_forget: no image, and nothing that remembers whether it carried PHP.
+cch_forget() {
+	systemctl --user stop "$cch_unit"
+	podman rmi -f "$cch_unit:local"
+	rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/lerd/container-tools/$(site_name "$cch").json"
+	sed -i "\\|^Volume=$cch_home:|d" "$cch_quadlet"
+	systemctl --user daemon-reload && ! podman image exists "$cch_unit:local"
+}
+for cch_cmd in "install --unattended" start; do
+	check "the image is gone before lerd $cch_cmd" cch_forget
+	# shellcheck disable=SC2086
+	check "lerd $cch_cmd builds the missing image" lerd $cch_cmd
+	check "8.50 [partial] lerd $cch_cmd mounts the composer home of the image it built" wait_for 90 cch_mounted
+done
+printf 'FROM docker.io/library/busybox:latest\nCMD ["sleep", "infinity"]\n' >"$cch/Containerfile.lerd"
+check "lerd rebuild on an image without PHP" bash -c "cd $cch && lerd rebuild"
+check "8.50 [partial] an image without PHP does not get the composer home" wait_for 60 cch_unmounted
+cch_php
+check "lerd rebuild on an image with PHP again" bash -c "cd $cch && lerd rebuild"
+check "8.50 an image with PHP gets the composer home again" wait_for 60 cch_mounted
+printf 'FROM docker.io/library/php:8.4-cli\nUSER www-data\nCMD ["sleep", "infinity"]\n' >"$cch/Containerfile.lerd"
+check "lerd rebuild on an image with its own user" bash -c "cd $cch && lerd rebuild"
+check "8.51 [partial] an image with its own user does not get the composer home" wait_for 60 cch_unmounted
+cch_php
+check "lerd rebuild on an image running as root" bash -c "cd $cch && lerd rebuild"
+cch_pause_auto=$(lerd autostart status </dev/null 2>&1 | grep -qi 'disabled' && echo off || echo on)
+lerd autostart enable </dev/null >/dev/null 2>&1
+check "the custom container is paused" bash -c "cd $cch && lerd pause"
+check "lerd rebuild on the paused site" bash -c "cd $cch && lerd rebuild"
+check "8.51 [partial] a rebuild leaves the paused container off the boot target" bash -c "test -s $cch_quadlet && ! grep -q WantedBy $cch_quadlet"
+check "the custom container is unpaused" bash -c "cd $cch && lerd unpause"
+check "8.51 unpause puts it back on the boot target" grep -q WantedBy "$cch_quadlet"
+[ "$cch_pause_auto" = on ] || lerd autostart disable </dev/null >/dev/null 2>&1
+(cd "$DEMO_DIR" && lerd composer config --global --unset http-basic.vm-private.test) </dev/null >/dev/null 2>&1
+check "unlink the site with PHP" bash -c "cd $cch && lerd unlink"
+rm -rf "$cch_shell"
+
 # Deleting a site's folder on unlink. Each folder is new to this run (mkdir
 # without -p fails on one that exists), so cleanup removes only what it made.
 mkdeletable() { mkdir -p "$1/public" && echo '{}' >"$1/composer.json" && echo "<?php echo 'ok';" >"$1/public/index.php"; }

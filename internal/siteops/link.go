@@ -452,10 +452,10 @@ func FinishHostProxyLink(site config.Site) error {
 }
 
 // runCustomContainer starts the site's container, restarting a running one when
-// its image was just rebuilt: a start would leave it on the old image.
-func runCustomContainer(siteName string, rebuilt bool) error {
+// its image or quadlet changed: a start would leave it on the old one.
+func runCustomContainer(siteName string, changed bool) error {
 	unit := podman.CustomContainerName(siteName)
-	if rebuilt {
+	if changed {
 		if status, err := podman.UnitStatus(unit); err == nil && status == "active" {
 			return podman.RestartUnit(unit)
 		}
@@ -478,13 +478,14 @@ func FinishCustomLink(site config.Site, containerCfg *config.ContainerConfig) er
 	// file doesn't exist yet.  WriteFPMQuadlet does the same pre-creation step.
 	_ = podman.WriteContainerHosts()
 
-	if err := podman.WriteCustomContainerQuadlet(site.Name, site.Path, site.ContainerPort); err != nil {
+	changed, err := podman.WriteCustomContainerQuadlet(site.Name, site.Path, site.ContainerPort)
+	if err != nil {
 		return fmt.Errorf("writing custom quadlet: %w", err)
 	}
 	_ = podman.DaemonReloadFn()
 
 	// Start the custom container so the site is immediately reachable.
-	if err := runCustomContainer(site.Name, rebuilt); err != nil {
+	if err := runCustomContainer(site.Name, rebuilt || changed); err != nil {
 		fmt.Printf("[WARN] starting custom container: %v\n", err)
 	}
 

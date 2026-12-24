@@ -48,17 +48,33 @@ func RebuildSite(name string) error {
 	if site.IsCustomFPM() {
 		unit = podman.CustomFPMContainerName(name)
 	}
-	running, _ := podman.ContainerRunning(unit)
+	restarted := false
 
 	feedback.Begin()
 	feedback.Line("building " + podman.CustomImageName(name))
 	err = podman.RebuildCustomImage(name, site.Path, proj.Container, func() error {
-		if !running {
+		// Read after the build, which takes long enough to pause or unlink the site.
+		unlock, _ := lockSitePause(name, true)
+		defer unlock()
+		now, err := config.FindSite(name)
+		if err != nil {
+			return nil
+		}
+		// What the new image carries decides what the container mounts. Writing it for
+		// a paused site would arm its autostart again, so unpause does it instead.
+		if site.IsCustomContainer() && !now.Paused && !now.Ignored {
+			if _, err := podman.WriteCustomContainerQuadlet(name, site.Path, site.ContainerPort); err != nil {
+				return fmt.Errorf("writing custom quadlet: %w", err)
+			}
+			_ = podman.DaemonReloadFn()
+		}
+		if running, _ := podman.ContainerRunning(unit); !running {
 			return nil
 		}
 		if err := podman.RestartUnit(unit); err != nil {
 			return fmt.Errorf("restarting container: %w", err)
 		}
+		restarted = true
 		return nil
 	})
 	if err != nil {
@@ -66,6 +82,10 @@ func RebuildSite(name string) error {
 	}
 	podman.StoreContainerfileHash(name, site.Path, proj.Container)
 
+	if !restarted {
+		feedback.Done("rebuilt " + feedback.Val(name) + ", its container is not running")
+		return nil
+	}
 	feedback.Done("rebuilt and restarted " + feedback.Val(name))
 	return nil
 }

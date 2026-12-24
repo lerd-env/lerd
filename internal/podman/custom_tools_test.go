@@ -24,8 +24,9 @@ func stubCustomPHPProbe(t *testing.T, has bool) *int {
 // empty id stands for an image podman does not have.
 func stubCustomImageID(t *testing.T, id string) {
 	t.Helper()
-	orig := execCommand
-	t.Cleanup(func() { execCommand = orig })
+	orig, origUser := execCommand, imageUserFn
+	t.Cleanup(func() { execCommand, imageUserFn = orig, origUser })
+	imageUserFn = func(string) (string, error) { return "", nil }
 	exit := 0
 	if id == "" {
 		exit = 1

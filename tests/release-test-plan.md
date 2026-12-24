@@ -1126,6 +1126,15 @@ lerd worktree add -b feat-x
       `lerd rebuild` says a disk write had failed, retries once and builds the image
 - [ ] Ctrl+C partway through `lerd park` on a new directory leaves it unparked
       and unlinks the sites it had linked; the watcher links nothing from it after
+- [ ] `lerd composer` in a custom container with PHP reads the login in the global
+      `auth.json`; `lerd link` and `lerd install` bring a missing Composer home
+      mount back into the running container and leave its workers running, with
+      autostart off too, and `lerd rebuild` drops it for an image without PHP and
+      adds it again for one with it; a `COMPOSER_HOME` set in one shell only stays
+      mounted, and a missing image built by `lerd install` or `lerd start` gets it
+- [ ] `lerd rebuild` leaves a paused custom container off the boot target and
+      `lerd unpause` puts it back; one whose Composer home was deleted comes up on
+      `lerd restart`, and an image with a `USER` of its own gets no Composer home
 
 ---
 

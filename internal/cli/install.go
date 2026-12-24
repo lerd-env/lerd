@@ -775,7 +775,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 			}
 		}
 
-		refreshUnreferencedCustomQuadlets(seenSvc, reg)
+		changedQuadlets = append(changedQuadlets, refreshUnreferencedCustomQuadlets(seenSvc, reg)...)
 
 		// Make sure every installed PHP version (not just the default and
 		// registered-site versions) picks up the current FPM template — the
@@ -828,7 +828,8 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	// pull after that point uses the overridden resolver which may not yet
 	// forward non-.test queries correctly on a fresh install.
 	if lerdSystemd.IsAutostartEnabled() {
-		ensureImages()
+		_, changed := prepareImages()
+		changedQuadlets = append(changedQuadlets, changed...)
 	}
 
 	// 8. Systemd / services
@@ -863,6 +864,13 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		}
 	}
 
+	// Workers run inside a custom container, and with autostart off nothing
+	// below would start one that its restart left down.
+	var runningWorkers []string
+	if len(changedQuadlets) > 0 {
+		runningWorkers = runningInContainerWorkers()
+	}
+
 	// Migration safety net: restart any container whose quadlet content
 	// actually changed during this install run, EXCEPT lerd-nginx /
 	// lerd-dns (handled separately) and anything we just started above.
@@ -873,13 +881,14 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		if running, _ := podman.ContainerRunning(name); !running {
 			continue
 		}
-		step("restarting " + name + " (PublishPort changed)")
+		step("restarting " + name + " (its quadlet changed)")
 		if err := services.Mgr.Restart(name); err != nil {
 			feedback.Warn("%v", err)
 		} else {
 			ok()
 		}
 	}
+	restoreInContainerWorkers(runningWorkers)
 
 	if wantDNS {
 		// Always restart: lerd-dns runs the lerd binary, so this is what moves it
@@ -1377,7 +1386,8 @@ func startPerSiteContainers() {
 // routes a custom-FPM site to its writer without spawning podman.
 var writeCustomFPMQuadletFn = podman.WriteCustomFPMQuadlet
 
-func refreshUnreferencedCustomQuadlets(seenSvc map[string]bool, reg *config.SiteRegistry) {
+// It returns the custom containers whose quadlet changed, for the caller to restart.
+func refreshUnreferencedCustomQuadlets(seenSvc map[string]bool, reg *config.SiteRegistry) (changedUnits []string) {
 	if customs, err := config.ListCustomServices(); err == nil {
 		for _, svc := range customs {
 			if seenSvc[svc.Name] {
@@ -1388,7 +1398,7 @@ func refreshUnreferencedCustomQuadlets(seenSvc map[string]bool, reg *config.Site
 		}
 	}
 	if reg == nil {
-		return
+		return nil
 	}
 	for _, s := range reg.Sites {
 		if s.Paused || s.Ignored {
@@ -1396,8 +1406,13 @@ func refreshUnreferencedCustomQuadlets(seenSvc map[string]bool, reg *config.Site
 		}
 		switch {
 		case s.IsCustomContainer():
-			if err := podman.WriteCustomContainerQuadlet(s.Name, s.Path, s.ContainerPort); err != nil {
-				fmt.Printf("  WARN: refreshing %s quadlet: %v\n", podman.CustomContainerName(s.Name), err)
+			unit := podman.CustomContainerName(s.Name)
+			changed, err := podman.WriteCustomContainerQuadlet(s.Name, s.Path, s.ContainerPort)
+			if err != nil {
+				fmt.Printf("  WARN: refreshing %s quadlet: %v\n", unit, err)
+			}
+			if changed {
+				changedUnits = append(changedUnits, unit)
 			}
 		case s.IsFrankenPHP():
 			// A site stuck on a sub-8.2 PHP with the FrankenPHP runtime (only
@@ -1425,6 +1440,7 @@ func refreshUnreferencedCustomQuadlets(seenSvc map[string]bool, reg *config.Site
 			}
 		}
 	}
+	return changedUnits
 }
 
 // ensureSystemdLinger checks whether systemd user linger is enabled for the
