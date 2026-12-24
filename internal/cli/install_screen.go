@@ -68,10 +68,20 @@ func runInstallCommand(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	if check, _ := cmd.Flags().GetBool("check"); check {
+		return checkPackages()
+	}
 	fromUpdate, _ := cmd.Flags().GetBool("from-update")
 	unattended, _ := cmd.Flags().GetBool("unattended")
 	if !installScreenWanted(fromUpdate, unattended, terminalWidth(), os.Getenv("TERM")) {
 		return runInstall(cmd, installChoices{})
+	}
+	// Both end the run whatever is answered, so no questions first.
+	if installIsWSL() && !installSystemdBooted() {
+		return runInstall(cmd, installChoices{})
+	}
+	if missing := requiredOnly(machinePackages.missing(false)); len(missing) > 0 && !machinePackages.canInstall() {
+		return checkPackages()
 	}
 	dnsFlag, _ := cmd.Flags().GetString("dns")
 	var facts wizardFacts
@@ -87,6 +97,7 @@ func runInstallCommand(cmd *cobra.Command, _ []string) error {
 			return "Open in the browser"
 		},
 		Welcome: readInstalledVersion() == "",
+		Command: installCommand(),
 		Questions: func() []installui.Page {
 			facts = readWizardFacts(dnsFlag, flagPorts != nil)
 			return installPages(facts)
@@ -105,7 +116,11 @@ func runInstallCommand(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-// scriptHasMoreToDo is true when install.sh still moves PHP to the host after
+// oldInstallScript is true under an install.sh from before lerd install took over
+// its questions, packages and extras: that one has done, or will do, them itself.
+func oldInstallScript() bool { _, set := os.LookupEnv("LERD_PHP_RUNTIME"); return set }
+
+// scriptHasMoreToDo is true when an old install.sh still moves PHP to the host after
 // this command, so a finish screen would claim Lerd is ready too soon.
 func scriptHasMoreToDo() bool { return os.Getenv("LERD_PHP_RUNTIME") == config.PHPRuntimeNative }
 

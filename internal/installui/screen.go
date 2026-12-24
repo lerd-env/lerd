@@ -27,6 +27,8 @@ type Options struct {
 	OpenLabel func() string
 	// Welcome greets a first install before anything else.
 	Welcome bool
+	// Command runs the install again, as typed in this shell.
+	Command string
 	// Questions works out what to ask, while the welcome shows. May be nil.
 	Questions func() []Page
 	// Password lists what root is needed for with these answers. None means the
@@ -182,7 +184,7 @@ func (s *Screen) close() {
 func (s *Screen) interrupt() {
 	s.prog.Quit()
 	<-s.stopped
-	fmt.Fprintf(s.tty, " %s Install stopped. Run lerd install again to go on.\n", feedback.Red("✗"))
+	fmt.Fprintf(s.tty, " %s Install stopped. To go on, run: %s\n", feedback.Red("✗"), s.opts.Command)
 	s.printLogPath(s.tty)
 }
 
@@ -190,7 +192,7 @@ func (s *Screen) interrupt() {
 func (s *Screen) cancel() {
 	s.prog.Quit()
 	<-s.stopped
-	fmt.Fprintf(s.tty, " %s Nothing was installed. Run lerd install when you are ready.\n", feedback.Red("✗"))
+	fmt.Fprintf(s.tty, " %s Nothing was installed. When you are ready, run: %s\n", feedback.Red("✗"), s.opts.Command)
 	os.Exit(130)
 }
 
@@ -319,6 +321,9 @@ func (s *Screen) goodbye(err error) string {
 	var b strings.Builder
 	if err == nil {
 		fmt.Fprintf(&b, "\n %s Lerd is ready: %s\n", feedback.Green("✓"), s.opts.Dashboard)
+		if s.opts.Welcome {
+			fmt.Fprintf(&b, "   Open a new terminal to use lerd, php and composer.\n")
+		}
 	}
 	for _, w := range s.p.snap(false).warnings {
 		fmt.Fprintf(&b, " %s\n", feedback.Amber("⚠ "+w))

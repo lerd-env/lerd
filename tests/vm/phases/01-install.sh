@@ -207,3 +207,7 @@ if need_pyte; then
 else
 	skip "1.25 the install screen" "python3-pyte is not available"
 fi
+
+check_out "1.26 lerd install --check finds everything here" 'everything Lerd needs is here|nss-tools' lerd install --check
+# A PATH with nothing on it stands in for a machine without Podman.
+check_out "1.26 without Podman it says how to get it, and fails" 'podman is missing.*podman.*rc 1' bash -c 'd=$(mktemp -d); PATH=$d "$HOME/.local/bin/lerd" install --check 2>&1 | /usr/bin/tr "\n" " "; echo "rc ${PIPESTATUS[0]}"'

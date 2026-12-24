@@ -25,6 +25,7 @@ import (
 // "service:" and its name.
 const (
 	askSites      = "sites"
+	askPackages   = "packages"
 	askPorts      = "ports"
 	askTLD        = "tld"
 	askPHP        = "php"
@@ -105,6 +106,7 @@ func (c installChoices) services() []string {
 // wizardFacts is what the questions depend on, so a test can stand in for the machine.
 type wizardFacts struct {
 	first       bool // no install has finished here
+	packages    func(wantDNS bool) []neededPackage
 	askDNS      bool
 	busyPorts   []string
 	highPorts   nginxPair
@@ -156,7 +158,17 @@ func readWizardFacts(dnsFlag string, portsGiven bool) wizardFacts {
 		f.highPorts = freeHighPorts(list)
 	}
 
-	_, scriptAsked := os.LookupEnv("LERD_PHP_RUNTIME")
+	scriptAsked := oldInstallScript()
+	missing := map[bool][]neededPackage{true: machinePackages.missing(true), false: machinePackages.missing(false)}
+	f.packages = func(wantDNS bool) []neededPackage {
+		switch {
+		case !machinePackages.canInstall():
+			return nil
+		case !f.first || scriptAsked:
+			return requiredOnly(missing[wantDNS])
+		}
+		return missing[wantDNS]
+	}
 	f.mac = f.first && !scriptAsked && nativeUnavailableFn() == ""
 	f.appleReady = f.mac && runtime.GOARCH == "arm64"
 
@@ -266,7 +278,7 @@ func toolConflicts(preset string) (out []string) {
 
 func installPages(f wizardFacts) []installui.Page {
 	return []installui.Page{
-		sitesPage(f), phpPage(f), containersPage(f), databasePage(f), servicesPage(f), toolsPage(f), extrasPage(f),
+		sitesPage(f), packagesPage(f), phpPage(f), containersPage(f), databasePage(f), servicesPage(f), toolsPage(f), extrasPage(f),
 	}
 }
 
@@ -274,13 +286,16 @@ func always(yes bool) func(installui.Answers) bool {
 	return func(installui.Answers) bool { return yes }
 }
 
+func (f wizardFacts) wantsDNS(a installui.Answers) bool {
+	if site, asked := a[askSites]; asked {
+		return site == "dns"
+	}
+	return f.dnsWant
+}
+
 // newTLD is the ending existing sites could move to, "" when there is nothing to move.
 func (f wizardFacts) newTLD(a installui.Answers) string {
-	want := f.dnsWant
-	if site, asked := a[askSites]; asked {
-		want = site == "dns"
-	}
-	if to := tldAfter(f.tld, f.dnsWas, want); f.hasSites && to != f.tld {
+	if to := tldAfter(f.tld, f.dnsWas, f.wantsDNS(a)); f.hasSites && to != f.tld {
 		return to
 	}
 	return ""
@@ -506,6 +521,9 @@ func passwordReasons(c installChoices, dnsFlag string) []string {
 		lowPorts = false
 	}
 	why := rootSteps(wantDNS, lowPorts)
+	if c.Answers[askPackages] == "install" && !platform.Current.UsesMachineVM { // Homebrew takes no root
+		why = append([]string{"Install the missing packages"}, why...)
+	}
 	if len(why) == 0 || installui.SudoReady() {
 		return nil
 	}

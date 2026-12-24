@@ -37,16 +37,10 @@ make install-installer  # installs lerd-installer to ~/.local/bin/
 
 :::
 
-The installer will:
-
-- Check and offer to install missing prerequisites (Podman, NetworkManager)
-- Download the latest `lerd` binary for your architecture (amd64 / arm64)
-- Install it to `~/.local/bin/lerd`
-- Add `~/.local/bin` to your shell's `PATH` (bash, zsh, or fish)
-- Automatically run `lerd install` to complete environment setup
+The installer downloads the latest `lerd` binary for your architecture (amd64 / arm64), puts it in `~/.local/bin/lerd` and starts `lerd install`, which asks a few questions and does the rest. Given an older release, it leaves the job to the installer that release shipped with.
 
 ::: info Setup asks for sudo once, up front
-Everything `lerd install` needs root for happens in one step at the very start, before any downloading or container work: the unprivileged-port sysctl so nginx can bind 80 and 443, systemd linger so your containers survive logout, and a passwordless sudoers rule for the DNS resolver operations. It runs as `sudo lerd bootstrap --system`, the same command the apt package runs as root, so both routes apply identical settings. With `nginx.http_port` and `nginx.https_port` both at 1024 or above in `config.yaml`, `lerd install` leaves the port sysctl alone, since Podman can publish those ports without it. The mkcert CA is trusted in the system store the same way once it has been generated.
+Missing packages come first, if you let Lerd install them. Everything else `lerd install` needs root for happens in one step at the very start, before any downloading or container work: the unprivileged-port sysctl so nginx can bind 80 and 443, systemd linger so your containers survive logout, and a passwordless sudoers rule for the DNS resolver operations. It runs as `sudo lerd bootstrap --system`, the same command the apt package runs as root, so both routes apply identical settings. With `nginx.http_port` and `nginx.https_port` both at 1024 or above in `config.yaml`, `lerd install` leaves the port sysctl alone, since Podman can publish those ports without it. The mkcert CA is trusted in the system store the same way once it has been generated.
 
 Reinstalling for an update or a test reuses what is already in place and does not ask again, and if a step cannot run through `sudo` it falls back to prompting for each one separately. Uninstalling takes the sudoers rule and the CA back out, so both last exactly as long as lerd does, including a rule a package's `lerd bootstrap --system` wrote.
 :::
@@ -57,7 +51,7 @@ On Omarchy a fresh install also turns the system tray off (`lerd tray off`) and 
 
 `lerd install` will:
 
-1. Check that the host ports lerd binds first (HTTP 80, HTTPS 443, DNS 5300) are free
+1. Put `~/.local/bin` on your shell's `PATH` (bash, zsh or fish), offer to install the packages it is missing (Podman, and for `.test` domains `certutil` and what your resolver needs), and check that the host ports lerd binds first (HTTP 80, HTTPS 443, DNS 5300) are free
 2. Create XDG config and data directories
 3. Create the `lerd` Podman network
 4. Download static binaries: Composer, mise and the Laravel CLI. PHP comes with lerd too: a PHP you already have is left alone and not used for your sites
@@ -69,6 +63,7 @@ On Omarchy a fresh install also turns the system tray off (`lerd tray off`) and 
 At a terminal this runs in a full-screen view. It asks everything first, a few short pages with only the questions that apply to your machine, and nothing is changed until the last one:
 
 - **Sites**: `https://myapp.test` or `http://myapp.localhost`, and other ports when another program holds 80 or 443.
+- **Packages**, when some are missing: Lerd installs them with your package manager, or tells you the command to run yourself.
 - **PHP** and **Containers**, on macOS: PHP on your Mac or in containers, services in the Podman VM or in Apple containers, and how much memory the VM gets.
 - **Database** and **Services**, on a first install: the picked ones are downloaded and started at the end of the install, so your first site can use them right away. The list is the service store's own; without network the pages are left out, and you can add services at any time later.
 - **Tools** and **Extras**: Node.js, Lerd's database clients over the ones you already have, the desktop app and AI assistants.
@@ -277,8 +272,12 @@ The installer's `--uninstall` runs `lerd uninstall`, so it does exactly the same
 ### Check prerequisites only
 
 ```bash
-bash install.sh --check
+curl -fsSL https://lerd.sh/install.sh | bash -s -- --check
+# or, with the lerd binary already there
+lerd install --check
 ```
+
+It names each package Lerd would need and how to get it, changes nothing, and exits with an error only when Podman is missing.
 
 ---
 
@@ -298,20 +297,19 @@ wget -qO- https://lerd.sh/install.sh | bash
 
 :::
 
-The same installer powers Linux and macOS. On macOS it will:
+The same installer powers Linux and macOS. On macOS it downloads the latest `darwin` binary for your architecture (amd64 / arm64) to `~/.local/bin/lerd` and starts `lerd install`, which will:
 
-- Check for the `podman` CLI and offer to `brew install podman` if it's missing
-- Download the latest `darwin` binary for your architecture (amd64 / arm64)
-- Install it to `~/.local/bin/lerd` and add that directory to your `PATH`
-- Ask, on a first install, whether PHP should run natively on your Mac (the default) or in containers, and switch to native after `lerd install` when you choose it (see [PHP runtime](#php-runtime))
-- Automatically run `lerd install`, which starts Podman Machine, the local CA, DNS, and nginx
+- Add that directory to your `PATH`
+- Offer to `brew install podman` if the `podman` CLI is missing
+- Ask, on a first install, whether PHP should run natively on your Mac (the default) or in containers, where the services run and how much memory the Podman VM gets (see [PHP runtime](#php-runtime))
+- Start Podman Machine, the local CA, DNS, and nginx
 - Put a **Lerd** app in `~/Applications` (see [Lerd in the app list](#lerd-in-the-app-list))
 
 Trusting the local CA writes it into the system keychain, which needs root, so `lerd install` asks for your password through `sudo` at that step. It asks again only when the CA is no longer trusted, for example after a macOS update cleared its trust settings.
 
 ### PHP runtime
 
-The installer asks one more question on a first macOS install: whether PHP runs natively on your Mac, or in containers inside the Podman VM. Native is the default answer. Native skips the VM's file sharing, which every file PHP reads otherwise crosses, and is markedly faster under load; it needs PHP 8.1 or newer. Choosing it runs `lerd php:runtime native` once `lerd install` has finished, the same switch the dashboard's System, Runtime card makes, and creates the Podman VM at 2 GB, since under native PHP it only runs services. If the switch fails the install still completes on containers and prints the command to retry. Choosing containers on an 8 GB Mac warns that the 2 GB VM it gets will run short once workers and services are running. An install with no terminal to answer, such as a script, and `brew install lerd` followed by `lerd install`, ask nothing and stay on containers. Re-running the installer never asks again, and `lerd php:runtime` changes it any time.
+On a first macOS install, `lerd install` also asks whether PHP runs natively on your Mac, or in containers inside the Podman VM. Native is the default answer. Native skips the VM's file sharing, which every file PHP reads otherwise crosses, and is markedly faster under load; it needs PHP 8.1 or newer. Choosing it makes the same switch as `lerd php:runtime native` once the rest is installed, the one the dashboard's System, Runtime card makes, and creates the Podman VM at 2 GB, since under native PHP it only runs services. If the switch fails the install still completes on containers and prints the command to retry. Choosing containers on an 8 GB Mac warns that the 2 GB VM it gets will run short once workers and services are running. An install with no terminal to answer, such as a script, asks nothing and stays on containers. Running it again never asks again, and `lerd php:runtime` changes it any time.
 
 ::: info Homebrew is only used for Podman
 The installer itself doesn't require Homebrew. It's used only to install the `podman` dependency when it isn't already present, so you can also install Podman by any other means beforehand.

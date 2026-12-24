@@ -446,26 +446,14 @@ func confirmRemoveData() bool {
 	return feedback.Confirm("Remove all config and data (~/.config/lerd, ~/.local/share/lerd)?", false)
 }
 
-// shellRCMarkers lists every marker comment lerd's install pipelines
-// ever wrote into a user shell rc, paired with the number of follow-up
-// lines belonging to that block. Each entry is a separate writer:
-//
-//   - "# Added by Lerd installer" → install.sh; 1 trailing line
-//     (`export PATH=...` or fish `fish_add_path …`)
-//   - "# Lerd"                    → install.go appendShellRC; 1 trailing
-//     line (`export PATH=...`)
-//   - "# Lerd completions"        → install.go ensureZshFpath; 2 trailing
-//     lines (`fpath=(...)` + `autoload -Uz compinit && compinit`)
-//
-// uninstall used to match only the first marker, which left the other
-// two blocks behind on every install path that went through `lerd
-// install` (which is most of them). User-visible: `# Lerd … export
-// PATH …` lingering in `~/.zshrc` after a clean uninstall.
+// shellRCMarkers lists every marker comment an install writes into a shell rc, with
+// the number of lines after it that belong to the block: writeLerdPath,
+// ensureZshFpath and appendShellRC, in that order.
 var shellRCMarkers = []struct {
 	marker    string
 	skipAfter int
 }{
-	{"# Added by Lerd installer", 1},
+	{lerdPathMarker, 1},
 	{"# Lerd completions", 2}, // must be before "# Lerd" — longer prefix wins
 	{"# Lerd", 1},
 }

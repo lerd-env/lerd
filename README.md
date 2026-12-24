@@ -264,7 +264,7 @@ Update later with:
 lerd update
 ```
 
-The installer needs the `podman` CLI; it will offer to `brew install podman` if it's missing.
+Lerd needs the `podman` CLI; the install offers to `brew install podman` if it's missing.
 
 <details>
 <summary>Install via Homebrew instead</summary>

@@ -266,6 +266,17 @@ var isNetworkManagerActive = func() bool {
 // hostDnsmasqPresent in diagnose.go for the PATH + sbin lookup.
 var dnsmasqBinaryPresent = hostDnsmasqPresent
 
+// HasResolver reports a running resolver lerd can send .test through.
+func HasResolver() bool {
+	return isNetworkManagerActive() || exec.Command("systemctl", "is-active", "--quiet", "systemd-resolved").Run() == nil
+}
+
+// NeedsDnsmasq reports a machine where .test goes through NetworkManager's
+// dnsmasq plugin, and the dnsmasq it runs is not installed.
+func NeedsDnsmasq() bool {
+	return isNetworkManagerActive() && !isSystemdResolvedActive() && !dnsmasqBinaryPresent()
+}
+
 // ResolverHint returns a user-facing hint for restarting the active DNS resolver.
 func ResolverHint() string {
 	if isNetworkManagerActive() {

@@ -78,6 +78,7 @@ func NewInstallCmd() *cobra.Command {
 		"Preselect the DNS mode and skip the prompt: 'managed' (.test + HTTPS) or 'localhost' (.localhost, plain HTTP)")
 	cmd.Flags().Int("http-port", 80, "Host port nginx serves HTTP on, for a machine where another program owns 80")
 	cmd.Flags().Int("https-port", 443, "Host port nginx serves HTTPS on, for a machine where another program owns 443")
+	cmd.Flags().Bool("check", false, "Only report what this machine is missing for Lerd, and change nothing")
 	cmd.Flags().Bool("from-update", false, "")
 	_ = cmd.Flags().MarkHidden("from-update")
 	cmd.Flags().Bool("unattended", false,
@@ -254,6 +255,10 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	if err := enableWSLSystemd(unattended); err != nil {
 		return err
 	}
+	first := readInstalledVersion() == "" && !fromUpdate
+	if !fromUpdate {
+		addLerdToPath()
+	}
 	if noIPv6 {
 		podman.MarkIPv6Disabled("lerd")
 		feedback.Line("IPv6 disabled by user, lerd network will be v4-only")
@@ -263,6 +268,17 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	// Sample LastUp before ensure so an internal stop+start isn't mistaken
 	// for an external machine restart by healMachineRestartIfNeeded below.
 	installui.Enter(phaseMachine)
+	askPackages := func(q string) (bool, bool) { return askYesNo(q) }
+	if fromUpdate { // unattended too
+		askPackages = func(string) (bool, bool) { return false, false }
+	}
+	// The machine is Podman's, so there it comes first. Elsewhere the list depends
+	// on the DNS answer.
+	if platform.Current.UsesMachineVM {
+		if err := choices.ensurePackages(false, first && !oldInstallScript(), askPackages); err != nil {
+			return err
+		}
+	}
 	choices.useMachineChoice()
 	preEnsureLastUp := currentMachineLastUp()
 	if err := ensurePodmanMachineRunning(); err != nil {
@@ -290,6 +306,12 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 		feedback.Warn("could not save the Podman Machine's memory: %v", err)
 	}
 
+	if !platform.Current.UsesMachineVM {
+		if err := choices.ensurePackages(wantDNS, first && !oldInstallScript(), askPackages); err != nil {
+			return err
+		}
+	}
+
 	// Skipped under --unattended: this escalates to root, which a package
 	// maintainer script cannot answer for. `lerd bootstrap --system` already
 	// applied the same steps beforehand.
@@ -300,6 +322,11 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	}
 	if err := ensurePortForwarding(); err != nil {
 		return err
+	}
+	if !unattended {
+		if err := joinUserSession(); err != nil {
+			return err
+		}
 	}
 
 	// 1. Directories
@@ -1173,6 +1200,9 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	// have its restart undone by a unit written after it.
 	refreshPresetsThenReconcile()
 
+	if first && !oldInstallScript() {
+		setupOmarchy()
+	}
 	killTray()
 	if trayEnabled() {
 		_ = launchTray()
@@ -1580,7 +1610,10 @@ func defaultLingerNeeded() bool {
 	}
 	out, err := exec.Command("loginctl", "show-user", user).Output()
 	if err != nil {
-		return false
+		// logind does not know a user reached with su. Only linger gives that
+		// one the session lerd's services run in.
+		_, lingers := os.Stat("/var/lib/systemd/linger/" + user)
+		return installSystemdBooted() && os.IsNotExist(lingers)
 	}
 	return strings.Contains(string(out), "Linger=no")
 }
@@ -2054,8 +2087,13 @@ func writeShellPathEntry(home, binDir string) error {
 		if err := os.MkdirAll(fishConfigDir, 0755); err != nil {
 			return err
 		}
-		content := fmt.Sprintf("set -gx PATH %s $PATH\n", binDir)
-		return os.WriteFile(filepath.Join(fishConfigDir, "lerd.fish"), []byte(content), 0644)
+		// The same file can hold the line that puts lerd itself on PATH.
+		data, _ := os.ReadFile(fishPathFile(home))
+		line := fmt.Sprintf("set -gx PATH %s $PATH\n", binDir)
+		if strings.Contains(string(data), line) {
+			return nil
+		}
+		return os.WriteFile(fishPathFile(home), append(data, line...), 0644)
 	case isShell(shell, "zsh"):
 		return appendShellRC(filepath.Join(home, ".zshrc"), binDir)
 	default:

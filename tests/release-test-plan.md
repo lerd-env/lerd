@@ -338,6 +338,7 @@ Then the ways in that are not a terminal:
 - [ ] The Linux application entry cold-starts lerd and reports its progress
 - [ ] macOS: the Lerd app's splash reads the same stream
 - [ ] `lerd install` with no terminal asks nothing about the desktop app
+- [ ] `lerd install --check` reports missing packages, and fails without Podman
 - [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443`, no
       `/etc/sysctl.d/99-lerd-ports.conf` and the limit back at 1024, `lerd install`
       leaves both alone and nginx is published on 18443
