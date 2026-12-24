@@ -959,3 +959,42 @@ func TestSyncWorktree_skipsAFrankenPHPWorktreeWithNginxOnTheHost(t *testing.T) {
 		t.Errorf("a worktree vhost the host's nginx cannot serve was written: %v", err)
 	}
 }
+
+// A HEAD write (commit, checkout, rebase) in a host-proxy worktree must only
+// refresh its vhost: starting the dev server there resurrected a stopped one
+// on every commit, and restarted a running one on macOS.
+func TestSyncWorktree_onlyCreationStartsAHostProxyDevServer(t *testing.T) {
+	isolateConfig(t)
+	mainRepo := filepath.Join(t.TempDir(), "myapp")
+	worktree := filepath.Join(t.TempDir(), "myapp-feat")
+	wtMeta := filepath.Join(mainRepo, ".git", "worktrees", "feat")
+	for _, d := range []string{wtMeta, worktree} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(wtMeta, "HEAD"), []byte("ref: refs/heads/feat\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wtMeta, "gitdir"), []byte(filepath.Join(worktree, ".git")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.AddSite(config.Site{
+		Name: "myapp", Domains: []string{"myapp.test"}, Path: mainRepo, HostCommand: "npm run dev", HostPort: 3000,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	prev := setupHostProxyWorktree
+	t.Cleanup(func() { setupHostProxyWorktree = prev })
+
+	for action, wantStart := range map[string]bool{"added": true, "changed": false} {
+		started := false
+		setupHostProxyWorktree = func(config.Site, string, string) error { started = true; return nil }
+		if !syncWorktree(mainRepo, "feat", action, false) {
+			t.Errorf("%s: syncWorktree did not serve the worktree", action)
+		}
+		if started != wantStart {
+			t.Errorf("%s: started a dev server = %v, want %v", action, started, wantStart)
+		}
+	}
+}
