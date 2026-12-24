@@ -139,8 +139,8 @@
   {/if}
   <ul class="-mx-2 space-y-0.5">
     {#each apps as app (app.name)}
-      {@const s = linkedSite(app)}
-      {@const isCurrent = s?.name === site.name}
+      {const s = $derived(linkedSite(app))}
+      {const isCurrent = $derived(s?.name === site.name)}
       <li aria-current={isCurrent ? 'true' : undefined}>
         <div class="flex items-center gap-1">
           <span class="ml-2 flex">

@@ -58,8 +58,8 @@ describe('dialog', () => {
   });
 
   it('gives focus back to the trigger on close', () => {
-    const action = dialog(panel);
-    action.destroy();
+    const destroy = dialog(panel);
+    destroy();
     expect(document.activeElement).toBe(trigger);
   });
 });

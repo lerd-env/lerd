@@ -138,7 +138,7 @@
       type="button"
       onclick={() => launchCommand(domain, c, { branch, instance })}
       disabled={$runningName !== null}
-      use:tooltip={(c.description ?? '') || c.command}
+      {@attach tooltip(() => (c.description ?? '') || c.command)}
       class="shrink-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-gray-200 dark:border-lerd-border bg-white dark:bg-lerd-card hover:border-lerd-red hover:text-lerd-red transition-colors text-xs font-medium text-gray-700 dark:text-gray-200 disabled:opacity-40"
     >
       <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">

@@ -101,7 +101,7 @@
 {#if $currentRun.kind === 'confirm' && cmd}
   <div class="fixed inset-0 z-50 flex items-center justify-center">
     <button class="absolute inset-0 bg-black/50" aria-label={m.common_cancel()} onclick={closeRun}></button>
-    <div use:dialog role="dialog" aria-modal="true" aria-labelledby="cmdrun-confirm-title" tabindex="-1" class="relative outline-none bg-white dark:bg-lerd-card border border-gray-200 dark:border-lerd-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-5">
+    <div {@attach dialog} role="dialog" aria-modal="true" aria-labelledby="cmdrun-confirm-title" tabindex="-1" class="relative outline-none bg-white dark:bg-lerd-card border border-gray-200 dark:border-lerd-border rounded-xl shadow-2xl w-full max-w-md mx-4 p-5">
       <div class="flex items-start gap-3">
         <span class="shrink-0 w-9 h-9 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 flex items-center justify-center">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -120,7 +120,7 @@
         </div>
       </div>
       {#if $currentRun.kind === 'confirm'}
-        {@const prev = lastRunFor($currentRun.domain, cmd.name)}
+        {const prev = $derived(lastRunFor($currentRun.domain, cmd.name))}
         {#if prev}
           <div class="mt-3 flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400 pl-12">
             <span>{m.cmdrun_lastRun({ exit: prev.exit, ms: prev.durationMs, time: relativeTime(prev.finishedAt) })}</span>
@@ -142,7 +142,7 @@
 {#if ($currentRun.kind === 'running' || $currentRun.kind === 'done') && cmd}
   <div class="fixed inset-0 z-50 flex items-center justify-center">
     <button class="absolute inset-0 bg-black/50" aria-label={m.common_close()} onclick={closeRun}></button>
-    <div use:dialog role="dialog" aria-modal="true" aria-labelledby="cmdrun-output-title" tabindex="-1" class="relative outline-none bg-white dark:bg-lerd-card border border-gray-200 dark:border-lerd-border rounded-xl shadow-2xl w-full max-w-2xl mx-4">
+    <div {@attach dialog} role="dialog" aria-modal="true" aria-labelledby="cmdrun-output-title" tabindex="-1" class="relative outline-none bg-white dark:bg-lerd-card border border-gray-200 dark:border-lerd-border rounded-xl shadow-2xl w-full max-w-2xl mx-4">
       <header class="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-lerd-border">
         <div class="min-w-0">
           <h3 id="cmdrun-output-title" class="text-sm font-semibold text-gray-900 dark:text-white truncate">{cmd.label || cmd.name}</h3>

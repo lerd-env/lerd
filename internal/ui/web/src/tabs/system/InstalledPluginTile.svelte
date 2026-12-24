@@ -30,7 +30,7 @@
       </span>
       <span class="flex items-center gap-1.5 text-[10px] text-gray-500 dark:text-gray-400">
         <StatusDot color={dot} />
-        <span class="truncate {p.error ? 'text-red-600 dark:text-red-400' : ''}" use:marquee={'button'}><span>{p.error ? m.system_plugins_broken() : p.description}</span></span>
+        <span class="truncate {p.error ? 'text-red-600 dark:text-red-400' : ''}" {@attach marquee('button')}><span>{p.error ? m.system_plugins_broken() : p.description}</span></span>
       </span>
     </span>
   </button>

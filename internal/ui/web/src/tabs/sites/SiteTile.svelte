@@ -69,7 +69,7 @@
       {#if !site.paused || subtitle}
         <p class="flex min-w-0 items-center gap-1.5 text-[11px] leading-snug text-gray-500 dark:text-gray-400">
           {#if !site.paused}
-            <span class="inline-flex shrink-0 py-1" use:tooltip={state}>
+            <span class="inline-flex shrink-0 py-1" {@attach tooltip(() => state)}>
               <StatusDot color={siteDotColor(site)} label={state} />
             </span>
           {/if}

@@ -178,7 +178,7 @@
 </div>
 
 {#if opened}
-  {@const p = opened}
+  {const p = $derived(opened)}
   <PluginDetailModal
     name={p.name}
     description={p.description}
@@ -223,11 +223,11 @@
 {/if}
 
 {#if asking}
-  {@const name = asking.p.name}
-  {@const perm = asking.perm}
-  {@const scope = perm === 'schedule' ? asking.p.schedule_scope : perm === 'process' ? asking.p.process_scope : ''}
-  {@const list = (asking.p.schedules ?? []).map((s) => s.name + ' ' + m.system_plugins_scheduleEvery({ every: s.every })).join(', ')}
-  {@const processes = (asking.p.features ?? []).filter((f) => f.kind === 'process').map((f) => f.name + ' (' + f.detail + ')').join(', ')}
+  {const name = $derived(asking.p.name)}
+  {const perm = $derived(asking.perm)}
+  {const scope = $derived(perm === 'schedule' ? asking.p.schedule_scope : perm === 'process' ? asking.p.process_scope : '')}
+  {const list = $derived((asking.p.schedules ?? []).map((s) => s.name + ' ' + m.system_plugins_scheduleEvery({ every: s.every })).join(', '))}
+  {const processes = $derived((asking.p.features ?? []).filter((f) => f.kind === 'process').map((f) => f.name + ' (' + f.detail + ')').join(', '))}
   <Modal open title={perm === 'schedule' ? m.system_plugins_scheduleAskTitle({ name }) : perm === 'process' ? m.system_plugins_processAskTitle({ name }) : m.system_plugins_notifyAskTitle({ name })} onclose={() => (notLater = [...notLater, name + '/' + perm])}>
     <p class="px-5 py-4 text-sm text-gray-700 dark:text-gray-300">{perm === 'schedule' ? m.system_plugins_scheduleAskBody({ name, list }) : perm === 'process' ? m.system_plugins_processAskBody({ name, list: processes }) : m.system_plugins_notifyAskBody({ name })}</p>
     {#snippet footer()}

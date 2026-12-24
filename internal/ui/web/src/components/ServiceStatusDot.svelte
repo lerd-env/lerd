@@ -20,11 +20,11 @@
 </script>
 
 {#if svc?.idle_suspended && svc.status !== 'active'}
-  <span class="{box} text-sky-500 dark:text-sky-400" use:tooltip={m.services_sleeping()} role="img" aria-label={m.services_sleeping()} data-testid="service-moon">
+  <span class="{box} text-sky-500 dark:text-sky-400" {@attach tooltip(() => m.services_sleeping())} role="img" aria-label={m.services_sleeping()} data-testid="service-moon">
     <MoonMark class="w-full h-full" />
   </span>
 {:else if (svc?.pinned || keptBy.length > 0) && $idleEnabled && $idleServices}
-  <span class="{box} {svc?.status === 'active' ? 'text-emerald-500 dark:text-emerald-400' : 'text-gray-400'}" use:tooltip={coffeeLabel} role="img" aria-label={coffeeLabel} data-testid="service-coffee">
+  <span class="{box} {svc?.status === 'active' ? 'text-emerald-500 dark:text-emerald-400' : 'text-gray-400'}" {@attach tooltip(() => coffeeLabel)} role="img" aria-label={coffeeLabel} data-testid="service-coffee">
     <CoffeeMark class="w-full h-full" />
   </span>
 {:else}

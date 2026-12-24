@@ -263,12 +263,12 @@
     {#if saveError}<p class="text-xs text-red-500">{saveError}</p>{/if}
     <SettingsList>
       {#each $nodeVersions as v (v)}
-        {@const detail = $nodeVersionStatuses.find((s) => s.major === v)}
-        {@const siteDomains = sitesForVersion(v)}
-        {@const siteCount = $sitesByNode.get(v) ?? 0}
-        {@const isDefault = v === nodeDefault}
-        {@const isSelected = v === selectedDefault}
-        {@const canRemove = siteCount === 0 && $status.node_managed_by_lerd && !isDefault}
+        {const detail = $derived($nodeVersionStatuses.find((s) => s.major === v))}
+        {const siteDomains = $derived(sitesForVersion(v))}
+        {const siteCount = $derived($sitesByNode.get(v) ?? 0)}
+        {const isDefault = $derived(v === nodeDefault)}
+        {const isSelected = $derived(v === selectedDefault)}
+        {const canRemove = $derived(siteCount === 0 && $status.node_managed_by_lerd && !isDefault)}
         <VersionRow name={'Node ' + v} version={detail?.installed ?? ''}>
           {#snippet leading()}
             <DefaultRadio checked={isSelected} label={'Node ' + v} disabled={defaultBusy !== null} onpick={() => onPickDefault(v)} />

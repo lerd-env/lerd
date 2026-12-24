@@ -137,8 +137,8 @@
         <span class="truncate font-semibold text-gray-900 dark:text-white">{name}</span>
         {#if version}<span class="shrink-0 text-[11px] font-mono tabular-nums text-gray-400">v{version}</span>{/if}
         {#if author}
-          {@const profile = authorProfile(repo)}
-          {@const [before, after] = m.system_plugins_by({ author: '\u0000' }).split('\u0000')}
+          {const profile = $derived(authorProfile(repo))}
+          {const [before, after] = $derived(m.system_plugins_by({ author: '\u0000' }).split('\u0000'))}
           <span class="shrink-0 truncate text-[11px] text-gray-400">
             {before}{#if profile}<a href={profile} target="_blank" rel="noopener noreferrer" class="hover:text-lerd-red underline-offset-2 hover:underline">{author}</a>{:else}{author}{/if}{after}
           </span>
@@ -185,7 +185,7 @@
                 <img {src} alt="" loading="lazy" class="w-full h-full object-cover object-left-top" />
                 {#if shown === i}
                   {#key shown}
-                    <span data-slide-bar class="slide-bar absolute left-0 bottom-0 h-0.5 w-full bg-lerd-red" class:paused={hovered} style:--slide-time="{SLIDE_MS}ms" onanimationend={() => step(1)}></span>
+                    <span data-slide-bar class={['slide-bar absolute left-0 bottom-0 h-0.5 w-full bg-lerd-red', { paused: hovered }]} style:--slide-time="{SLIDE_MS}ms" onanimationend={() => step(1)}></span>
                   {/key}
                 {/if}
               </button>
@@ -267,7 +267,7 @@
             <li class="min-w-0">
               <span class="text-[10px] uppercase tracking-wider text-gray-400">{FEATURE_LABELS[f.kind]?.() ?? f.kind}</span>
               {#if f.name}<span class="ml-1.5 font-mono text-gray-700 dark:text-gray-200">{f.name}</span>{/if}
-              {#if f.state}{@const st = PROCESS_STATES[f.state]}<span class="ml-1.5 {st?.tone ?? 'text-gray-400'}">{st?.label() ?? f.state}</span>{/if}
+              {#if f.state}{const st = $derived(PROCESS_STATES[f.state])}<span class="ml-1.5 {st?.tone ?? 'text-gray-400'}">{st?.label() ?? f.state}</span>{/if}
               {#if f.detail}<p class="text-gray-500 dark:text-gray-400 break-words">{f.detail}</p>{/if}
             </li>
           {/each}

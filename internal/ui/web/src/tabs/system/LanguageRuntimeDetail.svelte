@@ -131,11 +131,11 @@
     <SettingsPage>
       <SettingsList>
         {#each versions as v (v)}
-          {@const isDefault = v === rt.version}
-          {@const rowSites = rt.sites_by_version?.[v] ?? []}
-          {@const rowWorktrees = rt.worktrees_by_version?.[v] ?? []}
+          {const isDefault = $derived(v === rt.version)}
+          {const rowSites = $derived(rt.sites_by_version?.[v] ?? [])}
+          {const rowWorktrees = $derived(rt.worktrees_by_version?.[v] ?? [])}
           <!-- The default's trash removes the whole runtime, so any site holds it back. -->
-          {@const rowBlock = isDefault ? sitesBlock : rowSites.length + rowWorktrees.length > 0}
+          {const rowBlock = $derived(isDefault ? sitesBlock : rowSites.length + rowWorktrees.length > 0)}
           <VersionRow name={rt.label} version={v}>
             {#snippet leading()}
               {#if versions.length > 1 || v !== rt.version}
@@ -223,7 +223,7 @@
 {/snippet}
 
 {#if rt}
-  {@const target = confirmIsDefault ? rt.label : rt.label + ' ' + (confirmVersion ?? '')}
+  {const target = $derived(confirmIsDefault ? rt.label : rt.label + ' ' + (confirmVersion ?? ''))}
   <ConfirmModal
     open={confirmVersion !== null}
     title={m.system_runtimes_remove({ runtime: target })}

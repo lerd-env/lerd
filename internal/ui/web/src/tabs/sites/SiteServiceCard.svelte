@@ -114,7 +114,7 @@
   {#if hasSnapshots}
     <button
       type="button"
-      use:tooltip={m.snapshots_title()}
+      {@attach tooltip(() => m.snapshots_title())}
       aria-label={m.snapshots_title()}
       onclick={() => goToTab('services', `${name}/snapshots/${encodeURIComponent(site)}`)}
       class="shrink-0 flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
@@ -125,7 +125,7 @@
   {#if dbAdmin}
     <button
       type="button"
-      use:tooltip={m.databases_openIn({ name: serviceLabel(dbAdmin.name) })}
+      {@attach tooltip(() => m.databases_openIn({ name: serviceLabel(dbAdmin.name) }))}
       aria-label={m.databases_openIn({ name: serviceLabel(dbAdmin.name) })}
       onclick={() => openDatabaseAdmin(name, database)}
       class="shrink-0 flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
@@ -138,7 +138,7 @@
     <button
       type="button"
       onclick={() => openServiceInstallModal(name)}
-      use:tooltip={m.services_install_tooltip({ name: serviceLabel(name) })}
+      {@attach tooltip(() => m.services_install_tooltip({ name: serviceLabel(name) }))}
       aria-label={m.services_install_tooltip({ name: serviceLabel(name) })}
       class="shrink-0 flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
     >
@@ -150,7 +150,7 @@
       type="button"
       disabled={declaring}
       onclick={declare}
-      use:tooltip={m.sites_declareService_tooltip({ name: serviceLabel(name) })}
+      {@attach tooltip(() => m.sites_declareService_tooltip({ name: serviceLabel(name) }))}
       aria-label={m.sites_declareService_tooltip({ name: serviceLabel(name) })}
       class="shrink-0 flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
     >

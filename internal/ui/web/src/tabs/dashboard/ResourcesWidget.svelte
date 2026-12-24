@@ -163,7 +163,7 @@
                     type="button"
                     class="justify-self-start flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-sm font-semibold tabular-nums text-amber-700 dark:text-amber-300 transition-colors"
                     aria-label={`${m.dashboard_disk_cleanup()} ${formatBytes(reclaimTotal)}`}
-                    use:tooltip={m.dashboard_disk_cleanup()}
+                    {@attach tooltip(() => m.dashboard_disk_cleanup())}
                     onclick={() => openDisk('reclaim')}
                   >
                     <Icon name="broom" class="w-4 h-4 shrink-0" />
@@ -188,7 +188,7 @@
             {#each meter.segments as seg, j (seg.group)}
               <div
                 data-memory-segment={seg.group}
-                use:tooltip={`${KIND_LABELS[seg.group]()} ${formatBytes(seg.bytes)}`}
+                {@attach tooltip(() => `${KIND_LABELS[seg.group]()} ${formatBytes(seg.bytes)}`)}
                 class="h-full {j > 0 ? 'min-w-1.5 border-l-2 border-white dark:border-lerd-card' : 'min-w-1'} {KIND_COLORS[seg.group]} transition-[width] duration-500 ease-out"
                 style="width: {Math.min(100, seg.pct)}%"
               ></div>

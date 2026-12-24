@@ -90,7 +90,7 @@
   {/snippet}
 
   {#if $status.dns?.enabled !== false}
-    {@const dns = dnsState($status)}
+    {const dns = $derived(dnsState($status))}
     <div class="flex items-center justify-between text-sm">
       <span class="text-gray-600 dark:text-gray-300">{m.dashboard_health_dns({ tld: $status.dns.tld })}</span>
       <span class="inline-flex w-6 h-6 items-center justify-center shrink-0">
@@ -171,7 +171,7 @@
       )}
       <div class="flex flex-wrap gap-2">
         {#each $status.php_fpms as fpm (fpm.version)}
-          {@const count = $sitesByPhp.get(fpm.version) ?? 0}
+          {const count = $derived($sitesByPhp.get(fpm.version) ?? 0)}
           <span class="inline-flex items-center gap-1.5 text-xs font-mono px-2 py-0.5 rounded-sm bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-300">
             <StatusDot color={fpm.running ? 'green' : 'gray'} size="xs" />
             {fpm.version}

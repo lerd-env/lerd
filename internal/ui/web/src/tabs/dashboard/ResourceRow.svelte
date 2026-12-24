@@ -76,7 +76,7 @@
   role={target ? 'button' : undefined}
   data-resource-row={shortName(c.name)}
   aria-label={target ? name : undefined}
-  use:tooltip={c.worker && !underSite ? { label: c.worker, anchor: iconEl } : null}
+  {@attach tooltip(() => c.worker && !underSite ? { label: c.worker, anchor: iconEl } : null)}
   onclick={target ? open : undefined}
   class="w-full flex items-center gap-2 px-3 py-1 text-xs text-left odd:bg-gray-50/50 dark:odd:bg-white/[0.015] hover:bg-gray-100 dark:hover:bg-white/[0.06] transition-colors {target ? 'cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lerd-red/40' : ''}"
 >

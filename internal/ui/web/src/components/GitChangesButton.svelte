@@ -15,7 +15,7 @@
 <button
   type="button"
   onclick={() => openGitDiffModal(domain, path, branchLabel)}
-  use:tooltip={m.gitDiff_open()}
+  {@attach tooltip(() => m.gitDiff_open())}
   aria-label={m.gitDiff_open()}
   class="h-8 min-w-8 px-1.5 flex items-center justify-center rounded-md transition-colors text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5"
 >

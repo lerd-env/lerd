@@ -74,7 +74,7 @@
     {:else}
       <ul class="max-h-[60vh] overflow-y-auto divide-y divide-gray-100 dark:divide-lerd-border/60">
         {#each $notificationHistory as n (n.id)}
-          {@const severity = notificationSeverity(n.kind, n.failed)}
+          {const severity = $derived(notificationSeverity(n.kind, n.failed))}
           <li>
             <button
               type="button"

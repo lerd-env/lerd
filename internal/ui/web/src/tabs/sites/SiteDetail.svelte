@@ -208,7 +208,7 @@
     <button role="tab" aria-selected={shown === 'dumps'} tabindex={shown === 'dumps' ? 0 : -1} class={tabBtn('dumps', shown === 'dumps')} onclick={() => selectTab('dumps')}>{m.debug_title()}</button>
   {/if}
   {#each tabPlugins as p (p.name)}
-    {@const id = `plugin:${p.name}` as TabId}
+    {const id = $derived(`plugin:${p.name}` as TabId)}
     <button role="tab" aria-selected={shown === id} tabindex={shown === id ? 0 : -1} class={tabBtn(id, shown === id)} onclick={() => selectTab(id)}>{p.site_tab?.title}</button>
   {/each}
 {/snippet}

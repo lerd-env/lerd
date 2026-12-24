@@ -369,10 +369,10 @@
       <div class="flex items-center gap-1 px-3 py-1 -my-1 overflow-x-auto flex-1 min-w-0">
       {#if !$isDesktop}<BackButton />{/if}
       {#each tabEntries as e (e.isMain ? '__main__' : e.branch)}
-        {@const isActive = e.isMain ? activeWorktreeBranch === '' : e.branch === activeWorktreeBranch}
-        {@const git = checkoutFor(gitCheckouts, e)}
-        {@const withInstances = isActive && checkoutInstances(site, e.isMain ? '' : e.branch).length > 0}
-        {@const branchPicked = isActive && !(withInstances && instance)}
+        {const isActive = $derived(e.isMain ? activeWorktreeBranch === '' : e.branch === activeWorktreeBranch)}
+        {const git = $derived(checkoutFor(gitCheckouts, e))}
+        {const withInstances = $derived(isActive && checkoutInstances(site, e.isMain ? '' : e.branch).length > 0)}
+        {const branchPicked = $derived(isActive && !(withInstances && instance))}
         <!-- The active tab grows to hold its instances, so its branch keeps the cap. -->
         <div
           class="group flex items-center rounded-lg transition-colors shrink-0 {withInstances ? '' : 'max-w-56'} {isActive
@@ -382,7 +382,7 @@
           <button
             type="button"
             onclick={() => pickWorktree(e)}
-            use:tooltip={`${e.gitBranch} · ${e.domain}`}
+            {@attach tooltip(() => `${e.gitBranch} · ${e.domain}`)}
             aria-pressed={withInstances ? branchPicked : undefined}
             class="flex items-center gap-1.5 pl-3 pr-3 py-2 text-xs min-w-0 {withInstances ? 'max-w-48' : ''} {branchPicked
               ? 'text-gray-800 dark:text-gray-100 font-medium'
@@ -414,7 +414,7 @@
                 <path d="M6 3v12M15 6a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0M18 9a9 9 0 0 1-9 9" />
               </svg>
             {/if}
-            <span class="font-mono truncate leading-none" use:marquee><span>{e.branch}</span></span>
+            <span class="font-mono truncate leading-none" {@attach marquee()}><span>{e.branch}</span></span>
             {#if git}<GitStatusBadge status={git} />{/if}
           </button>
           {#if !e.isMain}
@@ -424,7 +424,7 @@
                 ev.stopPropagation();
                 openWorktreeRemoveModal(site, e.branch);
               }}
-              use:tooltip={m.common_remove() + ' ' + e.branch}
+              {@attach tooltip(() => m.common_remove() + ' ' + e.branch)}
               aria-label={m.common_remove() + ' ' + e.branch}
               class="shrink-0 mr-1 w-4 h-4 flex items-center justify-center rounded-sm text-gray-400 hover:text-red-500 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
             >
@@ -439,7 +439,7 @@
                 ev.stopPropagation();
                 openBranchSwitchModal(site);
               }}
-              use:tooltip={m.sites_switchBranch()}
+              {@attach tooltip(() => m.sites_switchBranch())}
               aria-label={m.sites_switchBranch()}
               class="shrink-0 mr-1 w-4 h-4 flex items-center justify-center rounded-sm text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
             >
@@ -463,7 +463,7 @@
           type="button"
           onclick={() => openWorktreeAddModal(site)}
           class="ml-1 w-6 h-6 flex items-center justify-center rounded-md text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors shrink-0"
-          use:tooltip={m.worktreeMgr_add()}
+          {@attach tooltip(() => m.worktreeMgr_add())}
           aria-label={m.worktreeMgr_add()}
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -473,8 +473,8 @@
       {/if}
       </div>
       {#if activeEntry}
-        {@const git = checkoutFor(gitCheckouts, activeEntry)}
-        {@const syncs = git?.upstream || git?.publishable}
+        {const git = $derived(checkoutFor(gitCheckouts, activeEntry))}
+        {const syncs = $derived(git?.upstream || git?.publishable)}
         {#if git && (syncs || gitDirty(git)) && $accessMode.localControl}
           <div class="shrink-0 mr-3 flex items-center gap-0.5">
             {#if gitDirty(git)}
@@ -503,7 +503,7 @@
             type="button"
             onclick={runInitGit}
             disabled={initingGit}
-            use:tooltip={m.sites_initGitHint()}
+            {@attach tooltip(() => m.sites_initGitHint())}
             class="flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg bg-white dark:bg-white/10 shadow-sm dark:shadow-none text-gray-800 dark:text-gray-100 font-medium opacity-60 hover:opacity-100 transition-opacity disabled:opacity-40"
           >
             <svg class="w-3.5 h-3.5 shrink-0 text-lerd-red" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
@@ -541,7 +541,7 @@
           onclick={flipTLS}
           disabled={tlsBusy}
           aria-label={site.tls ? m.sites_controls_httpsToggle_on() : m.sites_controls_httpsToggle_off()}
-          use:tooltip={site.tls ? m.sites_controls_httpsToggle_on() : m.sites_controls_httpsToggle_off()}
+          {@attach tooltip(() => site.tls ? m.sites_controls_httpsToggle_on() : m.sites_controls_httpsToggle_off())}
           class="shrink-0 -ml-1 p-1 rounded-sm transition-colors disabled:opacity-50 {site.tls
             ? 'text-emerald-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'
             : 'text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5'}"
@@ -637,7 +637,7 @@
         <button
           type="button"
           onclick={() => openDomainModal(site)}
-          use:tooltip={m.sites_manageDomains()}
+          {@attach tooltip(() => m.sites_manageDomains())}
           aria-label={m.sites_manageDomains()}
           class="flex items-center min-w-0 flex-1 font-mono cursor-text text-left pt-1.5"
         >
@@ -655,12 +655,12 @@
         {#if activeFrameworkLabel}
           <!-- A worktree reports its own framework_label but never a framework
                name of its own, so the mark and the tone come from the site. -->
-          {@const framework = site.framework}
+          {const framework = $derived(site.framework)}
           <span
             class="@2xl:hidden inline-flex w-4 h-4"
             role="img"
             aria-label={activeFrameworkLabel}
-            use:tooltip={activeFrameworkLabel}><FrameworkMark name={framework} /></span
+            {@attach tooltip(() => activeFrameworkLabel)}><FrameworkMark name={framework} /></span
           >
           <span class="hidden @2xl:inline-flex">
             <Badge tone="framework" brand={framework ? $frameworkMarks[framework]?.color : undefined}>
@@ -708,7 +708,7 @@
           type="button"
           onclick={onOpenNginx}
           aria-label={m.sites_nginx_editTitle()}
-          use:tooltip={m.sites_nginx_editTitle()}
+          {@attach tooltip(() => m.sites_nginx_editTitle())}
           class="shrink-0 -mr-1 p-1 rounded-sm text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
         >
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
@@ -738,7 +738,7 @@
           type="button"
           onclick={openTarget}
           aria-label={m.common_open()}
-          use:tooltip={m.common_open() + ' — ' + (remoteView && lanOn && lanURL ? lanURL : activeDomain)}
+          {@attach tooltip(() => m.common_open() + ' — ' + (remoteView && lanOn && lanURL ? lanURL : activeDomain))}
           class="w-8 h-8 flex items-center justify-center rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -758,7 +758,7 @@
           onclick={restart}
           disabled={restartBusy}
           aria-label={m.sites_restartDevServer()}
-          use:tooltip={m.sites_restartDevServer()}
+          {@attach tooltip(() => m.sites_restartDevServer())}
           class="w-8 h-8 flex items-center justify-center rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
         >
           <Icon name={restartBusy ? 'spinner' : 'refresh'} class="w-4 h-4 {restartBusy ? 'animate-spin' : ''}" />
@@ -770,7 +770,7 @@
           type="button"
           onclick={() => openGroupModal(site)}
           aria-label={m.group_manage()}
-          use:tooltip={site.group ? 'Manage group' : 'Group with another site'}
+          {@attach tooltip(() => site.group ? 'Manage group' : 'Group with another site')}
           class="hidden @2xl:flex w-8 h-8 items-center justify-center rounded-md transition-colors hover:bg-gray-100 dark:hover:bg-white/5 {site.group
             ? 'text-lerd-red'
             : 'text-gray-500 dark:text-gray-400 hover:text-lerd-red'}"
@@ -807,7 +807,7 @@
           disabled={xdebugBusy}
           aria-label={m.sites_badges_xdebug()}
           aria-pressed={xdebugEnabled}
-          use:tooltip={xdebugEnabled ? m.sites_badges_xdebugOn({ mode: xdebugMode }) : m.sites_badges_xdebugDisabled()}
+          {@attach tooltip(() => xdebugEnabled ? m.sites_badges_xdebugOn({ mode: xdebugMode }) : m.sites_badges_xdebugDisabled())}
           class="hidden @md:flex w-8 h-8 items-center justify-center rounded-md transition-colors disabled:opacity-50 {xdebugEnabled
             ? 'text-emerald-500 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'
             : 'text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5'}"
@@ -841,7 +841,7 @@
           type="button"
           onclick={() => openEditor()}
           aria-label={m.sites_openInEditor()}
-          use:tooltip={m.sites_openInEditor()}
+          {@attach tooltip(() => m.sites_openInEditor())}
           class="hidden @md:flex w-8 h-8 items-center justify-center rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -855,7 +855,7 @@
           type="button"
           onclick={() => openTerminal(site.domain, activeWorktreeBranch)}
           aria-label={m.common_terminal()}
-          use:tooltip={m.sites_openInTerminal()}
+          {@attach tooltip(() => m.sites_openInTerminal())}
           class="hidden @md:flex w-8 h-8 items-center justify-center rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -877,7 +877,7 @@
           disabled={pinBusy}
           aria-label={m.sites_unpin()}
           aria-pressed="true"
-          use:tooltip={m.sites_pinned()}
+          {@attach tooltip(() => m.sites_pinned())}
           class="w-8 h-8 flex items-center justify-center rounded-md transition-colors disabled:opacity-50 text-emerald-500 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
         ><CoffeeMark class="w-4 h-4" /></button>
       {/if}
@@ -889,7 +889,7 @@
           aria-label={m.common_moreActions()}
           aria-haspopup="menu"
           aria-expanded={overflowOpen}
-          use:tooltip={m.common_moreActions()}
+          {@attach tooltip(() => m.common_moreActions())}
           class="w-8 h-8 flex items-center justify-center rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
         >
           <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -1134,7 +1134,7 @@
       <button
         type="button"
         onclick={() => openFolder(activePath)}
-        use:tooltip={m.sites_openFolder()}
+        {@attach tooltip(() => m.sites_openFolder())}
         class="font-mono leading-none truncate hover:text-lerd-red transition-colors"
       >{activePathLabel}</button>
     {:else}
@@ -1150,7 +1150,7 @@
 
   {#if tabs}
     <div class="px-3 flex items-end justify-between gap-4 -mb-px pt-1">
-      <div use:tablist role="tablist" class="flex items-end gap-4 min-w-0 overflow-x-auto">{@render tabs()}</div>
+      <div {@attach tablist} role="tablist" class="flex items-end gap-4 min-w-0 overflow-x-auto">{@render tabs()}</div>
       {#if activePath}
         <div class="self-center min-w-0 max-w-[50%] flex items-center text-[11px] leading-none text-gray-500 dark:text-gray-400">
           {@render pathLabel()}

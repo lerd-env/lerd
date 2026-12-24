@@ -75,7 +75,7 @@
       onclick={onclose}
     ></button>
     <div
-      use:dialog
+      {@attach dialog}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}

@@ -105,7 +105,7 @@
 
     <ol class="flex-1 min-h-0 overflow-y-auto px-3">
       {#each $setupSteps as step (step.id)}
-        {@const c = copy[step.id]}
+        {const c = $derived(copy[step.id])}
         <li class="grid grid-cols-[18px_1fr_auto] items-center gap-2.5 border-t border-gray-100 dark:border-lerd-border {step.done ? 'py-1.5' : 'py-2'}">
           {#if step.done}
             <span class="w-[18px] h-[18px] rounded-full bg-emerald-500 text-white grid place-items-center">

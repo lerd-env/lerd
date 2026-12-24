@@ -25,7 +25,7 @@
   {#if $status.dns?.enabled === false}
     <StatusPill tone="muted" label={m.common_disabled()} />
   {:else}
-    {@const dns = dnsState($status)}
+    {const dns = $derived(dnsState($status))}
     <StatusPill
       tone={dns === 'ok' ? 'ok' : dns === 'degraded' ? 'warn' : 'error'}
       label={dns === 'ok' ? m.system_dns_ok() : dns === 'degraded' ? m.system_dns_degraded() : m.system_dns_failed()}

@@ -44,7 +44,7 @@
 
 <div class="flex flex-wrap gap-3">
   {#each ports as spec (spec)}
-    {@const p = split(spec)}
+    {const p = $derived(split(spec))}
     <div
       class="relative group rounded-xl border border-gray-200 dark:border-lerd-border bg-white dark:bg-lerd-card pl-4 pr-10 py-3 min-w-[132px]"
     >

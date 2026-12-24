@@ -98,17 +98,17 @@
 
 <div class="flex items-center gap-0.5">
   {#each ops as o (o.op)}
-    {@const n = count(o.op)}
-    {@const running = busy?.key === key && busy.op === o.op}
-    {@const ok = done?.key === key && done.op === o.op}
-    {@const held = diverged && o.op !== 'fetch'}
-    {@const label = ok && done ? done.message : held ? m.gitSync_diverged({ ahead: status.ahead, behind: status.behind }) : o.label()}
+    {const n = $derived(count(o.op))}
+    {const running = $derived(busy?.key === key && busy.op === o.op)}
+    {const ok = $derived(done?.key === key && done.op === o.op)}
+    {const held = $derived(diverged && o.op !== 'fetch')}
+    {const label = $derived(ok && done ? done.message : held ? m.gitSync_diverged({ ahead: status.ahead, behind: status.behind }) : o.label())}
     <button
       type="button"
       onclick={() => ask(o)}
       disabled={busy?.key === key || (o.op === 'push' && n === 0 && !publishing)}
       aria-disabled={held}
-      use:tooltip={label}
+      {@attach tooltip(() => label)}
       aria-label={label}
       class="h-8 min-w-8 px-1.5 flex items-center justify-center gap-0.5 rounded-md transition-colors hover:bg-gray-100 dark:hover:bg-white/5 disabled:opacity-40 disabled:hover:bg-transparent {held
         ? 'opacity-40 cursor-not-allowed text-gray-500 dark:text-gray-400'
@@ -143,7 +143,7 @@
 </div>
 
 <!-- On the body: the site header's @container would frame these fixed dialogs and stack them under the nav rail. -->
-<div use:portal>
+<div {@attach portal}>
 <ConfirmModal
   open={confirming !== null}
   title={publishing ? m.gitSync_publishTitle({ branch: branchLabel }) : m.gitSync_pushTitle({ branch: branchLabel })}

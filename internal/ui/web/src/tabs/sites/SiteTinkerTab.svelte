@@ -370,7 +370,7 @@
             type="button"
             onclick={toggle}
             class="block text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-            use:tooltip={m.tinker_snippets()}
+            {@attach tooltip(() => m.tinker_snippets())}
             aria-label={m.tinker_snippets()}
           >
             <Icon name="docs" class="w-4 h-4" />
@@ -399,7 +399,7 @@
                     type="button"
                     class="shrink-0 p-1 rounded-sm opacity-0 group-hover:opacity-100 focus:opacity-100 text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition-all"
                     aria-label={m.tinker_snippetDeleteTitle()}
-                    use:tooltip={m.tinker_snippetDeleteTitle()}
+                    {@attach tooltip(() => m.tinker_snippetDeleteTitle())}
                     onclick={() => { close(); confirmDelete = s; }}
                   >
                     <Icon name="trash" class="w-3.5 h-3.5" />
@@ -424,7 +424,7 @@
       <button
         onclick={() => (splitDir = splitDir === SplitDir.Horizontal ? SplitDir.Vertical : SplitDir.Horizontal)}
         class="hidden md:block text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-        use:tooltip={splitDir === SplitDir.Horizontal ? m.tinker_splitVerticalTitle() : m.tinker_splitHorizontalTitle()}
+        {@attach tooltip(() => splitDir === SplitDir.Horizontal ? m.tinker_splitVerticalTitle() : m.tinker_splitHorizontalTitle())}
         aria-label={splitDir === SplitDir.Horizontal ? m.tinker_splitVerticalTitle() : m.tinker_splitHorizontalTitle()}
       >
         <Icon name={splitDir === SplitDir.Horizontal ? 'splitVertical' : 'splitHorizontal'} class="w-4 h-4" />
@@ -433,7 +433,7 @@
         bind:this={fullscreenBtn}
         onclick={toggleFullscreen}
         class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-        use:tooltip={fullscreen ? m.tinker_exitFullscreenTitle() : m.tinker_fullscreenTitle()}
+        {@attach tooltip(() => fullscreen ? m.tinker_exitFullscreenTitle() : m.tinker_fullscreenTitle())}
         aria-label={fullscreen ? m.tinker_exitFullscreenTitle() : m.tinker_fullscreenTitle()}
       >
         <Icon name={fullscreen ? 'minimize' : 'maximize'} class="w-4 h-4" />
@@ -442,7 +442,7 @@
         onclick={clearAll}
         disabled={!code && !result}
         class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 disabled:opacity-40 disabled:hover:text-gray-400 transition-colors"
-        use:tooltip={m.tinker_clearTitle()}
+        {@attach tooltip(() => m.tinker_clearTitle())}
         aria-label={m.common_clear()}
       >
         <Icon name="trash" class="w-4 h-4" />
@@ -451,7 +451,7 @@
         onclick={run}
         disabled={running || !code.trim()}
         class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 disabled:opacity-40 disabled:hover:text-gray-400 transition-colors"
-        use:tooltip={running ? m.tinker_running() : m.tinker_runTitle()}
+        {@attach tooltip(() => running ? m.tinker_running() : m.tinker_runTitle())}
         aria-label={running ? m.tinker_running() : m.tinker_run()}
       >
         <Icon name={running ? 'spinner' : 'play'} class="w-4 h-4 {running ? 'animate-spin' : ''}" />

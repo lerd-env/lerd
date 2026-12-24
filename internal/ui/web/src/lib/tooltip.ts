@@ -1,4 +1,5 @@
 import type { Action } from 'svelte/action';
+import { fromAction } from 'svelte/attachments';
 
 export type TooltipPlacement = 'bottom' | 'right' | 'top';
 
@@ -99,8 +100,7 @@ function normalize(p: TooltipParam): TooltipOptions {
   return typeof p === 'string' ? { label: p } : p;
 }
 
-// use:tooltip={label} or use:tooltip={{ label, placement }} on any element.
-export const tooltip: Action<HTMLElement, TooltipParam> = (node, param) => {
+export const tooltipAction: Action<HTMLElement, TooltipParam> = (node, param) => {
   let opts = normalize(param);
   const show = () => {
     if (!opts.label) return;
@@ -138,3 +138,7 @@ export const tooltip: Action<HTMLElement, TooltipParam> = (node, param) => {
     }
   };
 };
+
+// {@attach tooltip(() => label)}: the getter lets a label change update the open
+// tooltip in place instead of tearing it down and rebuilding it.
+export const tooltip = (param: () => TooltipParam) => fromAction(tooltipAction, param);

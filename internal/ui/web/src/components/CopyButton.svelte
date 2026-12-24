@@ -56,7 +56,7 @@
       ? 'text-red-500 dark:text-red-400'
       : idle} {cls}"
   onclick={copy}
-  use:tooltip={failed ? m.common_failed() : label}
+  {@attach tooltip(() => failed ? m.common_failed() : label)}
   aria-label={label}
 >
   <Icon name={copied ? 'check' : failed ? 'alert' : 'clipboard'} class={size} />

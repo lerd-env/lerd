@@ -29,7 +29,7 @@
   <button
     type="button"
     onclick={() => openServiceDashboard(target)}
-    use:tooltip={label}
+    {@attach tooltip(() => label)}
     aria-label={label}
     class="shrink-0 flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
   >

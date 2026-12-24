@@ -161,7 +161,7 @@
     <!-- One layout is mounted, never both, so a page loads its data once. -->
     {#if $isDesktop}
       <!-- With the list hidden the detail meets the rail: list-hidden curves the body under its header and makes room for the button that brings the list back. -->
-      <div class="flex flex-col flex-1 overflow-hidden relative" class:list-hidden={listHidden} class:rail-edge={$tab === 'plugins'}>
+      <div class={['flex flex-col flex-1 overflow-hidden relative', { 'list-hidden': listHidden, 'rail-edge': $tab === 'plugins' }]}>
         {#if listHidden}<PanelToggleButton title={m.nav_showList()} />{/if}
         {#if $tab === 'dashboard'}
           <DashboardTab />

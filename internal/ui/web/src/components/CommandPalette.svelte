@@ -387,7 +387,7 @@
             {#if idx === 0 || filtered[idx - 1].group !== e.group}
               <li class="px-4 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">{groupLabel[e.group]()}</li>
             {/if}
-            {@const isActive = idx === selected}
+            {const isActive = $derived(idx === selected)}
             <li>
               <button
                 type="button"

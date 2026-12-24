@@ -200,7 +200,7 @@
       {/if}
     {/snippet}
     {#snippet group(g)}
-      {@const ev0 = g.rows[0].event}
+      {const ev0 = $derived(g.rows[0].event)}
         <section class="mb-4">
           <header class="flex items-center gap-2 mb-1 sticky top-0 bg-gray-50 dark:bg-lerd-bg py-1 -mx-3 px-3 z-1">
             {#if ev0.ctx.worker}
@@ -216,9 +216,9 @@
             </span>
           </header>
           {#each g.rows as row (row.event.id)}
-            {@const data = row.event.data as QueryData}
-            {@const duplicate = row.dup >= 2}
-            {@const slow = data.time_ms >= SLOW_MS}
+            {const data = $derived(row.event.data as QueryData)}
+            {const duplicate = $derived(row.dup >= 2)}
+            {const slow = $derived(data.time_ms >= SLOW_MS)}
             <div
               data-event-id={row.event.id}
               class="rounded-sm border mb-1.5 overflow-hidden {duplicate

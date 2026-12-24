@@ -9,7 +9,7 @@
   let { options, value, onchange }: Props = $props();
 </script>
 
-<div use:tablist role="tablist" class="flex gap-1.5">
+<div {@attach tablist} role="tablist" class="flex gap-1.5">
   {#each options as opt (opt.id)}
     <button
       type="button"

@@ -32,12 +32,12 @@
 
 {#if build.channel !== 'release'}
   {#if build.commit}
-    {@const commit = build.commit}
-    {@const hint = m.version_copyHint({ value: commit })}
+    {const commit = $derived(build.commit)}
+    {const hint = $derived(m.version_copyHint({ value: commit }))}
     <button
       type="button"
       onclick={() => copy(commit)}
-      use:tooltip={{ label: copied ? m.common_copied() : hint, placement }}
+      {@attach tooltip(() => ({ label: copied ? m.common_copied() : hint, placement }))}
       aria-label={hint}
       class="{cls} cursor-copy transition-colors"
     >{build.channel}</button>

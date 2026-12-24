@@ -320,8 +320,8 @@
         {#if opt.group && opt.group !== visible[i - 1]?.group}
           <div role="presentation" class="px-3 pt-2 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">{opt.group}</div>
         {/if}
-        {@const selected = opt.value === value}
-        {@const isHighlighted = i === highlighted}
+        {const selected = $derived(opt.value === value)}
+        {const isHighlighted = $derived(i === highlighted)}
         <button
           type="button"
           role="option"

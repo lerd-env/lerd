@@ -29,7 +29,7 @@
   aria-label={title}
   aria-current={active ? 'page' : undefined}
   {onclick}
-  use:tooltip={{ label: title ?? '', placement }}
+  {@attach tooltip(() => ({ label: title ?? '', placement }))}
   class="{sizeClass} shrink-0 rounded-xl flex items-center justify-center transition-colors {active
     ? 'bg-lerd-red/10 text-lerd-red'
     : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5 hover:text-gray-700 dark:hover:text-gray-300'}"

@@ -17,7 +17,7 @@
       type="button"
       onclick={toggle}
       class="block text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-      use:tooltip={m.tinker_textSize()}
+      {@attach tooltip(() => m.tinker_textSize())}
       aria-label={m.tinker_textSize()}
     >
       <Icon name="textSize" class={iconClass} />

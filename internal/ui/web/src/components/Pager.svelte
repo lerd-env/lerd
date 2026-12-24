@@ -24,10 +24,10 @@
       {m.common_pageRange({ from: page * size + 1, to: Math.min(total, (page + 1) * size), total })}
     </span>
     <div class="flex items-center gap-1">
-      <button type="button" onclick={() => onchange(Math.max(0, page - 1))} disabled={page === 0} use:tooltip={m.common_pagePrev()} aria-label={m.common_pagePrev()} class={BUTTON}>
+      <button type="button" onclick={() => onchange(Math.max(0, page - 1))} disabled={page === 0} {@attach tooltip(() => m.common_pagePrev())} aria-label={m.common_pagePrev()} class={BUTTON}>
         <Icon name="back" class="w-3.5 h-3.5" />
       </button>
-      <button type="button" onclick={() => onchange(Math.min(last, page + 1))} disabled={page >= last} use:tooltip={m.common_pageNext()} aria-label={m.common_pageNext()} class={BUTTON}>
+      <button type="button" onclick={() => onchange(Math.min(last, page + 1))} disabled={page >= last} {@attach tooltip(() => m.common_pageNext())} aria-label={m.common_pageNext()} class={BUTTON}>
         <Icon name="chevron" class="w-3.5 h-3.5 -rotate-90" />
       </button>
     </div>

@@ -31,6 +31,7 @@
   import { activeRun } from '$stores/wizard';
   import { get } from 'svelte/store';
   import { flushSync, untrack } from 'svelte';
+  import { fromAction } from 'svelte/attachments';
   import { dndzone, SOURCES, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
   import { flip } from 'svelte/animate';
   import { m } from '../paraglide/messages.js';
@@ -188,11 +189,9 @@
     const onDown = (e: Event) => startDrag(e as MouseEvent | TouchEvent);
     node.addEventListener('mousedown', onDown);
     node.addEventListener('touchstart', onDown, { passive: false });
-    return {
-      destroy() {
-        node.removeEventListener('mousedown', onDown);
-        node.removeEventListener('touchstart', onDown);
-      }
+    return () => {
+      node.removeEventListener('mousedown', onDown);
+      node.removeEventListener('touchstart', onDown);
     };
   }
 
@@ -203,11 +202,9 @@
     const stop = (e: Event) => e.stopPropagation();
     node.addEventListener('mousedown', stop);
     node.addEventListener('touchstart', stop, { passive: true });
-    return {
-      destroy() {
-        node.removeEventListener('mousedown', stop);
-        node.removeEventListener('touchstart', stop);
-      }
+    return () => {
+      node.removeEventListener('mousedown', stop);
+      node.removeEventListener('touchstart', stop);
     };
   }
 
@@ -556,7 +553,7 @@
       <span
         aria-hidden="true"
         title={m.sites_sort_reorder()}
-        use:dragHandle
+        {@attach dragHandle}
         onclick={(e) => e.stopPropagation()}
         onkeydown={(e) => e.stopPropagation()}
         class="absolute left-2 top-1/2 -translate-y-1/2 z-10 flex items-center justify-center w-6 h-6 rounded-md border border-gray-200 dark:border-white/15 bg-gray-100 dark:bg-lerd-card text-gray-800 dark:text-gray-200 hover:text-lerd-red hover:border-lerd-red cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-100 transition-opacity"
@@ -593,8 +590,8 @@
     hasWorkspaces
       ? 'border-t border-lerd-chromeborder dark:border-lerd-border'
       : ''}"
-    use:stopDragBubbling
-    use:dndzone={{ items: zones[key] ?? [], type: dndType, flipDurationMs: FLIP_MS, dragDisabled, dropTargetStyle: {} }}
+    {@attach stopDragBubbling}
+    {@attach fromAction(dndzone, () => ({ items: zones[key] ?? [], type: dndType, flipDurationMs: FLIP_MS, dragDisabled, dropTargetStyle: {} }))}
     onconsider={(e) => rowConsider(key, e)}
     onfinalize={(e) => rowFinalize(key, e)}
   >
@@ -696,13 +693,13 @@
     <SitesEmptyState size="sm" />
   {:else}
     <div
-      use:dndzone={{
+      {@attach fromAction(dndzone, () => ({
         items: wsItems,
         type: wsDndType,
         flipDurationMs: FLIP_MS,
         dragDisabled: !canReorder || wsOrder.length < 2,
         dropTargetStyle: {}
-      }}
+      }))}
       onconsider={headerConsider}
       onfinalize={headerFinalize}
     >

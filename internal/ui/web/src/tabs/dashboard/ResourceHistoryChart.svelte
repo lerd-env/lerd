@@ -180,7 +180,7 @@
   </svg>
 
   {#if hover}
-    {@const hx = x(hover.at)}
+    {const hx = $derived(x(hover.at))}
     <div
       data-history-tooltip
       class="pointer-events-none absolute top-1 z-10 min-w-36 rounded-md border border-gray-200 dark:border-lerd-border bg-white/95 dark:bg-lerd-card/95 px-2.5 py-1.5 text-xs shadow-lg"

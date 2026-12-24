@@ -13,7 +13,7 @@
 <button
   class="w-10 h-10 shrink-0 flex items-center justify-center relative rounded-xl transition-colors hover:bg-gray-100 dark:hover:bg-white/5"
   aria-label={label}
-  use:tooltip={{ label, placement: 'right' }}
+  {@attach tooltip(() => ({ label, placement: 'right' }))}
   onclick={() => goToTab('dashboard')}
 >
   <BrandLogo class="w-7 h-7" />

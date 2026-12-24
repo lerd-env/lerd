@@ -272,7 +272,7 @@
         class="fixed z-50 w-max min-w-40 rounded-xl bg-white dark:bg-lerd-card border border-gray-200 dark:border-lerd-border shadow-xl py-1"
       >
         {#each XDEBUG_MODES as mode (mode)}
-          {@const selected = mode === xdebugMode}
+          {const selected = $derived(mode === xdebugMode)}
           <button
             type="button"
             role="menuitem"

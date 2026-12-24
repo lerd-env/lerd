@@ -116,7 +116,7 @@
       <p class="flex flex-wrap items-center gap-x-1.5 text-xs text-gray-500 dark:text-gray-400">
         {#each kind.columns as col, i (col.key)}
           {#if i > 0}<span class="shrink-0" aria-hidden="true">·</span>{/if}
-          <span class="shrink-0 tabular-nums" use:tooltip={col.label || col.key}>
+          <span class="shrink-0 tabular-nums" {@attach tooltip(() => col.label || col.key)}>
             {formatValue(row.values?.[i] ?? '', col.format)}
           </span>
         {/each}
@@ -156,7 +156,7 @@
     {#if kind.dashboard_link && svc?.dashboard}
       <button
         type="button"
-        use:tooltip={m.entities_open_in_dashboard()}
+        {@attach tooltip(() => m.entities_open_in_dashboard())}
         aria-label={m.entities_open_in_dashboard()}
         onclick={() => svc && openEntityInDashboard(svc, kind.kind, row.name)}
         class="flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
@@ -168,7 +168,7 @@
     {#if hasExport}
       <a
         href={entityExportUrl(service, kind.kind, row.name)}
-        use:tooltip={m.databases_export()}
+        {@attach tooltip(() => m.databases_export())}
         aria-label={m.databases_export()}
         class="flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
       >
@@ -179,7 +179,7 @@
     {#if hasImport}
       <button
         type="button"
-        use:tooltip={m.databases_import()}
+        {@attach tooltip(() => m.databases_import())}
         aria-label={m.databases_import()}
         onclick={() => fileInput?.click()}
         disabled={importBusy}
@@ -193,7 +193,7 @@
     {#each rowActions as action (action.name)}
       <button
         type="button"
-        use:tooltip={action.name}
+        {@attach tooltip(() => action.name)}
         aria-label={action.name}
         onclick={() => (action.destructive ? (confirm = action.name) : run(action.name))}
         disabled={busy}

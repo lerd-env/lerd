@@ -28,12 +28,12 @@
 {#if divider}<span class="w-px h-4 mx-1 shrink-0 bg-gray-300 dark:bg-white/15" aria-hidden="true"></span>{/if}
 <div role="group" aria-label={m.sites_instances()} class="flex items-center gap-0.5 pr-1">
   {#each chips as inst (inst.name)}
-    {@const selected = inst.name === active}
+    {const selected = $derived(inst.name === active)}
     <button
       type="button"
       aria-pressed={selected}
       onclick={() => onpick(inst.name)}
-      use:tooltip={host(inst.domain)}
+      {@attach tooltip(() => host(inst.domain))}
       class="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-mono leading-none transition-colors {selected
         ? 'bg-gray-100 dark:bg-white/10 text-gray-800 dark:text-gray-100 font-medium'
         : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}"
