@@ -48,7 +48,7 @@ PY
 mailpit_web() { podman port lerd-mailpit 8025/tcp 2>/dev/null | grep -m1 -o '127\.0\.0\.1:[0-9]*'; }
 
 check_out "5.1 lerd service preset lists presets and service search filters" 'mysql.*redis' bash -c 'lerd service preset | tr "\n" " "; lerd service search redis'
-check "5.60 the default services are cached from the store" bash -c 'cd ~/.local/share/lerd/service-presets && ls mysql.yaml redis.yaml .defaults-cached'
+check "5.63 the default services are cached from the store" bash -c 'cd ~/.local/share/lerd/service-presets && ls mysql.yaml redis.yaml .defaults-cached'
 check "5.2 lerd service start mysql comes up" lerd service start mysql
 wait_for 60 podman exec lerd-mysql mysql -h127.0.0.1 -uroot -plerd -e 'SELECT 1'
 check_out "5.3 and with the binary log off" '^0$' bash -c "podman exec lerd-mysql mysql -h127.0.0.1 -uroot -plerd -N -e 'SELECT @@log_bin' 2>/dev/null"
@@ -177,8 +177,29 @@ else
 	printf 'APP_KEY=base64:dm1leHRkYnZtZXh0ZGJ2bWV4dGRidm1leHRkYnZtZXg=\nDB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=3397\nDB_DATABASE=vmextdb\nDB_USERNAME=root\nDB_PASSWORD=lerd\n' >"$ext/.env"
 	printf 'proxy:\n  command: python3 -m http.server 43620\n  port: 43620\n' >"$ext/.lerd.yaml"
 	check "a Laravel project links as a host-proxy site" bash -c "cd '$ext' && lerd link --yes"
+	# A site on that server before lerd knows it: the run says what it leaves behind.
+	exd=$PROJECTS/vmextdb-fpm
+	mkdir -p "$exd"
+	cp "$ext/artisan" "$ext/composer.json" "$exd/"
+	printf 'APP_KEY=base64:dm1leHRkYnZtZXh0ZGJ2bWV4dGRidm1leHRkYnZtZXg=\nDB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_PORT=3306\nDB_DATABASE=vmextkeep\nDB_USERNAME=root\nDB_PASSWORD=vmext\n' >"$exd/.env"
+	check "a Laravel project on its own database server links" bash -c "cd '$exd' && lerd link --yes"
+	check_out "5.62 lerd env says the data stays on the server it leaves" 'Nothing was copied' bash -c "cd '$exd' && lerd env 2>&1"
+	(cd "$exd" && lerd env:restore) >/dev/null 2>&1
 	check "lerd service external adds the server on 3306" bash -c "printf vmext | lerd service external vmextdb --engine mariadb --host 127.0.0.1 --port 3306 --user root --password-stdin --tools '$(dirname "$(ext_client)")'"
 	check_out "5.51 db:use onto an external server on 3306 keeps that port on a host-proxy site" '^DB_HOST=127\.0\.0\.1 DB_PORT=3306$' bash -c "cd '$ext' && lerd db:use vmextdb >/dev/null 2>&1; echo \$(grep -E '^DB_(HOST|PORT)=' .env)"
+	# The same server for a site whose PHP runs in a container:
+	# db:use logs in from there before it changes anything.
+	podman run -d --replace --name vmextdb -p 3306:3306 -e MARIADB_ROOT_PASSWORD=vmext docker.io/library/mariadb:11 >/dev/null 2>&1
+	check "the external server answers beyond 127.0.0.1" wait_for 120 podman exec vmextdb mariadb -h127.0.0.1 -P3306 -uroot -pvmext -e 'SELECT 1'
+	cp "$exd/.env" "$HOME/rc/.env"
+	podman exec vmextdb mariadb -uroot -pvmext -e "ALTER USER 'root'@'%' IDENTIFIED BY 'moved'" >/dev/null 2>&1
+	check_out "5.61 db:use refuses a login the server turns away" 'Access denied' bash -c "cd '$exd' && ! lerd db:use vmextdb 2>&1"
+	check "5.61 and leaves the env as it was" cmp "$exd/.env" "$HOME/rc/.env"
+	podman exec vmextdb mariadb -uroot -pvmext -e "ALTER USER 'root'@'%' IDENTIFIED BY 'vmext'" >/dev/null 2>&1
+	check_out "5.62 the site goes back to its own database there" '^DB_DATABASE=vmextkeep$' bash -c "cd '$exd' && lerd db:use vmextdb >/dev/null 2>&1; grep -E '^DB_DATABASE=' .env"
+	rm -f "$HOME/rc/.env"
+	(cd "$exd" && lerd unlink) </dev/null >/dev/null 2>&1
+	rm -rf "${PROJECTS:?}/vmextdb-fpm"
 	(cd "$ext" && lerd unlink) </dev/null >/dev/null 2>&1
 	lerd service remove vmextdb </dev/null >/dev/null 2>&1
 	podman rm -f vmextdb >/dev/null 2>&1
@@ -205,6 +226,21 @@ else
 	check_out "5.55 the MCP service tool has no external action" 'unknown action' mcp_call service '{"action":"external","name":"vmextmcp","engine":"redis","port":"6390"}'
 	check "5.55 lerd service external adds a second name for the redis server" bash -c "printf vmext | lerd service external vmextmcp --engine redis --port 6390 --password-stdin"
 	check_out "5.55 the MCP service tool points the site at it" 'now uses vmextmcp' mcp_call service "{\"action\":\"use\",\"name\":\"vmextmcp\",\"path\":\"$exr\"}"
+	# The same server, on 127.0.0.1 only, is out of reach for PHP in a container.
+	exc=$PROJECTS/vmextredis-fpm
+	mkdir -p "$exc"
+	cp "$exr/artisan" "$exr/composer.json" "$exr/.env" "$exc/"
+	printf 'services:\n  - redis\n' >"$exc/.lerd.yaml"
+	check "a Laravel project links with its PHP in a container" bash -c "cd '$exc' && lerd link --yes"
+	cp "$exc/.env" "$exc/.lerd.yaml" "$HOME/rc/"
+	check_out "5.60 service use refuses a server that only listens on 127.0.0.1" 'set bind to 0\.0\.0\.0' bash -c "cd '$exc' && ! lerd service use vmextredis"
+	check "5.60 and leaves the project as it was" bash -c "cmp '$exc/.env' ~/rc/.env && cmp '$exc/.lerd.yaml' ~/rc/.lerd.yaml"
+	rm -f "$HOME/rc/.env" "$HOME/rc/.lerd.yaml"
+	podman run -d --replace --name vmextredis -p 6390:6379 docker.io/library/redis:7-alpine redis-server --requirepass vmext >/dev/null 2>&1
+	check "the external redis answers again" wait_for 60 podman exec vmextredis redis-cli -a vmext ping
+	check_out "5.60 and takes it once it listens on 0.0.0.0" 'now uses vmextredis' bash -c "cd '$exc' && lerd service use vmextredis"
+	(cd "$exc" && lerd unlink) </dev/null >/dev/null 2>&1
+	rm -rf "${PROJECTS:?}/vmextredis-fpm"
 	(cd "$exr" && lerd unlink) </dev/null >/dev/null 2>&1
 	lerd service remove vmextmcp </dev/null >/dev/null 2>&1
 	lerd service remove vmextredis </dev/null >/dev/null 2>&1

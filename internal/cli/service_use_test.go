@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -173,5 +175,103 @@ func TestRunEnv_AWorktreeFollowsItsParentsExternalRedis(t *testing.T) {
 	}
 	if slices.Contains(calls.started, "redis") {
 		t.Errorf("started lerd's redis for the worktree: %+v", calls.started)
+	}
+}
+
+// A server a site's container cannot reach is refused before anything is written,
+// since the site would answer 500. PHP on the host reaches it over loopback.
+func TestUseService_RefusesAServerOutOfTheSitesReach(t *testing.T) {
+	orig := externalOutOfReachFn
+	externalOutOfReachFn = func(*config.CustomService) error { return errors.New("only listens on 127.0.0.1") }
+	t.Cleanup(func() { externalOutOfReachFn = orig })
+	for name, use := range map[string]func(string) error{
+		"service use": func(dir string) error { return useService(dir, "cache") },
+		"db:use": func(string) error {
+			cmd := NewDbUseCmd()
+			cmd.SetArgs([]string{"dbngin"})
+			cmd.SilenceUsage, cmd.SilenceErrors = true, true
+			return cmd.Execute()
+		},
+	} {
+		for _, host := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, PHP on the host %v", name, host), func(t *testing.T) {
+				dir, _ := foreignDBSite(t, "APP_KEY=base64:x\nDB_CONNECTION=sqlite\n")
+				yaml := "services:\n  - redis\n"
+				if err := os.WriteFile(filepath.Join(dir, ".lerd.yaml"), []byte(yaml), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				saveExternal(t, &config.CustomService{Name: "cache", Family: "redis",
+					EnvVars:  []string{"REDIS_HOST=lerd-redis", "REDIS_PORT=6379"},
+					External: &config.ExternalDB{Host: "host.containers.internal", Port: 6380}}, "pw")
+				saveExternal(t, &config.CustomService{Name: "dbngin", Family: "mysql",
+					EnvVars:  []string{"DB_HOST=lerd-mysql", "DB_PORT=3306"},
+					External: &config.ExternalDB{Host: "host.containers.internal", Port: 3307, User: "root"}}, "pw")
+				if !host {
+					site, err := config.FindSiteByPath(dir)
+					if err != nil {
+						t.Fatal(err)
+					}
+					site.HostPort = 0
+					if err := config.AddSite(*site); err != nil {
+						t.Fatal(err)
+					}
+				}
+				before := envOf(t, dir)
+				err := use(dir)
+				if host {
+					if err != nil && strings.Contains(err.Error(), "only listens") {
+						t.Fatalf("refused a site whose PHP runs on the host: %v", err)
+					}
+					return
+				}
+				if err == nil || !strings.Contains(err.Error(), "only listens") {
+					t.Fatalf("err = %v, want a refusal", err)
+				}
+				got, _ := os.ReadFile(filepath.Join(dir, ".lerd.yaml"))
+				if string(got) != yaml || envOf(t, dir) != before {
+					t.Errorf("a refused server was written:\n%s\n%s", got, envOf(t, dir))
+				}
+			})
+		}
+	}
+}
+
+// A port that answers is not a login that works: MySQL grants for localhost turn
+// the site's container away, so that is refused before anything is written too.
+func TestDbUse_RefusesALoginTheServerTurnsAway(t *testing.T) {
+	origReach, origLogin := externalOutOfReachFn, externalLoginRefusedFn
+	externalOutOfReachFn = func(*config.CustomService) error { return nil }
+	var container, database string
+	externalLoginRefusedFn = func(_ *config.CustomService, c, db string) error {
+		container, database = c, db
+		return errors.New("Access denied")
+	}
+	t.Cleanup(func() { externalOutOfReachFn, externalLoginRefusedFn = origReach, origLogin })
+	dir, _ := foreignDBSite(t, dbnginEnv)
+	site, err := config.FindSiteByPath(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	site.HostPort = 0
+	if err := config.AddSite(*site); err != nil {
+		t.Fatal(err)
+	}
+	saveExternal(t, &config.CustomService{Name: "dbngin", Family: "mysql",
+		EnvVars:  []string{"DB_HOST=lerd-mysql", "DB_PORT=3306"},
+		External: &config.ExternalDB{Host: "host.containers.internal", Port: 3307, User: "root"}}, "pw")
+	cmd := NewDbUseCmd()
+	cmd.SetArgs([]string{"dbngin"})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "Access denied") {
+		t.Fatalf("err = %v, want the server's refusal", err)
+	}
+	if database != "my_real_data" {
+		t.Errorf("logged in to database %q, want the site's own", database)
+	}
+	if !strings.HasSuffix(container, "-fpm") {
+		t.Errorf("logged in from %q, want the site's PHP container", container)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".lerd.yaml")); envOf(t, dir) != dbnginEnv || err == nil {
+		t.Error("a refused server was written")
 	}
 }

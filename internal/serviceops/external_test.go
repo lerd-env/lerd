@@ -404,3 +404,49 @@ func TestUpdateExternalDB_RefusesAServiceLerdRuns(t *testing.T) {
 		t.Fatal("a service lerd runs has no external password")
 	}
 }
+
+// A server bound to loopback answers lerd but not a site's container, and the
+// way out differs per engine, so the error names the setting.
+func TestExternalOutOfReach(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	up := l.Addr().(*net.TCPAddr).Port
+	gone, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	down := gone.Addr().(*net.TCPAddr).Port
+	gone.Close()
+	orig := hostPortFromContainers
+	t.Cleanup(func() { hostPortFromContainers = orig })
+
+	for name, tc := range map[string]struct {
+		host           string
+		port           int
+		reached, known bool
+		want           string
+	}{
+		"refused in the container": {"host.containers.internal", up, false, true, "bind-address"},
+		"reached":                  {"host.containers.internal", up, true, true, ""},
+		"no container to ask":      {"host.containers.internal", up, false, false, ""},
+		"offline altogether":       {"host.containers.internal", down, false, true, ""},
+		"another machine":          {"db.lan", up, false, true, ""},
+	} {
+		hostPortFromContainers = func(int) (bool, bool) { return tc.reached, tc.known }
+		err := ExternalOutOfReach(&config.CustomService{Name: "dbngin", Family: "mysql", External: &config.ExternalDB{Host: tc.host, Port: tc.port}})
+		if tc.want == "" && err != nil {
+			t.Errorf("%s: %v, want no error", name, err)
+		}
+		if tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+			t.Errorf("%s: %v, want it to name %s", name, err, tc.want)
+		}
+	}
+	for _, role := range ExternalEngines() {
+		if externalListenHints[role] == "" {
+			t.Errorf("%s has no hint for listening beyond loopback", role)
+		}
+	}
+}

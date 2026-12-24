@@ -9,17 +9,16 @@ import (
 	"github.com/geodro/lerd/internal/feedback"
 )
 
-// hostComposerOnPath returns the composer the user installed themselves, or ""
-// when there is none behind lerd's. exec.LookPath is no use here: lerd's bin dir
-// goes first on PATH, so it answers with the shim rather than with the binary
-// that shim now fronts.
-func hostComposerOnPath() string {
+// hostToolOnPath returns the copy of a tool the user installed themselves, or "".
+// Not exec.LookPath: lerd's bin dir goes first on PATH, so that answers with
+// lerd's own shim.
+func hostToolOnPath(name string) string {
 	binDir := config.BinDir()
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 		if dir == "" || dir == binDir {
 			continue
 		}
-		candidate := filepath.Join(dir, "composer")
+		candidate := filepath.Join(dir, name)
 		info, err := os.Stat(candidate)
 		if err == nil && !info.IsDir() && info.Mode().Perm()&0111 != 0 {
 			return candidate
@@ -36,7 +35,15 @@ func noteShadowedComposer() {
 	if pathShimDisabled() {
 		return
 	}
-	if host := hostComposerOnPath(); host != "" {
+	if host := hostToolOnPath("composer"); host != "" {
 		feedback.Note(fmt.Sprintf("your composer at %s is untouched; lerd's own comes first on PATH and runs inside the project's container (lerd path:disable puts yours back in front)", host))
+	}
+}
+
+// noteUnusedPHP explains, before a PHP image is downloaded, why the PHP the user
+// already has does not spare them the download.
+func noteUnusedPHP() {
+	if host := hostToolOnPath("php"); host != "" {
+		feedback.Note(fmt.Sprintf("lerd runs sites on its own PHP, so it downloads one; yours at %s stays as it is", host))
 	}
 }

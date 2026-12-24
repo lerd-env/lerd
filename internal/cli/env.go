@@ -930,6 +930,13 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	exampleRelPath := envExampleFile(fw)
 	examplePath := filepath.Join(cwd, exampleRelPath)
 
+	// Read before anything is written or started. An automatic run moves no
+	// database, and a worktree takes its parent's.
+	var leftDB *config.ForeignDB
+	if _, err := os.Stat(envPath); err == nil && branch == "" && !envKeepForeignDB {
+		leftDB = answeringForeignDB(cwd)
+	}
+
 	// 1. Create env file from example if it doesn't exist
 	if _, err := os.Stat(envPath); os.IsNotExist(err) {
 		if _, err := os.Stat(examplePath); err == nil {
@@ -1317,7 +1324,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		siteDB, nameKey := dbName, ""
 		if svc.External != nil {
 			if isDB {
-				siteDB, nameKey = externalSiteDB(cwd, dbName), config.DBEnvBindingFor(cwd).NameKey
+				siteDB, nameKey = externalSiteDB(site, svc.Name, cwd, dbName), config.DBEnvBindingFor(cwd).NameKey
 			}
 			wiredVars, err := externalDBVars(svc, site, vars, siteDB)
 			if err != nil {
@@ -1605,6 +1612,8 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		envInfo("  IDE database connection updated in .idea\n")
 	}
 
+	noteLeftDatabase(cwd, leftDB)
+
 	if err := envProvisionFailure(provisionErrs); err != nil {
 		return err
 	}
@@ -1678,13 +1687,19 @@ func externalDBVars(svc *config.CustomService, site *config.Site, vars []string,
 }
 
 // externalSiteDB is the database a site uses on a server it was pointed at: the
-// one its env already names, so its data is found, unless that is only a default.
-func externalSiteDB(cwd, dbName string) string {
+// one db:use was given, or its env already names, so its data is found. A default
+// name counts only once the site is on that server.
+func externalSiteDB(site *config.Site, service, cwd, dbName string) string {
+	if dbUseDatabase != "" {
+		return dbUseDatabase
+	}
 	current := config.DBEndpointFor(cwd).Database
 	switch {
-	case current == "" || current == "lerd" || current == "laravel" || current == "app":
+	case config.OnFileDB(cwd) || config.ValidateDatabaseName(current) != nil:
 		return dbName
-	case strings.ContainsAny(current, "./"):
+	case slices.Contains(site.WiredServices, service):
+		return current
+	case current == "lerd" || current == "laravel" || current == "app" || strings.Contains(current, ".sqlite"):
 		return dbName
 	}
 	return current

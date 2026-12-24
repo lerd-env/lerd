@@ -306,7 +306,7 @@ Switch the PHP runtime for the current site between shared PHP-FPM and per-site 
 | `lerd db:snapshot:auto status\|on\|off\|site\|database` | Configure scheduled database snapshots, globally, per site, or for a database no site points at |
 | `lerd db:… -i <instance>` | On an app with [instances](../usage/instances.md), `db:import`, `db:export`, `db:shell` and the snapshot commands act on the named instance's database, and without one on the main's, as before |
 | `lerd db:move [--from svc] [--to svc] [--all\|--site name]` | Move sites' databases between two installed services in the same family and repoint their `.env`; wizard when run without flags |
-| `lerd db:use <service>` | Point this project at a database service you added, such as an external server, and rewrite its env |
+| `lerd db:use <service> [--database <name>]` | Point this project at a database service you added, such as an external server, and rewrite its env. `--database` names the database to use there |
 
 ## Import
 
