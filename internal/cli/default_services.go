@@ -14,8 +14,8 @@ import (
 
 const defaultServicesMissing = "the default services, such as MySQL and Redis, are not available until lerd can fetch them from the service store; check your connection and run `lerd install`"
 
-// defaultServicesWait bounds what a command waits for the store. The fetch goes
-// on behind it, and whatever it cached is not fetched again next time.
+// defaultServicesWait bounds what a command waits for the store. The fetch ends
+// with the command, so on a slower store the watcher or an install finishes it.
 var defaultServicesWait = 5 * time.Second
 
 var refreshDefaultPresetsFn = func() error { return store.NewServiceClient().RefreshDefaultPresets(false) }
@@ -29,7 +29,8 @@ func EnsureDefaultServices(cmd *cobra.Command) {
 		return
 	}
 	fetched := make(chan struct{})
-	go func() { _ = refreshDefaultPresetsFn(); close(fetched) }()
+	refresh := refreshDefaultPresetsFn
+	go func() { _ = refresh(); close(fetched) }()
 	select {
 	case <-fetched:
 	case <-time.After(defaultServicesWait):
