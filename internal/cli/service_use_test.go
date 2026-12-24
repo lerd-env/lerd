@@ -241,9 +241,9 @@ func TestUseService_RefusesAServerOutOfTheSitesReach(t *testing.T) {
 func TestDbUse_RefusesALoginTheServerTurnsAway(t *testing.T) {
 	origReach, origLogin := externalOutOfReachFn, externalLoginRefusedFn
 	externalOutOfReachFn = func(*config.CustomService) error { return nil }
-	var container string
-	externalLoginRefusedFn = func(_ *config.CustomService, c string) error {
-		container = c
+	var container, database string
+	externalLoginRefusedFn = func(_ *config.CustomService, c, db string) error {
+		container, database = c, db
 		return errors.New("Access denied")
 	}
 	t.Cleanup(func() { externalOutOfReachFn, externalLoginRefusedFn = origReach, origLogin })
@@ -264,6 +264,9 @@ func TestDbUse_RefusesALoginTheServerTurnsAway(t *testing.T) {
 	cmd.SilenceUsage, cmd.SilenceErrors = true, true
 	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "Access denied") {
 		t.Fatalf("err = %v, want the server's refusal", err)
+	}
+	if database != "my_real_data" {
+		t.Errorf("logged in to database %q, want the site's own", database)
 	}
 	if !strings.HasSuffix(container, "-fpm") {
 		t.Errorf("logged in from %q, want the site's PHP container", container)

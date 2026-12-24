@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -40,7 +41,7 @@ func TestRunEnv_SaysWhenItMovesASiteOffItsOwnDatabase(t *testing.T) {
 	for _, want := range []string{
 		"127.0.0.1:" + port, "Nothing was copied",
 		"https://lerd.sh/getting-started/moving-databases",
-		"lerd env:restore && lerd service external my-mysql --engine mysql --host 127.0.0.1 --port " + port + " --user app && lerd db:use my-mysql",
+		"lerd service external my-mysql --engine mysql --host 127.0.0.1 --port " + port + " --user app && lerd db:use my-mysql --database my_real_data",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
@@ -112,8 +113,38 @@ func TestRunEnv_SaysNothingWhenNoDatabaseIsLeftBehind(t *testing.T) {
 // The values come from a project's own env file, so a hostile one must not put a
 // command of its own into the line people copy.
 func TestKeepServerCommand_QuotesWhatTheEnvSays(t *testing.T) {
-	got := keepServerCommand(config.ForeignDB{Host: "127.0.0.1", Port: "3306", Engine: "mysql", User: "a; rm -rf ~"}, false)
-	if !strings.Contains(got, "--user 'a; rm -rf ~'") || strings.Contains(got, "env:restore") {
+	got := keepServerCommand(config.ForeignDB{Host: "127.0.0.1", Port: "3306", Engine: "mysql", User: "a; rm -rf ~", Database: "$(id)"})
+	if !strings.Contains(got, "--user 'a; rm -rf ~'") || !strings.Contains(got, "--database '$(id)'") {
 		t.Errorf("command = %s", got)
+	}
+}
+
+// The database keeps its own name on the way back, a default one like laravel
+// included, and later runs leave the site on it.
+func TestDbUse_PutsTheSiteBackOnTheDatabaseItNames(t *testing.T) {
+	for _, name := range []string{"shop_prod", "laravel"} {
+		t.Run(name, func(t *testing.T) {
+			dir, calls := foreignDBSite(t, "APP_NAME=lerd-demo\nAPP_KEY=base64:x\nDB_CONNECTION=mysql\nDB_HOST=lerd-mysql\nDB_PORT=3306\nDB_DATABASE=shop\nDB_USERNAME=root\nDB_PASSWORD=lerd\n")
+			saveExternal(t, &config.CustomService{Name: "own", Family: "mysql",
+				EnvVars:  []string{"DB_HOST=lerd-mysql", "DB_PORT=3306", "DB_USERNAME=root", "DB_PASSWORD=lerd"},
+				External: &config.ExternalDB{Host: "host.containers.internal", Port: 3306, User: "app"}}, "pw")
+			cmd := NewDbUseCmd()
+			cmd.SetArgs([]string{"own", "--database", name})
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			if got := envOf(t, dir); !strings.Contains(got, "DB_DATABASE="+name+"\n") {
+				t.Errorf("not on %s:\n%s", name, got)
+			}
+			if want := "own/" + name; !slices.Contains(calls.databases, want) || len(calls.databases) != 1 {
+				t.Errorf("databases = %v, want only %s", calls.databases, want)
+			}
+			if err := runEnv(nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			if got := envOf(t, dir); !strings.Contains(got, "DB_DATABASE="+name+"\n") {
+				t.Errorf("a later run moved it off %s:\n%s", name, got)
+			}
+		})
 	}
 }

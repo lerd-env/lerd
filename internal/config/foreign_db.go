@@ -176,7 +176,7 @@ func urlLogin(raw string) string {
 }
 
 // ForeignDB is a database server a project's env names that is not lerd's.
-type ForeignDB struct{ Host, Port, Engine, User string }
+type ForeignDB struct{ Host, Port, Engine, User, Database string }
 
 // ForeignDBServer is ForeignDBHost with what it takes to add the server to lerd:
 // the engine a framework's detect rules name, and the login's user.
@@ -185,7 +185,7 @@ func ForeignDBServer(projectDir string) (ForeignDB, bool) {
 		return ForeignDB{}, false
 	}
 	e := DBEndpointFor(projectDir)
-	db := ForeignDB{Host: strings.Trim(strings.TrimSpace(e.Host), `"'`), Port: strings.Trim(e.Port, `"'`)}
+	db := ForeignDB{Host: strings.Trim(strings.TrimSpace(e.Host), `"'`), Port: strings.Trim(e.Port, `"'`), Database: strings.Trim(e.Database, `"'`)}
 	file, format := EnvFileFor(projectDir)
 	vals := envfile.Values(filepath.Join(projectDir, file), format)
 	fw := frameworkFor(projectDir)

@@ -21,15 +21,34 @@ const (
 	loginUnknownCode = 42
 )
 
-// loginScript logs in the way the app will. A postgres server without a postgres
-// database has still accepted the login.
+// loginScript logs in the way the app will, on any PHP lerd runs, so nothing newer
+// than 7.4. A postgres database lerd has yet to create is no refusal; a server that
+// says so in another language is asked again on the postgres one.
 const loginScript = `$c = json_decode(stream_get_contents(STDIN));
 if (!extension_loaded($c->driver)) exit(42);
-try { new PDO($c->dsn, $c->user, $c->password, [PDO::ATTR_TIMEOUT => 5]); }
-catch (PDOException $e) {
-    if (str_contains($e->getMessage(), 'database "postgres" does not exist')) exit(0);
-    echo $e->getMessage(); exit(41);
-}`
+$try = function ($dsn) use ($c) {
+    try { new PDO($dsn, $c->user, $c->password, [PDO::ATTR_TIMEOUT => 5]); return ''; }
+    catch (PDOException $e) { return $e->getMessage() ?: 'no reason given'; }
+};
+$why = $try($c->dsn);
+if ($why === '' || strpos($why, "database \"$c->database\" does not exist") !== false) exit(0);
+if ($c->fallback && strpos($why, 'pg_hba') === false && $try($c->fallback) === '') exit(0);
+echo $why; exit(41);`
+
+// loginInput is what loginScript reads: the login, and for postgres, which allows
+// connections per database, the one the site will use.
+func loginInput(driver string, e config.ExternalDB, password, database string) string {
+	in := map[string]string{"driver": driver, "user": e.User, "password": password, "database": database, "fallback": ""}
+	if driver == "pdo_pgsql" {
+		server := fmt.Sprintf("pgsql:host=%s;port=%d;dbname=", e.Host, e.Port)
+		in["dsn"] = server + "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(database) + "'"
+		in["fallback"] = server + "'postgres'"
+	} else {
+		in["dsn"] = fmt.Sprintf("mysql:host=%s;port=%d", e.Host, e.Port)
+	}
+	out, _ := json.Marshal(in)
+	return string(out)
+}
 
 // phpInContainer runs PHP code in a container with stdin; a seam for tests.
 var phpInContainer = func(container, code, stdin string) (string, int, error) {
@@ -54,7 +73,7 @@ var phpInContainer = func(container, code, stdin string) (string, int, error) {
 // ExternalLoginRefused logs in to a database server from a site's PHP container
 // and says why the server turned it away, or nil. MySQL grants per address, so a
 // login lerd itself made proves nothing here. Without a PHP to ask it stays silent.
-func ExternalLoginRefused(svc *config.CustomService, container string) error {
+func ExternalLoginRefused(svc *config.CustomService, container, database string) error {
 	family := config.ExternalDBFamily(svc.Family)
 	if family == "" {
 		return nil
@@ -64,17 +83,13 @@ func ExternalLoginRefused(svc *config.CustomService, container string) error {
 		return fmt.Errorf("reading the password of %s: %w", svc.Name, err)
 	}
 	e := *svc.External
-	driver, dsn := "pdo_mysql", fmt.Sprintf("mysql:host=%s;port=%d", e.Host, e.Port)
+	driver := "pdo_mysql"
 	fix := fmt.Sprintf("Its grants are per address, and a site does not connect from localhost: on the server, run CREATE USER '%s'@'%%' with its password and grant it the database", e.User)
 	if family == "postgres" {
-		driver, dsn = "pdo_pgsql", fmt.Sprintf("pgsql:host=%s;port=%d;dbname=postgres", e.Host, e.Port)
+		driver = "pdo_pgsql"
 		fix = "Allow the address it names in pg_hba.conf, then reload the server"
 	}
-	stdin, err := json.Marshal(map[string]string{"driver": driver, "dsn": dsn, "user": e.User, "password": string(password)})
-	if err != nil {
-		return err
-	}
-	out, code, err := phpInContainer(container, loginScript, string(stdin))
+	out, code, err := phpInContainer(container, loginScript, loginInput(driver, e, string(password), database))
 	if err != nil || code != loginRefusedCode {
 		return nil
 	}

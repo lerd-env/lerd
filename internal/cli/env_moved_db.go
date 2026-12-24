@@ -69,7 +69,7 @@ func addedToLerd(host, port string) bool {
 
 // noteLeftDatabase says a run moved a site off a working server, whose data does
 // not come along, and how to bring it over or go back.
-func noteLeftDatabase(dir string, left *config.ForeignDB, backedUp bool) {
+func noteLeftDatabase(dir string, left *config.ForeignDB) {
 	if left == nil {
 		return
 	}
@@ -80,7 +80,7 @@ func noteLeftDatabase(dir string, left *config.ForeignDB, backedUp bool) {
 		feedback.Warn("this site used the database at %s and is now on lerd's own. Nothing was copied, your data is still there", net.JoinHostPort(left.Host, left.Port))
 		feedback.Note("bring the data over: " + movingDatabasesURL)
 		if left.Engine != "" {
-			feedback.Note("or keep your server: " + keepServerCommand(*left, backedUp))
+			feedback.Note("or keep your server: " + keepServerCommand(*left))
 		}
 	})
 }
@@ -88,8 +88,8 @@ func noteLeftDatabase(dir string, left *config.ForeignDB, backedUp bool) {
 var plainArg = regexp.MustCompile(`^[A-Za-z0-9._@:-]+$`)
 
 // keepServerCommand puts a site back on its server, as an external one of lerd's.
-// The env is restored first, since it alone still names the site's database there.
-func keepServerCommand(db config.ForeignDB, backedUp bool) string {
+// It names the database, which the env no longer does.
+func keepServerCommand(db config.ForeignDB) string {
 	arg := func(s string) string {
 		if plainArg.MatchString(s) {
 			return s
@@ -102,8 +102,8 @@ func keepServerCommand(db config.ForeignDB, backedUp bool) string {
 		cmd += " --user " + arg(db.User)
 	}
 	cmd += " && lerd db:use " + name
-	if backedUp {
-		cmd = "lerd env:restore && " + cmd
+	if db.Database != "" {
+		cmd += " --database " + arg(db.Database)
 	}
 	return cmd
 }

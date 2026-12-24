@@ -71,5 +71,5 @@ func refuseOutOfReach(dir string, svc *config.CustomService) error {
 	if err != nil {
 		return nil // no PHP to log in from
 	}
-	return externalLoginRefusedFn(svc, fpmContainerForDir(dir, version))
+	return externalLoginRefusedFn(svc, fpmContainerForDir(dir, version), externalSiteDB(site, svc.Name, dir, projectDBName(dir)))
 }

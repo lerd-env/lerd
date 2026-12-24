@@ -33,7 +33,7 @@ func foreignDBSite(t *testing.T, env string) (dir string, calls *provisionCalls)
 	t.Chdir(dir)
 	calls = stubProvisionSeams(t, nil)
 	prev := envKeepForeignDB
-	t.Cleanup(func() { envKeepForeignDB = prev })
+	t.Cleanup(func() { envKeepForeignDB, dbUseDatabase = prev, "" })
 	return dir, calls
 }
 

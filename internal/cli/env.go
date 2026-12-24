@@ -1324,7 +1324,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		siteDB, nameKey := dbName, ""
 		if svc.External != nil {
 			if isDB {
-				siteDB, nameKey = externalSiteDB(cwd, dbName), config.DBEnvBindingFor(cwd).NameKey
+				siteDB, nameKey = externalSiteDB(site, svc.Name, cwd, dbName), config.DBEnvBindingFor(cwd).NameKey
 			}
 			wiredVars, err := externalDBVars(svc, site, vars, siteDB)
 			if err != nil {
@@ -1612,8 +1612,7 @@ func runEnv(_ *cobra.Command, _ []string) error {
 		envInfo("  IDE database connection updated in .idea\n")
 	}
 
-	_, backupErr := os.Stat(filepath.Join(cwd, envBackupPath(envRelPath)))
-	noteLeftDatabase(cwd, leftDB, backupErr == nil)
+	noteLeftDatabase(cwd, leftDB)
 
 	if err := envProvisionFailure(provisionErrs); err != nil {
 		return err
@@ -1688,10 +1687,16 @@ func externalDBVars(svc *config.CustomService, site *config.Site, vars []string,
 }
 
 // externalSiteDB is the database a site uses on a server it was pointed at: the
-// one its env already names, so its data is found, unless that is only a default.
-func externalSiteDB(cwd, dbName string) string {
+// one db:use was given, or its env already names, so its data is found. A default
+// name counts only once the site is on that server.
+func externalSiteDB(site *config.Site, service, cwd, dbName string) string {
+	if dbUseDatabase != "" {
+		return dbUseDatabase
+	}
 	current := config.DBEndpointFor(cwd).Database
 	switch {
+	case current != "" && slices.Contains(site.WiredServices, service) && !strings.ContainsAny(current, "./"):
+		return current
 	case current == "" || current == "lerd" || current == "laravel" || current == "app":
 		return dbName
 	case strings.ContainsAny(current, "./"):
