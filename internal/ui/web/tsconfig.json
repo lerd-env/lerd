@@ -22,6 +22,7 @@
     },
     "types": ["vitest/globals", "@testing-library/jest-dom"]
   },
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "include": ["src/**/*"] }],
   "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"],
   "exclude": ["src/paraglide/server.js"]
 }
