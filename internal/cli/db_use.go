@@ -33,6 +33,11 @@ func NewDbUseCmd() *cobra.Command {
 			if dbUseDatabase != "" && svc.External == nil {
 				return fmt.Errorf("--database is for an external server, and %s is run by lerd", args[0])
 			}
+			if dbUseDatabase != "" {
+				if err := config.ValidateDatabaseName(dbUseDatabase); err != nil {
+					return err
+				}
+			}
 			if err := refuseOutOfReach(cwd, svc); err != nil {
 				return err
 			}

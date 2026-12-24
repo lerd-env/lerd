@@ -16,7 +16,7 @@ import (
 // lerd runs or has been told about. On loopback the login decides, not the port:
 // a moved lerd service leaves its old port behind for the server that took it.
 func ForeignDBHost(projectDir string) (string, bool) {
-	if ExternalDBServiceFor(projectDir) != nil || onFileDB(projectDir) {
+	if ExternalDBServiceFor(projectDir) != nil || OnFileDB(projectDir) {
 		return "", false
 	}
 	file, format := envFileOrSeed(projectDir)
@@ -48,9 +48,9 @@ func envFileOrSeed(projectDir string) (file, format string) {
 	return file, format
 }
 
-// onFileDB reports whether a project is on a file database, whose env can still
+// OnFileDB reports whether a project is on a file database, whose env can still
 // hold the host of a server it has left.
-func onFileDB(projectDir string) bool {
+func OnFileDB(projectDir string) bool {
 	file, format := envFileOrSeed(projectDir)
 	vals := envfile.Values(filepath.Join(projectDir, file), format)
 	if fw := frameworkFor(projectDir); fw != nil && fw.Env.SQLite != nil && DetectRulesMatch(fw.Env.SQLite.Detect, vals) {

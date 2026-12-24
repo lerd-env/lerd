@@ -122,7 +122,7 @@ func TestKeepServerCommand_QuotesWhatTheEnvSays(t *testing.T) {
 // The database keeps its own name on the way back, a default one like laravel
 // included, and later runs leave the site on it.
 func TestDbUse_PutsTheSiteBackOnTheDatabaseItNames(t *testing.T) {
-	for _, name := range []string{"shop_prod", "laravel"} {
+	for _, name := range []string{"shop_prod", "laravel", "shop.prod"} {
 		t.Run(name, func(t *testing.T) {
 			dir, calls := foreignDBSite(t, "APP_NAME=lerd-demo\nAPP_KEY=base64:x\nDB_CONNECTION=mysql\nDB_HOST=lerd-mysql\nDB_PORT=3306\nDB_DATABASE=shop\nDB_USERNAME=root\nDB_PASSWORD=lerd\n")
 			saveExternal(t, &config.CustomService{Name: "own", Family: "mysql",
@@ -139,6 +139,7 @@ func TestDbUse_PutsTheSiteBackOnTheDatabaseItNames(t *testing.T) {
 			if want := "own/" + name; !slices.Contains(calls.databases, want) || len(calls.databases) != 1 {
 				t.Errorf("databases = %v, want only %s", calls.databases, want)
 			}
+			dbUseDatabase = "" // a later run is a process of its own, without the flag
 			if err := runEnv(nil, nil); err != nil {
 				t.Fatal(err)
 			}
@@ -146,5 +147,45 @@ func TestDbUse_PutsTheSiteBackOnTheDatabaseItNames(t *testing.T) {
 				t.Errorf("a later run moved it off %s:\n%s", name, got)
 			}
 		})
+	}
+}
+
+// A file is no database on a server, and a dot in a name does not make it one.
+func TestExternalSiteDB(t *testing.T) {
+	site := &config.Site{Name: "shop", WiredServices: []string{"own"}}
+	for current, want := range map[string]struct{ first, later string }{
+		"shop_prod":                {"shop_prod", "shop_prod"},
+		"shop.prod":                {"shop.prod", "shop.prod"},
+		"laravel":                  {"shop", "laravel"},
+		"":                         {"shop", "shop"},
+		"database.sqlite":          {"shop", "database.sqlite"},
+		"/srv/shop/database/db.sq": {"shop", "shop"},
+	} {
+		dir, _ := foreignDBSite(t, "DB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_DATABASE="+current+"\n")
+		if got := externalSiteDB(&config.Site{Name: "shop"}, "own", dir, "shop"); got != want.first {
+			t.Errorf("%q, pointed there for the first time: %q, want %q", current, got, want.first)
+		}
+		if got := externalSiteDB(site, "own", dir, "shop"); got != want.later {
+			t.Errorf("%q, already there: %q, want %q", current, got, want.later)
+		}
+	}
+	dir, _ := foreignDBSite(t, "DB_CONNECTION=sqlite\nDB_DATABASE=database.sqlite\n")
+	if got := externalSiteDB(site, "own", dir, "shop"); got != "shop" {
+		t.Errorf("back from SQLite: %q, want shop", got)
+	}
+}
+
+func TestDbUse_RefusesABadDatabaseNameBeforeWriting(t *testing.T) {
+	dir, _ := foreignDBSite(t, dbnginEnv)
+	saveExternal(t, &config.CustomService{Name: "own", Family: "mysql",
+		External: &config.ExternalDB{Host: "host.containers.internal", Port: 3307, User: "app"}}, "pw")
+	cmd := NewDbUseCmd()
+	cmd.SetArgs([]string{"own", "--database", "shop/prod"})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "invalid database name") {
+		t.Fatalf("err = %v, want the name refused", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".lerd.yaml")); err == nil || envOf(t, dir) != dbnginEnv {
+		t.Error("a refused name was written")
 	}
 }
