@@ -864,6 +864,8 @@ The store's package layer sits under the definitions:
       start vite` writes it into the unit's `PATH` after `/usr/bin:/bin`
 - [ ] Delete the site's folder and put it back at the same path, wait 30s, and
       a `.env` change still restarts the queue, with no watcher restart
+- [ ] With idle-suspend on, the request that wakes an idle-suspended site is
+      marked cold in Recent requests and the following request is warm
 
 ---
 
