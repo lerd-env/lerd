@@ -1846,6 +1846,9 @@ skipped rather than quietly passing it.
 - [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443` and no
       `com.lerd.port-forward-*` job, `lerd php:runtime native` moves nginx to the
       host without a password, and a site answers **200** on 18443
+- [ ] On the native runtime, `lerd php -r 'var_dump((bool) file_get_contents("https://www.ssl.com"));'`
+      prints `bool(true)`: the site's root is in the macOS keychain but not in
+      `/etc/ssl/cert.pem`
 
 ### Apple containers (Apple silicon only)
 
