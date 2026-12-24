@@ -151,6 +151,9 @@ func alreadyOnDigest(name, configuredImage, candidate string) bool {
 	return false
 }
 
+// sweepRefsFn reclaims superseded images, a var so tests never delete real ones.
+var sweepRefsFn = cleanup.SweepRefs
+
 // UpdateServiceStreaming pulls the chosen image, persists it, rewrites the
 // quadlet, and restarts the unit. Phases: checking_registry, pulling_image,
 // writing_quadlet, restarting_unit, done.
@@ -198,7 +201,7 @@ func UpdateServiceStreaming(name, targetImage string, emit func(PhaseEvent)) err
 	// Reclaim exactly the image this update superseded (the old rollback target),
 	// not the whole repo, so a user's own same-repo image is never touched. The
 	// protected set still guards against removing an image another service holds.
-	cleanup.SweepRefs(superseded)
+	sweepRefsFn(superseded)
 	syncDashboardVhost()
 	return nil
 }
