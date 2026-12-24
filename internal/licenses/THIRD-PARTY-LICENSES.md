@@ -15,7 +15,7 @@ container images are a separate distribution with their own notices.
 | Package | Version | License |
 | --- | --- | --- |
 | charm.land/bubbles/v2 | v2.0.0 | MIT |
-| charm.land/bubbletea/v2 | v2.3.0 | MIT |
+| charm.land/bubbletea/v2 | v2.4.1 | MIT |
 | charm.land/glamour/v2 | v2.1.0 | MIT |
 | charm.land/huh/v2 | v2.0.3 | MIT |
 | charm.land/lipgloss/v2 | v2.1.1 | MIT |
@@ -28,7 +28,7 @@ container images are a separate distribution with their own notices.
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT |
 | github.com/charmbracelet/colorprofile | v0.4.3 | MIT |
 | github.com/charmbracelet/ultraviolet | v0.0.0-20261204153200-39a299002c94 | MIT |
-| github.com/charmbracelet/x/ansi | v0.12.0 | MIT |
+| github.com/charmbracelet/x/ansi | v0.12.1 | MIT |
 | github.com/charmbracelet/x/exp/ordered | v0.1.0 | MIT |
 | github.com/charmbracelet/x/exp/slice | v0.0.0-20260719004043-bb9a97036f23 | MIT |
 | github.com/charmbracelet/x/exp/strings | v0.1.0 | MIT |
@@ -90,7 +90,7 @@ container images are a separate distribution with their own notices.
 | github.com/tinylib/msgp | v1.6.4 | MIT |
 | github.com/ulikunitz/xz | v0.5.18 | BSD-2-Clause |
 | github.com/xo/terminfo | v1.3.1 | MIT |
-| github.com/yuin/goldmark | v1.8.7 | MIT |
+| github.com/yuin/goldmark | v1.8.8 | MIT |
 | github.com/yuin/goldmark-emoji | v1.0.6 | MIT |
 | github.com/zeebo/xxh3 | v1.1.0 | BSD-2-Clause |
 | go.opentelemetry.io/auto/sdk | v1.2.1 | Apache-2.0 |
@@ -101,7 +101,7 @@ container images are a separate distribution with their own notices.
 | go.uber.org/multierr | v1.11.0 | MIT |
 | go.uber.org/zap | v1.28.0 | MIT |
 | go.yaml.in/yaml/v3 | v3.0.5 | Apache-2.0 |
-| golang.org/x/crypto | v0.61.0 | BSD-3-Clause |
+| golang.org/x/crypto | v0.62.0 | BSD-3-Clause |
 | golang.org/x/image | v0.45.0 | BSD-3-Clause |
 | golang.org/x/net | v0.65.0 | BSD-3-Clause |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause |
@@ -115,7 +115,7 @@ container images are a separate distribution with their own notices.
 | modernc.org/memory | v1.12.1 | BSD-3-Clause |
 | modernc.org/sqlite | v1.64.0 | AGPL |
 
-### charm.land/bubbles/v2 v2.0.0, charm.land/bubbletea/v2 v2.3.0
+### charm.land/bubbles/v2 v2.0.0, charm.land/bubbletea/v2 v2.4.1
 
 MIT
 
@@ -589,7 +589,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### github.com/charmbracelet/x/ansi v0.12.0, github.com/charmbracelet/x/exp/ordered v0.1.0, github.com/charmbracelet/x/exp/slice v0.0.0-20260719004043-bb9a97036f23, github.com/charmbracelet/x/exp/strings v0.1.0, github.com/charmbracelet/x/term v0.2.2, github.com/charmbracelet/x/termios v0.1.1, github.com/charmbracelet/x/windows v0.2.2
+### github.com/charmbracelet/x/ansi v0.12.1, github.com/charmbracelet/x/exp/ordered v0.1.0, github.com/charmbracelet/x/exp/slice v0.0.0-20260719004043-bb9a97036f23, github.com/charmbracelet/x/exp/strings v0.1.0, github.com/charmbracelet/x/term v0.2.2, github.com/charmbracelet/x/termios v0.1.1, github.com/charmbracelet/x/windows v0.2.2
 
 MIT
 
@@ -4249,7 +4249,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### github.com/yuin/goldmark v1.8.7
+### github.com/yuin/goldmark v1.8.8
 
 MIT
 
@@ -4700,7 +4700,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### golang.org/x/crypto v0.61.0, golang.org/x/image v0.45.0, golang.org/x/net v0.65.0, golang.org/x/sync v0.25.0, golang.org/x/sys v0.51.0, golang.org/x/term v0.49.0, golang.org/x/text v0.45.0
+### golang.org/x/crypto v0.62.0, golang.org/x/image v0.45.0, golang.org/x/net v0.65.0, golang.org/x/sync v0.25.0, golang.org/x/sys v0.51.0, golang.org/x/term v0.49.0, golang.org/x/text v0.45.0
 
 BSD-3-Clause
 
