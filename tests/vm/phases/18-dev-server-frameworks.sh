@@ -543,6 +543,38 @@ wtconf="$CONFD/vmbranch.$(site_host "$nest").conf"
 check "18.25 a vite worker started in the worktree keeps its vhost a proxy" bash -c "grep -q proxy_pass '$wtconf' && ! grep -q fastcgi_pass '$wtconf'"
 check "18.25 and the worktree still serves its own code" wait_for 60 bash -c "curl -s --max-time 20 http://vmbranch.$(site_host "$nest")/ | grep -q 'Hello BRANCH'"
 (cd "$wt" && lerd worker stop vite) </dev/null >/dev/null 2>&1
+# Only creating a worktree starts its dev server: a commit and a watcher restart leave a stopped one down.
+wtunit=$(systemctl --user list-units --plain --no-legend "$(unit "$nest")-*" | awk '{ print $1; exit }')
+systemctl --user stop "$wtunit"
+(cd "$wt" && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m branch) </dev/null
+systemctl --user restart lerd-watcher
+sleep 20
+check "18.35 a stopped worktree dev server stays down through a commit and a watcher restart" bash -c "[ -n '$wtunit' ] && ! systemctl --user is-active -q '$wtunit'"
+# The app worker in a worktree is that worktree's dev server.
+check "18.36 lerd worker start app starts the worktree's dev server" bash -c "cd $wt && lerd worker start app"
+check "18.36 and the worktree serves its own code again" wait_for 120 bash -c "curl -s --max-time 20 http://vmbranch.$(site_host "$nest")/ | grep -q 'Hello BRANCH'"
+check "18.36 lerd worker stop app stops it" bash -c "cd $wt && lerd worker stop app && ! systemctl --user is-active -q '$wtunit'"
+# A worktree added while the watcher is down gets its dev server from the boot pass.
+late="${nest}-vmlate"
+systemctl --user stop lerd-watcher
+git -C "$nest" worktree add -q -b vmlate "$late" </dev/null >/dev/null 2>&1
+[ -d "$late" ] && sed -i 's/Hello SAVED/Hello LATE/' "$late/src/app.service.ts"
+[ -d "$late/node_modules" ] || (cd "$late" && npm ci) </dev/null >/dev/null 2>&1
+systemctl --user start lerd-watcher
+check "18.37 a worktree added while the watcher is down gets its dev server" wait_for 240 bash -c "curl -s --max-time 20 http://vmlate.$(site_host "$nest")/ | grep -q 'Hello LATE'"
+# One removed and added again at the same path meanwhile is a new worktree, not the stopped one.
+systemctl --user stop lerd-watcher
+git -C "$nest" worktree remove --force "$late" </dev/null
+git -C "$nest" worktree add -q "$late" vmlate </dev/null >/dev/null 2>&1
+[ -d "$late" ] && sed -i 's/Hello SAVED/Hello AGAIN/' "$late/src/app.service.ts"
+[ -d "$late/node_modules" ] || (cd "$late" && npm ci) </dev/null >/dev/null 2>&1
+systemctl --user start lerd-watcher
+check "18.38 a worktree removed and added again while the watcher is down gets its dev server" wait_for 240 bash -c "curl -s --max-time 20 http://vmlate.$(site_host "$nest")/ | grep -q 'Hello AGAIN'"
+# An unlink takes the dev servers down with the site, which is not the user stopping them.
+(cd "$nest" && lerd unlink && lerd link --yes) </dev/null
+systemctl --user restart lerd-watcher
+check "18.39 a site unlinked and linked again gets its worktree's dev server back" wait_for 120 bash -c "curl -s --max-time 20 http://vmlate.$(site_host "$nest")/ | grep -q 'Hello AGAIN'"
+(cd "$nest" && lerd worktree remove --force vmlate) </dev/null
 (cd "$nest" && lerd worktree remove vmbranch) </dev/null
 
 # A project linked without the runtime its framework names, a small mise tool

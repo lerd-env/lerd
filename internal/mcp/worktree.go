@@ -12,6 +12,8 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/lifecycle"
+	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/services"
 	"github.com/geodro/lerd/internal/webserver"
 )
 
@@ -407,11 +409,9 @@ var worktreeSetupFn = func(worktreePath, build, db string) (string, error) {
 	return runIn(worktreePath, lerdSelf(), args...)
 }
 
-// watcherRunningFn reports whether the watcher is up. A seam so tests don't
-// depend on the caller's systemd state.
-var watcherRunningFn = func() bool {
-	return exec.Command("systemctl", "--user", "is-active", "--quiet", "lerd-watcher").Run() == nil
-}
+// watcherRunningFn reports whether the watcher is up, through the platform's
+// service manager: macOS has no systemctl. A seam so tests skip the real one.
+var watcherRunningFn = func() bool { return services.Mgr.IsActive(podman.WatcherUnit) }
 
 // shellWorktreeWait defers to `lerd worktree wait`, which is the only check that
 // accounts for the install lock and not just the pipeline's outputs. Shelling

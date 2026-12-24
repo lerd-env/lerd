@@ -2133,6 +2133,17 @@ compiler skips Rails. The lane needs at least one guest with all four.
 - [ ] The MCP `runtime` tool's `lang_list` shows a declared runtime as not
       installed, `lang_install` installs it through mise, and `lang_list` then
       shows it installed
+- [ ] A worktree dev server stopped by hand stays down through a commit in the
+      worktree and a watcher restart
+- [ ] `lerd worker stop app` and `lerd worker start app` inside a host-proxy
+      worktree stop and start that worktree's dev server
+- [ ] A worktree added while the watcher is down gets its dev server after the
+      watcher comes back
+- [ ] A worktree removed with `git worktree remove` and added again at the same
+      path while the watcher is down gets its dev server after the watcher comes
+      back
+- [ ] A site unlinked and linked again gets its worktrees' dev servers back
+      after a watcher restart
 
 ## Phase 19 — instances
 

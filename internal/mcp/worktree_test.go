@@ -12,6 +12,8 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
+	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/services"
 )
 
 func TestToolJSON_wrapsValueInContent(t *testing.T) {
@@ -612,5 +614,25 @@ func TestExecWorktreeAdd_refusesAFrankenPHPWorktreeWithNginxOnTheHost(t *testing
 	}
 	if gitpkg.BranchExists(repo, "feature") {
 		t.Error("git created the worktree's branch before the refusal")
+	}
+}
+
+type watcherStateMgr struct {
+	services.ServiceManager
+	active map[string]bool
+}
+
+func (m watcherStateMgr) IsActive(name string) bool { return m.active[name] }
+
+// The probe asked systemctl, which macOS lacks, so add always reported the
+// watcher down there and told the caller to run lerd start, restarting it.
+func TestWatcherRunningFn_asksTheServiceManager(t *testing.T) {
+	prev := services.Mgr
+	t.Cleanup(func() { services.Mgr = prev })
+	for _, up := range []bool{true, false} {
+		services.Mgr = watcherStateMgr{active: map[string]bool{podman.WatcherUnit: up}}
+		if got := watcherRunningFn(); got != up {
+			t.Errorf("watcher active=%v, watcherRunningFn() = %v", up, got)
+		}
 	}
 }

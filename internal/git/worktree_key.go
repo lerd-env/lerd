@@ -60,10 +60,7 @@ func sortByClaim(worktreesDir string, wts []Worktree, pending []int) {
 	isolated, created := map[int]bool{}, map[int]time.Time{}
 	for _, i := range pending {
 		isolated[i] = config.WorktreeDBIsolated(wts[i].Path)
-		// Git writes commondir once, when it makes the worktree.
-		if info, err := os.Stat(filepath.Join(worktreesDir, wts[i].Name, "commondir")); err == nil {
-			created[i] = info.ModTime()
-		}
+		created[i] = createdAt(filepath.Join(worktreesDir, wts[i].Name))
 	}
 	sort.SliceStable(pending, func(a, b int) bool {
 		x, y := pending[a], pending[b]

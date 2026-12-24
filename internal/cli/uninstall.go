@@ -11,6 +11,7 @@ import (
 	"github.com/geodro/lerd/internal/desktopapp"
 	"github.com/geodro/lerd/internal/dns"
 	"github.com/geodro/lerd/internal/feedback"
+	gitpkg "github.com/geodro/lerd/internal/git"
 	"github.com/geodro/lerd/internal/nativephp"
 	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/podman"
@@ -148,6 +149,7 @@ func runUninstall(force, keepData bool) error {
 
 	step("Removing service units")
 	removeServiceUnits()
+	forgetWorktreeDevServers()
 	ok()
 
 	if desktopapp.Path() != "" {
@@ -332,6 +334,18 @@ func confirmedStopped(state string, err error) bool {
 func stopNativePools(versions []string, stop func(string) error) {
 	for _, v := range versions {
 		_ = stop(v)
+	}
+}
+
+// forgetWorktreeDevServers clears the started marks left in the sites' repos, or
+// a reinstall would take every worktree dev server for one the user stopped.
+func forgetWorktreeDevServers() {
+	reg, err := config.LoadSites()
+	if err != nil {
+		return
+	}
+	for _, s := range reg.Sites {
+		gitpkg.ForgetDevServersStarted(s.Path)
 	}
 }
 

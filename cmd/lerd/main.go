@@ -1207,7 +1207,7 @@ func provisionWorktree(site config.Site, wt gitpkg.Worktree) {
 		fmt.Printf("Worktree DB: created isolated database for %s\n", wt.Branch)
 	}
 	if site.IsHostProxy() {
-		if err := cli.StartHostProxyWorktreeServer(site, wt.Path); err != nil {
+		if err := cli.RestoreHostProxyWorktreeServer(site, wt.Path); err != nil {
 			fmt.Printf("[WARN] worktree dev server for %s: %v\n", wt.Domain, err)
 		}
 		return
@@ -1321,7 +1321,12 @@ func syncWorktree(sitePath, worktreeName, action string, pruneStale bool) bool {
 		// Host-proxy worktrees run their own dev server behind the worktree
 		// domain; wire that instead of a PHP vhost + framework workers.
 		if site.IsHostProxy() {
-			if err := cli.SetupHostProxyWorktree(*site, wt.Path, wt.Domain); err != nil {
+			// A HEAD write keeps the checkout and its port, so only creation starts a dev server.
+			setup := setupHostProxyWorktree
+			if !shouldAutoStartWorkersOnSync(action) {
+				setup = cli.GenerateHostProxyWorktreeVhost
+			}
+			if err := setup(*site, wt.Path, wt.Domain); err != nil {
 				fmt.Printf("[WARN] worktree host-proxy for %s: %v\n", wt.Domain, err)
 				return false
 			}
@@ -1363,6 +1368,9 @@ func syncWorktree(sitePath, worktreeName, action string, pruneStale bool) bool {
 	}
 	return false
 }
+
+// setupHostProxyWorktree is a seam so tests see which syncs start a dev server.
+var setupHostProxyWorktree = cli.SetupHostProxyWorktree
 
 // "changed" fires on every HEAD write (commit, checkout, rebase);
 // worktree path is stable so existing units need no kick. Resurrecting
