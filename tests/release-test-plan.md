@@ -908,6 +908,8 @@ The store's package layer sits under the definitions:
 - [ ] **Add worker** on the site page saves a project worker to `.lerd.yaml`
       and starts it beside the framework's, a name the site already has is
       refused, and its gear edits the command (restarting it) and removes it
+- [ ] With idle-suspend on, the request that wakes an idle-suspended site is
+      marked cold in Recent requests and the following request is warm
 
 ---
 

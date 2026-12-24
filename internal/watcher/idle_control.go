@@ -30,7 +30,11 @@ func dispatchControl(msg string) {
 	case "activity":
 		if arg != "" && idleActive.Load() {
 			activityTracker.TouchSite(arg, time.Now())
-			idleEng.OnActivity(arg)
+			if idleEng.OnActivity(arg) {
+				for _, statsKey := range idleKeyToStatsKeys(arg) {
+					markNextRequestCold(statsKey)
+				}
+			}
 			// Non-blocking coalesced refresh, so a slow/down lerd-ui can't stall
 			// the read loop.
 			publishSitesChanged()
@@ -54,6 +58,18 @@ func forgetSiteState(site string) {
 		activityTracker.Forget(site)
 		_ = activityTracker.Save(config.IdleActivityFile())
 	}
+	reqBufMu.Lock()
+	for k := range reqLastSeen {
+		if reqstats.KeyBelongsTo(k, site) {
+			delete(reqLastSeen, k)
+		}
+	}
+	for k := range reqPendingCold {
+		if reqstats.KeyBelongsTo(k, site) {
+			delete(reqPendingCold, k)
+		}
+	}
+	reqBufMu.Unlock()
 }
 
 // parseControlMsg splits a control datagram into a verb and its optional

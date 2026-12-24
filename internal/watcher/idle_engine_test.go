@@ -577,3 +577,37 @@ func TestResumeAllSuspended_leavesPausedSiteAsleep(t *testing.T) {
 		t.Errorf("paused workers %v, want queue and schedule for unpause", site.PausedWorkers)
 	}
 }
+
+// PHP answers normally while a site's workers are still restarting, so only the
+// request that starts the resume counts as the wake, not the ones that follow.
+func TestOnActivity_reportsAWakeOncePerResume(t *testing.T) {
+	wt := gitpkg.Worktree{Branch: "feat", Path: "/srv/myapp/myapp-feat", Domain: "feat.myapp.test"}
+	for _, key := range []string{"myapp", wtKey("myapp", "myapp-feat")} {
+		t.Run(key, func(t *testing.T) {
+			seedSiteWithWorktree(t, []gitpkg.Worktree{wt}, nil).refresh()
+			entered, release := make(chan struct{}), make(chan struct{})
+			prevSite, prevWt := resumeWorkers, resumeWorktreeWorkers
+			resumeWorkers = func(*config.Site, []string) { close(entered); <-release }
+			resumeWorktreeWorkers = func(*config.Site, string, []string) { close(entered); <-release }
+			t.Cleanup(func() { resumeWorkers, resumeWorktreeWorkers = prevSite, prevWt })
+
+			e := newIdleEngine(idle.NewTracker(nil))
+			e.suspended[key] = true
+			first := e.OnActivity(key)
+			<-entered
+			during := e.OnActivity(key)
+			close(release)
+			e.wait()
+
+			if !first {
+				t.Error("the request that started the resume was not reported as a wake")
+			}
+			if during {
+				t.Error("a request during the same resume was reported as another wake")
+			}
+			if e.OnActivity(key) {
+				t.Error("a request after the resume was reported as a wake")
+			}
+		})
+	}
+}
