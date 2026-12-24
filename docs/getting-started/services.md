@@ -1,3 +1,8 @@
+---
+title: "Add MongoDB, phpMyAdmin and other services"
+description: "Run MongoDB, phpMyAdmin, pgAdmin, Elasticsearch or RabbitMQ for local PHP development, with a copy-and-paste recipe for each one."
+---
+
 # Services walkthrough
 
 Lerd ships with **MySQL, PostgreSQL, Redis, Meilisearch, RustFS, and Mailpit** built in. For a curated set of common extras (**MongoDB, phpMyAdmin, pgAdmin, Mongo Express, stripe-mock, MariaDB, alternative MySQL versions**) lerd ships **bundled presets** you can install with one command. Anything not on either list runs as a **custom service**: a YAML file dropped into `~/.config/lerd/services/`, registered with one command, and managed by `lerd service start/stop/list` exactly like the built-ins.

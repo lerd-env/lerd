@@ -1,3 +1,8 @@
+---
+title: "Desktop notifications for workers and email"
+description: "Get a desktop notification when a queue worker crashes or your local app sends an email, even if the Lerd dashboard is closed."
+---
+
 # Notifications
 
 The dashboard can pop OS-level notifications for events you'd otherwise have to keep an eye on a tab to catch: a captured email, a message your app sent to a real person, a worker that just crashed, a long-running service operation that finished, a new image tag available for a service, or a `ray()`/`dump()` arriving from a site you're debugging. Notifications fire even when the dashboard tab is minimised, in the background, or fully closed, they're delivered via Web Push, which wakes the registered service worker through your browser vendor's push infrastructure (FCM for Chrome/Brave/Edge, Mozilla autopush for Firefox).

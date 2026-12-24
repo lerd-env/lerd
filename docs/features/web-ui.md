@@ -1,3 +1,8 @@
+---
+title: "Web dashboard for local PHP development"
+description: "Lerd's dashboard runs at lerd.localhost and manages your local PHP sites and services from the browser. You can also install it as an app."
+---
+
 # Web UI
 
 Lerd includes a browser dashboard available at **`http://lerd.localhost`**, served by the `lerd-ui` systemd service (started automatically with `lerd install`).

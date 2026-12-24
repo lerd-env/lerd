@@ -1,3 +1,8 @@
+---
+title: "Dump viewer for PHP dump() and dd() calls"
+description: "Laravel dump() and dd() output that gets lost in a queue job or XHR response shows up in Lerd's dump viewer. Works for any PHP site served by PHP-FPM."
+---
+
 # Dump viewer
 
 `dump()` and `dd()` are the fastest way to inspect a value in PHP, but the output gets lost the moment it ships through Blade, a queue worker, or an XHR response. lerd's dump viewer captures every `dump()` / `dd()` call and streams it to the dashboard, the System sidebar, the TUI, and the MCP tools, so the value is always one click away even when the response itself isn't readable.

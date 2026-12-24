@@ -1,3 +1,8 @@
+---
+title: "Quick start: your first local PHP site"
+description: "You've installed Lerd, now what? Run lerd park on your projects folder and every PHP project inside it gets its own .test domain."
+---
+
 # Quick Start
 
 After `lerd install`, two commands cover every project type:

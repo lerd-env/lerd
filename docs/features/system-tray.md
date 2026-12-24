@@ -1,3 +1,8 @@
+---
+title: "System tray app for Linux and macOS"
+description: "Start and stop your local PHP environment from the Linux or macOS system tray. Has the build requirements and notes on desktop support."
+---
+
 # System Tray
 
 `lerd tray` launches a system tray applet that gives you at-a-glance status and one-click control without opening a browser.
