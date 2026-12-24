@@ -192,3 +192,12 @@ lerd nginx:ports default </dev/null >/dev/null 2>&1
 first_install
 check_out "1.24 a first install takes the ports as options, asking nothing" 'installation complete.*:18443' bash -c 'lerd install --http-port 18080 --https-port 18443 && podman port lerd-nginx'
 check "lerd nginx:ports default puts 80 and 443 back" lerd nginx:ports default
+
+# At a terminal the install runs in its own full-screen view.
+if need_pyte; then
+	check_out "1.25 at a terminal lerd install shows its progress and ends on a choice" 'Lerd is ready.*Close' env TUI_WAIT=300 TUI_CMD=install bash -c "$(declare -f tui_screen); tui_screen 100 30 'wait:Lerd is ready' sleep:1"
+	check_out "1.25 d shows the details" '── details.*installation complete' env TUI_WAIT=300 TUI_CMD=install bash -c "$(declare -f tui_screen); tui_screen 100 40 'wait:Lerd is ready' keys:d sleep:1"
+	check "1.25 and what it printed is kept" grep -q 'lerd installation complete' "${XDG_DATA_HOME:-$HOME/.local/share}/lerd/install.log"
+else
+	skip "1.25 the install screen" "python3-pyte is not available"
+fi

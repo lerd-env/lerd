@@ -331,6 +331,7 @@ need_pyte() {
 # the run), keys:<text> with
 # escapes (\x10 is ctrl+p, \t tab, \r enter, \x1b esc), sleep:<seconds>,
 # until:<regex>:<keys> (sends the keys, up to 30 times, until the regex shows).
+# TUI_CMD names another full-screen lerd command to run instead of tui.
 tui_screen() {
 	python3 - "$@" <<'PY'
 import codecs, fcntl, os, pty, re, select, struct, sys, termios, time
@@ -342,7 +343,7 @@ if pid == 0:
     # An unknown TERM keeps the renderer to cursor moves and plain text, which
     # pyte replays exactly; xterm's scroll and repeat shortcuts it gets wrong.
     os.environ["TERM"] = "vt220"
-    os.execvp("lerd", ["lerd", "tui"])
+    os.execvp("lerd", ["lerd"] + os.environ.get("TUI_CMD", "tui").split())
 screen = pyte.Screen(cols, rows)
 stream = pyte.ByteStream(screen)
 def pump(secs):

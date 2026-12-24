@@ -268,6 +268,7 @@ func Start(msg string) *Step { return start(msg, nil) }
 func StartOn(w io.Writer, msg string) *Step { return start(msg, w) }
 
 func start(msg string, w io.Writer) *Step {
+	Resume()
 	s := &Step{msg: msg, w: w, animated: Animated()}
 	if s.animated {
 		s.stop = make(chan struct{})
@@ -451,6 +452,7 @@ func LineOn(w io.Writer, msg string) {
 // flat wall of output. Routed through emit so it lands cleanly above any live
 // spinner that is still animating.
 func Header(title string) {
+	Resume()
 	emit(func() {
 		mu.Lock()
 		defer mu.Unlock()
@@ -474,6 +476,7 @@ func Note(msg string) {
 // print so every privileged step looks the same. Routed through emit so it
 // lands cleanly above any live spinner.
 func Sudo(msg string) {
+	yield()
 	emit(func() {
 		mu.Lock()
 		defer mu.Unlock()
@@ -728,6 +731,7 @@ func SetStdinInteractive(on bool) func() {
 // open used to wedge the whole command until it was killed. The question is
 // still printed, so a captured log shows what was asked and answered.
 func Confirm(question string, defaultYes bool) bool {
+	yield()
 	hint := "[Y/n]"
 	if !defaultYes {
 		hint = "[y/N]"
@@ -761,6 +765,7 @@ func Confirm(question string, defaultYes bool) bool {
 // from a custom source (e.g. /dev/tty so `curl … | bash` prompts still work)
 // instead of stdin. Mirrors Confirm's styling so every prompt looks the same.
 func Prompt(question string, defaultYes bool) {
+	yield()
 	hint := "[Y/n]"
 	if !defaultYes {
 		hint = "[y/N]"
@@ -772,7 +777,7 @@ func Prompt(question string, defaultYes bool) {
 
 // Animated reports whether output supports in-place animation (a colour TTY).
 // When false, Live degrades to a header line plus one plain line per item.
-func Animated() bool { return colorOn.Load() }
+func Animated() bool { return colorOn.Load() && screen.Load() == nil }
 
 // interactiveFn is the swappable backing for Interactive so tests can pin it
 // via SetInteractive without exposing a mutable public symbol.
@@ -809,6 +814,7 @@ type Live struct {
 // StartLive begins a live line with the given label. On a non-animated output
 // it just prints the header and each Add on its own line.
 func StartLive(msg string) *Live {
+	Resume()
 	l := &Live{msg: msg, animated: Animated()}
 	if l.animated {
 		// Register as the active line (saving any line we nest inside) so
@@ -1021,6 +1027,7 @@ func humanDur(d time.Duration) string {
 // Ask prints a styled free-text question and returns the trimmed line typed in
 // reply, or "" when it is skipped, stdin hits EOF or nobody is at a terminal.
 func Ask(question string) string {
+	yield()
 	mu.Lock()
 	fmt.Fprintf(target(), "\n%s%s %s ", pad, paint(promptStyle, "?"), question)
 	mu.Unlock()

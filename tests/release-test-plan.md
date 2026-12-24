@@ -278,6 +278,12 @@ Restore `clean-no-lerd` first.
 - [ ] sudo is asked for **once**, up front, and the prompt names what it needs
 - [ ] The one-off `sudo lerd bootstrap --system` step is visible in the output
 - [ ] A new shell has `lerd` on PATH and `lerd --version` prints the RC version
+- [ ] At a terminal `lerd install` runs full screen: the bar only moves forward,
+      questions and the password come up on the plain terminal, **d** shows the
+      details, and the end offers the dashboard or close. The output is kept in
+      `~/.local/share/lerd/install.log`
+- [ ] With the network off, `lerd install` stops with the reason, and **enter**
+      goes on once it is back. Ctrl+C leaves a normal terminal
 - [ ] `lerd status` shows DNS, nginx, watcher healthy, no update notice
 - [ ] `lerd doctor` is clean, or every finding is a known pre-existing one
 - [ ] `lerd dns:check` walks the full chain and every layer is green

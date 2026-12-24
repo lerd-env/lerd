@@ -1,0 +1,310 @@
+// Package installui is the full-screen progress view of `lerd install`. It
+// captures what the install prints, shows how far along it is, and hands the
+// terminal back whenever the install needs a password or an answer.
+package installui
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/geodro/lerd/internal/feedback"
+)
+
+type Options struct {
+	Phases  []Phase
+	LogFile string
+	// Dashboard is its address, OpenLabel what opening it does here.
+	Dashboard string
+	OpenLabel func() string
+	// Wait keeps the finish screen up until a button is pressed.
+	Wait bool
+}
+
+// Outcome is what the user chose on the last screen.
+type Outcome struct{ OpenDashboard bool }
+
+var active atomic.Pointer[Screen]
+
+// Enter moves the progress list on to the named phase.
+func Enter(phase string) {
+	if s := active.Load(); s != nil {
+		s.p.enter(phase)
+	}
+}
+
+// Skip takes a phase that does not apply off the list.
+func Skip(phase string) {
+	if s := active.Load(); s != nil {
+		s.p.skip(phase)
+	}
+}
+
+// Active returns the screen that is up, or nil.
+func Active() *Screen { return active.Load() }
+
+// Screen owns the terminal while the install runs.
+type Screen struct {
+	opts     Options
+	p        *progress
+	tty      *os.File // the terminal, which os.Stdout stops being
+	out      *os.File // the write end everything prints to
+	log      *os.File
+	synced   chan struct{}
+	choices  chan choice
+	prog     *tea.Program
+	stopped  chan struct{} // the program has ended and the terminal is as it was
+	handover sync.Mutex
+	away     *loan
+	passing  atomic.Bool // output goes to the terminal as well
+}
+
+type choice int
+
+const (
+	closeIt choice = iota
+	openIt
+	retry
+	abort
+)
+
+// syncMark in the output tells the reader to report everything before it is in.
+// It is a control byte nothing install runs prints.
+const syncMark = 0x1c
+
+// Run shows install's progress full screen until it is done.
+func Run(opts Options, install func() error) (out Outcome, err error) {
+	s, err := open(opts)
+	if err != nil {
+		// No screen is no reason not to install.
+		return Outcome{}, install()
+	}
+	defer func() {
+		// Also on a panic, or its trace would be drawn on the other screen.
+		s.close()
+	}()
+	for {
+		err = install()
+		s.Resume()
+		if err != nil {
+			fmt.Fprintf(s.out, "\n %s %v\n", feedback.Red("✗"), err)
+		}
+		s.sync()
+		s.p.finish(err)
+		if err == nil && !opts.Wait {
+			break
+		}
+		c := <-s.choices
+		if c == retry && err != nil {
+			s.p.restart()
+			continue
+		}
+		out.OpenDashboard = c == openIt && err == nil
+		break
+	}
+	s.close()
+	fmt.Fprint(s.tty, s.goodbye(err))
+	return out, err
+}
+
+func open(opts Options) (*Screen, error) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	s := &Screen{opts: opts, p: newProgress(opts.Phases), tty: os.Stdout, out: w,
+		synced: make(chan struct{}), choices: make(chan choice, 1), stopped: make(chan struct{})}
+	// Best effort: a log that cannot be written must not stop an install.
+	if f, err := os.OpenFile(opts.LogFile, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600); err == nil {
+		s.log = f
+	}
+	go s.read(r)
+	s.prog = tea.NewProgram(newModel(s), tea.WithInput(os.Stdin), tea.WithOutput(s.tty), tea.WithoutSignalHandler())
+
+	realErr := os.Stderr
+	os.Stdout, os.Stderr = w, w
+	feedback.SetScreen(s)
+	active.Store(s)
+
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGHUP)
+	go func() {
+		defer close(s.stopped)
+		_, _ = s.prog.Run()
+		signal.Stop(sigs)
+		close(sigs)
+		active.Store(nil)
+		feedback.SetScreen(nil)
+		os.Stdout, os.Stderr = s.tty, realErr
+	}()
+	go func() {
+		if _, killed := <-sigs; killed {
+			s.interrupt()
+			os.Exit(143)
+		}
+	}()
+	return s, nil
+}
+
+// close ends the view and gives the terminal back. Safe to call twice.
+func (s *Screen) close() {
+	s.Resume()
+	s.sync()
+	s.prog.Quit()
+	<-s.stopped
+}
+
+// interrupt gives the terminal back in the middle of an install.
+func (s *Screen) interrupt() {
+	s.prog.Quit()
+	<-s.stopped
+	fmt.Fprintf(s.tty, " %s Install stopped. Run lerd install again to go on.\n", feedback.Red("✗"))
+	s.printLogPath(s.tty)
+}
+
+// stopInstall is ctrl+c while the install runs. The terminal is raw, so the key
+// never became a signal, and what the install started has to get one too.
+func (s *Screen) stopInstall() {
+	s.interrupt()
+	signal.Reset(os.Interrupt)
+	_ = syscall.Kill(0, syscall.SIGINT)
+	os.Exit(130)
+}
+
+func (s *Screen) read(r *os.File) {
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := r.Read(buf)
+		for rest := buf[:n]; len(rest) > 0; {
+			i := bytes.IndexByte(rest, syncMark)
+			if i < 0 {
+				s.take(rest)
+				break
+			}
+			s.take(rest[:i])
+			s.synced <- struct{}{}
+			rest = rest[i+1:]
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (s *Screen) take(b []byte) {
+	if len(b) == 0 {
+		return
+	}
+	if s.passing.Load() {
+		_, _ = s.tty.Write(b)
+	}
+	if s.log != nil {
+		_, _ = io.WriteString(s.log, ansi.Strip(string(b)))
+	}
+	s.p.write(b)
+}
+
+// sync waits until everything printed so far has been read.
+func (s *Screen) sync() {
+	if _, err := s.out.Write([]byte{syncMark}); err == nil {
+		<-s.synced
+	}
+}
+
+// loan holds the program still while the install has the terminal: bubbletea
+// runs it like a child process it has made room for.
+type loan struct{ begun, over, back chan struct{} }
+
+func (l *loan) Run() error          { close(l.begun); <-l.over; return nil }
+func (l *loan) SetStdin(io.Reader)  {}
+func (l *loan) SetStdout(io.Writer) {}
+func (l *loan) SetStderr(io.Writer) {}
+
+type lend struct{ l *loan }
+type lent struct{}
+
+// Yield gives the terminal to the install, for a password or a question.
+func (s *Screen) Yield() {
+	s.handover.Lock()
+	defer s.handover.Unlock()
+	if s.away != nil {
+		return
+	}
+	s.sync()
+	l := &loan{make(chan struct{}), make(chan struct{}), make(chan struct{})}
+	s.prog.Send(lend{l})
+	select {
+	case <-l.begun:
+	case <-s.stopped:
+		return
+	}
+	s.away = l
+	fmt.Fprint(s.tty, s.p.leadUp())
+	s.passing.Store(true)
+}
+
+// Resume takes the terminal back once the install moves on.
+func (s *Screen) Resume() {
+	s.handover.Lock()
+	defer s.handover.Unlock()
+	if s.away == nil {
+		return
+	}
+	s.sync()
+	s.passing.Store(false)
+	close(s.away.over)
+	select {
+	case <-s.away.back:
+	case <-s.stopped:
+	}
+	s.away = nil
+}
+
+// Job is one parallel build on the screen.
+type Job struct {
+	s   *Screen
+	j   *job
+	out bytes.Buffer
+}
+
+func (s *Screen) StartJob(label string) *Job { return &Job{s: s, j: s.p.startJob(label)} }
+
+// Write keeps the build's output, which only matters when it fails.
+func (j *Job) Write(b []byte) (int, error) { return j.out.Write(b) }
+
+// Done ends the row and files the output under its label in the log.
+func (j *Job) Done(err error) {
+	j.s.p.endJob(j.j, err)
+	if j.s.log != nil {
+		// One write, so two builds that end together do not mix.
+		_, _ = fmt.Fprintf(j.s.log, "\n--- %s ---\n%s\n", j.j.label, strings.TrimRight(ansi.Strip(j.out.String()), "\n"))
+	}
+}
+
+// goodbye stays in the terminal after the screen, and any error on it, is gone.
+// The error itself is printed by whoever Run returns it to.
+func (s *Screen) goodbye(err error) string {
+	var b strings.Builder
+	if err == nil {
+		fmt.Fprintf(&b, "\n %s Lerd is ready: %s\n", feedback.Green("✓"), s.opts.Dashboard)
+	}
+	for _, w := range s.p.snap(false).warnings {
+		fmt.Fprintf(&b, " %s\n", feedback.Amber("⚠ "+w))
+	}
+	s.printLogPath(&b)
+	return b.String()
+}
+
+func (s *Screen) printLogPath(w io.Writer) {
+	if s.log != nil {
+		fmt.Fprintf(w, "   %s\n", feedback.Dim("Full log: "+s.opts.LogFile))
+	}
+}

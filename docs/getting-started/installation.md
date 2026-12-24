@@ -66,6 +66,15 @@ On Omarchy a fresh install also turns the system tray off (`lerd tray off`) and 
 7. Enable the `lerd-watcher` background service (auto-discovers new projects)
 8. Add `~/.local/share/lerd/bin` to your shell's `PATH`
 
+At a terminal this runs in a full-screen view: a progress bar, the phases it goes through and what it is doing right now.
+
+- **d** shows the details, every line the install prints, and **↑/↓** scrolls them.
+- When a step needs your password or has a question, the view steps aside for it and comes back afterwards.
+- A problem the install can live with is marked ⚠ and listed at the end. One it cannot stops it, shows the reason, and **enter** tries again.
+- When it is done you can open the dashboard, in the desktop app if you have it and in the browser otherwise, or close.
+
+What it printed is kept in `~/.local/share/lerd/install.log`, including the full output of each image build. In a pipe, a script or with `TERM=dumb` the install prints plain lines instead, as do `lerd update` and `--unattended`.
+
 The downloaded tools are pinned to explicit versions, so a fresh install always gets the same Composer, mise and Laravel CLI regardless of what upstream shipped that day. The pins live in a small manifest published in the lerd repository: the binary fetches it before downloading and falls back to its embedded copy when offline, so a broken pin can be fixed for every install without waiting for a release. Downloads retry transient network and server errors with a short backoff, and a stalled transfer is cancelled and retried instead of hanging, so a momentary CDN hiccup doesn't abort the install. Already-installed tools are never touched by an upgrade; `lerd status` shows their versions and `lerd tools:update` brings them to the current pins when you want that. That includes the mise lerd installs as the Node manager when the host has none; a mise you installed yourself stays yours, and lerd never lists or replaces it.
 
 ::: info Running alongside Laravel Herd or another local stack

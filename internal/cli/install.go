@@ -19,6 +19,7 @@ import (
 	"github.com/geodro/lerd/internal/dns"
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/imagepull"
+	"github.com/geodro/lerd/internal/installui"
 	"github.com/geodro/lerd/internal/lifecycle"
 	nodeDet "github.com/geodro/lerd/internal/node"
 	phpDet "github.com/geodro/lerd/internal/php"
@@ -68,7 +69,7 @@ func NewInstallCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: "Run one-time Lerd setup",
-		RunE:  runInstall,
+		RunE:  runInstallCommand,
 	}
 	cmd.Flags().Bool("no-ipv6", false,
 		"Force the lerd network to v4-only even if the host supports IPv6 (also: LERD_DISABLE_IPV6=1)")
@@ -89,8 +90,11 @@ func NewInstallCmd() *cobra.Command {
 // green check. There's no trailing newline after step, so on the error path a
 // feedback.Warn completes the dangling line as "→ label… ⚠ msg" in place of the
 // check; steps that print multi-line output first emit their own newline.
-func step(label string) { fmt.Printf(" %s %s ", feedback.Dim("→"), feedback.Dim(label+"…")) }
-func ok()               { fmt.Println(feedback.Green("✓")) }
+func step(label string) {
+	feedback.Resume()
+	fmt.Printf(" %s %s ", feedback.Dim("→"), feedback.Dim(label+"…"))
+}
+func ok() { fmt.Println(feedback.Green("✓")) }
 
 // portPreflightConflicts returns the core host ports lerd needs to bind first
 // (nginx HTTP/HTTPS and DNS) that are already held by a foreign process.
@@ -257,11 +261,13 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 
 	// Sample LastUp before ensure so an internal stop+start isn't mistaken
 	// for an external machine restart by healMachineRestartIfNeeded below.
+	installui.Enter(phaseMachine)
 	preEnsureLastUp := currentMachineLastUp()
 	if err := ensurePodmanMachineRunning(); err != nil {
 		return err
 	}
 	healMachineRestartIfNeeded(preEnsureLastUp)
+	installui.Enter(phasePrepare)
 
 	portConflicts, ports := ensurePortsAvailable(ports, mayOfferHighPorts(fromUpdate))
 
@@ -372,6 +378,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	}
 	ok()
 
+	installui.Enter(phaseTools)
 	// Resolve Node management and which version manager to drive BEFORE
 	// downloadBinaries, which skips mise when node.manager is "nvm".
 	bunPath := nodeDet.BunPath()
@@ -568,6 +575,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	}
 
 	if wantDNS {
+		installui.Enter(phaseDNS)
 		// 4. Root CA.
 		ensureCA(unattended)
 
@@ -591,9 +599,11 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 			ensureResolverSudoers()
 		}
 	} else {
+		installui.Skip(phaseDNS)
 		feedback.Line("DNS disabled, skipping the local CA, lerd-dns and sudoers")
 	}
 
+	installui.Enter(phaseWeb)
 	// 6. Nginx
 	// Before any nginx file is written, so each is written for the nginx that runs it.
 	nginxMoved, err := placeNginxForInstall()
@@ -740,6 +750,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	_ = config.ClearKeptServices()
 	ok()
 
+	installui.Enter(phasePHP)
 	// Always ensure the default PHP-FPM is available (needed for lerd new on fresh installs).
 	// Then restore quadlets for any additional PHP versions and services from registered sites.
 	{
@@ -815,6 +826,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		}
 	}
 
+	installui.Enter(phaseServices)
 	// 7. Pull images before touching DNS so registry lookups use the system
 	// resolver. On macOS ConfigureResolver() redirects .test queries through
 	// lerd-dns; doing pulls first ensures the system DNS is intact for all
@@ -920,6 +932,10 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 
 		feedback.Line("configuring DNS resolver")
 		dns.NoteNixOSOwnsResolver()
+		if !dns.HostOwnsResolver() && !dns.SudoIsQuiet() {
+			// Without lerd's sudo rule a step below may ask with no notice of its own.
+			feedback.Sudo("Pointing this machine's resolver at lerd-dns")
+		}
 		if err := dns.ConfigureResolver(); err != nil {
 			fmt.Printf("    WARN: %v\n", err)
 		}
@@ -1022,6 +1038,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	}
 	ok()
 
+	installui.Enter(phaseFinish)
 	// Asked before the launcher, which steps aside once the app is there.
 	offerDesktopApp(unattended, defaultDesktopAppOffer())
 
@@ -1476,8 +1493,7 @@ func ensureSystemdLinger() error {
 	feedback.Note("without it, lerd's containers (DNS, nginx, PHP-FPM) are torn down by")
 	feedback.Note("systemd-logind on screen blank, lock, or logout, and lerd will appear")
 	feedback.Note("to stop working until you manually restart it")
-	step("enabling linger via `sudo loginctl enable-linger " + user + "`")
-	fmt.Println()
+	feedback.Sudo("Enabling linger via `sudo loginctl enable-linger " + user + "`")
 
 	cmd := exec.Command("sudo", "loginctl", "enable-linger", user)
 	cmd.Stdin = os.Stdin
@@ -1551,8 +1567,7 @@ func ensureUnprivilegedPorts() error {
 	feedback.Warn("port 80/443 require net.ipv4.ip_unprivileged_port_start ≤ 80 (current: %d)", val)
 	feedback.Note("this is needed for rootless Podman to run Nginx on standard HTTP/HTTPS ports")
 
-	step("setting net.ipv4.ip_unprivileged_port_start=80")
-	fmt.Println()
+	feedback.Sudo("Setting net.ipv4.ip_unprivileged_port_start=80")
 	cmds := [][]string{
 		{"sudo", "sysctl", "-w", "net.ipv4.ip_unprivileged_port_start=80"},
 		{"sudo", "sh", "-c", "echo 'net.ipv4.ip_unprivileged_port_start=80' > /etc/sysctl.d/99-lerd-ports.conf"},
