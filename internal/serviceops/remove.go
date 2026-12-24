@@ -10,7 +10,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/geodro/lerd/internal/cleanup"
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/podman"
 )
@@ -210,7 +209,7 @@ func RemoveService(name string, opts RemoveOptions, emit func(PhaseEvent)) error
 	// The service is gone from config now, so its current and rollback images are
 	// unreferenced unless another service shares them. Reclaim exactly those refs
 	// (auto_cleanup gated); the protected set keeps any another service still holds.
-	cleanup.SweepRefs(removedImage, removedPrev)
+	sweepRefsFn(removedImage, removedPrev)
 	syncDashboardVhost()
 	return nil
 }
