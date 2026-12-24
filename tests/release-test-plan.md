@@ -278,8 +278,15 @@ Restore `clean-no-lerd` first.
 - [ ] sudo is asked for **once**, up front, and the prompt names what it needs
 - [ ] The one-off `sudo lerd bootstrap --system` step is visible in the output
 - [ ] A new shell has `lerd` on PATH and `lerd --version` prints the RC version
-- [ ] At a terminal `lerd install` runs full screen: the bar only moves forward,
-      questions and the password come up on the plain terminal, **d** shows the
+- [ ] At a terminal a first `lerd install` greets, asks everything on its own
+      pages, and shows only what applies: the dump tool follows the database,
+      other ports come up when 80 is taken. The password is asked once, by
+      sudo itself, and a wrong one leads back to the page
+- [ ] The picked database and services run when it ends, and the others are not
+      installed
+- [ ] On a Mac without `install.sh` it also asks where PHP and the services run
+      and the VM's memory, and ends up with what was picked
+- [ ] The install itself runs full screen: the bar only moves forward, **d** shows the
       details, and the end offers the dashboard or close. The output is kept in
       `~/.local/share/lerd/install.log`
 - [ ] With the network off, `lerd install` stops with the reason, and **enter**

@@ -135,6 +135,15 @@ var gap = []string{""}
 // text returns the fullest version of the current state that fits in w by h.
 func (m model) text(w, h int) []string {
 	head := []string{bold(fg(brand, "LERD")) + fg(muted, "  setting up your PHP environment"), ""}
+	switch m.stage {
+	case loading:
+		wait := []string{fg(brand, spin(m.clock)+" ") + fg(bright, "Checking this machine")}
+		return fitting(h, join(head, wait), wait)
+	case asking:
+		return m.form.text(head, w, h)
+	case password:
+		return m.password(head, h)
+	}
 	bar := m.bar(w)
 	all, now := m.phaseRows()
 	warn := m.warningLine(w)
@@ -148,11 +157,11 @@ func (m model) text(w, h int) []string {
 		first := []string{fg(muted, "First site  ") + bold(fg(bright, "cd your-project && lerd link"))}
 		b := m.buttons()
 		if len(warn) == 0 {
-			return fitting(h, join(head, bar, gap, all, gap, ready, gap, url, first, gap, b), join(bar, gap, all, gap, ready, gap, url, first, gap, b),
+			return fitting(h, join(bar, gap, all, gap, ready, gap, url, first, gap, b),
 				join(bar, gap, ready, gap, url, first, gap, b), join(bar, ready, first, b), join(ready, b), ready)
 		}
 		list, short := m.warningList(w), []string{ready[0] + fg(gold, "  ⚠")}
-		return fitting(h, join(head, bar, gap, ready, gap, url, first, gap, list, gap, b), join(bar, ready, url, first, gap, list, gap, b),
+		return fitting(h, join(bar, gap, ready, gap, url, first, gap, list, gap, b), join(bar, ready, url, first, gap, list, gap, b),
 			join(bar, ready, first, warn, b), join(bar, ready, warn, b), join(short, b), short)
 	}
 	// Room for three builds, so the text does not jump as they come and go.

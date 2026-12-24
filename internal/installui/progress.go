@@ -156,6 +156,13 @@ func (p *progress) skip(name string) {
 	p.skipped[name] = true
 }
 
+// start sets the clock, which the questions must not count towards.
+func (p *progress) start() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.started = time.Now()
+}
+
 func (p *progress) finish(err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

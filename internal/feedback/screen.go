@@ -7,6 +7,8 @@ import "sync/atomic"
 type Screen interface {
 	Yield()
 	Resume()
+	// NeedsPassword is false while sudo would not ask, so there is no reason to step aside.
+	NeedsPassword() bool
 }
 
 type screenBox struct{ s Screen }
@@ -26,6 +28,13 @@ func SetScreen(s Screen) {
 // yield asks the screen for the terminal, ahead of anything that reads it.
 func yield() {
 	if b := screen.Load(); b != nil {
+		b.s.Yield()
+	}
+}
+
+// yieldForPassword is yield ahead of a root step.
+func yieldForPassword() {
+	if b := screen.Load(); b != nil && b.s.NeedsPassword() {
 		b.s.Yield()
 	}
 }

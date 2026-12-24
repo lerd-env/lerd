@@ -141,42 +141,79 @@ func logoSize(w, rows int) (int, int) {
 	return int(float64(rows) * 2 * logoRatio), rows
 }
 
-// asciiLogo draws the Lerd logo in plain characters, lit from the bottom up to
-// frac. shine is how long ago the finishing glint began, negative for none.
-func asciiLogo(w, rows int, frac, shine float64) []string {
+// look is what the logo shows at one moment.
+type look struct {
+	built float64 // seconds since its construction began
+	frac  float64 // install progress, lights it from the bottom
+	power float64 // 1 lights all of it whatever the progress, 0 follows frac
+	shine float64 // seconds since the finishing glint began, negative for none
+}
+
+const (
+	fallTime  = .4 // one character's way down
+	buildTime = 2.2
+)
+
+// asciiLogo draws the Lerd logo in plain characters.
+func asciiLogo(w, rows int, k look) []string {
 	cells := trace(w, rows)
+	chars := make([]string, w*rows)
+	for n, c := range cells {
+		if (c.front+c.side+c.window)/64 < .62 {
+			continue
+		}
+		x, y := n%w, n/w
+		fx, fy := (float64(x)+.5)/float64(w), (float64(y)+.5)/float64(rows)
+		char, full := "@", brand
+		switch {
+		case c.window > 26:
+			char, full = ":", ember
+		case c.side > c.front:
+			char, full = "*", shade
+		}
+		lit, col := 1-fy <= k.frac, full
+		if !lit {
+			col = mix(mix(unlit, full, .4), full, k.power)
+		}
+		if k.shine >= 0 {
+			d := (fx + fy*.5 - (k.shine*1.5 - .3)) / .13
+			col = mix(col, glow, .8*math.Exp(-d*d))
+		}
+		// Rows land from the bottom up, each character a little out of step.
+		since := k.built - (1-fy)*(buildTime-fallTime-.5) - .25*noise(n)
+		if since < 0 {
+			continue
+		}
+		if since < fallTime {
+			left := 1 - since/fallTime
+			if y -= int(left * left * 9); y < 0 || chars[y*w+x] != "" {
+				continue
+			}
+			col = mix(ember, pink, since/fallTime)
+		} else {
+			col = mix(glow, col, (since-fallTime)/.35)
+		}
+		s := fg(col, char)
+		if lit || k.power > .5 {
+			s = bold(s)
+		}
+		chars[y*w+x] = s
+	}
 	out := make([]string, rows)
 	for y := range rows {
 		var l strings.Builder
-		for x := range w {
-			c := cells[y*w+x]
-			if (c.front+c.side+c.window)/64 < .62 {
-				l.WriteByte(' ')
-				continue
+		for _, c := range chars[y*w : (y+1)*w] {
+			if c == "" {
+				c = " "
 			}
-			fx, fy := (float64(x)+.5)/float64(w), (float64(y)+.5)/float64(rows)
-			char, col := "@", brand
-			switch {
-			case c.window > 26:
-				char, col = ":", ember
-			case c.side > c.front:
-				char, col = "*", shade
-			}
-			lit := 1-fy <= frac
-			if !lit {
-				col = mix(unlit, col, .4)
-			}
-			if shine >= 0 {
-				d := (fx + fy*.5 - (shine*1.5 - .3)) / .13
-				col = mix(col, glow, .8*math.Exp(-d*d))
-			}
-			s := fg(col, char)
-			if lit {
-				s = bold(s)
-			}
-			l.WriteString(s)
+			l.WriteString(c)
 		}
 		out[y] = l.String()
 	}
 	return out
+}
+
+func noise(n int) float64 {
+	_, f := math.Modf(math.Abs(math.Sin(float64(n)*12.9898+4.1) * 43758.5453))
+	return f
 }

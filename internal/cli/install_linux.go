@@ -50,6 +50,30 @@ func systemSetupNeeded(wantDNS bool) bool {
 	return wantDNS && !dnsSudoersReady()
 }
 
+// rootSteps names, for the password step, what the root pass and the CA still have
+// to do. lowPorts is whether nginx goes on 80 or 443.
+func rootSteps(wantDNS, lowPorts bool) (why []string) {
+	if val, available := unprivilegedPortStart(); lowPorts && available && val > 80 {
+		why = append(why, "Serve sites on ports 80 and 443")
+	}
+	if lingerNeeded() {
+		why = append(why, "Keep sites up after you log out")
+	}
+	if !wantDNS {
+		return why
+	}
+	if !certs.CATrusted() {
+		why = append(why, "Trust Lerd's HTTPS certificate")
+	}
+	if !dnsSudoersReady() && !dns.HostOwnsResolver() {
+		why = append(why, "Send .test domains to Lerd")
+	}
+	return why
+}
+
+// wizardHostGiB only matters to a Podman Machine, which Linux does not have.
+func wizardHostGiB() int { return 0 }
+
 // runSystemSetup applies the machine-global half of the install through a
 // single `sudo lerd bootstrap --system`, the same entry point a package
 // maintainer script calls, so both install routes share one implementation of

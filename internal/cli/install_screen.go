@@ -24,8 +24,10 @@ const (
 	phaseDNS      = "DNS & HTTPS"
 	phaseWeb      = "Web server"
 	phasePHP      = "PHP"
-	phaseServices = "Services"
-	phaseFinish   = "Finish"
+	phaseServices = "Start Lerd"
+	phaseFinish   = "Extras"
+	phaseRuntimes = "PHP on your Mac"
+	phasePicks    = "Services"
 )
 
 func installPhases(goos string) []installui.Phase {
@@ -40,8 +42,9 @@ func installPhases(goos string) []installui.Phase {
 	}
 	if goos == "darwin" {
 		phases = append([]installui.Phase{{Name: phaseMachine, Weight: 3, Steps: 2}}, phases...)
+		phases = append(phases, installui.Phase{Name: phaseRuntimes, Weight: 3, Steps: 2})
 	}
-	return phases
+	return append(phases, installui.Phase{Name: phasePicks, Weight: 4, Steps: 6})
 }
 
 // installScreenWanted reports whether this run gets the full-screen view: a
@@ -59,16 +62,19 @@ func terminalWidth() int {
 	return w
 }
 
-func runInstallCommand(cmd *cobra.Command, args []string) error {
+func runInstallCommand(cmd *cobra.Command, _ []string) error {
 	// Refused in plain sight, before the screen takes over.
-	if _, err := installPortFlags(cmd); err != nil {
+	flagPorts, err := installPortFlags(cmd)
+	if err != nil {
 		return err
 	}
 	fromUpdate, _ := cmd.Flags().GetBool("from-update")
 	unattended, _ := cmd.Flags().GetBool("unattended")
 	if !installScreenWanted(fromUpdate, unattended, terminalWidth(), os.Getenv("TERM")) {
-		return runInstall(cmd, args)
+		return runInstall(cmd, installChoices{})
 	}
+	dnsFlag, _ := cmd.Flags().GetString("dns")
+	var facts wizardFacts
 	_ = os.MkdirAll(config.DataDir(), 0o755) // for the log; install reports a real failure itself
 	done, err := installui.Run(installui.Options{
 		Phases:    installPhases(runtime.GOOS),
@@ -80,8 +86,16 @@ func runInstallCommand(cmd *cobra.Command, args []string) error {
 			}
 			return "Open in the browser"
 		},
+		Welcome: readInstalledVersion() == "",
+		Questions: func() []installui.Page {
+			facts = readWizardFacts(dnsFlag, flagPorts != nil)
+			return installPages(facts)
+		},
+		Password: func(a installui.Answers) []string {
+			return passwordReasons(installChoices{a, facts.highPorts}, dnsFlag)
+		},
 		Wait: !scriptHasMoreToDo(),
-	}, func() error { return runInstall(cmd, args) })
+	}, func(a installui.Answers) error { return runInstall(cmd, installChoices{a, facts.highPorts}) })
 	if err != nil {
 		return err
 	}

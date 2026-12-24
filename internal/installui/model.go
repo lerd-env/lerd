@@ -6,12 +6,26 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
 const (
 	frameTime = 50 * time.Millisecond
 	openTime  = .35 // seconds the logo takes to reach its corner
+	slideTime = .8  // and to move aside after the welcome
+	lineDelay = .04 // the first page comes in line by line
+)
+
+// stage is how far the user is. The install itself is the last one.
+type stage int
+
+const (
+	welcoming stage = iota
+	loading         // the questions, or what the password is for, are being worked out
+	asking
+	password
+	running
 )
 
 type model struct {
@@ -25,9 +39,23 @@ type model struct {
 	scroll int     // details lines scrolled back
 	button int     // on the finish screen: 0 opens the dashboard, 1 closes
 	label  string  // of the open button, looked up once it is on screen
+
+	stage     stage
+	form      *form   // nil until the questions are worked out
+	intro     float64 // seconds since the welcome came up
+	leave     float64 // seconds since the key that ended it, 0 before
+	reasons   []string
+	refused   bool // sudo said no
+	prompting bool // sudo has the terminal
 }
 
-func newModel(s *Screen) model { return model{s: s, w: 80, h: 24, shine: -1, snap: s.p.snap(false)} }
+func newModel(s *Screen) model {
+	m := model{s: s, w: 80, h: 24, shine: -1, snap: s.p.snap(false), stage: loading, leave: 99}
+	if s.opts.Welcome {
+		m.stage, m.leave = welcoming, 0
+	}
+	return m
+}
 
 type tick struct{}
 
@@ -46,10 +74,120 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		setBackground(msg.IsDark())
 	case lend:
 		return m, tea.Exec(msg.l, func(error) tea.Msg { close(msg.l.back); return lent{} })
+	case pagesReady:
+		m.form = newForm(msg)
+		if m.stage == loading {
+			return m.ask()
+		}
+	case reasonsReady:
+		if m.stage == loading {
+			if len(msg) == 0 {
+				return m.begin(), nil
+			}
+			m.stage, m.reasons, m.refused = password, msg, false
+		}
+	case sudoDone:
+		if m.refused = msg.err != nil; !m.refused {
+			go m.s.keepPassword()
+			return m.begin(), nil
+		}
 	case tick:
-		return m.advance(), next()
+		m = m.advance()
+		if m.stage == welcoming && m.leave >= slideTime {
+			m, cmd := m.ask()
+			return m, tea.Batch(cmd, next())
+		}
+		return m, next()
 	case tea.KeyPressMsg:
-		return m.key(msg.String())
+		if m.stage == running {
+			return m.key(msg.String())
+		}
+		return m.answer(msg.String())
+	}
+	return m, nil
+}
+
+type (
+	pagesReady   []Page
+	reasonsReady []string
+)
+
+// ask opens the questions, or goes on when there are none.
+func (m model) ask() (model, tea.Cmd) {
+	switch {
+	case m.form == nil:
+		m.stage = loading
+	case m.form.empty():
+		return m.checkPassword()
+	default:
+		m.stage = asking
+	}
+	return m, nil
+}
+
+// checkPassword asks what root is needed for, off this goroutine as it runs commands.
+func (m model) checkPassword() (model, tea.Cmd) {
+	m.stage = loading
+	why, a := m.s.opts.Password, m.form.answers()
+	return m, func() tea.Msg {
+		if why == nil {
+			return reasonsReady(nil)
+		}
+		return reasonsReady(why(a))
+	}
+}
+
+func (m model) begin() model {
+	m.stage = running
+	m.s.begin <- m.form.answers()
+	return m
+}
+
+// answer takes the keys before the install starts.
+func (m model) answer(k string) (tea.Model, tea.Cmd) {
+	if k == "ctrl+c" {
+		go m.s.cancel()
+		return m, nil
+	}
+	switch m.stage {
+	case welcoming:
+		if (k == "enter" || k == "space") && m.leave == 0 {
+			m.intro, m.leave = max(m.intro, buildTime+1), .01
+		}
+	case asking:
+		f := m.form
+		switch k {
+		case "up", "k", "shift+tab":
+			f.move(-1)
+		case "down", "j", "tab":
+			f.move(1)
+		case "left", "h":
+			f.slide(-1)
+		case "right", "l":
+			f.slide(1)
+		case "space", "x":
+			f.pick()
+		case "esc":
+			f.back()
+		case "enter":
+			if !f.next() {
+				return m.checkPassword()
+			}
+		}
+	case password:
+		// Other keys are dropped, so a password typed by reflex ends up nowhere.
+		switch k {
+		case "enter":
+			return m, m.askSudo()
+		case "esc":
+			if !m.form.empty() {
+				m.stage = asking
+			}
+		case "s":
+			if m.refused { // whoever cannot give it gets asked, or warned, as steps need it
+				return m.begin(), nil
+			}
+		}
 	}
 	return m, nil
 }
@@ -57,6 +195,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m model) advance() model {
 	step := frameTime.Seconds()
 	m.clock += step
+	m.intro += step
+	if m.leave > 0 {
+		m.leave += step
+	}
 	if m.open {
 		m.opened = min(1, m.opened+step/openTime)
 	} else {
@@ -165,6 +307,16 @@ func (m model) keys() string {
 	k := func(key, does string) string { return bold(fg(pink, key)) + fg(muted, " "+does+"   ") }
 	var out string
 	switch {
+	case m.prompting || m.stage == welcoming:
+		return ""
+	case m.stage < running:
+		if (m.stage == asking && m.form.step > 0) || (m.stage == password && !m.form.empty()) {
+			out = k("esc", "back")
+		}
+		if m.stage == password && m.refused {
+			out += k("s", "go on without")
+		}
+		return out + k("ctrl+c", "quit")
 	case m.failed():
 		out = k("enter", "try again") + k("q", "quit")
 	case m.complete():
@@ -191,8 +343,12 @@ func (m model) body(w, h int) []string {
 			}
 		}
 	}
-	draw := func(b box) { put(b.x, b.y, asciiLogo(b.w, b.h, m.snap.frac, m.shine)) }
+	draw := func(b box) { put(b.x, b.y, asciiLogo(b.w, b.h, look{built: 99, frac: m.snap.frac, shine: m.shine})) }
 	logo, text := layout(w, h)
+	if m.stage == welcoming {
+		m.splash(w, h, logo, put)
+		return out
+	}
 	if m.opened >= 1 {
 		m.details(w, h, draw, put)
 		return out
@@ -209,9 +365,47 @@ func (m model) body(w, h int) []string {
 	if text.h == h {
 		y = (h - len(lines)) / 2
 	}
-	put(text.x, y, lines)
+	put(text.x, y, lines[:min(len(lines), 1+int((m.leave-slideTime)/lineDelay))])
 	return out
 }
+
+// splash builds the logo in the centre, greets, then moves it to its place.
+func (m model) splash(w, h int, logo box, put func(x, y int, lines []string)) {
+	hello := []string{
+		bold(fg(bright, "Welcome to ")) + bold(fg(brand, "Lerd")),
+		fg(muted, "Local PHP development, in containers."),
+		"",
+		fg(muted, "press ") + bold(fg(pink, "enter")) + fg(muted, " to begin"),
+	}
+	top, room := 0, h
+	if logo.h > 0 {
+		top = logo.h + 1
+		room -= top
+	}
+	switch {
+	case room < 2:
+		hello = hello[3:]
+	case room < 4:
+		hello = []string{hello[0], hello[3]}
+	}
+	y := (h - top - len(hello)) / 2
+	if logo.h > 0 {
+		s := smooth(m.leave / slideTime)
+		mid := func(a, b int) int { return int(math.Round(float64(a) + float64(b-a)*s)) }
+		put(mid((w-logo.w)/2, logo.x), mid(y, logo.y), asciiLogo(logo.w, logo.h, look{built: m.intro, power: 1 - s, shine: -1}))
+	}
+	if m.leave > 0 {
+		return
+	}
+	for i, l := range hello {
+		if logo.h > 0 && m.intro < buildTime+.18*float64(i) {
+			break
+		}
+		put(max(0, (w-lipgloss.Width(l))/2), y+top+i, []string{l})
+	}
+}
+
+func smooth(s float64) float64 { s = clamp(s); return s * s * (3 - 2*s) }
 
 type box struct{ x, y, w, h int }
 
@@ -268,8 +462,7 @@ func detailLayout(w, h int) (logo, text box) {
 
 // between is the logo on its way from beside the text to its corner.
 func between(a, b box, s float64) box {
-	s = clamp(s)
-	s = s * s * (3 - 2*s)
+	s = smooth(s)
 	mid := func(a, b int) int { return int(math.Round(float64(a) + float64(b-a)*s)) }
 	w, h := logoSize(999, max(1, mid(a.h, b.h)))
 	return box{mid(a.x, b.x), mid(a.y, b.y), w, h}

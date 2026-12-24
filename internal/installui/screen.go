@@ -25,6 +25,13 @@ type Options struct {
 	// Dashboard is its address, OpenLabel what opening it does here.
 	Dashboard string
 	OpenLabel func() string
+	// Welcome greets a first install before anything else.
+	Welcome bool
+	// Questions works out what to ask, while the welcome shows. May be nil.
+	Questions func() []Page
+	// Password lists what root is needed for with these answers. None means the
+	// install starts without asking for one.
+	Password func(Answers) []string
 	// Wait keeps the finish screen up until a button is pressed.
 	Wait bool
 }
@@ -60,6 +67,7 @@ type Screen struct {
 	log      *os.File
 	synced   chan struct{}
 	choices  chan choice
+	begin    chan Answers // the questions are done
 	prog     *tea.Program
 	stopped  chan struct{} // the program has ended and the terminal is as it was
 	handover sync.Mutex
@@ -80,19 +88,27 @@ const (
 // It is a control byte nothing install runs prints.
 const syncMark = 0x1c
 
-// Run shows install's progress full screen until it is done.
-func Run(opts Options, install func() error) (out Outcome, err error) {
+// Run asks the questions and shows install's progress full screen until it is
+// done. install gets nil answers when there was no screen to ask on.
+func Run(opts Options, install func(Answers) error) (out Outcome, err error) {
 	s, err := open(opts)
 	if err != nil {
 		// No screen is no reason not to install.
-		return Outcome{}, install()
+		return Outcome{}, install(nil)
 	}
 	defer func() {
 		// Also on a panic, or its trace would be drawn on the other screen.
 		s.close()
 	}()
+	var pages []Page
+	if opts.Questions != nil {
+		pages = opts.Questions()
+	}
+	s.prog.Send(pagesReady(pages))
+	answers := <-s.begin
+	s.p.start()
 	for {
-		err = install()
+		err = install(answers)
 		s.Resume()
 		if err != nil {
 			fmt.Fprintf(s.out, "\n %s %v\n", feedback.Red("✗"), err)
@@ -121,7 +137,7 @@ func open(opts Options) (*Screen, error) {
 		return nil, err
 	}
 	s := &Screen{opts: opts, p: newProgress(opts.Phases), tty: os.Stdout, out: w,
-		synced: make(chan struct{}), choices: make(chan choice, 1), stopped: make(chan struct{})}
+		synced: make(chan struct{}), choices: make(chan choice, 1), begin: make(chan Answers, 1), stopped: make(chan struct{})}
 	// Best effort: a log that cannot be written must not stop an install.
 	if f, err := os.OpenFile(opts.LogFile, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600); err == nil {
 		s.log = f
@@ -168,6 +184,14 @@ func (s *Screen) interrupt() {
 	<-s.stopped
 	fmt.Fprintf(s.tty, " %s Install stopped. Run lerd install again to go on.\n", feedback.Red("✗"))
 	s.printLogPath(s.tty)
+}
+
+// cancel is ctrl+c before the install has started.
+func (s *Screen) cancel() {
+	s.prog.Quit()
+	<-s.stopped
+	fmt.Fprintf(s.tty, " %s Nothing was installed. Run lerd install when you are ready.\n", feedback.Red("✗"))
+	os.Exit(130)
 }
 
 // stopInstall is ctrl+c while the install runs. The terminal is raw, so the key

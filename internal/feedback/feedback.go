@@ -476,7 +476,7 @@ func Note(msg string) {
 // print so every privileged step looks the same. Routed through emit so it
 // lands cleanly above any live spinner.
 func Sudo(msg string) {
-	yield()
+	yieldForPassword()
 	emit(func() {
 		mu.Lock()
 		defer mu.Unlock()

@@ -374,6 +374,13 @@ func decide(tool string, prompt Prompter) (enabled, decided bool) {
 	return prompt(tool)
 }
 
+// Undecided reports whether the host already has the tool and nobody has said yet
+// which of the two should win.
+func Undecided(tool string) bool {
+	_, decided := decision(tool)
+	return !decided && hostHasTool(tool)
+}
+
 // hostHasTool reports whether the user already has the named tool on their PATH,
 // excluding lerd's own shim dir so a previously-installed lerd shim is never
 // mistaken for a real host binary.

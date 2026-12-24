@@ -66,10 +66,19 @@ On Omarchy a fresh install also turns the system tray off (`lerd tray off`) and 
 7. Enable the `lerd-watcher` background service (auto-discovers new projects)
 8. Add `~/.local/share/lerd/bin` to your shell's `PATH`
 
-At a terminal this runs in a full-screen view: a progress bar, the phases it goes through and what it is doing right now.
+At a terminal this runs in a full-screen view. It asks everything first, a few short pages with only the questions that apply to your machine, and nothing is changed until the last one:
+
+- **Sites**: `https://myapp.test` or `http://myapp.localhost`, and other ports when another program holds 80 or 443.
+- **PHP** and **Containers**, on macOS: PHP on your Mac or in containers, services in the Podman VM or in Apple containers, and how much memory the VM gets.
+- **Database** and **Services**, on a first install: the picked ones are downloaded and started at the end of the install, so your first site can use them right away. The list is the service store's own; without network the pages are left out, and you can add services at any time later.
+- **Tools** and **Extras**: Node.js, Lerd's database clients over the ones you already have, the desktop app and AI assistants.
+
+**enter** goes on, **esc** goes back and **Ctrl+C** quits. If something needs root, the last page says what for and `sudo` asks for your password once; Lerd never sees it. A run with nothing left to ask goes straight to the install.
+
+Then a progress bar shows the phases it goes through and what it is doing right now.
 
 - **d** shows the details, every line the install prints, and **↑/↓** scrolls them.
-- When a step needs your password or has a question, the view steps aside for it and comes back afterwards.
+- If a step needs your password again, the view steps aside for it and comes back afterwards.
 - A problem the install can live with is marked ⚠ and listed at the end. One it cannot stops it, shows the reason, and **enter** tries again.
 - When it is done you can open the dashboard, in the desktop app if you have it and in the browser otherwise, or close.
 

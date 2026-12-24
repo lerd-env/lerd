@@ -36,7 +36,9 @@ func at(state string) model {
 	case state == "fail":
 		s.p.finish(errors.New(longError))
 	}
-	return newModel(s).advance()
+	m := newModel(s)
+	m.stage = running
+	return m.advance()
 }
 
 func TestFitsEveryTerminalSize(t *testing.T) {
@@ -137,3 +139,13 @@ func TestKeysAnswerOnlyWhenThereIsAQuestion(t *testing.T) {
 }
 
 func shows(m model, s string) bool { return strings.Contains(words(m.render()), s) }
+
+func TestDoneNoLongerSaysItIsSettingUp(t *testing.T) {
+	for state, want := range map[string]bool{"run": true, "done": false, "donewarn": false} {
+		m := at(state)
+		m.w, m.h = 120, 45
+		if shows(m, "setting up") != want {
+			t.Errorf("%s: %v", state, !want)
+		}
+	}
+}

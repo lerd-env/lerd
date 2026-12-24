@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -219,7 +220,7 @@ func enableWSLSystemd(unattended bool) error {
 	return errors.New("WSL is restarting: reopen your distro and run `lerd install` again")
 }
 
-func runInstall(cmd *cobra.Command, _ []string) error {
+func runInstall(cmd *cobra.Command, choices installChoices) error {
 	// First, so a bad port is refused with nothing changed.
 	ports, err := installPortFlags(cmd)
 	if err != nil {
@@ -262,6 +263,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	// Sample LastUp before ensure so an internal stop+start isn't mistaken
 	// for an external machine restart by healMachineRestartIfNeeded below.
 	installui.Enter(phaseMachine)
+	choices.useMachineChoice()
 	preEnsureLastUp := currentMachineLastUp()
 	if err := ensurePodmanMachineRunning(); err != nil {
 		return err
@@ -269,16 +271,23 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	healMachineRestartIfNeeded(preEnsureLastUp)
 	installui.Enter(phasePrepare)
 
-	portConflicts, ports := ensurePortsAvailable(ports, mayOfferHighPorts(fromUpdate))
+	picked, portsAsked := choices.ports()
+	if picked != nil {
+		ports = picked
+	}
+	portConflicts, ports := ensurePortsAvailable(ports, !portsAsked && mayOfferHighPorts(fromUpdate))
 
 	// Resolved before the root pass below, which needs to know whether to
 	// install the resolver sudoers grant. The side effects of a changed answer
 	// (TLD rename, persistence) stay further down, once the directories and
 	// network this run depends on exist.
-	wantDNS, haveDNSConfig, prevEnabled, prevTLD := resolveDNSChoice(fromUpdate, configExisted, dnsFlag)
+	wantDNS, haveDNSConfig, prevEnabled, prevTLD := resolveDNSChoice(fromUpdate, configExisted, dnsFlag, choices)
 
 	if err := saveInstallChoices(ports, !configExisted, wantDNS); err != nil {
 		return fmt.Errorf("saving the install choices: %w", err)
+	}
+	if err := choices.saveMachineChoice(); err != nil {
+		feedback.Warn("could not save the Podman Machine's memory: %v", err)
 	}
 
 	// Skipped under --unattended: this escalates to root, which a package
@@ -399,7 +408,9 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	systemNode := detectSystemNode()
 	userManager := detectUserManager()
 	wantLerdNode, promptNode, nodeDefault := nodeManageDecision(fromUpdate, unattended, savedNode, systemNode != "", userManager != "", lerdManagesNode())
-	if promptNode {
+	if yes, asked := choices.Yes(askNode); promptNode && asked {
+		wantLerdNode = yes
+	} else if promptNode {
 		if systemNode != "" {
 			feedback.Line("Node.js detected at " + systemNode)
 		} else {
@@ -516,22 +527,19 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		// Only flip TLD on a real toggle and only when the current TLD is the
 		// canonical default for the previous state; preserves any custom TLD
 		// the user has set in config.yaml.
-		newTLD := prevTLD
-		switch {
-		case prevEnabled && !wantDNS && newTLD == "test":
-			newTLD = "localhost"
-		case !prevEnabled && wantDNS && newTLD == "localhost":
-			newTLD = "test"
-		}
+		newTLD := tldAfter(prevTLD, prevEnabled, wantDNS)
 
 		if newTLD != prevTLD {
 			if affected := sitesWithTLD(prevTLD); len(affected) > 0 {
 				feedback.Line(fmt.Sprintf("TLD change: %d site(s) currently on .%s -> .%s", len(affected), prevTLD, newTLD))
 				feedback.Note(strings.Join(affected, ", "))
-				migrate := fromUpdate || confirmInstallPromptDefault(
-					fmt.Sprintf("Rewrite domains, .env APP_URL, and vhosts to .%s?", newTLD),
-					true,
-				)
+				migrate, asked := choices.Yes(askTLD)
+				if !asked {
+					migrate = fromUpdate || confirmInstallPromptDefault(
+						fmt.Sprintf("Rewrite domains, .env APP_URL, and vhosts to .%s?", newTLD),
+						true,
+					)
+				}
 				if migrate {
 					migrateSiteTLD(prevTLD, newTLD, !wantDNS)
 				} else {
@@ -1040,7 +1048,18 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 
 	installui.Enter(phaseFinish)
 	// Asked before the launcher, which steps aside once the app is there.
-	offerDesktopApp(unattended, defaultDesktopAppOffer())
+	app := defaultDesktopAppOffer()
+	app.ask = choices.asker(askApp, app.ask)
+	offerDesktopApp(unattended, app)
+	if native, asked := choices.Yes(askNotify); asked {
+		target := config.NotifyTargetBrowser
+		if native {
+			target = config.NotifyTargetNative
+		}
+		if err := runNotifyTarget(target); err != nil {
+			feedback.Warn("could not save where notifications go: %v", err)
+		}
+	}
 
 	// The clickable launcher, so starting lerd and opening the dashboard needs
 	// no terminal: an app bundle in ~/Applications on macOS, a desktop entry on
@@ -1166,7 +1185,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	if err := addShellShims(wantLerdNode); err != nil {
 		fmt.Printf("    WARN: %v\n", err)
 	}
-	if err := shims.Reconcile(clientShimPrompter()); err != nil {
+	if err := shims.Reconcile(choices.shims(clientShimPrompter())); err != nil {
 		fmt.Printf("    WARN: %v\n", err)
 	}
 	if platform.Current.WindowsSide {
@@ -1196,8 +1215,18 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 
 	refreshStoreFrameworks(storeIndex)
 	refreshGlobalMCPSkills()
-	offerGlobalMCP(unattended, defaultGlobalMCPOffer())
+	mcp := defaultGlobalMCPOffer()
+	mcp.ask = choices.asker(askMCP, mcp.ask)
+	offerGlobalMCP(unattended, mcp)
 	refreshProjectMCPSkills()
+
+	choices.applyRuntimes()
+	choices.installServices()
+	if len(choices.services()) > 0 {
+		if err := shims.Reconcile(choices.shims(clientShimPrompter())); err != nil {
+			feedback.Warn("client shims: %v", err)
+		}
+	}
 
 	// A service whose preset declares a domain takes it here as well as at start.
 	// An update runs this path, and plenty of machines never see a `lerd start`
@@ -1794,7 +1823,7 @@ func dnsManageDecision(fromUpdate, configExisted bool, flag *bool, savedEnabled 
 // answer decides whether the root pass installs the resolver sudoers grant.
 // haveConfig is false when the config could not be read, in which case the
 // caller skips the TLD and persistence side effects and proceeds with DNS on.
-func resolveDNSChoice(fromUpdate, configExisted bool, dnsFlag string) (want, haveConfig, prevEnabled bool, prevTLD string) {
+func resolveDNSChoice(fromUpdate, configExisted bool, dnsFlag string, choices installChoices) (want, haveConfig, prevEnabled bool, prevTLD string) {
 	cfg, err := config.LoadGlobal()
 	if err != nil || cfg == nil {
 		if err != nil {
@@ -1804,6 +1833,10 @@ func resolveDNSChoice(fromUpdate, configExisted bool, dnsFlag string) (want, hav
 	}
 	prevEnabled = cfg.DNS.Enabled
 	prevTLD = "test"
+	// Ahead of the saved choice, which a try that failed halfway may have left.
+	if site := choices.Answers[askSites]; site != "" {
+		return site == "dns", true, prevEnabled, cmp.Or(cfg.DNS.TLD, prevTLD)
+	}
 	if cfg.DNS.TLD != "" {
 		prevTLD = cfg.DNS.TLD
 	}
@@ -1819,6 +1852,18 @@ func resolveDNSChoice(fromUpdate, configExisted bool, dnsFlag string) (want, hav
 		)
 	}
 	return want, true, prevEnabled, prevTLD
+}
+
+// tldAfter is the domain ending once DNS goes from was to want. Only the ending
+// that belongs to the old state moves, so a custom one stays.
+func tldAfter(tld string, was, want bool) string {
+	switch {
+	case was && !want && tld == "test":
+		return "localhost"
+	case !was && want && tld == "localhost":
+		return "test"
+	}
+	return tld
 }
 
 // confirmInstallPromptDefault asks a yes/no question with a default for an empty

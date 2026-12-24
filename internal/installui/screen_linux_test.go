@@ -81,7 +81,7 @@ func options(t *testing.T) Options {
 func run(o Options, f func() error) chan error {
 	done := make(chan error, 1)
 	go func() {
-		out, err := Run(o, f)
+		out, err := Run(o, func(Answers) error { return f() })
 		if err == nil && out.OpenDashboard {
 			err = errors.New("opened")
 		}
@@ -198,5 +198,77 @@ func TestItCleansUpAfterItself(t *testing.T) {
 	log, _ := os.ReadFile(o.LogFile)
 	if s := string(log); !strings.Contains(s, "to stdout") || !strings.Contains(s, "to stderr") {
 		t.Errorf("log file: %q", s)
+	}
+}
+
+// The whole way for a person: welcome, a question, sudo's own prompt with a wrong
+// password first, and an install that needs root later without asking again.
+func TestFromWelcomeToReady(t *testing.T) {
+	bin := t.TempDir()
+	// Asks like sudo -v, remembers like sudo, and answers -n from that.
+	script := "#!/bin/sh\nif [ \"$1\" = -n ]; then [ -e " + bin + "/ok ]; exit; fi\n" +
+		"stty -echo\nprintf 'Password: '\nread p\nstty echo\n[ \"$p\" = right ] && : > " + bin + "/ok\n"
+	if err := os.WriteFile(filepath.Join(bin, "sudo"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	te, o := newTerm(t), options(t)
+	o.Welcome = true
+	o.Questions = testPages
+	o.Password = func(a Answers) []string { return []string{"Because of " + a["sites"]} }
+	var got Answers
+	done := make(chan error, 1)
+	go func() {
+		_, err := Run(o, func(a Answers) error {
+			got = a
+			feedback.Sudo("Applying system setup")
+			feedback.Start("Downloading binaries").OK("")
+			return nil
+		})
+		done <- err
+	}()
+	te.wait("to begin")
+	te.typed("\r")
+	te.wait("How should your sites open?")
+	te.typed("\x1b[B\r")
+	te.wait("Where should services run?")
+	te.typed("\r")
+	te.wait("Anything else?")
+	te.typed("\r")
+	te.wait("Because of localhost")
+	te.typed("\r")
+	te.wait("Password: ")
+	te.typed("wrong\r")
+	te.wait("try again")
+	te.typed("\r")
+	te.wait("Password: ")
+	te.typed("right\r")
+	te.wait(altOn)
+	if before := te.wait("Lerd is ready"); strings.Contains(before, altOff) {
+		t.Error("the screen stepped aside for a password sudo already had")
+	}
+	te.typed("q")
+	if err := ended(t, done); err != nil {
+		t.Fatal(err)
+	}
+	if got["sites"] != "localhost" {
+		t.Errorf("the install got %v", got)
+	}
+	if log, _ := os.ReadFile(o.LogFile); strings.Contains(string(log), "right") {
+		t.Error("the password is in the log")
+	}
+}
+
+// sudo -v wants a password when any rule does, even if another lets every command
+// through, so only running something tells.
+func TestSudoReadyWhenCommandsNeedNoPassword(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\nfor a; do [ \"$a\" = -v ] && exit 1; done\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "sudo"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if !SudoReady() {
+		t.Error("asks for a password nothing needs")
 	}
 }
