@@ -184,7 +184,7 @@ On lerd's own servers these runs only move the address. The database keeps the n
 
 A database you pick in `.lerd.yaml` still wins over the one the env names, so `lerd db:use` onto another server ends there.
 
-Running `lerd env` yourself still points the site at lerd. To keep another server for good, add it with [`lerd service external`](../usage/services.md#adding-an-external-database-server) or use [`LERD_EXTERNAL_SERVICES`](#using-your-own-service-instead-of-lerd-s-container).
+Running `lerd env` yourself, or `lerd link`, still points the site at lerd. When the server your env named is up, lerd says that nothing was copied and your data is still there, links to [moving it over](../getting-started/moving-databases.md), and prints the commands that put the site back on your server. To keep another server for good, add it with [`lerd service external`](../usage/services.md#adding-an-external-database-server) or use [`LERD_EXTERNAL_SERVICES`](#using-your-own-service-instead-of-lerd-s-container).
 
 ## Checking for drift
 

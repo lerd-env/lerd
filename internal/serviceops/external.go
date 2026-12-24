@@ -312,6 +312,35 @@ func ExternalDBReachable(e config.ExternalDB) bool {
 	return true
 }
 
+// hostPortFromContainers is a seam for tests.
+var hostPortFromContainers = podman.HostPortFromContainers
+
+// externalListenHints is the setting that has a server listen beyond 127.0.0.1,
+// keyed like externalProbes.
+var externalListenHints = map[string]string{
+	"mysql":       "set bind-address to 0.0.0.0 in its my.cnf",
+	"mariadb":     "set bind-address to 0.0.0.0 in its my.cnf",
+	"postgres":    "set listen_addresses to '*' in postgresql.conf and allow the connection in pg_hba.conf",
+	"redis":       "set bind to 0.0.0.0 in redis.conf and give it a password",
+	"meilisearch": "start it with --http-addr 0.0.0.0:<port>",
+	"mailpit":     "have it listen on 0.0.0.0, with --smtp 0.0.0.0:<port> for Mailpit",
+}
+
+// ExternalOutOfReach says why a site's container cannot reach a server on this
+// machine that lerd itself can, or nil. A server that is down, or a lerd that is
+// stopped, proves nothing about where the server listens, so neither counts.
+func ExternalOutOfReach(svc *config.CustomService) error {
+	e := *svc.External
+	if e.Host != podman.HostGateway || !ExternalDBReachable(e) {
+		return nil
+	}
+	if reached, known := hostPortFromContainers(e.Port); reached || !known {
+		return nil
+	}
+	return fmt.Errorf("%s answers on this machine, but sites whose PHP runs in a container cannot reach it on port %d. It most likely listens on 127.0.0.1 only: %s, then restart it. A firewall on this machine can block it too",
+		svc.Name, e.Port, externalListenHints[externalRole(svc.Family, config.EnvRoleOf(svc))])
+}
+
 // ExternalDBStatus is a server's status: nothing runs here to ask, so it is
 // whether the server answers.
 func ExternalDBStatus(e config.ExternalDB) string {

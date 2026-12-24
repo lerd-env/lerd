@@ -610,6 +610,7 @@ func ensureFPMQuadlets(versions []string) {
 	}
 
 	feedback.Header("Building PHP images")
+	noteUnusedPHP()
 	plan.Fill().Report(os.Stdout)
 	RunParallel(jobs) //nolint:errcheck
 }

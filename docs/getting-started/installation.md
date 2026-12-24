@@ -60,7 +60,7 @@ On Omarchy a fresh install also turns the system tray off (`lerd tray off`) and 
 1. Check that the host ports lerd binds first (HTTP 80, HTTPS 443, DNS 5300) are free
 2. Create XDG config and data directories
 3. Create the `lerd` Podman network
-4. Download static binaries: Composer, mise and the Laravel CLI
+4. Download static binaries: Composer, mise and the Laravel CLI. PHP comes with lerd too: a PHP you already have is left alone and not used for your sites
 5. Generate the local CA and trust it in your system and browser stores
 6. Write and start the `lerd-dns` and `lerd-nginx` Podman Quadlet containers
 7. Enable the `lerd-watcher` background service (auto-discovers new projects)
