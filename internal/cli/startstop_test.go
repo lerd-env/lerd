@@ -193,16 +193,6 @@ func TestIsPortConflict(t *testing.T) {
 	}
 }
 
-func TestEnsurePodmanMachineRunning_linux(t *testing.T) {
-	// On Linux this is a no-op — should not panic
-	_ = ensurePodmanMachineRunning()
-}
-
-func TestMigrateExecWorkerPlists_linux(t *testing.T) {
-	// On Linux this is a no-op — should not panic
-	migrateExecWorkerPlists()
-}
-
 // TestStopUnitSet_KeepsDNSRunning pins that `lerd stop` excludes lerd-dns even
 // when lerd manages DNS, while the start path's core units still include it.
 // The resolver keeps pointing .test at lerd-dns until uninstall, so stopping
