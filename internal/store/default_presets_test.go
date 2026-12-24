@@ -115,6 +115,44 @@ func TestRefreshDefaultPresets_KnowsWhenTheSetIsComplete(t *testing.T) {
 	}
 }
 
+// An older lerd may have installed a default whose definition this one refuses. It
+// stays a known service, or reconcile would delete its unit while it is stopped.
+func TestRefreshDefaultPresets_KeepsAnInstalledServiceItsDefinitionIsRefusedFor(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := os.MkdirAll(config.QuadletDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"newer", "retired"} {
+		if err := os.WriteFile(filepath.Join(config.QuadletDir(), "lerd-"+name+".container"), []byte(config.ManagedServiceMarker+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/index.json":
+			_, _ = w.Write([]byte(`{"services":[{"name":"newer","default":true}]}`))
+		case "/newer.yaml":
+			_, _ = w.Write([]byte("name: newer\ndefault: true\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	if err := (&Client{BaseURL: srv.URL}).RefreshDefaultPresets(true); err == nil {
+		t.Error("the refused definition went unreported")
+	}
+	if !config.DefaultPresetsCached() {
+		t.Fatal("a refused definition left the set incomplete for good")
+	}
+	if !config.IsDefaultPreset("newer") {
+		t.Error("the installed service is no longer known")
+	}
+	if config.IsDefaultPreset("retired") {
+		t.Error("a unit the store lists no default for counts as one")
+	}
+}
+
 // A definition that arrived but could not be written is as missing as one that
 // never arrived.
 func TestRefreshDefaultPresets_IsIncompleteWhenACopyCannotBeWritten(t *testing.T) {

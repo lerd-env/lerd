@@ -594,6 +594,8 @@ var (
 	defaultPresetNamesKey  string
 	defaultPresetNamesList []string
 	defaultPresetNamesSet  map[string]bool
+	// False while a default has no definition, so installed units have a say.
+	defaultPresetNamesSettled bool
 )
 
 // DefaultPresetNames returns sorted names of every preset whose YAML declares
@@ -622,10 +624,9 @@ func defaultPresetIndex() ([]string, map[string]bool) {
 	if info, err := os.Stat(dir); err == nil {
 		key += "@" + info.ModTime().String()
 	}
-	// Without the whole set the installed units count too, and those come and go
-	// without touching the cache directory, so nothing is remembered.
-	cached := DefaultPresetsCached()
-	if defaultPresetNamesSet == nil || key != defaultPresetNamesKey || !cached {
+	// Units come and go without touching the cache directory, so a list that
+	// depends on them is not remembered.
+	if defaultPresetNamesSet == nil || key != defaultPresetNamesKey || !defaultPresetNamesSettled {
 		loadDefaultPresetIndex()
 		defaultPresetNamesKey = key
 	}
@@ -655,9 +656,12 @@ func loadDefaultPresetIndex() {
 		defaultPresetNamesSet[name] = true
 		defaultPresetNamesList = append(defaultPresetNamesList, name)
 	}
-	if !DefaultPresetsCached() {
+	cached, recorded := DefaultPresetsCached(), recordedDefaultPresets()
+	defaultPresetNamesSettled = cached && !slices.ContainsFunc(recorded, func(name string) bool { return !defaultPresetNamesSet[name] })
+	if !defaultPresetNamesSettled {
 		for _, name := range ManagedServiceNames() {
-			if !defaultPresetNamesSet[name] && !CustomServiceExists(name) {
+			known := !cached || slices.Contains(recorded, name)
+			if known && !defaultPresetNamesSet[name] && !CustomServiceExists(name) {
 				defaultPresetNamesSet[name] = true
 				defaultPresetNamesList = append(defaultPresetNamesList, name)
 			}

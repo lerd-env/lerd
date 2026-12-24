@@ -16,12 +16,13 @@ func (c *Client) RefreshDefaultPresets(force bool) error {
 		return err
 	}
 	var errs []error
-	found, complete := false, true
+	var names []string
+	complete := true
 	for _, e := range idx.Services {
 		if !e.Default {
 			continue
 		}
-		found = true
+		names = append(names, e.Name)
 		if !force && config.StorePresetFresh(e.Name) {
 			continue
 		}
@@ -33,19 +34,19 @@ func (c *Client) RefreshDefaultPresets(force bool) error {
 		}
 		if err := config.SaveStorePreset(e.Name, data); err != nil {
 			errs = append(errs, fmt.Errorf("service %q: %w", e.Name, err))
-			// One this binary refuses was never installed by it, so the set it can
-			// run is still complete. A copy that could not be written is missing.
+			// Asking again will not make this binary accept one it refuses, so the
+			// set counts as complete. A copy that could not be written is missing.
 			refused := config.ValidatePresetYAML(data, e.Name) != nil
 			complete = complete && (refused || config.PresetExists(e.Name))
 			continue
 		}
 		c.fetchServiceIcon(e.Name)
 	}
-	if !found {
+	if len(names) == 0 {
 		return errors.New("the service store lists no default services")
 	}
 	if complete {
-		errs = append(errs, config.MarkDefaultPresetsCached())
+		errs = append(errs, config.MarkDefaultPresetsCached(names...))
 	}
 	return errors.Join(errs...)
 }

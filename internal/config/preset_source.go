@@ -84,12 +84,20 @@ func ManagedServiceNames() []string {
 // store cache.
 func defaultPresetsMarker() string { return filepath.Join(StorePresetsDir(), ".defaults-cached") }
 
-// MarkDefaultPresetsCached records that the whole default set has been cached.
-func MarkDefaultPresetsCached() error {
+// MarkDefaultPresetsCached records that the whole default set has been cached,
+// and which services it is made of.
+func MarkDefaultPresetsCached(names ...string) error {
 	if err := os.MkdirAll(StorePresetsDir(), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(defaultPresetsMarker(), nil, 0o644)
+	return publishStoreFile(defaultPresetsMarker(), []byte(strings.Join(names, "\n")), 0o644)
+}
+
+// recordedDefaultPresets lists the defaults as the store last named them, also
+// one whose definition was refused, damaged or deleted.
+func recordedDefaultPresets() []string {
+	data, _ := os.ReadFile(defaultPresetsMarker())
+	return strings.Fields(string(data))
 }
 
 // DefaultPresetsCached reports whether lerd holds the whole default set. Until
