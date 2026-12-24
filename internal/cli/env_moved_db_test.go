@@ -169,9 +169,13 @@ func TestExternalSiteDB(t *testing.T) {
 			t.Errorf("%q, already there: %q, want %q", current, got, want.later)
 		}
 	}
-	dir, _ := foreignDBSite(t, "DB_CONNECTION=sqlite\nDB_DATABASE=database.sqlite\n")
-	if got := externalSiteDB(site, "own", dir, "shop"); got != "shop" {
-		t.Errorf("back from SQLite: %q, want shop", got)
+	for _, file := range []string{"database.sqlite", "local.db"} {
+		dir, _ := foreignDBSite(t, "DB_CONNECTION=sqlite\nDB_DATABASE="+file+"\n")
+		for _, s := range []*config.Site{{Name: "shop"}, site} {
+			if got := externalSiteDB(s, "own", dir, "shop"); got != "shop" {
+				t.Errorf("from SQLite file %q, wired %v: %q, want shop", file, s.WiredServices, got)
+			}
+		}
 	}
 }
 

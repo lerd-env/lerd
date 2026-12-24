@@ -1695,9 +1695,9 @@ func externalSiteDB(site *config.Site, service, cwd, dbName string) string {
 	}
 	current := config.DBEndpointFor(cwd).Database
 	switch {
-	case config.ValidateDatabaseName(current) != nil:
+	case config.OnFileDB(cwd) || config.ValidateDatabaseName(current) != nil:
 		return dbName
-	case slices.Contains(site.WiredServices, service) && !config.OnFileDB(cwd):
+	case slices.Contains(site.WiredServices, service):
 		return current
 	case current == "lerd" || current == "laravel" || current == "app" || strings.Contains(current, ".sqlite"):
 		return dbName
