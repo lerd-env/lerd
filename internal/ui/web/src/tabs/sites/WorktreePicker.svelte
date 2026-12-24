@@ -92,7 +92,7 @@
     >
       <div class="max-h-72 overflow-y-auto py-1">
         {#each entries as e (e.isMain ? '__main__' : e.branch)}
-          {@const selected = e.isMain ? activeBranch === '' : e.branch === activeBranch}
+          {const selected = $derived(e.isMain ? activeBranch === '' : e.branch === activeBranch)}
           <div class="flex items-center gap-2 px-2 py-1.5 text-xs hover:bg-gray-50 dark:hover:bg-white/5 transition-colors {selected ? 'bg-lerd-red/5 dark:bg-lerd-red/10' : ''}">
             <button
               type="button"

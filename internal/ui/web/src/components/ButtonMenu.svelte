@@ -139,9 +139,9 @@
 {#if actions.length === 0}
   {''}
 {:else if actions.length === 1}
-  {@const only = actions[0]}
-  {@const tone = only.tone ?? 'secondary'}
-  {@const lead = onSettings || inline ? 'rounded-l-lg' : 'rounded-lg'}
+  {const only = $derived(actions[0])}
+  {const tone = $derived(only.tone ?? 'secondary')}
+  {const lead = $derived(onSettings || inline ? 'rounded-l-lg' : 'rounded-lg')}
   <div class="inline-flex">
     {#if only.href}
       <a
@@ -177,7 +177,7 @@
     {/if}
   </div>
 {:else}
-  {@const tone = primary.tone ?? 'secondary'}
+  {const tone = $derived(primary.tone ?? 'secondary')}
   <div bind:this={rootEl} class="relative inline-flex">
     {#if primary.href}
       <a

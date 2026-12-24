@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { tooltip } from './tooltip';
+import { tooltipAction as tooltip } from './tooltip';
 
 function mount(param: Parameters<typeof tooltip>[1]) {
   const btn = document.createElement('button');

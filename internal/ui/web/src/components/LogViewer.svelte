@@ -105,13 +105,13 @@
     </span>
     <div class="flex items-center gap-2">
       {#if terminalError}
-        <span class="text-[10px] text-red-500 truncate max-w-[16rem]" use:tooltip={terminalError}
+        <span class="text-[10px] text-red-500 truncate max-w-[16rem]" {@attach tooltip(() => terminalError)}
           >{terminalError}</span
         >
       {/if}
       <button
         onclick={clearLines}
-        use:tooltip={m.common_clear()}
+        {@attach tooltip(() => m.common_clear())}
         aria-label={m.common_clear()}
         class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
       >
@@ -124,7 +124,7 @@
       </button>
       <button
         onclick={reconnect}
-        use:tooltip={m.common_reconnect()}
+        {@attach tooltip(() => m.common_reconnect())}
         aria-label={m.common_reconnect()}
         class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
       >
@@ -138,7 +138,7 @@
       </button>
       <button
         onclick={followInTerminal}
-        use:tooltip={m.common_followInTerminal()}
+        {@attach tooltip(() => m.common_followInTerminal())}
         aria-label={m.common_followInTerminal()}
         class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
       >

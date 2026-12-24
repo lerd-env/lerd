@@ -9,8 +9,8 @@ function mount(scrollWidth: number, clientWidth: number) {
   document.body.appendChild(host);
   Object.defineProperty(text, 'scrollWidth', { value: scrollWidth });
   Object.defineProperty(text, 'clientWidth', { value: clientWidth });
-  const handle = marquee(text);
-  return { host, text, handle };
+  const destroy = marquee()(text);
+  return { host, text, destroy };
 }
 
 afterEach(() => {
@@ -56,14 +56,14 @@ describe('marquee action', () => {
     document.body.appendChild(card);
     Object.defineProperty(text, 'scrollWidth', { value: 300 });
     Object.defineProperty(text, 'clientWidth', { value: 180 });
-    marquee(text, 'button');
+    marquee('button')(text);
     card.dispatchEvent(new MouseEvent('mouseenter'));
     expect(text.classList.contains('lerd-marquee')).toBe(true);
   });
 
   it('stops listening once destroyed', () => {
-    const { host, text, handle } = mount(300, 180);
-    handle.destroy();
+    const { host, text, destroy } = mount(300, 180);
+    destroy();
     host.dispatchEvent(new MouseEvent('mouseenter'));
     expect(text.classList.contains('lerd-marquee')).toBe(false);
   });

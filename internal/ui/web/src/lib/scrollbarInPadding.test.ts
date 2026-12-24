@@ -16,7 +16,7 @@ describe('scrollbarInPadding', () => {
   // A classic 10px bar comes out of the right padding, so the content keeps its place.
   it('takes a vertical bar out of the right padding', () => {
     const el = box({ offsetW: 400, clientW: 390, style: { paddingRight: '16px' } });
-    scrollbarInPadding(el, 'y');
+    scrollbarInPadding('y')(el);
     expect(el.style.scrollbarGutter).toBe('stable');
     expect(el.style.paddingRight).toBe('6px');
   });
@@ -24,7 +24,7 @@ describe('scrollbarInPadding', () => {
   // The sideways bar sits in the gap below the row instead of growing it.
   it('gives a horizontal bar and its padding back to the gap below', () => {
     const el = box({ offsetH: 60, clientH: 50, style: { paddingBottom: '6px' } });
-    scrollbarInPadding(el, 'x');
+    scrollbarInPadding('x')(el);
     expect(el.style.overflowX).toBe('scroll');
     expect(el.style.marginBottom).toBe('-16px');
   });
@@ -32,7 +32,7 @@ describe('scrollbarInPadding', () => {
   // macOS overlay bars take no room, so nothing is taken back.
   it('leaves spacing alone when the bar floats', () => {
     const el = box({ offsetW: 400, clientW: 400, style: { paddingRight: '16px' } });
-    scrollbarInPadding(el, 'y');
+    scrollbarInPadding('y')(el);
     expect(el.style.paddingRight).toBe('16px');
   });
 
@@ -48,7 +48,7 @@ describe('scrollbarInPadding', () => {
     let clientW = 400;
     const el = box({ offsetW: 400, style: { paddingRight: '16px' } });
     Object.defineProperty(el, 'clientWidth', { get: () => clientW });
-    scrollbarInPadding(el, 'y');
+    scrollbarInPadding('y')(el);
     expect(el.style.paddingRight).toBe('16px');
 
     clientW = 390;

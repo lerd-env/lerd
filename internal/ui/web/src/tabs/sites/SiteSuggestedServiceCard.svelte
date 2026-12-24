@@ -73,7 +73,7 @@
   <span
     class="flex min-w-0 flex-1 items-center gap-2.5 opacity-60 grayscale group-hover:opacity-100 group-hover:grayscale-0 transition"
     data-testid="suggested-identity"
-    use:tooltip={why}
+    {@attach tooltip(() => why)}
   >
     <ServiceIcon {name} compact />
     <span class="min-w-0 flex-1">
@@ -88,7 +88,7 @@
   <button
     type="button"
     disabled={busy}
-    use:tooltip={m.sites_suggestedService_add({ name: serviceLabel(name) })}
+    {@attach tooltip(() => m.sites_suggestedService_add({ name: serviceLabel(name) }))}
     aria-label={m.sites_suggestedService_add({ name: serviceLabel(name) })}
     onclick={() => act('service:add')}
     class="shrink-0 flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"

@@ -55,6 +55,6 @@
     {/if}
   {/snippet}
   {#if error}
-    <p class="mt-1 text-xs text-red-500 break-words" use:tooltip={error}>{error}</p>
+    <p class="mt-1 text-xs text-red-500 break-words" {@attach tooltip(() => error)}>{error}</p>
   {/if}
 </VersionRow>

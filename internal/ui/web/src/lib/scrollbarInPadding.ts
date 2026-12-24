@@ -1,12 +1,10 @@
-import type { Action } from 'svelte/action';
-
 // scrollbarInPadding makes a scroll area's bar live in space that already
 // exists, so showing it never adds a gap. A classic bar's size is only known at
 // runtime (0 for macOS overlay bars, and 0 while the area is hidden), so it is
 // re-measured on every resize, always from the padding the area started with:
 // a vertical bar comes out of the right padding, a horizontal one hands its
 // height and the row's bottom padding back to whatever sits below.
-export const scrollbarInPadding: Action<HTMLElement, 'x' | 'y'> = (node, axis = 'y') => {
+export const scrollbarInPadding = (axis: 'x' | 'y' = 'y') => (node: HTMLElement): (() => void) | undefined => {
   const style = getComputedStyle(node);
   const px = (v: string) => parseFloat(v || '0');
   if (axis === 'y') node.style.scrollbarGutter = 'stable';
@@ -27,5 +25,5 @@ export const scrollbarInPadding: Action<HTMLElement, 'x' | 'y'> = (node, axis = 
   if (typeof ResizeObserver === 'undefined') return;
   const observer = new ResizeObserver(apply);
   observer.observe(node);
-  return { destroy: () => observer.disconnect() };
+  return () => observer.disconnect();
 };

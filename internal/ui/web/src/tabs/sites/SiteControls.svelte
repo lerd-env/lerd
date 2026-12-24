@@ -400,7 +400,7 @@
 
 <div class="shrink-0">
   <div class="flex items-center gap-3">
-  <div class="flex items-center gap-3 overflow-x-auto scrollbar-autohide pb-1.5 flex-1 min-w-0" use:scrollbarInPadding={'x'}>
+  <div class="flex items-center gap-3 overflow-x-auto scrollbar-autohide pb-1.5 flex-1 min-w-0" {@attach scrollbarInPadding('x')}>
     {#if site.container_build_failed}
       <span
         title={m.sites_controls_buildFailedHint()}
@@ -494,7 +494,7 @@
     {/if}
 
     {#if activeWorktreeBranch}
-      {@const wtWorkers = (activeWorktree?.framework_workers || []).filter((w) => shown(w.name))}
+      {const wtWorkers = $derived((activeWorktree?.framework_workers || []).filter((w) => shown(w.name)))}
       {#if wtWorkers.length === 0}
         <span
           class="text-[11px] text-gray-500 dark:text-gray-400 italic"
@@ -504,7 +504,7 @@
         </span>
       {:else}
         {#each wtWorkers as w (w.name)}
-          {@const c = ctl('worker:' + w.name, w.name, w.running, w.failing, () => toggleWorker(site, w, activeWorktreeBranch))}
+          {const c = $derived(ctl('worker:' + w.name, w.name, w.running, w.failing, () => toggleWorker(site, w, activeWorktreeBranch)))}
           <WorkerControl
             label={w.label || w.name}
             {...c}
@@ -516,7 +516,7 @@
       {/if}
     {:else}
       {#if site.has_queue_worker && shown('queue')}
-        {@const c = ctl('queue', 'queue', site.queue_running, site.queue_failing, () => toggleQueue(site))}
+        {const c = $derived(ctl('queue', 'queue', site.queue_running, site.queue_failing, () => toggleQueue(site)))}
         <WorkerControl
           label={m.sites_controls_queue()}
           {...c}
@@ -529,7 +529,7 @@
       {/if}
 
       {#if site.has_horizon && shown('horizon')}
-        {@const c = ctl('horizon', 'horizon', site.horizon_running, site.horizon_failing, () => toggleHorizon(site))}
+        {const c = $derived(ctl('horizon', 'horizon', site.horizon_running, site.horizon_failing, () => toggleHorizon(site)))}
         <HorizonControl
           running={c.running}
           failing={c.failing}
@@ -544,7 +544,7 @@
       {/if}
 
       {#if site.has_schedule_worker && shown('schedule')}
-        {@const c = ctl('schedule', 'schedule', site.schedule_running, site.schedule_failing, () => toggleSchedule(site))}
+        {const c = $derived(ctl('schedule', 'schedule', site.schedule_running, site.schedule_failing, () => toggleSchedule(site)))}
         <WorkerControl
           label={m.sites_controls_schedule()}
           {...c}
@@ -555,7 +555,7 @@
       {/if}
 
       {#if site.has_reverb && shown('reverb')}
-        {@const c = ctl('reverb', 'reverb', site.reverb_running, site.reverb_failing, () => toggleReverb(site))}
+        {const c = $derived(ctl('reverb', 'reverb', site.reverb_running, site.reverb_failing, () => toggleReverb(site)))}
         <WorkerControl
           label={m.sites_controls_reverb()}
           {...c}
@@ -578,9 +578,9 @@
       {/if}
 
       {#each (site.framework_workers || []).filter((w) => shown(w.name)) as w (w.name)}
-        {@const isVite = w.name === 'vite'}
-        {@const shortLabel = isVite ? m.sites_controls_vite() : w.label || w.name}
-        {@const c = ctl('worker:' + w.name, w.name, w.running, w.failing, () => toggleWorker(site, w))}
+        {const isVite = $derived(w.name === 'vite')}
+        {const shortLabel = $derived(isVite ? m.sites_controls_vite() : w.label || w.name)}
+        {const c = $derived(ctl('worker:' + w.name, w.name, w.running, w.failing, () => toggleWorker(site, w)))}
         <WorkerControl
           label={shortLabel}
           {...c}
@@ -601,7 +601,7 @@
       {/each}
 
       {#each instance ? [] : site.plugin_processes || [] as p (p.name)}
-        {@const label = p.label || p.name}
+        {const label = $derived(p.label || p.name)}
         <WorkerControl
           {label}
           running={Boolean(p.running)}

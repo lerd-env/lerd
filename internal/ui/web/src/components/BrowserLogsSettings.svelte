@@ -83,8 +83,8 @@
 </script>
 
 {#if s}
-  {@const cur = s}
-  {@const locked = saving}
+  {const cur = $derived(s)}
+  {const locked = $derived(saving)}
   <div class="max-h-[70vh] overflow-y-auto">
     <div class="px-5 py-3 flex items-center gap-3">
       <span class="flex-1 text-sm text-gray-700 dark:text-gray-300">{m.browser_settings_enabled()}</span>
@@ -108,7 +108,7 @@
             <span class={CAPTION}>{m.browser_settings_network()}</span>
             <div class="flex flex-wrap gap-1.5">
               {#each [['4xx', '4xx'], ['5xx', '5xx'], ['failed', m.browser_settings_noResponse()]] as [cls, label] (cls)}
-                {@const on = cur.network.includes(cls)}
+                {const on = $derived(cur.network.includes(cls))}
                 <button type="button" aria-pressed={on} disabled={locked} onclick={() => save({ ...cur, network: toggleIn(cur.network, cls, !on) })} class="text-xs font-mono rounded-md border px-2.5 py-1 {on ? PILL_ON : PILL_OFF}">{label}</button>
               {/each}
             </div>

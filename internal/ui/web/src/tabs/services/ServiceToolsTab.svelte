@@ -32,7 +32,7 @@
   {:else}
     <div class="flex flex-wrap gap-3">
       {#each shims as shim (shim.tool)}
-        {@const managedElsewhere = Boolean(shim.owner && shim.owner !== svc.name)}
+        {const managedElsewhere = $derived(Boolean(shim.owner && shim.owner !== svc.name))}
         <div
           class="rounded-xl border border-gray-200 dark:border-lerd-border bg-white dark:bg-lerd-card px-4 py-3 min-w-[150px] flex flex-col gap-2"
         >

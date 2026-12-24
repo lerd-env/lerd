@@ -147,7 +147,7 @@
       {/if}
     {/snippet}
     {#snippet group(g)}
-      {@const ev0 = g.rows[0].event}
+      {const ev0 = $derived(g.rows[0].event)}
         <section class="mb-4">
           <header class="flex items-center gap-2 mb-1 sticky top-0 bg-gray-50 dark:bg-lerd-bg py-1 -mx-3 px-3 z-1">
             {#if !pinned}<LensGroupLabel label={groupLabel(ev0, scoped)} />{/if}
@@ -155,9 +155,9 @@
             <span class="text-xs text-gray-400 whitespace-nowrap">{g.count}</span>
           </header>
           {#each g.rows as row (row.event.id)}
-            {@const ev = row.event}
-            {@const d = (ev.data ?? {}) as Record<string, any>}
-            {@const b = badge(d)}
+            {const ev = $derived(row.event)}
+            {const d = $derived((ev.data ?? {}) as Record<string, any>)}
+            {const b = $derived(badge(d))}
             <div class="rounded-sm border border-gray-200 dark:border-lerd-border bg-white dark:bg-lerd-card mb-1.5 overflow-hidden">
               <button type="button" class="w-full text-left px-2.5 py-1.5 flex items-start gap-2 hover:bg-gray-50 dark:hover:bg-white/5" onclick={() => toggleRow(ev.id)}>
                 <span class="flex-1 break-all text-xs text-gray-800 dark:text-gray-200 font-mono">{d.message}</span>

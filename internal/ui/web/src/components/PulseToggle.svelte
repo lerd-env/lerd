@@ -20,7 +20,7 @@
 <button
   type="button"
   aria-label={title}
-  use:tooltip={title ?? ''}
+  {@attach tooltip(() => title ?? '')}
   {onclick}
   disabled={busy}
   aria-pressed={enabled}

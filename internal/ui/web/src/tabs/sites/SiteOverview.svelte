@@ -59,7 +59,7 @@
   </h3>
 {/snippet}
 
-<div class="flex-1 min-h-0 overflow-y-auto scrollbar-autohide p-4 space-y-4 @container" use:scrollbarInPadding={'y'}>
+<div class="flex-1 min-h-0 overflow-y-auto scrollbar-autohide p-4 space-y-4 @container" {@attach scrollbarInPadding('y')}>
   <section>
     <div class="mb-2.5 flex items-center justify-between gap-3">
       <h3 class="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">

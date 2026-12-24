@@ -81,7 +81,7 @@
 <button
   type="button"
   {disabled}
-  use:tooltip={title}
+  {@attach tooltip(() => title)}
   {onclick}
   class="inline-flex items-center gap-1.5 h-7 px-2.5 whitespace-nowrap {rounding} border border-gray-200 dark:border-lerd-border transition-colors text-xs font-medium text-gray-700 dark:text-gray-200 disabled:opacity-50 disabled:cursor-not-allowed {tintClass}"
 >

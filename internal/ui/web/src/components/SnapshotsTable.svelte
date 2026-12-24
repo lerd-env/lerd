@@ -303,7 +303,7 @@
                       type="button"
                       onclick={() => toggleKeep(row)}
                       disabled={Boolean(busy)}
-                      use:tooltip={row.snap.kept ? m.databases_snapshotRelease() : m.databases_snapshotKeep()}
+                      {@attach tooltip(() => row.snap.kept ? m.databases_snapshotRelease() : m.databases_snapshotKeep())}
                       aria-label={row.snap.kept ? m.databases_snapshotRelease() : m.databases_snapshotKeep()}
                       aria-pressed={Boolean(row.snap.kept)}
                       class="flex items-center justify-center w-7 h-7 rounded-md transition-colors {row.snap.kept
@@ -315,7 +315,7 @@
                   {/if}
                   <a
                     href={snapshotExportUrl(row.service, row.database, row.snap.name)}
-                    use:tooltip={m.databases_export()}
+                    {@attach tooltip(() => m.databases_export())}
                     aria-label={m.databases_export()}
                     class="flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
                   >
@@ -325,7 +325,7 @@
                     type="button"
                     onclick={() => (pending = { kind: 'restore', rows: [row] })}
                     disabled={Boolean(busy)}
-                    use:tooltip={m.databases_restore()}
+                    {@attach tooltip(() => m.databases_restore())}
                     aria-label={m.databases_restore()}
                     class="flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
                   >
@@ -335,7 +335,7 @@
                     type="button"
                     onclick={() => (pending = { kind: 'remove', rows: [row] })}
                     disabled={Boolean(busy)}
-                    use:tooltip={m.databases_delete()}
+                    {@attach tooltip(() => m.databases_delete())}
                     aria-label={m.databases_delete()}
                     class="flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-red-500 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
                   >
@@ -354,7 +354,7 @@
 </SettingsCard>
 
 {#if pending}
-  {@const restoring = pending.kind === 'restore'}
+  {const restoring = $derived(pending.kind === 'restore')}
   <Modal
     open
     title={restoring ? m.databases_restore() : m.databases_delete()}

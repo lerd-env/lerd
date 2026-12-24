@@ -32,7 +32,7 @@
       ? 'hover:text-gray-600 dark:hover:text-gray-300'
       : 'text-lerd-red'} {short ? 'min-w-0 truncate' : 'break-all'}"
     onclick={() => openInEditor(file, line ?? 1)}
-    use:tooltip={short ? `${m.queries_openInEditor()} — ${reference}` : m.queries_openInEditor()}
+    {@attach tooltip(() => short ? `${m.queries_openInEditor()} — ${reference}` : m.queries_openInEditor())}
   >{shown}{#if line}:{line}{/if}</button>
   <CopyButton
     text={reference}

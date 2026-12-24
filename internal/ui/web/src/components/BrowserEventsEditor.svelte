@@ -84,7 +84,7 @@
         </button>
       </div>
     {:else}
-      {@const bad = typedBad(draft)}
+      {const bad = $derived(typedBad(draft))}
       <div class="flex items-center gap-2">
         <div class="flex-1 min-w-0 grid grid-cols-3 gap-1.5">
           <input aria-label={m.browser_settings_eventName()} bind:value={draft.event} disabled={saving} onkeydown={(e) => onkey(e, saveEdit, () => (editIndex = -1))} class="{INPUT} {draft.event !== '' && !EVENT_RE.test(draft.event) ? BAD : OK}" />

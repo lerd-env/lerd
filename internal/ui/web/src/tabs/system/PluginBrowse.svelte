@@ -172,7 +172,7 @@
 </div>
 
 {#if open}
-  {@const e = open}
+  {const e = $derived(open)}
   <PluginDetailModal
     name={e.name}
     description={e.description}

@@ -214,10 +214,10 @@
   {:else}
     <div>
       {#each groups as g, idx (g.key)}
-        {@const counts = countsFor(g)}
-        {@const fws = frameworksIn(g)}
-        {@const mixed = fws.length > 1}
-        {@const open = openState[g.key] ?? counts.down > 0}
+        {const counts = $derived(countsFor(g))}
+        {const fws = $derived(frameworksIn(g))}
+        {const mixed = $derived(fws.length > 1)}
+        {const open = $derived(openState[g.key] ?? counts.down > 0)}
         <div class={idx > 0 ? 'mt-2 pt-2 border-t border-gray-100 dark:border-lerd-border' : ''}>
           <button
             type="button"
@@ -252,9 +252,9 @@
           </button>
           <div class="mt-1 {open ? '' : 'hidden'}">
             {#each g.running as item (item.name)}
-              {@const name = workerSiteName(item)}
-              {@const failing = isItemFailing(item)}
-              {@const error = errorFor(item)}
+              {const name = $derived(workerSiteName(item))}
+              {const failing = $derived(isItemFailing(item))}
+              {const error = $derived(errorFor(item))}
               <button
                 type="button"
                 onclick={() => jumpToSite(item)}
@@ -302,7 +302,7 @@
 
   {#snippet footer()}
     {#if $unhealthyWorkers.length > 0}
-      {@const pct = $healTotalCount > 0 ? Math.round(($healDoneCount / $healTotalCount) * 100) : 0}
+      {const pct = $derived($healTotalCount > 0 ? Math.round(($healDoneCount / $healTotalCount) * 100) : 0)}
       <button
         onclick={onHeal}
         disabled={$healLoading}

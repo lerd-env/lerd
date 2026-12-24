@@ -17,7 +17,7 @@
   type="button"
   {disabled}
   {onclick}
-  use:tooltip={label}
+  {@attach tooltip(() => label)}
   aria-label={label}
   class="absolute -top-[7px] -right-[7px] z-10 flex items-center justify-center w-4.5 h-4.5 rounded-full border border-gray-300 dark:border-white/25 bg-white dark:bg-lerd-card text-gray-600 dark:text-gray-100 shadow opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-lerd-red hover:border-lerd-red hover:text-white transition duration-300 disabled:opacity-50"
 >

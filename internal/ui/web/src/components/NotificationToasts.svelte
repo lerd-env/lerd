@@ -45,7 +45,7 @@
     : 'bottom-3'}"
 >
   {#each $inAppNotifications as n (n.id)}
-    {@const severity = notificationSeverity(n.kind, n.failed)}
+    {const severity = $derived(notificationSeverity(n.kind, n.failed))}
     <div
       role={severity === 'info' ? undefined : 'alert'}
       class="rounded-lg border border-l-4 bg-white/90 dark:bg-lerd-card/90 backdrop-blur-md shadow-2xl {severity ===

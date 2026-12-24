@@ -59,8 +59,7 @@
   bind:this={root}
   role="group"
   data-expanded={expanded}
-  class="cells"
-  class:expanded
+  class={['cells', { expanded }]}
   style="width: {width}px"
   onpointerenter={enter}
   onpointerleave={() => (hovered = false)}
@@ -97,7 +96,7 @@
     <button
       type="button"
       onclick={a.onclick}
-      use:tooltip={{ label: anyOpen ? '' : a.label, placement: 'top', anchor: slots[i] }}
+      {@attach tooltip(() => ({ label: anyOpen ? '' : a.label, placement: 'top', anchor: slots[i] }))}
       aria-label={a.label}
       aria-haspopup={a.menu ? 'menu' : undefined}
       aria-expanded={a.open}

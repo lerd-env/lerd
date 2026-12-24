@@ -263,7 +263,7 @@
       {/if}
     {/snippet}
     {#snippet group(g)}
-      {@const ev0 = g.rows[0].event}
+      {const ev0 = $derived(g.rows[0].event)}
         <section class="mb-4">
           <header class="flex items-center gap-2 mb-1 sticky top-0 bg-gray-50 dark:bg-lerd-bg py-1 -mx-3 px-3 z-1">
             {#if ev0.ctx.worker}<span class="text-[10px] font-semibold uppercase tracking-wide rounded-sm px-1.5 py-0.5 bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300 shrink-0">{m.queries_worker_badge()}</span>{/if}
@@ -272,8 +272,8 @@
             <span class="text-xs text-gray-400 whitespace-nowrap">{g.count}</span>
           </header>
           {#each g.rows as row (row.event.id)}
-            {@const ev = row.event}
-            {@const d = (ev.data ?? {}) as Record<string, any>}
+            {const ev = $derived(row.event)}
+            {const d = $derived((ev.data ?? {}) as Record<string, any>)}
             <div data-event-id={ev.id} class="rounded-sm border border-gray-200 dark:border-lerd-border bg-white dark:bg-lerd-card mb-1.5 overflow-hidden">
               <button type="button" class="w-full text-left px-2.5 py-1.5 flex items-start gap-2 hover:bg-gray-50 dark:hover:bg-white/5" onclick={() => toggleRow(ev.id)}>
                 <span class="flex-1 break-all text-xs text-gray-800 dark:text-gray-200">
@@ -299,15 +299,15 @@
                 </span>
               </button>
               {#if rows.expanded[ev.id]}
-                {@const full = (rows.details[ev.id]?.data ?? {}) as Record<string, any>}
+                {const full = $derived((rows.details[ev.id]?.data ?? {}) as Record<string, any>)}
                 <div class="px-2.5 pb-2 pt-1 border-t border-gray-100 dark:border-lerd-border/50 text-[11px] space-y-1.5">
                   {#if wireKind === 'job' && d.exception}<div class="text-rose-600 dark:text-rose-400 break-all">{d.exception}</div>{/if}
                   {#if wireKind === 'job'}
-                    {@const bits = [
+                    {const bits = $derived([
                       d.connection ?? '',
                       d.queue ? `${m.jobs_queue()}: ${d.queue}` : '',
                       d.attempts ? `${m.jobs_attempts()}: ${d.attempts}` : ''
-                    ].filter(Boolean)}
+                    ].filter(Boolean))}
                     {#if bits.length}<div class="text-gray-400">{bits.join(' · ')}</div>{/if}
                   {/if}
                   {#if wireKind === 'cache' && d.store}<div class="text-gray-400">store: {d.store}</div>{/if}
@@ -333,7 +333,7 @@
                     </div>
                   {/if}
                   {#if wireKind === 'job'}
-                    {@const payload = d.payload}
+                    {const payload = $derived(d.payload)}
                     {#if payload && Object.keys(payload).length}
                       <div>
                         <div class="text-gray-400 mb-0.5">{m.jobs_payload()}</div>

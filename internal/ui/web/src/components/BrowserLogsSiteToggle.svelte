@@ -40,7 +40,7 @@
   disabled={busy}
   aria-label={m.debug_tab_browser()}
   aria-pressed={on}
-  use:tooltip={title}
+  {@attach tooltip(() => title)}
   class="{cls} w-8 h-8 items-center justify-center rounded-md transition-colors disabled:opacity-50 {on
     ? 'text-emerald-500 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'
     : 'text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5'}"

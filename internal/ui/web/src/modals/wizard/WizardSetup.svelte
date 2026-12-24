@@ -36,7 +36,7 @@
   {:else}
     <div class="space-y-1">
       {#each steps.filter((s) => selected.includes(s.label)) as step (step.label)}
-        {@const result = outcome(step.label)}
+        {const result = $derived(outcome(step.label))}
         <div class="flex items-center gap-2 text-sm">
           {#if result?.ok}
             <Icon name="check" class="w-4 h-4 text-emerald-500 shrink-0" />

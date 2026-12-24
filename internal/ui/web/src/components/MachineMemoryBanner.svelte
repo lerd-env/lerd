@@ -66,6 +66,6 @@
 
 <!-- The banner stack is centred with a transform, which would pin a fixed modal to it.
      z-70 keeps the modal above that stack (z-60) once it moves to <body>. -->
-<div use:portal class="relative z-70">
+<div {@attach portal} class="relative z-70">
   <MachineResizeModal open={confirming} gb={targetGB} onclose={() => (confirming = false)} />
 </div>

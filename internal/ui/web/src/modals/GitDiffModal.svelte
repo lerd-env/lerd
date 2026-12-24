@@ -182,7 +182,7 @@
         type="button"
         onclick={() => (filesHidden = !filesHidden)}
         class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-        use:tooltip={filesHidden ? m.gitDiff_showFiles() : m.gitDiff_hideFiles()}
+        {@attach tooltip(() => filesHidden ? m.gitDiff_showFiles() : m.gitDiff_hideFiles())}
         aria-label={filesHidden ? m.gitDiff_showFiles() : m.gitDiff_hideFiles()}
         aria-pressed={!filesHidden}
       >
@@ -210,9 +210,9 @@
         {#each groups ?? [] as g (g.key)}
           {#if g.files.length > 0}
             {#if g.label}
-              {@const all = g.key === 'staged' ? m.gitDiff_unstageAll() : m.gitDiff_stageAll()}
-              {@const added = g.files.reduce((n, f) => n + (f.added ?? 0), 0)}
-              {@const removed = g.files.reduce((n, f) => n + (f.removed ?? 0), 0)}
+              {const all = $derived(g.key === 'staged' ? m.gitDiff_unstageAll() : m.gitDiff_stageAll())}
+              {const added = $derived(g.files.reduce((n, f) => n + (f.added ?? 0), 0))}
+              {const removed = $derived(g.files.reduce((n, f) => n + (f.removed ?? 0), 0))}
               <!-- Label and totals share a baseline: the totals' system mono font differs per
                    browser, so centring their boxes leaves the digits off by a pixel or two. -->
               <div class="flex items-baseline gap-1.5 pl-4 pr-2 pt-2 pb-1">
@@ -231,7 +231,7 @@
                     type="button"
                     onclick={() => toggleStage(g.key, g.files.map((f) => f.path))}
                     class="sticky right-2 self-center -translate-y-px p-0.5 rounded-sm text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                    use:tooltip={all}
+                    {@attach tooltip(() => all)}
                     aria-label="{all} {g.label}"
                   >
                     <Icon name={g.key === 'staged' ? 'minus' : 'plus'} class="w-3.5 h-3.5" />
@@ -240,9 +240,9 @@
               </div>
             {/if}
             {#each fileTreeRows(g.files, (dir) => !!collapsed[`${g.key}:${dir}`]) as row (row.kind + row.path)}
-              {@const indent = `padding-left: ${1 + row.depth * 0.75}rem`}
+              {const indent = $derived(`padding-left: ${1 + row.depth * 0.75}rem`)}
               {#if row.kind === 'dir'}
-                {@const key = `${g.key}:${row.path}`}
+                {const key = $derived(`${g.key}:${row.path}`)}
                 <button
                   type="button"
                   onclick={() => (collapsed[key] = !collapsed[key])}
@@ -254,9 +254,9 @@
                   {row.label}
                 </button>
               {:else}
-              {@const f = row.file}
-              {@const active = selected?.group === g.key && selected.file === f.path}
-              {@const staging = g.key === 'staged' ? m.gitDiff_unstage() : m.gitDiff_stage()}
+              {const f = $derived(row.file)}
+              {const active = $derived(selected?.group === g.key && selected.file === f.path)}
+              {const staging = $derived(g.key === 'staged' ? m.gitDiff_unstage() : m.gitDiff_stage())}
               <div class="group flex items-center {active
                 ? 'bg-gray-100 dark:bg-white/10 text-gray-900 dark:text-white'
                 : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5'}">
@@ -281,7 +281,7 @@
                         type="button"
                         onclick={() => toggleStage(g.key, [f.path])}
                         class="p-0.5 rounded-sm text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                        use:tooltip={staging}
+                        {@attach tooltip(() => staging)}
                         aria-label="{staging} {f.path}"
                       >
                         <Icon name={g.key === 'staged' ? 'minus' : 'plus'} class="w-3.5 h-3.5" />

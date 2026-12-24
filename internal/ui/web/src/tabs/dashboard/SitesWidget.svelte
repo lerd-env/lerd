@@ -53,8 +53,8 @@
   {:else}
     <div class="space-y-1.5">
       {#each layout.sections as section (section.workspace)}
-        {@const key = section.workspace}
-        {@const collapsed = key !== UNGROUPED && $workspaceCollapse.includes(key)}
+        {const key = $derived(section.workspace)}
+        {const collapsed = $derived(key !== UNGROUPED && $workspaceCollapse.includes(key))}
         {#if key !== UNGROUPED && section.groups.length > 0}
           {#snippet hideToggle()}<WorkspaceHideToggle workspace={key} />{/snippet}
           <SitesSectionHeader

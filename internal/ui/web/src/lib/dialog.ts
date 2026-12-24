@@ -8,7 +8,7 @@ function focusables(node: HTMLElement): HTMLElement[] {
 // Keeps keyboard focus inside an open modal: focus moves in on open, Tab wraps
 // at either end instead of wandering into the page behind the backdrop, and the
 // control that opened it gets focus back on close.
-export function dialog(node: HTMLElement) {
+export function dialog(node: HTMLElement): () => void {
   const opener = document.activeElement as HTMLElement | null;
   // A form modal starts in its first field rather than on the header's close button.
   if (!node.contains(document.activeElement)) {
@@ -29,10 +29,8 @@ export function dialog(node: HTMLElement) {
   }
 
   node.addEventListener('keydown', onKey);
-  return {
-    destroy() {
-      node.removeEventListener('keydown', onKey);
-      if (opener?.isConnected) opener.focus();
-    }
+  return () => {
+    node.removeEventListener('keydown', onKey);
+    if (opener?.isConnected) opener.focus();
   };
 }

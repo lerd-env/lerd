@@ -278,7 +278,7 @@
   <button
     type="button"
     onclick={(e) => { e.stopPropagation(); onclick(); }}
-    use:tooltip={m.sites_timing_removeRow()}
+    {@attach tooltip(() => m.sites_timing_removeRow())}
     aria-label={m.sites_timing_removeRow()}
     class="shrink-0 w-6 h-6 flex items-center justify-center rounded text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
   >
@@ -291,7 +291,7 @@
     <button
       type="button"
       onclick={(e) => { e.stopPropagation(); inspectRoute(routeKey); }}
-      use:tooltip={m.sites_timing_inspectRoute()}
+      {@attach tooltip(() => m.sites_timing_inspectRoute())}
       aria-label={m.sites_timing_inspectRoute()}
       class="shrink-0 w-6 h-6 flex items-center justify-center rounded text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
     >
@@ -320,7 +320,7 @@
       <button
         type="button"
         onclick={() => (excludesOpen = true)}
-        use:tooltip={m.sites_timing_excludedManage()}
+        {@attach tooltip(() => m.sites_timing_excludedManage())}
         aria-label={m.sites_timing_excludedManage()}
         class="relative shrink-0 w-6 h-6 flex items-center justify-center rounded text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
       >
@@ -358,7 +358,8 @@
         <div class="text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-3">{m.sites_timing_responseTime()}</div>
         <div class="flex items-end gap-1.5 h-24">
           {#each data.distribution as b, i (i)}
-            <div class="flex-1 flex flex-col items-center justify-end h-full gap-1" use:tooltip={`${b.count} · ${bucketLabel(b, i, data.distribution)}`}>
+            {const tip = $derived(`${b.count} · ${bucketLabel(b, i, data.distribution)}`)}
+            <div class="flex-1 flex flex-col items-center justify-end h-full gap-1" {@attach tooltip(() => tip)}>
               <div class="w-full rounded-t-sm {SEV_BG[bucketSev(b.upper_millis)]}" style="height:{Math.max(2, (b.count / histMax) * 100)}%"></div>
               <div class="text-[8px] text-gray-500 dark:text-gray-400 leading-none">{bucketLabel(b, i, data.distribution)}</div>
             </div>
@@ -410,16 +411,16 @@
         {#each slowest as r (r.method + r.route)}
           <div class="flex items-center gap-2">
             {#if r.slowest?.rid || r.slowest?.profile_key}
-              {@const slow = r.slowest}
+              {const slow = $derived(r.slowest)}
               <button type="button" onclick={() => (inspecting = { ...slow, method: r.method, route: r.route, cold: false })}
-                use:tooltip={m.sites_timing_openSlowest({ ms: fmtMs(slow.millis) })} aria-label={m.sites_timing_openSlowest({ ms: fmtMs(slow.millis) })}
+                {@attach tooltip(() => m.sites_timing_openSlowest({ ms: fmtMs(slow.millis) }))} aria-label={m.sites_timing_openSlowest({ ms: fmtMs(slow.millis) })}
                 class="{slowRowClass} text-left group">
                 {@render slowRow(r, true)}
               </button>
             {:else if r.slowest}
               <!-- Nothing of the request is left to open, so say why instead; a button so keyboard focus reaches the tooltip. -->
-              {@const why = $debugCaptureEnabled ? m.sites_timing_slowestNotKept() : m.sites_timing_slowestCaptureOff()}
-              <button type="button" aria-disabled="true" class="{slowRowClass} text-left cursor-default" use:tooltip={why} aria-label={why}>{@render slowRow(r, false)}</button>
+              {const why = $derived($debugCaptureEnabled ? m.sites_timing_slowestNotKept() : m.sites_timing_slowestCaptureOff())}
+              <button type="button" aria-disabled="true" class="{slowRowClass} text-left cursor-default" {@attach tooltip(() => why)} aria-label={why}>{@render slowRow(r, false)}</button>
             {:else}
               <div class={slowRowClass}>{@render slowRow(r, false)}</div>
             {/if}
@@ -429,7 +430,7 @@
                   type="button"
                   onclick={() => profileRoute(r)}
                   disabled={arming || !routeUrl(r)}
-                  use:tooltip={routeUrl(r) ? m.sites_reqstats_profile() : m.sites_reqstats_profileOnly()}
+                  {@attach tooltip(() => routeUrl(r) ? m.sites_reqstats_profile() : m.sites_reqstats_profileOnly())}
                   aria-label={routeUrl(r) ? m.sites_reqstats_profile() : m.sites_reqstats_profileOnly()}
                   class="shrink-0 w-6 h-6 flex items-center justify-center rounded text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-40 disabled:hover:text-gray-500 disabled:hover:bg-transparent"
                 >
@@ -505,7 +506,7 @@
               <span class="shrink-0 font-mono text-[9px] font-semibold px-1 py-0.5 rounded {methClass(r.method)}">{r.method}</span>
               <span class="font-mono text-gray-700 dark:text-gray-200 truncate flex-1 min-w-0">{r.uri}</span>
               {#if r.cold}
-                <span class="shrink-0 text-[11px] text-sky-500 dark:text-sky-400" use:tooltip={m.sites_timing_coldHint()} aria-label={m.sites_timing_cold()}>❄</span>
+                <span class="shrink-0 text-[11px] text-sky-500 dark:text-sky-400" {@attach tooltip(() => m.sites_timing_coldHint())} aria-label={m.sites_timing_cold()}>❄</span>
               {/if}
               <span class="shrink-0 font-mono text-[11px] font-semibold {statusClass(r.status)}">{r.status}</span>
               <span class="shrink-0 tabular-nums font-medium text-right w-16 {r.cold ? 'text-gray-500 dark:text-gray-400' : SEV_TEXT[sev(r.millis)]}">{fmtMs(r.millis)}</span>
@@ -514,7 +515,7 @@
                 <button
                   type="button"
                   onclick={() => (inspecting = r)}
-                  use:tooltip={m.sites_timing_inspectRequest()}
+                  {@attach tooltip(() => m.sites_timing_inspectRequest())}
                   aria-label={m.sites_timing_inspectRequest()}
                   class="shrink-0 w-6 h-6 flex items-center justify-center rounded text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
                 >
@@ -557,7 +558,7 @@
             <button
               type="button"
               onclick={() => watchAgain(route)}
-              use:tooltip={m.sites_timing_unexclude()}
+              {@attach tooltip(() => m.sites_timing_unexclude())}
               aria-label={m.sites_timing_unexclude()}
               class="shrink-0 w-6 h-6 flex items-center justify-center rounded text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
             >

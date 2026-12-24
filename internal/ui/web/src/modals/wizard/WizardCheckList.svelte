@@ -31,7 +31,7 @@
       class="flex {columns && item.note ? 'items-start' : 'items-center'} gap-2 py-1 text-sm text-gray-700 dark:text-gray-300 {disabled
         ? 'opacity-60'
         : 'cursor-pointer'}"
-      use:tooltip={item.hint ?? ''}
+      {@attach tooltip(() => item.hint ?? '')}
     >
       <input
         type="checkbox"

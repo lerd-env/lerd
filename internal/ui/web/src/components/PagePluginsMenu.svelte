@@ -106,7 +106,7 @@
           }}
           aria-label={m.sites_pagePlugins_label()}
           aria-expanded={open}
-          use:tooltip={m.sites_pagePlugins_label()}
+          {@attach tooltip(() => m.sites_pagePlugins_label())}
           class="relative w-8 h-8 flex items-center justify-center rounded-md transition-colors {anyOn
             ? 'text-emerald-500 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'
             : 'text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5'}"
@@ -127,7 +127,7 @@
             <tr class="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
               <th class="px-3 py-1.5"></th>
               {#each columns as c (c.kind)}
-                <th class="px-2 py-1.5 text-center font-semibold" use:tooltip={c.hint || undefined}>{c.title}</th>
+                <th class="px-2 py-1.5 text-center font-semibold" {@attach tooltip(() => c.hint || undefined)}>{c.title}</th>
               {/each}
             </tr>
           </thead>
@@ -135,7 +135,7 @@
             {#each rows as r (r.name)}
               <tr>
                 <td class="px-3 py-2">
-                  <span class="text-sm font-medium text-gray-900 dark:text-white" use:tooltip={{ label: r.description ?? '', maxWidth: 280 }}>{r.name}</span>
+                  <span class="text-sm font-medium text-gray-900 dark:text-white" {@attach tooltip(() => ({ label: r.description ?? '', maxWidth: 280 }))}>{r.name}</span>
                 </td>
                 {#each r.switches as p, i (columns[i].kind)}
                   <td class="px-2 py-2 text-center">
@@ -145,7 +145,7 @@
                         class="align-middle accent-lerd-red disabled:opacity-50"
                         aria-label="{p.name}: {columns[i].title}"
                         aria-describedby="{uid}-{r.name}-{columns[i].kind}"
-                        use:tooltip={{ label: describe(r.description, columns[i].hint), maxWidth: 280 }}
+                        {@attach tooltip(() => ({ label: describe(r.description, columns[i].hint), maxWidth: 280 }))}
                         checked={p.on}
                         disabled={busy !== ''}
                         onchange={(e) => flip(p, e.currentTarget)}

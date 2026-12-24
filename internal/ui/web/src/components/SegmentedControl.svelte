@@ -29,7 +29,7 @@
       type="button"
       aria-pressed={opt.value === value}
       disabled={opt.disabled}
-      use:tooltip={opt.title ?? ''}
+      {@attach tooltip(() => opt.title ?? '')}
       onclick={() => !opt.disabled && opt.value !== value && onchange(opt.value)}
       class="px-2.5 py-1 rounded-md text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-gray-500 dark:disabled:hover:text-gray-400 {opt.value === value
         ? 'bg-white dark:bg-lerd-card text-gray-800 dark:text-gray-100 shadow-xs'

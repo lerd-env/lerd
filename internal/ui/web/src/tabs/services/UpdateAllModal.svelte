@@ -37,7 +37,7 @@
   {ondone}
 >
   {#snippet icon(item)}
-    {@const s = byName.get(item.name)}
+    {const s = $derived(byName.get(item.name))}
     {#if s}<ServiceIcon name={s.name} category={s.category} icon={s.icon} color={s.color} preset={s.preset} compact />{/if}
   {/snippet}
 </UpdateBatchModal>

@@ -110,8 +110,8 @@
         </label>
         <div class="flex items-center gap-1 ml-auto" role="group" aria-label={m.timeline_layers()}>
           {#each present as l (l.id)}
-            {@const on = !hidden[l.id]}
-            <button type="button" aria-pressed={on} use:tooltip={l.label()} aria-label={l.label()} onclick={() => (hidden = { ...hidden, [l.id]: on })} class="w-6 h-6 inline-flex items-center justify-center rounded-md transition-colors {on ? `${l.bar} text-white` : 'bg-gray-100 dark:bg-white/5 text-gray-400'}">
+            {const on = $derived(!hidden[l.id])}
+            <button type="button" aria-pressed={on} {@attach tooltip(() => l.label())} aria-label={l.label()} onclick={() => (hidden = { ...hidden, [l.id]: on })} class="w-6 h-6 inline-flex items-center justify-center rounded-md transition-colors {on ? `${l.bar} text-white` : 'bg-gray-100 dark:bg-white/5 text-gray-400'}">
               <Icon name={l.icon} class="w-3.5 h-3.5" />
             </button>
           {/each}
@@ -122,15 +122,15 @@
       <div class="px-3 py-2 space-y-px">
         <div class="h-5 rounded-sm bg-gray-300 dark:bg-white/15 text-[10px] text-gray-700 dark:text-gray-200 flex items-center justify-center font-medium">{m.timeline_total({ time: fmt(total) })}</div>
         {#each rows as r, i (i)}
-          {@const s = styleOf[r.layer]}
-          {@const left = pct(r.start)}
-          {@const width = r.end > r.start ? Math.max(pct(r.end - r.start), 0.4) : 0}
-          {@const edge = r.items ? Math.max(...r.items.map((it) => pct(it.end))) : left + width}
-          {@const place = edge < 68 ? 'after' : left > 32 ? 'before' : 'inside'}
+          {const s = $derived(styleOf[r.layer])}
+          {const left = $derived(pct(r.start))}
+          {const width = $derived(r.end > r.start ? Math.max(pct(r.end - r.start), 0.4) : 0)}
+          {const edge = $derived(r.items ? Math.max(...r.items.map((it) => pct(it.end))) : left + width)}
+          {const place = $derived(edge < 68 ? 'after' : left > 32 ? 'before' : 'inside')}
           <button type="button" aria-expanded={r.items ? Boolean(expanded[foldKey(r)]) : open?.i === i} class="relative block w-full h-6 rounded-sm text-left cursor-pointer {open?.i === i ? 'ring-1 ring-gray-400 dark:ring-white/30' : ''} {'nested' in r ? 'bg-gray-100/70 dark:bg-white/[0.06]' : i % 2 ? 'bg-gray-50 dark:bg-white/[0.03]' : ''}" onclick={(e) => toggle(e, r, i)}>
             {#if r.items}
               {#each r.items as it, j (j)}
-                {@const w = it.end > it.start ? Math.max(pct(it.end - it.start), 0.4) : 0}
+                {const w = $derived(it.end > it.start ? Math.max(pct(it.end - it.start), 0.4) : 0)}
                 <span class="absolute top-1.5 bottom-1.5 rounded-sm {s.bar} {w ? '' : 'w-[3px]'}" style="left: {pct(it.start)}%; {w ? `width: ${w}%` : ''}"></span>
               {/each}
             {:else}
@@ -150,13 +150,14 @@
 </div>
 
 {#if open}
-  {@const s = styleOf[open.r.layer]}
-  <div use:portal bind:this={pop} role="dialog" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={close} class="fixed z-[9999] w-96 max-h-[calc(100vh-16px)] overflow-y-auto rounded-lg border border-gray-200 dark:border-lerd-border bg-white dark:bg-lerd-card shadow-xl text-xs" style="left: {open.x}px; top: {open.y}px">
+  {const s = $derived(styleOf[open.r.layer])}
+  <div {@attach portal} bind:this={pop} role="dialog" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={close} class="fixed z-[9999] w-96 max-h-[calc(100vh-16px)] overflow-y-auto rounded-lg border border-gray-200 dark:border-lerd-border bg-white dark:bg-lerd-card shadow-xl text-xs" style="left: {open.x}px; top: {open.y}px">
     <div class="flex items-center gap-1.5 px-3 py-2 font-semibold border-b border-gray-100 dark:border-lerd-border/60 {s.text}">
       <Icon name={s.icon} class="w-3.5 h-3.5" />{s.label()}
       {#if onopen && open.r.lens && open.r.id}
-        {@const { lens, id } = open.r}
-        <button type="button" class="ml-auto w-6 h-6 -my-1 -mr-1.5 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-white/10" use:tooltip={m.queries_details()} aria-label={m.queries_details()} onclick={() => { onopen(lens, id); open = null; }}><Icon name="external" class="w-3.5 h-3.5" /></button>
+        {const lens = $derived(open.r.lens)}
+        {const id = $derived(open.r.id)}
+        <button type="button" class="ml-auto w-6 h-6 -my-1 -mr-1.5 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-gray-800 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-white/10" {@attach tooltip(() => m.queries_details())} aria-label={m.queries_details()} onclick={() => { onopen(lens, id); open = null; }}><Icon name="external" class="w-3.5 h-3.5" /></button>
       {/if}
     </div>
     {#if open.r.code}

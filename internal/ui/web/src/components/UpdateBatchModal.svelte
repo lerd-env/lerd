@@ -70,8 +70,8 @@
   {#snippet extra()}
     <div class="max-h-[50vh] overflow-y-auto rounded-lg border border-gray-200 dark:border-lerd-border divide-y divide-gray-100 dark:divide-lerd-border">
       {#each items as item (item.name)}
-        {@const live = progress[item.name]}
-        {@const result = outcome[item.name]}
+        {const live = $derived(progress[item.name])}
+        {const result = $derived(outcome[item.name])}
         <div class="flex items-center gap-3 px-3 py-2.5">
           {#if icon}{@render icon(item)}{/if}
           <div class="flex-1 min-w-0">

@@ -24,7 +24,7 @@
       type="button"
       onclick={() => (unified = !unified)}
       class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-      use:tooltip={unified ? m.gitDiff_sideBySide() : m.gitDiff_unified()}
+      {@attach tooltip(() => unified ? m.gitDiff_sideBySide() : m.gitDiff_unified())}
       aria-label={unified ? m.gitDiff_sideBySide() : m.gitDiff_unified()}
     >
       <Icon name={unified ? 'splitHorizontal' : 'splitVertical'} class="w-5 h-5" />
@@ -35,7 +35,7 @@
     type="button"
     onclick={() => (fullscreen = !fullscreen)}
     class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-    use:tooltip={fullscreen ? m.gitDiff_exitFullscreen() : m.tinker_fullscreenTitle()}
+    {@attach tooltip(() => fullscreen ? m.gitDiff_exitFullscreen() : m.tinker_fullscreenTitle())}
     aria-label={fullscreen ? m.gitDiff_exitFullscreen() : m.tinker_fullscreenTitle()}
   >
     <Icon name={fullscreen ? 'minimize' : 'maximize'} class="w-5 h-5" />

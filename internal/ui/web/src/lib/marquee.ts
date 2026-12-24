@@ -1,7 +1,7 @@
 // Scrolls a truncated text to its end and back while it is hovered or focused, so a
 // long name in a narrow tab reads without widening it. The parent triggers it, since
 // the text is often only part of the button, or a further ancestor named by selector.
-export function marquee(node: HTMLElement, trigger?: string) {
+export const marquee = (trigger?: string) => (node: HTMLElement): (() => void) => {
   const host = (trigger ? node.closest<HTMLElement>(trigger) : node.parentElement) ?? node;
   const start = () => {
     const overflow = node.scrollWidth - node.clientWidth;
@@ -19,9 +19,7 @@ export function marquee(node: HTMLElement, trigger?: string) {
     ['focusout', stop]
   ];
   for (const [type, fn] of events) host.addEventListener(type, fn);
-  return {
-    destroy() {
-      for (const [type, fn] of events) host.removeEventListener(type, fn);
-    }
+  return () => {
+    for (const [type, fn] of events) host.removeEventListener(type, fn);
   };
-}
+};

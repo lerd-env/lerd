@@ -73,7 +73,7 @@
     {/if}
   {/if}
 {:else}
-  {@const isEmpty = node.props.length === 0}
+  {const isEmpty = $derived(node.props.length === 0)}
   {#if node.ref || isEmpty}
     <span class="text-sky-700 dark:text-sky-300">{node.class}</span><!--
     -->{#if node.id !== undefined}<span class="text-gray-400"> &#123;#{node.id}{node.ref && !isEmpty ? ' …' : ''}&#125;</span>{/if}

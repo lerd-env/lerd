@@ -35,7 +35,7 @@
     aria-pressed={on}
     aria-busy={busy}
     disabled={busy}
-    use:tooltip={{ label, placement: 'bottom' }}
+    {@attach tooltip(() => ({ label, placement: 'bottom' }))}
     class="inline-flex items-center justify-center w-5 h-5 rounded transition-colors {on
       ? 'text-lerd-red'
       : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-200'}"

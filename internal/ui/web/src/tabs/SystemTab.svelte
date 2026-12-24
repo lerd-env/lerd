@@ -91,8 +91,8 @@
     </ListRow>
     <ListGroupHeader label={m.system_group_runtimes()} divider={true} />
     {#if $phpVersions.length > 0}
-      {@const phpSelected = selected === 'php' || selected.startsWith('php-')}
-      {@const anyFpmRunning = $status.php_fpms.some((f) => f.running)}
+      {const phpSelected = $derived(selected === 'php' || selected.startsWith('php-'))}
+      {const anyFpmRunning = $derived($status.php_fpms.some((f) => f.running))}
       {#snippet phpLeading()}<StatusDot color={anyFpmRunning ? 'green' : 'gray'} />{/snippet}
       {#snippet phpTrailing()}
         {#if $status.php_fpms.some((f) => f.update_available)}
@@ -138,7 +138,7 @@
         {m.system_runtime_listLabel()}
       </ListRow>
     {/if}
-    {@const toolsAttention = ($status.tools ?? []).some((t) => t.update_available || !t.present)}
+    {const toolsAttention = $derived(($status.tools ?? []).some((t) => t.update_available || !t.present))}
     {#snippet toolsDot()}<StatusDot color={toolsAttention ? 'amber' : 'green'} />{/snippet}
     {#snippet toolsTrailing()}
       {#if ($status.tools ?? []).some((t) => t.update_available)}

@@ -218,7 +218,7 @@
             onclick={toggleScheduled}
             disabled={schedulingBusy}
             aria-pressed={scheduled.covered}
-            use:tooltip={scheduled.covered ? m.snapshots_auto_exclude() : m.snapshots_auto_include()}
+            {@attach tooltip(() => scheduled.covered ? m.snapshots_auto_exclude() : m.snapshots_auto_include())}
             aria-label={scheduled.covered ? m.snapshots_auto_exclude() : m.snapshots_auto_include()}
             class="shrink-0 rounded-sm transition-colors {scheduled.covered
               ? 'text-emerald-600 dark:text-emerald-500'
@@ -259,7 +259,7 @@
     {#if admin}
       <button
         type="button"
-        use:tooltip={m.databases_openIn({ name: serviceLabel(admin.name) })}
+        {@attach tooltip(() => m.databases_openIn({ name: serviceLabel(admin.name) }))}
         aria-label={m.databases_openIn({ name: serviceLabel(admin.name) })}
         onclick={() => openDatabaseAdmin(engine.service, active.name)}
         class="flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
@@ -269,7 +269,7 @@
     {/if}
     <button
       type="button"
-      use:tooltip={copied ? m.databases_copied() : m.databases_copyDsn()}
+      {@attach tooltip(() => copied ? m.databases_copied() : m.databases_copyDsn())}
       aria-label={m.databases_copyDsn()}
       onclick={copyDsn}
       class="flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
@@ -280,7 +280,7 @@
     {#if engine.supports_export}
       <a
         href={exportUrl(engine.service, active.name)}
-        use:tooltip={m.databases_export()}
+        {@attach tooltip(() => m.databases_export())}
         aria-label={m.databases_export()}
         class="flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
       >
@@ -291,7 +291,7 @@
     {#if engine.supports_import}
       <button
         type="button"
-        use:tooltip={m.databases_import()}
+        {@attach tooltip(() => m.databases_import())}
         aria-label={m.databases_import()}
         onclick={() => fileInput?.click()}
         disabled={importBusy}
@@ -305,7 +305,7 @@
     {#if engine.supports_snapshot}
       <button
         type="button"
-        use:tooltip={m.databases_snapshots()}
+        {@attach tooltip(() => m.databases_snapshots())}
         aria-label={m.databases_snapshots()}
         onclick={() => (showSnapshots = true)}
         class="relative flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
@@ -322,7 +322,7 @@
     {#if engine.supports_drop}
       <button
         type="button"
-        use:tooltip={m.databases_drop()}
+        {@attach tooltip(() => m.databases_drop())}
         aria-label={m.databases_drop()}
         onclick={openDrop}
         class="ml-auto flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"

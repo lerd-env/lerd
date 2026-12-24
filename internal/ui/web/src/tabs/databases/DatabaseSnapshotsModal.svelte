@@ -241,7 +241,7 @@
           <button
             type="button"
             onclick={() => (showSettings = true)}
-            use:tooltip={m.snapshots_auto_settings()}
+            {@attach tooltip(() => m.snapshots_auto_settings())}
             aria-label={m.snapshots_auto_settings()}
             class="flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
           >
@@ -256,7 +256,7 @@
     {:else}
       <ul class="divide-y divide-gray-100 dark:divide-lerd-border/60 rounded-lg border border-gray-100 dark:border-lerd-border">
         {#each snapshots as snap (snap.name)}
-          {@const pending = confirmName === snap.name ? confirmAction : ''}
+          {const pending = $derived(confirmName === snap.name ? confirmAction : '')}
           <li class="flex items-center gap-2 px-3 py-2">
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-medium text-gray-800 dark:text-gray-200" title={snap.name}>{snapshotBaseName(snap.name)}</p>
@@ -269,7 +269,7 @@
                 type="button"
                 onclick={() => toggleKeep(snap)}
                 disabled={Boolean(busy)}
-                use:tooltip={snap.kept ? m.databases_snapshotRelease() : m.databases_snapshotKeep()}
+                {@attach tooltip(() => snap.kept ? m.databases_snapshotRelease() : m.databases_snapshotKeep())}
                 aria-label={snap.kept ? m.databases_snapshotRelease() : m.databases_snapshotKeep()}
                 aria-pressed={Boolean(snap.kept)}
                 class="flex items-center justify-center w-7 h-7 rounded-md transition-colors {snap.kept
@@ -281,7 +281,7 @@
             {/if}
             <a
               href={snapshotExportUrl(engine.service, entry.name, snap.name)}
-              use:tooltip={m.databases_export()}
+              {@attach tooltip(() => m.databases_export())}
               aria-label={m.databases_export()}
               class="flex items-center justify-center w-7 h-7 rounded-md text-gray-500 dark:text-gray-400 hover:text-lerd-red hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
             >

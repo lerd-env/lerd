@@ -154,7 +154,7 @@
     type="button"
     onclick={() => setFullscreen(!fullscreen)}
     class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-    use:tooltip={fullscreen ? m.debug_exitFullscreenTitle() : m.debug_fullscreenTitle()}
+    {@attach tooltip(() => fullscreen ? m.debug_exitFullscreenTitle() : m.debug_fullscreenTitle())}
     aria-label={fullscreen ? m.debug_exitFullscreenTitle() : m.debug_fullscreenTitle()}
   >
     <Icon name={fullscreen ? 'minimize' : 'maximize'} class="w-4 h-4" />
