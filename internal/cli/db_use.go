@@ -23,6 +23,13 @@ func NewDbUseCmd() *cobra.Command {
 			if !config.IsDBServiceName(args[0]) || !config.CustomServiceExists(args[0]) {
 				return fmt.Errorf("%s is not a database service you added; see lerd service list", args[0])
 			}
+			svc, err := config.LoadCustomService(args[0])
+			if err != nil {
+				return err
+			}
+			if err := refuseOutOfReach(cwd, svc); err != nil {
+				return err
+			}
 			if err := config.ReplaceProjectDBService(cwd, args[0]); err != nil {
 				return err
 			}

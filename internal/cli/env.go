@@ -930,6 +930,13 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	exampleRelPath := envExampleFile(fw)
 	examplePath := filepath.Join(cwd, exampleRelPath)
 
+	// Read before anything is written or started. An automatic run moves no
+	// database, and a worktree takes its parent's.
+	var leftDB *config.ForeignDB
+	if _, err := os.Stat(envPath); err == nil && branch == "" && !envKeepForeignDB {
+		leftDB = answeringForeignDB(cwd)
+	}
+
 	// 1. Create env file from example if it doesn't exist
 	if _, err := os.Stat(envPath); os.IsNotExist(err) {
 		if _, err := os.Stat(examplePath); err == nil {
@@ -1604,6 +1611,9 @@ func runEnv(_ *cobra.Command, _ []string) error {
 	if syncIDEDataSource(site.Path).wrote() {
 		envInfo("  IDE database connection updated in .idea\n")
 	}
+
+	_, backupErr := os.Stat(filepath.Join(cwd, envBackupPath(envRelPath)))
+	noteLeftDatabase(cwd, leftDB, backupErr == nil)
 
 	if err := envProvisionFailure(provisionErrs); err != nil {
 		return err

@@ -27,7 +27,7 @@ func TestHostComposerOnPathIgnoresLerdsOwnShim(t *testing.T) {
 	writeExecutable(t, filepath.Join(binDir, "composer"))
 	t.Setenv("PATH", binDir)
 
-	if got := hostComposerOnPath(); got != "" {
+	if got := hostToolOnPath("composer"); got != "" {
 		t.Errorf("lerd's own shim must not count as a host composer, got %q", got)
 	}
 }
@@ -42,7 +42,7 @@ func TestHostComposerOnPathFindsTheOneBehindTheShim(t *testing.T) {
 	writeExecutable(t, host)
 	t.Setenv("PATH", strings.Join([]string{binDir, hostDir}, string(os.PathListSeparator)))
 
-	if got := hostComposerOnPath(); got != host {
+	if got := hostToolOnPath("composer"); got != host {
 		t.Errorf("got %q, want %q", got, host)
 	}
 }
@@ -59,7 +59,7 @@ func TestHostComposerOnPathSkipsNonExecutable(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 
-	if got := hostComposerOnPath(); got != "" {
+	if got := hostToolOnPath("composer"); got != "" {
 		t.Errorf("a non-executable file is not a composer, got %q", got)
 	}
 }
@@ -98,5 +98,29 @@ func TestNoteShadowedComposerSilentWithoutOne(t *testing.T) {
 
 	if buf.Len() != 0 {
 		t.Errorf("nothing to say when the user has no composer of their own, got %q", buf.String())
+	}
+}
+
+func TestNoteUnusedPHPNamesTheHostCopy(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", tmp)
+	binDir, hostDir := filepath.Join(tmp, "lerd", "bin"), filepath.Join(tmp, "usr", "bin")
+	writeExecutable(t, filepath.Join(binDir, "php"))
+	var buf bytes.Buffer
+	restore := feedback.SetTestWriter(&buf)
+	defer restore()
+
+	t.Setenv("PATH", binDir)
+	noteUnusedPHP()
+	if buf.Len() != 0 {
+		t.Errorf("only lerd's own shim is there, got %q", buf.String())
+	}
+
+	host := filepath.Join(hostDir, "php")
+	writeExecutable(t, host)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+hostDir)
+	noteUnusedPHP()
+	if !strings.Contains(buf.String(), host) {
+		t.Errorf("should name the PHP lerd leaves alone, got %q", buf.String())
 	}
 }

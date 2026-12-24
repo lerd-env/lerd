@@ -141,7 +141,7 @@ A MySQL, MariaDB or PostgreSQL server lerd does not run, such as DBngin, can be 
 lerd service external dbngin --engine mysql --host 127.0.0.1 --port 3306 --user root
 ```
 
-lerd asks for the password, or reads it from stdin with `--password-stdin`. It connects first and saves nothing if that fails. Use `127.0.0.1` for a server on this machine.
+lerd asks for the password, or reads it from stdin with `--password-stdin`. It connects first and saves nothing if that fails. Use `127.0.0.1` for a server on this machine, and see [below](#a-server-that-only-listens-on-127-0-0-1) when it listens nowhere else.
 
 Nothing runs in a container for this service. Dumps, restores, the shell and the Databases page all use the client tools on your machine, `mysql` and `mysqldump` or `psql` and `pg_dump`. lerd looks for them on your `PATH` and saves the folder it finds. When they live somewhere else, as they do with an app that bundles its own server, name the folder with `--tools` or the **Client tools folder** field:
 
@@ -185,6 +185,27 @@ To change a server's password or tools folder, use the cog in the header of its 
 `lerd db:export`, `db:import`, `db:snapshot`, `db:restore` and `db:shell` then work on that server, as do the service's Databases and Snapshots pages and the assistant tools. Snapshots stay on your machine with lerd's other snapshots. [Automatic snapshots](database.md#automatic-snapshots) cover a site on an external server like any other, and skip the server while it is offline.
 
 `.lerd.yaml` names the service, not the server. On a machine without a service of that name, `lerd env` stops and says so rather than replacing the connection with lerd's own.
+
+### A server that only listens on 127.0.0.1
+
+On Linux a site's PHP runs in a container, which reaches this machine over the network, so a server that only listens on `127.0.0.1` refuses it even though lerd and your terminal connect fine. lerd warns when you add such a server, and `lerd db:use`, `lerd service use` and the dashboard refuse to point a site at it, changing nothing. Have the server listen on `0.0.0.0` and restart it:
+
+| Server | Setting |
+|---|---|
+| MySQL, MariaDB | `bind-address = 0.0.0.0` in `my.cnf` |
+| PostgreSQL | `listen_addresses = '*'` in `postgresql.conf`, and a line allowing the connection in `pg_hba.conf` |
+| Redis | `bind 0.0.0.0` in `redis.conf`, with a password |
+| Meilisearch | `--http-addr 0.0.0.0:7700` |
+| Mailpit | `--smtp 0.0.0.0:1025` |
+
+MySQL and MariaDB also grant per address, and a site does not arrive from `localhost`, so `'myapp'@'localhost'` is turned away even once the server listens everywhere. `lerd db:use` logs in from the site's own PHP before it changes anything, and shows the server's answer when it is refused. Create the user for the address in that answer, or for any:
+
+```sql
+CREATE USER 'myapp'@'%' IDENTIFIED BY 'your-password';
+GRANT ALL PRIVILEGES ON myapp.* TO 'myapp'@'%';
+```
+
+Other machines on your network can then try to connect too, so keep a password on it or close the port in your firewall. A site whose PHP runs on the machine itself, such as a [host-proxy site](host-proxy.md), uses the server as it is.
 
 ### Redis, Meilisearch and mail servers
 

@@ -38,11 +38,15 @@ func newServiceExternalCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if svc.External.Tools == "" {
-				feedback.Done(fmt.Sprintf("Added %s, using the server at %s", svc.Name, svc.External.Address()))
-				return nil
+			added := fmt.Sprintf("Added %s, using the server at %s", svc.Name, svc.External.Address())
+			if svc.External.Tools != "" {
+				added += " with the clients in " + svc.External.Tools
 			}
-			feedback.Done(fmt.Sprintf("Added %s, using the server at %s with the clients in %s", svc.Name, svc.External.Address(), svc.External.Tools))
+			feedback.Done(added)
+			// Only a warning: a site whose PHP runs on the host can use it as it is.
+			if err := externalOutOfReachFn(svc); err != nil {
+				feedback.Warn("%v", err)
+			}
 			return nil
 		},
 	}

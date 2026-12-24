@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -399,6 +400,26 @@ func isInfraHostname(name string) bool {
 // ip:port within 2 seconds. Uses busybox nc (-z = scan only, -w = timeout).
 func probeHostFromNginx(ip, port string) bool {
 	return runCapped(execCommand(PodmanBin(), "exec", WebServerUnit, "nc", "-z", "-w", "2", ip, port), 3*time.Second)
+}
+
+// HostPortFromContainers reports whether a container reaches port on this machine,
+// at the address sites use for it. known is false when there was nothing to ask
+// with, so a stopped lerd-nginx is not read as a server out of reach.
+func HostPortFromContainers(port int) (reached, known bool) {
+	ip := ReadHostGatewayFromFile()
+	if ip == "" || !ContainerRunningQuiet(WebServerUnit) {
+		return false, false
+	}
+	cmd := execCommand(PodmanBin(), "exec", WebServerUnit, "nc", "-z", "-w", "2", ip, strconv.Itoa(port))
+	if err := cmd.Start(); err != nil {
+		return false, false
+	}
+	stop := time.AfterFunc(5*time.Second, func() { _ = cmd.Process.Kill() })
+	defer stop.Stop()
+	_ = cmd.Wait()
+	// nc answers 0 or 1; anything else is podman failing to run it.
+	code := cmd.ProcessState.ExitCode()
+	return code == 0, code == 0 || code == 1
 }
 
 // dnsProbeTimeout caps the container-side name lookup. A forwarder that is

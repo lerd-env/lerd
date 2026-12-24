@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"net"
 	"net/url"
 	"os"
@@ -172,4 +173,54 @@ func urlLogin(raw string) string {
 		return ""
 	}
 	return u.User.String()
+}
+
+// ForeignDB is a database server a project's env names that is not lerd's.
+type ForeignDB struct{ Host, Port, Engine, User string }
+
+// ForeignDBServer is ForeignDBHost with what it takes to add the server to lerd:
+// the engine a framework's detect rules name, and the login's user.
+func ForeignDBServer(projectDir string) (ForeignDB, bool) {
+	if _, foreign := ForeignDBHost(projectDir); !foreign {
+		return ForeignDB{}, false
+	}
+	e := DBEndpointFor(projectDir)
+	db := ForeignDB{Host: strings.Trim(strings.TrimSpace(e.Host), `"'`), Port: strings.Trim(e.Port, `"'`)}
+	file, format := EnvFileFor(projectDir)
+	vals := envfile.Values(filepath.Join(projectDir, file), format)
+	fw := frameworkFor(projectDir)
+	if fw == nil {
+		return db, true
+	}
+	for _, name := range slices.Sorted(maps.Keys(fw.Env.Services)) {
+		def := fw.Env.Services[name]
+		if name == "sqlite" || !IsDBServiceName(name) || len(def.Detect) == 0 || !DetectRulesMatch(def.Detect, vals) {
+			continue
+		}
+		db.Engine = name
+		if db.Port == "" {
+			db.Port = effectivePort(name, DBEndpoint{})
+		}
+		db.User = declaredUser(def.Vars, vals)
+		break
+	}
+	return db, true
+}
+
+// declaredUser is the user a project logs in with, under the key a vars block
+// keeps it in or inside its connection URL.
+func declaredUser(vars []string, vals map[string]string) string {
+	for _, kv := range vars {
+		k, want, _ := strings.Cut(kv, "=")
+		got := strings.Trim(vals[k], `"'`)
+		if strings.Contains(want, "://") {
+			if u, err := url.Parse(got); err == nil && u.User != nil {
+				return u.User.Username()
+			}
+		}
+		if strings.Contains(strings.ToUpper(k), "USER") {
+			return got
+		}
+	}
+	return ""
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
+	"github.com/geodro/lerd/internal/serviceops"
 	"github.com/spf13/cobra"
 )
 
@@ -36,6 +37,9 @@ func useService(cwd, name string) error {
 	if err != nil || svc.External == nil {
 		return fmt.Errorf("%s is not an external server you added; add one with lerd service external %s --engine <engine>", name, name)
 	}
+	if err := refuseOutOfReach(cwd, svc); err != nil {
+		return err
+	}
 	if config.IsDBServiceName(name) {
 		err = config.ReplaceProjectDBService(cwd, name)
 	} else {
@@ -45,4 +49,27 @@ func useService(cwd, name string) error {
 		return err
 	}
 	return NewEnvCmd().RunE(nil, nil)
+}
+
+// Seams for tests.
+var (
+	externalOutOfReachFn   = serviceops.ExternalOutOfReach
+	externalLoginRefusedFn = serviceops.ExternalLoginRefused
+)
+
+// refuseOutOfReach stops a project being pointed at a server its PHP cannot
+// connect or log in to, which would only show as an error page. PHP on the host can.
+func refuseOutOfReach(dir string, svc *config.CustomService) error {
+	site, ok := siteForCheckout(dir)
+	if !ok || svc.External == nil || usesLoopbackServices(site) {
+		return nil
+	}
+	if err := externalOutOfReachFn(svc); err != nil {
+		return err
+	}
+	version, err := phpVersionForDir(dir)
+	if err != nil {
+		return nil // no PHP to log in from
+	}
+	return externalLoginRefusedFn(svc, fpmContainerForDir(dir, version))
 }

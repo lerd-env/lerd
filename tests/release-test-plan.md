@@ -719,6 +719,16 @@ Removing a service and what it leaves behind:
       and a WebSocket handshake to `/api/events` there answers 101
 - [ ] `lerd service exec mysql -- <command>` prints the command's output and
       exits with its code, and a name lerd never installed is refused
+- [ ] A server on this machine that only listens on `127.0.0.1` is added with
+      a warning, and `lerd service use` refuses it for a site whose PHP runs in
+      a container, naming the setting to change and leaving `.env` and
+      `.lerd.yaml` alone. It is taken once the server listens on `0.0.0.0`
+- [ ] `lerd db:use` refuses a MySQL server whose user is only granted for
+      `localhost`, showing the server's own answer, and takes it once the user
+      exists for `%`
+- [ ] `lerd env`, or `lerd link` with its wizard, on a site whose `.env` names a database server that is up and
+      not lerd's says nothing was copied, and the commands it prints put the
+      site back on that server with its data
 
 ---
 
