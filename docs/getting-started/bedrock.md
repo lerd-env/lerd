@@ -1,3 +1,8 @@
+---
+title: "Roots Bedrock local development setup"
+description: "Install Roots Bedrock on your own machine and run it at a local HTTPS address. Covers the database, the .env file and when plain WordPress is enough."
+---
+
 # Bedrock walkthrough
 
 End-to-end: from `lerd install` to a [Roots Bedrock](https://roots.io/bedrock/) site running on `https://mysite.test`, with WordPress installed as a composer dependency and its config in `.env`.

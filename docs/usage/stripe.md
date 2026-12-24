@@ -1,3 +1,8 @@
+---
+title: "Test Stripe webhooks on localhost"
+description: "Test Stripe webhooks on localhost. Lerd runs the Stripe CLI in a container and forwards events to your Laravel, NestJS or Node app."
+---
+
 # Stripe
 
 The webhook listener works for any project type, not just Laravel. It runs the Stripe CLI in a container and forwards events to your app, so a NestJS or plain Node site reached through the host proxy is supported the same way a Laravel Cashier site is. The secret is auto-detected from common env keys and the forward route is configurable per project.

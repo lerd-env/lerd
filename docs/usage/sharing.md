@@ -1,3 +1,8 @@
+---
+title: "Share a local site with ngrok or Cloudflare"
+description: "Share a local site over the internet with lerd share. It works with ngrok, Cloudflare Tunnel and Expose, and you can use your own domain."
+---
+
 # Sharing Sites
 
 `lerd share` exposes the current site via a public tunnel. Requires [ngrok](https://ngrok.com/download), [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), or [Expose](https://expose.dev) to be installed, or an ngrok auth token so lerd can run ngrok as a container. A tool installed with Homebrew, or dropped into lerd's own `bin` directory, is found by the dashboard too, which does not inherit your shell's `PATH`.

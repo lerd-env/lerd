@@ -1,3 +1,8 @@
+---
+title: "Fix \"unexpected release URL format\" on update"
+description: "Does lerd update fail with \"unexpected release URL format\"? Versions before 1.26 look in the wrong place for releases. Run the installer once to fix it."
+---
+
 # Updating from a version before 1.26
 
 If `lerd update` stops with this, you're on a build from before the project moved to the [lerd-env](https://github.com/lerd-env) organisation:

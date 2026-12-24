@@ -1,5 +1,5 @@
 ---
-title: "Nginx overrides per site"
+title: "Custom nginx config for each local site"
 description: "Add per-site nginx directives in Lerd that survive every config regeneration, from a snippet file or the dashboard, with examples for common overrides."
 ---
 

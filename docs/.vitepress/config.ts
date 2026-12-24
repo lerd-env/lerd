@@ -134,6 +134,11 @@ export default defineConfig({
       pageData.title = pageData.frontmatter.title = MESSAGES[locale].meta.title
       pageData.description = pageData.frontmatter.description = MESSAGES[locale].meta.description
     }
+    // Set here because the release script, lerd's updater and the archive's line range all read changelog.md as plain text.
+    if (pageData.relativePath === 'changelog.md') {
+      pageData.title = pageData.frontmatter.title = 'Changelog and release notes'
+      pageData.description = pageData.frontmatter.description = 'See what changed in the latest Lerd releases and read the migration notes before you update. Older versions are linked at the bottom of the page.'
+    }
     const canonicalUrl = `${SITE_URL}/${pageData.relativePath.replace(/\.md$/, '').replace(/index$/, '')}`
     const description = pageData.frontmatter.description ?? pageData.description ?? siteConfig.site.description
     const title = pageData.frontmatter.title ?? pageData.title ?? siteConfig.site.title

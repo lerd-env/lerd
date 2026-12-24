@@ -1,3 +1,8 @@
+---
+title: "Extending the plugin system with new events"
+description: "For when a Lerd plugin needs an event or a job that Lerd doesn't offer yet. Shows where to add it in the Go code without breaking existing plugins."
+---
+
 # Extending the Plugin System
 
 A [plugin](../features/plugins.md) can only use what lerd offers it: the surfaces in `plugin.yaml`, the events it hooks and the jobs it can take charge of. When an integration needs something lerd does not offer yet, add it to lerd rather than working around it. A plugin that edits lerd's configuration files or reaches into its containers directly is not approved for the catalog.

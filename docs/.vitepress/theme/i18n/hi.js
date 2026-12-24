@@ -1,7 +1,7 @@
 export default {
   meta: {
     title: 'Lerd - Linux, macOS और Windows के लिए लोकल PHP डेवलपमेंट',
-    description: 'Linux, macOS और Windows के लिए मुफ़्त, ओपन-सोर्स लोकल PHP डेवलपमेंट। HTTPS के साथ अपने आप .test डोमेन, हर प्रोजेक्ट का अपना PHP और Node, rootless Podman, Docker नहीं।',
+    description: 'Linux, macOS और Windows पर लोकल PHP डेवलपमेंट के लिए मुफ़्त और ओपन सोर्स टूल। हर प्रोजेक्ट के लिए HTTPS वाला .test डोमेन और PHP व Node के अलग वर्ज़न। rootless Podman पर चलता है, बिना Docker के।',
   },
   nav: {
     features: 'सुविधाएँ', agents: 'AI एजेंट', plugins: 'प्लगइन',

@@ -1,5 +1,5 @@
 ---
-title: "Framework commands"
+title: "Run artisan commands from the dashboard"
 description: "Run one-shot framework actions such as cache clears, migrations and login links from Lerd's dashboard, the command palette or lerd run, and add your own in .lerd.yaml."
 ---
 

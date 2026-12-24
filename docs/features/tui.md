@@ -1,3 +1,8 @@
+---
+title: "Terminal dashboard (TUI) for local PHP sites"
+description: "Type lerd tui to manage local PHP sites, services and databases from the terminal. It's handy in a tmux pane or over SSH."
+---
+
 # Terminal Dashboard (TUI)
 
 `lerd tui` opens a full-screen dashboard in your terminal. It shows your sites, services, databases and runtimes, updates live, and drives the same reversible operations the web UI exposes without leaving the terminal.

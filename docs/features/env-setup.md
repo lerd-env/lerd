@@ -1,3 +1,8 @@
+---
+title: "Set up a Laravel or Symfony .env file"
+description: "Run lerd env to fill in a Laravel or Symfony .env file with working database, Redis and mail settings. It backs up your original and creates the database."
+---
+
 # Environment Setup
 
 `lerd env` sets up the `.env` file for a Laravel project in one command:

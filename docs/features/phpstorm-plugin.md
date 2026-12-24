@@ -1,5 +1,5 @@
 ---
-title: "Lerd PhpStorm plugin"
+title: "PhpStorm plugin for local PHP sites"
 description: "The Lerd plugin for PhpStorm shows the open project's site inside the IDE: its PHP version, logs, workers, services, queries and dumps, with no browser tab."
 ---
 

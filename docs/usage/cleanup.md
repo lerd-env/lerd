@@ -1,3 +1,8 @@
+---
+title: "Free disk space used by Podman images"
+description: "Podman using too much disk space? Run lerd cleanup to delete old PHP and service images. It never touches your databases or images still in use."
+---
+
 # Disk cleanup
 
 Local PHP development on podman accumulates reclaimable image data. Every PHP image rebuild re-points the fixed `:local` tag and leaves the old image dangling, every Containerfile hash bump (from a lerd update) strands the previous base image, and every service upgrade leaves the old version's image behind. Left alone, a machine that only ever kicked the tyres can end up tens of gigabytes deep.

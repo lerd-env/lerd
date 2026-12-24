@@ -1,5 +1,5 @@
 ---
-title: Lerd vs DDEV
+title: "Lerd vs DDEV for local PHP development"
 description: 'Lerd and DDEV compared on isolation, production parity, reproducibility, OS support and licence: a shared rootless Podman stack against per-project Docker containers.'
 ---
 
