@@ -54,9 +54,7 @@ func EnsurePreset(name string) (*Preset, error) {
 }
 
 // storePresetStale reports whether name has a cached store preset older than the
-// staleness window. A built-in served only from the embed bundle (no cache file)
-// is never "stale": built-ins refresh through an explicit `lerd service update`,
-// not implicitly on every install.
+// staleness window.
 func storePresetStale(name string) bool {
 	info, err := os.Stat(filepath.Join(StorePresetsDir(), name+".yaml"))
 	if err != nil {
@@ -65,34 +63,81 @@ func storePresetStale(name string) bool {
 	return time.Since(info.ModTime()) > presetStaleAfter
 }
 
-// preset_source.go is the single seam through which every service preset is
-// read. All callers (LoadPreset, ListPresets, PresetExists, the default-preset
-// and family indexes) go through presetNames / readPresetBytes / presetSource
-// Exists so later phases can layer a local store cache and a remote fetch
-// underneath without touching any call site.
-//
-// The embedded bundle is the last layer: it ships the default services the
-// binary always resolves offline. Presets that moved fully to the store stay
-// resolvable offline via the install/update cache (refreshStorePresets), which
-// this seam serves above the embed.
+// ManagedServiceMarker is the line lerd writes into the unit of every service it
+// manages, so one is told apart from a site's or a worker's by content.
+const ManagedServiceMarker = "# lerd-managed-service"
 
-// extraPresetsFS is an optional preset source layered under the store cache and
-// above the embedded bundle. It is nil in production; tests set it (via
-// SetExtraPresetsForTest) to the add-on presets that no longer ship embedded, so
-// existing tests keep resolving them without a network fetch.
+// ManagedServiceNames lists the services with a unit lerd manages.
+func ManagedServiceNames() []string {
+	units, _ := filepath.Glob(filepath.Join(QuadletDir(), "lerd-*.container"))
+	var names []string
+	for _, unit := range units {
+		data, err := os.ReadFile(unit)
+		if err == nil && strings.Contains(string(data), ManagedServiceMarker) {
+			names = append(names, strings.TrimSuffix(strings.TrimPrefix(filepath.Base(unit), "lerd-"), ".container"))
+		}
+	}
+	return names
+}
+
+// defaultPresetsMarker records that every default service's definition is in the
+// store cache.
+func defaultPresetsMarker() string { return filepath.Join(StorePresetsDir(), ".defaults-cached") }
+
+// MarkDefaultPresetsCached records that the whole default set has been cached,
+// and which services it is made of.
+func MarkDefaultPresetsCached(names ...string) error {
+	if err := os.MkdirAll(StorePresetsDir(), 0o755); err != nil {
+		return err
+	}
+	return publishStoreFile(defaultPresetsMarker(), []byte(strings.Join(names, "\n")), 0o644)
+}
+
+// recordedDefaultPresets lists the defaults as the store last named them, also
+// one whose definition was refused, damaged or deleted.
+func recordedDefaultPresets() []string {
+	data, _ := os.ReadFile(defaultPresetsMarker())
+	return strings.Fields(string(data))
+}
+
+// DefaultPresetsCached reports whether lerd holds the whole default set. Until
+// it does, a name missing from it may still be a default service, so nothing may
+// be removed for being unknown. A test layer always carries the set.
+func DefaultPresetsCached() bool {
+	if extraPresetsFS != nil {
+		return true
+	}
+	_, err := os.Stat(defaultPresetsMarker())
+	return err == nil
+}
+
+// StorePresetFresh reports whether name has a cached store copy young enough to
+// serve without asking the store again.
+func StorePresetFresh(name string) bool {
+	info, err := os.Stat(filepath.Join(StorePresetsDir(), name+".yaml"))
+	return err == nil && time.Since(info.ModTime()) <= presetStaleAfter
+}
+
+// preset_source.go is the single seam every service preset is read through. Nothing
+// ships in the binary: presets come from the store and resolve offline from the
+// cache that install, update and the watcher fill.
+
+// extraPresetsFS is an optional preset source layered under the store cache. It
+// is nil in production; tests set it (via SetExtraPresetsForTest) to a copy of
+// the store's presets, so they resolve without a network fetch.
 var extraPresetsFS fs.FS
 
 // SetExtraPresetsForTest installs (or clears, with nil) the test-only extra
 // preset layer. Production never calls this, so the shipped binary serves only
-// the embedded defaults plus whatever the store fetches into the cache.
-func SetExtraPresetsForTest(fsys fs.FS) { extraPresetsFS = fsys }
+// what the store fetched into the cache.
+func SetExtraPresetsForTest(fsys fs.FS) {
+	extraPresetsFS = fsys
+	resetPresetCaches()
+}
 
 // readPresetBytes returns the raw YAML for a preset name and whether it was
-// found. The store-cache dir is checked first so a fetched preset can supersede
-// the built-in of the same name; a cache file that fails validation is ignored
-// so a bad store entry can never shadow a working built-in. Next the test-only
-// extra layer, then the embedded bundle as the final, always-present fallback
-// (offline + backwards compatibility).
+// found. The store-cache dir comes first, ignoring a file that fails validation,
+// then the test-only extra layer, then what plugins add.
 func readPresetBytes(name string) ([]byte, bool) {
 	if data, ok := readOwnPresetBytes(name); ok {
 		return data, true
@@ -121,8 +166,8 @@ func PresetPlugin(name string) string {
 	return filepath.Base(filepath.Dir(filepath.Dir(path)))
 }
 
-// readOwnPresetBytes reads a preset from lerd's own layers, the store cache and
-// the embedded bundle, leaving out what plugins add.
+// readOwnPresetBytes reads a preset from the store cache, leaving out what
+// plugins add.
 func readOwnPresetBytes(name string) ([]byte, bool) {
 	if !validPresetName(name) {
 		return nil, false
@@ -137,11 +182,7 @@ func readOwnPresetBytes(name string) ([]byte, bool) {
 			return data, true
 		}
 	}
-	data, err := presetFS.ReadFile("presets/" + name + ".yaml")
-	if err != nil {
-		return nil, false
-	}
-	return data, true
+	return nil, false
 }
 
 // validPresetName rejects names that could escape the preset directories via
@@ -150,12 +191,9 @@ func validPresetName(name string) bool {
 	return name != "" && !strings.ContainsAny(name, "/\\") && name != "." && name != ".."
 }
 
-// SaveStorePreset validates raw preset YAML fetched from the external service
-// store and writes it verbatim into the store-cache dir, where the seam then
-// serves it above the embedded bundle. Writing the original bytes (rather than a
-// re-marshal) preserves every field, including any the running binary's Preset
-// struct doesn't yet know about. The name is taken from the argument, not the
-// YAML, so it always matches the on-disk filename the seam looks up.
+// SaveStorePreset validates raw preset YAML from the store and caches it verbatim,
+// which keeps any field this binary's Preset struct does not know yet. The name is
+// the argument, so it always matches the file the seam looks up.
 func SaveStorePreset(name string, data []byte) error {
 	if !validPresetName(name) {
 		return fmt.Errorf("invalid preset name %q", name)
@@ -176,9 +214,7 @@ func SaveStorePreset(name string, data []byte) error {
 }
 
 // RemoveStorePreset deletes a preset's cached copy from the store-cache dir, if
-// present, and drops it from the parse cache. It never touches the embedded
-// bundle (a no-op when only the built-in exists). Called when the last service
-// using a store preset is removed, so the definition reverts from "local" to
+// present, and drops it from the parse cache. Called when the last service using a store preset is removed, so the definition reverts from "local" to
 // "store" and a future install re-fetches it fresh.
 func RemoveStorePreset(name string) error {
 	if !validPresetName(name) {
@@ -202,10 +238,7 @@ func storePresetStat(name string) (time.Time, int64) {
 	info, err := os.Stat(filepath.Join(StorePresetsDir(), name+".yaml"))
 	if err != nil {
 		// A plugin's preset is keyed on its own file, so updating or removing
-		// the plugin is picked up the same way. Built-ins skip the plugin scan.
-		if _, err := fs.Stat(presetFS, "presets/"+name+".yaml"); err == nil {
-			return time.Time{}, 0
-		}
+		// the plugin is picked up the same way.
 		path := pluginDefinitionPath(PluginServices, name)
 		if path == "" {
 			return time.Time{}, 0
@@ -237,7 +270,6 @@ func presetNames() []string {
 			}
 		}
 	}
-	add(embeddedPresetNames())
 	add(storePresetNames())
 	add(extraPresetNames())
 	add(pluginDefinitionNames(PluginServices))
@@ -266,8 +298,7 @@ func extraPresetNames() []string {
 
 // storePresetNames lists preset names present in the store-cache dir. Only
 // syntactically valid names are returned; content validation happens lazily in
-// readPresetBytes so an enumerated name that later fails to parse simply falls
-// back to the embedded bundle (or is dropped if there is no built-in).
+// readPresetBytes so an enumerated name that later fails to parse is dropped.
 func storePresetNames() []string {
 	entries, err := os.ReadDir(StorePresetsDir())
 	if err != nil {
@@ -282,22 +313,6 @@ func storePresetNames() []string {
 		if validPresetName(name) {
 			out = append(out, name)
 		}
-	}
-	return out
-}
-
-// embeddedPresetNames lists the preset names shipped in the binary.
-func embeddedPresetNames() []string {
-	entries, err := fs.ReadDir(presetFS, "presets")
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
-			continue
-		}
-		out = append(out, strings.TrimSuffix(e.Name(), ".yaml"))
 	}
 	return out
 }

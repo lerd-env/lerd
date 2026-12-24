@@ -12,6 +12,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/presetfixtures"
 	"github.com/geodro/lerd/internal/registry"
 )
 
@@ -126,5 +127,46 @@ func plantInstalledImage(t *testing.T, name, image string, tags ...string) {
 	unit := filepath.Join(config.QuadletDir(), "lerd-"+name+".container")
 	if err := os.WriteFile(unit, []byte("[Container]\nImage="+image+"\n"), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// With the default definitions missing, a stopped mysql looks exactly like a
+// leftover unit, so nothing may be reaped until lerd knows what the defaults are.
+func TestReconcileServices_LeavesUnitsAloneWhileTheDefaultsAreUnknown(t *testing.T) {
+	reconcileEnv(t)
+	config.SetExtraPresetsForTest(nil)
+	t.Cleanup(func() { config.SetExtraPresetsForTest(presetfixtures.FS()) })
+	writeQuadlet(t, "mysql", true)
+
+	res, err := ReconcileServices(nil)
+	if err != nil {
+		t.Fatalf("ReconcileServices: %v", err)
+	}
+	if len(res.OrphansRemoved) != 0 || !podman.QuadletInstalled("lerd-mysql") {
+		t.Errorf("the stopped mysql lost its unit, removed %v", res.OrphansRemoved)
+	}
+}
+
+// Starting or reconciling a service whose definition has not arrived keeps the
+// unit it was installed with, and one with no unit cannot be made up.
+func TestEnsureDefaultPresetQuadlet_KeepsTheUnitWithoutADefinition(t *testing.T) {
+	reconcileEnv(t)
+	config.SetExtraPresetsForTest(nil)
+	t.Cleanup(func() { config.SetExtraPresetsForTest(presetfixtures.FS()) })
+	writeQuadlet(t, "mysql", true)
+	unit := filepath.Join(config.QuadletDir(), "lerd-mysql.container")
+	before, _ := os.ReadFile(unit)
+
+	if err := EnsureDefaultPresetQuadlet("mysql"); err != nil {
+		t.Errorf("starting an installed mysql: %v", err)
+	}
+	if changed, err := ensureDefaultPresetQuadletDiff("mysql"); err != nil || changed {
+		t.Errorf("reconcile: changed = %v, err = %v", changed, err)
+	}
+	if after, _ := os.ReadFile(unit); string(after) != string(before) {
+		t.Error("the unit was rewritten without a definition")
+	}
+	if err := EnsureDefaultPresetQuadlet("redis"); err == nil {
+		t.Error("a service with neither unit nor definition was accepted")
 	}
 }

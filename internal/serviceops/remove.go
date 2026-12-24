@@ -187,11 +187,10 @@ func RemoveService(name string, opts RemoveOptions, emit func(PhaseEvent)) error
 		return fmt.Errorf("remove rendered files for %s: %w", name, err)
 	}
 
-	// Prune the cached store preset once no installed service still references it,
-	// so a removed add-on reverts from "local" back to "store" and a reinstall
-	// fetches a fresh definition. Never touches embedded presets. Best-effort: a
-	// leftover cache file is harmless, so a failure here doesn't fail the removal.
-	if preset != "" && !opts.KeepStorePreset && !presetStillReferenced(preset) {
+	// Drop the cached preset once no installed service uses it, so a reinstall fetches
+	// a fresh one. A default is offered even when not installed, so its copy stays. A
+	// leftover file is harmless, so a failure does not fail the removal.
+	if preset != "" && !config.IsDefaultPreset(preset) && !opts.KeepStorePreset && !presetStillReferenced(preset) {
 		_ = config.RemoveStorePreset(preset)
 	}
 

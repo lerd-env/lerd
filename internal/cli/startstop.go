@@ -343,13 +343,6 @@ type PortCheck struct {
 	Container string // lerd container name
 }
 
-// builtinExtraPorts lists secondary host ports for built-in services that are
-// hardcoded in the quadlet files but not reflected in config.ServiceConfig.Port.
-var builtinExtraPorts = map[string][]string{
-	"rustfs":  {"9001"},
-	"mailpit": {"8025"},
-}
-
 // hostPort extracts the host port from a port mapping string ("host:container").
 // If no colon is present the whole string is returned.
 func hostPort(mapping string) string {
@@ -405,8 +398,11 @@ func CollectPortChecks(units []string) []PortCheck {
 				}
 			}
 		}
-		for _, ep := range builtinExtraPorts[svc] {
-			checks = append(checks, PortCheck{ep, svc, container})
+		// The first mapping is the port the config entry above already covers.
+		for i, p := range config.PresetPorts(svc) {
+			if i > 0 {
+				checks = append(checks, PortCheck{hostPort(p), svc, container})
+			}
 		}
 	}
 

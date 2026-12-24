@@ -113,6 +113,7 @@ func main() {
 			// nothing else, so the environment step `lerd update` performs for a
 			// self-updating install happens here instead. No-op otherwise.
 			cli.ApplyPendingUpgrade(cmd)
+			cli.EnsureDefaultServices(cmd)
 			return nil
 		},
 		// After any command that rebuilt a PHP image, reclaim the now-orphaned

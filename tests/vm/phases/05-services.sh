@@ -48,6 +48,7 @@ PY
 mailpit_web() { podman port lerd-mailpit 8025/tcp 2>/dev/null | grep -m1 -o '127\.0\.0\.1:[0-9]*'; }
 
 check_out "5.1 lerd service preset lists presets and service search filters" 'mysql.*redis' bash -c 'lerd service preset | tr "\n" " "; lerd service search redis'
+check "5.63 the default services are cached from the store" bash -c 'cd ~/.local/share/lerd/service-presets && ls mysql.yaml redis.yaml .defaults-cached'
 check "5.2 lerd service start mysql comes up" lerd service start mysql
 wait_for 60 podman exec lerd-mysql mysql -h127.0.0.1 -uroot -plerd -e 'SELECT 1'
 check_out "5.3 and with the binary log off" '^0$' bash -c "podman exec lerd-mysql mysql -h127.0.0.1 -uroot -plerd -N -e 'SELECT @@log_bin' 2>/dev/null"

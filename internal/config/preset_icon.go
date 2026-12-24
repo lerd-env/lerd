@@ -16,12 +16,9 @@ func SaveStorePresetIcon(name string, data []byte) error {
 	return saveStoreIcon(StorePresetsDir(), name, data)
 }
 
-// PresetIcon returns a preset's own mark, if it has one. It layers the same way
-// the YAML seam does: the store cache first, so a published mark supersedes the
-// shipped one, then the embedded bundle. The embed matters for the default
-// stack, which is never fetched from the store and so would otherwise have no
-// way to carry a mark at all. A preset with none falls back to the built-in
-// glyph its YAML names.
+// PresetIcon returns a preset's own mark, if it has one: the store cache first,
+// then a plugin's. A preset with none falls back to the built-in glyph its YAML
+// names.
 func PresetIcon(name string) (string, bool) {
 	if svg, ok := readStoreIcon(StorePresetsDir(), name); ok {
 		return svg, true
@@ -29,11 +26,7 @@ func PresetIcon(name string) (string, bool) {
 	if !validPresetName(name) {
 		return "", false
 	}
-	data, err := presetFS.ReadFile("presets/" + name + ".svg")
-	if err != nil {
-		return pluginPresetIcon(name)
-	}
-	return string(data), true
+	return pluginPresetIcon(name)
 }
 
 // pluginPresetIcon reads the mark beside the plugin YAML that serves name, only
@@ -66,11 +59,6 @@ func pluginPresetIcon(name string) (string, bool) {
 // browser never reaches the store origin itself.
 func PresetIcons() map[string]string {
 	out := make(map[string]string)
-	for _, name := range iconNames(presetFS, "presets") {
-		if svg, ok := PresetIcon(name); ok {
-			out[name] = svg
-		}
-	}
 	for _, name := range iconNames(os.DirFS(StorePresetsDir()), ".") {
 		if svg, ok := PresetIcon(name); ok {
 			out[name] = svg

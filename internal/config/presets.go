@@ -1,8 +1,8 @@
 package config
 
 import (
-	"embed"
 	"fmt"
+	"os"
 	"path"
 	"regexp"
 	"runtime"
@@ -18,12 +18,6 @@ import (
 // runtimeGOOS is a function variable so tests can override the host OS when
 // exercising platform-specific preset behaviour. Production code never assigns it.
 var runtimeGOOS = func() string { return runtime.GOOS }
-
-// The default stack ships its marks alongside its definitions: it is never
-// fetched from the store, so an embedded icon is the only way it can carry one.
-//
-//go:embed presets/*.yaml presets/*.svg
-var presetFS embed.FS
 
 // PresetVersion is a single selectable image tag for a multi-version preset
 // family (e.g. mysql 5.7, mysql 5.6, mariadb 11). Single-version presets like
@@ -307,7 +301,7 @@ func LoadPreset(name string) (*Preset, error) {
 
 // ValidatePresetYAML parses and validates raw preset YAML, returning a
 // descriptive error on the first issue found. Exposed for tests that need to
-// assert validation rules without round-tripping through the embed FS.
+// assert validation rules without round-tripping through the store cache.
 func ValidatePresetYAML(data []byte, name string) error {
 	var p Preset
 	if err := yaml.Unmarshal(data, &p); err != nil {
@@ -596,30 +590,64 @@ func splitImageRegistry(image string) (registry, rest string, ok bool) {
 }
 
 var (
-	defaultPresetNamesOnce sync.Once
+	defaultPresetNamesMu   sync.Mutex
+	defaultPresetNamesKey  string
 	defaultPresetNamesList []string
 	defaultPresetNamesSet  map[string]bool
+	// False while a default has no definition, so installed units have a say.
+	defaultPresetNamesSettled bool
 )
 
-// DefaultPresetNames returns sorted names of every bundled preset whose YAML
-// declares default: true. Cached on first call: the embed FS never changes
-// during a process lifetime, so re-walking it on every lookup is wasteful.
+// DefaultPresetNames returns sorted names of every preset whose YAML declares
+// default: true. While those are missing it adds the services lerd installed
+// earlier, known by their unit, so they still start, stop and list.
 func DefaultPresetNames() []string {
-	defaultPresetNamesOnce.Do(loadDefaultPresetIndex)
-	out := make([]string, len(defaultPresetNamesList))
-	copy(out, defaultPresetNamesList)
-	return out
+	names, _ := defaultPresetIndex()
+	return slices.Clone(names)
 }
 
 // IsDefaultPreset reports whether name belongs to a default preset (the
 // successor to the previous "built-in service" concept).
 func IsDefaultPreset(name string) bool {
-	defaultPresetNamesOnce.Do(loadDefaultPresetIndex)
-	return defaultPresetNamesSet[name]
+	_, set := defaultPresetIndex()
+	return set[name]
+}
+
+// defaultPresetIndex returns the default names as a list and a set. They are
+// re-read only when a file was added to or replaced in the store cache, which
+// moves the directory's mtime, so a long-running lerd-ui sees a refresh.
+func defaultPresetIndex() ([]string, map[string]bool) {
+	defaultPresetNamesMu.Lock()
+	defer defaultPresetNamesMu.Unlock()
+	dir := StorePresetsDir()
+	key := dir
+	if info, err := os.Stat(dir); err == nil {
+		key += "@" + info.ModTime().String()
+	}
+	// Units come and go without touching the cache directory, so a list that
+	// depends on them is not remembered.
+	if defaultPresetNamesSet == nil || key != defaultPresetNamesKey || !defaultPresetNamesSettled {
+		loadDefaultPresetIndex()
+		defaultPresetNamesKey = key
+	}
+	return defaultPresetNamesList, defaultPresetNamesSet
+}
+
+// resetPresetCaches drops everything parsed so far, for a test that swaps the
+// layer it was parsed from.
+func resetPresetCaches() {
+	presetCache.Clear()
+	defaultPresetNamesMu.Lock()
+	defaultPresetNamesSet = nil
+	defaultPresetNamesMu.Unlock()
+	defaultPresetCacheMu.Lock()
+	clear(defaultPresetCache)
+	defaultPresetCacheMu.Unlock()
 }
 
 func loadDefaultPresetIndex() {
 	defaultPresetNamesSet = map[string]bool{}
+	defaultPresetNamesList = nil
 	for _, name := range presetNames() {
 		p, err := LoadPreset(name)
 		if err != nil || !p.Default {
@@ -627,6 +655,17 @@ func loadDefaultPresetIndex() {
 		}
 		defaultPresetNamesSet[name] = true
 		defaultPresetNamesList = append(defaultPresetNamesList, name)
+	}
+	cached, recorded := DefaultPresetsCached(), recordedDefaultPresets()
+	defaultPresetNamesSettled = cached && !slices.ContainsFunc(recorded, func(name string) bool { return !defaultPresetNamesSet[name] })
+	if !defaultPresetNamesSettled {
+		for _, name := range ManagedServiceNames() {
+			known := !cached || slices.Contains(recorded, name)
+			if known && !defaultPresetNamesSet[name] && !CustomServiceExists(name) {
+				defaultPresetNamesSet[name] = true
+				defaultPresetNamesList = append(defaultPresetNamesList, name)
+			}
+		}
 	}
 	sort.Strings(defaultPresetNamesList)
 }
@@ -717,14 +756,23 @@ func DefaultPresetConnectionURL(name string) string {
 
 var (
 	defaultPresetCacheMu sync.Mutex
-	defaultPresetCache   = map[string]*CustomService{}
+	defaultPresetCache   = map[string]defaultPresetCacheEntry{}
 )
+
+// defaultPresetCacheEntry keys a resolved preset on its store cache file, the
+// way presetCacheEntry does, so a refresh replaces it.
+type defaultPresetCacheEntry struct {
+	svc   *CustomService
+	mtime time.Time
+	size  int64
+}
 
 func cachedDefaultPresetMeta(name string) (*CustomService, error) {
 	defaultPresetCacheMu.Lock()
 	defer defaultPresetCacheMu.Unlock()
-	if c, ok := defaultPresetCache[name]; ok {
-		return c, nil
+	mtime, size := storePresetStat(name)
+	if c, ok := defaultPresetCache[name]; ok && c.mtime.Equal(mtime) && c.size == size {
+		return c.svc, nil
 	}
 	p, err := LoadPreset(name)
 	if err != nil {
@@ -735,6 +783,6 @@ func cachedDefaultPresetMeta(name string) (*CustomService, error) {
 		return nil, err
 	}
 	p.ApplyPlatformOverride(svc, runtimeGOOS())
-	defaultPresetCache[name] = svc
+	defaultPresetCache[name] = defaultPresetCacheEntry{svc: svc, mtime: mtime, size: size}
 	return svc, nil
 }

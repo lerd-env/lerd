@@ -584,3 +584,24 @@ func TestRemoveService_KeepStorePresetSurvivesForReinstall(t *testing.T) {
 		t.Error("a reinstall's remove must leave the cached preset it reinstalls from in place")
 	}
 }
+
+// A default service is offered by name whether installed or not, so removing an
+// alternate version must not take the definition the default is served from.
+func TestRemoveService_KeepsADefaultServicesDefinition(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	stubPodmanRemove(t)
+
+	if err := config.SaveCustomService(&config.CustomService{Name: "mysql-5-7", Image: "docker.io/library/mysql:5.7", Preset: "mysql"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveStorePreset("mysql", []byte("name: mysql\ndefault: true\nimage: docker.io/library/mysql:8.4\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveService("mysql-5-7", RemoveOptions{}, func(PhaseEvent) {}); err != nil {
+		t.Fatalf("RemoveService: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(config.StorePresetsDir(), "mysql.yaml")); err != nil {
+		t.Error("removing mysql-5-7 took the definition of mysql with it")
+	}
+}

@@ -11,7 +11,7 @@ import (
 // CustomServiceQuadletMarker tags quadlets generated for lerd-managed services
 // (custom + default presets) so ReconcileServices finds orphans by content, not
 // by name, sparing site/worker quadlets that lack it (issue #678).
-const CustomServiceQuadletMarker = "# lerd-managed-service"
+const CustomServiceQuadletMarker = config.ManagedServiceMarker
 
 // GenerateCustomQuadlet builds a quadlet .container file for a custom service.
 func GenerateCustomQuadlet(svc *config.CustomService) string {

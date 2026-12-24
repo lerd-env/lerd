@@ -729,6 +729,8 @@ Removing a service and what it leaves behind:
 - [ ] `lerd env`, or `lerd link` with its wizard, on a site whose `.env` names a database server that is up and
       not lerd's says nothing was copied, and the commands it prints put the
       site back on that server with its data
+- [ ] The default services come from the store: `mysql.yaml` and `redis.yaml` are
+      cached in `~/.local/share/lerd/service-presets/`
 
 ---
 

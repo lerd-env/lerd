@@ -177,19 +177,15 @@ func TestHandleServiceIcons_ServesTheCachedMarks(t *testing.T) {
 	}
 }
 
-// With nothing cached the default stack still has the marks the binary ships,
-// and the dashboard gets an object it can iterate rather than a null to guard.
-func TestHandleServiceIcons_ServesTheShippedMarksWithAnEmptyCache(t *testing.T) {
+// With nothing cached the dashboard still gets an object it can iterate, not a
+// null to guard.
+func TestHandleServiceIcons_AnswersAnEmptyObjectWithAnEmptyCache(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 
 	rec := httptest.NewRecorder()
 	handleServiceIcons(rec, httptest.NewRequest(http.MethodGet, "/api/services/icons", nil))
-	var got map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if !strings.Contains(got["mysql"], "<path") {
-		t.Errorf("mysql should serve its shipped mark, got %q", got["mysql"])
+	if got := strings.TrimSpace(rec.Body.String()); got != "{}" {
+		t.Errorf("icons = %s, want {}", got)
 	}
 }
 

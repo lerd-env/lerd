@@ -100,15 +100,9 @@ func InstalledCustomContainerUnits() []string {
 // and have not been manually stopped by the user. Used for lerd start.
 func InstalledServiceUnits() []string {
 	var units []string
-	for _, svc := range config.DefaultPresetNames() {
-		if services.Mgr.ContainerUnitInstalled("lerd-"+svc) && !config.ServiceIsPaused(svc) {
-			units = append(units, "lerd-"+svc)
-		}
-	}
-	customs, _ := config.ListCustomServices()
-	for _, svc := range customs {
-		if services.Mgr.ContainerUnitInstalled("lerd-"+svc.Name) && !config.ServiceIsPaused(svc.Name) {
-			units = append(units, "lerd-"+svc.Name)
+	for _, name := range installedServiceNames() {
+		if !config.ServiceIsPaused(name) {
+			units = append(units, "lerd-"+name)
 		}
 	}
 	return units
@@ -118,18 +112,22 @@ func InstalledServiceUnits() []string {
 // installed, regardless of paused state. Used for lerd stop.
 func AllInstalledServiceUnits() []string {
 	var units []string
-	for _, svc := range config.DefaultPresetNames() {
-		if services.Mgr.ContainerUnitInstalled("lerd-" + svc) {
-			units = append(units, "lerd-"+svc)
-		}
-	}
-	customs, _ := config.ListCustomServices()
-	for _, svc := range customs {
-		if services.Mgr.ContainerUnitInstalled("lerd-" + svc.Name) {
-			units = append(units, "lerd-"+svc.Name)
-		}
+	for _, name := range installedServiceNames() {
+		units = append(units, "lerd-"+name)
 	}
 	return units
+}
+
+// installedServiceNames lists the default and custom services with a unit file.
+func installedServiceNames() []string {
+	names := config.DefaultPresetNames()
+	customs, _ := config.ListCustomServices()
+	for _, svc := range customs {
+		names = append(names, svc.Name)
+	}
+	return slices.DeleteFunc(names, func(name string) bool {
+		return !services.Mgr.ContainerUnitInstalled("lerd-" + name)
+	})
 }
 
 // RegisteredStripeUnits returns unit names for all lerd-stripe-* service units.

@@ -300,7 +300,20 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 			return fmt.Errorf("creating %s: %w", d, err)
 		}
 	}
-	for _, svc := range []string{"mysql", "redis", "postgres", "meilisearch", "rustfs", "mailpit"} {
+	ok()
+
+	// First, since everything below asks which services are the defaults.
+	step("Fetching the default services")
+	if err := store.NewServiceClient().RefreshDefaultPresets(true); err == nil {
+		ok()
+	} else if config.DefaultPresetsCached() {
+		feedback.Warn("could not refresh the default services, using the copies already here: %v", err)
+	} else {
+		feedback.Warn(defaultServicesMissing)
+	}
+
+	step("Creating service data directories")
+	for _, svc := range config.DefaultPresetNames() {
 		if err := config.EnsureServiceDataDir(svc); err != nil {
 			return fmt.Errorf("creating the %s data directory: %w", svc, err)
 		}

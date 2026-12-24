@@ -431,10 +431,9 @@ func refreshPresetsThenReconcile() {
 	reconcileServicesFn()
 }
 
-// refreshStorePresets re-fetches the store preset backing every installed
-// service so its definition and file mounts keep resolving offline after an
-// upgrade, mirroring refreshStoreFrameworks. Best-effort: a failed fetch leaves
-// the existing cached (or still-embedded) copy in place.
+// refreshStorePresets re-fetches the store preset backing every installed service,
+// so its definition and file mounts keep resolving offline after an upgrade. A
+// failed fetch leaves the cached copy in place.
 func refreshStorePresets() {
 	customs, err := config.ListCustomServices()
 	if err != nil {
@@ -473,11 +472,9 @@ func refreshStorePresets() {
 	bar.Done(storeRefreshTally(bar.Completed(), bar.Failures()))
 }
 
-// publishedByStore narrows names to the presets the service store actually
-// carries. The built-in presets ship embedded and were never pushed to the
-// store, so fetching one is a guaranteed 404 that reads as a broken update. An
-// index the store cannot serve leaves nothing to refresh: the cached and
-// embedded copies keep serving either way.
+// publishedByStore narrows names to the presets the store carries, since fetching
+// a plugin's preset is a 404 that reads as a broken update. With no index there
+// is nothing to refresh, and the cached copies keep serving.
 func publishedByStore(client *store.Client, names []string) []string {
 	idx, err := client.FetchServiceIndex()
 	if err != nil {

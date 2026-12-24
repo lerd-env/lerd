@@ -35,12 +35,7 @@ test('an index without the list counts 0', async () => {
   assert.equal(await countList(COUNTS.plugins), 0)
 })
 
-test('the built-in stack is added to the services store', async () => {
-  serve({ frameworks: 25, services: 34, plugins: 3 })
-  assert.deepEqual(await liveCounts(6), { frameworks: 25, services: 40, plugins: 3 })
-})
-
-test('the built-in stack alone is never shown as a services count', async () => {
-  serve({ frameworks: 25, services: new Error('offline'), plugins: 3 })
-  assert.deepEqual(await liveCounts(6), { frameworks: 25, services: 0, plugins: 3 })
+test('each count comes from its own list', async () => {
+  serve({ frameworks: 25, services: 40, plugins: 3 })
+  assert.deepEqual(await liveCounts(), { frameworks: 25, services: 40, plugins: 3 })
 })

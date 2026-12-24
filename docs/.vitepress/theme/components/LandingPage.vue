@@ -28,7 +28,7 @@ const PLUGINS = 'https://plugins.lerd.sh/'
 const CMP_LINKS = { herd: '/getting-started/herd-linux', laragon: '/getting-started/laragon-linux', full: '/getting-started/comparison' }
 const counts = ref({ frameworks: storeData.frameworks, services: storeData.services, plugins: storeData.plugins })
 onMounted(async () => {
-  const live = await D.liveCounts(storeData.builtin)
+  const live = await D.liveCounts()
   for (const key of Object.keys(live)) if (live[key]) counts.value[key] = live[key]
 })
 
