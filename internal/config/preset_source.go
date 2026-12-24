@@ -63,6 +63,23 @@ func storePresetStale(name string) bool {
 	return time.Since(info.ModTime()) > presetStaleAfter
 }
 
+// ManagedServiceMarker is the line lerd writes into the unit of every service it
+// manages, so one is told apart from a site's or a worker's by content.
+const ManagedServiceMarker = "# lerd-managed-service"
+
+// ManagedServiceNames lists the services with a unit lerd manages.
+func ManagedServiceNames() []string {
+	units, _ := filepath.Glob(filepath.Join(QuadletDir(), "lerd-*.container"))
+	var names []string
+	for _, unit := range units {
+		data, err := os.ReadFile(unit)
+		if err == nil && strings.Contains(string(data), ManagedServiceMarker) {
+			names = append(names, strings.TrimSuffix(strings.TrimPrefix(filepath.Base(unit), "lerd-"), ".container"))
+		}
+	}
+	return names
+}
+
 // defaultPresetsMarker records that every default service's definition is in the
 // store cache.
 func defaultPresetsMarker() string { return filepath.Join(StorePresetsDir(), ".defaults-cached") }

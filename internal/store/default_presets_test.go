@@ -114,3 +114,31 @@ func TestRefreshDefaultPresets_KnowsWhenTheSetIsComplete(t *testing.T) {
 		})
 	}
 }
+
+// A definition that arrived but could not be written is as missing as one that
+// never arrived.
+func TestRefreshDefaultPresets_IsIncompleteWhenACopyCannotBeWritten(t *testing.T) {
+	c, _ := defaultStackServer(t)
+	// A directory where the file belongs makes only this write fail.
+	if err := os.MkdirAll(filepath.Join(config.StorePresetsDir(), "queuebox.yaml", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/index.json":
+			_, _ = w.Write([]byte(`{"services":[{"name":"queuebox","default":true}]}`))
+		case "/queuebox.yaml":
+			_, _ = w.Write([]byte("name: queuebox\ndefault: true\nimage: example/queuebox:1\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c.BaseURL = srv.URL
+	if err := c.RefreshDefaultPresets(true); err == nil {
+		t.Fatal("the failed write went unreported")
+	}
+	if config.DefaultPresetsCached() {
+		t.Error("the set counts as complete without a copy of queuebox")
+	}
+}

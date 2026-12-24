@@ -253,12 +253,8 @@ func sameDefinition(a, b *config.CustomService) bool {
 }
 
 // orphanCandidates lists the names to check for an orphan quadlet: marked quadlets,
-// plus every non-default preset for units older than the marker. None while the
-// default definitions are missing, when a default service looks like an orphan too.
+// plus every non-default preset for units older than the marker.
 func orphanCandidates() []string {
-	if !config.DefaultPresetsCached() {
-		return nil
-	}
 	seen := map[string]bool{}
 	var names []string
 	add := func(n string) {

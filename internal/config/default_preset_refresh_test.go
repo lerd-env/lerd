@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -39,5 +40,35 @@ func TestIsDefaultPreset_SeesADefaultTheStoreAdds(t *testing.T) {
 	writeStorePreset(t, "queuebox", "name: queuebox\ndefault: true\nimage: example/queuebox:1\ndescription: Queue\n")
 	if !IsDefaultPreset("queuebox") {
 		t.Error("a default the store added is not seen")
+	}
+}
+
+// Until the definitions are cached, a service lerd installed earlier is known by
+// its unit. A custom service has its own YAML, and a site's unit is no service.
+func TestDefaultPresetNames_KnowsInstalledServicesWithoutDefinitions(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	layer := extraPresetsFS
+	SetExtraPresetsForTest(nil)
+	t.Cleanup(func() { SetExtraPresetsForTest(layer) })
+	if err := os.MkdirAll(QuadletDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"mysql": ManagedServiceMarker, "homemade": ManagedServiceMarker, "nginx": ""} {
+		if err := os.WriteFile(filepath.Join(QuadletDir(), "lerd-"+name+".container"), []byte(body+"\n[Container]\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := SaveCustomService(&CustomService{Name: "homemade", Image: "example/homemade:1"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := DefaultPresetNames(); !slices.Equal(got, []string{"mysql"}) {
+		t.Errorf("known services = %v, want mysql alone", got)
+	}
+	if err := MarkDefaultPresetsCached(); err != nil {
+		t.Fatal(err)
+	}
+	if got := DefaultPresetNames(); len(got) != 0 {
+		t.Errorf("with the set cached, %v still counts as a default for its unit alone", got)
 	}
 }

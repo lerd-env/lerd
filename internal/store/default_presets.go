@@ -28,13 +28,15 @@ func (c *Client) RefreshDefaultPresets(force bool) error {
 		data, err := c.fetch(e.Name + ".yaml")
 		if err != nil {
 			errs = append(errs, err)
-			complete = complete && config.IsDefaultPreset(e.Name)
+			complete = complete && config.PresetExists(e.Name)
 			continue
 		}
-		// One this binary refuses was never installed by it, so the set it can
-		// run is still complete.
 		if err := config.SaveStorePreset(e.Name, data); err != nil {
 			errs = append(errs, fmt.Errorf("service %q: %w", e.Name, err))
+			// One this binary refuses was never installed by it, so the set it can
+			// run is still complete. A copy that could not be written is missing.
+			refused := config.ValidatePresetYAML(data, e.Name) != nil
+			complete = complete && (refused || config.PresetExists(e.Name))
 			continue
 		}
 		c.fetchServiceIcon(e.Name)

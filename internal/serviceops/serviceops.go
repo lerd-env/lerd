@@ -851,6 +851,9 @@ func EnsureDefaultPresetQuadlet(name string) error {
 // Callers outside the reinstall path should use EnsureDefaultPresetQuadlet
 // (which passes pinnedImage="").
 func EnsureDefaultPresetQuadletPinned(name, pinnedImage string) error {
+	if keepsUnitWithoutDefinition(name) {
+		return nil
+	}
 	svc, err := resolveDefaultPresetService(name, pinnedImage)
 	if err != nil {
 		return err
@@ -858,10 +861,19 @@ func EnsureDefaultPresetQuadletPinned(name, pinnedImage string) error {
 	return EnsureCustomServiceQuadlet(svc)
 }
 
+// keepsUnitWithoutDefinition reports an installed default service whose definition
+// is not cached yet: its unit is all lerd has to run it by, so it stays as it is.
+func keepsUnitWithoutDefinition(name string) bool {
+	return config.IsDefaultPreset(name) && !config.PresetExists(name) && podman.QuadletInstalled("lerd-"+name)
+}
+
 // ensureDefaultPresetQuadletDiff re-renders an installed default service's unit
 // on the image it already runs, so a refresh never doubles as an upgrade, and
 // reports whether the unit on disk changed.
 func ensureDefaultPresetQuadletDiff(name string) (bool, error) {
+	if keepsUnitWithoutDefinition(name) {
+		return false, nil
+	}
 	installed := podman.InstalledImage("lerd-" + name)
 	if installed == "" {
 		return false, nil

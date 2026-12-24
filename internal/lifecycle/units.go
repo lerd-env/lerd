@@ -119,20 +119,11 @@ func AllInstalledServiceUnits() []string {
 }
 
 // installedServiceNames lists the default and custom services with a unit file.
-// While the default definitions are missing it goes by the units themselves, so
-// a service installed earlier still starts and stops.
 func installedServiceNames() []string {
 	names := config.DefaultPresetNames()
 	customs, _ := config.ListCustomServices()
 	for _, svc := range customs {
 		names = append(names, svc.Name)
-	}
-	if !config.DefaultPresetsCached() {
-		for _, name := range podman.ListManagedServiceNames() {
-			if !slices.Contains(names, name) {
-				names = append(names, name)
-			}
-		}
 	}
 	return slices.DeleteFunc(names, func(name string) bool {
 		return !services.Mgr.ContainerUnitInstalled("lerd-" + name)

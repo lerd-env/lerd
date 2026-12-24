@@ -146,3 +146,27 @@ func TestReconcileServices_LeavesUnitsAloneWhileTheDefaultsAreUnknown(t *testing
 		t.Errorf("the stopped mysql lost its unit, removed %v", res.OrphansRemoved)
 	}
 }
+
+// Starting or reconciling a service whose definition has not arrived keeps the
+// unit it was installed with, and one with no unit cannot be made up.
+func TestEnsureDefaultPresetQuadlet_KeepsTheUnitWithoutADefinition(t *testing.T) {
+	reconcileEnv(t)
+	config.SetExtraPresetsForTest(nil)
+	t.Cleanup(func() { config.SetExtraPresetsForTest(presetfixtures.FS()) })
+	writeQuadlet(t, "mysql", true)
+	unit := filepath.Join(config.QuadletDir(), "lerd-mysql.container")
+	before, _ := os.ReadFile(unit)
+
+	if err := EnsureDefaultPresetQuadlet("mysql"); err != nil {
+		t.Errorf("starting an installed mysql: %v", err)
+	}
+	if changed, err := ensureDefaultPresetQuadletDiff("mysql"); err != nil || changed {
+		t.Errorf("reconcile: changed = %v, err = %v", changed, err)
+	}
+	if after, _ := os.ReadFile(unit); string(after) != string(before) {
+		t.Error("the unit was rewritten without a definition")
+	}
+	if err := EnsureDefaultPresetQuadlet("redis"); err == nil {
+		t.Error("a service with neither unit nor definition was accepted")
+	}
+}

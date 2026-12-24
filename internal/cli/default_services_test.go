@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -71,5 +72,32 @@ func TestCollectPortChecks_CoversASecondPort(t *testing.T) {
 	}
 	if !slices.Equal(ports, []string{"1025", "8025"}) {
 		t.Errorf("checked %v, want 1025 and 8025", ports)
+	}
+}
+
+// A store that hangs must not hold up a command like stop or status.
+func TestEnsureDefaultServices_DoesNotWaitOnAStuckStore(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	config.SetExtraPresetsForTest(nil)
+	t.Cleanup(func() { config.SetExtraPresetsForTest(presetfixtures.FS()) })
+	if err := os.MkdirAll(filepath.Dir(config.GlobalConfigFile()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.GlobalConfigFile(), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stuck := make(chan struct{})
+	prevFn, prevWait := refreshDefaultPresetsFn, defaultServicesWait
+	refreshDefaultPresetsFn = func() error { <-stuck; return nil }
+	defaultServicesWait = 10 * time.Millisecond
+	t.Cleanup(func() { close(stuck); refreshDefaultPresetsFn, defaultServicesWait = prevFn, prevWait })
+
+	done := make(chan struct{})
+	go func() { EnsureDefaultServices(&cobra.Command{Use: "status"}); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting on the store")
 	}
 }

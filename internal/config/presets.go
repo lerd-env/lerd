@@ -597,7 +597,8 @@ var (
 )
 
 // DefaultPresetNames returns sorted names of every preset whose YAML declares
-// default: true.
+// default: true. While those are missing it adds the services lerd installed
+// earlier, known by their unit, so they still start, stop and list.
 func DefaultPresetNames() []string {
 	names, _ := defaultPresetIndex()
 	return slices.Clone(names)
@@ -621,7 +622,10 @@ func defaultPresetIndex() ([]string, map[string]bool) {
 	if info, err := os.Stat(dir); err == nil {
 		key += "@" + info.ModTime().String()
 	}
-	if defaultPresetNamesSet == nil || key != defaultPresetNamesKey {
+	// Without the whole set the installed units count too, and those come and go
+	// without touching the cache directory, so nothing is remembered.
+	cached := DefaultPresetsCached()
+	if defaultPresetNamesSet == nil || key != defaultPresetNamesKey || !cached {
 		loadDefaultPresetIndex()
 		defaultPresetNamesKey = key
 	}
@@ -650,6 +654,14 @@ func loadDefaultPresetIndex() {
 		}
 		defaultPresetNamesSet[name] = true
 		defaultPresetNamesList = append(defaultPresetNamesList, name)
+	}
+	if !DefaultPresetsCached() {
+		for _, name := range ManagedServiceNames() {
+			if !defaultPresetNamesSet[name] && !CustomServiceExists(name) {
+				defaultPresetNamesSet[name] = true
+				defaultPresetNamesList = append(defaultPresetNamesList, name)
+			}
+		}
 	}
 	sort.Strings(defaultPresetNamesList)
 }

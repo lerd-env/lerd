@@ -1,7 +1,6 @@
 package podman
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"net"
@@ -285,22 +284,7 @@ func quadletWantsLAN(content string) bool {
 // ListManagedServiceNames returns the service names (lerd- prefix and .container
 // suffix stripped) of every quadlet carrying CustomServiceQuadletMarker. Used by
 // ReconcileServices to find orphans without misclassifying site/worker quadlets.
-func ListManagedServiceNames() []string {
-	entries, err := filepath.Glob(filepath.Join(config.QuadletDir(), "lerd-*.container"))
-	if err != nil {
-		return nil
-	}
-	var names []string
-	for _, p := range entries {
-		data, err := os.ReadFile(p)
-		if err != nil || !bytes.Contains(data, []byte(CustomServiceQuadletMarker)) {
-			continue
-		}
-		base := strings.TrimSuffix(filepath.Base(p), ".container")
-		names = append(names, strings.TrimPrefix(base, "lerd-"))
-	}
-	return names
-}
+func ListManagedServiceNames() []string { return config.ManagedServiceNames() }
 
 // RemoveQuadlet removes a Podman quadlet container unit file. On macOS it
 // also removes the launchd plist that AfterQuadletWriteFn keeps in sync, so

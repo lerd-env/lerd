@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -12,6 +13,10 @@ import (
 )
 
 const defaultServicesMissing = "the default services, such as MySQL and Redis, are not available until lerd can fetch them from the service store; check your connection and run `lerd install`"
+
+// defaultServicesWait bounds what a command waits for the store. The fetch goes
+// on behind it, and whatever it cached is not fetched again next time.
+var defaultServicesWait = 5 * time.Second
 
 var refreshDefaultPresetsFn = func() error { return store.NewServiceClient().RefreshDefaultPresets(false) }
 
@@ -23,7 +28,13 @@ func EnsureDefaultServices(cmd *cobra.Command) {
 	if config.DefaultPresetsCached() || upgradeSkipCommands[name] || strings.HasPrefix(name, "__") || !isSetUp() {
 		return
 	}
-	if err := refreshDefaultPresetsFn(); err != nil && !config.DefaultPresetsCached() {
+	fetched := make(chan struct{})
+	go func() { _ = refreshDefaultPresetsFn(); close(fetched) }()
+	select {
+	case <-fetched:
+	case <-time.After(defaultServicesWait):
+	}
+	if !config.DefaultPresetsCached() {
 		// On stderr, so a command printing JSON stays readable.
 		feedback.WarnOn(os.Stderr, defaultServicesMissing)
 	}
