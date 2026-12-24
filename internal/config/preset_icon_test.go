@@ -1,6 +1,7 @@
 package config
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -154,59 +155,36 @@ func TestRemoveStorePreset_TakesTheIconWithIt(t *testing.T) {
 	}
 }
 
-// The default stack is never fetched from the store, so its marks have to come
-// out of the binary or it could not carry one at all.
-func TestPresetIcon_ServesTheDefaultStackFromTheEmbeddedBundle(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-
-	icons := PresetIcons()
-	for _, name := range []string{"mysql", "postgres", "redis", "meilisearch"} {
-		svg, ok := PresetIcon(name)
-		if !ok {
-			t.Errorf("%s ships no mark", name)
-			continue
-		}
-		if icons[name] != svg {
-			t.Errorf("%s is served by PresetIcon but missing from PresetIcons", name)
-		}
+// The store's own marks for the default stack have to be in the form the
+// sanitizer produces, so caching one never refuses or changes it.
+func TestPresetIcon_DefaultMarksAreAlreadySanitized(t *testing.T) {
+	marks, err := fs.Glob(extraPresetsFS, "*.svg")
+	if err != nil || len(marks) == 0 {
+		t.Fatalf("no marks to check: %v", err)
 	}
-}
-
-// Every mark that ships has to already be in the form the sanitizer produces,
-// so what the binary serves is never markup this build would have refused.
-func TestPresetIcon_ShippedMarksAreAlreadySanitized(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-
-	for name, svg := range PresetIcons() {
-		clean, err := SanitizeStoreIcon([]byte(svg))
+	for _, name := range marks {
+		svg, err := fs.ReadFile(extraPresetsFS, name)
 		if err != nil {
-			t.Errorf("%s ships a mark the sanitizer rejects: %v", name, err)
-			continue
+			t.Fatal(err)
 		}
-		if string(clean) != strings.TrimSpace(svg) {
-			t.Errorf("%s ships a mark the sanitizer would change:\n have %s\n want %s", name, svg, clean)
+		clean, err := SanitizeStoreIcon(svg)
+		if err != nil {
+			t.Errorf("%s is refused: %v", name, err)
+		} else if strings.TrimSpace(string(clean)) != strings.TrimSpace(string(svg)) {
+			t.Errorf("%s changes when cached", name)
 		}
 	}
 }
 
-// A published mark supersedes the shipped one, the same way a store preset
-// supersedes the built-in YAML of the same name.
-func TestPresetIcon_StoreCacheSupersedesTheEmbeddedMark(t *testing.T) {
+// A default service's mark is cached and listed like any other service's.
+func TestPresetIcon_ServesADefaultServicesCachedMark(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-
-	before, ok := PresetIcon("mysql")
-	if !ok {
-		t.Fatal("mysql ships no mark to supersede")
-	}
 	if err := SaveStorePresetIcon("mysql", []byte(`<svg viewBox="0 0 24 24"><path d="M0 0h9v9H0z"/></svg>`)); err != nil {
 		t.Fatalf("SaveStorePresetIcon: %v", err)
 	}
-	after, _ := PresetIcon("mysql")
-	if after == before || !strings.Contains(after, `d="M0 0h9v9H0z"`) {
-		t.Errorf("the cached mark should win, got %s", after)
-	}
-	if PresetIcons()["mysql"] != after {
-		t.Error("PresetIcons should list the cached mark, not the embedded one")
+	svg, ok := PresetIcon("mysql")
+	if !ok || !strings.Contains(svg, `d="M0 0h9v9H0z"`) || PresetIcons()["mysql"] != svg {
+		t.Errorf("mysql's cached mark is not served, got %q", svg)
 	}
 }
 

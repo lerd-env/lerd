@@ -470,13 +470,9 @@ func PresetDashboardBootstrap(svc *CustomService) string {
 	return ""
 }
 
-// PresetFiles returns the file mounts declared in the named preset's YAML, with
-// each mount's `generator:` resolved to its ContentFn. It reads the preset fresh
-// (embed bundle or store cache) so updating lerd, or the store definition, rolls
-// out new file contents on the next service start without a reinstall. A mount
-// naming an unknown generator is skipped rather than mounted empty, so a store
-// preset built for a newer lerd degrades gracefully. Only presets carry files;
-// custom services have any files: block stripped on load (see LoadCustomService).
+// PresetFiles returns the file mounts in the named preset's YAML, read fresh so a
+// store update rolls out on the next start. A mount naming a generator this lerd
+// does not know is skipped, so a preset built for a newer one still works.
 func PresetFiles(presetName string) []FileMount {
 	p, err := LoadPreset(presetName)
 	if err != nil || len(p.Files) == 0 {

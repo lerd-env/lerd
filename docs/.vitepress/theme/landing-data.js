@@ -63,7 +63,7 @@ export function glyph(name, size, opts = {}) {
 // the catalog move between releases while lerd.sh only rebuilds on one.
 export const COUNTS = {
   frameworks: ['https://raw.githubusercontent.com/lerd-env/frameworks/main/frameworks/index.json', 'frameworks'],
-  services: ['https://raw.githubusercontent.com/lerd-env/services/main/services/index.json', 'services'],
+  services: ['https://raw.githubusercontent.com/lerd-env/services/main/schema/3/services/index.json', 'services'],
   plugins: ['https://plugins.lerd.sh/index.json', 'plugins'],
 }
 
@@ -79,11 +79,9 @@ export async function countList([url, key]) {
   }
 }
 
-// builtin is the default stack the binary ships, which the services store
-// leaves out; it is only added to a store that answered.
-export async function liveCounts(builtin) {
+export async function liveCounts() {
   const [frameworks, services, plugins] = await Promise.all([countList(COUNTS.frameworks), countList(COUNTS.services), countList(COUNTS.plugins)])
-  return { frameworks, services: services ? services + builtin : 0, plugins }
+  return { frameworks, services, plugins }
 }
 
 export const INSTALL = 'curl -fsSL https://lerd.sh/install.sh | bash'

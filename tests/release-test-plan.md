@@ -719,6 +719,8 @@ Removing a service and what it leaves behind:
       and a WebSocket handshake to `/api/events` there answers 101
 - [ ] `lerd service exec mysql -- <command>` prints the command's output and
       exits with its code, and a name lerd never installed is refused
+- [ ] The default services come from the store: `mysql.yaml` and `redis.yaml` are
+      cached in `~/.local/share/lerd/service-presets/`
 
 ---
 

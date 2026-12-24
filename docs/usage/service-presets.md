@@ -7,14 +7,14 @@ description: "All the services you can add to Lerd with one command, such as Mon
 
 Service presets are the YAML-driven definitions for every service lerd manages. There are two kinds:
 
-- **Default presets** (`default: true`), the always-recognised services that ship with lerd: `mysql`, `redis`, `postgres`, `meilisearch`, `rustfs`, `mailpit`. They get auto-listed in `lerd service` everywhere; their lifecycle is identical to add-on presets but they don't need an explicit install step.
+- **Default presets** (`default: true`), the services lerd always offers by name: `mysql`, `redis`, `postgres`, `meilisearch`, `rustfs`, `mailpit`. They get auto-listed in `lerd service` everywhere; their lifecycle is identical to add-on presets but they don't need an explicit install step.
 - **Add-on presets**: opt-in installers for phpMyAdmin, pgAdmin, MongoDB, alternate MySQL / MariaDB versions, Selenium, Stripe Mock, Memcached, Valkey, RabbitMQ, Soketi, Beanstalkd, Elasticsearch, OpenSearch, Typesense, Typesense Dashboard, Elasticvue, RedisInsight.
 
-Both kinds use the same YAML schema in `internal/config/presets/*.yaml` and the same code path. Adding or replacing a default service is a YAML edit, not a code change. See [Service updates](service-updates.md) for the configuration knobs (`update_strategy`, `track_latest`, `allow_major_upgrade`).
+Both kinds come from the service store and use the same YAML schema and the same code path. Adding or changing a default service is a YAML edit there, not a lerd release. See [Service updates](service-updates.md) for the configuration knobs (`update_strategy`, `track_latest`, `allow_major_upgrade`).
 
 ## The external service store
 
-Beyond the presets bundled in the binary, lerd can fetch presets from an external store repo, so new services can be published without shipping a new lerd release. This mirrors the [framework store](framework-definitions.md): the presets live in the `lerd-env/services` repo as a flat `index.json` plus one `<name>.yaml` per preset, optionally with a `<name>.svg` beside it carrying the preset's own mark.
+Lerd ships no presets in the binary. It fetches them from an external store repo, so services can be added and fixed without shipping a new lerd release. This mirrors the [framework store](framework-definitions.md): the presets live in the `lerd-env/services` repo as a flat `index.json` plus one `<name>.yaml` per preset, optionally with a `<name>.svg` beside it carrying the preset's own mark.
 
 ```bash
 lerd service search                # list every preset on offer
@@ -22,11 +22,11 @@ lerd service search search-engine  # filter by name, description, or category
 lerd service preset <name>         # install a store preset (fetched on demand)
 ```
 
-`lerd service search` covers the bundled presets as well as the store, so a service you already run answers to its own name. It shows whether each hit is already `installed`, available `local`ly (bundled or cached), or only in the `store`. Installing a store-only preset fetches its YAML, validates it, and caches it under `~/.local/share/lerd/service-presets/`, after which it behaves exactly like a bundled preset. A cached preset older than 24 hours is refreshed opportunistically on the next install. A store preset of the same name as a bundled one supersedes the built-in only when it validates.
+`lerd service search` covers the default services as well as the add-ons, so a service you already run answers to its own name. It shows whether each hit is already `installed`, available `local`ly (cached), or only in the `store`. Installing a store-only preset fetches its YAML, validates it, and caches it under `~/.local/share/lerd/service-presets/`, after which it resolves offline. A cached preset older than 24 hours is refreshed opportunistically on the next install. A fetched definition lerd cannot read is refused, and the copy already cached stays.
 
-The watcher sweeps the same definitions every six hours, so a preset the store changes after you installed the service, a dashboard it gains or a copy rendered for a newer schema, reaches you within the day rather than waiting for your next install. The binary embeds the default presets as a permanent offline fallback, and `lerd install` and `lerd update` re-fetch the store preset backing every installed service into that same cache, so an add-on service (pgAdmin, phpMyAdmin, and the rest that live only in the store) keeps resolving by name, config-mount files included, even when the store is later unreachable. If the store can't be reached during install the previously cached copy is left in place, so an offline install never breaks a service that already resolved.
+The watcher sweeps the same definitions every six hours, so a preset the store changes after you installed the service, a dashboard it gains or a copy rendered for a newer schema, reaches you within the day rather than waiting for your next install. `lerd install`, `lerd update` and the watcher cache every default preset, installed or not. If lerd has none yet, for example after a package upgrade while offline, it says so, tries again on the next command and every few minutes in the background, and leaves the services you already have as they are. `lerd install` and `lerd update` re-fetch the store preset backing every installed service into that same cache, so an add-on service (pgAdmin, phpMyAdmin, and the rest that live only in the store) keeps resolving by name, config-mount files included, even when the store is later unreachable. If the store can't be reached during install the previously cached copy is left in place, so an offline install never breaks a service that already resolved.
 
-Point `LERD_SERVICES_BASE_URL` at an alternate base (comma-separated for several) to use a private or local store instead of `lerd-env/services`.
+Point `LERD_SERVICES_BASE_URL` at an alternate base (comma-separated for several) to use a private or local store instead of `lerd-env/services`. It has to carry the default services too, each with `"default": true` in its `index.json`.
 
 ### Config-file mounts
 
@@ -262,12 +262,8 @@ within the usual 24 hour window and needs no lerd release. lerd-ui then serves
 the cached copy to the dashboard, which keeps the marks drawing offline and over
 remote access, and means the browser never talks to the store itself.
 
-The default stack is the exception, because it is embedded rather than fetched:
-its marks ship in the binary next to its YAML and are served underneath the
-store cache. Publishing a `mysql.svg` to the store still supersedes the shipped
-one, the same way a store preset supersedes the built-in definition of the same
-name. The shipped marks come from [Simple Icons](https://simpleicons.org), which
-is CC0.
+The default stack's marks come from [Simple Icons](https://simpleicons.org),
+which is CC0.
 
 The mark is **monochrome**: a single silhouette drawn as filled paths, with no
 colours of its own. The dashboard paints it through `currentColor` in the tone

@@ -895,12 +895,9 @@ func promptPresetVersion(p *config.Preset) (string, error) {
 	return picked, nil
 }
 
-// ListInstallablePresets returns every preset a user can install: the local
-// presets (embedded defaults plus anything already cached) merged with the
-// external store index for add-ons that aren't local yet. The store fetch is
-// best-effort — offline, the local set is returned so the picker still works.
-// Store entries carry enough (versions, image, description) to render the
-// picker; the full definition is fetched on install.
+// ListInstallablePresets returns every preset a user can install: the cached ones
+// merged with the store index. Offline, the cached set is returned so the picker
+// still works; the full definition of a store entry is fetched on install.
 func ListInstallablePresets() ([]config.PresetMeta, error) {
 	metas, err := config.ListPresets()
 	if err != nil {
@@ -1457,10 +1454,8 @@ func init() {
 	// service manager (launchd plist on macOS, .container quadlet on Linux) so
 	// it matches `lerd start`'s notion of an installed unit.
 	serviceops.UnitInstalledFn = services.Mgr.ContainerUnitInstalled
-	// Drop-in alternatives for missing depends_on (mariadb for mysql, valkey
-	// for redis) come from the store index so a clean box that has not cached
-	// those presets yet still sees them in the error — ListPresets alone only
-	// has the embedded defaults plus whatever is already fetched.
+	// Drop-in alternatives for a missing depends_on (mariadb for mysql) come from
+	// the store index, so a box that has not cached those presets still sees them.
 	serviceops.ListStoreDropIns = listStoreDropIns
 }
 

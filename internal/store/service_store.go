@@ -27,6 +27,7 @@ type ServiceIndex struct {
 type ServiceIndexEntry struct {
 	Name           string                 `json:"name"`
 	Label          string                 `json:"label,omitempty"`
+	Default        bool                   `json:"default,omitempty"`
 	Description    string                 `json:"description"`
 	Family         string                 `json:"family,omitempty"`
 	EnvRole        string                 `json:"env_role,omitempty"`
@@ -137,6 +138,12 @@ func (c *Client) RefreshServiceIcons() int {
 // goroutine from the long-running watcher.
 func WatchServiceStore(interval time.Duration) {
 	sweepServiceStore()
+	// A machine that came up offline without the default services should not
+	// wait a whole interval for them.
+	for !config.DefaultPresetsCached() {
+		time.Sleep(5 * time.Minute)
+		sweepServiceStore()
+	}
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for range t.C {
@@ -146,6 +153,7 @@ func WatchServiceStore(interval time.Duration) {
 
 func sweepServiceStore() {
 	NewServiceClient().RefreshServiceIcons()
+	_ = NewServiceClient().RefreshDefaultPresets(false)
 	RefreshInstalledPresets()
 }
 

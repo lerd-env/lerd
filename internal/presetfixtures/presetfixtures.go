@@ -1,26 +1,40 @@
-// Package presetfixtures embeds the add-on service presets that ship in the
-// external lerd-env/services store rather than the binary, and exposes them as
-// an fs.FS. Tests wire it under the config preset seam (via
-// config.SetExtraPresetsForTest) so mechanism and functionality tests keep
-// resolving add-ons — dependencies, families, dashboards, auto-login file
-// mounts — without a network fetch. It is imported only from _test.go files, so
-// nothing here reaches the production binary. It imports no lerd packages, so any
-// package's tests can use it without an import cycle.
+// Package presetfixtures embeds a copy of the store's service presets for tests to
+// resolve through config.SetExtraPresetsForTest without a network fetch. Only
+// _test.go files may import it, so nothing here reaches the binary.
 package presetfixtures
 
 import (
 	"embed"
 	"io/fs"
+	"strings"
+	"testing/fstest"
 )
 
-//go:embed testdata/*.yaml
+//go:embed testdata/*.yaml testdata/*.svg
 var embedded embed.FS
 
-// FS returns the add-on presets as a flat filesystem of <name>.yaml files.
+// FS returns the presets as a flat filesystem of <name>.yaml files.
 func FS() fs.FS {
 	sub, err := fs.Sub(embedded, "testdata")
 	if err != nil {
 		panic(err)
 	}
 	return sub
+}
+
+// Defaults returns only the default stack, for a test where an add-on's port
+// would count as taken.
+func Defaults() fs.FS {
+	out := fstest.MapFS{}
+	paths, _ := fs.Glob(FS(), "*.yaml")
+	for _, path := range paths {
+		data, err := fs.ReadFile(FS(), path)
+		if err != nil {
+			panic(err)
+		}
+		if strings.Contains(string(data), "\ndefault: true\n") {
+			out[path] = &fstest.MapFile{Data: data}
+		}
+	}
+	return out
 }

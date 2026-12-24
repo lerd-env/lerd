@@ -252,11 +252,13 @@ func sameDefinition(a, b *config.CustomService) bool {
 	return err1 == nil && err2 == nil && string(ay) == string(by)
 }
 
-// orphanCandidates is the deduped set of service names worth checking for an
-// orphan quadlet: marked quadlets present on disk, plus every non-default preset
-// name (so legacy pre-marker orphans are still reaped). Preset names never
-// collide with site/worker unit names, so this stays safe.
+// orphanCandidates lists the names to check for an orphan quadlet: marked quadlets,
+// plus every non-default preset for units older than the marker. None while the
+// default definitions are missing, when a default service looks like an orphan too.
 func orphanCandidates() []string {
+	if !config.DefaultPresetsCached() {
+		return nil
+	}
 	seen := map[string]bool{}
 	var names []string
 	add := func(n string) {

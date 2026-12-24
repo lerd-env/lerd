@@ -1,6 +1,7 @@
 package config
 
 import (
+	"io/fs"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -11,7 +12,7 @@ import (
 // when Docker Hub stopped serving minio/mc the Buckets panel broke on every
 // machine with no cached image.
 func TestRustfsBucketsEntityIsDriven(t *testing.T) {
-	data, err := presetFS.ReadFile("presets/rustfs.yaml")
+	data, err := fs.ReadFile(extraPresetsFS, "rustfs.yaml")
 	if err != nil {
 		t.Fatalf("reading the bundled rustfs preset: %v", err)
 	}

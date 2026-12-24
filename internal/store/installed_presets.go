@@ -4,8 +4,7 @@ import "github.com/geodro/lerd/internal/config"
 
 // ensurePresetFn is the refresh of one preset, a seam so the sweep can be
 // tested without a store. EnsurePreset fetches a preset the cache does not have
-// and re-reads one older than the staleness window, leaving a fresh copy and an
-// embedded default alone.
+// and re-reads one older than the staleness window, leaving a fresh copy alone.
 var ensurePresetFn = func(name string) error {
 	_, err := config.EnsurePreset(name)
 	return err
