@@ -165,9 +165,15 @@ func (m model) begin() model {
 	return m
 }
 
+// quitsBefore says whether k ends the screen before the install starts. Not q
+// on the password page, where a password typed by reflex must go nowhere.
+func (m model) quitsBefore(k string) bool {
+	return k == "ctrl+c" || (k == "q" && m.stage != password)
+}
+
 // answer takes the keys before the install starts.
 func (m model) answer(k string) (tea.Model, tea.Cmd) {
-	if k == "ctrl+c" {
+	if m.quitsBefore(k) {
 		go m.s.cancel()
 		return m, nil
 	}
@@ -341,7 +347,10 @@ func (m model) keys() string {
 		if m.stage == password && m.refused {
 			out += k("s", "go on without")
 		}
-		return out + k("ctrl+c", "quit")
+		if m.stage == password {
+			return out + k("ctrl+c", "quit")
+		}
+		return out + k("q", "quit")
 	case m.failed():
 		out = k("enter", "try again") + k("q", "quit")
 	case m.complete():

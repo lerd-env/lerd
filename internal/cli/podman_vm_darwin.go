@@ -35,6 +35,12 @@ func RemovePodmanVM() error {
 	if !config.AppleContainers() {
 		return errors.New("services run on podman, which needs its machine")
 	}
+	return removeLerdsMachine()
+}
+
+// removeLerdsMachine deletes the Podman Machine and its disk, refusing one that
+// holds anything lerd did not create.
+func removeLerdsMachine() error {
 	name := selectedMachineName()
 	if name == "" {
 		return nil

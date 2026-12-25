@@ -9,7 +9,6 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/feedback"
-	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/tools"
 )
 
@@ -134,16 +133,24 @@ func removablePackages(installed []string, containers func() ([]string, error)) 
 	return out
 }
 
-func allContainers() ([]string, error) {
-	out, err := podman.Cmd("ps", "-a", "--format", "{{.Names}}").Output()
-	return strings.Fields(string(out)), err
+// withoutPodmanWhileVMs keeps podman while one of its VMs is left, as nothing
+// could remove that VM's disk once podman is gone.
+func withoutPodmanWhileVMs(names []string, vmLeft bool) ([]string, []string) {
+	if !vmLeft || !slices.Contains(names, "podman") {
+		return names, nil
+	}
+	return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == "podman" }), []string{"podman stays, a Podman VM is still there"}
 }
 
 // removePackages takes them one by one, as one that something else needs must
 // not keep the others, and returns what to say about those that stayed.
 func removePackages(names []string) (left []string) {
 	for _, name := range names {
-		feedback.Sudo("Removing " + name)
+		if machinePackages.rootToRemove {
+			feedback.Sudo("Removing " + name)
+		} else {
+			feedback.Line("removing " + name)
+		}
 		if err := machinePackages.remove(name); err != nil {
 			feedback.Warn("removing %s: %v", name, err)
 			left = append(left, name+" is still installed, something else may need it")
@@ -151,7 +158,7 @@ func removePackages(names []string) (left []string) {
 		}
 		forgetPackages([]string{name})
 		if images := filepath.Join(filepath.Dir(config.DataDir()), "containers"); name == "podman" && fileExists(images) {
-			left = append(left, "the container images Podman downloaded are still in "+images)
+			feedback.Note("the container images Podman downloaded are still in " + images)
 		}
 	}
 	return left

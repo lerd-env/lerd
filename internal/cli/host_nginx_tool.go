@@ -54,7 +54,9 @@ func ensureHostNginx(w io.Writer) {
 	fmt.Fprintln(w, "Installing nginx with Homebrew, to serve beside native PHP")
 	if err := brewInstallFn(brew, "nginx", w); err != nil {
 		feedback.Warn("installing nginx: %v (nginx stays in its container)", err)
+		return
 	}
+	rememberPackages([]neededPackage{{name: "nginx"}})
 }
 
 // upgradeHostNginx moves Homebrew's nginx to the version its index carries and

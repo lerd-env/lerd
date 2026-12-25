@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -11,6 +12,10 @@ import (
 // fakePackages stands in for the machine: installing a package takes it off the list.
 func fakePackages(t *testing.T, canInstall bool, missing ...neededPackage) *[]string {
 	t.Helper()
+	// Installing writes the package record, which must not land in the real data.
+	if !strings.HasPrefix(os.Getenv("XDG_DATA_HOME"), os.TempDir()) {
+		t.Setenv("XDG_DATA_HOME", t.TempDir())
+	}
 	was := machinePackages
 	t.Cleanup(func() { machinePackages = was })
 	var installed []string

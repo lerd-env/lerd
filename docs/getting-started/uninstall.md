@@ -15,9 +15,9 @@ lerd uninstall --keep-data  # no prompts, keeps config, databases and images for
 
 Without a terminal and without one of those flags, `lerd uninstall` stops before changing anything, so a script never removes Lerd by accident.
 
-It opens full screen, like the installer, with one short page per question. Pressing Enter through the pages keeps your data for a reinstall and leaves your projects as they are. The images, the certificate trust, the AI assistant setup, the desktop app and the tools Lerd installed are ticked, so they go unless you untick them. The last page lists what is removed and what is kept, and nothing is touched before you confirm there. `esc` goes back a page and `ctrl+c` leaves without changing anything. Your password is asked once, by sudo itself.
+It opens full screen, like the installer, with one short page per question. Pressing Enter through the pages keeps your data for a reinstall and leaves your projects as they are. The images, the certificate trust, the AI assistant setup, the desktop app and the tools Lerd installed are ticked, so they go unless you untick them. The last page lists what is removed and what is kept, and nothing is touched before you confirm there. `esc` goes back a page and `q` or `ctrl+c` leaves without changing anything. Your password is asked once, by sudo itself.
 
-While it runs, `d` shows the details. At the end it lists what is still on your computer, and the full log stays in your temporary folder, for example `/tmp/lerd-uninstall-123.log`. A terminal that cannot show the full screen gets the same questions one line at a time, and there Enter keeps each thing.
+While it runs, `d` shows the details. At the end it lists only what is left for you to do, such as a package manager command. What stays on your computer, like the config and data folders or a project's old env file, is in the details, and the full log stays in your temporary folder, for example `/tmp/lerd-uninstall-123.log`. A terminal that cannot show the full screen gets the same questions one line at a time, and there Enter keeps each thing.
 
 ## What the questions remove
 
@@ -29,7 +29,8 @@ While it runs, `d` shows the details. At the end it lists what is still on your 
 
 6. **Your original env files**: asked only when a linked site's env file differs from its [`.env.before_lerd`](/features/env-setup#automatic-backup). Yes puts the old value back for every key the backup has and keeps keys added since. On no, the copy stays in the project and Lerd prints where.
 7. **mise**, asked when the copy in `~/.local/bin` is the one Lerd installed to run Node. It goes with every version of Node, Go, Python and the like that it holds, and the page names them. It is not ticked when it holds more than Node or your shell loads it too. Its config in `~/.config/mise` stays, and a mise you installed yourself is never touched.
-8. **System packages Lerd installed** (Linux), such as Podman: only the ones `lerd install` added itself. Installs from before Lerd kept that list are not asked about them. One that another package needs stays, and Podman is not offered while it has containers that are not Lerd's. The container images Podman downloaded stay on disk, and so do the helper packages that came with it, which `sudo apt autoremove` or `sudo dnf autoremove` offers to clean up.
+8. **System packages Lerd installed** (Linux), such as Podman: only the ones `lerd install` added itself. Installs from before Lerd kept that list are not asked about them. One that another package needs stays, and Podman is not offered while it has containers that are not Lerd's. The container images Podman downloaded stay on disk, and so do the helper packages that came with it, which `sudo apt autoremove` or `sudo dnf autoremove` offers to clean up. On macOS they are the Homebrew formulas Lerd installed, such as `container` and `nginx`, plus Homebrew's `podman` and `container`, which an older install put there before Lerd kept the list. Homebrew removes them without a password, and Podman stays while any Podman VM is left.
+9. **The Podman VM** (macOS): the VM Podman ran the containers in, and its disk. It stays, and says why, if it holds containers or volumes Lerd did not create.
 
 `--force` answers yes to the first five. Neither flag restores env files or removes the tools in 7 and 8. `--keep-data` answers no to 1, 4 and 5 and yes to 2 and 3, so a reinstall finds the desktop app already there.
 
@@ -62,7 +63,7 @@ If another tool such as Laravel Herd had its own `/etc/resolver/test` when Lerd 
 
 A resolver replaced by Lerd 1.40.0-beta.1 or older was not saved. Let Herd or Valet write it again, for example with `valet install`.
 
-The Podman machine stays. Remove it with `podman machine rm` if nothing else uses it.
+The uninstall offers to remove the Podman VM and the Homebrew packages Lerd installed, see the list above. Without a terminal to ask, the VM stays; remove it with `podman machine rm` if nothing else uses it.
 
 ## Windows (WSL2)
 

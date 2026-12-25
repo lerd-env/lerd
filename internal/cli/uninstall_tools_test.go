@@ -194,3 +194,27 @@ func TestMiseSaysWhatGoesWithIt(t *testing.T) {
 		t.Errorf("help does not name them: %q", h)
 	}
 }
+
+// Taking podman while one of its VMs is left would strand that VM's disk.
+func TestPodmanStaysWhileAVMIsLeft(t *testing.T) {
+	got, said := withoutPodmanWhileVMs([]string{"podman", "container"}, true)
+	if !slices.Equal(got, []string{"container"}) || len(said) != 1 {
+		t.Errorf("with a VM left: %v, said %v", got, said)
+	}
+	got, said = withoutPodmanWhileVMs([]string{"podman", "container"}, false)
+	if !slices.Equal(got, []string{"podman", "container"}) || said != nil {
+		t.Errorf("with no VM left: %v, said %v", got, said)
+	}
+}
+
+// Homebrew removes without root, so its packages add no reason for a password.
+func TestRemovingPackagesAsksForThePasswordOnlyWhenItNeedsRoot(t *testing.T) {
+	was := machinePackages
+	t.Cleanup(func() { machinePackages = was })
+	machinePackages.rootToRemove = false
+	for _, why := range uninstallPasswordReasons(installui.Answers{askInstalled: "yes"}) {
+		if strings.Contains(why, "packages") {
+			t.Errorf("asked for the password to remove packages that need no root: %q", why)
+		}
+	}
+}

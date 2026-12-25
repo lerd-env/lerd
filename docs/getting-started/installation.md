@@ -68,7 +68,7 @@ At a terminal this runs in a full-screen view. It asks everything first, a few s
 - **Database** and **Services**, on a first install: the picked ones are downloaded and started at the end of the install, so your first site can use them right away. The list is the service store's own; without network the pages are left out, and you can add services at any time later.
 - **Tools** and **Extras**: Node.js, Lerd's database clients over the ones you already have, the desktop app and AI assistants.
 
-**enter** goes on, **esc** goes back and **Ctrl+C** quits. If something needs root, the last page says what for and `sudo` asks for your password once; Lerd never sees it. A run with nothing left to ask goes straight to the install.
+**enter** goes on, **esc** goes back and **q** or **Ctrl+C** quits (only **Ctrl+C** on the password page, so a password typed early cannot quit). If something needs root, the last page says what for and `sudo` asks for your password once; Lerd never sees it. A run with nothing left to ask goes straight to the install.
 
 Then a progress bar shows the phases it goes through and what it is doing right now.
 
@@ -309,7 +309,7 @@ Trusting the local CA writes it into the system keychain, which needs root, so `
 
 ### PHP runtime
 
-On a first macOS install, `lerd install` also asks whether PHP runs natively on your Mac, or in containers inside the Podman VM. Native is the default answer. Native skips the VM's file sharing, which every file PHP reads otherwise crosses, and is markedly faster under load; it needs PHP 8.1 or newer. Choosing it installs PHP straight on your Mac and builds no PHP container image, and the Podman VM is created at 2 GB, since under native PHP it only runs services. With Apple containers as well, neither Podman nor its VM is set up, and Lerd installs Podman later only if something needs it. If native PHP cannot be set up the install still completes on containers and prints the command to retry. A reinstall that finds sites from before moves them at the end instead. Choosing containers on an 8 GB Mac warns that the 2 GB VM it gets will run short once workers and services are running. An install with no terminal to answer, such as a script, asks nothing and stays on containers. Running it again never asks again, and `lerd php:runtime` changes it any time.
+On a first macOS install, `lerd install` also asks whether PHP runs natively on your Mac, or in containers inside the Podman VM. Native is the default answer. Native skips the VM's file sharing, which every file PHP reads otherwise crosses, and is markedly faster under load; it needs PHP 8.1 or newer. Choosing it installs PHP straight on your Mac and builds no PHP container image, and the Podman VM is created at 2 GB, since under native PHP it only runs services. With Apple containers as well, neither Podman nor its VM is set up, and Lerd installs Podman later only if something needs it. If native PHP cannot be set up the install still completes on containers and prints the command to retry. A reinstall that finds sites from before moves them at the end instead. Choosing containers on an 8 GB Mac warns that the 2 GB VM it gets will run short once workers and services are running. An install with no terminal to answer, such as a script, asks nothing and stays on containers. Running it again never asks again, unless what the saved choice runs on is gone, such as Apple's `container` or Podman removed by an uninstall that kept the data: then the two questions come back with the saved answers picked, Enter installs what is missing, and another pick moves to it. `lerd php:runtime` changes it any time.
 
 ::: info What Homebrew is used for
 The installer itself doesn't require Homebrew. Lerd uses it to install what your choices need and your Mac lacks: Podman, nginx beside native PHP, and Apple's container runtime. You can also install Podman by any other means beforehand.
@@ -360,7 +360,7 @@ The install registers the app with LaunchServices, so it appears in Launchpad an
 lerd uninstall
 ```
 
-Tears down the launchd agents, the DNS resolver and the containers, then removes the binary. The Podman machine stays, remove it with `podman machine rm` if nothing else uses it. If you installed via Homebrew, finish with `brew uninstall lerd`. See [Uninstall Lerd](/getting-started/uninstall) for the full cleanup.
+Tears down the launchd agents, the DNS resolver and the containers, then removes the binary. It offers to remove the Podman machine, when it holds nothing but Lerd's, and the Homebrew packages Lerd installed. If you installed via Homebrew, finish with `brew uninstall lerd`. See [Uninstall Lerd](/getting-started/uninstall) for the full cleanup.
 
 ## Windows
 

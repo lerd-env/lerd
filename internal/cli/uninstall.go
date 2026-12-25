@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/geodro/lerd/internal/certs"
@@ -48,8 +49,8 @@ type uninstallPlan struct {
 	// reason and comment are why they are leaving, empty when not said.
 	reason, comment string
 	// What lerd installed outside its own directories.
-	removeMise     bool
-	removePackages []string
+	removeMise, removeVM bool
+	removePackages       []string
 }
 
 // uninstallPlanFor settles the plan from the flags, asking only when neither
@@ -114,6 +115,8 @@ func uninstall(plan uninstallPlan) (left []string, err error) {
 		feedback.Note(s)
 		left = append(left, s)
 	}
+	// aside is only for the details: nothing to act on, so the end screen skips it.
+	aside := feedback.Note
 	removeData := plan.removeData
 	var strandedGlobals []string
 	if removeData {
@@ -266,7 +269,7 @@ func uninstall(plan uninstallPlan) (left []string, err error) {
 	// Before the config goes: it names the sites and their frameworks.
 	restoreSiteEnvs(plan.restoreEnvs)
 	for _, path := range registeredEnvBackups() {
-		note("the env file from before lerd is still in " + path)
+		aside("the env file from before lerd is still in " + path)
 	}
 
 	step("Removing shell PATH entry")
@@ -308,7 +311,7 @@ func uninstall(plan uninstallPlan) (left []string, err error) {
 			ok()
 		}
 	} else if bin := ownMise(); bin != "" {
-		note("mise, which lerd installed, is still at " + bin)
+		aside("mise, which lerd installed, is still at " + bin)
 	}
 	if removeData {
 		step("Removing config and data directories")
@@ -321,11 +324,22 @@ func uninstall(plan uninstallPlan) (left []string, err error) {
 			ok()
 		}
 	} else {
-		note("config kept at " + config.ConfigDir())
-		note("data kept at " + config.DataDir())
+		aside("config kept at " + config.ConfigDir())
+		aside("data kept at " + config.DataDir())
+	}
+	if plan.removeVM {
+		step("Removing the Podman VM")
+		if err := removeLerdsMachine(); err != nil {
+			fmt.Println(feedback.Amber("!"))
+			feedback.Warn("%v", err)
+			note("the Podman VM stays: " + err.Error())
+		} else {
+			ok()
+		}
 	}
 	// Last: podman and certutil do part of the work above.
-	return append(left, removePackages(plan.removePackages)...), nil
+	pkgs, said := withoutPodmanWhileVMs(plan.removePackages, slices.Contains(plan.removePackages, "podman") && podmanVMsLeft())
+	return append(append(left, said...), removePackages(pkgs)...), nil
 }
 
 // resetFailedUnit is podman.ResetFailedUnit, indirected so a test can watch the

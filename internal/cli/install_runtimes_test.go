@@ -188,3 +188,85 @@ func TestPodmanIsNotReportedMissingOnApple(t *testing.T) {
 		t.Errorf("doctor says %s, %q", status, hint)
 	}
 }
+
+// A rerun on a Mac whose saved runtime lost what runs it asks again, with the
+// saved answers picked, so enter keeps them.
+func TestARerunAsksAgainWhenItsRuntimeIsGone(t *testing.T) {
+	f := freshFacts()
+	f.first = false
+	if a := answersFor(f, nil); a[askPHP] != "" || a[askContainers] != "" {
+		t.Errorf("a rerun with everything there asked about runtimes: %v", a)
+	}
+	f.reask, f.appleReady, f.savedPHP, f.savedContainers = true, true, config.PHPRuntimeNative, config.ContainerRuntimeApple
+	if a := answersFor(f, nil); a[askPHP] != "native" || a[askContainers] != "apple" {
+		t.Errorf("the saved runtimes are not picked: %v", a)
+	}
+}
+
+func TestARuntimeIsGoneWhenWhatRunsItIs(t *testing.T) {
+	prev := appleInstalledFn
+	t.Cleanup(func() { appleInstalledFn = prev })
+	appleInstalledFn = func() bool { return false }
+	if !runtimeGone(config.ContainerRuntimeApple) {
+		t.Error("Apple containers without container count as there")
+	}
+	appleInstalledFn = func() bool { return true }
+	if runtimeGone(config.ContainerRuntimeApple) {
+		t.Error("Apple containers with container count as gone")
+	}
+}
+
+// Kept sites on Apple containers need no Podman when the rerun keeps them there.
+func TestARerunKeepingAppleNeedsNoPodman(t *testing.T) {
+	freshMac(t)
+	if err := config.AddSite(config.Site{Name: "kept", Path: t.TempDir(), Domains: []string{"kept.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.UpdateGlobal(func(c *config.GlobalConfig) { c.Container.Runtime = config.ContainerRuntimeApple }); err != nil {
+		t.Fatal(err)
+	}
+	if !picks("native", "apple").skipsPodman() {
+		t.Error("keeping Apple containers brought Podman in")
+	}
+	if picks("native", "podman").skipsPodman() {
+		t.Error("moving to Podman went on without it")
+	}
+}
+
+// Keeping the runtimes on a rerun moves nothing, and brings back what runs them.
+func TestARerunKeepingTheRuntimesOnlyRestoresThem(t *testing.T) {
+	calls := freshMac(t)
+	if err := config.UpdateGlobal(func(c *config.GlobalConfig) { c.Container.Runtime = config.ContainerRuntimeApple }); err != nil {
+		t.Fatal(err)
+	}
+	prevPHP, prevCur := installPHPRuntimeFn, currentPHPRuntimeFn
+	t.Cleanup(func() { installPHPRuntimeFn, currentPHPRuntimeFn = prevPHP, prevCur })
+	installPHPRuntimeFn = func(mode string) error { *calls = append(*calls, "php:"+mode); return nil }
+	currentPHPRuntimeFn = func() (string, error) { return config.PHPRuntimeNative, nil }
+	picks("native", "apple").applyRuntimes()
+	if got := strings.Join(*calls, " "); got != "apple" {
+		t.Errorf("did %q, want only apple", got)
+	}
+}
+
+// Kept on Apple without its runtime, a rerun brings the runtime back before the
+// vhosts and services that use it, and only then.
+func TestARerunRestoresAppleBeforeAnythingUsesIt(t *testing.T) {
+	calls := freshMac(t)
+	if err := config.UpdateGlobal(func(c *config.GlobalConfig) { c.Container.Runtime = config.ContainerRuntimeApple }); err != nil {
+		t.Fatal(err)
+	}
+	prev := appleInstalledFn
+	t.Cleanup(func() { appleInstalledFn = prev })
+	appleInstalledFn = func() bool { return true }
+	picks("native", "apple").restoreApple()
+	appleInstalledFn = func() bool { return false }
+	picks("native", "podman").restoreApple()
+	if len(*calls) != 0 {
+		t.Errorf("did %v with nothing to restore", *calls)
+	}
+	picks("native", "apple").restoreApple()
+	if got := strings.Join(*calls, " "); got != "apple" {
+		t.Errorf("did %q, want apple", got)
+	}
+}

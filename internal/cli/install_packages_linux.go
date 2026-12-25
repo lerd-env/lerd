@@ -19,12 +19,26 @@ import (
 const userCacheDir = ".cache" // in the home directory
 
 var machinePackages = packageManager{
-	missing:    func(wantDNS bool) []neededPackage { return thisLinux().missing(wantDNS) },
-	canInstall: func() bool { return thisLinux().commands([]string{"x"}) != nil },
-	byHand:     func(names []string) string { return thisLinux().byHand(names) },
-	install:    installLinuxPackages,
-	remove:     removeLinuxPackage,
+	missing:      func(wantDNS bool) []neededPackage { return thisLinux().missing(wantDNS) },
+	canInstall:   func() bool { return thisLinux().commands([]string{"x"}) != nil },
+	byHand:       func(names []string) string { return thisLinux().byHand(names) },
+	install:      installLinuxPackages,
+	remove:       removeLinuxPackage,
+	rootToRemove: true,
 }
+
+func offeredPackages() []string { return rememberedPackages() }
+
+// podmanContainers is what podman's removal waits on: any container not lerd's.
+func podmanContainers() ([]string, error) {
+	out, err := podman.Cmd("ps", "-a", "--format", "{{.Names}}").Output()
+	return strings.Fields(string(out)), err
+}
+
+// Podman runs without a VM on Linux.
+func podmanVMPresent() bool     { return false }
+func podmanVMsLeft() bool       { return false }
+func removeLerdsMachine() error { return nil }
 
 // linuxHost is what the package list depends on.
 type linuxHost struct {

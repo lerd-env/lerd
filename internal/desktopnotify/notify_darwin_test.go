@@ -20,6 +20,16 @@ func TestAppInstalled_FollowsTheLerdSchemeHandler(t *testing.T) {
 	}
 }
 
+// An app run from an opened disk image is not installed: ejecting it takes it away.
+func TestAppInstalled_NotFromAMountedDiskImage(t *testing.T) {
+	prev := schemeHandler
+	t.Cleanup(func() { schemeHandler = prev })
+	schemeHandler = func(string) string { return "/Volumes/Lerd/Lerd.app" }
+	if AppInstalled() {
+		t.Error("an app on a mounted disk image counts as installed")
+	}
+}
+
 func TestOpenApp_OpensTheRouteThroughTheScheme(t *testing.T) {
 	prev := openURL
 	t.Cleanup(func() { openURL = prev })

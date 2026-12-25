@@ -24,7 +24,8 @@ type packageManager struct {
 	byHand     func(names []string) string
 	install    func(names []string) error
 	// remove takes one away unless something else needs it. nil where lerd does not.
-	remove func(name string) error
+	remove       func(name string) error
+	rootToRemove bool
 }
 
 func packageNames(pkgs []neededPackage) (out []string) {

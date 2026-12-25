@@ -176,8 +176,9 @@ func TestDNSAnswerWinsOverWhatAFailedTrySaved(t *testing.T) {
 }
 
 func TestRuntimesFollowThePicksAndFallBack(t *testing.T) {
-	php, containers := installPHPRuntimeFn, installContainerRuntimeFn
-	defer func() { installPHPRuntimeFn, installContainerRuntimeFn = php, containers }()
+	php, containers, cur := installPHPRuntimeFn, installContainerRuntimeFn, currentPHPRuntimeFn
+	defer func() { installPHPRuntimeFn, installContainerRuntimeFn, currentPHPRuntimeFn = php, containers, cur }()
+	currentPHPRuntimeFn = func() (string, error) { return config.PHPRuntimeContainer, nil }
 	var calls []string
 	broken := false
 	installPHPRuntimeFn = func(m string) error {

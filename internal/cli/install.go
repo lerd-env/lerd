@@ -297,6 +297,7 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 		}
 	}
 	installui.Enter(phasePrepare)
+	choices.restoreApple()
 
 	picked, portsAsked := choices.ports()
 	if picked != nil {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -106,25 +107,28 @@ func (c installChoices) services() []string {
 
 // wizardFacts is what the questions depend on, so a test can stand in for the machine.
 type wizardFacts struct {
-	first       bool // no install has finished here
-	packages    func(wantDNS bool) []neededPackage
-	askDNS      bool
-	busyPorts   []string
-	highPorts   nginxPair
-	dnsWas      bool   // the saved choice
-	dnsWant     bool   // what it becomes when askDNS is false
-	tld         string // the ending now
-	hasSites    bool   // some site has it
-	mac         bool   // and install.sh has not asked about the runtimes
-	appleReady  bool   // Apple silicon
-	hostGiB     int
-	presets     []config.PresetMeta
-	hasDatabase bool                         // one is installed already
-	conflicts   func(preset string) []string // its tools this machine already has
-	nodeAt      string                       // the user's own Node or manager
-	offerApp    bool
-	askNotify   bool
-	offerMCP    bool
+	first           bool // no install has finished here
+	packages        func(wantDNS bool) []neededPackage
+	askDNS          bool
+	busyPorts       []string
+	highPorts       nginxPair
+	dnsWas          bool   // the saved choice
+	dnsWant         bool   // what it becomes when askDNS is false
+	tld             string // the ending now
+	hasSites        bool   // some site has it
+	mac             bool   // and install.sh has not asked about the runtimes
+	reask           bool   // a rerun whose saved runtime lost what runs it
+	savedPHP        string // picked at first on a rerun
+	savedContainers string
+	appleReady      bool // Apple silicon
+	hostGiB         int
+	presets         []config.PresetMeta
+	hasDatabase     bool                         // one is installed already
+	conflicts       func(preset string) []string // its tools this machine already has
+	nodeAt          string                       // the user's own Node or manager
+	offerApp        bool
+	askNotify       bool
+	offerMCP        bool
 }
 
 // defaultStoreWait bounds how long the questions wait for the service store. An
@@ -173,7 +177,11 @@ func readWizardFacts(dnsFlag string, portsGiven bool) wizardFacts {
 		return missing[wantDNS]
 	}
 	f.mac = f.first && !scriptAsked && nativeUnavailableFn() == ""
-	f.appleReady = f.mac && runtime.GOARCH == "arm64"
+	if !f.first && nativeUnavailableFn() == "" {
+		f.savedPHP, f.savedContainers = cfg.PHPRuntimeMode(), cfg.ContainerRuntimeMode()
+		f.reask = runtimeGone(f.savedContainers)
+	}
+	f.appleReady = (f.mac || f.reask) && runtime.GOARCH == "arm64"
 
 	if f.first {
 		f.presets = wizardPresets()
@@ -334,6 +342,15 @@ func sitesPage(f wizardFacts) installui.Page {
 	}}
 }
 
+// runtimeGone reports a container runtime whose program was removed, by an
+// uninstall that kept the data for instance.
+func runtimeGone(mode string) bool {
+	if mode == config.ContainerRuntimeApple {
+		return !appleInstalledFn()
+	}
+	return !filepath.IsAbs(podman.PodmanBin())
+}
+
 func runsNative(a installui.Answers) bool { return a[askPHP] == config.PHPRuntimeNative }
 
 // picksApple is the one combination that has nothing for Podman to run.
@@ -350,7 +367,7 @@ func (f wizardFacts) machineMiB(native bool) int64 {
 
 func phpPage(f wizardFacts) installui.Page {
 	return installui.Page{Name: "PHP", Title: installui.Say("Where should PHP run?"), Items: []installui.Item{
-		{Key: askPHP, Kind: installui.Radio, Show: always(f.mac), Options: []installui.Option{
+		{Key: askPHP, Kind: installui.Radio, Show: always(f.mac || f.reask), Pick: f.savedPHP, Options: []installui.Option{
 			{Key: config.PHPRuntimeNative, Title: "On your Mac", Help: installui.Say("Fastest: no file sharing with a VM. Needs PHP 8.1 or newer.")},
 			{Key: config.PHPRuntimeContainer, Title: "In containers", Help: installui.Say(f.containerPHPHelp())},
 		}},
@@ -372,7 +389,7 @@ func containersPage(f wizardFacts) installui.Page {
 		}
 		return "How much memory for the Podman VM?"
 	}, Items: []installui.Item{
-		{Key: askContainers, Kind: installui.Radio, Show: always(f.mac), Options: []installui.Option{
+		{Key: askContainers, Kind: installui.Radio, Show: always(f.mac || f.reask), Pick: f.savedContainers, Options: []installui.Option{
 			{Key: config.ContainerRuntimePodman, Title: "Podman VM", Help: installui.Say("One VM for all of them. It holds on to memory it has used, even when a service sleeps.")},
 			{Key: config.ContainerRuntimeApple, Title: "Apple containers", Show: func(a installui.Answers) bool { return f.appleReady && runsNative(a) },
 				Help: installui.Say("A small VM per service, so one that sleeps gives its memory back to macOS. Installed with Homebrew.")},
@@ -578,10 +595,27 @@ func (c installChoices) runtimesFirst() bool {
 // skipsPodman reports whether this install can leave Podman alone: it goes on
 // Apple containers, or runs there already with nothing left for the machine.
 func (c installChoices) skipsPodman() bool {
-	if c.Answers[askPHP] != "" {
-		return c.runtimesFirst() && picksApple(c.Answers)
+	if c.runtimesFirst() {
+		return picksApple(c.Answers)
+	}
+	if c.Answers[askPHP] != "" && !picksApple(c.Answers) {
+		return false
 	}
 	return servicesOnAppleFn() && machineParkedFn()
+}
+
+// restoreApple brings back Apple's runtime when a rerun keeps services there
+// after it was uninstalled. Ahead of the vhosts and services, which use it.
+func (c installChoices) restoreApple() {
+	if !picksApple(c.Answers) || !servicesOnAppleFn() || appleInstalledFn() {
+		return
+	}
+	step("Setting up Apple containers")
+	if err := installContainerRuntimeFn(config.ContainerRuntimeApple); err != nil {
+		feedback.Warn("Apple containers are not set up: %v, retry with: lerd container:runtime apple", err)
+		return
+	}
+	ok()
 }
 
 // startOnRuntimes puts PHP and the services where they were picked before anything
@@ -640,19 +674,22 @@ func (c installChoices) applyRuntimes() {
 		return
 	}
 	installui.Enter(phaseRuntimes)
-	step("Moving PHP to your Mac")
-	if err := installPHPRuntimeFn(config.PHPRuntimeNative); err != nil {
-		feedback.Warn("could not switch to native PHP: %v, retry with: lerd php:runtime native", err)
-		if err := installPHPRuntimeFn(config.PHPRuntimeContainer); err != nil {
-			feedback.Warn("switching PHP back to containers: %v", err)
+	// A rerun that keeps native PHP has nothing to move.
+	if cur, _ := currentPHPRuntimeFn(); cur != config.PHPRuntimeNative {
+		step("Moving PHP to your Mac")
+		if err := installPHPRuntimeFn(config.PHPRuntimeNative); err != nil {
+			feedback.Warn("could not switch to native PHP: %v, retry with: lerd php:runtime native", err)
+			if err := installPHPRuntimeFn(config.PHPRuntimeContainer); err != nil {
+				feedback.Warn("switching PHP back to containers: %v", err)
+			}
+			return
 		}
-		return
+		ok()
 	}
-	ok()
 	if c.Answers[askContainers] != config.ContainerRuntimeApple {
 		return
 	}
-	step("Moving services to Apple containers")
+	step("Setting up Apple containers")
 	if err := installContainerRuntimeFn(config.ContainerRuntimeApple); err != nil {
 		feedback.Warn("services stay on Podman: %v, retry with: lerd container:runtime apple", err)
 		return

@@ -354,6 +354,10 @@ Then the ways in that are not a terminal:
 - [ ] With the network off, `lerd install` stops with the reason, and **enter**
       goes on once it is back. Ctrl+C leaves a normal terminal
 - [ ] `lerd install --check` reports missing packages, and fails without Podman
+- [ ] macOS, by hand: after an uninstall that kept the data and removed Podman and
+      container, `lerd install` asks where PHP and the services run with the saved
+      answers picked, and Enter brings container back without Podman. A Lerd disk
+      image left open does not hide the desktop app question
 
 ---
 
@@ -1713,6 +1717,9 @@ Run last on each guest, because it is destructive.
 - [ ] By hand on WSL with two distros: installing and uninstalling lerd in the one
       that did not set up Windows leaves `lerd.exe`, its commands, `.test` and the
       start at login as they were, and the uninstall says the Windows side was kept
+- [ ] macOS, by hand: `lerd uninstall` offers the Podman VM and the Homebrew
+      packages, Podman and container included when an older install put them there; with a
+      container of your own in the VM the VM and Podman both stay and it says why
 
 ---
 

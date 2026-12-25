@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/geodro/lerd/internal/podman"
@@ -33,6 +36,50 @@ var machinePackages = packageManager{
 			return cmd.Run()
 		}}})
 	},
+	remove: func(name string) error {
+		brew := brewBin()
+		if brew == "" {
+			return errors.New("Homebrew is not there to remove it")
+		}
+		// Its launchd services would outlive the binary that stops them.
+		if name == "container" {
+			_ = exec.Command("container", "system", "stop").Run()
+		}
+		if out, err := exec.Command(brew, "uninstall", name).CombinedOutput(); err != nil {
+			return fmt.Errorf("%w: %s", err, strings.Join(strings.Fields(string(out)), " "))
+		}
+		return nil
+	},
+}
+
+var brewHasFn = func(formula string) bool {
+	brew := brewBin()
+	return brew != "" && exec.Command(brew, "list", "--formula", formula).Run() == nil
+}
+
+// offeredPackages adds Homebrew's podman and container to the record: lerd put
+// them there before it kept one.
+func offeredPackages() []string {
+	names := rememberedPackages()
+	for _, f := range []string{"podman", "container"} {
+		if !slices.Contains(names, f) && brewHasFn(f) {
+			names = append(names, f)
+		}
+	}
+	return names
+}
+
+// podmanContainers names none: the VM is checked when it is removed, and
+// podman stays while any VM is left.
+func podmanContainers() ([]string, error) { return nil, nil }
+
+func podmanVMPresent() bool { return selectedMachineName() != "" }
+
+// podmanVMsLeft counts every machine, not just lerd's, and an unreadable list
+// as one left.
+func podmanVMsLeft() bool {
+	out, err := machineQuery("machine", "list", "--format", "{{.Name}}")
+	return err != nil || strings.TrimSpace(string(out)) != ""
 }
 
 // brewBin finds Homebrew also in a shell that has not loaded its PATH yet.

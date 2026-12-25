@@ -171,3 +171,18 @@ func TestUninstallLeavesAnotherDistrosWindowsSide(t *testing.T) {
 		}
 	}
 }
+
+// The Podman VM is offered on its own, and only where there is one.
+func TestUninstallWizard_ThePodmanVMIsOfferedWhenThereIsOne(t *testing.T) {
+	if _, asked := uninstallPicks(everything, nil).Yes(askVM); asked {
+		t.Error("asked about a Podman VM this machine does not have")
+	}
+	f := everything
+	f.vm = true
+	if p := uninstallPlanFrom(f, uninstallPicks(f, nil)); !p.removeVM {
+		t.Error("enter keeps the Podman VM")
+	}
+	if p := uninstallPlanFrom(f, uninstallPicks(f, installui.Answers{askVM: "no"})); p.removeVM {
+		t.Error("an unticked Podman VM is removed")
+	}
+}

@@ -269,3 +269,16 @@ func TestLogoLandsWhereTheQuestionsKeepIt(t *testing.T) {
 		}
 	}
 }
+
+// q quits ahead of the install, but not where a password typed by reflex would
+// end the screen.
+func TestQQuitsBeforeTheInstall(t *testing.T) {
+	m := asks(t, false, "Serve sites on ports 80 and 443")
+	if !m.quitsBefore("q") || !shows(m, "q quit") {
+		t.Fatal("q does not quit the questions, or the footer does not say so")
+	}
+	m = keys(m, kEnter, kEnter, kEnter)
+	if m.stage != password || m.quitsBefore("q") || !m.quitsBefore("ctrl+c") {
+		t.Fatal("on the password page q quits, or ctrl+c does not")
+	}
+}
