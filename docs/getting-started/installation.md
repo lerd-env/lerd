@@ -72,7 +72,7 @@ At a terminal this runs in a full-screen view. It asks everything first, a few s
 
 Then a progress bar shows the phases it goes through and what it is doing right now.
 
-- **d** shows the details, every line the install prints, and **↑/↓** scrolls them.
+- **d** shows the details, every line the install prints, and **↑/↓** scrolls them, with the latest output of an image build under its row and all of it when one fails.
 - If a step needs your password again, the view steps aside for it and comes back afterwards.
 - A problem the install can live with is marked ⚠ and listed at the end. One it cannot stops it, shows the reason, and **enter** tries again.
 - When it is done you can open the dashboard, in the desktop app if you have it and in the browser otherwise, or close.

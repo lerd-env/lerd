@@ -189,7 +189,7 @@ func (m model) text(w, h int) []string {
 		if m.s.opts.Leaving {
 			return m.gone(w, h, bar, all, ready)
 		}
-		url := []string{fg(muted, "Dashboard   ") + fg(pink, m.s.opts.Dashboard)}
+		url := []string{fg(muted, "Dashboard   ") + fg(pink, m.url)}
 		first := []string{m.firstSite()}
 		b := m.buttons()
 		if len(warn) == 0 {

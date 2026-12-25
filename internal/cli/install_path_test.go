@@ -13,7 +13,7 @@ func TestWriteLerdPathPerShell(t *testing.T) {
 	for shell, want := range map[string]string{
 		"/bin/zsh":      `export PATH="/home/x/.local/bin:$PATH"`,
 		"/bin/bash":     `export PATH="/home/x/.local/bin:$PATH"`,
-		"/usr/bin/fish": "fish_add_path /home/x/.local/bin",
+		"/usr/bin/fish": "fish_add_path --move /home/x/.local/bin",
 	} {
 		home := t.TempDir()
 		for range 2 { // a second install adds nothing
@@ -55,5 +55,39 @@ func TestLerdOffPath(t *testing.T) {
 	}
 	if lerdDirOffPath("/nowhere") != "" {
 		t.Error("a lerd outside the home is a package manager's")
+	}
+}
+
+// An older packaged lerd on PATH must not keep the one just installed in the
+// home folder from being found first.
+func TestLerdOffPathWhenAnotherOneAnswers(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	ours := filepath.Join(home, ".local", "bin", "lerd")
+	other := filepath.Join(t.TempDir(), "lerd")
+	build := filepath.Join(home, "src", "lerd", "build", "lerd")
+	for _, f := range []string{ours, other, build} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(t.TempDir(), "lerd")
+	if err := os.Symlink(ours, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, bin, path, want string }{
+		{"an older one first", ours, filepath.Dir(other) + ":" + filepath.Dir(ours), filepath.Dir(ours)},
+		{"ours first", ours, filepath.Dir(ours) + ":" + filepath.Dir(other), ""},
+		{"a link to ours", ours, filepath.Dir(link), ""},
+		{"none", ours, t.TempDir(), filepath.Dir(ours)},
+		{"a build run from its folder", build, filepath.Dir(ours), ""},
+	} {
+		t.Setenv("PATH", c.path)
+		if got := binaryDirOffPath(c.bin, home); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }

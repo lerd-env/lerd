@@ -5,6 +5,7 @@ package installui
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -23,7 +24,7 @@ type Options struct {
 	Phases  []Phase
 	LogFile string
 	// Dashboard is its address, OpenLabel what opening it does here.
-	Dashboard string
+	Dashboard func() string // asked once the install is over
 	OpenLabel func() string
 	// Welcome greets a first install before anything else.
 	Welcome bool
@@ -73,12 +74,17 @@ type Screen struct {
 	p        *progress
 	tty      *os.File // the terminal, which os.Stdout stops being
 	out      *os.File // the write end everything prints to
+	in       *os.File // the end the screen reads it from
 	log      *os.File
 	synced   chan struct{}
 	choices  chan choice
 	begin    chan Answers // the questions are done
 	prog     *tea.Program
 	stopped  chan struct{} // the program has ended and the terminal is as it was
+	runErr   error         // why, once stopped is closed
+	exiting  atomic.Bool   // the user ended it, and Lerd with it
+	readAll  chan struct{} // the reader is done with the log
+	freeing  sync.Once
 	handover sync.Mutex
 	away     *loan
 	passing  atomic.Bool // output goes to the terminal as well
@@ -114,7 +120,12 @@ func Run(opts Options, install func(Answers) error) (out Outcome, err error) {
 		pages = opts.Questions()
 	}
 	s.prog.Send(pagesReady(pages))
-	answers := <-s.begin
+	var answers Answers
+	select {
+	case answers = <-s.begin:
+	case <-s.stopped:
+		return Outcome{}, s.gone()
+	}
 	s.p.start()
 	for {
 		err = install(answers)
@@ -127,7 +138,12 @@ func Run(opts Options, install func(Answers) error) (out Outcome, err error) {
 		if err == nil && !opts.Wait {
 			break
 		}
-		c := <-s.choices
+		c := closeIt
+		select {
+		case c = <-s.choices:
+		case <-s.stopped:
+			_ = s.gone() // the install has its result either way
+		}
 		if c == retry && err != nil {
 			s.p.restart()
 			continue
@@ -140,18 +156,33 @@ func Run(opts Options, install func(Answers) error) (out Outcome, err error) {
 	return out, err
 }
 
+// gone says why there is no screen to answer on any more. When the user ended it
+// the process is on its way out, and must not say anything first.
+func (s *Screen) gone() error {
+	if s.exiting.Load() {
+		select {}
+	}
+	if s.runErr == nil {
+		return errors.New("the full screen closed early")
+	}
+	return fmt.Errorf("the full screen stopped working: %w", s.runErr)
+}
+
 func open(opts Options) (*Screen, error) {
 	r, w, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
-	s := &Screen{opts: opts, p: newProgress(opts.Phases), tty: os.Stdout, out: w,
-		synced: make(chan struct{}), choices: make(chan choice, 1), begin: make(chan Answers, 1), stopped: make(chan struct{})}
+	s := &Screen{opts: opts, p: newProgress(opts.Phases), tty: os.Stdout, out: w, in: r,
+		synced: make(chan struct{}), choices: make(chan choice, 1), begin: make(chan Answers, 1), stopped: make(chan struct{}), readAll: make(chan struct{})}
 	// Best effort: a log that cannot be written must not stop an install.
 	if f, err := os.OpenFile(opts.LogFile, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600); err == nil {
 		s.log = f
 	}
-	go s.read(r)
+	go func() {
+		defer close(s.readAll)
+		s.read(r)
+	}()
 	s.prog = tea.NewProgram(newModel(s), tea.WithInput(os.Stdin), tea.WithOutput(s.tty), tea.WithoutSignalHandler())
 
 	realErr := os.Stderr
@@ -163,7 +194,7 @@ func open(opts Options) (*Screen, error) {
 	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
 		defer close(s.stopped)
-		_, _ = s.prog.Run()
+		_, s.runErr = s.prog.Run()
 		signal.Stop(sigs)
 		close(sigs)
 		active.Store(nil)
@@ -185,10 +216,21 @@ func (s *Screen) close() {
 	s.sync()
 	s.prog.Quit()
 	<-s.stopped
+	s.freeing.Do(func() {
+		// The read end too: something started in the background may still hold
+		// the other one, and then the reader never sees the end.
+		_ = s.out.Close()
+		_ = s.in.Close()
+		<-s.readAll
+		if s.log != nil {
+			_ = s.log.Close()
+		}
+	})
 }
 
 // interrupt gives the terminal back in the middle of an install.
 func (s *Screen) interrupt() {
+	s.exiting.Store(true)
 	s.prog.Quit()
 	<-s.stopped
 	fmt.Fprintf(s.tty, " %s %s %s\n", feedback.Red("✗"), s.words().Interrupted, s.opts.Command)
@@ -197,6 +239,7 @@ func (s *Screen) interrupt() {
 
 // cancel is ctrl+c before the install has started.
 func (s *Screen) cancel() {
+	s.exiting.Store(true)
 	s.prog.Quit()
 	<-s.stopped
 	if s.log != nil {
@@ -313,8 +356,11 @@ type Job struct {
 
 func (s *Screen) StartJob(label string) *Job { return &Job{s: s, j: s.p.startJob(label)} }
 
-// Write keeps the build's output, which only matters when it fails.
-func (j *Job) Write(b []byte) (int, error) { return j.out.Write(b) }
+// Write keeps the build's output for the log and shows it under its row.
+func (j *Job) Write(b []byte) (int, error) {
+	j.s.p.jobSays(j.j, b)
+	return j.out.Write(b)
+}
 
 // Done ends the row and files the output under its label in the log.
 func (j *Job) Done(err error) {
@@ -337,7 +383,7 @@ func (s *Screen) goodbye(err error) string {
 			fmt.Fprintf(&b, "   %s\n", l)
 		}
 	default:
-		fmt.Fprintf(&b, "\n %s %s: %s\n", feedback.Green("✓"), s.words().Done, s.opts.Dashboard)
+		fmt.Fprintf(&b, "\n %s %s: %s\n", feedback.Green("✓"), s.words().Done, s.opts.Dashboard())
 		if s.opts.Welcome {
 			fmt.Fprintf(&b, "   Open a new terminal to use lerd, php and composer.\n")
 		}

@@ -74,7 +74,7 @@ func (te *term) typed(s string) { _, _ = te.pt.WriteString(s) }
 const altOn, altOff = "\x1b[?1049h", "\x1b[?1049l"
 
 func options(t *testing.T) Options {
-	return Options{Phases: testPhases(), LogFile: filepath.Join(t.TempDir(), "install.log"), Dashboard: "http://lerd.localhost",
+	return Options{Phases: testPhases(), LogFile: filepath.Join(t.TempDir(), "install.log"), Dashboard: func() string { return "http://lerd.localhost" },
 		OpenLabel: func() string { return "Open in the browser" }, Wait: true}
 }
 

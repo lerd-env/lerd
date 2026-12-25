@@ -20,11 +20,50 @@ type Phase struct {
 // maxLines bounds the details kept in memory; the log file has everything.
 const maxLines = 4000
 
-// job is a parallel build: its output goes to the log file, its row to the screen.
+// job is a parallel build, a row of its own with its output under it.
 type job struct {
 	label      string
 	start, end time.Time
 	err        error
+	lines      []string
+	partial    string
+}
+
+// said takes output as it comes. Colours go, as they would run into the rows
+// around it, and a line a lone return rewrites keeps only what follows that.
+func (j *job) said(b []byte) {
+	lines := strings.Split(strings.ReplaceAll(j.partial+string(b), "\r\n", "\n"), "\n")
+	last := len(lines) - 1
+	for _, l := range lines[:last] {
+		j.lines = append(j.lines, overwritten(ansi.Strip(l)))
+	}
+	j.partial = lines[last]
+	// A progress bar never ends its line, and only its last state counts.
+	if i := strings.LastIndex(strings.TrimSuffix(j.partial, "\r"), "\r"); i >= 0 {
+		j.partial = j.partial[i+1:]
+	}
+	if len(j.lines) > maxLines {
+		j.lines = append([]string(nil), j.lines[len(j.lines)-maxLines/2:]...)
+	}
+}
+
+func overwritten(l string) string { return l[strings.LastIndex(l, "\r")+1:] }
+
+// shown is what the details have under the row: the latest while it runs, all of
+// it when it failed, nothing once it worked.
+func (j *job) shown() []string {
+	const latest = 5
+	if !j.running() && j.err == nil {
+		return nil
+	}
+	lines := j.lines
+	if last := overwritten(strings.TrimSuffix(ansi.Strip(j.partial), "\r")); last != "" {
+		lines = append(lines[:len(lines):len(lines)], last)
+	}
+	if j.running() {
+		return lines[max(0, len(lines)-latest):]
+	}
+	return lines
 }
 
 func (j *job) running() bool { return j.end.IsZero() }
@@ -194,6 +233,12 @@ func (p *progress) endJob(j *job, err error) {
 	j.end, j.err = time.Now(), err
 }
 
+func (p *progress) jobSays(j *job, b []byte) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	j.said(b)
+}
+
 func (p *progress) leadUp() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -270,6 +315,9 @@ func (p *progress) snap(withLog bool) snapshot {
 				mark = fg(green, "✓")
 			}
 			s.log = append(s.log, " "+mark+" "+e.job.label+"  "+e.job.elapsed(t))
+			for _, l := range e.job.shown() {
+				s.log = append(s.log, "   "+l)
+			}
 		}
 		if p.partial != "" {
 			s.log = append(s.log, p.partial)

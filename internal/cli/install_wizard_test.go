@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -244,5 +245,36 @@ func TestServicePagesSayMoreCanComeLater(t *testing.T) {
 		if (p.Note != "") != want || len(p.Note) > 42 {
 			t.Errorf("%s: note %q", p.Name, p.Note)
 		}
+	}
+}
+
+// Taking the recommended size drops the one an earlier try saved, or the machine
+// would keep starting with that.
+func TestTheRecommendedMachineSizeClearsAnOlderPick(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	saved := func() int64 {
+		cfg, err := config.LoadGlobal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.MachineMemoryMiB
+	}
+	pick := func(mib int64) {
+		t.Helper()
+		if err := (installChoices{Answers: installui.Answers{askMemory: strconv.FormatInt(mib, 10)}}).saveMachineChoice(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recommended := wizardFacts{hostGiB: wizardHostGiB()}.machineMiB(false)
+	pick(recommended + 1024)
+	if saved() != recommended+1024 {
+		t.Fatalf("saved %d", saved())
+	}
+	if err := (installChoices{}).saveMachineChoice(); err != nil || saved() == 0 {
+		t.Errorf("an install that did not ask changed it: %d, %v", saved(), err)
+	}
+	pick(recommended)
+	if saved() != 0 {
+		t.Errorf("still %d", saved())
 	}
 }

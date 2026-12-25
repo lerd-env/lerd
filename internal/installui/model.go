@@ -39,6 +39,7 @@ type model struct {
 	scroll int     // details lines scrolled back
 	button int     // on the finish screen: 0 opens the dashboard, 1 closes
 	label  string  // of the open button, looked up once it is on screen
+	url    string  // of the dashboard, likewise
 
 	stage     stage
 	form      *form   // nil until the questions are worked out
@@ -232,7 +233,7 @@ func (m model) advance() model {
 	case m.shine < 0:
 		m.shine = 0
 		if !m.s.opts.Leaving {
-			m.label = m.s.opts.OpenLabel()
+			m.label, m.url = m.s.opts.OpenLabel(), m.s.opts.Dashboard()
 		}
 	default:
 		m.shine += step

@@ -15,17 +15,31 @@ import (
 // to write it, and uninstall still looks for it.
 const lerdPathMarker = "# Added by Lerd installer"
 
-// lerdDirOffPath is the folder of a lerd in the user's home the shell cannot find
-// by name, "" when it can or a package manager placed it.
-func lerdDirOffPath(home string) string {
-	dir := filepath.Dir(config.LerdBinary())
+// lerdDirOffPath is the folder of a lerd in the user's home the shell does not
+// run by name, "" when it does or a package manager placed it.
+func lerdDirOffPath(home string) string { return binaryDirOffPath(config.LerdBinary(), home) }
+
+func binaryDirOffPath(bin, home string) string {
+	dir := filepath.Dir(bin)
 	if home == "" || !strings.HasPrefix(dir, home+string(filepath.Separator)) {
 		return ""
 	}
-	if _, err := exec.LookPath("lerd"); err == nil {
+	found, err := exec.LookPath("lerd")
+	if err != nil {
+		return dir
+	}
+	// Another lerd answers. Only the installed one goes in front of it, not a
+	// build run from its own folder.
+	if sameFile(found, bin) || dir != filepath.Join(home, ".local", "bin") {
 		return ""
 	}
 	return dir
+}
+
+func sameFile(a, b string) bool {
+	x, errX := os.Stat(a)
+	y, errY := os.Stat(b)
+	return errX == nil && errY == nil && os.SameFile(x, y)
 }
 
 // installCommand is what to type to run the install again from this shell.
@@ -54,7 +68,7 @@ func writeLerdPath(home, dir, shell string) error {
 	rc, line := bashRCPath(home), fmt.Sprintf("export PATH=\"%s:$PATH\"", dir)
 	switch {
 	case isShell(shell, "fish"):
-		rc, line = fishPathFile(home), "fish_add_path "+dir
+		rc, line = fishPathFile(home), "fish_add_path --move "+dir
 	case isShell(shell, "zsh"):
 		rc = filepath.Join(home, ".zshrc")
 	}

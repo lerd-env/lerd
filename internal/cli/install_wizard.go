@@ -548,11 +548,14 @@ func (c installChoices) useMachineChoice() {
 }
 
 // saveMachineChoice keeps a size that is not the one lerd would pick by itself, so
-// a later release can still raise the recommendation.
+// a later release can still raise the recommendation, which clears an older pick.
 func (c installChoices) saveMachineChoice() error {
 	mib := c.Number(askMemory)
-	if mib == 0 || mib == (wizardFacts{hostGiB: wizardHostGiB()}).machineMiB(runsNative(c.Answers)) {
-		return nil
+	if mib == 0 {
+		return nil // not asked
+	}
+	if mib == (wizardFacts{hostGiB: wizardHostGiB()}).machineMiB(runsNative(c.Answers)) {
+		mib = 0
 	}
 	return config.UpdateGlobal(func(cfg *config.GlobalConfig) { cfg.MachineMemoryMiB = mib })
 }

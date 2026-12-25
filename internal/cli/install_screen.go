@@ -88,7 +88,7 @@ func runInstallCommand(cmd *cobra.Command, _ []string) error {
 	done, err := installui.Run(installui.Options{
 		Phases:    installPhases(runtime.GOOS),
 		LogFile:   filepath.Join(config.DataDir(), "install.log"),
-		Dashboard: dashboard.VhostURL(),
+		Dashboard: dashboard.VhostURL, // the ports are picked on the way
 		OpenLabel: func() string {
 			if desktopnotify.AppInstalled() {
 				return "Open the Lerd app"

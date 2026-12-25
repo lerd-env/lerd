@@ -14,7 +14,7 @@ const longError = "composer download: Get https://getcomposer.org/download/compo
 
 // at is a screen in a given state: "run", "jobs", "warn", "done", "donewarn", "fail".
 func at(state string) model {
-	s := &Screen{opts: Options{Phases: testPhases(), Dashboard: "http://lerd.localhost", OpenLabel: func() string { return "Open the Lerd app" }},
+	s := &Screen{opts: Options{Phases: testPhases(), Dashboard: func() string { return "http://lerd.localhost" }, OpenLabel: func() string { return "Open the Lerd app" }},
 		p: newProgress(testPhases()), choices: make(chan choice, 1)}
 	for _, ph := range testPhases()[:6] {
 		s.p.enter(ph.Name)
