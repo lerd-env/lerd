@@ -118,12 +118,12 @@ func forgetPackages(gone []string) {
 	_ = saveRememberedPackages(slices.DeleteFunc(rememberedPackages(), func(n string) bool { return slices.Contains(gone, n) }))
 }
 
-// removablePackages leaves podman out while it has containers that are not
-// lerd's, or cannot say.
-func removablePackages(installed []string, containers func() ([]string, error)) (out []string) {
+// removablePackages leaves out podman and Apple's container while they have
+// containers that are not lerd's, or cannot say.
+func removablePackages(installed []string, containers func(pkg string) ([]string, error)) (out []string) {
 	for _, name := range installed {
-		if name == "podman" {
-			names, err := containers()
+		if name == "podman" || name == "container" {
+			names, err := containers(name)
 			if err != nil || slices.ContainsFunc(names, func(n string) bool { return !strings.HasPrefix(n, "lerd-") }) {
 				continue
 			}

@@ -107,21 +107,23 @@ func TestInstalledPackagesAreRemembered(t *testing.T) {
 	}
 }
 
-func TestPodmanStaysWhileOthersUseIt(t *testing.T) {
-	list := func(out string, err error) func() ([]string, error) {
-		return func() ([]string, error) { return strings.Fields(out), err }
-	}
-	has := []string{"podman", "nss-tools"}
+func TestAContainerRuntimeStaysWhileOthersUseIt(t *testing.T) {
+	has := []string{"podman", "container", "nss-tools"}
 	for name, c := range map[string]struct {
-		containers func() ([]string, error)
-		want       []string
+		podman, apple string
+		err           error
+		want          []string
 	}{
-		"only lerd's":    {list("lerd-nginx lerd-mysql", nil), has},
-		"none":           {list("", nil), has},
-		"someone else's": {list("lerd-nginx toolbox", nil), []string{"nss-tools"}},
-		"cannot tell":    {list("", errors.New("no")), []string{"nss-tools"}},
+		"only lerd's":       {podman: "lerd-nginx lerd-mysql", apple: "lerd-redis", want: has},
+		"none":              {want: has},
+		"others on podman":  {podman: "lerd-nginx toolbox", want: []string{"container", "nss-tools"}},
+		"others on Apple's": {apple: "lerd-redis my-app", want: []string{"podman", "nss-tools"}},
+		"cannot tell":       {err: errors.New("no"), want: []string{"nss-tools"}},
 	} {
-		if got := removablePackages(has, c.containers); !slices.Equal(got, c.want) {
+		containers := func(pkg string) ([]string, error) {
+			return strings.Fields(map[string]string{"podman": c.podman, "container": c.apple}[pkg]), c.err
+		}
+		if got := removablePackages(has, containers); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
 	}

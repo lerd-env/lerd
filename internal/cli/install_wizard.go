@@ -604,10 +604,23 @@ func (c installChoices) skipsPodman() bool {
 	return servicesOnAppleFn() && machineParkedFn()
 }
 
-// restoreApple brings back Apple's runtime when a rerun keeps services there
-// after it was uninstalled. Ahead of the vhosts and services, which use it.
-func (c installChoices) restoreApple() {
-	if !picksApple(c.Answers) || !servicesOnAppleFn() || appleInstalledFn() {
+// settleContainers puts the services of a rerun that was asked again on the runtime
+// picked: Apple's comes back when it was uninstalled, or they move to Podman. Ahead
+// of the vhosts and services, which use it.
+func (c installChoices) settleContainers() {
+	if c.Answers[askPHP] == "" || !servicesOnAppleFn() {
+		return
+	}
+	if !picksApple(c.Answers) {
+		step("Moving services to Podman")
+		if err := installContainerRuntimeFn(config.ContainerRuntimePodman); err != nil {
+			feedback.Warn("services stay on Apple containers: %v, retry with: lerd container:runtime podman", err)
+			return
+		}
+		ok()
+		return
+	}
+	if appleInstalledFn() {
 		return
 	}
 	step("Setting up Apple containers")
@@ -669,13 +682,24 @@ func saveStartRuntimes(php string, keepApple bool) error {
 // applyRuntimes moves a Mac that kept its sites to what was picked. The install is
 // done by then, so a failed switch goes back to containers and only warns.
 func (c installChoices) applyRuntimes() {
+	cur, _ := currentPHPRuntimeFn()
 	if !runsNative(c.Answers) {
-		installui.Skip(phaseRuntimes)
+		if c.Answers[askPHP] == "" || cur != config.PHPRuntimeNative {
+			installui.Skip(phaseRuntimes)
+			return
+		}
+		installui.Enter(phaseRuntimes)
+		step("Moving PHP into containers")
+		if err := installPHPRuntimeFn(config.PHPRuntimeContainer); err != nil {
+			feedback.Warn("PHP stays on your Mac: %v, retry with: lerd php:runtime container", err)
+			return
+		}
+		ok()
 		return
 	}
 	installui.Enter(phaseRuntimes)
 	// A rerun that keeps native PHP has nothing to move.
-	if cur, _ := currentPHPRuntimeFn(); cur != config.PHPRuntimeNative {
+	if cur != config.PHPRuntimeNative {
 		step("Moving PHP to your Mac")
 		if err := installPHPRuntimeFn(config.PHPRuntimeNative); err != nil {
 			feedback.Warn("could not switch to native PHP: %v, retry with: lerd php:runtime native", err)

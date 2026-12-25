@@ -259,14 +259,38 @@ func TestARerunRestoresAppleBeforeAnythingUsesIt(t *testing.T) {
 	prev := appleInstalledFn
 	t.Cleanup(func() { appleInstalledFn = prev })
 	appleInstalledFn = func() bool { return true }
-	picks("native", "apple").restoreApple()
-	appleInstalledFn = func() bool { return false }
-	picks("native", "podman").restoreApple()
+	picks("native", "apple").settleContainers()
+	installChoices{}.settleContainers()
 	if len(*calls) != 0 {
 		t.Errorf("did %v with nothing to restore", *calls)
 	}
-	picks("native", "apple").restoreApple()
+	appleInstalledFn = func() bool { return false }
+	picks("native", "apple").settleContainers()
 	if got := strings.Join(*calls, " "); got != "apple" {
 		t.Errorf("did %q, want apple", got)
+	}
+}
+
+// Asked again, a rerun that leaves Apple has to take the services along before
+// anything starts, and PHP can only go into containers after that.
+func TestARerunLeavingAppleMovesServicesThenPHP(t *testing.T) {
+	for _, c := range []struct{ php, want string }{
+		{"native", "podman"},
+		{"container", "podman php:container"},
+	} {
+		calls := freshMac(t)
+		if err := config.UpdateGlobal(func(c *config.GlobalConfig) { c.Container.Runtime = config.ContainerRuntimeApple }); err != nil {
+			t.Fatal(err)
+		}
+		prevPHP, prevCur := installPHPRuntimeFn, currentPHPRuntimeFn
+		t.Cleanup(func() { installPHPRuntimeFn, currentPHPRuntimeFn = prevPHP, prevCur })
+		installPHPRuntimeFn = func(mode string) error { *calls = append(*calls, "php:"+mode); return nil }
+		currentPHPRuntimeFn = func() (string, error) { return config.PHPRuntimeNative, nil }
+		again := picks(c.php, "podman")
+		again.settleContainers()
+		again.applyRuntimes()
+		if got := strings.Join(*calls, " "); got != c.want {
+			t.Errorf("PHP %s: did %q, want %q", c.php, got, c.want)
+		}
 	}
 }

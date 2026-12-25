@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"context"
 	"errors"
+	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
@@ -61,5 +63,25 @@ func TestHoldsOnlyLerdsIgnoresUnusedAnonymousVolumes(t *testing.T) {
 	err := holdsOnlyLerds(run)
 	if err == nil || !strings.Contains(err.Error(), "volume pgdata") || strings.Contains(err.Error(), "a8474f") {
 		t.Errorf("err = %v, want only pgdata named", err)
+	}
+}
+
+// Checking what a VM holds must not repair it first, which can recreate it.
+func TestTheVMIsCheckedAsItIs(t *testing.T) {
+	was := machineCmdContext
+	t.Cleanup(func() { machineCmdContext = was })
+	for state, want := range map[string][]string{
+		"running": {"inspect"},
+		"stopped": {"inspect", "start"},
+	} {
+		var did []string
+		machineCmdContext = func(ctx context.Context, args ...string) *exec.Cmd {
+			did = append(did, args[1])
+			return exec.CommandContext(ctx, "echo", state)
+		}
+		started, err := startMachineAsIs("theirs")
+		if err != nil || started != (state == "stopped") || !reflect.DeepEqual(did, want) {
+			t.Errorf("%s: did %v, started %v, %v", state, did, started, err)
+		}
 	}
 }

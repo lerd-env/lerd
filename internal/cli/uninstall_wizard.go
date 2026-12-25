@@ -89,7 +89,7 @@ func readUninstallFacts() uninstallFacts {
 		vm:         podmanVMPresent(),
 	}
 	if machinePackages.remove != nil {
-		f.packages = removablePackages(offeredPackages(), podmanContainers)
+		f.packages = removablePackages(offeredPackages(), runtimeContainers)
 	}
 	// Moving packages to an npm that goes with mise would lose them after all.
 	if f.mise != "" && strings.Contains(f.npm, "/mise/") {

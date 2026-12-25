@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/services"
 )
 
 const userCacheDir = "Library/Caches" // in the home directory
@@ -69,9 +70,14 @@ func offeredPackages() []string {
 	return names
 }
 
-// podmanContainers names none: the VM is checked when it is removed, and
-// podman stays while any VM is left.
-func podmanContainers() ([]string, error) { return nil, nil }
+// runtimeContainers names none for podman: the VM is checked when it is removed,
+// and podman stays while any VM is left.
+func runtimeContainers(pkg string) ([]string, error) {
+	if pkg != "container" {
+		return nil, nil
+	}
+	return services.AppleContainerNames()
+}
 
 func podmanVMPresent() bool { return selectedMachineName() != "" }
 

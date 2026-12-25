@@ -46,10 +46,15 @@ func removeLerdsMachine() error {
 		return nil
 	}
 	// Removing the machine deletes everything in it, so it must hold only lerd's.
-	if err := ensurePodmanMachineRunning(); err != nil {
+	// Started as it is: ensurePodmanMachineRunning may recreate one to repair it.
+	started, err := startMachineAsIs(name)
+	if err != nil {
 		return fmt.Errorf("starting the Podman Machine to check what it holds: %w", err)
 	}
 	if err := holdsOnlyLerds(podman.Run); err != nil {
+		if started {
+			_ = podman.Cmd("machine", "stop", name).Run()
+		}
 		return err
 	}
 	_ = podman.Cmd("machine", "stop", name).Run()
@@ -57,6 +62,16 @@ func removeLerdsMachine() error {
 		return fmt.Errorf("podman machine rm %s: %v: %s", name, err, out)
 	}
 	return nil
+}
+
+// startMachineAsIs boots a stopped machine without changing it, and reports
+// whether it had to.
+func startMachineAsIs(name string) (started bool, err error) {
+	state, err := machineQuery("machine", "inspect", "--format", "{{.State}}", name)
+	if err != nil || strings.TrimSpace(string(state)) == "running" {
+		return false, err
+	}
+	return true, runMachineStreaming(machineStartTimeout, "machine", "start", name)
 }
 
 // notLerds names the containers and volumes lerd did not create, all of which

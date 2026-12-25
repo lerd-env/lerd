@@ -29,8 +29,8 @@ var machinePackages = packageManager{
 
 func offeredPackages() []string { return rememberedPackages() }
 
-// podmanContainers is what podman's removal waits on: any container not lerd's.
-func podmanContainers() ([]string, error) {
+// runtimeContainers is what podman's removal waits on: any container not lerd's.
+func runtimeContainers(string) ([]string, error) {
 	out, err := podman.Cmd("ps", "-a", "--format", "{{.Names}}").Output()
 	return strings.Fields(string(out)), err
 }
