@@ -195,9 +195,9 @@ check "lerd nginx:ports default puts 80 and 443 back" lerd nginx:ports default
 
 # At a terminal the install runs in its own full-screen view.
 if need_pyte; then
-	check_out "1.25 at a terminal lerd install shows its progress and ends on a choice" 'Lerd is ready.*Close' env TUI_WAIT=300 TUI_CMD=install bash -c "$(declare -f tui_screen); tui_screen 100 30 'until:[0-9]%:\r' 'wait:Lerd is ready' sleep:1"
-	check_out "1.25 d shows the details" '── details.*installation complete' env TUI_WAIT=300 TUI_CMD=install bash -c "$(declare -f tui_screen); tui_screen 100 40 'until:[0-9]%:\r' 'wait:Lerd is ready' keys:d sleep:1"
-	check "1.25 and what it printed is kept" grep -q 'lerd installation complete' "${XDG_DATA_HOME:-$HOME/.local/share}/lerd/install.log"
+	check_out "1.30 at a terminal lerd install shows its progress and ends on a choice" 'Lerd is ready.*Close' env TUI_WAIT=300 TUI_CMD=install bash -c "$(declare -f tui_screen); tui_screen 100 30 'until:[0-9]%:\r' 'wait:Lerd is ready' sleep:1"
+	check_out "1.30 d shows the details" '── details.*installation complete' env TUI_WAIT=300 TUI_CMD=install bash -c "$(declare -f tui_screen); tui_screen 100 40 'until:[0-9]%:\r' 'wait:Lerd is ready' keys:d sleep:1"
+	check "1.30 and what it printed is kept" grep -q 'lerd installation complete' "${XDG_DATA_HOME:-$HOME/.local/share}/lerd/install.log"
 	# Without the record a finished install leaves, the next one is a first install again.
 	record=${XDG_DATA_HOME:-$HOME/.local/share}/lerd/installed-version
 	mv "$record" "$record.aside"
@@ -208,6 +208,6 @@ else
 	skip "1.25 the install screen" "python3-pyte is not available"
 fi
 
-check_out "1.26 lerd install --check finds everything here" 'everything Lerd needs is here|nss-tools' lerd install --check
+check_out "1.32 lerd install --check finds everything here" 'everything Lerd needs is here|nss-tools' lerd install --check
 # A PATH with nothing on it stands in for a machine without Podman.
-check_out "1.26 without Podman it says how to get it, and fails" 'podman is missing.*podman.*rc 1' bash -c 'd=$(mktemp -d); PATH=$d "$HOME/.local/bin/lerd" install --check 2>&1 | /usr/bin/tr "\n" " "; echo "rc ${PIPESTATUS[0]}"'
+check_out "1.32 without Podman it says how to get it, and fails" 'podman is missing.*podman.*rc 1' bash -c 'd=$(mktemp -d); PATH=$d "$HOME/.local/bin/lerd" install --check 2>&1 | /usr/bin/tr "\n" " "; echo "rc ${PIPESTATUS[0]}"'

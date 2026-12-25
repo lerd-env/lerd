@@ -278,25 +278,6 @@ Restore `clean-no-lerd` first.
 - [ ] sudo is asked for **once**, up front, and the prompt names what it needs
 - [ ] The one-off `sudo lerd bootstrap --system` step is visible in the output
 - [ ] A new shell has `lerd` on PATH and `lerd --version` prints the RC version
-- [ ] At a terminal a first `lerd install` greets, asks everything on its own
-      pages, and shows only what applies: the dump tool follows the database,
-      other ports come up when 80 is taken. The password is asked once, by
-      sudo itself, and a wrong one leads back to the page
-- [ ] The picked database and services run when it ends, and the others are not
-      installed
-- [ ] On a Mac without `install.sh` it also asks where PHP and the services run
-      and the VM's memory, and ends up with what was picked
-- [ ] macOS, by hand: native PHP picked on a fresh Mac builds no PHP image
-      (`podman images` lists no `lerd-php`). With Apple containers too, on a Mac
-      without Podman, the install ends without it, a site and a service answer,
-      `lerd doctor` does not ask for it, and `lerd update` does not either
-- [ ] macOS, by hand: on that Mac `lerd container:runtime podman` installs Podman,
-      starts its machine, and the services answer again
-- [ ] The install itself runs full screen: the bar only moves forward, **d** shows the
-      details, and the end offers the dashboard or close. The output is kept in
-      `~/.local/share/lerd/install.log`
-- [ ] With the network off, `lerd install` stops with the reason, and **enter**
-      goes on once it is back. Ctrl+C leaves a normal terminal
 - [ ] `lerd status` shows DNS, nginx, watcher healthy, no update notice
 - [ ] `lerd doctor` is clean, or every finding is a known pre-existing one
 - [ ] `lerd dns:check` walks the full chain and every layer is green
@@ -344,7 +325,6 @@ Then the ways in that are not a terminal:
 - [ ] The Linux application entry cold-starts lerd and reports its progress
 - [ ] macOS: the Lerd app's splash reads the same stream
 - [ ] `lerd install` with no terminal asks nothing about the desktop app
-- [ ] `lerd install --check` reports missing packages, and fails without Podman
 - [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443`, no
       `/etc/sysctl.d/99-lerd-ports.conf` and the limit back at 1024, `lerd install`
       leaves both alone and nginx is published on 18443
@@ -354,6 +334,26 @@ Then the ways in that are not a terminal:
 - [ ] A first install with another program on port 80 asks whether to serve on
       18080 and 18443: yes publishes nginx there, Enter keeps 80 and 443, and the two options take
       other ports without asking
+- [ ] At a terminal a first `lerd install` greets, asks everything on its own
+      pages, and shows only what applies: the dump tool follows the database,
+      other ports come up when 80 is taken. The password is asked once, by
+      sudo itself, and a wrong one leads back to the page
+- [ ] The picked database and services run when it ends, and the others are not
+      installed
+- [ ] On a Mac without `install.sh` it also asks where PHP and the services run
+      and the VM's memory, and ends up with what was picked
+- [ ] macOS, by hand: native PHP picked on a fresh Mac builds no PHP image
+      (`podman images` lists no `lerd-php`). With Apple containers too, on a Mac
+      without Podman, the install ends without it, a site and a service answer,
+      `lerd doctor` does not ask for it, and `lerd update` does not either
+- [ ] macOS, by hand: on that Mac `lerd container:runtime podman` installs Podman,
+      starts its machine, and the services answer again
+- [ ] The install itself runs full screen: the bar only moves forward, **d** shows the
+      details, and the end offers the dashboard or close. The output is kept in
+      `~/.local/share/lerd/install.log`
+- [ ] With the network off, `lerd install` stops with the reason, and **enter**
+      goes on once it is back. Ctrl+C leaves a normal terminal
+- [ ] `lerd install --check` reports missing packages, and fails without Podman
 
 ---
 
