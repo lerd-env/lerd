@@ -117,15 +117,18 @@ func applyLoopbackRedirect() {
 
 // removeLoopbackRedirect undoes ensureLoopbackRedirect.
 func removeLoopbackRedirect() {
-	if len(portforward.Redirected()) == 0 {
-		if _, err := os.Stat(pfredirect.AnchorPath); err != nil {
-			return
-		}
+	if !portSetupPresent() {
+		return
 	}
 	feedback.Sudo("Removing the port forward for nginx")
 	if err := portforward.Remove(); err != nil {
 		feedback.Warn("removing the port forward: %v", err)
 	}
+}
+
+func portSetupPresent() bool {
+	_, err := os.Stat(pfredirect.AnchorPath)
+	return err == nil || len(portforward.Redirected()) > 0
 }
 
 // ensureResolverSudoers writes the passwordless grant once the DNS choice has

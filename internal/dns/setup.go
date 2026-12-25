@@ -979,6 +979,9 @@ func setupNetworkManager() error {
 	return nil
 }
 
+// TeardownNeedsRoot is always true on Linux, where Teardown reloads systemd.
+func TeardownNeedsRoot() bool { return true }
+
 // Teardown removes all lerd DNS configuration from the system and restores normal resolution.
 func Teardown() error {
 	// NM dispatcher script

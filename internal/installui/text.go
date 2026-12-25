@@ -119,11 +119,14 @@ func (m model) buttons() []string {
 		}
 		return "  " + fg(muted, s)
 	}
+	if m.s.opts.Leaving {
+		return []string{button(m.button, "Close")}
+	}
 	return []string{button(0, m.label) + "   " + button(1, "Close")}
 }
 
 func (m model) failure(w, lines int) []string {
-	out := []string{bold(fg(brand, "✗ ")) + bold(fg(bright, "The install stopped"))}
+	out := []string{bold(fg(brand, "✗ ")) + bold(fg(bright, m.s.words().Stopped))}
 	for _, l := range wrap(m.snap.err.Error(), w-2, lines) {
 		out = append(out, "  "+fg(bright, l))
 	}
@@ -132,15 +135,45 @@ func (m model) failure(w, lines int) []string {
 
 var gap = []string{""}
 
+func (m model) title() string {
+	return bold(fg(brand, "LERD")) + fg(muted, "  "+m.s.words().Tagline)
+}
+
+func (m model) firstSite() string {
+	return fg(muted, "First site  ") + bold(fg(bright, "cd your-project && lerd link"))
+}
+
+// gone is the finish screen of a run that took Lerd away: what is still there,
+// all of it also printed in the terminal once the screen is closed.
+func (m model) gone(w, h int, bar, all, ready []string) []string {
+	var left []string
+	for _, l := range m.s.closing() {
+		for i, part := range wrap(l, w-2, 3) {
+			lead := "  "
+			if i == 0 {
+				lead = "· "
+			}
+			left = append(left, fg(muted, lead+part))
+		}
+	}
+	warn, b := m.warningLine(w), m.buttons()
+	list := m.warningList(w)
+	if len(left)+len(list) > 0 {
+		left = join(gap, left)
+	}
+	return fitting(h, join(bar, gap, all, gap, ready, left, list, gap, b), join(bar, gap, ready, left, list, gap, b),
+		join(bar, ready, left, warn, b), join(bar, ready, warn, b), join(ready, b), ready)
+}
+
 // text returns the fullest version of the current state that fits in w by h.
 func (m model) text(w, h int) []string {
-	head := []string{bold(fg(brand, "LERD")) + fg(muted, "  setting up your PHP environment"), ""}
+	head := []string{m.title(), ""}
 	switch m.stage {
 	case loading:
 		wait := []string{fg(brand, spin(m.clock)+" ") + fg(bright, "Checking this machine")}
 		return fitting(h, join(head, wait), wait)
 	case asking:
-		return m.form.text(head, w, h)
+		return m.form.text(head, m.s.words().Start, w, h)
 	case password:
 		return m.password(head, h)
 	}
@@ -152,9 +185,12 @@ func (m model) text(w, h int) []string {
 		f := m.failure(w, 6)
 		return fitting(h, join(head, bar, gap, all, gap, f), join(bar, gap, all, gap, f), join(bar, gap, f), f, m.failure(w, 2), f[:1])
 	case m.complete():
-		ready := []string{bold(fg(green, "✓ Lerd is ready"))}
+		ready := []string{bold(fg(green, "✓ "+m.s.words().Done))}
+		if m.s.opts.Leaving {
+			return m.gone(w, h, bar, all, ready)
+		}
 		url := []string{fg(muted, "Dashboard   ") + fg(pink, m.s.opts.Dashboard)}
-		first := []string{fg(muted, "First site  ") + bold(fg(bright, "cd your-project && lerd link"))}
+		first := []string{m.firstSite()}
 		b := m.buttons()
 		if len(warn) == 0 {
 			return fitting(h, join(bar, gap, all, gap, ready, gap, url, first, gap, b),
@@ -196,15 +232,18 @@ func (m model) strip(w, h int) []string {
 	case m.failed():
 		return fitting(h, join(m.failure(w, 3), gap, bar), join(m.failure(w, 3), bar), m.failure(w, 1), m.failure(w, 1)[:1])
 	case m.complete():
-		ready, b := []string{bold(fg(green, "✓ Lerd is ready"))}, m.buttons()
-		first := []string{fg(muted, "First site  ") + bold(fg(bright, "cd your-project && lerd link"))}
+		ready, b := []string{bold(fg(green, "✓ "+m.s.words().Done))}, m.buttons()
+		first := []string{m.firstSite()}
+		if m.s.opts.Leaving {
+			first = nil
+		}
 		short := ready
 		if len(warn) > 0 {
 			short = []string{ready[0] + fg(gold, "  ⚠")}
 		}
 		return fitting(h, join(ready, gap, bar, gap, first, warn, b), join(bar, ready, first, warn, b), join(bar, ready, warn, b), join(bar, short, b), join(short, b), short)
 	}
-	head := []string{bold(fg(brand, "LERD")) + fg(muted, "  setting up your PHP environment")}
+	head := []string{m.title()}
 	_, now := m.phaseRows()
 	chips := m.chips(w)
 	return fitting(h, join(head, gap, bar, gap, chips, warn), join(bar, gap, chips, warn), join(bar, now, warn), join(bar, now), bar)

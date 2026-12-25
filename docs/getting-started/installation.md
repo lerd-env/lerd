@@ -240,20 +240,20 @@ lerd uninstall
 
 Stops all containers, disables and removes Quadlet units, removes the watcher service, removes the binary, tears down the `lerd` podman network (including aardvark-dns runtime state), and cleans up the `PATH` entry from your shell config. It also deletes `/etc/sysctl.d/99-lerd-ports.conf` through `sudo`, so the lowered unprivileged port start that let Podman bind 80 and 443 no longer applies after the next reboot. On distros that build the initramfs with dracut (Fedora, Ubuntu 26.04), the image carries its own copy of the drop-in and applies it at boot until it is rebuilt, so uninstall prints `sudo dracut -f` when it finds one there.
 
-Four opt-in prompts before finishing:
+It opens full screen like the installer and first asks what else should go. Nothing is removed before you confirm on the last page. Your data stays unless you choose to delete it, and the rest below is ticked, so untick what you want to keep. [Uninstall Lerd](/getting-started/uninstall) walks through every question. The main ones:
 
 1. **Remove all config and data**: deletes `~/.config/lerd` and `~/.local/share/lerd` (takes your `sites.yaml`, bundled binaries, TLS certs, and all service data with it). Global npm packages that the `npm` shim installed into lerd's managed prefix are not silently lost: when a system npm exists you're offered a reinstall into your own prefix first, and otherwise the exact `npm install -g …` line to run afterwards is printed. Keeping them also keeps a note of the built-in services that were installed, so the next install brings back the ones no site lists as well, unless you have removed one with `lerd service remove` since.
 2. **Remove MCP integration**: unregisters lerd from Claude Code, Cursor, Windsurf, and Junie at user scope, removes the lerd skill from every assistant's skills folder, and strips any lerd block an older release left in files such as `~/.codex/AGENTS.md` or `~/.junie/guidelines.md`. Also runs across every registered site to clean the same files per-project.
 3. **Uninstall the lerd CA**: removes the CA from the system and browser trust stores so they stop trusting the CA that `install` added, including an anchor an older install wrote through mkcert. The CA files themselves stay in the CA directory.
 4. **Purge lerd-built container images**: removes `lerd-php*-fpm:local` and `lerd-custom-*:local`, plus `lerd-dnsmasq:local` if an install before 1.37 left it. Upstream pulled images (mysql/redis/postgres/etc.) are deliberately left alone; they're expensive to re-pull and your database/app data lives in host bind mounts, not inside the images, so nothing is lost by keeping them.
 
-To answer yes to every prompt without interaction:
+To remove all of it without any questions:
 
 ```bash
 lerd uninstall --force
 ```
 
-To uninstall without prompts but keep your config, databases and images for a later reinstall, the unattended form of answering no to prompts 1 and 4 and yes to 2 and 3:
+To uninstall without prompts but keep your config, databases and images for a later reinstall, the unattended form of removing 2 and 3 and keeping 1 and 4:
 
 ```bash
 lerd uninstall --keep-data

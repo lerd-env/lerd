@@ -95,3 +95,17 @@ func TestLinuxPackageCommands(t *testing.T) {
 		t.Error("an unknown distro has to be told what to install")
 	}
 }
+
+// Each of these refuses when another package needs the one going, where apt and
+// dnf would take that one along.
+func TestLinuxPackageRemovalNeverCascades(t *testing.T) {
+	for family, want := range map[string]string{"arch": "sudo pacman -R --noconfirm podman", "debian": "sudo dpkg --remove podman",
+		"fedora": "sudo rpm -e podman", "suse": "sudo rpm -e podman", "": ""} {
+		if got := strings.Join(linuxHost{family: family}.removeCommand("podman"), " "); got != want {
+			t.Errorf("%s: %q, want %q", family, got, want)
+		}
+	}
+	if (linuxHost{family: "fedora", atomic: true}).removeCommand("podman") != nil {
+		t.Error("an atomic image takes no rpm -e")
+	}
+}

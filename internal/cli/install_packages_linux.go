@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -15,11 +16,14 @@ import (
 	"github.com/geodro/lerd/pkg/distro"
 )
 
+const userCacheDir = ".cache" // in the home directory
+
 var machinePackages = packageManager{
 	missing:    func(wantDNS bool) []neededPackage { return thisLinux().missing(wantDNS) },
 	canInstall: func() bool { return thisLinux().commands([]string{"x"}) != nil },
 	byHand:     func(names []string) string { return thisLinux().byHand(names) },
 	install:    installLinuxPackages,
+	remove:     removeLinuxPackage,
 }
 
 // linuxHost is what the package list depends on.
@@ -83,7 +87,7 @@ func (h linuxHost) missing(wantDNS bool) (out []neededPackage) {
 	switch {
 	case !h.resolver:
 		out = append(out, neededPackage{name: h.pkg("NetworkManager", map[string]string{"arch": "networkmanager", "debian": "network-manager"}),
-			why: "sends .test domains to Lerd"})
+			why: "sends .test domains to Lerd", stays: true})
 	case h.needsDnsmasq:
 		out = append(out, neededPackage{name: h.pkg("dnsmasq", map[string]string{"debian": "dnsmasq-base"}),
 			why: "sends .test domains to Lerd"})
@@ -107,6 +111,36 @@ func (h linuxHost) commands(names []string) [][]string {
 		return [][]string{append([]string{"sudo", "dnf", "install", "-y"}, names...)}
 	case "suse":
 		return [][]string{append([]string{"sudo", "zypper", "--non-interactive", "install"}, names...)}
+	}
+	return nil
+}
+
+// removeCommand refuses by itself when another package needs this one, where
+// apt-get and dnf would remove that one too.
+func (h linuxHost) removeCommand(name string) []string {
+	if h.atomic {
+		return nil
+	}
+	switch h.family {
+	case "arch":
+		return []string{"sudo", "pacman", "-R", "--noconfirm", name}
+	case "debian":
+		return []string{"sudo", "dpkg", "--remove", name}
+	case "fedora", "suse":
+		return []string{"sudo", "rpm", "-e", name}
+	}
+	return nil
+}
+
+func removeLinuxPackage(name string) error {
+	args := thisLinux().removeCommand(name)
+	if args == nil {
+		return errors.New("remove it with your package manager")
+	}
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Stdin = os.Stdin
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("%w: %s", err, strings.Join(strings.Fields(string(out)), " "))
 	}
 	return nil
 }

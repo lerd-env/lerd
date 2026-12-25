@@ -36,6 +36,13 @@ type Options struct {
 	Password func(Answers) []string
 	// Wait keeps the finish screen up until a button is pressed.
 	Wait bool
+	// Wording is Installing unless set.
+	Wording *Wording
+	// Leaving is set by a run that takes Lerd away: the logo goes dark instead of
+	// lighting up, and there is no dashboard to open at the end.
+	Leaving bool
+	// Closing is what the user should still know after a run that worked.
+	Closing func() []string
 }
 
 // Outcome is what the user chose on the last screen.
@@ -184,7 +191,7 @@ func (s *Screen) close() {
 func (s *Screen) interrupt() {
 	s.prog.Quit()
 	<-s.stopped
-	fmt.Fprintf(s.tty, " %s Install stopped. To go on, run: %s\n", feedback.Red("✗"), s.opts.Command)
+	fmt.Fprintf(s.tty, " %s %s %s\n", feedback.Red("✗"), s.words().Interrupted, s.opts.Command)
 	s.printLogPath(s.tty)
 }
 
@@ -192,7 +199,10 @@ func (s *Screen) interrupt() {
 func (s *Screen) cancel() {
 	s.prog.Quit()
 	<-s.stopped
-	fmt.Fprintf(s.tty, " %s Nothing was installed. When you are ready, run: %s\n", feedback.Red("✗"), s.opts.Command)
+	if s.log != nil {
+		_ = os.Remove(s.opts.LogFile) // nothing ran, so it is empty
+	}
+	fmt.Fprintf(s.tty, " %s %s %s\n", feedback.Red("✗"), s.words().Cancelled, s.opts.Command)
 	os.Exit(130)
 }
 
@@ -319,8 +329,15 @@ func (j *Job) Done(err error) {
 // The error itself is printed by whoever Run returns it to.
 func (s *Screen) goodbye(err error) string {
 	var b strings.Builder
-	if err == nil {
-		fmt.Fprintf(&b, "\n %s Lerd is ready: %s\n", feedback.Green("✓"), s.opts.Dashboard)
+	switch {
+	case err != nil:
+	case s.opts.Leaving:
+		fmt.Fprintf(&b, "\n %s %s\n", feedback.Green("✓"), s.words().Done)
+		for _, l := range s.closing() {
+			fmt.Fprintf(&b, "   %s\n", l)
+		}
+	default:
+		fmt.Fprintf(&b, "\n %s %s: %s\n", feedback.Green("✓"), s.words().Done, s.opts.Dashboard)
 		if s.opts.Welcome {
 			fmt.Fprintf(&b, "   Open a new terminal to use lerd, php and composer.\n")
 		}
@@ -330,6 +347,20 @@ func (s *Screen) goodbye(err error) string {
 	}
 	s.printLogPath(&b)
 	return b.String()
+}
+
+func (s *Screen) words() *Wording {
+	if s.opts.Wording == nil {
+		return &Installing
+	}
+	return s.opts.Wording
+}
+
+func (s *Screen) closing() []string {
+	if s.opts.Closing == nil {
+		return nil
+	}
+	return s.opts.Closing()
 }
 
 func (s *Screen) printLogPath(w io.Writer) {

@@ -1702,6 +1702,17 @@ Run last on each guest, because it is destructive.
       place with a note. No other `Lerd.app`, the launcher included, is touched
 - [ ] On WSL, an uninstall that keeps data and the reinstall on top leave
       `lerd.exe` working from Windows again
+- [ ] By hand on a release build: plain `lerd uninstall` in a terminal opens full
+      screen, Enter through every page keeps the data and removes the images, the CA
+      trust, the AI setup and the desktop app, the last page lists what
+      goes and what stays, the password is asked once and the logo goes dark
+- [ ] By hand on a guest that had no Podman: after `lerd install` added it, the
+      uninstall offers mise and the system packages, both ticked, and removes
+      them; with a container of your own Podman is not offered, and a mise that
+      the shell activates or that holds more than Node is not ticked
+- [ ] By hand on WSL with two distros: uninstalling lerd in the one that did not
+      set up Windows leaves `lerd.exe`, `.test` and the start at login working,
+      and says the Windows side was kept
 
 ---
 
@@ -2080,8 +2091,8 @@ back at the end, and lerd is left installed.
       `.env` alone and prints where the copy is
 - [ ] `--keep-data` asks nothing, leaves `.env` alone and prints where the copy
       is
-- [ ] Plain `lerd uninstall` answered yes puts every old value back and keeps a
-      key added since
+- [ ] Plain `lerd uninstall` on the full screen, with the `.env` box ticked, puts
+      every old value back and keeps a key added since
 - [ ] macOS: install warns that `/etc/resolver/test` belongs to another tool,
       and after the uninstall that file holds what it held before
 

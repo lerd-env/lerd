@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -15,6 +16,15 @@ type Page struct {
 	Title func(Answers) string
 	Note  string // one line under the title, left out when space is short
 	Items []Item
+	// Summary makes this the page that says what was chosen, with nothing to pick.
+	Summary func(Answers) []Group
+}
+
+// Group is a heading of a Summary and what is under it.
+type Group struct {
+	Title string
+	Lines []string
+	Gone  bool // marked as going away
 }
 
 type Kind int
@@ -23,6 +33,7 @@ const (
 	Check  Kind = iota // on or off
 	Radio              // one of Options, the first unless Pick says otherwise
 	Slider             // a number between Min and Max
+	Text               // a line typed in, up to Max characters
 )
 
 type Item struct {
@@ -167,7 +178,7 @@ func (f *form) rows(p Page, a Answers) (out []row) {
 // steps are the pages that have something to ask with these answers.
 func (f *form) steps(a Answers) (out []Page) {
 	for _, p := range f.pages {
-		if len(f.rows(p, a)) > 0 {
+		if p.Summary != nil || len(f.rows(p, a)) > 0 {
 			out = append(out, p)
 		}
 	}
@@ -207,6 +218,9 @@ func (f *form) move(by int) {
 // pick ticks the box or picks the option under the cursor.
 func (f *form) pick() {
 	p, rows, a := f.at()
+	if len(rows) == 0 {
+		return
+	}
 	r := rows[f.row]
 	it := p.Items[r.item]
 	switch it.Kind {
@@ -222,8 +236,70 @@ func (f *form) pick() {
 	f.row = max(0, slices.Index(rows, r))
 }
 
+// leadsToText reports whether picking the option under the cursor brings a line
+// to type in.
+func (f *form) leadsToText() bool {
+	p, rows, a := f.at()
+	if len(rows) == 0 || rows[f.row].opt < 0 {
+		return false
+	}
+	it := p.Items[rows[f.row].item]
+	a[it.Key] = it.Options[rows[f.row].opt].Key
+	return slices.ContainsFunc(p.Items, func(i Item) bool { return i.Kind == Text && shown(i.Show, a) })
+}
+
+// toTextLine moves the cursor down to the page's line to type in, if it is there.
+func (f *form) toTextLine() bool {
+	p, rows, _ := f.at()
+	for n := f.row + 1; n < len(rows); n++ {
+		if p.Items[rows[n].item].Kind == Text {
+			f.row = n
+			return true
+		}
+	}
+	return false
+}
+
+// textLine is the item being typed in, or nil when the cursor is elsewhere.
+func (f *form) textLine() *Item {
+	if f == nil || f.empty() {
+		return nil
+	}
+	p, rows, _ := f.at()
+	if len(rows) == 0 || p.Items[rows[f.row].item].Kind != Text {
+		return nil
+	}
+	return &p.Items[rows[f.row].item]
+}
+
+// typeIn adds s to the line under the cursor, as one line without control codes.
+func (f *form) typeIn(s string) {
+	it := f.textLine()
+	if it == nil {
+		return
+	}
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ").Replace(ansi.Strip(s)))
+	all := []rune(f.picked[it.Key] + s)
+	f.picked[it.Key] = string(all[:min(int64(len(all)), it.Max)])
+}
+
+func (f *form) erase() {
+	if it := f.textLine(); it != nil {
+		all := []rune(f.picked[it.Key])
+		f.picked[it.Key] = string(all[:max(0, len(all)-1)])
+	}
+}
+
 func (f *form) slide(by int64) {
 	p, rows, a := f.at()
+	if len(rows) == 0 {
+		return
+	}
 	it := p.Items[rows[f.row].item]
 	if it.Kind == Slider {
 		f.picked[it.Key] = strconv.FormatInt(max(it.Min, min(a.Number(it.Key)+by*it.Step, it.Max)), 10)
@@ -233,8 +309,11 @@ func (f *form) slide(by int64) {
 // next goes on, and reports false on the last page.
 func (f *form) next() bool {
 	p, rows, _ := f.at()
-	if p.Items[rows[f.row].item].Kind == Radio {
-		f.pick() // enter on an option means that one
+	if len(rows) > 0 && p.Items[rows[f.row].item].Kind == Radio {
+		f.pick()            // enter on an option means that one
+		if f.toTextLine() { // or enter would skip it
+			return true
+		}
 	}
 	if f.last() {
 		return false
@@ -274,6 +353,13 @@ func (f *form) lines() (out []string, cursor int) {
 			cursor = len(out)
 			lead, text = fg(brand, "▌ "), bold(fg(pink, title))
 		}
+		if it.Kind == Text {
+			out = append(out, "", lead+it.typed(a[it.Key], n == f.row))
+			if n == f.row {
+				cursor++
+			}
+			continue
+		}
 		if it.Kind == Slider {
 			out = append(out, lead+"    "+text+" "+it.track(a.Number(it.Key)))
 			continue
@@ -285,6 +371,22 @@ func (f *form) lines() (out []string, cursor int) {
 		out = append(out, lead+box+" "+text)
 	}
 	return
+}
+
+// typed shows the end of a line too long for the page, where the typing is.
+func (it Item) typed(v string, focused bool) string {
+	const room = textW - 6
+	if over := ansi.StringWidth(v) - room; over > 0 {
+		v = ansi.TruncateLeft(v, over+1, "…")
+	}
+	block := ""
+	if focused {
+		block = fg(pink, "█")
+	}
+	if v == "" {
+		return fg(muted, "› ") + block + fg(muted, it.Title)
+	}
+	return fg(muted, "› ") + fg(bright, v) + block
 }
 
 func (it Item) track(v int64) string {
@@ -319,30 +421,36 @@ func (f *form) help() (out []string) {
 	return append(out, make([]string, tall-len(out))...)
 }
 
-func (f *form) hint(w int) string {
+func (f *form) hint(w int, start string) string {
 	p, rows, _ := f.at()
-	do := map[Kind]string{Check: "space toggle", Radio: "space pick", Slider: "←/→ change"}[p.Items[rows[f.row].item].Kind]
+	do := map[Kind]string{Check: "space toggle", Radio: "space pick", Slider: "←/→ change", Text: "type here"}[p.Items[rows[f.row].item].Kind]
 	next := "enter next"
+	if f.leadsToText() {
+		do, next = "", "enter or type to add more"
+	}
 	if f.last() {
-		next = "enter install"
+		next = "enter " + start
 	}
 	if w < textW {
-		return "  " + fg(muted, do+"  "+next)
+		return "  " + fg(muted, strings.TrimSpace(do+"  "+next))
 	}
-	return "  " + fg(muted, "↑/↓ move  "+do+"  "+next)
+	return "  " + fg(muted, "↑/↓ move  "+strings.TrimSpace(do+"  "+next))
 }
 
 // text is the open page in the fullest version that fits in w by h.
-func (f *form) text(head []string, w, h int) []string {
+func (f *form) text(head []string, start func(Answers) string, w, h int) []string {
 	p, _, a := f.at()
-	rows, cursor := f.lines()
 	step := []string{fg(muted, fmt.Sprintf("Step %d of %d", f.step+1, len(f.steps(a))))}
 	title := []string{bold(fg(bright, p.Title(a))), ""}
 	noted := title
 	if p.Note != "" {
 		noted = []string{title[0], fg(muted, p.Note), ""}
 	}
-	hint, help := []string{f.hint(w)}, f.help()
+	if p.Summary != nil {
+		return summary(head, step, title, p.Summary(a), start(a), w, h)
+	}
+	rows, cursor := f.lines()
+	hint, help := []string{f.hint(w, start(a))}, f.help()
 	if len(rows) > h {
 		first := max(0, min(cursor-h/2, len(rows)-h))
 		return rows[first : first+h]
@@ -350,6 +458,31 @@ func (f *form) text(head []string, w, h int) []string {
 	return fitting(h, join(head, step, noted, rows, gap, help, gap, hint), join(step, noted, rows, gap, help, gap, hint),
 		join(noted, rows, gap, help, hint),
 		join(title, rows, gap, help, hint), join(title, rows, gap, hint), join(rows, gap, hint), join(rows, hint), rows)
+}
+
+// summary keeps the button however small the terminal is, and drops the lists as
+// a whole: half of one would hide what is about to happen.
+func summary(head, step, title []string, groups []Group, start string, w, h int) []string {
+	var full, tight []string
+	for _, g := range groups {
+		block := []string{fg(muted, g.Title)}
+		for _, l := range g.Lines {
+			mark := fg(green, "✓ ")
+			if g.Gone {
+				mark = fg(brand, "✗ ")
+			}
+			for i, part := range wrap(l, w-2, 3) {
+				if i > 0 {
+					mark = "  "
+				}
+				block = append(block, mark+fg(bright, part))
+			}
+		}
+		full, tight = join(full, block, gap), join(tight, block)
+	}
+	button := []string{fg(brand, "▌ ") + bold(fg(pink, strings.ToUpper(start[:1])+start[1:])) + fg(muted, "   enter")}
+	return fitting(h, join(head, step, title, full, button), join(step, title, full, button), join(title, full, button),
+		join(title[:1], tight, button), join(title[:1], gap, button), join(title[:1], button), button)
 }
 
 // Resolve returns the answers pages give when only changes were made to them.

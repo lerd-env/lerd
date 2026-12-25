@@ -12,6 +12,7 @@ import (
 	"github.com/geodro/lerd/internal/dns"
 	"github.com/geodro/lerd/internal/feedback"
 	gitpkg "github.com/geodro/lerd/internal/git"
+	"github.com/geodro/lerd/internal/installui"
 	"github.com/geodro/lerd/internal/nativephp"
 	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/podman"
@@ -26,6 +27,9 @@ func NewUninstallCmd() *cobra.Command {
 		Use:   "uninstall",
 		Short: "Remove Lerd and all its components",
 		RunE: func(_ *cobra.Command, _ []string) error {
+			if !force && !keepData && installScreenWanted(false, false, terminalWidth(), os.Getenv("TERM")) {
+				return uninstallOnScreen()
+			}
 			return runUninstall(force, keepData)
 		},
 	}
@@ -39,6 +43,13 @@ type uninstallPlan struct {
 	removeData, removeMCP, removeMkcertCA, purgeImages, removeDesktopApp bool
 	// restoreEnvs are the project paths whose pre-lerd env file goes back.
 	restoreEnvs []string
+	// reinstallNPM is the user's own npm, when the global packages move to it.
+	reinstallNPM string
+	// reason and comment are why they are leaving, empty when not said.
+	reason, comment string
+	// What lerd installed outside its own directories.
+	removeMise     bool
+	removePackages []string
 }
 
 // uninstallPlanFor settles the plan from the flags, asking only when neither
@@ -63,6 +74,7 @@ func uninstallPlanFor(force, keepData bool) (uninstallPlan, error) {
 	}, nil
 }
 
+// runUninstall is the plain one: questions line by line, or none with a flag.
 func runUninstall(force, keepData bool) error {
 	feedback.Begin()
 	feedback.Line("uninstalling lerd")
@@ -75,35 +87,45 @@ func runUninstall(force, keepData bool) error {
 	// --force and --keep-data promise no prompts, so only a plain run asks.
 	if !force && !keepData {
 		offerUninstallFeedback()
+		plan.reinstallNPM = confirmReinstallGlobals(plan.removeData)
+	}
+	if _, err := uninstall(plan); err != nil {
+		return err
+	}
+	feedback.Done("lerd uninstalled")
+	return nil
+}
+
+// confirmReinstallGlobals offers to move the global npm packages the npm shim
+// put in lerd's data before it goes: nobody expects to lose them with a dev tool.
+func confirmReinstallGlobals(removeData bool) string {
+	npm, globals := systemNPMPath(), nodeGlobalPackages(config.NodeGlobalDir())
+	if !removeData || npm == "" || len(globals) == 0 || !feedback.Confirm(
+		fmt.Sprintf("Reinstall %d global npm package(s) (%s) with your own npm?", len(globals), formatNodeGlobalsNote(globals)), true) {
+		return ""
+	}
+	return npm
+}
+
+// uninstall carries the plan out and returns what the user should know is still
+// there, each already printed as a note.
+func uninstall(plan uninstallPlan) (left []string, err error) {
+	note := func(s string) {
+		feedback.Note(s)
+		left = append(left, s)
 	}
 	removeData := plan.removeData
-
-	// Global npm packages the npm shim captured into lerd's prefix would
-	// silently vanish with the data dir — nobody expects uninstalling a dev
-	// tool to take their globals with it. Offer to move them back to the
-	// user's own npm before anything is deleted.
 	var strandedGlobals []string
-	var reinstallNPM string
 	if removeData {
 		strandedGlobals = nodeGlobalPackages(config.NodeGlobalDir())
-		if len(strandedGlobals) > 0 && !force {
-			if npm := systemNPMPath(); npm != "" && feedback.Confirm(
-				fmt.Sprintf("Reinstall %d global npm package(s) (%s) with your own npm?",
-					len(strandedGlobals), formatNodeGlobalsNote(strandedGlobals)), true) {
-				reinstallNPM = npm
-			}
-		}
 	}
 
-	removeMCP := plan.removeMCP
-	removeMkcertCA := plan.removeMkcertCA
-	purgeImages := plan.purgeImages
-
+	installui.Enter(phaseUndoSystem)
 	// DNS teardown runs outside the step runner because it may prompt for sudo;
 	// the lock glyph warns that the password prompt below is expected.
 	feedback.Sudo("Removing DNS configuration")
 	if err := stopWatcherThenTeardownDNS(podman.StopUnit, unitStopped, dns.Teardown); err != nil {
-		return err
+		return nil, err
 	}
 	removePortDropIn()
 	removeLoopbackRedirect()
@@ -112,6 +134,7 @@ func runUninstall(force, keepData bool) error {
 		_ = config.SetKeptServices(installedDefaultServices(knownServices(), podman.QuadletInstalled))
 	}
 
+	installui.Enter(phaseUndoRun)
 	step("Stopping containers and services")
 	{
 		// Use the service manager so this works on both Linux (systemd/quadlet)
@@ -152,6 +175,15 @@ func runUninstall(force, keepData bool) error {
 	forgetWorktreeDevServers()
 	ok()
 
+	step("Reloading service manager")
+	_ = podman.DaemonReloadFn()
+	ok()
+
+	step("Removing lerd Podman network")
+	_ = podman.RemoveNetwork("lerd")
+	ok()
+
+	installui.Enter(phaseUndoApps)
 	if desktopapp.Path() != "" {
 		step("Removing the " + desktopapp.Name + " launcher")
 		_ = desktopapp.Remove()
@@ -162,7 +194,7 @@ func runUninstall(force, keepData bool) error {
 		step("Removing the Lerd desktop app")
 		if err := removeDesktopApp(removeData); err != nil {
 			fmt.Println(feedback.Amber("!"))
-			feedback.Note(err.Error())
+			feedback.Warn("%v", err)
 		} else {
 			ok()
 		}
@@ -172,7 +204,7 @@ func runUninstall(force, keepData bool) error {
 		step("Removing the Lerd Glance plugin from the Omarchy bar")
 		if err != nil {
 			fmt.Println(feedback.Amber("!"))
-			feedback.Note("remove it with: omarchy-plugin-remove " + glancePluginID + " --yes")
+			feedback.Warn("Lerd Glance is still on the bar, remove it with: omarchy-plugin-remove %s --yes", glancePluginID)
 		} else {
 			ok()
 		}
@@ -182,51 +214,44 @@ func runUninstall(force, keepData bool) error {
 		step("Removing the Noctalia theme template")
 		if err != nil {
 			fmt.Println(feedback.Amber("!"))
-			feedback.Note(err.Error())
+			feedback.Warn("%v", err)
 		} else {
 			ok()
 		}
 	}
 
+	windowsOwner := windowsSideStays()
 	if platform.Current.WindowsSide {
-		step("Removing lerd from Windows")
-		// Data kept for a reinstall keeps the Windows side's place too.
-		if !removeData && windowsSideConfigured() {
-			if err := rememberWindowsSide(); err != nil {
-				fmt.Printf("\n    WARN: could not note the Windows side for a reinstall (%v); run lerd wsl:setup after it\n", err)
-			}
+		if windowsOwner == "" {
+			step("Removing lerd from Windows")
 		}
-		if err := removeWindowsSide(); err != nil {
-			fmt.Printf(" %v\n", err)
-		} else {
+		if err := removeOwnWindowsSide(windowsOwner, !removeData, note); err != nil {
+			fmt.Println(feedback.Amber("!"))
+			feedback.Warn("removing lerd from Windows: %v", err)
+		} else if windowsOwner == "" {
 			ok()
 		}
 	}
 
-	step("Reloading service manager")
-	_ = podman.DaemonReloadFn()
-	ok()
-
-	step("Removing lerd Podman network")
-	_ = podman.RemoveNetwork("lerd")
-	ok()
-
-	if purgeImages {
+	installui.Enter(phaseUndoExtras)
+	if plan.purgeImages {
 		feedback.Line("purging lerd-built container images")
 		removeLerdImages()
 	}
 
-	if removeMkcertCA {
+	if plan.removeMkcertCA {
 		certs.RemoveBrowserTrust()
 		removeSystemTrustAnchor()
 	}
 
-	if removeMCP {
+	if plan.removeMCP {
 		feedback.Line("removing MCP integration (global)")
 		if home, err := os.UserHomeDir(); err == nil {
 			_ = RemoveGlobalAISkills(home, true)
 		}
-		removeWindowsAIClients(true)
+		if windowsOwner == "" {
+			removeWindowsAIClients(true)
+		}
 		feedback.Line("removing MCP integration (registered sites)")
 		if reg, err := config.LoadSites(); err == nil {
 			for _, s := range reg.Sites {
@@ -237,10 +262,11 @@ func runUninstall(force, keepData bool) error {
 		}
 	}
 
+	installui.Enter(phaseUndoFiles)
 	// Before the config goes: it names the sites and their frameworks.
 	restoreSiteEnvs(plan.restoreEnvs)
 	for _, path := range registeredEnvBackups() {
-		feedback.Note("the env file from before lerd is still in " + path)
+		note("the env file from before lerd is still in " + path)
 	}
 
 	step("Removing shell PATH entry")
@@ -254,7 +280,7 @@ func runUninstall(force, keepData bool) error {
 	if self, err := selfPath(); err == nil && (isSystemPackageManaged(self) || isHomebrewManaged(self)) {
 		removeScriptInstalledBinaries(self)
 		fmt.Println(feedback.Dim("kept, package-managed"))
-		feedback.Note("remove the binaries with your package manager, e.g. " + packageManagerRemoveHint(self))
+		note("remove the binaries with your package manager, e.g. " + packageManagerRemoveHint(self))
 	} else {
 		if err == nil {
 			removeInstalledBinaries(self)
@@ -263,32 +289,43 @@ func runUninstall(force, keepData bool) error {
 	}
 
 	if removeData {
-		if reinstallNPM != "" {
+		if plan.reinstallNPM != "" {
 			feedback.Line("reinstalling global npm packages with your own npm")
-			if err := reinstallNodeGlobals(reinstallNPM, strandedGlobals); err != nil {
+			if err := reinstallNodeGlobals(plan.reinstallNPM, strandedGlobals); err != nil {
 				feedback.Warn("npm install -g failed: %v", err)
-				feedback.Note("reinstall them yourself with: npm install -g " + strings.Join(strandedGlobals, " "))
+				note("reinstall the global npm packages yourself with: npm install -g " + strings.Join(strandedGlobals, " "))
 			}
 		} else if len(strandedGlobals) > 0 {
-			feedback.Note("global npm packages removed with lerd: " + formatNodeGlobalsNote(strandedGlobals))
-			feedback.Note("reinstall them with: npm install -g " + strings.Join(strandedGlobals, " "))
+			note("global npm packages went with lerd, reinstall them with: npm install -g " + strings.Join(strandedGlobals, " "))
 		}
+	}
+	if plan.removeMise {
+		step("Removing mise and what it installed")
+		if err := removeOwnMise(); err != nil {
+			fmt.Println(feedback.Amber("!"))
+			feedback.Warn("%v", err)
+		} else {
+			ok()
+		}
+	} else if bin := ownMise(); bin != "" {
+		note("mise, which lerd installed, is still at " + bin)
+	}
+	if removeData {
 		step("Removing config and data directories")
 		os.RemoveAll(config.ConfigDir())
 		os.RemoveAll(config.CacheDir())
 		if kept := removeDataDir(config.DataDir()); kept != "" {
 			fmt.Println(feedback.Amber("!"))
-			feedback.Note("could not remove " + kept + ", remove it with: podman unshare rm -rf " + kept)
+			feedback.Warn("could not remove %s, remove it with: podman unshare rm -rf %s", kept, kept)
 		} else {
 			ok()
 		}
 	} else {
-		feedback.Note("config kept at " + config.ConfigDir())
-		feedback.Note("data kept at " + config.DataDir())
+		note("config kept at " + config.ConfigDir())
+		note("data kept at " + config.DataDir())
 	}
-
-	feedback.Done("lerd uninstalled")
-	return nil
+	// Last: podman and certutil do part of the work above.
+	return append(left, removePackages(plan.removePackages)...), nil
 }
 
 // resetFailedUnit is podman.ResetFailedUnit, indirected so a test can watch the
@@ -404,25 +441,30 @@ func confirmPurgeLerdImages() bool {
 // (mysql/redis/postgres/etc.) are left alone since they're expensive to
 // re-pull and not lerd-owned.
 func removeLerdImages() {
-	out, err := podman.Cmd("images", "--format", "{{.Repository}}:{{.Tag}}").Output()
+	images, err := lerdBuiltImages()
 	if err != nil {
 		feedback.Warn("listing images: %v", err)
-		return
 	}
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		if !isLerdBuiltImage(line) {
-			continue
-		}
+	for _, line := range images {
 		if err := podman.Cmd("image", "rm", "-f", line).Run(); err != nil {
 			feedback.Warn("removing %s: %v", line, err)
 			continue
 		}
 		feedback.Note("removed " + line)
 	}
+}
+
+func lerdBuiltImages() (images []string, err error) {
+	out, err := podman.Cmd("images", "--format", "{{.Repository}}:{{.Tag}}").Output()
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range strings.Fields(string(out)) {
+		if isLerdBuiltImage(ref) {
+			images = append(images, ref)
+		}
+	}
+	return images, nil
 }
 
 // isLerdBuiltImage matches the locally-built tags lerd owns. podman reports a

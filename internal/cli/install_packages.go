@@ -14,6 +14,7 @@ import (
 type neededPackage struct {
 	name, why string
 	required  bool // the install cannot go on without it
+	stays     bool // the machine may come to depend on it, so an uninstall leaves it
 }
 
 // packageManager is how this machine gets packages, set per OS.
@@ -22,6 +23,8 @@ type packageManager struct {
 	canInstall func() bool
 	byHand     func(names []string) string
 	install    func(names []string) error
+	// remove takes one away unless something else needs it. nil where lerd does not.
+	remove func(name string) error
 }
 
 func packageNames(pkgs []neededPackage) (out []string) {
@@ -74,6 +77,7 @@ func (c installChoices) ensurePackages(wantDNS, first bool, ask func(string) (ye
 	if err := machinePackages.install(names); err != nil {
 		return without(fmt.Sprintf("Could not install %s (%v): ", strings.Join(names, ", "), err))
 	}
+	rememberPackages(missing)
 	return nil
 }
 
@@ -89,7 +93,8 @@ func missingPackages(wantDNS bool) []neededPackage {
 // ensureRequiredPackages installs what the engine needs on a machine set up without
 // it, once something asks for it.
 func ensureRequiredPackages() error {
-	names := packageNames(requiredOnly(machinePackages.missing(false)))
+	missing := requiredOnly(machinePackages.missing(false))
+	names := packageNames(missing)
 	if len(names) == 0 {
 		return nil
 	}
@@ -101,6 +106,7 @@ func ensureRequiredPackages() error {
 	if err := machinePackages.install(names); err != nil {
 		return fmt.Errorf("could not install %s (%w): %s", list, err, machinePackages.byHand(names))
 	}
+	rememberPackages(missing)
 	return nil
 }
 

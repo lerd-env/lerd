@@ -10,6 +10,8 @@ import (
 	"github.com/geodro/lerd/internal/podman"
 )
 
+const userCacheDir = "Library/Caches" // in the home directory
+
 var machinePackages = packageManager{
 	missing: func(bool) []neededPackage {
 		if filepath.IsAbs(podman.PodmanBin()) {

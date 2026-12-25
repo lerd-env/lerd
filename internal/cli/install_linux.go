@@ -172,7 +172,7 @@ func removeLoopbackRedirect() {}
 // port start stops applying from the next boot. The live value is left alone
 // because another tool may bind a low port under it right now.
 func removePortDropIn() {
-	if _, err := os.Stat(unprivPortDropIn); err != nil {
+	if !portSetupPresent() {
 		return
 	}
 	feedback.Sudo("Removing the unprivileged port setting")
@@ -183,6 +183,11 @@ func removePortDropIn() {
 	if initramfsHasPortDropIn() {
 		feedback.Warn("the initramfs still applies the port setting at boot, rebuild it with: sudo dracut -f")
 	}
+}
+
+func portSetupPresent() bool {
+	_, err := os.Stat(unprivPortDropIn)
+	return err == nil
 }
 
 // initramfsHasPortDropIn reports whether the running kernel's initramfs still

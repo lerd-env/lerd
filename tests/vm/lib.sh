@@ -248,14 +248,22 @@ PY
 # pty_answers <regex=answer>... -- <cmd...>: runs a command on a terminal and
 # answers each prompt once, when its regex shows up in what came after the last
 # answer. Any other prompt is left waiting, and the run fails after 10 minutes.
+# PTY_SIZE=<rows>x<cols> gives the terminal a size, which lerd's full-screen
+# pages need, and ends each answer with the Enter key they expect.
 pty_answers() {
 	python3 - "$@" <<'PY'
 import os, pty, re, select, sys, time
 args = sys.argv[1:]
 cut = args.index("--")
 answers = [a.rsplit("=", 1) for a in args[:cut]]
+size = os.environ.get("PTY_SIZE", "")
+enter = b"\r" if size else b"\n"
 pid, fd = pty.fork()
 if pid == 0:
+    if size:
+        import fcntl, struct, termios
+        fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", *map(int, size.split("x")), 0, 0))
+        os.environ["TERM"] = "xterm-256color"
     os.execvp(args[cut + 1], args[cut + 1:])
 seen, end = "", time.time() + 600
 while time.time() < end:
@@ -269,7 +277,7 @@ while time.time() < end:
     seen += re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", data.decode(errors="replace"))
     for a in answers:
         if re.search(a[0], seen, re.S):
-            os.write(fd, a[1].encode() + b"\n")
+            os.write(fd, a[1].encode() + enter)
             answers.remove(a); seen = ""
             break
 os.kill(pid, 9)

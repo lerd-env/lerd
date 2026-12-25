@@ -1,0 +1,158 @@
+package cli
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/feedback"
+	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/tools"
+)
+
+// ownMise is the mise lerd put in ~/.local/bin, or "" when there is none or it
+// is the user's.
+func ownMise() string {
+	home, err := os.UserHomeDir()
+	if err != nil || !tools.LerdOwned("mise") {
+		return ""
+	}
+	bin := filepath.Join(home, ".local", "bin", "mise")
+	if _, err := os.Stat(bin); err != nil {
+		return ""
+	}
+	return bin
+}
+
+// miseInUse reports signs that the user runs lerd's mise for more than lerd.
+func miseInUse() bool {
+	if os.Getenv("MISE_DATA_DIR") != "" {
+		return true
+	}
+	home, _ := os.UserHomeDir()
+	for _, rc := range []string{".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile", ".config/fish/config.fish"} {
+		if b, err := os.ReadFile(filepath.Join(home, rc)); err == nil && strings.Contains(string(b), "mise activate") {
+			return true
+		}
+	}
+	return false
+}
+
+// miseTools names what mise holds, as "node 22.12.0". Its aliases are links.
+func miseTools() (out []string) {
+	home, _ := os.UserHomeDir()
+	installs := filepath.Join(miseDirs(home)[0], "installs")
+	held, _ := os.ReadDir(installs)
+	for _, tool := range held {
+		versions, _ := os.ReadDir(filepath.Join(installs, tool.Name()))
+		for _, v := range versions {
+			if v.IsDir() && !strings.HasPrefix(v.Name(), ".") {
+				out = append(out, tool.Name()+" "+v.Name())
+			}
+		}
+	}
+	return out
+}
+
+func miseDirs(home string) []string {
+	dir := func(env, fallback string) string {
+		if v := os.Getenv(env); v != "" {
+			return filepath.Join(v, "mise")
+		}
+		return filepath.Join(home, fallback, "mise")
+	}
+	return []string{dir("XDG_DATA_HOME", ".local/share"), dir("XDG_STATE_HOME", ".local/state"), dir("XDG_CACHE_HOME", userCacheDir)}
+}
+
+// removeOwnMise deletes by hand, as mise implode also takes a directory every
+// user of the machine shares. mise's config stays, the user may have written it.
+func removeOwnMise() error {
+	bin := ownMise()
+	if bin == "" {
+		return nil
+	}
+	home, _ := os.UserHomeDir()
+	var errs []error
+	for _, p := range append(miseDirs(home), bin) {
+		errs = append(errs, os.RemoveAll(p))
+	}
+	return errors.Join(append(errs, tools.ForgetStamp("mise"))...)
+}
+
+// packagesFile lists the system packages lerd installed, one per line.
+func packagesFile() string { return filepath.Join(config.DataDir(), "installed-packages") }
+
+func rememberedPackages() []string {
+	b, _ := os.ReadFile(packagesFile())
+	return strings.Fields(string(b))
+}
+
+func saveRememberedPackages(names []string) error {
+	if len(names) == 0 {
+		if err := os.Remove(packagesFile()); !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	if err := os.MkdirAll(config.DataDir(), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(packagesFile(), []byte(strings.Join(names, "\n")+"\n"), 0o644)
+}
+
+// rememberPackages notes what lerd installed, so an uninstall can offer to take
+// it back. Not worth failing an install over.
+func rememberPackages(pkgs []neededPackage) {
+	names := rememberedPackages()
+	for _, p := range pkgs {
+		if !p.stays && !slices.Contains(names, p.name) {
+			names = append(names, p.name)
+		}
+	}
+	_ = saveRememberedPackages(names)
+}
+
+func forgetPackages(gone []string) {
+	_ = saveRememberedPackages(slices.DeleteFunc(rememberedPackages(), func(n string) bool { return slices.Contains(gone, n) }))
+}
+
+// removablePackages leaves podman out while it has containers that are not
+// lerd's, or cannot say.
+func removablePackages(installed []string, containers func() ([]string, error)) (out []string) {
+	for _, name := range installed {
+		if name == "podman" {
+			names, err := containers()
+			if err != nil || slices.ContainsFunc(names, func(n string) bool { return !strings.HasPrefix(n, "lerd-") }) {
+				continue
+			}
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
+func allContainers() ([]string, error) {
+	out, err := podman.Cmd("ps", "-a", "--format", "{{.Names}}").Output()
+	return strings.Fields(string(out)), err
+}
+
+// removePackages takes them one by one, as one that something else needs must
+// not keep the others, and returns what to say about those that stayed.
+func removePackages(names []string) (left []string) {
+	for _, name := range names {
+		feedback.Sudo("Removing " + name)
+		if err := machinePackages.remove(name); err != nil {
+			feedback.Warn("removing %s: %v", name, err)
+			left = append(left, name+" is still installed, something else may need it")
+			continue
+		}
+		forgetPackages([]string{name})
+		if images := filepath.Join(filepath.Dir(config.DataDir()), "containers"); name == "podman" && fileExists(images) {
+			left = append(left, "the container images Podman downloaded are still in "+images)
+		}
+	}
+	return left
+}

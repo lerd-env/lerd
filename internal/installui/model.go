@@ -98,9 +98,30 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(cmd, next())
 		}
 		return m, next()
+	case tea.PasteMsg:
+		if m.stage == asking {
+			m.form.typeIn(msg.Content)
+		}
 	case tea.KeyPressMsg:
 		if m.stage == running {
 			return m.key(msg.String())
+		}
+		if m.stage == asking && msg.Text != "" && m.form.leadsToText() {
+			m.form.pick()
+			m.form.toTextLine()
+			if msg.Text == " " { // space only picks
+				return m, nil
+			}
+		}
+		if m.stage == asking && m.form.textLine() != nil {
+			switch {
+			case msg.Text != "":
+				m.form.typeIn(msg.Text)
+				return m, nil
+			case msg.String() == "backspace":
+				m.form.erase()
+				return m, nil
+			}
 		}
 		return m.answer(msg.String())
 	}
@@ -209,7 +230,10 @@ func (m model) advance() model {
 	case !m.complete():
 		m.shine = -1
 	case m.shine < 0:
-		m.shine, m.label = 0, m.s.opts.OpenLabel()
+		m.shine = 0
+		if !m.s.opts.Leaving {
+			m.label = m.s.opts.OpenLabel()
+		}
 	default:
 		m.shine += step
 	}
@@ -253,7 +277,7 @@ func (m model) key(k string) (tea.Model, tea.Cmd) {
 		switch {
 		case m.failed():
 			return m.choose(retry)
-		case m.complete() && m.button == 0:
+		case m.complete() && m.button == 0 && !m.s.opts.Leaving:
 			return m.choose(openIt)
 		case m.complete():
 			return m.choose(closeIt)
@@ -274,7 +298,7 @@ func (m model) choose(c choice) (tea.Model, tea.Cmd) {
 func (m model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
-	v.WindowTitle = "Installing Lerd"
+	v.WindowTitle = m.s.words().Window
 	return v
 }
 
@@ -320,7 +344,10 @@ func (m model) keys() string {
 	case m.failed():
 		out = k("enter", "try again") + k("q", "quit")
 	case m.complete():
-		out = k("←/→", "choose") + k("enter", "ok")
+		out = k("enter", "ok")
+		if !m.s.opts.Leaving {
+			out = k("←/→", "choose") + out
+		}
 	}
 	if m.open {
 		out += k("d", "hide details") + k("↑/↓", "scroll")
@@ -333,6 +360,14 @@ func (m model) keys() string {
 	return out
 }
 
+// look lights the logo with the progress, or puts it out when Lerd goes.
+func (m model) look() look {
+	if m.s.opts.Leaving {
+		return look{built: 99, frac: 1 - m.snap.frac, shine: -1}
+	}
+	return look{built: 99, frac: m.snap.frac, shine: m.shine}
+}
+
 // body places the logo and the text for the current size.
 func (m model) body(w, h int) []string {
 	out := make([]string, h)
@@ -343,7 +378,7 @@ func (m model) body(w, h int) []string {
 			}
 		}
 	}
-	draw := func(b box) { put(b.x, b.y, asciiLogo(b.w, b.h, look{built: 99, frac: m.snap.frac, shine: m.shine})) }
+	draw := func(b box) { put(b.x, b.y, asciiLogo(b.w, b.h, m.look())) }
 	logo, text := layout(w, h)
 	if m.stage == welcoming {
 		m.splash(w, h, logo, put)
