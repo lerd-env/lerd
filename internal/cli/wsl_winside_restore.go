@@ -45,6 +45,9 @@ func rememberWindowsSide() error {
 // that kept data, else refreshes it. The marker stays until a setup completes,
 // since a declined admin prompt still writes the config.
 func restoreOrRefreshWindowsSide() error {
+	if windowsSideOwner() != "" {
+		return nil // another distro's, wsl:setup here takes it over
+	}
 	if _, err := os.Stat(windowsSideMarkerPath()); err != nil {
 		return refreshWindowsSideFn()
 	}

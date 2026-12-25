@@ -1710,9 +1710,9 @@ Run last on each guest, because it is destructive.
       uninstall offers mise and the system packages, both ticked, and removes
       them; with a container of your own Podman is not offered, and a mise that
       the shell activates or that holds more than Node is not ticked
-- [ ] By hand on WSL with two distros: uninstalling lerd in the one that did not
-      set up Windows leaves `lerd.exe`, `.test` and the start at login working,
-      and says the Windows side was kept
+- [ ] By hand on WSL with two distros: installing and uninstalling lerd in the one
+      that did not set up Windows leaves `lerd.exe`, its commands, `.test` and the
+      start at login as they were, and the uninstall says the Windows side was kept
 
 ---
 
