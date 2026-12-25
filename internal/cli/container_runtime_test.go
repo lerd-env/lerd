@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"io"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -215,6 +216,9 @@ func TestInstallAppleRuntimeRemembersWhatItInstalled(t *testing.T) {
 
 // Already on Apple but without its runtime, the switch brings the runtime back.
 func TestApplyContainerRuntimeRestoresAMissingAppleRuntime(t *testing.T) {
+	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
+		t.Skip("services only run on Apple containers on Apple silicon")
+	}
 	moves := useContainerRuntimeSeams(t, nil, func(string) error { return nil })
 	if err := config.UpdateGlobal(func(c *config.GlobalConfig) { c.Container.Runtime = config.ContainerRuntimeApple }); err != nil {
 		t.Fatal(err)
