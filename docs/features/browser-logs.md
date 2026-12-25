@@ -1,3 +1,8 @@
+---
+title: "JavaScript error logs for local PHP sites"
+description: "See JavaScript errors from your local PHP sites without opening the browser console. Lerd collects them per site, and AI assistants can read them too."
+---
+
 # Browser logs
 
 A JavaScript error thrown on a page lerd serves normally only ever reaches that browser's own console. Browser logs collect those errors in the dashboard, next to what the PHP side of the same site captured, and hands them to AI assistants over MCP, so an assistant debugging a page can read why it broke in the browser instead of asking you to copy the console.

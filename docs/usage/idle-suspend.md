@@ -1,3 +1,8 @@
+---
+title: "Stop idle queue workers automatically"
+description: "Lerd stops queue workers on local sites you haven't used for a while and starts them again on the next visit. You can pin a site or turn this off."
+---
+
 # Idle-Suspend
 
 Idle-suspend reclaims the resources a site's background workers hold while you're not using it. When a site sees no activity for the timeout, lerd gracefully stops **all** of its workers and resumes them on the next activity. It's on by default; `lerd idle off` turns it off.

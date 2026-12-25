@@ -1,3 +1,8 @@
+---
+title: "TYPO3 14 local development setup"
+description: "Install TYPO3 14 locally with MySQL and open the backend on a .test domain. There are notes for older TYPO3 versions as well."
+---
+
 # TYPO3 walkthrough
 
 End-to-end: from `lerd install` to a TYPO3 14 site running on `https://mysite.test` with MySQL, Mailpit and a scheduler worker.

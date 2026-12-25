@@ -1,3 +1,8 @@
+---
+title: "CakePHP 5 local development setup"
+description: "Create a CakePHP 5 app and run it locally on Linux or macOS with MySQL and Redis. Includes the .env step that CakePHP leaves off by default."
+---
+
 # CakePHP walkthrough
 
 End-to-end: from `lerd install` to a CakePHP 5 app running on `https://mysite.test` with MySQL, Redis and Mailpit.

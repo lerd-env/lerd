@@ -1,5 +1,5 @@
 ---
-title: "Custom services"
+title: "Add a custom service from any container image"
 description: "Add any OCI container image, such as MongoDB, RabbitMQ or Soketi, as a Lerd service with one YAML file, wired into lerd service, lerd env and the dashboard."
 ---
 

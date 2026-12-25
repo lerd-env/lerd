@@ -1,3 +1,8 @@
+---
+title: "Upgrade MySQL and PostgreSQL versions locally"
+description: "Upgrade a local MySQL, MariaDB or PostgreSQL server to a newer version. Lerd dumps your databases first and restores them into the new one."
+---
+
 # Service updates
 
 Lerd watches Docker Hub / GHCR for newer images of every running default service and surfaces three escalation tiers depending on what kind of jump is needed:

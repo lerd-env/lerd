@@ -1,3 +1,8 @@
+---
+title: "Import, export and snapshot local databases"
+description: "Import or export a MySQL or PostgreSQL database locally with lerd db:import and db:export, and take a snapshot before you run a risky migration."
+---
+
 # Database
 
 Database commands work with any project type: Laravel, Symfony, NestJS, Next.js, or any other framework. lerd automatically detects which database service to use through a resolution chain described below.

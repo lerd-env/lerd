@@ -1,3 +1,8 @@
+---
+title: "Laravel Dusk and Pest browser testing"
+description: "Run Laravel Dusk or Pest browser tests against local .test sites. Dusk uses Chromium in a container, so you don't install Chrome or ChromeDriver."
+---
+
 # Browser Testing
 
 Lerd ships a **Selenium** service preset that runs Chromium inside a container on the same Podman network as nginx and PHP-FPM. This lets browser testing frameworks like [Laravel Dusk](https://laravel.com/docs/dusk) drive a real browser against your `.test` sites without installing Chrome or ChromeDriver on your host machine.

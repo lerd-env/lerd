@@ -1,5 +1,5 @@
 ---
-title: Changelog archive
+title: "Changelog archive with every Lerd release"
 description: Full release notes for every Lerd version.
 head:
   - - meta

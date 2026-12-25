@@ -1,5 +1,5 @@
 ---
-title: "Composer"
+title: "Using Composer with a PHP version per project"
 description: "How Lerd runs Composer: one pinned composer.phar on the project's own PHP version, private repositories over SSH, global packages with cpx, and vendor/bin tools."
 ---
 
