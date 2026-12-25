@@ -3,7 +3,9 @@ package installui
 import (
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
 	"time"
 
@@ -54,6 +56,11 @@ func (s *sudoPrompt) SetStderr(w io.Writer) { s.e = w }
 func (s *sudoPrompt) Run() error {
 	fmt.Fprintf(s.out, "\x1b[?1049h\x1b[2J\x1b[H%s\x1b[%d;1H\x1b[?25h", strings.ReplaceAll(s.frame, "\n", "\r\n"), s.row)
 	defer fmt.Fprint(s.out, "\x1b[?1049l")
+	// ctrl+c is a real signal here, sent to Lerd as well. Caught, not ignored,
+	// or sudo would inherit that.
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt)
+	defer signal.Stop(sigs)
 	c := exec.Command("sudo", "-v")
 	c.Stdin, c.Stdout, c.Stderr = s.in, s.out, s.e
 	return c.Run()
