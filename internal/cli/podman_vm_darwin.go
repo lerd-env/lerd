@@ -51,6 +51,9 @@ func removeLerdsMachine() error {
 	if err != nil {
 		return fmt.Errorf("starting the Podman Machine to check what it holds: %w", err)
 	}
+	if started {
+		waitForMachineReady()
+	}
 	if err := holdsOnlyLerds(podman.Run); err != nil {
 		if started {
 			_ = podman.Cmd("machine", "stop", name).Run()

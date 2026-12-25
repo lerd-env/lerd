@@ -425,6 +425,13 @@ func startPodmanMachineIfNeeded() error {
 		return err
 	}
 
+	waitForMachineReady()
+	return nil
+}
+
+// waitForMachineReady waits, for two minutes at most, until a machine that was just
+// started answers.
+func waitForMachineReady() {
 	// `podman machine start` exits before the API socket is ready to handle
 	// container operations. Poll `podman ps` (which exercises the full
 	// container stack, not just the info endpoint) until it succeeds, then
@@ -438,13 +445,12 @@ func startPodmanMachineIfNeeded() error {
 		if err := podman.Cmd("ps", "-q").Run(); err == nil {
 			time.Sleep(3 * time.Second) // grace period before container ops
 			fmt.Println(" " + feedback.Green("ready"))
-			return nil
+			return
 		}
 		time.Sleep(500 * time.Millisecond)
 		fmt.Print(feedback.Dim("."))
 	}
 	fmt.Println(" " + feedback.Amber("timed out (proceeding anyway)"))
-	return nil
 }
 
 // startPodmanMachineWithRetry runs `podman machine start`, retrying once if the
