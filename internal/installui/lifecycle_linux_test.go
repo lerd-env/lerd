@@ -107,7 +107,6 @@ func TestTheDashboardAddressIsTheOneAfterTheInstall(t *testing.T) {
 	if err := ended(t, done); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(te.text(), "lerd.localhost:18080") {
-		t.Errorf("the closing line: %q", te.text())
-	}
+	te.wait(altOff)
+	te.wait("lerd.localhost:18080") // the closing line
 }
