@@ -272,19 +272,30 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	if fromUpdate { // unattended too
 		askPackages = func(string) (bool, bool) { return false, false }
 	}
-	// The machine is Podman's, so there it comes first. Elsewhere the list depends
-	// on the DNS answer.
-	if platform.Current.UsesMachineVM {
-		if err := choices.ensurePackages(false, first && !oldInstallScript(), askPackages); err != nil {
+	startMachine := func() error {
+		// The machine is Podman's, so there it comes first. Elsewhere the list
+		// depends on the DNS answer.
+		if platform.Current.UsesMachineVM {
+			if err := choices.ensurePackages(false, first && !oldInstallScript(), askPackages); err != nil {
+				return err
+			}
+		}
+		preEnsureLastUp := currentMachineLastUp()
+		if err := ensurePodmanMachineRunning(); err != nil {
+			return err
+		}
+		healMachineRestartIfNeeded(preEnsureLastUp)
+		return nil
+	}
+	runtimesFirst, withoutPodman := choices.runtimesFirst(), choices.skipsPodman()
+	if withoutPodman {
+		installui.Skip(phaseMachine)
+	} else {
+		choices.useMachineChoice()
+		if err := startMachine(); err != nil {
 			return err
 		}
 	}
-	choices.useMachineChoice()
-	preEnsureLastUp := currentMachineLastUp()
-	if err := ensurePodmanMachineRunning(); err != nil {
-		return err
-	}
-	healMachineRestartIfNeeded(preEnsureLastUp)
 	installui.Enter(phasePrepare)
 
 	picked, portsAsked := choices.ports()
@@ -320,8 +331,10 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 			return err
 		}
 	}
-	if err := ensurePortForwarding(); err != nil {
-		return err
+	if !withoutPodman {
+		if err := ensurePortForwarding(); err != nil {
+			return err
+		}
 	}
 	if !unattended {
 		if err := joinUserSession(); err != nil {
@@ -362,6 +375,26 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	}
 	ok()
 
+	// Before anything is built or pulled, so none of it is for the runtime not picked.
+	nativeFirst, nginxPlaced := false, false
+	if runtimesFirst {
+		if nativeFirst, nginxPlaced, err = choices.startOnRuntimes(); err != nil {
+			return err
+		}
+	}
+	if withoutPodman && !servicesOnAppleFn() {
+		withoutPodman = false
+		if nativeFirst { // containers for PHP too need the bigger machine lerd picks itself
+			choices.useMachineChoice()
+		}
+		if err := startMachine(); err != nil {
+			return err
+		}
+		if err := ensurePortForwarding(); err != nil {
+			return err
+		}
+	}
+
 	// 2. Podman network
 	// Containers removed by recreate are restarted AFTER the quadlet refresh
 	// phase below so they come up on the freshly written quadlets.
@@ -385,8 +418,10 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 		feedback.Note("skipping podman's network-online wait (this host never reaches that target)")
 	}
 
-	step("Creating lerd podman network")
-	if err := podman.EnsureNetwork("lerd", desiredDNS); err != nil {
+	if !withoutPodman {
+		step("Creating lerd podman network")
+	}
+	if err := ensureNetworkUnlessParked(withoutPodman, desiredDNS); err != nil {
 		if errors.Is(err, podman.ErrNetworkNeedsMigration) {
 			fmt.Println()
 			restored, dualStack, mErr := podman.RecreateNetwork("lerd", desiredDNS)
@@ -409,10 +444,12 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 			return err
 		}
 	}
-	if err := podman.EnsureNetworkDNS("lerd", desiredDNS); err != nil {
-		return err
+	if !withoutPodman {
+		if err := podman.EnsureNetworkDNS("lerd", desiredDNS); err != nil {
+			return err
+		}
+		ok()
 	}
-	ok()
 
 	installui.Enter(phaseTools)
 	// Resolve Node management and which version manager to drive BEFORE
@@ -645,6 +682,7 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	if err != nil {
 		return fmt.Errorf("placing nginx: %w", err)
 	}
+	nginxMoved = nginxMoved || nginxPlaced
 	if !nginxMoved {
 		noteNginxHeld()
 	}
@@ -785,7 +823,11 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	_ = config.ClearKeptServices()
 	ok()
 
-	installui.Enter(phasePHP)
+	if nativeFirst { // PHP is in already, under its own phase
+		installui.Skip(phasePHP)
+	} else {
+		installui.Enter(phasePHP)
+	}
 	// Always ensure the default PHP-FPM is available (needed for lerd new on fresh installs).
 	// Then restore quadlets for any additional PHP versions and services from registered sites.
 	{
@@ -1002,7 +1044,7 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 		}
 	}
 	if nginxMoved {
-		if err := podman.WriteContainerHosts(); err != nil {
+		if err := writeContainerHostsUnlessParked(withoutPodman); err != nil {
 			feedback.Warn("pointing containers at nginx: %v", err)
 		}
 	}
@@ -1250,7 +1292,9 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	offerGlobalMCP(unattended, mcp)
 	refreshProjectMCPSkills()
 
-	choices.applyRuntimes()
+	if !runtimesFirst {
+		choices.applyRuntimes()
+	}
 	choices.installServices()
 	if len(choices.services()) > 0 {
 		if err := shims.Reconcile(choices.shims(clientShimPrompter())); err != nil {

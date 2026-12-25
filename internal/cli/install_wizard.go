@@ -14,6 +14,7 @@ import (
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/imagepull"
 	"github.com/geodro/lerd/internal/installui"
+	"github.com/geodro/lerd/internal/nativephp"
 	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/serviceops"
@@ -164,7 +165,9 @@ func readWizardFacts(dnsFlag string, portsGiven bool) wizardFacts {
 		switch {
 		case !machinePackages.canInstall():
 			return nil
-		case !f.first || scriptAsked:
+		case !f.first:
+			return requiredOnly(missingPackages(wantDNS))
+		case scriptAsked:
 			return requiredOnly(missing[wantDNS])
 		}
 		return missing[wantDNS]
@@ -278,7 +281,7 @@ func toolConflicts(preset string) (out []string) {
 
 func installPages(f wizardFacts) []installui.Page {
 	return []installui.Page{
-		sitesPage(f), packagesPage(f), phpPage(f), containersPage(f), databasePage(f), servicesPage(f), toolsPage(f), extrasPage(f),
+		sitesPage(f), phpPage(f), containersPage(f), packagesPage(f), databasePage(f), servicesPage(f), toolsPage(f), extrasPage(f),
 	}
 }
 
@@ -332,6 +335,11 @@ func sitesPage(f wizardFacts) installui.Page {
 }
 
 func runsNative(a installui.Answers) bool { return a[askPHP] == config.PHPRuntimeNative }
+
+// picksApple is the one combination that has nothing for Podman to run.
+func picksApple(a installui.Answers) bool {
+	return runsNative(a) && a[askContainers] == config.ContainerRuntimeApple
+}
 
 func (f wizardFacts) machineMiB(native bool) int64 {
 	if native {
@@ -554,10 +562,75 @@ var (
 	installPHPRuntimeFn       = ApplyPHPRuntime
 	installContainerRuntimeFn = ApplyContainerRuntime
 	installPickFn             = installPick
+	readyNativePHPFn          = readyNativePHP
 )
 
-// applyRuntimes moves a fresh Mac install to what was picked. The install is done
-// by then, so a failed switch goes back to containers and only warns.
+// runtimesFirst reports whether the runtimes picked can be set before anything is
+// built: with no site yet there is nothing to move, which applyRuntimes does later.
+func (c installChoices) runtimesFirst() bool {
+	reg, err := config.LoadSites()
+	return c.Answers[askPHP] != "" && err == nil && len(reg.Sites) == 0
+}
+
+// skipsPodman reports whether this install can leave Podman alone: it goes on
+// Apple containers, or runs there already with nothing left for the machine.
+func (c installChoices) skipsPodman() bool {
+	if c.Answers[askPHP] != "" {
+		return c.runtimesFirst() && picksApple(c.Answers)
+	}
+	return servicesOnAppleFn() && machineParkedFn()
+}
+
+// startOnRuntimes puts PHP and the services where they were picked before anything
+// is built for the other place. What cannot be had is a warning: PHP then runs in
+// containers and the services on Podman.
+func (c installChoices) startOnRuntimes() (native, nginxMoved bool, err error) {
+	if !runsNative(c.Answers) {
+		installui.Skip(phaseRuntimes)
+		for _, v := range nativephp.ListInstalled() { // by a first try that picked native
+			_ = nativephp.Stop(v)
+		}
+		return false, false, saveStartRuntimes(config.PHPRuntimeContainer, false)
+	}
+	installui.Enter(phaseRuntimes)
+	step("Setting up PHP on your Mac")
+	if err := readyNativePHPFn(); err != nil {
+		feedback.Warn("PHP runs in containers instead: %v, retry with: lerd php:runtime native", err)
+		return false, false, saveStartRuntimes(config.PHPRuntimeContainer, false)
+	}
+	if err := saveStartRuntimes(config.PHPRuntimeNative, picksApple(c.Answers)); err != nil {
+		return false, false, err
+	}
+	// Apple's containers need nginx on the host, so its place is settled first.
+	if nginxMoved, err = placeNginxForInstall(); err != nil {
+		return true, false, fmt.Errorf("placing nginx: %w", err)
+	}
+	ok()
+	if !picksApple(c.Answers) {
+		return true, nginxMoved, nil
+	}
+	step("Setting up Apple containers")
+	if err := installContainerRuntimeFn(config.ContainerRuntimeApple); err != nil {
+		feedback.Warn("services run on Podman instead: %v, retry with: lerd container:runtime apple", err)
+		return true, nginxMoved, nil
+	}
+	ok()
+	return true, nginxMoved, nil
+}
+
+// saveStartRuntimes records where PHP runs. It also takes back Apple containers
+// that a first try chose and this one does not.
+func saveStartRuntimes(php string, keepApple bool) error {
+	return config.UpdateGlobal(func(cfg *config.GlobalConfig) {
+		cfg.PHP.Runtime = php
+		if !keepApple {
+			cfg.Container.Runtime = config.ContainerRuntimePodman
+		}
+	})
+}
+
+// applyRuntimes moves a Mac that kept its sites to what was picked. The install is
+// done by then, so a failed switch goes back to containers and only warns.
 func (c installChoices) applyRuntimes() {
 	if !runsNative(c.Answers) {
 		installui.Skip(phaseRuntimes)

@@ -259,6 +259,12 @@ func recreateBrokenMachine(name string, running bool, targetMemoryMiB int64) {
 // ensurePodmanMachineRunning brings the VM up, then applies the housekeeping
 // lerd wants on every machine it runs against.
 func ensurePodmanMachineRunning() error {
+	// Set up on Apple containers, this Mac may never have had Podman.
+	if servicesOnAppleFn() {
+		if err := ensureRequiredPackages(); err != nil {
+			return err
+		}
+	}
 	if err := startPodmanMachineIfNeeded(); err != nil {
 		return err
 	}

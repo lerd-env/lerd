@@ -277,7 +277,7 @@ curl -fsSL https://lerd.sh/install.sh | bash -s -- --check
 lerd install --check
 ```
 
-It names each package Lerd would need and how to get it, changes nothing, and exits with an error only when Podman is missing.
+It names each package Lerd would need and how to get it, changes nothing, and exits with an error only when Podman is missing. A Mac that runs everything on [Apple containers](../features/apple-containers.md) needs no Podman, so there it is not listed.
 
 ---
 
@@ -300,19 +300,19 @@ wget -qO- https://lerd.sh/install.sh | bash
 The same installer powers Linux and macOS. On macOS it downloads the latest `darwin` binary for your architecture (amd64 / arm64) to `~/.local/bin/lerd` and starts `lerd install`, which will:
 
 - Add that directory to your `PATH`
-- Offer to `brew install podman` if the `podman` CLI is missing
 - Ask, on a first install, whether PHP should run natively on your Mac (the default) or in containers, where the services run and how much memory the Podman VM gets (see [PHP runtime](#php-runtime))
-- Start Podman Machine, the local CA, DNS, and nginx
+- Offer to `brew install podman` if the `podman` CLI is missing, unless you picked native PHP with Apple containers, which need no Podman
+- Start Podman Machine when your choices use it, the local CA, DNS, and nginx
 - Put a **Lerd** app in `~/Applications` (see [Lerd in the app list](#lerd-in-the-app-list))
 
 Trusting the local CA writes it into the system keychain, which needs root, so `lerd install` asks for your password through `sudo` at that step. It asks again only when the CA is no longer trusted, for example after a macOS update cleared its trust settings.
 
 ### PHP runtime
 
-On a first macOS install, `lerd install` also asks whether PHP runs natively on your Mac, or in containers inside the Podman VM. Native is the default answer. Native skips the VM's file sharing, which every file PHP reads otherwise crosses, and is markedly faster under load; it needs PHP 8.1 or newer. Choosing it makes the same switch as `lerd php:runtime native` once the rest is installed, the one the dashboard's System, Runtime card makes, and creates the Podman VM at 2 GB, since under native PHP it only runs services. If the switch fails the install still completes on containers and prints the command to retry. Choosing containers on an 8 GB Mac warns that the 2 GB VM it gets will run short once workers and services are running. An install with no terminal to answer, such as a script, asks nothing and stays on containers. Running it again never asks again, and `lerd php:runtime` changes it any time.
+On a first macOS install, `lerd install` also asks whether PHP runs natively on your Mac, or in containers inside the Podman VM. Native is the default answer. Native skips the VM's file sharing, which every file PHP reads otherwise crosses, and is markedly faster under load; it needs PHP 8.1 or newer. Choosing it installs PHP straight on your Mac and builds no PHP container image, and the Podman VM is created at 2 GB, since under native PHP it only runs services. With Apple containers as well, neither Podman nor its VM is set up, and Lerd installs Podman later only if something needs it. If native PHP cannot be set up the install still completes on containers and prints the command to retry. A reinstall that finds sites from before moves them at the end instead. Choosing containers on an 8 GB Mac warns that the 2 GB VM it gets will run short once workers and services are running. An install with no terminal to answer, such as a script, asks nothing and stays on containers. Running it again never asks again, and `lerd php:runtime` changes it any time.
 
-::: info Homebrew is only used for Podman
-The installer itself doesn't require Homebrew. It's used only to install the `podman` dependency when it isn't already present, so you can also install Podman by any other means beforehand.
+::: info What Homebrew is used for
+The installer itself doesn't require Homebrew. Lerd uses it to install what your choices need and your Mac lacks: Podman, nginx beside native PHP, and Apple's container runtime. You can also install Podman by any other means beforehand.
 :::
 
 ### Install via Homebrew (alternative)

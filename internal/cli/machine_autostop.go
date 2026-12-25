@@ -130,6 +130,15 @@ func podmanUnreachableFinding(parked bool) (status, msg, hint string) {
 	return "fail", "podman info failed, daemon not running?", podmanDaemonHint()
 }
 
+// podmanMissingFinding is the doctor's line for no podman at all, which is fine
+// while everything runs on Apple containers.
+func podmanMissingFinding(unneeded bool) (status, msg, hint string) {
+	if unneeded {
+		return "info", "not installed, nothing lerd runs needs it", ""
+	}
+	return "fail", "not found in PATH", "install podman: https://podman.io/docs/installation"
+}
+
 func newMachineAutoStopCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "auto-stop [on|off]",

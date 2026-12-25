@@ -41,8 +41,7 @@ func installPhases(goos string) []installui.Phase {
 		{Name: phaseFinish, Weight: 2, Steps: 6},
 	}
 	if goos == "darwin" {
-		phases = append([]installui.Phase{{Name: phaseMachine, Weight: 3, Steps: 2}}, phases...)
-		phases = append(phases, installui.Phase{Name: phaseRuntimes, Weight: 3, Steps: 2})
+		phases = append([]installui.Phase{{Name: phaseMachine, Weight: 3, Steps: 2}, phases[0], {Name: phaseRuntimes, Weight: 3, Steps: 2}}, phases[1:]...)
 	}
 	return append(phases, installui.Phase{Name: phasePicks, Weight: 4, Steps: 6})
 }
@@ -80,7 +79,7 @@ func runInstallCommand(cmd *cobra.Command, _ []string) error {
 	if installIsWSL() && !installSystemdBooted() {
 		return runInstall(cmd, installChoices{})
 	}
-	if missing := requiredOnly(machinePackages.missing(false)); len(missing) > 0 && !machinePackages.canInstall() {
+	if missing := requiredOnly(missingPackages(false)); len(missing) > 0 && !machinePackages.canInstall() {
 		return checkPackages()
 	}
 	dnsFlag, _ := cmd.Flags().GetString("dns")

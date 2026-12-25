@@ -29,11 +29,11 @@ lerd container:runtime podman   # back to the Podman VM
 lerd container:runtime          # show the current runtime
 ```
 
-Or from the dashboard: **System → Runtime → Container runtime**. The installer also asks on a first install that picks native PHP, with Podman as the default.
+Or from the dashboard: **System → Runtime → Container runtime**. The installer also asks on a first install that picks native PHP, with Podman as the default. Picked there, Lerd is set up without Podman at all, and `lerd doctor` does not ask for it.
 
 A switch stops the services that are running, rewrites every service for the new runtime and starts them again there, waiting for each to answer. Data directories, config files and published ports stay exactly where they were, so sites keep the same `.env` and see the same databases. Site [Stripe listeners](../usage/stripe.md) and [FrankenPHP](frankenphp.md) sites move with the services, their image built in the new runtime. If a service does not come up, the switch stops what it started and moves everything back to the runtime you had, then says why.
 
-Once everything is on Apple, lerd stops the Podman Machine. Its disk stays on your Mac, so switching back is quick; the dashboard's **Disk** card offers to remove it under **Reclaim disk**, and switching back to Podman then creates a fresh VM.
+Once everything is on Apple, lerd stops the Podman Machine. Its disk stays on your Mac, so switching back is quick; the dashboard's **Disk** card offers to remove it under **Reclaim disk**, and switching back to Podman then creates a fresh VM. On a Mac without Podman, switching back installs it with Homebrew first.
 
 ## What changes
 

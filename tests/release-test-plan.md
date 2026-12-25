@@ -286,6 +286,12 @@ Restore `clean-no-lerd` first.
       installed
 - [ ] On a Mac without `install.sh` it also asks where PHP and the services run
       and the VM's memory, and ends up with what was picked
+- [ ] macOS, by hand: native PHP picked on a fresh Mac builds no PHP image
+      (`podman images` lists no `lerd-php`). With Apple containers too, on a Mac
+      without Podman, the install ends without it, a site and a service answer,
+      `lerd doctor` does not ask for it, and `lerd update` does not either
+- [ ] macOS, by hand: on that Mac `lerd container:runtime podman` installs Podman,
+      starts its machine, and the services answer again
 - [ ] The install itself runs full screen: the bar only moves forward, **d** shows the
       details, and the end offers the dashboard or close. The output is kept in
       `~/.local/share/lerd/install.log`

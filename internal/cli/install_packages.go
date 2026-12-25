@@ -77,12 +77,39 @@ func (c installChoices) ensurePackages(wantDNS, first bool, ask func(string) (ye
 	return nil
 }
 
+// missingPackages is what this machine lacks for the way it is set up: with
+// everything on Apple containers, Podman is not one of them.
+func missingPackages(wantDNS bool) []neededPackage {
+	if servicesOnAppleFn() && machineParkedFn() {
+		return nil
+	}
+	return machinePackages.missing(wantDNS)
+}
+
+// ensureRequiredPackages installs what the engine needs on a machine set up without
+// it, once something asks for it.
+func ensureRequiredPackages() error {
+	names := packageNames(requiredOnly(machinePackages.missing(false)))
+	if len(names) == 0 {
+		return nil
+	}
+	list := strings.Join(names, ", ")
+	if !machinePackages.canInstall() {
+		return fmt.Errorf("this needs %s: %s", list, machinePackages.byHand(names))
+	}
+	feedback.Line("Installing " + list + ", which this needs and Lerd was set up without")
+	if err := machinePackages.install(names); err != nil {
+		return fmt.Errorf("could not install %s (%w): %s", list, err, machinePackages.byHand(names))
+	}
+	return nil
+}
+
 // browserTrustAvailable is a seam for tests.
 var browserTrustAvailable = certs.BrowserTrustAvailable
 
 // checkPackages is `lerd install --check`: it reports and changes nothing.
 func checkPackages() error {
-	missing := machinePackages.missing(true)
+	missing := missingPackages(true)
 	noTrust := ostreeBootedFn() && !browserTrustAvailable()
 	if noTrust {
 		feedback.Note(browserTrustGuidance(true))
@@ -106,7 +133,7 @@ func checkPackages() error {
 
 func packagesPage(f wizardFacts) installui.Page {
 	missing := func(a installui.Answers) []neededPackage {
-		if f.packages == nil {
+		if f.packages == nil || picksApple(a) {
 			return nil
 		}
 		return f.packages(f.wantsDNS(a))
