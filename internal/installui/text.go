@@ -145,7 +145,7 @@ func (m model) firstSite() string {
 
 // gone is the finish screen of a run that took Lerd away: what is still there,
 // all of it also printed in the terminal once the screen is closed.
-func (m model) gone(w, h int, bar, all, ready []string) []string {
+func (m model) gone(w, h int, all, ready []string) []string {
 	var left []string
 	for _, l := range m.s.closing() {
 		for i, part := range wrap(l, w-2, 3) {
@@ -161,8 +161,8 @@ func (m model) gone(w, h int, bar, all, ready []string) []string {
 	if len(left)+len(list) > 0 {
 		left = join(gap, left)
 	}
-	return fitting(h, join(bar, gap, all, gap, ready, left, list, gap, b), join(bar, gap, ready, left, list, gap, b),
-		join(bar, ready, left, warn, b), join(bar, ready, warn, b), join(ready, b), ready)
+	return fitting(h, join(all, gap, ready, left, list, gap, b), join(ready, left, list, gap, b),
+		join(ready, left, warn, b), join(ready, warn, b), join(ready, b), ready)
 }
 
 // text returns the fullest version of the current state that fits in w by h.
@@ -187,18 +187,18 @@ func (m model) text(w, h int) []string {
 	case m.complete():
 		ready := []string{bold(fg(green, "✓ "+m.s.words().Done))}
 		if m.s.opts.Leaving {
-			return m.gone(w, h, bar, all, ready)
+			return m.gone(w, h, all, ready)
 		}
 		url := []string{fg(muted, "Dashboard   ") + fg(pink, m.url)}
 		first := []string{m.firstSite()}
 		b := m.buttons()
 		if len(warn) == 0 {
-			return fitting(h, join(bar, gap, all, gap, ready, gap, url, first, gap, b),
-				join(bar, gap, ready, gap, url, first, gap, b), join(bar, ready, first, b), join(ready, b), ready)
+			return fitting(h, join(all, gap, ready, gap, url, first, gap, b),
+				join(ready, gap, url, first, gap, b), join(ready, first, b), join(ready, b), ready)
 		}
 		list, short := m.warningList(w), []string{ready[0] + fg(gold, "  ⚠")}
-		return fitting(h, join(bar, gap, ready, gap, url, first, gap, list, gap, b), join(bar, ready, url, first, gap, list, gap, b),
-			join(bar, ready, first, warn, b), join(bar, ready, warn, b), join(short, b), short)
+		return fitting(h, join(ready, gap, url, first, gap, list, gap, b), join(ready, url, first, gap, list, gap, b),
+			join(ready, first, warn, b), join(ready, warn, b), join(short, b), short)
 	}
 	// Room for three builds, so the text does not jump as they come and go.
 	doing := m.activity(w)
@@ -241,7 +241,7 @@ func (m model) strip(w, h int) []string {
 		if len(warn) > 0 {
 			short = []string{ready[0] + fg(gold, "  ⚠")}
 		}
-		return fitting(h, join(ready, gap, bar, gap, first, warn, b), join(bar, ready, first, warn, b), join(bar, ready, warn, b), join(bar, short, b), join(short, b), short)
+		return fitting(h, join(ready, gap, first, warn, b), join(ready, first, warn, b), join(ready, warn, b), join(short, b), short)
 	}
 	head := []string{m.title()}
 	_, now := m.phaseRows()

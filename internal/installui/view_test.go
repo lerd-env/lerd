@@ -149,3 +149,15 @@ func TestDoneNoLongerSaysItIsSettingUp(t *testing.T) {
 		}
 	}
 }
+
+func TestTheBarGoesOnceItIsDone(t *testing.T) {
+	for state, want := range map[string]bool{"run": true, "fail": true, "done": false, "donewarn": false} {
+		for _, details := range []bool{false, true} {
+			m := at(state)
+			m.w, m.h, m.open = 120, 45, details
+			if shows(m, "%") != want {
+				t.Errorf("%s, details %v: bar shown %v", state, details, !want)
+			}
+		}
+	}
+}
