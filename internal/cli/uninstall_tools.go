@@ -121,6 +121,39 @@ func rememberPackages(pkgs []neededPackage) {
 	_ = saveRememberedPackages(names)
 }
 
+// holdPackageRecord returns what puts the record of these packages back once the
+// data is gone, so an uninstall stopped before removing them can be run again.
+func holdPackageRecord(removing []string) (restore func()) {
+	names := slices.DeleteFunc(rememberedPackages(), func(n string) bool { return !slices.Contains(removing, n) })
+	return func() { _ = saveRememberedPackages(names) }
+}
+
+// machineFile names the Podman Machine lerd created, on a Mac.
+func machineFile() string { return filepath.Join(config.DataDir(), "created-podman-machine") }
+
+func lerdsMachine(name string) bool {
+	b, _ := os.ReadFile(machineFile())
+	return name != "" && strings.TrimSpace(string(b)) == name
+}
+
+// rememberMachine notes the machine lerd created, "" once it is gone. Without the
+// note an uninstall takes it for the user's, so a failure here is harmless.
+func rememberMachine(name string) {
+	if name == "" {
+		_ = os.Remove(machineFile())
+		return
+	}
+	if err := os.MkdirAll(config.DataDir(), 0o755); err == nil {
+		_ = os.WriteFile(machineFile(), []byte(name+"\n"), 0o644)
+	}
+}
+
+// listKeptServices records the built-in services for the next install. A record
+// still there is from an uninstall that stopped halfway, with some units gone.
+func listKeptServices(installed []string) {
+	_ = config.SetKeptServices(append(config.KeptServices(), installed...))
+}
+
 func forgetPackages(gone []string) {
 	_ = saveRememberedPackages(slices.DeleteFunc(rememberedPackages(), func(n string) bool { return slices.Contains(gone, n) }))
 }

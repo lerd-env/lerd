@@ -1718,12 +1718,13 @@ Run last on each guest, because it is destructive.
       that did not set up Windows leaves `lerd.exe`, its commands, `.test` and the
       start at login as they were, and the uninstall says the Windows side was kept
 - [ ] macOS, by hand: `lerd uninstall` offers the Podman VM and the Homebrew
-      packages, Podman and container included when an older install put them there; with a
+      packages, the VM, Podman and container ticked only when this install put them there; with a
       container of your own in the VM the VM and Podman both stay and it says why
 - [ ] By hand: after an uninstall that kept the data, `lerd install` in a terminal
       asks its questions again with the saved choices picked, Enter through them
       brings the same services back with their data, an unticked service stays away
-      with its data left on disk, and new ports move the sites' URLs; on macOS the
+      with its data left on disk, and new ports move the sites' URLs; stopping it
+      halfway and running it again asks the same questions; on macOS the
       PHP, containers and memory pages show what was chosen before
 
 ---

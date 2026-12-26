@@ -253,7 +253,9 @@ func recreateBrokenMachine(name string, running bool, targetMemoryMiB int64) {
 	initCmd.Stderr = os.Stderr
 	if err := initCmd.Run(); err != nil {
 		feedback.Warn("podman machine init: %v", err)
+		return
 	}
+	rememberMachine(name)
 }
 
 // ensurePodmanMachineRunning brings the VM up, then applies the housekeeping
@@ -345,6 +347,7 @@ func startPodmanMachineIfNeeded() error {
 			feedback.Warn("podman machine init: %v", err)
 			return fmt.Errorf("podman machine init: %w", err)
 		}
+		rememberMachine(selectedMachineName())
 	} else {
 		m := machines[0]
 

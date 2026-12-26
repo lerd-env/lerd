@@ -286,7 +286,7 @@ sets_itself_up() {
 }
 
 use_matching_installer() {
-  local bin="$1" version script rc=0
+  local bin="$1" download="${2:-}" version script rc=0
   [ -x "$bin" ] || die "$bin is not executable, run: chmod +x $bin"
   sets_itself_up "$bin" && return 0
   version="$("$bin" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.-]*' | head -1 || true)"
@@ -297,6 +297,7 @@ use_matching_installer() {
   fetch_stdout "${RAW_BASE}/v${version}/install.sh" > "$script" || die "Could not download the installer of Lerd v${version}"
   LERD_MATCHING_INSTALLER=1 bash "$script" ${ORIGINAL_ARGS[@]+"${ORIGINAL_ARGS[@]}"} || rc=$?
   rm -f "$script"
+  [ -z "$download" ] || rm -rf "$download"
   exit "$rc"
 }
 
@@ -312,7 +313,7 @@ cmd_check() {
     tmpdir="$(mktemp -d)"
     download_binary "$version" "$(detect_arch)" "$tmpdir"
     bin="${tmpdir}/lerd"
-    use_matching_installer "$bin"
+    use_matching_installer "$bin" "$tmpdir"
   fi
   "$bin" install --check || rc=$?
   [ -z "${tmpdir:-}" ] || rm -rf "$tmpdir"
@@ -364,7 +365,7 @@ cmd_install() {
 
     local tmpdir; tmpdir="$(mktemp -d)"
     download_binary "$version" "$arch" "$tmpdir"
-    use_matching_installer "${tmpdir}/lerd"
+    use_matching_installer "${tmpdir}/lerd" "$tmpdir"
     install -m 755 "${tmpdir}/lerd" "${INSTALL_DIR}/${BINARY}"
     [ -f "${tmpdir}/lerd-tray" ] && install -m 755 "${tmpdir}/lerd-tray" "${INSTALL_DIR}/lerd-tray"
     if is_wsl && [ -f "${tmpdir}/lerd.exe" ]; then install -m 755 "${tmpdir}/lerd.exe" "${INSTALL_DIR}/lerd.exe"; fi

@@ -23,6 +23,7 @@ const (
 	askDesktopGone = "desktop"
 	askMise        = "mise"
 	askInstalled   = "packages"
+	askFound       = "found_packages"
 	askVM          = "vm"
 	askEnvs        = "envs"
 	askGlobals     = "globals"
@@ -70,7 +71,9 @@ type uninstallFacts struct {
 	miseInUse bool     // by the user's shell as well
 	miseTools []string // what goes with it
 	packages  []string // system packages lerd installed
+	found     []string // others it uses, with no record of who installed them
 	vm        bool     // a Podman VM, on a Mac
+	vmIsLerds bool     // created by lerd
 }
 
 func readUninstallFacts() uninstallFacts {
@@ -86,10 +89,11 @@ func readUninstallFacts() uninstallFacts {
 		mise:       ownMise(),
 		miseInUse:  miseInUse(),
 		miseTools:  miseTools(),
-		vm:         podmanVMPresent(),
 	}
+	f.vm, f.vmIsLerds = podmanVM()
 	if machinePackages.remove != nil {
-		f.packages = removablePackages(offeredPackages(), runtimeContainers)
+		ours, found := offeredPackages()
+		f.packages, f.found = removablePackages(ours, runtimeContainers), removablePackages(found, runtimeContainers)
 	}
 	// Moving packages to an npm that goes with mise would lose them after all.
 	if f.mise != "" && strings.Contains(f.npm, "/mise/") {
@@ -118,10 +122,11 @@ func uninstallPages(f uninstallFacts) []installui.Page {
 			{Key: askAIFiles, Title: "AI assistant setup", On: true, Help: say("Takes Lerd out of Claude Code, Cursor and the others, here and in your linked projects.")},
 			{Key: askDesktopGone, Title: "The Lerd desktop app", On: true, Show: when(f.desktopApp), Help: say("Closes the app and removes it.")},
 			{Key: askMise, Title: "mise, which runs Node", On: !f.miseInUse && onlyNode(f.miseTools), Show: when(f.mise != ""), Help: say(miseHelp(f))},
-			{Key: askVM, Title: "The Podman VM", On: true, Show: when(f.vm),
-				Help: say("Deletes the VM Podman ran the containers in, and its disk. It stays if it holds anything Lerd did not create.")},
+			{Key: askVM, Title: "The Podman VM", On: f.vmIsLerds, Show: when(f.vm), Help: say(vmHelp(f.vmIsLerds))},
 			{Key: askInstalled, Title: "System packages Lerd installed", On: true, Show: when(len(f.packages) > 0),
 				Help: say("Removes " + firstFew(f.packages) + ". One that something else needs stays.")},
+			{Key: askFound, Title: "Container tools from Homebrew", Show: when(len(f.found) > 0),
+				Help: say("May be yours, Lerd has no record of installing them. Removes " + firstFew(f.found) + ".")},
 		}},
 		{Name: "Projects", Title: say("Your projects"), Items: []installui.Item{
 			{Key: askEnvs, Title: "Put back the .env from before Lerd", Show: when(len(f.envs) > 0),
@@ -142,6 +147,14 @@ func uninstallPages(f uninstallFacts) []installui.Page {
 // onlyNode is false when mise holds something that may be the user's own.
 func onlyNode(held []string) bool {
 	return !slices.ContainsFunc(held, func(t string) bool { return !strings.HasPrefix(t, "node ") })
+}
+
+func vmHelp(lerds bool) string {
+	s := "Deletes the VM Podman ran the containers in, with every image in it. It stays if it holds a container or volume Lerd did not create."
+	if !lerds {
+		s = "May be yours, Lerd has no record of creating it. " + s
+	}
+	return s
 }
 
 func miseHelp(f uninstallFacts) string {
@@ -185,6 +198,7 @@ func uninstallSummary(a installui.Answers) []installui.Group {
 	for _, it := range []struct{ key, what string }{
 		{askImages, "PHP images"}, {askCA, "HTTPS certificate trust"}, {askAIFiles, "AI assistant setup"}, {askDesktopGone, "The desktop app"},
 		{askMise, "mise and the tools in it"}, {askVM, "The Podman VM"}, {askInstalled, "System packages Lerd installed"},
+		{askFound, "Container tools from Homebrew"},
 	} {
 		if yes, asked := a.Yes(it.key); asked {
 			sort(yes, it.what)
@@ -214,6 +228,9 @@ func uninstallPlanFrom(f uninstallFacts, a installui.Answers) uninstallPlan {
 	if yes(askInstalled) {
 		p.removePackages = f.packages
 	}
+	if yes(askFound) {
+		p.removePackages = append(slices.Clone(p.removePackages), f.found...)
+	}
 	if yes(askEnvs) {
 		p.restoreEnvs = f.envs
 	}
@@ -241,7 +258,7 @@ func uninstallPasswordReasons(a installui.Answers) (why []string) {
 	if yes, _ := a.Yes(askInstalled); yes && machinePackages.rootToRemove {
 		why = append(why, "Remove the packages Lerd installed")
 	}
-	if len(why) == 0 || installui.SudoReady() {
+	if len(why) == 0 || sudoReadyFn() {
 		return nil
 	}
 	return why

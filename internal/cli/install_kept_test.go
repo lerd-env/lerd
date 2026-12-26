@@ -182,3 +182,18 @@ func TestPortsGivenAsOptionsAreNotAskedAboutOnAReinstall(t *testing.T) {
 		t.Errorf("the options lose to %v", p)
 	}
 }
+
+func TestPortsHeldByLerdsOwnNginxAreStillThePickedOnes(t *testing.T) {
+	was := portsNginxRunningFn
+	t.Cleanup(func() { portsNginxRunningFn = was })
+	list, pair := "LISTEN 0 5 127.0.0.1:18080 0.0.0.0:*\n", nginxPair{18080, 18443}
+	for _, ours := range []bool{true, false} {
+		portsNginxRunningFn = func() bool { return ours }
+		if got := usableByNginx(list, pair); got != ours {
+			t.Errorf("held by Lerd %v: usable %v", ours, got)
+		}
+	}
+	if !usableByNginx("", pair) {
+		t.Error("free ports are not usable")
+	}
+}

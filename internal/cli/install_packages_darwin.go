@@ -58,16 +58,16 @@ var brewHasFn = func(formula string) bool {
 	return brew != "" && exec.Command(brew, "list", "--formula", formula).Run() == nil
 }
 
-// offeredPackages adds Homebrew's podman and container to the record: lerd put
-// them there before it kept one.
-func offeredPackages() []string {
-	names := installedOf(rememberedPackages(), brewHasFn)
+// offeredPackages names Homebrew's podman and container apart when there is no
+// record of them: an older lerd put them there, or the user did.
+func offeredPackages() (ours, found []string) {
+	ours = installedOf(rememberedPackages(), brewHasFn)
 	for _, f := range []string{"podman", "container"} {
-		if !slices.Contains(names, f) && brewHasFn(f) {
-			names = append(names, f)
+		if !slices.Contains(ours, f) && brewHasFn(f) {
+			found = append(found, f)
 		}
 	}
-	return names
+	return ours, found
 }
 
 // runtimeContainers names none for podman: the VM is checked when it is removed,
@@ -79,7 +79,11 @@ func runtimeContainers(pkg string) ([]string, error) {
 	return services.AppleContainerNames()
 }
 
-func podmanVMPresent() bool { return selectedMachineName() != "" }
+// podmanVM reports whether there is a Podman Machine, and whether lerd created it.
+func podmanVM() (there, lerds bool) {
+	name := selectedMachineName()
+	return name != "", lerdsMachine(name)
+}
 
 // podmanVMsLeft counts every machine, not just lerd's, and an unreadable list
 // as one left.

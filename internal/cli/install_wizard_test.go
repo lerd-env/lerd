@@ -279,3 +279,37 @@ func TestTheRecommendedMachineSizeClearsAnOlderPick(t *testing.T) {
 		t.Errorf("still %d", saved())
 	}
 }
+
+func TestAServiceThatFailsToInstallDoesNotStopTheRest(t *testing.T) {
+	pick, pull := installPickFn, pullPicksFn
+	t.Cleanup(func() { installPickFn, pullPicksFn = pick, pull })
+	pullPicksFn = func([]string) {}
+	var tried []string
+	installPickFn = func(name string) error {
+		tried = append(tried, name)
+		if name == "box" {
+			return errors.New("no such image")
+		}
+		return nil
+	}
+	f := freshFacts()
+	c := f.choices(answersFor(f, installui.Answers{servicePrefix + "box": "yes", servicePrefix + "cachet": "yes", servicePrefix + "post": "yes"}))
+	c.installServices()
+	want := c.services()
+	if len(want) < 3 || !slices.Equal(tried, want) {
+		t.Errorf("tried %v, want all of %v", tried, want)
+	}
+}
+
+func TestThePackagesPageShowsWhenSitesStillNeedPodman(t *testing.T) {
+	apple := installui.Answers{askPHP: config.PHPRuntimeNative, askContainers: config.ContainerRuntimeApple}
+	f := wizardFacts{packages: func(bool) []neededPackage { return []neededPackage{{name: "engine", required: true}} }}
+	shows := func() bool { return packagesPage(f).Items[0].Show(apple) }
+	if shows() {
+		t.Error("asks for Podman on a Mac that goes without it")
+	}
+	f.needsPodman = true
+	if !shows() {
+		t.Error("the sites need Podman, and it comes up only halfway through")
+	}
+}

@@ -140,7 +140,7 @@ func checkPackages() error {
 
 func packagesPage(f wizardFacts) installui.Page {
 	missing := func(a installui.Answers) []neededPackage {
-		if f.packages == nil || picksApple(a) {
+		if f.packages == nil || (picksApple(a) && !f.needsPodman) {
 			return nil
 		}
 		return f.packages(f.wantsDNS(a))

@@ -190,3 +190,9 @@ func portsInUse(list string, pair nginxPair) (out []string) {
 	}
 	return out
 }
+
+// usableByNginx also holds for ports lerd's own nginx has, as after an install that
+// stopped halfway.
+func usableByNginx(list string, pair nginxPair) bool {
+	return len(portsInUse(list, pair)) == 0 || portsNginxRunningFn()
+}

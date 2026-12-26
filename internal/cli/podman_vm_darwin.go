@@ -64,6 +64,7 @@ func removeLerdsMachine() error {
 	if out, err := podman.Cmd("machine", "rm", "-f", name).CombinedOutput(); err != nil {
 		return fmt.Errorf("podman machine rm %s: %v: %s", name, err, out)
 	}
+	rememberMachine("")
 	return nil
 }
 

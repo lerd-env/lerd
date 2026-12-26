@@ -126,6 +126,7 @@ type wizardFacts struct {
 	savedPHP        string // picked at first on a rerun
 	savedContainers string
 	appleReady      bool // Apple silicon
+	needsPodman     bool // whatever is picked, for the sites already there
 	hostGiB         int
 	presets         []config.PresetMeta
 	hasDatabase     bool                         // one is installed already
@@ -176,7 +177,7 @@ func readWizardFacts(dnsFlag string, portsGiven bool) wizardFacts {
 			}
 		}
 		f.highPorts = freeHighPorts(list)
-		if again && f.kept.ports != usualPorts && len(portsInUse(list, f.kept.ports)) == 0 {
+		if again && f.kept.ports != usualPorts && usableByNginx(list, f.kept.ports) {
 			f.highPorts = f.kept.ports
 		}
 	}
@@ -198,6 +199,10 @@ func readWizardFacts(dnsFlag string, portsGiven bool) wizardFacts {
 	if !f.first && nativeUnavailableFn() == "" {
 		f.savedPHP, f.savedContainers = cfg.PHPRuntimeMode(), cfg.ContainerRuntimeMode()
 		f.reask = runtimeGone(f.savedContainers) || (again && !scriptAsked)
+	}
+	if f.mac || f.reask { // the sites and services there may still be on it
+		reg, err := config.LoadSites()
+		f.needsPodman = (err != nil || len(reg.Sites) > 0) && !(servicesOnAppleFn() && machineParkedFn())
 	}
 	f.appleReady = (f.mac || f.reask) && runtime.GOARCH == "arm64"
 
@@ -607,7 +612,7 @@ func passwordReasons(c installChoices, dnsFlag string) []string {
 	if c.Answers[askPackages] == "install" && !platform.Current.UsesMachineVM { // Homebrew takes no root
 		why = append([]string{"Install the missing packages"}, why...)
 	}
-	if len(why) == 0 || installui.SudoReady() {
+	if len(why) == 0 || sudoReadyFn() {
 		return nil
 	}
 	return why
@@ -640,6 +645,8 @@ var (
 	installPHPRuntimeFn       = ApplyPHPRuntime
 	installContainerRuntimeFn = ApplyContainerRuntime
 	installPickFn             = installPick
+	pullPicksFn               = pullPicks
+	sudoReadyFn               = installui.SudoReady
 	readyNativePHPFn          = readyNativePHP
 )
 
@@ -788,7 +795,7 @@ func (c installChoices) installServices() {
 		return
 	}
 	installui.Enter(phasePicks)
-	pullPicks(picks)
+	pullPicksFn(picks)
 	for _, name := range picks {
 		step("Installing " + name)
 		if err := installPickFn(name); err != nil {

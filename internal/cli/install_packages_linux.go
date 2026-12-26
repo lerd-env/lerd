@@ -10,7 +10,6 @@ import (
 
 	"github.com/geodro/lerd/internal/dns"
 	"github.com/geodro/lerd/internal/feedback"
-	"github.com/geodro/lerd/internal/installui"
 	"github.com/geodro/lerd/internal/podman"
 	"github.com/geodro/lerd/internal/wsl"
 	"github.com/geodro/lerd/pkg/distro"
@@ -30,7 +29,9 @@ var machinePackages = packageManager{
 var packageInstalledFn = linuxPackageInstalled
 
 // offeredPackages skips what the user has removed since.
-func offeredPackages() []string { return installedOf(rememberedPackages(), packageInstalledFn) }
+func offeredPackages() (ours, found []string) {
+	return installedOf(rememberedPackages(), packageInstalledFn), nil
+}
 
 // runtimeContainers is what podman's removal waits on: any container not lerd's.
 func runtimeContainers(string) ([]string, error) {
@@ -39,9 +40,9 @@ func runtimeContainers(string) ([]string, error) {
 }
 
 // Podman runs without a VM on Linux.
-func podmanVMPresent() bool     { return false }
-func podmanVMsLeft() bool       { return false }
-func removeLerdsMachine() error { return nil }
+func podmanVM() (there, lerds bool) { return false, false }
+func podmanVMsLeft() bool           { return false }
+func removeLerdsMachine() error     { return nil }
 
 // linuxHost is what the package list depends on.
 type linuxHost struct {
@@ -107,7 +108,7 @@ func (h linuxHost) missing(wantDNS bool) (out []neededPackage) {
 			why: "sends .test domains to Lerd", stays: true})
 	case h.needsDnsmasq:
 		out = append(out, neededPackage{name: h.pkg("dnsmasq", map[string]string{"debian": "dnsmasq-base"}),
-			why: "sends .test domains to Lerd"})
+			why: "sends .test domains to Lerd", stays: true}) // libvirt and hotspots use it without depending on it
 	}
 	return out
 }
@@ -177,7 +178,7 @@ func (h linuxHost) byHand(names []string) string {
 func installLinuxPackages(names []string) error {
 	h := thisLinux()
 	cmds := h.commands(names)
-	if !installui.SudoReady() {
+	if !sudoReadyFn() {
 		// Asked in the open: the package manager's own output is held back below.
 		feedback.Sudo("Installing " + strings.Join(names, ", "))
 		cmd := exec.Command("sudo", "-v")

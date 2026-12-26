@@ -8,8 +8,7 @@ INSTALLER="$BATS_TEST_DIRNAME/../../install.sh"
 # The guard at the bottom prevents main() from running when sourced.
 setup() {
   # Isolate HOME so the installer never touches the real shell rc files. The
-  # XDG variables go with it: LERD_CONFIG_DIR falls back to $HOME only when
-  # they are unset, so leaving them would point it at the real config.
+  # XDG variables go with it: left set, they would point at the real config.
   export HOME="$BATS_TMPDIR/home-$$"
   unset XDG_DATA_HOME XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME
   mkdir -p "$HOME"

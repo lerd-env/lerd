@@ -134,7 +134,7 @@ func uninstall(plan uninstallPlan) (left []string, err error) {
 	removeLoopbackRedirect()
 
 	if !removeData {
-		_ = config.SetKeptServices(installedDefaultServices(knownServices(), podman.QuadletInstalled))
+		listKeptServices(installedDefaultServices(knownServices(), podman.QuadletInstalled))
 	}
 
 	installui.Enter(phaseUndoRun)
@@ -276,21 +276,6 @@ func uninstall(plan uninstallPlan) (left []string, err error) {
 	removeShellEntry()
 	ok()
 
-	step("Removing lerd binaries")
-	// A binary someone else owns is left where it is: deleting a file out of a
-	// Homebrew Cellar or a package's file list leaves that manager believing
-	// lerd is still installed.
-	if self, err := selfPath(); err == nil && (isSystemPackageManaged(self) || isHomebrewManaged(self)) {
-		removeScriptInstalledBinaries(self)
-		fmt.Println(feedback.Dim("kept, package-managed"))
-		note("remove the binaries with your package manager, e.g. " + packageManagerRemoveHint(self))
-	} else {
-		if err == nil {
-			removeInstalledBinaries(self)
-		}
-		ok()
-	}
-
 	if removeData {
 		if plan.reinstallNPM != "" {
 			feedback.Line("reinstalling global npm packages with your own npm")
@@ -315,6 +300,7 @@ func uninstall(plan uninstallPlan) (left []string, err error) {
 	}
 	if removeData {
 		step("Removing config and data directories")
+		restoreRecord := holdPackageRecord(plan.removePackages)
 		os.RemoveAll(config.ConfigDir())
 		os.RemoveAll(config.CacheDir())
 		if kept := removeDataDir(config.DataDir()); kept != "" {
@@ -323,6 +309,7 @@ func uninstall(plan uninstallPlan) (left []string, err error) {
 		} else {
 			ok()
 		}
+		restoreRecord()
 	} else {
 		aside("config kept at " + config.ConfigDir())
 		aside("data kept at " + config.DataDir())
@@ -339,7 +326,28 @@ func uninstall(plan uninstallPlan) (left []string, err error) {
 	}
 	// Last: podman and certutil do part of the work above.
 	pkgs, said := withoutPodmanWhileVMs(plan.removePackages, slices.Contains(plan.removePackages, "podman") && podmanVMsLeft())
-	return append(append(left, said...), removePackages(pkgs)...), nil
+	left = append(append(left, said...), removePackages(pkgs)...)
+	if removeData {
+		_ = saveRememberedPackages(nil)
+		_ = os.Remove(config.DataDir()) // only when nothing else is in it
+	}
+
+	// Last, as an uninstall that stopped halfway is finished by running it again.
+	step("Removing lerd binaries")
+	// A binary someone else owns is left where it is: deleting a file out of a
+	// Homebrew Cellar or a package's file list leaves that manager believing
+	// lerd is still installed.
+	if self, err := selfPath(); err == nil && (isSystemPackageManaged(self) || isHomebrewManaged(self)) {
+		removeScriptInstalledBinaries(self)
+		fmt.Println(feedback.Dim("kept, package-managed"))
+		note("remove the binaries with your package manager, e.g. " + packageManagerRemoveHint(self))
+	} else {
+		if err == nil {
+			removeInstalledBinaries(self)
+		}
+		ok()
+	}
+	return left, nil
 }
 
 // resetFailedUnit is podman.ResetFailedUnit, indirected so a test can watch the

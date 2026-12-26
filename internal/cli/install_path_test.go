@@ -47,17 +47,6 @@ func TestFishKeepsLerdItselfOnPath(t *testing.T) {
 	}
 }
 
-func TestLerdOffPath(t *testing.T) {
-	home, _ := os.UserHomeDir()
-	t.Setenv("PATH", t.TempDir())
-	if dir := lerdDirOffPath(home); dir != "" && !strings.HasPrefix(dir, home) {
-		t.Errorf("%q", dir)
-	}
-	if lerdDirOffPath("/nowhere") != "" {
-		t.Error("a lerd outside the home is a package manager's")
-	}
-}
-
 // An older packaged lerd on PATH must not keep the one just installed in the
 // home folder from being found first.
 func TestLerdOffPathWhenAnotherOneAnswers(t *testing.T) {

@@ -117,7 +117,7 @@ func TestAPackageThatIsGoneIsNotOffered(t *testing.T) {
 	t.Cleanup(func() { packageInstalledFn = was })
 	packageInstalledFn = func(name string) bool { return name == "extra" }
 	rememberPackages([]neededPackage{enginePkg, extraPkg})
-	if got := offeredPackages(); !slices.Equal(got, []string{"extra"}) {
+	if got, _ := offeredPackages(); !slices.Equal(got, []string{"extra"}) {
 		t.Errorf("offered %v, want only the one still installed", got)
 	}
 }

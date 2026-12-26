@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/installui"
 	"github.com/geodro/lerd/internal/tools"
 )
@@ -226,12 +227,69 @@ func TestPodmanStaysWhileAVMIsLeft(t *testing.T) {
 
 // Homebrew removes without root, so its packages add no reason for a password.
 func TestRemovingPackagesAsksForThePasswordOnlyWhenItNeedsRoot(t *testing.T) {
-	was := machinePackages
-	t.Cleanup(func() { machinePackages = was })
-	machinePackages.rootToRemove = false
-	for _, why := range uninstallPasswordReasons(installui.Answers{askInstalled: "yes"}) {
-		if strings.Contains(why, "packages") {
-			t.Errorf("asked for the password to remove packages that need no root: %q", why)
+	was, ready := machinePackages, sudoReadyFn
+	t.Cleanup(func() { machinePackages, sudoReadyFn = was, ready })
+	sudoReadyFn = func() bool { return false }
+	for _, root := range []bool{true, false} {
+		machinePackages.rootToRemove = root
+		why := strings.Join(uninstallPasswordReasons(installui.Answers{askInstalled: "yes"}), "\n")
+		if strings.Contains(why, "packages") != root {
+			t.Errorf("needs root %v, reasons: %q", root, why)
 		}
+	}
+}
+
+// Not ticked without a record: on a Mac that had Podman before Lerd they are the
+// user's own, with every image built there.
+func TestUninstallWizard_WhatMayBeTheUsersStartsUnticked(t *testing.T) {
+	f := uninstallFacts{vm: true, found: []string{"podman"}, packages: []string{"nginx"}}
+	p := uninstallPlanFrom(f, uninstallPicks(f, nil))
+	if p.removeVM || !slices.Equal(p.removePackages, []string{"nginx"}) {
+		t.Errorf("enter takes away what Lerd has no record of: %+v", p)
+	}
+	p = uninstallPlanFrom(f, uninstallPicks(f, installui.Answers{askVM: "yes", askFound: "yes"}))
+	if !p.removeVM || !slices.Equal(p.removePackages, []string{"nginx", "podman"}) {
+		t.Errorf("ticked, but stays: %+v", p)
+	}
+	f = uninstallFacts{vm: true, vmIsLerds: true}
+	if p := uninstallPlanFrom(f, uninstallPicks(f, nil)); !p.removeVM {
+		t.Error("the VM Lerd created stays")
+	}
+}
+
+func TestOnlyTheMachineLerdCreatedIsItsOwn(t *testing.T) {
+	toolHome(t)
+	if lerdsMachine("default") || lerdsMachine("") {
+		t.Error("a machine without a record is taken for Lerd's")
+	}
+	rememberMachine("default")
+	if !lerdsMachine("default") || lerdsMachine("other") {
+		t.Error("the record names another machine")
+	}
+	rememberMachine("")
+	if lerdsMachine("default") {
+		t.Error("a removed machine is still on record")
+	}
+}
+
+func TestAnUninstallRunAgainKeepsTheServicesItListed(t *testing.T) {
+	toolHome(t)
+	listKeptServices([]string{"alphadb", "box"})
+	listKeptServices([]string{"box"}) // the units of the rest went the first time
+	if got := config.KeptServices(); !slices.Equal(got, []string{"alphadb", "box"}) {
+		t.Errorf("%v, want what was there before the first run", got)
+	}
+}
+
+func TestThePackageRecordOutlivesTheDataUntilTheyAreGone(t *testing.T) {
+	toolHome(t)
+	rememberPackages([]neededPackage{{name: "engine"}, {name: "extra"}})
+	restore := holdPackageRecord([]string{"engine", "yours"})
+	if err := os.RemoveAll(config.DataDir()); err != nil {
+		t.Fatal(err)
+	}
+	restore()
+	if got := rememberedPackages(); !slices.Equal(got, []string{"engine"}) {
+		t.Errorf("on record: %v, want what is about to be removed and was Lerd's", got)
 	}
 }

@@ -5,22 +5,22 @@ import (
 	"testing"
 )
 
-// Podman and container from Homebrew before lerd kept a record are offered too.
-func TestHomebrewPodmanAndContainerAreOfferedWithoutARecord(t *testing.T) {
+// Homebrew's podman and container without a record are offered apart, as they may
+// be the user's.
+func TestHomebrewPodmanAndContainerWithoutARecordAreToldApart(t *testing.T) {
 	toolHome(t)
 	was := brewHasFn
 	t.Cleanup(func() { brewHasFn = was })
 	brewHasFn = func(formula string) bool { return formula == "podman" || formula == "container" }
-	if got := offeredPackages(); !slices.Equal(got, []string{"podman", "container"}) {
-		t.Errorf("no record: %v, want podman and container", got)
+	if ours, found := offeredPackages(); len(ours) != 0 || !slices.Equal(found, []string{"podman", "container"}) {
+		t.Errorf("no record: ours %v, found %v", ours, found)
 	}
-	rememberPackages([]neededPackage{{name: "container"}, {name: "podman"}})
-	if got := offeredPackages(); !slices.Equal(got, []string{"container", "podman"}) {
-		t.Errorf("with a record: %v, want each once", got)
+	rememberPackages([]neededPackage{{name: "container"}})
+	if ours, found := offeredPackages(); !slices.Equal(ours, []string{"container"}) || !slices.Equal(found, []string{"podman"}) {
+		t.Errorf("container on record: ours %v, found %v", ours, found)
 	}
 	brewHasFn = func(string) bool { return false }
-	forgetPackages([]string{"podman", "container"})
-	if got := offeredPackages(); len(got) != 0 {
-		t.Errorf("without them in Homebrew: %v, want nothing", got)
+	if ours, found := offeredPackages(); len(ours)+len(found) != 0 {
+		t.Errorf("without them in Homebrew: ours %v, found %v", ours, found)
 	}
 }

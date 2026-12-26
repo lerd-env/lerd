@@ -178,7 +178,7 @@ func TestUninstallWizard_ThePodmanVMIsOfferedWhenThereIsOne(t *testing.T) {
 		t.Error("asked about a Podman VM this machine does not have")
 	}
 	f := everything
-	f.vm = true
+	f.vm, f.vmIsLerds = true, true
 	if p := uninstallPlanFrom(f, uninstallPicks(f, nil)); !p.removeVM {
 		t.Error("enter keeps the Podman VM")
 	}

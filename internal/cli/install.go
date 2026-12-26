@@ -315,6 +315,10 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	if err := saveInstallChoices(ports, !configExisted, wantDNS); err != nil {
 		return fmt.Errorf("saving the install choices: %w", err)
 	}
+	// Right away: a try that stops later on leaves no trace of the old ports.
+	if http, https := config.NginxPorts(); choices.kept != nil && (http != oldHTTP || https != oldHTTPS) {
+		portsFollowFn(oldHTTP, oldHTTPS)
+	}
 	if err := choices.saveMachineChoice(); err != nil {
 		feedback.Warn("could not save the Podman Machine's memory: %v", err)
 	}
@@ -827,7 +831,6 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	for _, svc := range defaultPresetsToRefresh(config.DefaultPresetNames(), podman.QuadletInstalled, kept, config.ServiceIsRemoved) {
 		_ = rewriteDefaultPreset(svc)
 	}
-	_ = config.ClearKeptServices()
 	ok()
 
 	if nativeFirst { // PHP is in already, under its own phase
@@ -1309,9 +1312,6 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	if !runtimesFirst {
 		choices.applyRuntimes()
 	}
-	if http, https := config.NginxPorts(); choices.kept != nil && (http != oldHTTP || https != oldHTTPS) {
-		portsFollowFn(oldHTTP, oldHTTPS)
-	}
 	choices.installServices()
 	if len(choices.services()) > 0 {
 		if err := shims.Reconcile(choices.shims(clientShimPrompter())); err != nil {
@@ -1328,6 +1328,8 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	// Record which version this environment is set up for, so a binary a
 	// package manager swaps underneath it is recognised on the next command.
 	writeInstalledVersion(version.Version)
+	// Not before: an install that stopped halfway asks its questions again.
+	_ = config.ClearKeptServices()
 
 	if nginxErr != nil {
 		if other := OtherUserLerd(); other != "" {
@@ -2149,7 +2151,10 @@ func writeShellPathEntry(home, binDir string) error {
 			return err
 		}
 		// The same file can hold the line that puts lerd itself on PATH.
-		data, _ := os.ReadFile(fishPathFile(home))
+		data, err := os.ReadFile(fishPathFile(home))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		line := fmt.Sprintf("set -gx PATH %s $PATH\n", binDir)
 		if strings.Contains(string(data), line) {
 			return nil
