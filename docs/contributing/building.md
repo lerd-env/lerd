@@ -74,7 +74,7 @@ make build
 bash install.sh --local ./build/lerd
 ```
 
-This runs the full installer flow (prerequisite checks, PATH setup, `lerd install`) using your locally built binary instead of downloading from GitHub.
+This runs the full installer flow using your locally built binary instead of downloading from GitHub. The script only places the binary and starts `lerd install`; the questions, missing packages, `PATH` and the desktop app are handled there. A build from before that is handed to the `install.sh` of its own release.
 
 ## Going back to a release binary
 

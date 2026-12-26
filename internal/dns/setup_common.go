@@ -100,6 +100,9 @@ func sudoProbeCmd() *exec.Cmd {
 	return cmd
 }
 
+// SudoIsQuiet reports whether the resolver commands run without a password.
+func SudoIsQuiet() bool { return sudoProbeCmd().Run() == nil }
+
 // cLocaleEnv returns environ with the locale pinned to C, so sudo's refusal is
 // the English text the parser expects rather than a translation. The inherited
 // locale variables are dropped rather than overridden, because glibc's getenv

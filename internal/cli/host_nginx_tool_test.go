@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"io"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,6 +29,9 @@ func TestUpdateOneTool_upgradesHomebrewNginx(t *testing.T) {
 func stubHostNginxInstall(t *testing.T, haveNginx, haveBrew bool, runtime string, blocker ...string) *[]string {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if !strings.HasPrefix(os.Getenv("XDG_DATA_HOME"), os.TempDir()) {
+		t.Setenv("XDG_DATA_HOME", t.TempDir())
+	}
 	cfg := &config.GlobalConfig{}
 	cfg.Nginx.Runtime = runtime
 	if err := config.SaveGlobal(cfg); err != nil {
@@ -81,5 +86,15 @@ func TestEnsureHostNginx_skipsItWhenASiteKeepsNginxInItsContainer(t *testing.T) 
 	ensureHostNginx(&bytes.Buffer{})
 	if len(*ran) != 0 {
 		t.Errorf("brew installed %v for an nginx kept in its container", *ran)
+	}
+}
+
+// An uninstall can only offer back what lerd noted installing.
+func TestEnsureHostNginx_remembersTheNginxItInstalled(t *testing.T) {
+	toolHome(t)
+	stubHostNginxInstall(t, false, true, "")
+	ensureHostNginx(&bytes.Buffer{})
+	if got := rememberedPackages(); !slices.Equal(got, []string{"nginx"}) {
+		t.Errorf("remembered %v, want nginx", got)
 	}
 }

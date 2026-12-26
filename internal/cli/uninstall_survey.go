@@ -43,7 +43,7 @@ func offerUninstallFeedback() {
 	if !feedback.StdinInteractive() {
 		return
 	}
-	if !version.IsRelease(version.Version) || version.Commit == "none" {
+	if !uninstallSurveyWanted() {
 		return
 	}
 	fmt.Println()
@@ -55,6 +55,15 @@ func offerUninstallFeedback() {
 	if !ok {
 		return
 	}
+	reportUninstallReason(answer)
+}
+
+// uninstallSurveyWanted leaves builds that are not a release out of the numbers.
+func uninstallSurveyWanted() bool {
+	return version.IsRelease(version.Version) && version.Commit != "none"
+}
+
+func reportUninstallReason(answer uninstallFeedback) {
 	answer.Version = version.Version
 	answer.OS = uninstallSurveyOS(platform.Current)
 	if err := sendUninstallFeedback(uninstallFeedbackURL, answer); err != nil {

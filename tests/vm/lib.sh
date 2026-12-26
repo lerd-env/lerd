@@ -248,14 +248,22 @@ PY
 # pty_answers <regex=answer>... -- <cmd...>: runs a command on a terminal and
 # answers each prompt once, when its regex shows up in what came after the last
 # answer. Any other prompt is left waiting, and the run fails after 10 minutes.
+# PTY_SIZE=<rows>x<cols> gives the terminal a size, which lerd's full-screen
+# pages need, and ends each answer with the Enter key they expect.
 pty_answers() {
 	python3 - "$@" <<'PY'
 import os, pty, re, select, sys, time
 args = sys.argv[1:]
 cut = args.index("--")
 answers = [a.rsplit("=", 1) for a in args[:cut]]
+size = os.environ.get("PTY_SIZE", "")
+enter = b"\r" if size else b"\n"
 pid, fd = pty.fork()
 if pid == 0:
+    if size:
+        import fcntl, struct, termios
+        fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", *map(int, size.split("x")), 0, 0))
+        os.environ["TERM"] = "xterm-256color"
     os.execvp(args[cut + 1], args[cut + 1:])
 seen, end = "", time.time() + 600
 while time.time() < end:
@@ -269,7 +277,7 @@ while time.time() < end:
     seen += re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", data.decode(errors="replace"))
     for a in answers:
         if re.search(a[0], seen, re.S):
-            os.write(fd, a[1].encode() + b"\n")
+            os.write(fd, a[1].encode() + enter)
             answers.remove(a); seen = ""
             break
 os.kill(pid, 9)
@@ -331,6 +339,7 @@ need_pyte() {
 # the run), keys:<text> with
 # escapes (\x10 is ctrl+p, \t tab, \r enter, \x1b esc), sleep:<seconds>,
 # until:<regex>:<keys> (sends the keys, up to 30 times, until the regex shows).
+# TUI_CMD names another full-screen lerd command to run instead of tui.
 tui_screen() {
 	python3 - "$@" <<'PY'
 import codecs, fcntl, os, pty, re, select, struct, sys, termios, time
@@ -342,7 +351,7 @@ if pid == 0:
     # An unknown TERM keeps the renderer to cursor moves and plain text, which
     # pyte replays exactly; xterm's scroll and repeat shortcuts it gets wrong.
     os.environ["TERM"] = "vt220"
-    os.execvp("lerd", ["lerd", "tui"])
+    os.execvp("lerd", ["lerd"] + os.environ.get("TUI_CMD", "tui").split())
 screen = pyte.Screen(cols, rows)
 stream = pyte.ByteStream(screen)
 def pump(secs):

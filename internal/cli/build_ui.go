@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/geodro/lerd/internal/feedback"
+	"github.com/geodro/lerd/internal/installui"
 	"golang.org/x/term"
 )
 
@@ -28,6 +29,9 @@ type BuildJob struct {
 func RunParallel(jobs []BuildJob) error {
 	if len(jobs) == 0 {
 		return nil
+	}
+	if s := installui.Active(); s != nil {
+		return runOnScreen(s, jobs)
 	}
 	if !term.IsTerminal(int(os.Stdout.Fd())) {
 		return runWithoutTerminal(jobs, os.Stdout)

@@ -57,7 +57,7 @@ func (d *Distro) IsArch() bool {
 
 // IsDebian returns true if the distro is Debian or Debian-based.
 func (d *Distro) IsDebian() bool {
-	return d.ID == "debian" || d.ID == "ubuntu" || strings.Contains(d.IDLike, "debian")
+	return d.ID == "debian" || d.ID == "ubuntu" || strings.Contains(d.IDLike, "debian") || strings.Contains(d.IDLike, "ubuntu")
 }
 
 // IsFedora returns true if the distro is Fedora or Fedora-based.

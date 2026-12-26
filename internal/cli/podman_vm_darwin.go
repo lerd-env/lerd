@@ -35,22 +35,47 @@ func RemovePodmanVM() error {
 	if !config.AppleContainers() {
 		return errors.New("services run on podman, which needs its machine")
 	}
+	return removeLerdsMachine()
+}
+
+// removeLerdsMachine deletes the Podman Machine and its disk, refusing one that
+// holds anything lerd did not create.
+func removeLerdsMachine() error {
 	name := selectedMachineName()
 	if name == "" {
 		return nil
 	}
 	// Removing the machine deletes everything in it, so it must hold only lerd's.
-	if err := ensurePodmanMachineRunning(); err != nil {
+	// Started as it is: ensurePodmanMachineRunning may recreate one to repair it.
+	started, err := startMachineAsIs(name)
+	if err != nil {
 		return fmt.Errorf("starting the Podman Machine to check what it holds: %w", err)
 	}
+	if started {
+		waitForMachineReady()
+	}
 	if err := holdsOnlyLerds(podman.Run); err != nil {
+		if started {
+			_ = podman.Cmd("machine", "stop", name).Run()
+		}
 		return err
 	}
 	_ = podman.Cmd("machine", "stop", name).Run()
 	if out, err := podman.Cmd("machine", "rm", "-f", name).CombinedOutput(); err != nil {
 		return fmt.Errorf("podman machine rm %s: %v: %s", name, err, out)
 	}
+	rememberMachine("")
 	return nil
+}
+
+// startMachineAsIs boots a stopped machine without changing it, and reports
+// whether it had to.
+func startMachineAsIs(name string) (started bool, err error) {
+	state, err := machineQuery("machine", "inspect", "--format", "{{.State}}", name)
+	if err != nil || strings.TrimSpace(string(state)) == "running" {
+		return false, err
+	}
+	return true, runMachineStreaming(machineStartTimeout, "machine", "start", name)
 }
 
 // notLerds names the containers and volumes lerd did not create, all of which

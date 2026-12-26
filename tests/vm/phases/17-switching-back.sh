@@ -30,6 +30,13 @@ uninstall_answering() {
 	pty_answers 'Continue\?.*\]=y' 'Remove all config.*\]=n' 'Remove MCP.*\]=n' 'lerd CA.*\]=n' 'Purge lerd.*\]=n' \
 		'desktop app.*\]=n' "Put back the env values.*\\]=$1" 'press Enter to skip:=' -- lerd uninstall
 }
+# uninstall_on_screen ticks the .env box and leaves the rest as it is. The pages
+# are matched on words the one before does not have in the same place.
+uninstall_on_screen() {
+	PTY_SIZE=40x120 pty_answers 'Keep it for a reinstall=' 'left unticked=' 'before Lerd= ' 'Switched to another tool=' \
+		'Will be removed.*Will stay=' 'password prompt=' 'is uninstalled=' -- lerd uninstall
+	cat "$(ls -t "${TMPDIR:-/tmp}"/lerd-uninstall-*.log | head -1)"
+}
 
 (cd "$DIR" 2>/dev/null && lerd unlink) </dev/null >/dev/null 2>&1
 rm -rf "$HOME/Projects/herdshop"
@@ -127,8 +134,9 @@ reinstall </dev/null >/dev/null 2>&1 || _fail "setup: third install"
 check "setup: herdshop is linked after the second reinstall" bash -c "cd '$DIR' && lerd link"
 put_on_lerd
 check "setup: herdshop is on lerd before the last uninstall" on_lerd
-out=$(uninstall_answering y 2>&1)
+out=$(uninstall_on_screen 2>&1)
 echo "$out"
+check_out "17.8 the full-screen uninstall finishes" "Lerd is uninstalled" echo "$out"
 check_out "17.8 uninstall says it restored the project" "restored .*herdshop/\.env" echo "$out"
 check "17.8 every old value is back" old_values_back
 check "17.8 the key added since is kept" grep -qx 'ADDED_SINCE=kept' "$DIR/.env"

@@ -29,7 +29,11 @@ var openURL = func(u string) error { return exec.Command("open", u).Run() }
 
 // AppInstalled reports whether the Lerd desktop app is registered as the lerd://
 // handler, so callers can prefer it over a browser.
-func AppInstalled() bool { return schemeHandler("lerd") != "" }
+func AppInstalled() bool {
+	path := schemeHandler("lerd")
+	// One on an opened disk image goes when it is ejected.
+	return path != "" && !strings.HasPrefix(path, "/Volumes/")
+}
 
 // OpenApp focuses (or launches) the desktop app at the given dashboard route.
 func OpenApp(route string) error { return openURL(appSchemeURL(route)) }

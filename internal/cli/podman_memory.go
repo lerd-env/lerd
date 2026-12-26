@@ -49,10 +49,17 @@ const (
 	vmMemoryStepMiB   = 512
 )
 
+// pickedMachineMiB is the size picked in the install wizard, for the machine the
+// same run starts before anything is saved.
+var pickedMachineMiB int64
+
 // machineMemoryTargetMiB is the size lerd start raises a smaller VM to: the one
 // picked with `lerd machine memory`, else the recommendation for this host and
 // runtime. install.sh sets LERD_PHP_RUNTIME before native is saved.
 func machineMemoryTargetMiB(cfg *config.GlobalConfig, hostGiB int) int64 {
+	if pickedMachineMiB > 0 {
+		return pickedMachineMiB
+	}
 	if cfg != nil && cfg.MachineMemoryMiB > 0 {
 		return cfg.MachineMemoryMiB
 	}

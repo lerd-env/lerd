@@ -26,7 +26,14 @@ if [ -n "${FROM_VERSION:-}" ]; then
 	curl -fsSLO --retry 3 --retry-all-errors "https://github.com/lerd-env/lerd/releases/download/v$FROM_VERSION/lerd_${FROM_VERSION}_linux_$arch.tar.gz"
 	tar xzf "lerd_${FROM_VERSION}_linux_$arch.tar.gz"
 	curl -fsSL --retry 3 --retry-all-errors "https://raw.githubusercontent.com/lerd-env/lerd/v$FROM_VERSION/install.sh" -o install.sh
-	check "install $FROM_VERSION" bash install.sh --local "$HOME/from/lerd"
+	# The build under test comes with today's script, which has to leave an older
+	# lerd to the installer of its own release.
+	if [ -f "$HOME/rc/install.sh" ]; then
+		check_out "install $FROM_VERSION, by its own installer" 'comes with its own installer' bash "$HOME/rc/install.sh" --local "$HOME/from/lerd"
+		check_out "and $FROM_VERSION is what runs" "^lerd version $FROM_VERSION" bash -lc 'lerd --version'
+	else
+		check "install $FROM_VERSION" bash install.sh --local "$HOME/from/lerd"
+	fi
 	cd "$HOME" || exit 1
 fi
 # Hand phase 13 the build under test, not the release this phase moved to.

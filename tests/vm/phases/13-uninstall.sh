@@ -47,7 +47,7 @@ check "reinstall on top" reinstall
 check_out "the DNS mode is kept" "^$mode_before\$" tld
 check "re-link the project" bash -c "cd '$DEMO_DIR' && lerd link"
 expect_200 "$scheme://$(site_host "$DEMO_DIR")"
-check_out "13.13 reinstalled: the re-linked project serves with its data intact" '[1-9]' bash -c "cd '$DEMO_DIR' && lerd artisan tinker --execute='echo DB::table(\"migrations\")->count();'"
+check_out "13.13 reinstalled: the re-linked project serves with its data intact" '^[1-9][0-9]*$' bash -c "cd '$DEMO_DIR' && lerd artisan tinker --execute='echo DB::table(\"migrations\")->count();'"
 echo "database: $db"
 # On WSL the uninstall took the Windows side; the reinstall on top brings it back.
 if grep -qi microsoft /proc/version; then
