@@ -301,11 +301,12 @@ use_matching_installer() {
   exit "$rc"
 }
 
-# download_dir is a folder beside the installed lerd: it can run programs there,
-# where /tmp may be mounted noexec.
+# download_dir sets DOWNLOAD_DIR to a folder beside the installed lerd, which can
+# run programs where /tmp may be noexec. It goes on exit, a failed one included.
 download_dir() {
   mkdir -p "$INSTALL_DIR"
-  mktemp -d "${INSTALL_DIR}/.lerd-download.XXXXXX"
+  DOWNLOAD_DIR="$(mktemp -d "${INSTALL_DIR}/.lerd-download.XXXXXX")"
+  trap 'rm -rf "$DOWNLOAD_DIR"' EXIT
 }
 
 # ── Check ────────────────────────────────────────────────────────────────────
@@ -317,7 +318,7 @@ cmd_check() {
   if ! [ -x "$bin" ] || ! sets_itself_up "$bin"; then
     version="$(resolve_version)"
     [ -n "$version" ] || die "Could not fetch latest version."
-    tmpdir="$(download_dir)"
+    download_dir; tmpdir="$DOWNLOAD_DIR"
     download_binary "$version" "$(detect_arch)" "$tmpdir"
     bin="${tmpdir}/lerd"
     use_matching_installer "$bin" "$tmpdir"
@@ -370,7 +371,7 @@ cmd_install() {
     guard_dev_build "$version"
     guard_prerelease "$version"
 
-    local tmpdir; tmpdir="$(download_dir)"
+    download_dir; local tmpdir="$DOWNLOAD_DIR"
     download_binary "$version" "$arch" "$tmpdir"
     use_matching_installer "${tmpdir}/lerd" "$tmpdir"
     install -m 755 "${tmpdir}/lerd" "${INSTALL_DIR}/${BINARY}"

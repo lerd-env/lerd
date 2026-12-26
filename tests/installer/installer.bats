@@ -485,7 +485,7 @@ EOF
   have_tty() { return 1; }
   detect_arch() { echo amd64; }
   resolve_version() { echo 2.0.0; }
-  download_binary() { cp "$d/new-lerd" "$3/lerd"; echo "$3" > "$d/download-dir"; }
+  download_binary() { echo "$3" > "$d/download-dir"; [ -z "${DOWNLOAD_FAILS:-}" ] || die "download failed"; cp "$d/new-lerd" "$3/lerd"; }
   star_note() { echo STAR; }
   if [ -n "${DOWNLOAD:-}" ]; then run main "$@"; else run main --local "$d/new-lerd" "$@"; fi
   calls="$(cat "$d/calls" 2>/dev/null || true)"
@@ -645,6 +645,13 @@ EOF
   _install_with --check
   [ "$status" -eq 0 ]
   [[ "$download_dir" == DIR/bin/* ]] || false
+  [ -z "$download_left" ]
+}
+
+@test "a failed download leaves nothing beside lerd" {
+  DOWNLOAD=1 DOWNLOAD_FAILS=1
+  _install_with
+  [ "$status" -ne 0 ]
   [ -z "$download_left" ]
 }
 
