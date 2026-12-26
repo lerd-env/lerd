@@ -93,7 +93,7 @@ func (m model) warningLine(w int) []string {
 	case n == 1:
 		return []string{fg(gold, "⚠ "+ansi.Truncate(m.snap.warnings[0], max(1, w-2), "…"))}
 	case m.snap.done:
-		return []string{fg(gold, fmt.Sprintf("⚠ %d warnings, d shows them", n))}
+		return []string{fg(gold, fmt.Sprintf("⚠ %d warnings, listed when you close", n))}
 	default:
 		return []string{fg(gold, fmt.Sprintf("⚠ %d warnings, all listed at the end", n))}
 	}

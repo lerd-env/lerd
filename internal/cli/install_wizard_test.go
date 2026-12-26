@@ -111,7 +111,7 @@ func TestDatabasesPutStandInsAfterTheirDefault(t *testing.T) {
 func TestMacQuestions(t *testing.T) {
 	f := freshFacts()
 	f.mac, f.appleReady = true, true
-	if a := answersFor(f, nil); a["php"] != "native" || a["containers"] != "podman" || a["memory"] != "2048" {
+	if a := answersFor(f, nil); a["php"] != "native" || a["containers"] != "apple" || a["memory"] != "" {
 		t.Errorf("defaults: %v", a)
 	}
 	if a := answersFor(f, installui.Answers{"php": "container", "containers": "apple"}); a["containers"] != "podman" || a["memory"] != "3072" {

@@ -440,9 +440,10 @@ func containersPage(f wizardFacts) installui.Page {
 		return "How much memory for the Podman VM?"
 	}, Items: []installui.Item{
 		{Key: askContainers, Kind: installui.Radio, Show: always(f.mac || f.reask), Pick: f.savedContainers, Options: []installui.Option{
-			{Key: config.ContainerRuntimePodman, Title: "Podman VM", Help: installui.Say("One VM for all of them. It holds on to memory it has used, even when a service sleeps.")},
+			// First, so native PHP starts on it; hidden otherwise, so Podman is.
 			{Key: config.ContainerRuntimeApple, Title: "Apple containers", Show: func(a installui.Answers) bool { return f.appleReady && runsNative(a) },
 				Help: installui.Say("A small VM per service, so one that sleeps gives its memory back to macOS. Installed with Homebrew.")},
+			{Key: config.ContainerRuntimePodman, Title: "Podman VM", Help: installui.Say("One VM for all of them. It holds on to memory it has used, even when a service sleeps.")},
 		}},
 		{Key: askMemory, Title: "Memory", Kind: installui.Slider, Under: config.ContainerRuntimePodman, Show: always(size.MaxMiB > size.MinMiB),
 			Min: size.MinMiB, Max: size.MaxMiB, Step: size.StepMiB, Label: func(mib int64) string { return formatGB(mib) + " GB" },

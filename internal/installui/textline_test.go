@@ -98,8 +98,8 @@ func TestTheTextLineComesToTheUser(t *testing.T) {
 	if a := m.form.answers(); a["why"] != "slow" || a["words"] != "it lags" {
 		t.Errorf("space, then typing: %v", a)
 	}
-	m = typed(keys(fresh(), kDown), "just slow")
-	if a := m.form.answers(); a["why"] != "slow" || a["words"] != "just slow" {
+	m = typed(keys(fresh(), kDown), "slow, sadly")
+	if a := m.form.answers(); a["why"] != "slow" || a["words"] != "slow, sadly" {
 		t.Errorf("typing on a reason: %v", a)
 	}
 	if m = keys(m, kEnter); m.form.step != 1 {
@@ -111,5 +111,25 @@ func TestTheTextLineComesToTheUser(t *testing.T) {
 	}
 	if on := keys(fresh(), kDown); !shows(on, "enter or type to add more") || shows(fresh(), "add more") {
 		t.Error("the hint does not say where enter leads")
+	}
+}
+
+// On the reasons the keys the footer and help name keep their meaning.
+func TestTheKeysStillWorkOnAReason(t *testing.T) {
+	fresh := func() model {
+		m := at("run")
+		m.stage, m.form = asking, newForm(append([]Page{{Title: Say("Why?"), Items: []Item{
+			{Key: "why", Kind: Radio, Options: []Option{{Key: "skip", Title: "Skip"}, {Key: "slow", Title: "Too slow"}, {Key: "odd", Title: "Odd"}}},
+			{Key: "words", Title: "Anything to add?", Kind: Text, Max: 20, Show: func(a Answers) bool { return a["why"] != "skip" }},
+		}}}, textPages()[1:]...))
+		return m
+	}
+	m := typed(keys(fresh(), kDown), "jk")
+	if a := m.form.answers(); a["words"] != "" || m.form.textLine() != nil {
+		t.Errorf("j and k typed instead of moving: %v", a)
+	}
+	m = typed(keys(fresh(), kDown), "x")
+	if a := m.form.answers(); a["why"] != "slow" || a["words"] != "" || m.form.textLine() == nil {
+		t.Errorf("x did not pick and go to the line: %v", a)
 	}
 }

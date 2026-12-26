@@ -161,3 +161,19 @@ func TestTheBarGoesOnceItIsDone(t *testing.T) {
 		}
 	}
 }
+
+// d opens the log, not the warnings, and enter on the finish does what its button says.
+func TestTheFinishHintsSayWhatTheKeysDo(t *testing.T) {
+	m := at("donewarn")
+	if got := strings.Join(m.warningLine(80), ""); !strings.Contains(got, "listed when you close") {
+		t.Errorf("warning hint %q", got)
+	}
+	if !shows(m, "enter select") || shows(m, "enter ok") {
+		t.Error("the footer does not say enter picks the button")
+	}
+	l := at("done")
+	l.s.opts.Leaving = true
+	if !shows(l, "enter close") {
+		t.Error("the uninstall finish does not say enter closes")
+	}
+}

@@ -301,6 +301,13 @@ use_matching_installer() {
   exit "$rc"
 }
 
+# download_dir is a folder beside the installed lerd: it can run programs there,
+# where /tmp may be mounted noexec.
+download_dir() {
+  mkdir -p "$INSTALL_DIR"
+  mktemp -d "${INSTALL_DIR}/.lerd-download.XXXXXX"
+}
+
 # ── Check ────────────────────────────────────────────────────────────────────
 
 # cmd_check has the installed lerd say what is missing, or the latest one, which
@@ -310,7 +317,7 @@ cmd_check() {
   if ! [ -x "$bin" ] || ! sets_itself_up "$bin"; then
     version="$(resolve_version)"
     [ -n "$version" ] || die "Could not fetch latest version."
-    tmpdir="$(mktemp -d)"
+    tmpdir="$(download_dir)"
     download_binary "$version" "$(detect_arch)" "$tmpdir"
     bin="${tmpdir}/lerd"
     use_matching_installer "$bin" "$tmpdir"
@@ -363,7 +370,7 @@ cmd_install() {
     guard_dev_build "$version"
     guard_prerelease "$version"
 
-    local tmpdir; tmpdir="$(mktemp -d)"
+    local tmpdir; tmpdir="$(download_dir)"
     download_binary "$version" "$arch" "$tmpdir"
     use_matching_installer "${tmpdir}/lerd" "$tmpdir"
     install -m 755 "${tmpdir}/lerd" "${INSTALL_DIR}/${BINARY}"

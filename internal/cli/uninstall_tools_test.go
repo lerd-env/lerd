@@ -293,3 +293,26 @@ func TestThePackageRecordOutlivesTheDataUntilTheyAreGone(t *testing.T) {
 		t.Errorf("on record: %v, want what is about to be removed and was Lerd's", got)
 	}
 }
+
+func TestPodmanIsSharedWhenAnotherUserIsSetUpForIt(t *testing.T) {
+	subuid := filepath.Join(t.TempDir(), "subuid")
+	cases := map[string]struct {
+		file string
+		want bool
+	}{
+		"only this user":      {"alice:100000:65536\n", false},
+		"this user by uid":    {"1000:100000:65536\n", false},
+		"another user":        {"alice:100000:65536\nbob:165536:65536\n", true},
+		"no file":             {"", false},
+		"comments and blanks": {"# made by useradd\n\nalice:100000:65536\n", false},
+	}
+	for name, c := range cases {
+		os.Remove(subuid)
+		if c.file != "" {
+			os.WriteFile(subuid, []byte(c.file), 0o644)
+		}
+		if got := othersRunPodman(subuid, "alice", "1000"); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}

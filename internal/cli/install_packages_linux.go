@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/user"
 	"strings"
 
 	"github.com/geodro/lerd/internal/dns"
@@ -34,7 +35,11 @@ func offeredPackages() (ours, found []string) {
 }
 
 // runtimeContainers is what podman's removal waits on: any container not lerd's.
+// Podman is shared on Linux, so another user set up for it keeps it too.
 func runtimeContainers(string) ([]string, error) {
+	if me, err := user.Current(); err != nil || othersRunPodman("/etc/subuid", me.Username, me.Uid) {
+		return nil, errors.New("another user may run podman here")
+	}
 	out, err := podman.Cmd("ps", "-a", "--format", "{{.Names}}").Output()
 	return strings.Fields(string(out)), err
 }

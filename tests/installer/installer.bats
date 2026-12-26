@@ -485,12 +485,14 @@ EOF
   have_tty() { return 1; }
   detect_arch() { echo amd64; }
   resolve_version() { echo 2.0.0; }
-  download_binary() { cp "$d/new-lerd" "$3/lerd"; }
+  download_binary() { cp "$d/new-lerd" "$3/lerd"; echo "$3" > "$d/download-dir"; }
   star_note() { echo STAR; }
   if [ -n "${DOWNLOAD:-}" ]; then run main "$@"; else run main --local "$d/new-lerd" "$@"; fi
   calls="$(cat "$d/calls" 2>/dev/null || true)"
   old_script="$(cat "$d/old-script" 2>/dev/null || true)"; old_script="${old_script//$d/DIR}"
   installed=no; [ ! -e "$d/bin/lerd" ] || installed=yes
+  download_dir="$(cat "$d/download-dir" 2>/dev/null || true)"; download_dir="${download_dir//$d/DIR}"
+  download_left="$(ls -A "$d/bin" 2>/dev/null | grep -v '^lerd' || true)"
   rm -rf "$d"
 }
 
@@ -627,6 +629,23 @@ EOF
   [ "$status" -eq 0 ]
   [ "$calls" = "install --check" ]
   [ "$installed" = no ]
+}
+
+# A /tmp mounted noexec cannot run the download, the folder lerd runs from can.
+@test "the download is run from beside where lerd is installed" {
+  DOWNLOAD=1
+  _install_with
+  [ "$status" -eq 0 ]
+  [[ "$download_dir" == DIR/bin/* ]] || false
+  [ -z "$download_left" ]
+}
+
+@test "--check runs its download from beside lerd and leaves nothing there" {
+  DOWNLOAD=1
+  _install_with --check
+  [ "$status" -eq 0 ]
+  [[ "$download_dir" == DIR/bin/* ]] || false
+  [ -z "$download_left" ]
 }
 
 @test "--check passes on that something required is missing" {

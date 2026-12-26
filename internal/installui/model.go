@@ -107,10 +107,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.stage == running {
 			return m.key(msg.String())
 		}
-		if m.stage == asking && msg.Text != "" && m.form.leadsToText() {
+		// On a reason, the keys the footer names keep their meaning.
+		if m.stage == asking && msg.Text != "" && !strings.Contains("jkhlq", msg.Text) && m.form.leadsToText() {
 			m.form.pick()
 			m.form.toTextLine()
-			if msg.Text == " " { // space only picks
+			if msg.Text == " " || msg.Text == "x" { // these only pick
 				return m, nil
 			}
 		}
@@ -354,9 +355,9 @@ func (m model) keys() string {
 	case m.failed():
 		out = k("enter", "try again") + k("q", "quit")
 	case m.complete():
-		out = k("enter", "ok")
+		out = k("enter", "close")
 		if !m.s.opts.Leaving {
-			out = k("←/→", "choose") + out
+			out = k("←/→", "choose") + k("enter", "select")
 		}
 	}
 	if m.open {

@@ -173,6 +173,19 @@ func removablePackages(installed []string, containers func(pkg string) ([]string
 	return out
 }
 
+// othersRunPodman is whether /etc/subuid sets up a user other than this one for
+// rootless podman: their containers are out of this user's sight.
+func othersRunPodman(subuid, self, uid string) bool {
+	data, _ := os.ReadFile(subuid)
+	for _, line := range strings.Split(string(data), "\n") {
+		name, _, ok := strings.Cut(strings.TrimSpace(line), ":")
+		if ok && name != self && name != uid && !strings.HasPrefix(name, "#") {
+			return true
+		}
+	}
+	return false
+}
+
 // withoutPodmanWhileVMs keeps podman while one of its VMs is left, as nothing
 // could remove that VM's disk once podman is gone.
 func withoutPodmanWhileVMs(names []string, vmLeft bool) ([]string, []string) {
