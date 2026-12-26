@@ -212,23 +212,8 @@ func switchPHPRuntime(mode string, stopped map[string][]string) (saved bool, err
 	// Preflight before writing anything: a missing binary must refuse the
 	// switch, not leave the install pointed at a runtime nothing serves.
 	if mode == config.PHPRuntimeNative {
-		if reg, err := config.LoadSites(); err == nil && reg != nil {
-			if msg := unsupportedSitesMessage(reg.Sites); msg != "" {
-				return false, errors.New(msg)
-			}
-		}
-		ensureHostNginx(os.Stdout)
-		pins := &pinnedTools{}
-		for _, v := range nativeVersionsWanted() {
-			if err := ensureNativePHPInstalled(pins, v, os.Stdout); err != nil {
-				return false, err
-			}
-			if err := nativephp.EnsureInstalled(v, nativephp.FPMBinaryPath(v)); err != nil {
-				return false, err
-			}
-			if err := nativephp.EnsureInstalled(v, nativephp.BinaryPath(v)); err != nil {
-				return false, err
-			}
+		if err := readyNativePHP(); err != nil {
+			return false, err
 		}
 	}
 
@@ -348,6 +333,29 @@ func switchPHPRuntime(mode string, stopped map[string][]string) (saved bool, err
 		}
 	}
 	return true, nil
+}
+
+// readyNativePHP puts on the host what native PHP serves from, or says why it cannot.
+func readyNativePHP() error {
+	if reg, err := config.LoadSites(); err == nil && reg != nil {
+		if msg := unsupportedSitesMessage(reg.Sites); msg != "" {
+			return errors.New(msg)
+		}
+	}
+	ensureHostNginx(os.Stdout)
+	pins := &pinnedTools{}
+	for _, v := range nativeVersionsWanted() {
+		if err := ensureNativePHPInstalled(pins, v, os.Stdout); err != nil {
+			return err
+		}
+		if err := nativephp.EnsureInstalled(v, nativephp.FPMBinaryPath(v)); err != nil {
+			return err
+		}
+		if err := nativephp.EnsureInstalled(v, nativephp.BinaryPath(v)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // mergeWorkers adds the running workers to those already due a restart.

@@ -1134,7 +1134,7 @@ func reconcileCustomServices() {
 		_ = shims.Reconcile(nil)
 	}
 	for _, name := range res.ConfigsApplied {
-		feedback.Warn("applied an updated config to %s and restarted it", name)
+		feedback.Line("applied an updated config to " + name + " and restarted it")
 	}
 	// Default-stack services (mysql, redis…) don't flow through the custom reconcile
 	// above, so give them the same pass: a preset change shipped in a new binary, to
@@ -1143,7 +1143,7 @@ func reconcileCustomServices() {
 		if applied, err := serviceops.ReconcileDefaultService(name); err != nil {
 			feedback.Warn("applying config for %s: %v", name, err)
 		} else if applied {
-			feedback.Warn("applied an updated config to %s and restarted it", name)
+			feedback.Line("applied an updated config to " + name + " and restarted it")
 		}
 	}
 	for _, name := range res.QuadletsRegenerated {

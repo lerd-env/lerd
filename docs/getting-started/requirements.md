@@ -70,7 +70,7 @@ The released binary is fully static with no runtime dependencies. You do not nee
 - **macOS 13 Ventura or later**: Apple Silicon (arm64) or Intel (amd64)
 - **[Homebrew](https://brew.sh/)**: used to install lerd and its Podman dependency
 - **[Podman](https://podman.io/)**: installed automatically as a Homebrew dependency of `lerd`
-- **Podman Machine**: `lerd install` boots and configures it on first run
+- **Podman Machine**: `lerd install` boots and configures it on first run, unless you pick native PHP with [Apple containers](../features/apple-containers.md), which use no Podman
 - **Xcode Command Line Tools**: required by Homebrew (`xcode-select --install` if missing)
 
 DNS, the local CA, and nginx are all set up by `lerd install`. No system-level resolver configuration is needed; macOS picks up `.test` lookups from `/etc/resolver/test` which lerd writes for you.

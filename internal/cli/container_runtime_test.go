@@ -2,6 +2,9 @@ package cli
 
 import (
 	"errors"
+	"io"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -194,5 +197,41 @@ func TestRunningWorkersStopsWhatRunsButTheListener(t *testing.T) {
 	got := runningWorkers(config.Site{Name: "shop"})
 	if strings.Join(got, ",") != "queue,horizon" || strings.Join(stopped, ",") != "queue,horizon" {
 		t.Errorf("running = %v, stopped = %v", got, stopped)
+	}
+}
+
+func TestInstallAppleRuntimeRemembersWhatItInstalled(t *testing.T) {
+	toolHome(t)
+	prevLook, prevRun := hostNginxLookFn, brewInstallFn
+	t.Cleanup(func() { hostNginxLookFn, brewInstallFn = prevLook, prevRun })
+	hostNginxLookFn = func(string) (string, bool) { return "/opt/homebrew/bin/brew", true }
+	brewInstallFn = func(string, string, io.Writer) error { return nil }
+	if err := installAppleRuntime(); err != nil {
+		t.Fatal(err)
+	}
+	if got := rememberedPackages(); !slices.Equal(got, []string{"container"}) {
+		t.Errorf("remembered %v, want container", got)
+	}
+}
+
+// Already on Apple but without its runtime, the switch brings the runtime back.
+func TestApplyContainerRuntimeRestoresAMissingAppleRuntime(t *testing.T) {
+	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
+		t.Skip("services only run on Apple containers on Apple silicon")
+	}
+	moves := useContainerRuntimeSeams(t, nil, func(string) error { return nil })
+	if err := config.UpdateGlobal(func(c *config.GlobalConfig) { c.Container.Runtime = config.ContainerRuntimeApple }); err != nil {
+		t.Fatal(err)
+	}
+	prevInstalled, prevReady := appleInstalledFn, appleRuntimeReadyFn
+	t.Cleanup(func() { appleInstalledFn, appleRuntimeReadyFn = prevInstalled, prevReady })
+	readied := false
+	appleInstalledFn = func() bool { return false }
+	appleRuntimeReadyFn = func(*config.GlobalConfig) error { readied = true; return nil }
+	if err := ApplyContainerRuntime(config.ContainerRuntimeApple); err != nil {
+		t.Fatal(err)
+	}
+	if !readied || len(*moves) != 0 {
+		t.Errorf("readied %v, moves %v: want the runtime back and nothing moved", readied, *moves)
 	}
 }

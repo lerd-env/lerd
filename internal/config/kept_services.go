@@ -33,6 +33,13 @@ func KeptServices() []string {
 	return names
 }
 
+// HasKeptServices reports whether lerd was uninstalled with its data kept and has
+// not been installed again since. The record is there even with no service in it.
+func HasKeptServices() bool {
+	_, err := os.Stat(keptServicesFile())
+	return err == nil
+}
+
 // ClearKeptServices forgets the record once an install has restored it.
 func ClearKeptServices() error {
 	err := os.Remove(keptServicesFile())

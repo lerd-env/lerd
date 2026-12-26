@@ -334,6 +334,30 @@ Then the ways in that are not a terminal:
 - [ ] A first install with another program on port 80 asks whether to serve on
       18080 and 18443: yes publishes nginx there, Enter keeps 80 and 443, and the two options take
       other ports without asking
+- [ ] At a terminal a first `lerd install` greets, asks everything on its own
+      pages, and shows only what applies: the dump tool follows the database,
+      other ports come up when 80 is taken. The password is asked once, by
+      sudo itself, and a wrong one leads back to the page
+- [ ] The picked database and services run when it ends, and the others are not
+      installed
+- [ ] On a Mac without `install.sh` it also asks where PHP and the services run
+      and the VM's memory, and ends up with what was picked
+- [ ] macOS, by hand: native PHP picked on a fresh Mac builds no PHP image
+      (`podman images` lists no `lerd-php`), and on Apple silicon comes with Apple
+      containers picked. With them, on a Mac without Podman, the install ends without it, a site and a service answer,
+      `lerd doctor` does not ask for it, and `lerd update` does not either
+- [ ] macOS, by hand: on that Mac `lerd container:runtime podman` installs Podman,
+      starts its machine, and the services answer again
+- [ ] The install itself runs full screen: the bar only moves forward, **d** shows the
+      details, and the end offers the dashboard or close. The output is kept in
+      `~/.local/share/lerd/install.log`
+- [ ] With the network off, `lerd install` stops with the reason, and **enter**
+      goes on once it is back. Ctrl+C leaves a normal terminal
+- [ ] `lerd install --check` reports missing packages, and fails without Podman
+- [ ] macOS, by hand: after an uninstall that kept the data and removed Podman and
+      container, `lerd install` asks where PHP and the services run with the saved
+      answers picked, and Enter brings container back without Podman. A Lerd disk
+      image left open does not hide the desktop app question
 
 ---
 
@@ -1682,6 +1706,26 @@ Run last on each guest, because it is destructive.
       place with a note. No other `Lerd.app`, the launcher included, is touched
 - [ ] On WSL, an uninstall that keeps data and the reinstall on top leave
       `lerd.exe` working from Windows again
+- [ ] By hand on a release build: plain `lerd uninstall` in a terminal opens full
+      screen, Enter through every page keeps the data and removes the images, the CA
+      trust, the AI setup and the desktop app, the last page lists what
+      goes and what stays, the password is asked once and the logo goes dark
+- [ ] By hand on a guest that had no Podman: after `lerd install` added it, the
+      uninstall offers mise and the system packages, both ticked, and removes
+      them; with a container of your own Podman is not offered, and a mise that
+      the shell activates or that holds more than Node is not ticked
+- [ ] By hand on WSL with two distros: installing and uninstalling lerd in the one
+      that did not set up Windows leaves `lerd.exe`, its commands, `.test` and the
+      start at login as they were, and the uninstall says the Windows side was kept
+- [ ] macOS, by hand: `lerd uninstall` offers the Podman VM and the Homebrew
+      packages, the VM, Podman and container ticked only when this install put them there; with a
+      container of your own in the VM the VM and Podman both stay and it says why
+- [ ] By hand: after an uninstall that kept the data, `lerd install` in a terminal
+      asks its questions again with the saved choices picked, Enter through them
+      brings the same services back with their data, an unticked service stays away
+      with its data left on disk, and new ports move the sites' URLs; stopping it
+      halfway and running it again asks the same questions; on macOS the
+      PHP, containers and memory pages show what was chosen before
 
 ---
 
@@ -2060,8 +2104,8 @@ back at the end, and lerd is left installed.
       `.env` alone and prints where the copy is
 - [ ] `--keep-data` asks nothing, leaves `.env` alone and prints where the copy
       is
-- [ ] Plain `lerd uninstall` answered yes puts every old value back and keeps a
-      key added since
+- [ ] Plain `lerd uninstall` on the full screen, with the `.env` box ticked, puts
+      every old value back and keeps a key added since
 - [ ] macOS: install warns that `/etc/resolver/test` belongs to another tool,
       and after the uninstall that file holds what it held before
 

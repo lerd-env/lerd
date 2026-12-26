@@ -21,6 +21,9 @@ func stubWindowsSide(t *testing.T, configured bool, setupErr error) *[]string {
 		windowsSideConfigured, setupWindowsSide, refreshWindowsSideFn = prevConf, prevSetup, prevRefresh
 	})
 	windowsSideConfigured = func() bool { return configured }
+	prevOwner := windowsSideOwner
+	t.Cleanup(func() { windowsSideOwner = prevOwner })
+	windowsSideOwner = func() string { return "" }
 	setupWindowsSide = func() error { *ran = append(*ran, "setup"); return setupErr }
 	refreshWindowsSideFn = func() error { *ran = append(*ran, "refresh"); return nil }
 	return ran
@@ -101,5 +104,26 @@ func TestADeclinedPromptSaysWhatToRun(t *testing.T) {
 	err := restoreOrRefreshWindowsSide()
 	if err == nil || strings.Contains(err.Error(), "CLIXML") || !strings.Contains(err.Error(), "lerd wsl:setup") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// Installing lerd in a second distro must not put its own lerd.exe and commands
+// over the ones Windows runs in the first.
+func TestInstallLeavesAnotherDistrosWindowsSideAlone(t *testing.T) {
+	ran := stubWindowsSide(t, true, nil)
+	prev := windowsSideOwner
+	t.Cleanup(func() { windowsSideOwner = prev })
+	windowsSideOwner = func() string { return "Ubuntu" }
+	if err := rememberWindowsSide(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := restoreOrRefreshWindowsSide(); err != nil {
+			t.Fatal(err)
+		}
+		if len(*ran) != 0 {
+			t.Fatalf("ran %v on another distro's Windows side", *ran)
+		}
+		_ = os.Remove(windowsSideMarkerPath())
 	}
 }

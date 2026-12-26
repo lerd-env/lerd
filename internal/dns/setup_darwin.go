@@ -89,6 +89,9 @@ func ConfigureResolver() error {
 // there: macOS reads every file in that directory as a domain.
 func resolverBackupDir() string { return filepath.Join(config.DataDir(), "resolver-backup") }
 
+// TeardownNeedsRoot reports whether there is a resolver file for Teardown to undo.
+func TeardownNeedsRoot() bool { return len(staleResolverFiles(resolverDir)) > 0 }
+
 // Teardown puts back the resolver files lerd replaced and removes the rest it
 // wrote. Matched by content, as disable has already flipped cfg.DNS.TLD and a
 // custom TLD leaves its own file.

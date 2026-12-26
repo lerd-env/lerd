@@ -415,6 +415,14 @@ func LerdOwned(name string) bool {
 	return err == nil
 }
 
+// ForgetStamp drops the record of a tool that was removed.
+func ForgetStamp(name string) error {
+	if err := os.Remove(stampPath(name)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
 // OnStampWritten runs after a tool install is recorded. The CLI tells lerd-ui,
 // and lerd-ui drops its cached update answers. Nil in tests and other binaries.
 var OnStampWritten func()

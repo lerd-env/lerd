@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -79,5 +80,20 @@ func TestReadGlobalMCPAnswer(t *testing.T) {
 		if yes != tc.wantYes || answered != tc.wantAnswered {
 			t.Errorf("%q: got yes=%v answered=%v, want yes=%v answered=%v", tc.in, yes, answered, tc.wantYes, tc.wantAnswered)
 		}
+	}
+}
+
+// Someone without Claude Code has nothing wrong with their install.
+func TestMissingClaudeIsNotAWarning(t *testing.T) {
+	h := aiHome{dir: t.TempDir(), command: "lerd", claude: func(...string) ([]byte, error) {
+		return nil, &exec.Error{Name: "claude", Err: exec.ErrNotFound}
+	}}
+	out := captureStdout(t, func() {
+		if err := writeHomeMCPConfigs(h, false); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if strings.Contains(out, "⚠") || !strings.Contains(out, "claude mcp add") {
+		t.Errorf("printed %q", out)
 	}
 }

@@ -74,13 +74,17 @@ func ApplyContainerRuntime(mode string) error {
 		return err
 	}
 	prev := cfg.ContainerRuntimeMode()
-	if prev == mode {
+	// Already on Apple, but its runtime may have been uninstalled since.
+	if prev == mode && (mode != config.ContainerRuntimeApple || appleInstalledFn()) {
 		return nil
 	}
 	if mode == config.ContainerRuntimeApple {
 		if err := appleRuntimeReadyFn(cfg); err != nil {
 			return err
 		}
+	}
+	if prev == mode {
+		return nil
 	}
 	// The Podman Machine may have been removed while services were on Apple.
 	if mode == config.ContainerRuntimePodman {
@@ -148,6 +152,7 @@ func installAppleRuntime() error {
 		step.Fail(err)
 		return fmt.Errorf("brew install container: %v: %s", err, strings.TrimSpace(out.String()))
 	}
+	rememberPackages([]neededPackage{{name: "container"}})
 	step.OK("")
 	return nil
 }

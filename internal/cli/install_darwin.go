@@ -32,6 +32,27 @@ func runSystemSetup(_ bool) error {
 	return nil
 }
 
+// rootSteps names, for the password step, what still needs root. lowPorts is
+// whether nginx goes on 80 or 443.
+func rootSteps(wantDNS, lowPorts bool) (why []string) {
+	helper := podmanHelperInstalled("/Library/LaunchDaemons", currentUsername(os.Getenv("HOME")))
+	if lowPorts && (!helper || portforward.Pending(os.Getenv("USER"))) {
+		why = append(why, "Serve sites on ports 80 and 443")
+	}
+	if !wantDNS {
+		return why
+	}
+	if !certs.CATrusted() {
+		why = append(why, "Trust Lerd's HTTPS certificate")
+	}
+	if !dns.SudoIsQuiet() {
+		why = append(why, "Send .test domains to Lerd")
+	}
+	return why
+}
+
+func wizardHostGiB() int { return hostMemoryGiB() }
+
 // ensureLoopbackRedirect installs the launchd jobs that keep nginx's 80 and
 // 443 on loopback; without them gvproxy can only publish them on every interface.
 func ensureLoopbackRedirect() {
@@ -96,15 +117,18 @@ func applyLoopbackRedirect() {
 
 // removeLoopbackRedirect undoes ensureLoopbackRedirect.
 func removeLoopbackRedirect() {
-	if len(portforward.Redirected()) == 0 {
-		if _, err := os.Stat(pfredirect.AnchorPath); err != nil {
-			return
-		}
+	if !portSetupPresent() {
+		return
 	}
 	feedback.Sudo("Removing the port forward for nginx")
 	if err := portforward.Remove(); err != nil {
 		feedback.Warn("removing the port forward: %v", err)
 	}
+}
+
+func portSetupPresent() bool {
+	_, err := os.Stat(pfredirect.AnchorPath)
+	return err == nil || len(portforward.Redirected()) > 0
 }
 
 // ensureResolverSudoers writes the passwordless grant once the DNS choice has

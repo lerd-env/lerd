@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"github.com/geodro/lerd/internal/dns"
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/imagepull"
+	"github.com/geodro/lerd/internal/installui"
 	"github.com/geodro/lerd/internal/lifecycle"
 	nodeDet "github.com/geodro/lerd/internal/node"
 	phpDet "github.com/geodro/lerd/internal/php"
@@ -68,7 +70,7 @@ func NewInstallCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: "Run one-time Lerd setup",
-		RunE:  runInstall,
+		RunE:  runInstallCommand,
 	}
 	cmd.Flags().Bool("no-ipv6", false,
 		"Force the lerd network to v4-only even if the host supports IPv6 (also: LERD_DISABLE_IPV6=1)")
@@ -76,6 +78,7 @@ func NewInstallCmd() *cobra.Command {
 		"Preselect the DNS mode and skip the prompt: 'managed' (.test + HTTPS) or 'localhost' (.localhost, plain HTTP)")
 	cmd.Flags().Int("http-port", 80, "Host port nginx serves HTTP on, for a machine where another program owns 80")
 	cmd.Flags().Int("https-port", 443, "Host port nginx serves HTTPS on, for a machine where another program owns 443")
+	cmd.Flags().Bool("check", false, "Only report what this machine is missing for Lerd, and change nothing")
 	cmd.Flags().Bool("from-update", false, "")
 	_ = cmd.Flags().MarkHidden("from-update")
 	cmd.Flags().Bool("unattended", false,
@@ -89,8 +92,11 @@ func NewInstallCmd() *cobra.Command {
 // green check. There's no trailing newline after step, so on the error path a
 // feedback.Warn completes the dangling line as "→ label… ⚠ msg" in place of the
 // check; steps that print multi-line output first emit their own newline.
-func step(label string) { fmt.Printf(" %s %s ", feedback.Dim("→"), feedback.Dim(label+"…")) }
-func ok()               { fmt.Println(feedback.Green("✓")) }
+func step(label string) {
+	feedback.Resume()
+	fmt.Printf(" %s %s ", feedback.Dim("→"), feedback.Dim(label+"…"))
+}
+func ok() { fmt.Println(feedback.Green("✓")) }
 
 // portPreflightConflicts returns the core host ports lerd needs to bind first
 // (nginx HTTP/HTTPS and DNS) that are already held by a foreign process.
@@ -215,7 +221,7 @@ func enableWSLSystemd(unattended bool) error {
 	return errors.New("WSL is restarting: reopen your distro and run `lerd install` again")
 }
 
-func runInstall(cmd *cobra.Command, _ []string) error {
+func runInstall(cmd *cobra.Command, choices installChoices) error {
 	// First, so a bad port is refused with nothing changed.
 	ports, err := installPortFlags(cmd)
 	if err != nil {
@@ -249,6 +255,10 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	if err := enableWSLSystemd(unattended); err != nil {
 		return err
 	}
+	first := readInstalledVersion() == "" && !fromUpdate
+	if !fromUpdate {
+		addLerdToPath()
+	}
 	if noIPv6 {
 		podman.MarkIPv6Disabled("lerd")
 		feedback.Line("IPv6 disabled by user, lerd network will be v4-only")
@@ -257,22 +267,66 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 
 	// Sample LastUp before ensure so an internal stop+start isn't mistaken
 	// for an external machine restart by healMachineRestartIfNeeded below.
-	preEnsureLastUp := currentMachineLastUp()
-	if err := ensurePodmanMachineRunning(); err != nil {
-		return err
+	installui.Enter(phaseMachine)
+	askPackages := func(q string) (bool, bool) { return askYesNo(q) }
+	if fromUpdate { // unattended too
+		askPackages = func(string) (bool, bool) { return false, false }
 	}
-	healMachineRestartIfNeeded(preEnsureLastUp)
+	startMachine := func() error {
+		// The machine is Podman's, so there it comes first. Elsewhere the list
+		// depends on the DNS answer.
+		if platform.Current.UsesMachineVM {
+			if err := choices.ensurePackages(false, (first || choices.kept != nil) && !oldInstallScript(), askPackages); err != nil {
+				return err
+			}
+		}
+		preEnsureLastUp := currentMachineLastUp()
+		if err := ensurePodmanMachineRunning(); err != nil {
+			return err
+		}
+		healMachineRestartIfNeeded(preEnsureLastUp)
+		return nil
+	}
+	runtimesFirst, withoutPodman := choices.runtimesFirst(), choices.skipsPodman()
+	if withoutPodman {
+		installui.Skip(phaseMachine)
+	} else {
+		choices.useMachineChoice()
+		if err := startMachine(); err != nil {
+			return err
+		}
+	}
+	installui.Enter(phasePrepare)
+	choices.settleContainers()
 
-	portConflicts, ports := ensurePortsAvailable(ports, mayOfferHighPorts(fromUpdate))
+	picked, portsAsked := choices.ports()
+	if picked != nil {
+		ports = picked
+	}
+	portConflicts, ports := ensurePortsAvailable(ports, !portsAsked && mayOfferHighPorts(fromUpdate))
 
 	// Resolved before the root pass below, which needs to know whether to
 	// install the resolver sudoers grant. The side effects of a changed answer
 	// (TLD rename, persistence) stay further down, once the directories and
 	// network this run depends on exist.
-	wantDNS, haveDNSConfig, prevEnabled, prevTLD := resolveDNSChoice(fromUpdate, configExisted, dnsFlag)
+	wantDNS, haveDNSConfig, prevEnabled, prevTLD := resolveDNSChoice(fromUpdate, configExisted, dnsFlag, choices)
 
+	oldHTTP, oldHTTPS := config.NginxPorts()
 	if err := saveInstallChoices(ports, !configExisted, wantDNS); err != nil {
 		return fmt.Errorf("saving the install choices: %w", err)
+	}
+	// Right away: a try that stops later on leaves no trace of the old ports.
+	if http, https := config.NginxPorts(); choices.kept != nil && (http != oldHTTP || https != oldHTTPS) {
+		portsFollowFn(oldHTTP, oldHTTPS)
+	}
+	if err := choices.saveMachineChoice(); err != nil {
+		feedback.Warn("could not save the Podman Machine's memory: %v", err)
+	}
+
+	if !platform.Current.UsesMachineVM {
+		if err := choices.ensurePackages(wantDNS, (first || choices.kept != nil) && !oldInstallScript(), askPackages); err != nil {
+			return err
+		}
 	}
 
 	// Skipped under --unattended: this escalates to root, which a package
@@ -283,8 +337,15 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 			return err
 		}
 	}
-	if err := ensurePortForwarding(); err != nil {
-		return err
+	if !withoutPodman {
+		if err := ensurePortForwarding(); err != nil {
+			return err
+		}
+	}
+	if !unattended {
+		if err := joinUserSession(); err != nil {
+			return err
+		}
 	}
 
 	// 1. Directories
@@ -312,6 +373,8 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		feedback.Warn(defaultServicesMissing)
 	}
 
+	choices.dropUnpicked()
+
 	step("Creating service data directories")
 	for _, svc := range config.DefaultPresetNames() {
 		if err := config.EnsureServiceDataDir(svc); err != nil {
@@ -319,6 +382,26 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		}
 	}
 	ok()
+
+	// Before anything is built or pulled, so none of it is for the runtime not picked.
+	nativeFirst, nginxPlaced := false, false
+	if runtimesFirst {
+		if nativeFirst, nginxPlaced, err = choices.startOnRuntimes(); err != nil {
+			return err
+		}
+	}
+	if withoutPodman && !servicesOnAppleFn() {
+		withoutPodman = false
+		if nativeFirst { // containers for PHP too need the bigger machine lerd picks itself
+			choices.useMachineChoice()
+		}
+		if err := startMachine(); err != nil {
+			return err
+		}
+		if err := ensurePortForwarding(); err != nil {
+			return err
+		}
+	}
 
 	// 2. Podman network
 	// Containers removed by recreate are restarted AFTER the quadlet refresh
@@ -343,8 +426,10 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		feedback.Note("skipping podman's network-online wait (this host never reaches that target)")
 	}
 
-	step("Creating lerd podman network")
-	if err := podman.EnsureNetwork("lerd", desiredDNS); err != nil {
+	if !withoutPodman {
+		step("Creating lerd podman network")
+	}
+	if err := ensureNetworkUnlessParked(withoutPodman, desiredDNS); err != nil {
 		if errors.Is(err, podman.ErrNetworkNeedsMigration) {
 			fmt.Println()
 			restored, dualStack, mErr := podman.RecreateNetwork("lerd", desiredDNS)
@@ -367,11 +452,14 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 			return err
 		}
 	}
-	if err := podman.EnsureNetworkDNS("lerd", desiredDNS); err != nil {
-		return err
+	if !withoutPodman {
+		if err := podman.EnsureNetworkDNS("lerd", desiredDNS); err != nil {
+			return err
+		}
+		ok()
 	}
-	ok()
 
+	installui.Enter(phaseTools)
 	// Resolve Node management and which version manager to drive BEFORE
 	// downloadBinaries, which skips mise when node.manager is "nvm".
 	bunPath := nodeDet.BunPath()
@@ -392,7 +480,12 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	systemNode := detectSystemNode()
 	userManager := detectUserManager()
 	wantLerdNode, promptNode, nodeDefault := nodeManageDecision(fromUpdate, unattended, savedNode, systemNode != "", userManager != "", lerdManagesNode())
-	if promptNode {
+	if yes, asked := choices.Yes(askNode); asked && (promptNode || choices.kept != nil) {
+		if yes != wantLerdNode && !promptNode {
+			savedManager = "" // it went with the answer that was just changed
+		}
+		wantLerdNode = yes
+	} else if promptNode {
 		if systemNode != "" {
 			feedback.Line("Node.js detected at " + systemNode)
 		} else {
@@ -509,22 +602,19 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		// Only flip TLD on a real toggle and only when the current TLD is the
 		// canonical default for the previous state; preserves any custom TLD
 		// the user has set in config.yaml.
-		newTLD := prevTLD
-		switch {
-		case prevEnabled && !wantDNS && newTLD == "test":
-			newTLD = "localhost"
-		case !prevEnabled && wantDNS && newTLD == "localhost":
-			newTLD = "test"
-		}
+		newTLD := tldAfter(prevTLD, prevEnabled, wantDNS)
 
 		if newTLD != prevTLD {
 			if affected := sitesWithTLD(prevTLD); len(affected) > 0 {
 				feedback.Line(fmt.Sprintf("TLD change: %d site(s) currently on .%s -> .%s", len(affected), prevTLD, newTLD))
 				feedback.Note(strings.Join(affected, ", "))
-				migrate := fromUpdate || confirmInstallPromptDefault(
-					fmt.Sprintf("Rewrite domains, .env APP_URL, and vhosts to .%s?", newTLD),
-					true,
-				)
+				migrate, asked := choices.Yes(askTLD)
+				if !asked {
+					migrate = fromUpdate || confirmInstallPromptDefault(
+						fmt.Sprintf("Rewrite domains, .env APP_URL, and vhosts to .%s?", newTLD),
+						true,
+					)
+				}
 				if migrate {
 					migrateSiteTLD(prevTLD, newTLD, !wantDNS)
 				} else {
@@ -568,6 +658,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	}
 
 	if wantDNS {
+		installui.Enter(phaseDNS)
 		// 4. Root CA.
 		ensureCA(unattended)
 
@@ -591,15 +682,18 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 			ensureResolverSudoers()
 		}
 	} else {
+		installui.Skip(phaseDNS)
 		feedback.Line("DNS disabled, skipping the local CA, lerd-dns and sudoers")
 	}
 
+	installui.Enter(phaseWeb)
 	// 6. Nginx
 	// Before any nginx file is written, so each is written for the nginx that runs it.
 	nginxMoved, err := placeNginxForInstall()
 	if err != nil {
 		return fmt.Errorf("placing nginx: %w", err)
 	}
+	nginxMoved = nginxMoved || nginxPlaced
 	if !nginxMoved {
 		noteNginxHeld()
 	}
@@ -737,9 +831,13 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	for _, svc := range defaultPresetsToRefresh(config.DefaultPresetNames(), podman.QuadletInstalled, kept, config.ServiceIsRemoved) {
 		_ = rewriteDefaultPreset(svc)
 	}
-	_ = config.ClearKeptServices()
 	ok()
 
+	if nativeFirst { // PHP is in already, under its own phase
+		installui.Skip(phasePHP)
+	} else {
+		installui.Enter(phasePHP)
+	}
 	// Always ensure the default PHP-FPM is available (needed for lerd new on fresh installs).
 	// Then restore quadlets for any additional PHP versions and services from registered sites.
 	{
@@ -815,6 +913,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		}
 	}
 
+	installui.Enter(phaseServices)
 	// 7. Pull images before touching DNS so registry lookups use the system
 	// resolver. On macOS ConfigureResolver() redirects .test queries through
 	// lerd-dns; doing pulls first ensures the system DNS is intact for all
@@ -920,6 +1019,10 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 
 		feedback.Line("configuring DNS resolver")
 		dns.NoteNixOSOwnsResolver()
+		if !dns.HostOwnsResolver() && !dns.SudoIsQuiet() {
+			// Without lerd's sudo rule a step below may ask with no notice of its own.
+			feedback.Sudo("Pointing this machine's resolver at lerd-dns")
+		}
 		if err := dns.ConfigureResolver(); err != nil {
 			fmt.Printf("    WARN: %v\n", err)
 		}
@@ -951,7 +1054,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		}
 	}
 	if nginxMoved {
-		if err := podman.WriteContainerHosts(); err != nil {
+		if err := writeContainerHostsUnlessParked(withoutPodman); err != nil {
 			feedback.Warn("pointing containers at nginx: %v", err)
 		}
 	}
@@ -1022,8 +1125,23 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	}
 	ok()
 
+	installui.Enter(phaseFinish)
 	// Asked before the launcher, which steps aside once the app is there.
-	offerDesktopApp(unattended, defaultDesktopAppOffer())
+	app := defaultDesktopAppOffer()
+	app.ask = choices.asker(askApp, app.ask)
+	if yes, asked := choices.Yes(askApp); asked && choices.kept != nil {
+		app.declined = func() bool { return !yes && choices.kept.appOff }
+	}
+	offerDesktopApp(unattended, app)
+	if native, asked := choices.Yes(askNotify); asked {
+		target := config.NotifyTargetBrowser
+		if native {
+			target = config.NotifyTargetNative
+		}
+		if err := runNotifyTarget(target); err != nil {
+			feedback.Warn("could not save where notifications go: %v", err)
+		}
+	}
 
 	// The clickable launcher, so starting lerd and opening the dashboard needs
 	// no terminal: an app bundle in ~/Applications on macOS, a desktop entry on
@@ -1137,6 +1255,9 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	// have its restart undone by a unit written after it.
 	refreshPresetsThenReconcile()
 
+	if (first || choices.kept != nil) && !oldInstallScript() {
+		setupOmarchy()
+	}
 	killTray()
 	if trayEnabled() {
 		_ = launchTray()
@@ -1145,11 +1266,12 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	installAutostart()
 	installCleanupScript()
 
+	choices.saveChangedShims()
 	step("Adding shell PATH configuration")
 	if err := addShellShims(wantLerdNode); err != nil {
 		fmt.Printf("    WARN: %v\n", err)
 	}
-	if err := shims.Reconcile(clientShimPrompter()); err != nil {
+	if err := shims.Reconcile(choices.shims(clientShimPrompter())); err != nil {
 		fmt.Printf("    WARN: %v\n", err)
 	}
 	if platform.Current.WindowsSide {
@@ -1179,8 +1301,23 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 
 	refreshStoreFrameworks(storeIndex)
 	refreshGlobalMCPSkills()
-	offerGlobalMCP(unattended, defaultGlobalMCPOffer())
+	mcp := defaultGlobalMCPOffer()
+	mcp.ask = choices.asker(askMCP, mcp.ask)
+	if yes, asked := choices.Yes(askMCP); asked && choices.kept != nil {
+		mcp.declined = func() bool { return !yes && choices.kept.mcpOff }
+	}
+	offerGlobalMCP(unattended, mcp)
 	refreshProjectMCPSkills()
+
+	if !runtimesFirst {
+		choices.applyRuntimes()
+	}
+	choices.installServices()
+	if len(choices.services()) > 0 {
+		if err := shims.Reconcile(choices.shims(clientShimPrompter())); err != nil {
+			feedback.Warn("client shims: %v", err)
+		}
+	}
 
 	// A service whose preset declares a domain takes it here as well as at start.
 	// An update runs this path, and plenty of machines never see a `lerd start`
@@ -1191,6 +1328,8 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 	// Record which version this environment is set up for, so a binary a
 	// package manager swaps underneath it is recognised on the next command.
 	writeInstalledVersion(version.Version)
+	// Not before: an install that stopped halfway asks its questions again.
+	_ = config.ClearKeptServices()
 
 	if nginxErr != nil {
 		if other := OtherUserLerd(); other != "" {
@@ -1476,8 +1615,7 @@ func ensureSystemdLinger() error {
 	feedback.Note("without it, lerd's containers (DNS, nginx, PHP-FPM) are torn down by")
 	feedback.Note("systemd-logind on screen blank, lock, or logout, and lerd will appear")
 	feedback.Note("to stop working until you manually restart it")
-	step("enabling linger via `sudo loginctl enable-linger " + user + "`")
-	fmt.Println()
+	feedback.Sudo("Enabling linger via `sudo loginctl enable-linger " + user + "`")
 
 	cmd := exec.Command("sudo", "loginctl", "enable-linger", user)
 	cmd.Stdin = os.Stdin
@@ -1535,7 +1673,10 @@ func defaultLingerNeeded() bool {
 	}
 	out, err := exec.Command("loginctl", "show-user", user).Output()
 	if err != nil {
-		return false
+		// logind does not know a user reached with su. Only linger gives that
+		// one the session lerd's services run in.
+		_, lingers := os.Stat("/var/lib/systemd/linger/" + user)
+		return installSystemdBooted() && os.IsNotExist(lingers)
 	}
 	return strings.Contains(string(out), "Linger=no")
 }
@@ -1551,8 +1692,7 @@ func ensureUnprivilegedPorts() error {
 	feedback.Warn("port 80/443 require net.ipv4.ip_unprivileged_port_start ≤ 80 (current: %d)", val)
 	feedback.Note("this is needed for rootless Podman to run Nginx on standard HTTP/HTTPS ports")
 
-	step("setting net.ipv4.ip_unprivileged_port_start=80")
-	fmt.Println()
+	feedback.Sudo("Setting net.ipv4.ip_unprivileged_port_start=80")
 	cmds := [][]string{
 		{"sudo", "sysctl", "-w", "net.ipv4.ip_unprivileged_port_start=80"},
 		{"sudo", "sh", "-c", "echo 'net.ipv4.ip_unprivileged_port_start=80' > /etc/sysctl.d/99-lerd-ports.conf"},
@@ -1779,7 +1919,7 @@ func dnsManageDecision(fromUpdate, configExisted bool, flag *bool, savedEnabled 
 // answer decides whether the root pass installs the resolver sudoers grant.
 // haveConfig is false when the config could not be read, in which case the
 // caller skips the TLD and persistence side effects and proceeds with DNS on.
-func resolveDNSChoice(fromUpdate, configExisted bool, dnsFlag string) (want, haveConfig, prevEnabled bool, prevTLD string) {
+func resolveDNSChoice(fromUpdate, configExisted bool, dnsFlag string, choices installChoices) (want, haveConfig, prevEnabled bool, prevTLD string) {
 	cfg, err := config.LoadGlobal()
 	if err != nil || cfg == nil {
 		if err != nil {
@@ -1789,6 +1929,10 @@ func resolveDNSChoice(fromUpdate, configExisted bool, dnsFlag string) (want, hav
 	}
 	prevEnabled = cfg.DNS.Enabled
 	prevTLD = "test"
+	// Ahead of the saved choice, which a try that failed halfway may have left.
+	if site := choices.Answers[askSites]; site != "" {
+		return site == "dns", true, prevEnabled, cmp.Or(cfg.DNS.TLD, prevTLD)
+	}
 	if cfg.DNS.TLD != "" {
 		prevTLD = cfg.DNS.TLD
 	}
@@ -1804,6 +1948,18 @@ func resolveDNSChoice(fromUpdate, configExisted bool, dnsFlag string) (want, hav
 		)
 	}
 	return want, true, prevEnabled, prevTLD
+}
+
+// tldAfter is the domain ending once DNS goes from was to want. Only the ending
+// that belongs to the old state moves, so a custom one stays.
+func tldAfter(tld string, was, want bool) string {
+	switch {
+	case was && !want && tld == "test":
+		return "localhost"
+	case !was && want && tld == "localhost":
+		return "test"
+	}
+	return tld
 }
 
 // confirmInstallPromptDefault asks a yes/no question with a default for an empty
@@ -1994,8 +2150,16 @@ func writeShellPathEntry(home, binDir string) error {
 		if err := os.MkdirAll(fishConfigDir, 0755); err != nil {
 			return err
 		}
-		content := fmt.Sprintf("set -gx PATH %s $PATH\n", binDir)
-		return os.WriteFile(filepath.Join(fishConfigDir, "lerd.fish"), []byte(content), 0644)
+		// The same file can hold the line that puts lerd itself on PATH.
+		data, err := os.ReadFile(fishPathFile(home))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		line := fmt.Sprintf("set -gx PATH %s $PATH\n", binDir)
+		if strings.Contains(string(data), line) {
+			return nil
+		}
+		return os.WriteFile(fishPathFile(home), append(data, line...), 0644)
 	case isShell(shell, "zsh"):
 		return appendShellRC(filepath.Join(home, ".zshrc"), binDir)
 	default:

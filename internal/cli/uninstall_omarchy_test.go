@@ -10,12 +10,12 @@ import (
 func stubGlanceRemove(t *testing.T) *[][]string {
 	t.Helper()
 	var calls [][]string
-	prev := runGlanceRemove
-	runGlanceRemove = func(args ...string) error {
+	prev := runOmarchy
+	runOmarchy = func(args ...string) error {
 		calls = append(calls, args)
 		return nil
 	}
-	t.Cleanup(func() { runGlanceRemove = prev })
+	t.Cleanup(func() { runOmarchy = prev })
 	return &calls
 }
 

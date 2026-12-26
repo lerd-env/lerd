@@ -149,6 +149,16 @@ var appleListFn = func() ([]appleContainer, error) {
 	return parseAppleList(out)
 }
 
+// AppleContainerNames names every container on Apple's runtime, lerd's or not.
+func AppleContainerNames() ([]string, error) {
+	list, err := appleListFn()
+	names := make([]string, 0, len(list))
+	for _, c := range list {
+		names = append(names, c.Configuration.ID)
+	}
+	return names, err
+}
+
 func parseAppleList(out []byte) ([]appleContainer, error) {
 	var list []appleContainer
 	if err := json.Unmarshal(out, &list); err != nil {

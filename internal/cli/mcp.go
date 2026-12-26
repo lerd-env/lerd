@@ -385,6 +385,8 @@ func writeHomeMCPConfigs(h aiHome, verbose bool) error {
 			out, err := h.claude("add", "--scope", "user", "lerd", "--", h.command, "mcp")
 			switch {
 			case errors.Is(err, errNoClaude):
+			case errors.Is(err, exec.ErrNotFound):
+				feedback.Note("Claude Code is not installed. Once it is, run: claude mcp add --scope user lerd -- " + h.command + " mcp")
 			case err != nil:
 				feedback.Warn("could not register with Claude Code (%v): %s", err, strings.TrimSpace(string(out)))
 				feedback.Note("run manually: claude mcp add --scope user lerd -- " + h.command + " mcp")
