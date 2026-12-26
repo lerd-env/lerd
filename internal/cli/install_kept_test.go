@@ -170,3 +170,15 @@ func TestAnotherVersionIsNamedLikeItsService(t *testing.T) {
 		}
 	}
 }
+
+func TestPortsGivenAsOptionsAreNotAskedAboutOnAReinstall(t *testing.T) {
+	f := keptFacts()
+	f.kept.ports, f.highPorts = nginxPair{18080, 18443}, nginxPair{} // no pair is looked up when the options name one
+	a := answersFor(f, nil)
+	if a[askPorts] != "" {
+		t.Errorf("the ports question shows, with %q picked", a[askPorts])
+	}
+	if p, asked := f.choices(a).ports(); asked || p != nil {
+		t.Errorf("the options lose to %v", p)
+	}
+}

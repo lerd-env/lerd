@@ -337,7 +337,7 @@ func (f wizardFacts) newTLD(a installui.Answers) string {
 func sitesPage(f wizardFacts) installui.Page {
 	local := func(a installui.Answers) bool { return a[askSites] == "localhost" }
 	pick, portsPick, ending := "", "", "test"
-	movedPorts := f.kept != nil && f.kept.ports != usualPorts
+	movedPorts := f.kept != nil && f.kept.ports != usualPorts && f.highPorts != nginxPair{}
 	if movedPorts {
 		portsPick = "high"
 	}
