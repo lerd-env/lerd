@@ -95,17 +95,17 @@ func runInstallCommand(cmd *cobra.Command, _ []string) error {
 			}
 			return "Open in the browser"
 		},
-		Welcome: readInstalledVersion() == "",
+		Welcome: readInstalledVersion() == "" || config.HasKeptServices(),
 		Command: installCommand(),
 		Questions: func() []installui.Page {
 			facts = readWizardFacts(dnsFlag, flagPorts != nil)
 			return installPages(facts)
 		},
 		Password: func(a installui.Answers) []string {
-			return passwordReasons(installChoices{a, facts.highPorts}, dnsFlag)
+			return passwordReasons(facts.choices(a), dnsFlag)
 		},
 		Wait: !scriptHasMoreToDo(),
-	}, func(a installui.Answers) error { return runInstall(cmd, installChoices{a, facts.highPorts}) })
+	}, func(a installui.Answers) error { return runInstall(cmd, facts.choices(a)) })
 	if err != nil {
 		return err
 	}

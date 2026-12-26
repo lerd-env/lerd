@@ -49,6 +49,7 @@ const (
 type installChoices struct {
 	installui.Answers
 	highPorts nginxPair
+	kept      *keptSetup // a reinstall over kept data
 }
 
 // asker answers one question from the screen, and falls back to asking when the
@@ -68,6 +69,9 @@ func (c installChoices) ports() (*nginxPair, bool) {
 	case "high":
 		return &c.highPorts, true
 	case "standard":
+		if c.kept != nil && c.kept.ports != usualPorts {
+			return &nginxPair{usualPorts.http, usualPorts.https}, true
+		}
 		return nil, true
 	}
 	return nil, false
@@ -90,11 +94,12 @@ func (c installChoices) shims(ask shims.Prompter) shims.Prompter {
 	}
 }
 
-// services lists the presets picked, the database first.
+// services lists the presets to install, the database first. What a reinstall
+// brings back by itself is not among them.
 func (c installChoices) services() []string {
 	var out []string
 	for key := range c.Answers {
-		if name, ok := strings.CutPrefix(key, servicePrefix); ok && c.Answers[key] == "yes" {
+		if name, ok := strings.CutPrefix(key, servicePrefix); ok && c.Answers[key] == "yes" && !c.kept.had(name) {
 			out = append(out, name)
 		}
 	}
@@ -129,6 +134,11 @@ type wizardFacts struct {
 	offerApp        bool
 	askNotify       bool
 	offerMCP        bool
+	kept            *keptSetup // nil unless Lerd was uninstalled with its data kept
+}
+
+func (f wizardFacts) choices(a installui.Answers) installChoices {
+	return installChoices{Answers: a, highPorts: f.highPorts, kept: f.kept}
 }
 
 // defaultStoreWait bounds how long the questions wait for the service store. An
@@ -148,19 +158,27 @@ func readWizardFacts(dnsFlag string, portsGiven bool) wizardFacts {
 	if v, ok := parseDNSMode(dnsFlag); ok {
 		flag = &v
 	}
-	want, askDNS := dnsManageDecision(false, configExisted, flag, cfg.DNS.Enabled)
+	f.kept = readKeptSetup()
+	again := f.kept != nil
+	want, askDNS := dnsManageDecision(false, configExisted && !again, flag, cfg.DNS.Enabled)
 	f.askDNS, f.dnsWas, f.dnsWant = askDNS, cfg.DNS.Enabled, want
 	f.tld = cmp.Or(cfg.DNS.TLD, "test")
 	f.hasSites = len(sitesWithTLD(f.tld)) > 0
 
-	if f.first && !portsGiven && OtherUserLerd() == "" {
+	if (f.first || again) && !portsGiven && OtherUserLerd() == "" {
 		list := PortListOutput()
+		if again && f.kept.ports != usualPorts {
+			f.busyPorts = portsInUse(list, usualPorts)
+		}
 		for _, c := range portPreflightConflicts(list, podmanContainerRunning, lerdDNSAnswering) {
-			if c.Container == podman.WebServerUnit {
+			if c.Container == podman.WebServerUnit && !slices.Contains(f.busyPorts, c.Port) {
 				f.busyPorts = append(f.busyPorts, c.Port)
 			}
 		}
 		f.highPorts = freeHighPorts(list)
+		if again && f.kept.ports != usualPorts && len(portsInUse(list, f.kept.ports)) == 0 {
+			f.highPorts = f.kept.ports
+		}
 	}
 
 	scriptAsked := oldInstallScript()
@@ -169,7 +187,7 @@ func readWizardFacts(dnsFlag string, portsGiven bool) wizardFacts {
 		switch {
 		case !machinePackages.canInstall():
 			return nil
-		case !f.first:
+		case !f.first && !again:
 			return requiredOnly(missingPackages(wantDNS))
 		case scriptAsked:
 			return requiredOnly(missing[wantDNS])
@@ -179,30 +197,30 @@ func readWizardFacts(dnsFlag string, portsGiven bool) wizardFacts {
 	f.mac = f.first && !scriptAsked && nativeUnavailableFn() == ""
 	if !f.first && nativeUnavailableFn() == "" {
 		f.savedPHP, f.savedContainers = cfg.PHPRuntimeMode(), cfg.ContainerRuntimeMode()
-		f.reask = runtimeGone(f.savedContainers)
+		f.reask = runtimeGone(f.savedContainers) || (again && !scriptAsked)
 	}
 	f.appleReady = (f.mac || f.reask) && runtime.GOARCH == "arm64"
 
-	if f.first {
+	if f.first || again {
 		f.presets = wizardPresets()
 		f.hasDatabase = databaseInstalled()
 	}
-	f.conflicts = toolConflicts
+	f.conflicts = func(preset string) []string { return toolConflicts(preset, again) }
 
 	var saved *bool
 	if v, set := cfg.NodeManagedPref(); set {
 		saved = &v
 	}
 	systemNode, manager := detectSystemNode(), detectUserManager()
-	if _, ask, _ := nodeManageDecision(false, false, saved, systemNode != "", manager != "", lerdManagesNode()); ask {
+	if _, ask, _ := nodeManageDecision(false, false, saved, systemNode != "", manager != "", lerdManagesNode()); ask || (again && (systemNode != "" || manager != "")) {
 		f.nodeAt = cmp.Or(manager, "Node.js")
 	}
 
 	app, mcp := defaultDesktopAppOffer(), defaultGlobalMCPOffer()
-	f.offerApp = !app.scriptDeclined() && !app.skip() && !app.declined()
-	f.askNotify = f.first && !platform.Current.UsesMachineVM && !platform.Current.WindowsSide && os.Getenv("LERD_DESKTOP_APP_ASKED") == "" &&
-		cfg.Notifications.Target == "" && !desktopAppRegistered()
-	f.offerMCP = !mcp.declined() && !mcp.enabled()
+	f.offerApp = !app.scriptDeclined() && !app.skip() && (again || !app.declined())
+	f.askNotify = (f.first || again) && !platform.Current.UsesMachineVM && !platform.Current.WindowsSide && os.Getenv("LERD_DESKTOP_APP_ASKED") == "" &&
+		(again || cfg.Notifications.Target == "") && !desktopAppRegistered()
+	f.offerMCP = (again || !mcp.declined()) && !mcp.enabled()
 	return f
 }
 
@@ -265,10 +283,14 @@ func isDatabase(p config.PresetMeta) bool { return p.Category == "databases" }
 
 // toolConflicts lists the client tools of a preset, or of what is installed when
 // it is "", that the user has too and has not decided about.
-func toolConflicts(preset string) (out []string) {
+func toolConflicts(preset string, again bool) (out []string) {
+	open := shims.Undecided
+	if again { // decided before, and the user may see it differently now
+		open = shims.HostHas
+	}
 	if preset == "" {
 		for tool := range shims.Targets() {
-			if shims.Undecided(tool) {
+			if open(tool) {
 				out = append(out, tool)
 			}
 		}
@@ -280,7 +302,7 @@ func toolConflicts(preset string) (out []string) {
 		return nil
 	}
 	for _, s := range p.ClientShims {
-		if shims.Undecided(s.Name) {
+		if open(s.Name) {
 			out = append(out, s.Name)
 		}
 	}
@@ -314,32 +336,55 @@ func (f wizardFacts) newTLD(a installui.Answers) string {
 
 func sitesPage(f wizardFacts) installui.Page {
 	local := func(a installui.Answers) bool { return a[askSites] == "localhost" }
-	return installui.Page{Name: "Sites", Title: func(installui.Answers) string {
+	pick, portsPick, ending := "", "", "test"
+	movedPorts := f.kept != nil && f.kept.ports != usualPorts
+	if movedPorts {
+		portsPick = "high"
+	}
+	if f.kept != nil && !f.dnsWas {
+		pick = "localhost"
+	} else if f.kept != nil && f.tld != "" {
+		ending = f.tld // one of the user's own
+	}
+	page := installui.Page{Name: "Sites", Title: func(installui.Answers) string {
 		if !f.askDNS && f.newTLD(nil) != "" {
 			return "Your domain ending changed"
 		}
 		return "How should your sites open?"
 	}, Items: []installui.Item{
-		{Key: askSites, Kind: installui.Radio, Show: always(f.askDNS), Options: []installui.Option{
-			{Key: "dns", Title: "https://myapp.test", Help: installui.Say("Lerd answers .test domains on this machine and trusts its own certificate.")},
+		{Key: askSites, Kind: installui.Radio, Show: always(f.askDNS), Pick: pick, Options: []installui.Option{
+			{Key: "dns", Title: "https://myapp." + ending, Help: installui.Say("Lerd answers ." + ending + " domains on this machine and trusts its own certificate.")},
 			{Key: "localhost", Title: "http://myapp.localhost", Help: installui.Say("Plain HTTP. No DNS server and no certificate to trust.")},
 		}},
 		{Key: askTLD, Title: "Move existing sites there too", On: true, Show: func(a installui.Answers) bool { return f.newTLD(a) != "" },
 			Help: func(a installui.Answers) string {
 				return fmt.Sprintf("From .%s to .%s: rewrites their domains, APP_URL and vhosts.", f.tld, f.newTLD(a))
 			}},
-		{Key: askPorts, Title: "Ports", Kind: installui.Radio, Show: always(len(f.busyPorts) > 0), Options: []installui.Option{
-			{Key: "standard", Title: "80 and 443", Help: installui.Say(fmt.Sprintf(
-				"Another program uses port %s now. Stop it before you go on, or no site will open.", strings.Join(f.busyPorts, " and ")))},
+		{Key: askPorts, Title: "Ports", Kind: installui.Radio, Show: always(len(f.busyPorts) > 0 || movedPorts), Pick: portsPick, Options: []installui.Option{
+			{Key: "standard", Title: "80 and 443", Help: installui.Say(f.usualPortsHelp())},
 			{Key: "high", Title: fmt.Sprintf("%d and %d", f.highPorts.http, f.highPorts.https), Help: func(a installui.Answers) string {
-				url := fmt.Sprintf("https://myapp.test:%d", f.highPorts.https)
+				url := fmt.Sprintf("https://myapp.%s:%d", ending, f.highPorts.https)
 				if local(a) {
 					url = fmt.Sprintf("http://myapp.localhost:%d", f.highPorts.http)
+				}
+				if len(f.busyPorts) == 0 {
+					return "Sites open at " + url
 				}
 				return "Leaves the other program alone. Sites open at " + url
 			}},
 		}},
 	}}
+	if f.kept != nil {
+		page.Note = keptNote
+	}
+	return page
+}
+
+func (f wizardFacts) usualPortsHelp() string {
+	if len(f.busyPorts) == 0 {
+		return "Sites open without a port in their address."
+	}
+	return fmt.Sprintf("Another program uses port %s now. Stop it before you go on, or no site will open.", strings.Join(f.busyPorts, " and "))
 }
 
 // runtimeGone reports a container runtime whose program was removed, by an
@@ -396,7 +441,12 @@ func containersPage(f wizardFacts) installui.Page {
 		}},
 		{Key: askMemory, Title: "Memory", Kind: installui.Slider, Under: config.ContainerRuntimePodman, Show: always(size.MaxMiB > size.MinMiB),
 			Min: size.MinMiB, Max: size.MaxMiB, Step: size.StepMiB, Label: func(mib int64) string { return formatGB(mib) + " GB" },
-			Suggest: func(a installui.Answers) int64 { return f.machineMiB(runsNative(a)) },
+			Suggest: func(a installui.Answers) int64 {
+				if f.kept != nil && f.kept.memoryMiB > 0 && a[askPHP] == f.savedPHP {
+					return f.kept.memoryMiB
+				}
+				return f.machineMiB(runsNative(a))
+			},
 			Help: func(a installui.Answers) string {
 				use := "PHP and services"
 				if runsNative(a) {
@@ -439,6 +489,9 @@ func (f wizardFacts) databases() []config.PresetMeta {
 const moreLater = "You can add more at any time."
 
 func databasePage(f wizardFacts) installui.Page {
+	if f.kept != nil { // several can run side by side, so each is a box of its own
+		return installui.Page{Name: "Database", Title: installui.Say("Which databases do you use?"), Note: keptDataNote, Items: f.keptItems(true)}
+	}
 	var options []installui.Option
 	for _, p := range f.databases() {
 		options = append(options, installui.Option{Key: p.Name, Title: presetTitle(p), Help: installui.Say(about(p))})
@@ -455,6 +508,9 @@ func databasePage(f wizardFacts) installui.Page {
 }
 
 func servicesPage(f wizardFacts) installui.Page {
+	if f.kept != nil {
+		return installui.Page{Name: "Services", Title: installui.Say("Which other services do you need?"), Note: keptDataNote, Items: f.keptItems(false)}
+	}
 	p := installui.Page{Name: "Services", Title: installui.Say("Which other services do you need?"), Note: moreLater}
 	for _, s := range f.presets {
 		if isDatabase(s) {
@@ -482,18 +538,20 @@ func (f wizardFacts) shimItems() (out []installui.Item) {
 		if len(tools) > 1 {
 			help = fmt.Sprintf("Lerd's %s and %s come first on your PATH. Yours stay installed.", strings.Join(tools[:len(tools)-1], ", "), tools[len(tools)-1])
 		}
-		return installui.Item{Key: shimPrefix + strings.Join(tools, ","), Title: "Use Lerd's " + name + " over yours", Help: installui.Say(help), Show: show}
+		return installui.Item{Key: shimPrefix + strings.Join(tools, ","), Title: "Use Lerd's " + name + " over yours", Help: installui.Say(help), Show: show,
+			On: f.kept != nil && shimsOn(tools)}
 	}
 	if f.conflicts == nil {
 		return nil
 	}
-	if tools := f.conflicts(""); len(tools) > 0 {
-		out = append(out, item(tools, nil))
+	asked := f.conflicts("")
+	if len(asked) > 0 {
+		out = append(out, item(asked, nil))
 	}
 	bringers := map[string][]string{}
 	var sets []string
 	for _, p := range f.presets {
-		tools := strings.Join(f.conflicts(p.Name), ",")
+		tools := strings.Join(slices.DeleteFunc(f.conflicts(p.Name), func(t string) bool { return slices.Contains(asked, t) }), ",")
 		if tools == "" {
 			continue
 		}
@@ -514,18 +572,18 @@ func (f wizardFacts) shimItems() (out []installui.Item) {
 
 func toolsPage(f wizardFacts) installui.Page {
 	return installui.Page{Name: "Tools", Title: installui.Say("Which tools should Lerd handle?"), Items: append([]installui.Item{
-		{Key: askNode, Title: "Let Lerd manage Node.js", On: true, Show: always(f.nodeAt != ""),
+		{Key: askNode, Title: "Let Lerd manage Node.js", On: f.kept == nil || f.kept.node == nil || *f.kept.node, Show: always(f.nodeAt != ""),
 			Help: installui.Say("Installs Node and picks the version for each project. Off: your own " + f.nodeAt + " stays in charge.")},
 	}, f.shimItems()...)}
 }
 
 func extrasPage(f wizardFacts) installui.Page {
 	return installui.Page{Name: "Extras", Title: installui.Say("Anything else?"), Items: []installui.Item{
-		{Key: askApp, Title: "Desktop app", On: true, Show: always(f.offerApp),
+		{Key: askApp, Title: "Desktop app", On: f.kept == nil || !f.kept.appOff, Show: always(f.offerApp),
 			Help: installui.Say("The dashboard in its own window, with native notifications.")},
-		{Key: askNotify, Title: "Native desktop notifications", On: true, Show: func(a installui.Answers) bool { return f.askNotify && a[askApp] != "yes" },
+		{Key: askNotify, Title: "Native desktop notifications", On: f.kept == nil || !f.kept.browserNotify, Show: func(a installui.Answers) bool { return f.askNotify && a[askApp] != "yes" },
 			Help: installui.Say("Off: notifications come from the browser.")},
-		{Key: askMCP, Title: "Let AI assistants use Lerd (MCP)", On: true, Show: always(f.offerMCP),
+		{Key: askMCP, Title: "Let AI assistants use Lerd (MCP)", On: f.kept == nil || !f.kept.mcpOff, Show: always(f.offerMCP),
 			Help: installui.Say("For Claude Code, Cursor, Codex and others.")},
 	}}
 }
@@ -543,7 +601,7 @@ func passwordReasons(c installChoices, dnsFlag string) []string {
 	}
 	lowPorts := nginxUsesPrivilegedPorts()
 	if pair, _ := c.ports(); pair != nil {
-		lowPorts = false
+		lowPorts = pair.http < 1024 || pair.https < 1024
 	}
 	why := rootSteps(wantDNS, lowPorts)
 	if c.Answers[askPackages] == "install" && !platform.Current.UsesMachineVM { // Homebrew takes no root

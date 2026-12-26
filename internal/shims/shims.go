@@ -374,6 +374,15 @@ func decide(tool string, prompt Prompter) (enabled, decided bool) {
 	return prompt(tool)
 }
 
+// HostHas reports whether the user has the tool too, outside lerd.
+func HostHas(tool string) bool { return hostHasTool(tool) }
+
+// Decided returns the recorded choice for a tool, and whether there is one.
+func Decided(tool string) (enabled, decided bool) { return decision(tool) }
+
+// Decide records a choice for the next Reconcile to carry out.
+func Decide(tool string, enabled bool) error { return recordDecision(tool, enabled) }
+
 // Undecided reports whether the host already has the tool and nobody has said yet
 // which of the two should win.
 func Undecided(tool string) bool {

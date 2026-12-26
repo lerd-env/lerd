@@ -129,7 +129,7 @@ func TestMacQuestions(t *testing.T) {
 func TestBusyPortsAreAsked(t *testing.T) {
 	f := freshFacts()
 	f.busyPorts, f.highPorts = []string{"80"}, nginxPair{18080, 18443}
-	c := installChoices{answersFor(f, nil), f.highPorts}
+	c := f.choices(answersFor(f, nil))
 	if p, asked := c.ports(); p != nil || !asked {
 		t.Errorf("default: %v %v", p, asked)
 	}

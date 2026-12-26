@@ -82,4 +82,4 @@ To remove the distro and everything in it, run `wsl --unregister <distro>` from 
 
 If Podman was already gone when you uninstalled, service data written inside the rootless namespace can survive. [Uninstall leaves the data directory behind](/troubleshooting#uninstall-leaves-the-data-directory-behind) shows how to remove it. Containers and images in Podman that Lerd did not build are never removed.
 
-To install again later, follow [Installation](/getting-started/installation). A `--keep-data` uninstall brings your sites and databases back as they were.
+To install again later, follow [Installation](/getting-started/installation). After an uninstall that kept your data, `lerd install` in a terminal goes through its questions again with your saved choices already picked: how sites open, the ports, your databases and services, the tools and the extras. Press Enter through them to get the same setup back, or change what you like. A service you untick does not come back, but its data stays, and `lerd service preset <name>` installs it again on top of that data. Without a terminal nothing is asked and everything comes back as it was.

@@ -276,7 +276,7 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 		// The machine is Podman's, so there it comes first. Elsewhere the list
 		// depends on the DNS answer.
 		if platform.Current.UsesMachineVM {
-			if err := choices.ensurePackages(false, first && !oldInstallScript(), askPackages); err != nil {
+			if err := choices.ensurePackages(false, (first || choices.kept != nil) && !oldInstallScript(), askPackages); err != nil {
 				return err
 			}
 		}
@@ -311,6 +311,7 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	// network this run depends on exist.
 	wantDNS, haveDNSConfig, prevEnabled, prevTLD := resolveDNSChoice(fromUpdate, configExisted, dnsFlag, choices)
 
+	oldHTTP, oldHTTPS := config.NginxPorts()
 	if err := saveInstallChoices(ports, !configExisted, wantDNS); err != nil {
 		return fmt.Errorf("saving the install choices: %w", err)
 	}
@@ -319,7 +320,7 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	}
 
 	if !platform.Current.UsesMachineVM {
-		if err := choices.ensurePackages(wantDNS, first && !oldInstallScript(), askPackages); err != nil {
+		if err := choices.ensurePackages(wantDNS, (first || choices.kept != nil) && !oldInstallScript(), askPackages); err != nil {
 			return err
 		}
 	}
@@ -367,6 +368,8 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	} else {
 		feedback.Warn(defaultServicesMissing)
 	}
+
+	choices.dropUnpicked()
 
 	step("Creating service data directories")
 	for _, svc := range config.DefaultPresetNames() {
@@ -473,7 +476,10 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	systemNode := detectSystemNode()
 	userManager := detectUserManager()
 	wantLerdNode, promptNode, nodeDefault := nodeManageDecision(fromUpdate, unattended, savedNode, systemNode != "", userManager != "", lerdManagesNode())
-	if yes, asked := choices.Yes(askNode); promptNode && asked {
+	if yes, asked := choices.Yes(askNode); asked && (promptNode || choices.kept != nil) {
+		if yes != wantLerdNode && !promptNode {
+			savedManager = "" // it went with the answer that was just changed
+		}
 		wantLerdNode = yes
 	} else if promptNode {
 		if systemNode != "" {
@@ -1120,6 +1126,9 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	// Asked before the launcher, which steps aside once the app is there.
 	app := defaultDesktopAppOffer()
 	app.ask = choices.asker(askApp, app.ask)
+	if yes, asked := choices.Yes(askApp); asked && choices.kept != nil {
+		app.declined = func() bool { return !yes && choices.kept.appOff }
+	}
 	offerDesktopApp(unattended, app)
 	if native, asked := choices.Yes(askNotify); asked {
 		target := config.NotifyTargetBrowser
@@ -1243,7 +1252,7 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	// have its restart undone by a unit written after it.
 	refreshPresetsThenReconcile()
 
-	if first && !oldInstallScript() {
+	if (first || choices.kept != nil) && !oldInstallScript() {
 		setupOmarchy()
 	}
 	killTray()
@@ -1254,6 +1263,7 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	installAutostart()
 	installCleanupScript()
 
+	choices.saveChangedShims()
 	step("Adding shell PATH configuration")
 	if err := addShellShims(wantLerdNode); err != nil {
 		fmt.Printf("    WARN: %v\n", err)
@@ -1290,11 +1300,17 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	refreshGlobalMCPSkills()
 	mcp := defaultGlobalMCPOffer()
 	mcp.ask = choices.asker(askMCP, mcp.ask)
+	if yes, asked := choices.Yes(askMCP); asked && choices.kept != nil {
+		mcp.declined = func() bool { return !yes && choices.kept.mcpOff }
+	}
 	offerGlobalMCP(unattended, mcp)
 	refreshProjectMCPSkills()
 
 	if !runtimesFirst {
 		choices.applyRuntimes()
+	}
+	if http, https := config.NginxPorts(); choices.kept != nil && (http != oldHTTP || https != oldHTTPS) {
+		portsFollowFn(oldHTTP, oldHTTPS)
 	}
 	choices.installServices()
 	if len(choices.services()) > 0 {
