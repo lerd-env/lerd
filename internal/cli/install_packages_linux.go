@@ -27,7 +27,10 @@ var machinePackages = packageManager{
 	rootToRemove: true,
 }
 
-func offeredPackages() []string { return rememberedPackages() }
+var packageInstalledFn = linuxPackageInstalled
+
+// offeredPackages skips what the user has removed since.
+func offeredPackages() []string { return installedOf(rememberedPackages(), packageInstalledFn) }
 
 // runtimeContainers is what podman's removal waits on: any container not lerd's.
 func runtimeContainers(string) ([]string, error) {
@@ -203,4 +206,28 @@ func installLinuxPackages(names []string) error {
 	// Sets up the storage of a Podman that was only just installed.
 	_ = podman.RunSilent("system", "migrate")
 	return nil
+}
+
+// queryCommand asks for a package's state, nil where lerd cannot tell.
+func (h linuxHost) queryCommand(name string) []string {
+	switch h.family {
+	case "arch":
+		return []string{"pacman", "-Q", name}
+	case "debian":
+		// A removed package keeps its record while its config files stay.
+		return []string{"dpkg-query", "-W", "-f", "${db:Status-Status}", name}
+	case "fedora", "suse":
+		return []string{"rpm", "-q", name}
+	}
+	return nil
+}
+
+func linuxPackageInstalled(name string) bool {
+	h := thisLinux()
+	args := h.queryCommand(name)
+	if args == nil {
+		return true
+	}
+	out, err := exec.Command(args[0], args[1:]...).Output()
+	return err == nil && (h.family != "debian" || string(out) == "installed")
 }

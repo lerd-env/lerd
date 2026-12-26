@@ -109,3 +109,23 @@ func TestLinuxPackageRemovalNeverCascades(t *testing.T) {
 		t.Error("an atomic image takes no rpm -e")
 	}
 }
+
+// One the user already removed must not be listed, nor reported as still there.
+func TestAPackageThatIsGoneIsNotOffered(t *testing.T) {
+	toolHome(t)
+	was := packageInstalledFn
+	t.Cleanup(func() { packageInstalledFn = was })
+	packageInstalledFn = func(name string) bool { return name == "extra" }
+	rememberPackages([]neededPackage{enginePkg, extraPkg})
+	if got := offeredPackages(); !slices.Equal(got, []string{"extra"}) {
+		t.Errorf("offered %v, want only the one still installed", got)
+	}
+}
+
+func TestInstalledIsAskedOfEachPackageManager(t *testing.T) {
+	for family, want := range map[string]string{"arch": "pacman -Q nss", "debian": "dpkg-query -W -f ${db:Status-Status} nss", "fedora": "rpm -q nss", "suse": "rpm -q nss", "": ""} {
+		if got := strings.Join(linuxHost{family: family}.queryCommand("nss"), " "); got != want {
+			t.Errorf("%s: %q, want %q", family, got, want)
+		}
+	}
+}

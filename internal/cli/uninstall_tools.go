@@ -32,6 +32,9 @@ func miseInUse() bool {
 		return true
 	}
 	home, _ := os.UserHomeDir()
+	if slices.Contains(filepath.SplitList(os.Getenv("PATH")), filepath.Join(home, miseShims)) {
+		return true
+	}
 	for _, rc := range []string{".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile", ".config/fish/config.fish"} {
 		if b, err := os.ReadFile(filepath.Join(home, rc)); err == nil && strings.Contains(string(b), "mise activate") {
 			return true
@@ -87,6 +90,10 @@ func packagesFile() string { return filepath.Join(config.DataDir(), "installed-p
 func rememberedPackages() []string {
 	b, _ := os.ReadFile(packagesFile())
 	return strings.Fields(string(b))
+}
+
+func installedOf(names []string, installed func(string) bool) []string {
+	return slices.DeleteFunc(names, func(n string) bool { return !installed(n) })
 }
 
 func saveRememberedPackages(names []string) error {

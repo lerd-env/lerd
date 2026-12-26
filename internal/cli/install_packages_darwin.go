@@ -61,7 +61,7 @@ var brewHasFn = func(formula string) bool {
 // offeredPackages adds Homebrew's podman and container to the record: lerd put
 // them there before it kept one.
 func offeredPackages() []string {
-	names := rememberedPackages()
+	names := installedOf(rememberedPackages(), brewHasFn)
 	for _, f := range []string{"podman", "container"} {
 		if !slices.Contains(names, f) && brewHasFn(f) {
 			names = append(names, f)

@@ -43,6 +43,7 @@ func TestOnlyLerdsOwnMiseIsOffered(t *testing.T) {
 	if ownMise() != filepath.Join(home, ".local/bin/mise") {
 		t.Fatalf("lerd's own mise is %q", ownMise())
 	}
+	t.Setenv("PATH", "/usr/bin")
 	if miseInUse() {
 		t.Error("in use with nothing using it")
 	}
@@ -51,6 +52,20 @@ func TestOnlyLerdsOwnMiseIsOffered(t *testing.T) {
 	}
 	if !miseInUse() {
 		t.Error("a shell that loads mise does not count as using it")
+	}
+}
+
+// fish keeps PATH in its own variables, so no shell file mentions mise there.
+func TestMisesToolsOnPATHCountAsUsingIt(t *testing.T) {
+	home := toolHome(t)
+	shims := filepath.Join(home, miseShims)
+	t.Setenv("PATH", "/usr/bin"+string(os.PathListSeparator)+shims)
+	if !miseInUse() {
+		t.Error("mise's tools are on PATH and it does not count as using it")
+	}
+	t.Setenv("PATH", "/usr/bin"+string(os.PathListSeparator)+shims+"-old")
+	if miseInUse() {
+		t.Error("another folder counts as mise's")
 	}
 }
 
