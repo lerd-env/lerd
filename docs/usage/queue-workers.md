@@ -160,7 +160,7 @@ The lerd watcher daemon monitors `.env`, `composer.json`, `composer.lock`, and `
 
 This ensures queue workers and nginx stay in sync after deploys or PHP version changes without manual intervention.
 
-A site folder that is deleted and put back at the same path, as a fresh clone does, is watched again within thirty seconds, with no watcher restart.
+A site folder that is deleted and put back at the same path, as a fresh clone does, is watched again within thirty seconds, with no watcher restart, even while a worker started from the old folder is still running.
 
 ---
 
