@@ -89,8 +89,21 @@ func TestWatchSiteFilesFollowsARecreatedFolderStillHeldOpen(t *testing.T) {
 		close(stop)
 		<-done
 	})
-	// Give the watcher time to add the original folder.
-	time.Sleep(100 * time.Millisecond)
+	// Only an edit noticed in the original folder proves it is watched.
+	noticed := false
+	for deadline := time.Now().Add(3 * time.Second); !noticed && time.Now().Before(deadline); {
+		if err := os.WriteFile(filepath.Join(site, ".env"), []byte("A=0\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-changed:
+			noticed = true
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	if !noticed {
+		t.Fatal("an edit in the original folder was not noticed")
+	}
 
 	held, err := os.Open(site)
 	if err != nil {
@@ -99,6 +112,11 @@ func TestWatchSiteFilesFollowsARecreatedFolderStillHeldOpen(t *testing.T) {
 	t.Cleanup(func() { held.Close() })
 	if err := os.RemoveAll(site); err != nil {
 		t.Fatal(err)
+	}
+	// Let events from the first folder arrive before listening for the second's.
+	time.Sleep(100 * time.Millisecond)
+	for len(changed) > 0 {
+		<-changed
 	}
 	if err := os.Mkdir(site, 0o755); err != nil {
 		t.Fatal(err)

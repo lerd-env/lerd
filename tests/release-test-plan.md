@@ -939,8 +939,9 @@ The store's package layer sits under the definitions:
       what the sleeping services and workers held to their suspended count,
       `about … freed` on Linux and `freed in the VM` for the services on macOS,
       and the figure goes once they wake
-- [ ] Delete the site's folder and put it back at the same path, wait 30s, and
-      a `.env` change still restarts the queue, with no watcher restart
+- [ ] Delete the site's folder and put it back at the same path while a process
+      still runs in the old one, wait 30s, and a `.env` change still restarts the
+      queue, with no watcher restart
 - [ ] **Add worker** on the site page saves a project worker to `.lerd.yaml`
       and starts it beside the framework's, a name the site already has is
       refused, and its gear edits the command (restarting it) and removes it
