@@ -263,6 +263,9 @@ func runWorkerStart(name string, tuned map[string]string) error {
 	if err != nil {
 		return err
 	}
+	if site, ok := hostProxyWorktreeApp(cwd, name); ok {
+		return startHostProxyWorktreeServer(*site, cwd)
+	}
 	site, fw, phpVersion, err := resolveSiteAndFramework(cwd)
 	if err != nil {
 		return err
@@ -286,6 +289,9 @@ func runWorkerStop(name string) error {
 	if err != nil {
 		return err
 	}
+	if site, ok := hostProxyWorktreeApp(cwd, name); ok {
+		return WorkerStopForSite(site.Name, cwd, name)
+	}
 	site, fw, _, err := resolveSiteAndFramework(cwd)
 	if err != nil {
 		return err
@@ -300,6 +306,16 @@ func runWorkerStop(name string) error {
 	}
 	recordWorkerStopAt(site, cwd, name)
 	return nil
+}
+
+// hostProxyWorktreeApp returns the parent site when name is the dev server of
+// the host-proxy worktree at cwd, which no framework declares as a worker.
+func hostProxyWorktreeApp(cwd, name string) (*config.Site, bool) {
+	if name != hostProxyWorkerName {
+		return nil, false
+	}
+	site, ok := config.ParentSiteForWorktreeDir(cwd)
+	return site, ok && site.IsHostProxy()
 }
 
 func errUnknownWorker(fw *config.Framework, name string) error {

@@ -73,6 +73,10 @@ check "isolate again from main" bash -c "cd '$(wt "$i")' && lerd db:isolate --so
 check "7.33 an emptied .lerd.local.yaml is written back as plain YAML, not in braces" grep -qx 'db_isolated: true' "$(wt "$i")/.lerd.local.yaml"
 check "7.19 db:isolate --source <branch> clones from another isolated worktree" bash -c "cd '$(wt "$x")' && lerd db:isolate --source '$i' && grep -q '^DB_DATABASE=${db}_' .env"
 (cd "$(wt "$x")" && lerd db:share </dev/null >/dev/null 2>&1)
+# Each isolate or share restarts the worktree's Vite worker, and systemd allows
+# five starts in ten seconds unless lerd clears its counter first.
+vite_unit=$(systemctl --user list-units 'lerd-vite-*' --no-legend --plain | awk '{print $1}' | grep -m1 -- "$x")
+check "7.38 isolating and sharing three times in a row keeps the worktree's Vite worker running" bash -c "cd '$(wt "$x")' && for n in 1 2 3; do lerd db:isolate && lerd db:share || exit 1; done; systemctl --user is-active --quiet '$vite_unit'"
 orig_port=$(podman port "$dbc" 3306/tcp 2>/dev/null | head -1 | awk -F: '{print $NF}')
 check "lerd service port ${dbc#lerd-} 3317" lerd service port "${dbc#lerd-}" 3317
 # On the container runtime the env names lerd-mysql:3306 inside the network,
@@ -155,6 +159,8 @@ check "7.31 [partial] lerd env inside the worktree keeps the URL env_overrides g
 if [ "$scheme" = https ]; then
 	check "7.31 [partial] lerd unsecure moves an env_overrides value to http in the main checkout" bash -c "lerd unsecure >/dev/null 2>&1 && grep -qx 'VM_ASSET_URL=http://cdn.$host' .env"
 	check "7.31 [partial] and moves the worktree's env_overrides URL to http at once" grep -qx "APP_URL=http://app.vmo$tag.$host" "$(wt "vmo$tag")/.env"
+	(cd "$(wt "vmo$tag")" && lerd env:override APP_URL=http://localhost:8000 && lerd env) </dev/null >/dev/null 2>&1
+	check "7.31 [partial] a URL the worktree's own override file pins survives lerd secure and unsecure" bash -c "pinned() { grep -qx 'APP_URL=http://localhost:8000' '$(wt "vmo$tag")/.env'; }; pinned && lerd secure >/dev/null 2>&1 && pinned && lerd unsecure >/dev/null 2>&1 && pinned"
 	lerd secure </dev/null >/dev/null 2>&1
 fi
 lerd worktree remove --force "$(wt "vmo$tag")" </dev/null >/dev/null 2>&1

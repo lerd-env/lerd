@@ -229,10 +229,16 @@ func DBusDaemonReload() error {
 	return nil
 }
 
+// Seams so a test can stand in for systemd.
+var (
+	unitOp      = dbusUnitOp
+	resetFailed = DBusResetFailed
+)
+
 // DBusStartUnit starts a user unit via DBus and waits for the job to finish.
 func DBusStartUnit(name string) error {
-	_ = DBusResetFailed(name)
-	return dbusUnitOp("start", "start", name)
+	_ = resetFailed(name)
+	return unitOp("start", "start", name)
 }
 
 // DBusStopUnit stops a user unit via DBus.
@@ -261,9 +267,12 @@ func unitNotLoaded(err error) bool {
 	return false
 }
 
-// DBusRestartUnit restarts a user unit via DBus.
+// DBusRestartUnit restarts a user unit via DBus. The reset clears systemd's
+// start limit, which otherwise refuses the sixth restart in ten seconds and
+// leaves the unit failed.
 func DBusRestartUnit(name string) error {
-	return dbusUnitOp("restart", "restart", name)
+	_ = resetFailed(name)
+	return unitOp("restart", "restart", name)
 }
 
 // DBusResetFailed clears any "failed" state for the named unit so the next

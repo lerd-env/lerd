@@ -103,12 +103,18 @@ check_not "the queue is down" '^active$' systemctl --user is-active "lerd-queue-
 check_not "and the schedule with it" '^active$' systemctl --user is-active "lerd-schedule-$name"
 check "a site's workers sleep with one daemon-reload" one_reload_per_batch "$t"
 t=$(journal_now)
+wake_ms=$(( $(date +%s%N) / 1000000 ))
 curl -ks -o /dev/null "$url"
 check "6.8 hitting the site resumes them" wait_for 60 idle_logged "$t" resumed "$name"
+host=$(site_host "$DEMO_DIR")
+recent_cold_is() { curl -s -H 'X-Lerd-CSRF: 1' "http://127.0.0.1:7073/api/sites/$host/analytics?range=1h" | python3 -c 'import json,sys; want=sys.argv[2]=="true"; rows=[r for r in json.load(sys.stdin).get("recent",[]) if r["at_millis"]>=int(sys.argv[1])]; sys.exit(0 if any(r.get("cold") is want for r in rows) else 1)' "$1" "$2"; }
+check "6.73 the waking request is marked cold in Recent requests" wait_for 15 recent_cold_is "$wake_ms" true
 check "the queue is back" wait_for 30 unit_active "lerd-queue-$name"
 check "and the schedule" wait_for 30 unit_active "lerd-schedule-$name"
 check "they wake with one daemon-reload" one_reload_per_batch "$t"
+warm_ms=$(( $(date +%s%N) / 1000000 ))
 expect_200 "$url"
+check "6.73 the following request is warm" wait_for 15 recent_cold_is "$warm_ms" false
 check "lerd idle pin" lerd idle pin "$name"
 check_out "6.9 [partial] idle status reports the pinned site" "$name.*pin" bash -c 'lerd idle status | tr "\n" " "'
 check "lerd idle unpin" lerd idle unpin "$name"
@@ -172,6 +178,23 @@ check "6.67 [partial] a .env change that moves the cache restarts the queue" wai
 old_pid=$(queue_pid)
 sed -i "s/^CACHE_STORE=.*/CACHE_STORE=$store/" .env
 check "and moving it back restarts it again" wait_for 60 queue_replaced
+# A folder deleted and put back at the same path, as a fresh clone does, used
+# to lose its watch until the watcher restarted, also while a worker still runs
+# in the old one (the holder here). The rescan runs every 30s.
+lerd queue:stop </dev/null >/dev/null 2>&1
+(cd "$DEMO_DIR" && exec sleep 120) &
+holder=$!
+cd / && cp -a "$DEMO_DIR" "$DEMO_DIR.copy" && rm -rf "$DEMO_DIR" && mv "$DEMO_DIR.copy" "$DEMO_DIR" && cd "$DEMO_DIR" || exit 1
+lerd queue:start </dev/null >/dev/null 2>&1
+check "the queue runs from the recreated folder" wait_for 30 unit_active "$queue_unit"
+sleep 35
+old_pid=$(queue_pid)
+sed -i "s/^CACHE_STORE=.*/CACHE_STORE=$other/" .env
+check "6.71 a .env change in a recreated site folder still restarts the queue" wait_for 60 queue_replaced
+old_pid=$(queue_pid)
+sed -i "s/^CACHE_STORE=.*/CACHE_STORE=$store/" .env
+check "and moving it back restarts it again" wait_for 60 queue_replaced
+kill "$holder" 2>/dev/null
 
 check_out "6.25 [partial] queue:start's flags match its tune_command placeholders" '--tries' lerd queue:start --help
 check_out "6.26 [partial] a worker with a reload variant gets its reload toggle" 'reload' bash -c "cd '$wk' && lerd horizon:reload --help"

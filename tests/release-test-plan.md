@@ -862,6 +862,11 @@ The store's package layer sits under the definitions:
       page, then the dashboard already logged in, not its login form
 - [ ] Linux: with `/run/current-system/sw/bin` present, as on NixOS, `lerd worker
       start vite` writes it into the unit's `PATH` after `/usr/bin:/bin`
+- [ ] Delete the site's folder and put it back at the same path while a process
+      still runs in the old one, wait 30s, and a `.env` change still restarts the
+      queue, with no watcher restart
+- [ ] With idle-suspend on, the request that wakes an idle-suspended site is
+      marked cold in Recent requests and the following request is warm
 
 ---
 
@@ -958,6 +963,8 @@ lerd worktree add -b feat-x
       the first `Worktree added` line, never `detached-0000000`
 - [ ] On a site whose database name is 13 characters or longer, `lerd db:isolate`
       in a worktree with a long branch creates a schema of at most 63 characters
+- [ ] Linux: `lerd db:isolate` then `lerd db:share` three times in a row on a
+      worktree with Vite running, every command succeeds and Vite is still active
 
 ---
 
@@ -1057,6 +1064,10 @@ lerd worktree add -b feat-x
       address, not only over IPv6
 - [ ] `lerd start` starts its units one at a time: no more than two lerd units
       finish starting inside any 150 ms window in `journalctl --user`
+- [ ] After the disk under podman's image store filled up and got its space back,
+      `lerd rebuild` says a disk write had failed, retries once and builds the image
+- [ ] Ctrl+C partway through `lerd park` on a new directory leaves it unparked
+      and unlinks the sites it had linked; the watcher links nothing from it after
 
 ---
 
@@ -1726,6 +1737,9 @@ skipped rather than quietly passing it.
 - [ ] With `nginx.http_port: 18080`, `nginx.https_port: 18443` and no
       `com.lerd.port-forward-*` job, `lerd php:runtime native` moves nginx to the
       host without a password, and a site answers **200** on 18443
+- [ ] On the native runtime, `lerd php -r 'var_dump((bool) file_get_contents("https://www.ssl.com"));'`
+      prints `bool(true)`: the site's root is in the macOS keychain but not in
+      `/etc/ssl/cert.pem`
 
 ## Phase 15 — plugins
 
@@ -1933,6 +1947,17 @@ compiler skips Rails. The lane needs at least one guest with all four.
       default
 - [ ] `lerd install` while a dev server sleeps keeps its waking vhost
       (`grep _lerd/wake` on the vhost) instead of proxying to the stopped port
+- [ ] A worktree dev server stopped by hand stays down through a commit in the
+      worktree and a watcher restart
+- [ ] `lerd worker stop app` and `lerd worker start app` inside a host-proxy
+      worktree stop and start that worktree's dev server
+- [ ] A worktree added while the watcher is down gets its dev server after the
+      watcher comes back
+- [ ] A worktree removed with `git worktree remove` and added again at the same
+      path while the watcher is down gets its dev server after the watcher comes
+      back
+- [ ] A site unlinked and linked again gets its worktrees' dev servers back
+      after a watcher restart
 
 ## Sign-off
 

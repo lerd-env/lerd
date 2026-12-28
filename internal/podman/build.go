@@ -621,10 +621,7 @@ build:
 
 	buildArgs := fpmBuildArgs(imageName, canonicalHash, customHash, baseDigest, force)
 	buildArgs = append(buildArgs, "-f", cfPath, tmp)
-	cmd := execCommand(PodmanBin(), buildArgs...)
-	cmd.Stdout = w
-	cmd.Stderr = w
-	if err := cmd.Run(); err != nil {
+	if err := runImageBuild(buildArgs, w, w); err != nil {
 		return false, fmt.Errorf("building PHP %s image: %w", version, err)
 	}
 

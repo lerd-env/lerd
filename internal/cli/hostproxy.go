@@ -20,6 +20,7 @@ import (
 	"github.com/geodro/lerd/internal/linker"
 	"github.com/geodro/lerd/internal/platform"
 	"github.com/geodro/lerd/internal/podman"
+	"github.com/geodro/lerd/internal/services"
 	"github.com/geodro/lerd/internal/sitedoctor"
 	"github.com/geodro/lerd/internal/siteops"
 	"github.com/geodro/lerd/internal/webserver"
@@ -678,7 +679,36 @@ func StartHostProxyWorktreeServer(site config.Site, wtPath string) error {
 	if err := WorkerStartForSite(site.Name, wtPath, "", hostProxyWorkerName, w, false); err != nil {
 		return fmt.Errorf("starting worktree dev server: %w", err)
 	}
-	return nil
+	return gitpkg.MarkDevServerStarted(site.Path, wtPath)
+}
+
+// startHostProxyWorktreeServer is a seam so tests see the start without a unit.
+var startHostProxyWorktreeServer = StartHostProxyWorktreeServer
+
+// unitWrittenAt is a seam so tests date a unit without writing one.
+var unitWrittenAt = services.UnitWrittenAt
+
+// RestoreHostProxyWorktreeServer is StartHostProxyWorktreeServer for a reconcile:
+// it refreshes a running dev server and starts one lerd never started (a worktree
+// added while the watcher was down), leaving a stopped or crashed one down.
+func RestoreHostProxyWorktreeServer(site config.Site, wtPath string) error {
+	unit := WorkerUnitName(site.Name, wtPath, hostProxyWorkerName)
+	started := gitpkg.DevServerStarted(site.Path, wtPath)
+	if written := unitWrittenAt(unit); !started && !written.IsZero() {
+		if written.Before(gitpkg.WorktreeCreatedAt(site.Path, wtPath)) {
+			// Left by a removed worktree of the same name, whose checkout is gone.
+			_ = podman.StopUnit(unit)
+		} else if err := gitpkg.MarkDevServerStarted(site.Path, wtPath); err != nil {
+			return err
+		} else {
+			// A unit from before the mark existed means lerd already started it once.
+			started = true
+		}
+	}
+	if started && !unitIsActiveOrActivating(unit) {
+		return nil
+	}
+	return startHostProxyWorktreeServer(site, wtPath)
 }
 
 // startHostProxyWorker supervises the dev command for a host-proxy site as a

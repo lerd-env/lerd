@@ -136,6 +136,8 @@ Some projects are reported as skipped rather than registered:
   command run, which an unattended sweep should not do on its own. Run `lerd
   link` in the project to set it up, after which the watcher leaves it alone.
 
+Pressing Ctrl+C while `lerd park` is linking a directory it has not parked before undoes the park: the directory only goes on the parked list once its projects are linked, so it is left unparked and the watcher does not go on linking them, and the sites already linked are unlinked.
+
 Use `lerd unpark <dir>` to stop watching a directory and unlink its sites. The directory can be given however you reach it, through a symlinked home such as Bazzite's `/home` or in another case on a macOS volume.
 
 ---

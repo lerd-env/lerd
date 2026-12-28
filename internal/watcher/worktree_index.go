@@ -8,6 +8,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	gitpkg "github.com/geodro/lerd/internal/git"
+	"github.com/geodro/lerd/internal/reqstats"
 )
 
 // worktreeIndexInterval is how often the index re-detects worktrees. Worktrees
@@ -163,3 +164,6 @@ func (x *worktreeIndex) domainFor(site, branch string) string {
 	}
 	return ""
 }
+
+// statsKey is the request-store key of what the ref serves.
+func (r worktreeRef) statsKey() string { return reqstats.Key(r.Site, r.Branch) }

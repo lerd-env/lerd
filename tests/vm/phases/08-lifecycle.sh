@@ -100,6 +100,22 @@ expect_200 8.8 "$(site_url "$park/parkone")"
 check "lerd unpark" lerd unpark "$park"
 check_not "8.7 unpark unlinks them" 'parkone|parktwo' lerd sites
 
+# Ctrl+C partway through a park, sent to the whole group as a terminal does;
+# python restores the SIGINT a background job starts with ignored. A directory
+# left parked would get the rest linked by a watcher restart and a composer.json write.
+intr=$HOME/ParkIntr
+for i in $(seq 1 30); do mkdir -p "$intr/intr$i/public" && echo '{}' >"$intr/intr$i/composer.json" && echo "<?php echo 'ok';" >"$intr/intr$i/public/index.php"; done
+setsid python3 -c 'import os,signal,sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp("lerd", ["lerd","park",sys.argv[1]])' "$intr" </dev/null >/dev/null 2>&1 &
+intr_pid=$!
+for _ in $(seq 1 240); do lerd sites 2>/dev/null | grep -q 'intr[0-9]' && break; sleep 0.25; done
+kill -INT -- -"$intr_pid"
+wait "$intr_pid"
+systemctl --user restart lerd-watcher
+echo '{}' >"$intr/intr30/composer.json"
+check_not "8.49 an interrupted park leaves the directory unparked and none of its sites linked" 'intr[0-9]' bash -c 'sleep 15; lerd sites'
+lerd unpark "$intr" </dev/null >/dev/null 2>&1
+rm -rf "$intr"
+
 # Groups need a second site on the same database engine as demo.
 grp=$PROJECTS/grp
 if [ ! -d "$grp/vendor" ]; then
@@ -562,3 +578,41 @@ t=$(journal_now)
 lerd start </dev/null >/dev/null 2>&1
 check_out "8.45 lerd start brings units up one at a time, never a burst" 'starts=[1-9][0-9]* peak=[12]$' start_job_peak "$t"
 expect_200 "$url"
+# A disk that filled up under the image store keeps failing builds after the
+# space is back. The disk is a small XFS image on a tmpfs, never the guest's own.
+have mkfs.xfs || sudo apt-get install -y -qq xfsprogs >/dev/null 2>&1 || sudo dnf install -y -q xfsprogs >/dev/null 2>&1 || sudo pacman -S --noconfirm --needed xfsprogs >/dev/null 2>&1
+lw=/tmp/lerd-vm-lostwrite
+lw_conf=$lw/storage.conf
+lw_run=/run/user/$(id -u)/lerd-vm-lostwrite
+# lw_mount: every step must work, or the fill below would land on the guest's disk.
+lw_mount() {
+	mkdir -p "$lw/host" "$lw/disk" &&
+		sudo mount -t tmpfs -o size=200M,mode=1777 tmpfs "$lw/host" &&
+		truncate -s 1G "$lw/host/disk.raw" && mkfs.xfs -q "$lw/host/disk.raw" &&
+		sudo mount -o loop "$lw/host/disk.raw" "$lw/disk" && sudo chown "$(id -u)" "$lw/disk"
+}
+lw_unmount() {
+	local m
+	for m in "$lw/disk/storage/overlay" "$lw/disk" "$lw/host"; do
+		if mountpoint -q "$m"; then sudo umount "$m" || return 1; fi
+	done
+	rm -rf "$lw" "$lw_run"
+}
+if ! have mkfs.xfs; then
+	skip "8.48 a build recovers after a write to the image store's disk failed" "no mkfs.xfs on this guest"
+elif ! lw_mount; then
+	_fail "8.48 a build recovers after a write to the image store's disk failed" "could not mount the throwaway disk"
+	lw_unmount
+else
+	need_ccapp
+	printf '[storage]\ndriver = "overlay"\ngraphroot = "%s/disk/storage"\nrunroot = "%s"\n' "$lw" "$lw_run" >"$lw_conf"
+	# Podman only insists on the refused mount once a build here has worked with it.
+	CONTAINERS_STORAGE_CONF=$lw_conf podman build -q -t vm-lostwrite -f "$PROJECTS/ccapp/Containerfile.lerd" "$PROJECTS/ccapp"
+	sync -f "$lw/disk"
+	dd if=/dev/zero of="$lw/disk/junk" bs=1M count=400 status=none
+	sync
+	rm -f "$lw/disk/junk"
+	sudo mount -o remount,size=1200M "$lw/host"
+	check_out "8.48 a build recovers after a write to the image store's disk failed" 'retrying the build.*rebuilt-ok' env CONTAINERS_STORAGE_CONF="$lw_conf" bash -c "cd '$PROJECTS/ccapp' && lerd rebuild && echo rebuilt-ok"
+	lw_unmount
+fi

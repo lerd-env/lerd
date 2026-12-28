@@ -185,10 +185,7 @@ func buildFrankenPHPImage(version string, force bool, customExts, packages []str
 		args = append(args, "--no-cache")
 	}
 	args = append(args, "-f", cfPath, tmp)
-	cmd := execCommand(PodmanBin(), args...)
-	cmd.Stdout = w
-	cmd.Stderr = w
-	if err := cmd.Run(); err != nil {
+	if err := runImageBuild(args, w, w); err != nil {
 		return fmt.Errorf("building FrankenPHP PHP %s image: %w", version, err)
 	}
 	fmt.Fprintf(w, "  FrankenPHP PHP %s image built successfully.\n", version)

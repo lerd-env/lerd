@@ -1,6 +1,7 @@
 package watcher
 
 import (
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -23,18 +24,22 @@ var watchedSiteFiles = map[string]bool{
 	".tool-versions":   true,
 }
 
-// WatchSiteFiles monitors key config files in each site directory returned by
-// getSites. onChanged is called at most once per debounce period per site when
-// any of the watched files are written or replaced.
-func WatchSiteFiles(getSites func() []string, debounce time.Duration, onChanged func(sitePath string)) error {
+// siteFilesRescan is how often WatchSiteFiles looks for new site directories.
+var siteFilesRescan = 30 * time.Second
+
+// WatchSiteFiles watches key config files in each site getSites returns and
+// calls onChanged at most once per debounce period per site, until stop is
+// closed (a nil stop never closes).
+func WatchSiteFiles(getSites func() []string, debounce time.Duration, onChanged func(sitePath string), stop <-chan struct{}) error {
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
 		return err
 	}
 	defer w.Close()
 
-	// watched tracks directories already added to fsnotify.
-	watched := map[string]bool{}
+	// watched tracks directories already added to fsnotify, with the folder each
+	// path pointed at then.
+	watched := map[string]os.FileInfo{}
 
 	var mu sync.Mutex
 	// timers holds a pending debounce timer per site path.
@@ -43,14 +48,24 @@ func WatchSiteFiles(getSites func() []string, debounce time.Duration, onChanged 
 	fileToSite := map[string]string{}
 
 	addSite := func(sitePath string) {
-		if watched[sitePath] {
+		info, err := os.Stat(sitePath)
+		if err != nil {
 			return
+		}
+		if prev, ok := watched[sitePath]; ok {
+			// A worker still running in a deleted folder keeps it alive, so Linux
+			// never reports the delete; a different folder at the path is the sign.
+			if os.SameFile(prev, info) {
+				return
+			}
+			_ = w.Remove(sitePath)
+			delete(watched, sitePath)
 		}
 		if err := w.Add(sitePath); err != nil {
 			logger.Error("failed to watch site directory", "path", sitePath, "err", err)
 			return
 		}
-		watched[sitePath] = true
+		watched[sitePath] = info
 		logger.Debug("watching site directory", "path", sitePath)
 		for name := range watchedSiteFiles {
 			fileToSite[filepath.Join(sitePath, name)] = sitePath
@@ -61,11 +76,19 @@ func WatchSiteFiles(getSites func() []string, debounce time.Duration, onChanged 
 		addSite(s)
 	}
 
-	ticker := time.NewTicker(30 * time.Second)
+	ticker := time.NewTicker(siteFilesRescan)
 	defer ticker.Stop()
 
 	for {
 		select {
+		case <-stop:
+			mu.Lock()
+			for _, t := range timers {
+				t.Stop()
+			}
+			mu.Unlock()
+			return nil
+
 		case <-ticker.C:
 			for _, s := range getSites() {
 				addSite(s)
@@ -74,6 +97,13 @@ func WatchSiteFiles(getSites func() []string, debounce time.Duration, onChanged 
 		case event, ok := <-w.Events:
 			if !ok {
 				return nil
+			}
+			// A deleted or moved folder takes its watch with it; forget it so the
+			// next rescan watches the one put back at that path.
+			if _, ok := watched[event.Name]; ok && event.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
+				_ = w.Remove(event.Name)
+				delete(watched, event.Name)
+				continue
 			}
 			if event.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) == 0 {
 				continue

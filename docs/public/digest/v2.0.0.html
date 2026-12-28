@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lerd 2.0: PHP first and not only PHP, shared Linux machines, signed on every platform</title>
-<meta name="description" content="Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, signed releases on every platform, 2.0.1 and 2.0.2">
+<meta name="description" content="Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, signed releases on every platform, 2.0.1, 2.0.2 and 2.0.3">
 <meta name="theme-color" content="#ffffff">
 <script>
   // Blocked storage only loses the saved choice; the system's theme still applies.
@@ -22,7 +22,7 @@
 <meta property="og:site_name" content="Lerd">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="Lerd 2.0: PHP first and not only PHP, shared Linux machines, signed on every platform">
-<meta property="og:description" content="Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, signed releases on every platform, 2.0.1 and 2.0.2">
+<meta property="og:description" content="Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, signed releases on every platform, 2.0.1, 2.0.2 and 2.0.3">
 <meta property="og:url" content="https://lerd.sh/digest/v2.0.0.html">
 <meta property="og:image" content="https://lerd.sh/assets/digest/v2.0.0.png">
 <meta property="og:image:width" content="1280">
@@ -30,7 +30,7 @@
 <meta property="og:image:alt" content="Lerd v2.0.0 dev digest">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Lerd 2.0: PHP first and not only PHP, shared Linux machines, signed on every platform">
-<meta name="twitter:description" content="Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, signed releases on every platform, 2.0.1 and 2.0.2">
+<meta name="twitter:description" content="Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, signed releases on every platform, 2.0.1, 2.0.2 and 2.0.3">
 <meta name="twitter:image" content="https://lerd.sh/assets/digest/v2.0.0.png">
 <meta name="twitter:image:alt" content="Lerd v2.0.0 dev digest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -406,10 +406,10 @@
   "@context": "https://schema.org",
   "@type": "Article",
   "headline": "lerd v2.0.0 \u2014 dev digest",
-  "description": "Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, signed releases on every platform, 2.0.1 and 2.0.2",
+  "description": "Engineering digest for lerd v2.0: framework definitions for projects that are not PHP, worktree workers, several users on one Linux machine, idle-suspend on, a macOS network setup that leaves iCloud Private Relay alone, signed releases on every platform, 2.0.1, 2.0.2 and 2.0.3",
   "image": "https://lerd.sh/assets/digest/v2.0.0.png",
   "datePublished": "2026-12-07",
-  "dateModified": "2026-12-21",
+  "dateModified": "2026-12-28",
   "inLanguage": "en-US",
   "author": { "@type": "Organization", "name": "Lerd", "url": "https://github.com/lerd-env" },
   "publisher": {
@@ -455,10 +455,10 @@
   </div></header>
 
 <section class="hero"><div class="wrap">
-<div class="hero-kicker rise d1"><span class="dot"></span> ENGINEERING DIGEST <em>· 2026-11-19 → 2026-12-21</em></div>
+<div class="hero-kicker rise d1"><span class="dot"></span> ENGINEERING DIGEST <em>· 2026-11-19 → 2026-12-28</em></div>
 <h1 class="rise d2">v2.<em>0</em>.0</h1>
 <div class="sub rise d2">PHP first, and not only PHP</div>
-<p class="lede rise d3">I built lerd for PHP, and it stays that way. What changes in 2.0 is that <b>a framework definition can now describe a project that is not PHP</b>, so a NestJS, Django, Rails, Go or Rust app gets the same <code>.test</code> domain, workers, env wiring and idle-suspend a Laravel app does. Around that: worktrees run their own queues, <b>several people can share one Linux machine</b>, idle-suspend ships on, the macOS network setup no longer keeps iCloud Private Relay off, plugins can bring their own tunnel services, and <b>every platform's release is signed</b>. If you are coming from 1.39, read the migration notes first. A patch followed: <b>2.0.1</b> builds with Go 1.26.12 for five standard library advisories and fixes the bugs reported in the first week, and <b>2.0.2</b> refuses a domain that could carry a shell command and fixes the next round.</p>
+<p class="lede rise d3">I built lerd for PHP, and it stays that way. What changes in 2.0 is that <b>a framework definition can now describe a project that is not PHP</b>, so a NestJS, Django, Rails, Go or Rust app gets the same <code>.test</code> domain, workers, env wiring and idle-suspend a Laravel app does. Around that: worktrees run their own queues, <b>several people can share one Linux machine</b>, idle-suspend ships on, the macOS network setup no longer keeps iCloud Private Relay off, plugins can bring their own tunnel services, and <b>every platform's release is signed</b>. If you are coming from 1.39, read the migration notes first. A patch followed: <b>2.0.1</b> builds with Go 1.26.12 for five standard library advisories and fixes the bugs reported in the first week, <b>2.0.2</b> refuses a domain that could carry a shell command and fixes the next round, and <b>2.0.3</b> fixes the round after that.</p>
 </div></section>
 
 <nav class="pillnav">
@@ -474,6 +474,7 @@
 <a href="#fixes"><i>10</i> Fixes</a>
 <a href="#v201"><i>11</i> 2.0.1</a>
 <a href="#v202"><i>12</i> 2.0.2</a>
+<a href="#v203"><i>13</i> 2.0.3</a>
 </nav>
 
 <!-- ============ 01 NOT ONLY PHP ============ -->
@@ -719,10 +720,33 @@
 </div>
 </div></section>
 
+<!-- ============ 13 2.0.3 ============ -->
+<section id="v203" class="chapter fx"><div class="wrap">
+<div class="ch-head">
+<span class="ch-num">13</span>
+<h2>2.0.3</h2>
+<div class="ch-pills"><span class="pill fix">FIX</span></div>
+</div>
+<p class="ch-intro">A patch on 2026-12-28. The bugs reported since 2.0.2 shipped are fixed, laned again on Ubuntu, Fedora, Silverblue, Bazzite, Omarchy and Windows.</p>
+<div class="cards three">
+<div class="card"><div class="card-pills"><span class="pill fix">FIX</span></div><h4>Cold starts after a wake <a class="pr" href="https://github.com/lerd-env/lerd/pull/3162">#3162</a></h4><p>The request that woke an idle site was timed like any other, so <b>the wait for its workers skewed the timings</b>. It is marked cold now and left out, contributed by @MFTTT11.</p></div>
+<div class="card"><div class="card-pills"><span class="pill fix">FIX</span></div><h4>A stopped dev server stays stopped <a class="pr" href="https://github.com/lerd-env/lerd/pull/3160">#3160</a></h4><p>A worktree dev server stopped by hand <b>came back on the next commit or watcher restart</b>. It starts only when the worktree is created, contributed by @prabowosd.</p></div>
+<div class="card"><div class="card-pills"><span class="pill fix">FIX</span></div><h4>An interrupted park is undone <a class="pr" href="https://github.com/lerd-env/lerd/pull/3174">#3174</a></h4><p>Ctrl+C during <code>lerd park</code> left the folder parked, so <b>the watcher kept linking its projects</b>. It is parked only once its projects are linked.</p></div>
+</div>
+<div class="cards three">
+<div class="card"><div class="card-pills"><span class="pill fix">FIX</span></div><h4>Workers through quick restarts <a class="pr" href="https://github.com/lerd-env/lerd/pull/3165">#3165</a></h4><p>systemd refuses a sixth start within ten seconds, so isolating and sharing a worktree database a few times <b>left Vite or the queue stopped</b>. Lerd clears that counter first.</p></div>
+<div class="card"><div class="card-pills"><span class="pill fix">FIX</span></div><h4>A recreated folder is watched <a class="pr" href="https://github.com/lerd-env/lerd/pull/3165">#3165</a> <a class="pr" href="https://github.com/lerd-env/lerd/pull/3204">#3204</a></h4><p>A site folder deleted and cloned again lost its watch, so <b>a <code>.env</code> change no longer restarted the queue</b>. It is watched again within 30 seconds, even with a worker still in the old one.</p></div>
+<div class="card"><div class="card-pills"><span class="pill fix">FIX</span></div><h4>The macOS system roots <a class="pr" href="https://github.com/lerd-env/lerd/pull/3172">#3172</a></h4><p>Native PHP read the roots macOS leaves behind in <code>/etc/ssl/cert.pem</code>, so <b>a newer root failed as self-signed</b>. It reads the system roots keychain, contributed by @imssurya.</p></div>
+</div>
+<div class="cards three">
+<div class="card"><div class="card-pills"><span class="pill fix">FIX</span></div><h4>Builds after a full disk <a class="pr" href="https://github.com/lerd-env/lerd/pull/3153">#3153</a></h4><p>Once a write to the image disk failed, <b>every build stopped with "input/output error"</b> even with space back. Lerd flushes the disk and retries once, inside the Podman Machine on macOS.</p></div>
+</div>
+</div></section>
+
 <section class="get">
   <div class="foot-grid">
     <div>
-      <h2>Get v2.0.2 <span>or update.</span></h2>
+      <h2>Get v2.0.3 <span>or update.</span></h2>
       <p class="fn">Install it with the one-line script, or run <code>lerd update</code> if Lerd is already set up. The full
       list of changes is in the <a href="https://lerd.sh/changelog">changelog</a>.</p>
     </div>
@@ -733,7 +757,7 @@
     </div>
   </div>
   <div class="foot-end">
-    <span>lerd v2.0.0 · 2026-12-21 · <a href="/digest/v1.39.0.html">← v1.39.0 digest</a></span>
+    <span>lerd v2.0.0 · 2026-12-28 · <a href="/digest/v1.39.0.html">← v1.39.0 digest</a></span>
     <span><a href="https://github.com/lerd-env/lerd/compare/v1.39.0...v2.0.0">v1.39.0…v2.0.0</a> · <a href="https://lerd.sh/">docs</a> · <a href="https://github.com/lerd-env/lerd">github</a></span>
   </div>
 </section>
