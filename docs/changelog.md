@@ -7,6 +7,22 @@ Lerd uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [2.0.3] - 2026-12-28
+
+A patch for the 2.0 line with the fixes found since 2.0.2 shipped.
+
+### Fixed
+
+- **A request that wakes an idle site counts as a cold start** (#3162). The first request after idle-suspend brought a site back was timed as a normal one, so the wait for its workers and services skewed the site's timings. It is now marked cold in Recent requests and left out of the timing, and the request after it is warm, contributed by @MFTTT11.
+- **A host-proxy worktree's dev server starts only when the worktree is created** (#3160). A dev server stopped by hand came back on the next commit in the worktree or watcher restart. A worktree added while the watcher was down now gets its server once the watcher is back, and `lerd worker start app` and `lerd worker stop app` inside a host-proxy worktree start and stop that worktree's server, contributed by @prabowosd.
+- **An interrupted `lerd park` is undone** (#3174). Ctrl+C during park left the directory on the parked list, so the watcher went on linking its projects the next time it started. The directory is now parked only once its projects are linked, and an interrupt takes back what that run linked.
+- **A worker keeps running through many quick restarts** (#3165). systemd refuses a sixth start of a unit within ten seconds, so isolating and sharing a worktree's database a few times in a row left Vite or the queue stopped. lerd now clears that counter before each restart it asks for.
+- **A site folder deleted and put back is watched again** (#3165, #3204). Recreating a site's folder at the same path, as a fresh clone does, lost its file watch until the watcher restarted, so a `.env` change no longer restarted the queue. The watcher now picks it back up within 30 seconds, even while a worker started from the old folder is still running.
+- **Native PHP on macOS trusts the system's current roots** (#3172). It read its roots from `/etc/ssl/cert.pem`, which macOS leaves years behind, so a host whose certificate ends in a newer root failed with a self-signed certificate error in PHP while Safari and curl accepted it. The bundle now comes from the macOS system roots keychain, contributed by @imssurya.
+- **Image builds recover after a failed disk write** (#3153). Once a write to the disk holding podman's images failed, usually because it filled up, every build stopped with "input/output error" even after the space was back. lerd now flushes the disk when a build fails, inside the Podman Machine on macOS, and retries once; if it still fails, the error says to free up space and restart.
+
+---
+
 ## [2.0.2] - 2026-12-21
 
 A patch for the 2.0 line: domains that could carry a shell command are refused, and the fixes found since 2.0.1 shipped.
