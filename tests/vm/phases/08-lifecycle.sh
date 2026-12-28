@@ -100,10 +100,9 @@ expect_200 8.8 "$(site_url "$park/parkone")"
 check "lerd unpark" lerd unpark "$park"
 check_not "8.7 unpark unlinks them" 'parkone|parktwo' lerd sites
 
-# Ctrl+C partway through a park, sent to the whole group as a terminal does.
-# A background job starts with SIGINT ignored, so python puts the default back.
-# After it, a watcher restart and a composer.json write would link the rest if
-# the directory were still parked.
+# Ctrl+C partway through a park, sent to the whole group as a terminal does;
+# python restores the SIGINT a background job starts with ignored. A directory
+# left parked would get the rest linked by a watcher restart and a composer.json write.
 intr=$HOME/ParkIntr
 for i in $(seq 1 30); do mkdir -p "$intr/intr$i/public" && echo '{}' >"$intr/intr$i/composer.json" && echo "<?php echo 'ok';" >"$intr/intr$i/public/index.php"; done
 setsid python3 -c 'import os,signal,sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp("lerd", ["lerd","park",sys.argv[1]])' "$intr" </dev/null >/dev/null 2>&1 &
