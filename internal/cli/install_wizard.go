@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
@@ -229,12 +230,17 @@ func readWizardFacts(dnsFlag string, portsGiven bool) wizardFacts {
 	return f
 }
 
+// wizardStoreWork lets a test wait for a store fetch the wizard stopped waiting for.
+var wizardStoreWork sync.WaitGroup
+
 // wizardPresets returns the default services and the databases that stand in for
 // one of them. A store that does not answer in time leaves what an earlier
 // install cached, and nothing on a machine that never reached it.
 func wizardPresets() []config.PresetMeta {
 	found := make(chan []config.PresetMeta, 1)
+	wizardStoreWork.Add(1)
 	go func() {
+		defer wizardStoreWork.Done()
 		if err := store.NewServiceClient().RefreshDefaultPresets(true); err != nil && !config.DefaultPresetsCached() {
 			found <- nil
 			return

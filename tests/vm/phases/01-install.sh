@@ -203,6 +203,7 @@ if need_pyte; then
 	mv "$record" "$record.aside"
 	# One Enter, as a person presses it: more typed while the questions load answer them all.
 	check_out "1.25 a first install greets and asks everything up front" 'Which database.*MariaDB.*None for now' env TUI_CMD=install bash -c "$(declare -f tui_screen); tui_screen 100 30 'wait:press enter to begin' 'keys:\r' 'wait:Which database' sleep:1"
+	check_out "1.25 a store out of reach still asks, from the services saved before" 'Which database.*MariaDB.*None for now' env LERD_SERVICES_BASE_URL=http://10.255.255.1 TUI_CMD=install bash -c "$(declare -f tui_screen); tui_screen 100 30 'wait:press enter to begin' 'keys:\r' 'wait:Which database' sleep:1"
 	check "1.25 and quitting there changes nothing" test ! -e "$record"
 	mv "$record.aside" "$record"
 else

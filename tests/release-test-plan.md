@@ -338,6 +338,8 @@ Then the ways in that are not a terminal:
       pages, and shows only what applies: the dump tool follows the database,
       other ports come up when 80 is taken. The password is asked once, by
       sudo itself, and a wrong one leads back to the page
+- [ ] With the service store out of reach, a first install after an earlier one
+      still asks which database, from the services that earlier install saved
 - [ ] The picked database and services run when it ends, and the others are not
       installed
 - [ ] On a Mac without `install.sh` it also asks where PHP and the services run
