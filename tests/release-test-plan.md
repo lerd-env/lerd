@@ -610,6 +610,10 @@ left there is where resolved fails over after one dropped upstream query:
       **https → 200**, and `php:ondemand off` puts `pm = dynamic` back
 - [ ] The MCP `runtime` tool's `trust_host_ca` reports the setting, and its
       `mode: off` saves it and rebuilds the PHP images
+- [ ] `DB_CONNECTION=other lerd php -r …` in a site whose `.env` sets another
+      value warns on stderr naming the variable and not its value, and with
+      `LERD_PASSTHROUGH_ENV=DB_CONNECTION` the value arrives and nothing is said;
+      a command run from a subfolder of the project warns the same
 
 ---
 

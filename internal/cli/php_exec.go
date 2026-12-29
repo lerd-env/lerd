@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
+	"github.com/geodro/lerd/internal/envpass"
 	"github.com/geodro/lerd/internal/execguard"
 	"github.com/geodro/lerd/internal/logcolor"
 	phpDet "github.com/geodro/lerd/internal/php"
@@ -214,10 +215,23 @@ func RunPHPVersionCaptureEnv(cwd, version string, args []string, extraEnv []stri
 	}
 	cmdArgs := append(execFlags, "-w", cwd)
 	cmdArgs = append(cmdArgs, containerExecEnvArgs(cwd)...)
+	script := ""
+	if i := phpScriptArgIndex(args); i >= 0 && i < len(args) {
+		script = args[i]
+	}
+	// The script can belong to another project than cwd, whose own
+	// env_passthrough then counts as well.
+	envDir := envpass.EnvDir(cwd, script)
+	if envDir != cwd {
+		cmdArgs = append(cmdArgs, envpass.Args(envDir, os.Environ())...)
+	}
 	// extraEnv is applied last so an explicit caller like `lerd profile run`
 	// wins over the shared environment.
 	for _, e := range append(instEnv, extraEnv...) {
 		cmdArgs = append(cmdArgs, "--env", e)
+	}
+	if !infoOnly {
+		warnDroppedEnv(envDir, container, cmdArgs)
 	}
 	cmdArgs = append(cmdArgs, container, "php")
 	cmdArgs = append(cmdArgs, args...)

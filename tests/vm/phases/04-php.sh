@@ -155,6 +155,14 @@ check_out "4.21 [partial] lerd fetch names built versions nothing serves and poi
 lerd isolate 8.4 </dev/null >/dev/null 2>&1
 expect_200 "$url"
 
+# Podman passes no host environment, so an override of .env is named on stderr.
+seen='var_dump(getenv("DB_CONNECTION"));'
+check_out "4.49 a shell override that stays behind is named with the way to pass it" 'not passed to the container.*DB_CONNECTION' bash -c "cd '$DEMO_DIR' && DB_CONNECTION=lerdvm lerd php -r '$seen' 2>&1"
+check_out "4.49 a command run from a subfolder names it too" 'not passed to the container.*DB_CONNECTION' bash -c "cd '$DEMO_DIR/app' && DB_CONNECTION=lerdvm lerd php -r '$seen' 2>&1"
+check_out "4.49 a script run from outside its project names it too" 'not passed to the container.*DB_CONNECTION' bash -c "cd '$PROJECTS' && DB_CONNECTION=lerdvm lerd php '$DEMO_DIR/artisan' --version 2>&1"
+check_out "4.49 LERD_PASSTHROUGH_ENV passes it" '"lerdvm"' bash -c "cd '$DEMO_DIR' && LERD_PASSTHROUGH_ENV=DB_CONNECTION DB_CONNECTION=lerdvm lerd php -r '$seen' 2>&1"
+check_not "4.49 and then nothing is said" 'not passed to the container' bash -c "cd '$DEMO_DIR' && LERD_PASSTHROUGH_ENV=DB_CONNECTION DB_CONNECTION=lerdvm lerd php -r '$seen' 2>&1"
+
 # env_provider. phpsite and envsite, both on 8.4 so one FPM container serves
 # them, give LERD_VM_SHARED different values; demo's queue worker covers the
 # worker channel. The provider is a script, so rotating it needs no re-approval.

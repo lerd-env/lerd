@@ -121,6 +121,15 @@ env_passthrough:
 
 Both sources are merged. Forwarding applies to the commands you invoke yourself, `lerd php`, framework console commands, composer, tests, tinker, `lerd shell`, and the MCP exec tools. Web requests served by PHP-FPM and long-running workers are not covered; their environment belongs in the site's `.env`.
 
+A variable that is not named stays behind, and lerd says so. When your shell sets a variable the project's `.env` gives another value, as in `DB_CONNECTION=sqlite php artisan migrate`, the command still runs on the `.env` value, after a warning on stderr that names the variable and how to pass it:
+
+```
+[WARN] set in your shell but not passed to the container, so .env applies: DB_CONNECTION
+       To pass it, put LERD_PASSTHROUGH_ENV=DB_CONNECTION in front of the command, or list it under env_passthrough in .lerd.yaml
+```
+
+Only names are printed, never values. Names already in `LERD_PASSTHROUGH_ENV` are kept in the suggested line, and the `.env` compared is the one of the project the script belongs to, so `php ../artisan` from a subfolder and `php ~/shop/artisan` from anywhere are covered too. The [native runtime](../features/native-runtime.md) runs PHP on the host, so it sees your shell's variables and has nothing to warn about.
+
 Passthrough hands each value to `podman exec`, and podman keeps the exec's process spec, values included, in its container storage under `~/.local/share/containers` for as long as the command runs. For a secrets manager whose point is that values never touch disk, use `env_provider` instead.
 
 ### Keeping secrets off disk: env_provider

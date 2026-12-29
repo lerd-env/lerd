@@ -49,19 +49,25 @@ func Args(dir string, environ []string) []string {
 }
 
 // Patterns collects the requested name patterns from both sources: the
-// provider contract in environ, and env_passthrough in the project's
-// .lerd.yaml for people whose provider is direnv or a shell function and who
-// have no wrapper command to carry the variable.
+// provider contract in environ, and env_passthrough in the .lerd.yaml of the
+// project dir belongs to, for a provider with no wrapper command.
 func Patterns(dir string, environ []string) []string {
+	out := requested(environ)
+	if dir == "" {
+		return out
+	}
+	if cfg, err := config.LoadProjectConfig(EnvDir(dir, "")); err == nil && cfg != nil {
+		out = append(out, cfg.EnvPassthrough...)
+	}
+	return out
+}
+
+// requested is the list the provider contract in environ carries.
+func requested(environ []string) []string {
 	var out []string
 	for _, e := range environ {
 		if k, v, ok := strings.Cut(e, "="); ok && k == EnvVar {
 			out = append(out, splitList(v)...)
-		}
-	}
-	if dir != "" {
-		if cfg, err := config.LoadProjectConfig(dir); err == nil && cfg != nil {
-			out = append(out, cfg.EnvPassthrough...)
 		}
 	}
 	return out
