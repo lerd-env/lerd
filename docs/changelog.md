@@ -11,13 +11,15 @@ Lerd uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 One checkout can now run as several sites, and the apps of a monorepo can be linked as one project. An instance is the same code on its own domain, with its own database, values and workers, beside the app itself. A project puts one app on the main domain and the others on names under it, and lets them name each other's addresses.
 
-`lerd install` is now a guided setup that asks everything up front and then shows its progress, and the default services come from the service store like every other one. On macOS, services can run in Apple containers, where stopping one hands its memory straight back. The dashboard adds, edits and removes a site's own workers, and the lerd guide reaches every assistant as a skill instead of filling its instructions file.
+Lerd can hand back more memory. On a macOS install with native PHP, services can opt into Apple containers, each in its own small VM, so a service that goes to sleep gives its memory back to macOS, and the Podman Machine can stay stopped while nothing needs it. Idle PHP-FPM pools can drop their children, off by default, and the dashboard shows how much memory idle-suspend has freed.
 
-nginx moves to other ports with one command, `lerd service exec` runs a command in a service's container, and the dashboard shows how much memory idle-suspend has freed. Lerd ships the Laravel CLI in place of the `laravel/installer` package.
+Updating changes a few things by itself. The default services now come from the service store like every other one, so a fix to one no longer waits for a release. The Laravel CLI takes the place of the `laravel/installer` package, which you can then remove by hand. Assistants set up for lerd get its guide as a skill instead of a block in their instructions file, and linking now says when a site leaves a database server of its own instead of moving it to an empty one without a word.
 
-The MCP server catches up with the CLI. An assistant can now install and pick the language runtimes a framework declares, report and apply PHP, Node, nginx and host tool updates, turn on trust for the host's root CAs, point a project at an external server, read a compiled dev server's build output and see why a plugin failed.
+A first `lerd install` is now a guided setup. It asks everything up front on a few short pages, shows its progress, and installs the database and services you pick in the same run, and after an uninstall that kept your data the same choices come back already picked. nginx moves to other ports with one command, and a first install offers them when something else holds 80 or 443.
 
-External servers now cover redis, Meilisearch and mail as well as databases, and any database can go on the snapshot schedule by itself, with or without a site. lerd-ui records resource history in the background and the Resources card charts it. Plugins can run long-lived processes lerd supervises and take over the caught-mail notification. Idle PHP-FPM pools can drop their children, and on macOS native the Podman Machine can stay stopped while nothing needs it.
+The dashboard adds, edits and removes a site's own workers, and lerd-ui records resource history in the background for the Resources card to chart. `lerd service exec` runs a command in a service's container. External servers now cover redis, Meilisearch and mail as well as databases, and any database can go on the snapshot schedule by itself, with or without a site.
+
+The MCP server gains tools to install and pick the language runtimes a framework declares, report and apply PHP, Node, nginx and host tool updates, turn on trust for the host's root CAs, point a project at an external server, read a compiled dev server's build output and see why a plugin failed. Plugins can run long-lived processes lerd supervises, take over the caught-mail notification and save a file from their data folder.
 
 ### Added
 
