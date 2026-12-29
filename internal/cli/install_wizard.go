@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/geodro/lerd/internal/config"
@@ -144,7 +145,7 @@ func (f wizardFacts) choices(a installui.Answers) installChoices {
 
 // defaultStoreWait bounds how long the questions wait for the service store. An
 // install without network goes on without the services pages.
-const defaultStoreWait = 10 * time.Second
+var defaultStoreWait = 10 * time.Second
 
 func readWizardFacts(dnsFlag string, portsGiven bool) wizardFacts {
 	_, err := os.Stat(config.GlobalConfigFile())
@@ -229,11 +230,17 @@ func readWizardFacts(dnsFlag string, portsGiven bool) wizardFacts {
 	return f
 }
 
+// wizardStoreWork lets a test wait for a store fetch the wizard stopped waiting for.
+var wizardStoreWork sync.WaitGroup
+
 // wizardPresets returns the default services and the databases that stand in for
-// one of them, or nothing when the store does not answer in time.
+// one of them. A store that does not answer in time leaves what an earlier
+// install cached, and nothing on a machine that never reached it.
 func wizardPresets() []config.PresetMeta {
 	found := make(chan []config.PresetMeta, 1)
+	wizardStoreWork.Add(1)
 	go func() {
+		defer wizardStoreWork.Done()
 		if err := store.NewServiceClient().RefreshDefaultPresets(true); err != nil && !config.DefaultPresetsCached() {
 			found <- nil
 			return
@@ -243,31 +250,43 @@ func wizardPresets() []config.PresetMeta {
 			found <- nil
 			return
 		}
-		defaults := config.DefaultPresetNames()
-		var out []config.PresetMeta
-		for _, p := range all {
-			switch {
-			case serviceops.ServiceInstalled(p.Name): // by a first try that stopped later on
-				continue
-			case slices.Contains(defaults, p.Name):
-			case isDatabase(p) && p.EnvRole != "" && slices.Contains(defaults, p.EnvRole):
-				// Cached too, for the tools it brings.
-				if _, err := config.EnsurePreset(p.Name); err != nil {
-					continue
-				}
-			default:
-				continue
-			}
-			out = append(out, p)
-		}
-		found <- out
+		found <- pickWizardPresets(all, true)
 	}()
 	select {
 	case p := <-found:
 		return p
 	case <-time.After(defaultStoreWait):
-		return nil
+		if !config.DefaultPresetsCached() {
+			return nil
+		}
+		all, _ := config.ListPresets()
+		return pickWizardPresets(all, false)
 	}
+}
+
+// pickWizardPresets keeps the defaults and the databases standing in for one.
+// A stand-in from the store index is cached first, for the tools it brings.
+func pickWizardPresets(all []config.PresetMeta, cacheStandIns bool) []config.PresetMeta {
+	defaults := config.DefaultPresetNames()
+	var out []config.PresetMeta
+	for _, p := range all {
+		switch {
+		case serviceops.ServiceInstalled(p.Name): // by a first try that stopped later on
+			continue
+		case slices.Contains(defaults, p.Name):
+		case isDatabase(p) && p.EnvRole != "" && slices.Contains(defaults, p.EnvRole):
+			if !cacheStandIns {
+				break
+			}
+			if _, err := config.EnsurePreset(p.Name); err != nil {
+				continue
+			}
+		default:
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 // databaseInstalled reports a database service of any kind, add-ons included.

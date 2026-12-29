@@ -358,6 +358,8 @@ Then the ways in that are not a terminal:
       container, `lerd install` asks where PHP and the services run with the saved
       answers picked, and Enter brings container back without Podman. A Lerd disk
       image left open does not hide the desktop app question
+- [ ] With the service store out of reach, a first install after an earlier one
+      still asks which database, from the services that earlier install saved
 
 ---
 
