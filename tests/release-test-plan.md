@@ -1636,8 +1636,6 @@ install with real sites survives the jump.
 - [ ] `lerd status` shows the update notice
 - [ ] `lerd whatsnew` lists the changes between N-1 and the RC
 - [ ] `lerd update` upgrades after confirmation, without needing a reinstall
-- [ ] At a terminal the update shows the full-screen progress, asks nothing
-      once it runs and ends on "Lerd is updated to" the new version
 - [ ] Config, sites, services and databases all survive untouched
 - [ ] **https → 200 immediately after the upgrade, before any manual repair**
 - [ ] Any migration the release needs runs automatically or is clearly announced
@@ -1672,6 +1670,8 @@ Repeat the upgrade leg on the packaging lanes:
 - [ ] The upgrade prints no "port already in use" warning for ports lerd itself
       holds (on macOS, the launchd port-forward jobs on 80/443)
 - [ ] The release `lerd update` moved to carries its update marker
+- [ ] At a terminal the update shows the full-screen progress, asks nothing
+      once it runs and ends on "Lerd is updated to" the new version
 
 ---
 

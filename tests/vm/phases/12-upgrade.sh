@@ -8,7 +8,7 @@ source "$(dirname "$0")/../lib.sh"
 # Without an older release installed first, the build under test is already the
 # newest and there is nothing to upgrade or roll back; the release runs it with one.
 if [ -z "${FROM_VERSION:-}" ]; then
-	for i in 12.1 12.2 12.3 12.4 12.5 12.6 12.7 12.8 12.9 12.10 12.11 12.12 12.23 12.24; do skip "$i" "needs FROM_VERSION, an older release to upgrade from"; done
+	for i in 12.1 12.2 12.3 12.4 12.5 12.6 12.7 12.8 12.9 12.10 12.11 12.12 12.23 12.24 12.25; do skip "$i" "needs FROM_VERSION, an older release to upgrade from"; done
 	exit 0
 fi
 
@@ -75,7 +75,7 @@ marker="update-$os-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').txt"
 check "12.24 the release lerd update moved to carries $marker" curl -fsSIL -o /dev/null "https://github.com/lerd-env/lerd/releases/download/v$after/$marker"
 # Every check below judges an upgrade; with none there is nothing to judge.
 if [ "$after" = "$before" ]; then
-	for i in 12.5 12.6 12.7 12.8 12.9 12.10 12.11 12.12; do _fail "$i" "no upgrade happened (still $before); LERD_CHANNEL=beta upgrades to a pre-release"; done
+	for i in 12.5 12.6 12.7 12.8 12.9 12.10 12.11 12.12 12.25; do _fail "$i" "no upgrade happened (still $before); LERD_CHANNEL=beta upgrades to a pre-release"; done
 	reinstall_candidate
 	exit 1
 fi
@@ -89,7 +89,16 @@ check_not "12.23 the upgrade warns of no port conflict with lerd's own listeners
 check "lerd update --rollback" bash -c 'yes | lerd update --rollback'
 check_out "12.11 rollback reverts to N-1" "$before" lerd --version
 expect_200 "$site_url"
-check "lerd update again" bash -c "yes | lerd update $flag"
+# The new version draws the screen, and 2.1.0-beta.4 is the first that does.
+if [ "$(printf '%s\n' "${after/-/\~}" '2.1.0~beta.4' | sort -V | head -1)" != '2.1.0~beta.4' ]; then
+	skip "12.25 at a terminal the update runs full screen" "$after is older than the update screen"
+	check "lerd update again" bash -c "yes | lerd update $flag"
+elif need_pyte; then
+	check_out "12.25 at a terminal the update runs full screen and ends on the new version" "Lerd is updated to v$after" env TUI_WAIT=600 TUI_CMD="update $flag" bash -c "$(declare -f tui_screen); tui_screen 100 40 'wait:Update to' 'keys:\r' 'until:[0-9]+%:\r' 'wait:Lerd is updated to' sleep:1"
+else
+	_fail "12.25 at a terminal the update runs full screen" "no python3-pyte to replay the screen"
+	check "lerd update again" bash -c "yes | lerd update $flag"
+fi
 check_out "12.12 update again returns to the new version" "$after" lerd --version
 expect_200 "$site_url"
 if [ "$flag" = --beta ]; then
