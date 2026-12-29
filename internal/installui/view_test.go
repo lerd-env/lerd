@@ -177,3 +177,19 @@ func TestTheFinishHintsSayWhatTheKeysDo(t *testing.T) {
 		t.Error("the uninstall finish does not say enter closes")
 	}
 }
+
+// Someone updating has their sites already.
+func TestAnUpdateNamesItsVersionNotTheFirstSite(t *testing.T) {
+	update := Wording{Tagline: "updating to v9.9.9", Done: "Lerd is updated to v9.9.9"}
+	for _, details := range []bool{false, true} {
+		m := at("done")
+		m.w, m.h, m.open = 120, 45, details
+		if !shows(m, "First site") {
+			t.Errorf("details %v: an install lost the hint", details)
+		}
+		m.s.opts.Wording = &update
+		if shows(m, "First site") || !shows(m, update.Done) {
+			t.Errorf("details %v: wrong finish for an update", details)
+		}
+	}
+}

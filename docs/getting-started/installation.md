@@ -77,7 +77,7 @@ Then a progress bar shows the phases it goes through and what it is doing right 
 - A problem the install can live with is marked ⚠ and listed at the end. One it cannot stops it, shows the reason, and **enter** tries again.
 - When it is done you can open the dashboard, in the desktop app if you have it and in the browser otherwise, or close.
 
-What it printed is kept in `~/.local/share/lerd/install.log`, including the full output of each image build. In a pipe, a script or with `TERM=dumb` the install prints plain lines instead, as do `lerd update` and `--unattended`.
+What it printed is kept in `~/.local/share/lerd/install.log`, including the full output of each image build. In a pipe, a script or with `TERM=dumb` the install prints plain lines instead, as does `--unattended`.
 
 The downloaded tools are pinned to explicit versions, so a fresh install always gets the same Composer, mise and Laravel CLI regardless of what upstream shipped that day. The pins live in a small manifest published in the lerd repository: the binary fetches it before downloading and falls back to its embedded copy when offline, so a broken pin can be fixed for every install without waiting for a release. Downloads retry transient network and server errors with a short backoff, and a stalled transfer is cancelled and retried instead of hanging, so a momentary CDN hiccup doesn't abort the install. Already-installed tools are never touched by an upgrade; `lerd status` shows their versions and `lerd tools:update` brings them to the current pins when you want that. That includes the mise lerd installs as the Node manager when the host has none; a mise you installed yourself stays yours, and lerd never lists or replaces it.
 
@@ -183,6 +183,8 @@ lerd update
 ```
 
 Fetches the latest release from GitHub, downloads the binary for your architecture, and atomically replaces the running binary. No restart needed.
+
+At a terminal it shows what is new and asks before it starts. Then the same full-screen view as the install shows the progress. Your saved choices stay, so it only asks about something new, before anything runs, and `sudo` asks for your password first if a step needs it. In a script or a pipe it prints plain lines.
 
 It also fetches a one-line file attached to every release, `update-linux-amd64.txt`, `update-darwin-arm64.txt`, `update-wsl-amd64.txt` and so on depending on where it runs and the CPU, and the installer fetches `install-wsl-amd64.txt` or `install-wsl-arm64.txt` when it runs under WSL. Nothing about you or your machine is sent; the GitHub download counts of those files are only how lerd tells updates apart from new installs, and WSL apart from native Linux, since they all download the same archives. Homebrew fetches none of them, so a `brew upgrade` counts as an install.
 

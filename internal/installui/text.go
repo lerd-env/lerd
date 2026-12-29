@@ -139,8 +139,11 @@ func (m model) title() string {
 	return bold(fg(brand, "LERD")) + fg(muted, "  "+m.s.words().Tagline)
 }
 
-func (m model) firstSite() string {
-	return fg(muted, "First site  ") + bold(fg(bright, "cd your-project && lerd link"))
+func (m model) firstSite() []string {
+	if !m.s.words().FirstSite {
+		return nil
+	}
+	return []string{fg(muted, "First site  ") + bold(fg(bright, "cd your-project && lerd link"))}
 }
 
 // gone is the finish screen of a run that took Lerd away: what is still there,
@@ -190,7 +193,7 @@ func (m model) text(w, h int) []string {
 			return m.gone(w, h, all, ready)
 		}
 		url := []string{fg(muted, "Dashboard   ") + fg(pink, m.url)}
-		first := []string{m.firstSite()}
+		first := m.firstSite()
 		b := m.buttons()
 		if len(warn) == 0 {
 			return fitting(h, join(all, gap, ready, gap, url, first, gap, b),
@@ -233,10 +236,7 @@ func (m model) strip(w, h int) []string {
 		return fitting(h, join(m.failure(w, 3), gap, bar), join(m.failure(w, 3), bar), m.failure(w, 1), m.failure(w, 1)[:1])
 	case m.complete():
 		ready, b := []string{bold(fg(green, "✓ "+m.s.words().Done))}, m.buttons()
-		first := []string{m.firstSite()}
-		if m.s.opts.Leaving {
-			first = nil
-		}
+		first := m.firstSite()
 		short := ready
 		if len(warn) > 0 {
 			short = []string{ready[0] + fg(gold, "  ⚠")}
