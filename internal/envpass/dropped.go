@@ -41,7 +41,7 @@ func Dropped(dir string, environ, execArgs []string) []string {
 func EnvDir(cwd, script string) string {
 	if script != "" {
 		if !filepath.IsAbs(script) {
-			script = filepath.Join(cwd, script)
+			script = filepath.Join(config.CanonicalPath(cwd), script)
 		}
 		if dir, ok := owner(filepath.Dir(script)); ok {
 			return dir
@@ -55,17 +55,17 @@ func EnvDir(cwd, script string) string {
 
 // owner is the project dir is in: the nearest folder up from it with an env file
 // or .lerd.yaml of its own, going no higher than the registered site or worktree.
-// A project with neither must not take its parent's values or forwarding list.
+// Symlinks are resolved first: a site may be registered under another spelling.
 func owner(dir string) (string, bool) {
-	start := filepath.Clean(dir)
+	start := config.CanonicalPath(dir)
 	root, registered := registeredRoot(start)
 	home, _ := os.UserHomeDir()
 	for cur := start; ; cur = filepath.Dir(cur) {
-		if registered && cur == root {
+		if registered && config.SamePath(cur, root) {
 			return root, true
 		}
 		// A stray ~/.env belongs to no project under it.
-		if cur != start && cur == home {
+		if cur != start && config.SamePath(cur, home) {
 			return "", false
 		}
 		if marksProject(cur) {

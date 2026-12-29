@@ -122,7 +122,7 @@ func TestAssignmentKeepsWhatIsAlreadyNamed(t *testing.T) {
 }
 
 func TestEnvDir(t *testing.T) {
-	home := t.TempDir()
+	home := realTempDir(t)
 	t.Setenv("HOME", home)
 	site, bare := filepath.Join(home, "site"), filepath.Join(home, "bare")
 	nested := filepath.Join(site, "packages", "app")
@@ -161,7 +161,7 @@ func TestEnvDir(t *testing.T) {
 func TestChildProjectKeepsOutOfItsParent(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	parent := t.TempDir()
+	parent := realTempDir(t)
 	files := map[string]string{
 		".env":              "DB_HOST=mysql\n",
 		".lerd.yaml":        "env_passthrough:\n  - DB_*\n",
@@ -202,5 +202,48 @@ func TestChildProjectKeepsOutOfItsParent(t *testing.T) {
 	// A plain subfolder is still the parent's.
 	if got := Args(filepath.Join(parent, "plain"), environ); !reflect.DeepEqual(got, []string{"--env", "DB_HOST"}) {
 		t.Errorf("plain subfolder: Args() = %v, want the parent's DB_HOST", got)
+	}
+}
+
+// realTempDir is a temp folder with no symlink in its path, which macOS has.
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	return config.CanonicalPath(t.TempDir())
+}
+
+// On ostree systems /home is a link to /var/home, so a site and the folder a
+// command starts in can be spelled differently.
+func TestChildProjectBehindASymlink(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	base := realTempDir(t)
+	parent, child := filepath.Join(base, "real", "parent"), filepath.Join(base, "real", "parent", "child")
+	if err := os.MkdirAll(filepath.Join(child, "app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{".env": "DB_HOST=mysql\n", ".lerd.yaml": "env_passthrough:\n  - DB_*\n"} {
+		if err := os.WriteFile(filepath.Join(parent, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, target := range map[string]string{"link": "real", "shortcut": filepath.Join("real", "parent", "child", "app")} {
+		if err := os.Symlink(target, filepath.Join(base, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := filepath.Join(base, "link", "parent", "child")
+	environ := []string{"DB_HOST=elsewhere"}
+	for _, registered := range []string{child, linked} {
+		if err := config.AddSite(config.Site{Name: "child", Path: registered, Domains: []string{"child.test"}}); err != nil {
+			t.Fatal(err)
+		}
+		for _, from := range []string{child, linked, filepath.Join(child, "app"), filepath.Join(linked, "app"), filepath.Join(base, "shortcut")} {
+			if got := EnvDir(from, ""); !config.SamePath(got, child) {
+				t.Errorf("registered as %s: EnvDir(%q) = %q, want the child", registered, from, got)
+			}
+			if got := Args(from, environ); len(got) != 0 {
+				t.Errorf("registered as %s: %q gets the parent's names: %v", registered, from, got)
+			}
+		}
 	}
 }
