@@ -219,6 +219,9 @@ func RunPHPVersionCaptureEnv(cwd, version string, args []string, extraEnv []stri
 	for _, e := range append(instEnv, extraEnv...) {
 		cmdArgs = append(cmdArgs, "--env", e)
 	}
+	if !infoOnly {
+		warnDroppedEnv(cwd, container, cmdArgs)
+	}
 	cmdArgs = append(cmdArgs, container, "php")
 	cmdArgs = append(cmdArgs, args...)
 

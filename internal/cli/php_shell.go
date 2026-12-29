@@ -116,7 +116,11 @@ func runPhpShellExec(container, workDir string, env []string) error {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	session := hex.EncodeToString(b)
-	cmd := podman.Cmd(phpShellExecArgs(container, workDir, session, env)...)
+	shellArgs := phpShellExecArgs(container, workDir, session, env)
+	if workDir != "" {
+		warnDroppedEnv(workDir, container, shellArgs)
+	}
+	cmd := podman.Cmd(shellArgs...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

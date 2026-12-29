@@ -131,7 +131,9 @@ func runVendorBinDirect(cwd, rel string, args []string) error {
 	ensureContainerBindings(cwd)
 	warnImageNode(cwd)
 
-	cmd := podman.Cmd(vendorBinExecArgs(cwd, container, rel, args, containerTTY())...)
+	cmdArgs := vendorBinExecArgs(cwd, container, rel, args, containerTTY())
+	warnDroppedEnv(cwd, container, cmdArgs)
+	cmd := podman.Cmd(cmdArgs...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return runAndPropagate(cmd, container)
 }
