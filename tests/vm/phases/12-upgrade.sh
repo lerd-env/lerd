@@ -94,7 +94,7 @@ if [ "$(printf '%s\n' "${after/-/\~}" '2.1.0~beta.4' | sort -V | head -1)" != '2
 	skip "12.25 at a terminal the update runs full screen" "$after is older than the update screen"
 	check "lerd update again" bash -c "yes | lerd update $flag"
 elif need_pyte; then
-	check_out "12.25 at a terminal the update runs full screen and ends on the new version" "Lerd is updated to v$after" env TUI_WAIT=600 TUI_CMD="update $flag" bash -c "$(declare -f tui_screen); tui_screen 100 40 'wait:Update to' 'keys:\r' 'until:[0-9]+%:\r' 'wait:Lerd is updated to' sleep:1"
+	check_out "12.25 at a terminal the update runs full screen and ends on the new version" "Lerd is updated to v$after" env TUI_WAIT=600 TUI_CMD="update $flag" bash -c "$(declare -f tui_screen); tui_screen 100 40 'wait:Update to' 'keys:\r' 'wait:updating to v' 'until:[0-9]+%:\r' 'wait:Lerd is updated to' sleep:1"
 else
 	_fail "12.25 at a terminal the update runs full screen" "no python3-pyte to replay the screen"
 	check "lerd update again" bash -c "yes | lerd update $flag"
