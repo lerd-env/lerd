@@ -201,7 +201,8 @@ if need_pyte; then
 	# Without the record a finished install leaves, the next one is a first install again.
 	record=${XDG_DATA_HOME:-$HOME/.local/share}/lerd/installed-version
 	mv "$record" "$record.aside"
-	check_out "1.25 a first install greets and asks everything up front" 'Which database.*MariaDB.*None for now' env TUI_CMD=install bash -c "$(declare -f tui_screen); tui_screen 100 30 'until:Which database:\r' sleep:1"
+	# One Enter, as a person presses it: more typed while the questions load answer them all.
+	check_out "1.25 a first install greets and asks everything up front" 'Which database.*MariaDB.*None for now' env TUI_CMD=install bash -c "$(declare -f tui_screen); tui_screen 100 30 'wait:press enter to begin' 'keys:\r' 'wait:Which database' sleep:1"
 	check "1.25 and quitting there changes nothing" test ! -e "$record"
 	mv "$record.aside" "$record"
 else
