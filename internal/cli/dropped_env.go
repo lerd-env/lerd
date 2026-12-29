@@ -28,8 +28,7 @@ func droppedEnvWarning(cwd, container string, execArgs, environ []string) string
 	if len(names) == 0 {
 		return ""
 	}
-	list := strings.Join(names, ",")
 	return fmt.Sprintf("[WARN] set in your shell but not passed to the container, so .env applies: %s\n"+
-		"       To pass it, put %s=%s in front of the command, or list it under env_passthrough in .lerd.yaml",
-		strings.Join(names, ", "), envpass.EnvVar, list)
+		"       To pass it, put %s in front of the command, or list it under env_passthrough in .lerd.yaml",
+		strings.Join(names, ", "), envpass.Assignment(environ, names))
 }

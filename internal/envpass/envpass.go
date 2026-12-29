@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
+	phpDet "github.com/geodro/lerd/internal/php"
 )
 
 // EnvVar is the variable an external environment provider sets before it execs
@@ -49,19 +50,31 @@ func Args(dir string, environ []string) []string {
 }
 
 // Patterns collects the requested name patterns from both sources: the
-// provider contract in environ, and env_passthrough in the project's
-// .lerd.yaml for people whose provider is direnv or a shell function and who
-// have no wrapper command to carry the variable.
+// provider contract in environ, and env_passthrough in the .lerd.yaml of dir
+// and of the project dir sits in, for a provider with no wrapper command.
 func Patterns(dir string, environ []string) []string {
+	out := requested(environ)
+	if dir == "" {
+		return out
+	}
+	dirs := []string{dir}
+	if root := phpDet.ProjectRoot(dir); root != dir {
+		dirs = append(dirs, root)
+	}
+	for _, d := range dirs {
+		if cfg, err := config.LoadProjectConfig(d); err == nil && cfg != nil {
+			out = append(out, cfg.EnvPassthrough...)
+		}
+	}
+	return out
+}
+
+// requested is the list the provider contract in environ carries.
+func requested(environ []string) []string {
 	var out []string
 	for _, e := range environ {
 		if k, v, ok := strings.Cut(e, "="); ok && k == EnvVar {
 			out = append(out, splitList(v)...)
-		}
-	}
-	if dir != "" {
-		if cfg, err := config.LoadProjectConfig(dir); err == nil && cfg != nil {
-			out = append(out, cfg.EnvPassthrough...)
 		}
 	}
 	return out

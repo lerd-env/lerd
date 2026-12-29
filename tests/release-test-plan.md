@@ -548,9 +548,6 @@ left there is where resolved fails over after one dropped upstream query:
 - [ ] `lerd fetch` names the versions whose image is built but that nothing
       serves from yet, and points at `lerd php:rebuild`, so `lerd php:list` and
       `lerd new` no longer contradict the command before them
-- [ ] `DB_CONNECTION=other lerd php -r …` in a site whose `.env` sets another
-      value warns on stderr naming the variable and not its value, and with
-      `LERD_PASSTHROUGH_ENV=DB_CONNECTION` the value arrives and nothing is said
 - [ ] A site whose `.lerd.yaml` declares `env_provider`: `lerd env` with no
       terminal refuses it and names `lerd env --yes`; `lerd env --yes` runs it
       and writes `$XDG_RUNTIME_DIR/lerd/env/<site>.env` with mode 0600, and
@@ -613,6 +610,10 @@ left there is where resolved fails over after one dropped upstream query:
       **https → 200**, and `php:ondemand off` puts `pm = dynamic` back
 - [ ] The MCP `runtime` tool's `trust_host_ca` reports the setting, and its
       `mode: off` saves it and rebuilds the PHP images
+- [ ] `DB_CONNECTION=other lerd php -r …` in a site whose `.env` sets another
+      value warns on stderr naming the variable and not its value, and with
+      `LERD_PASSTHROUGH_ENV=DB_CONNECTION` the value arrives and nothing is said;
+      a command run from a subfolder of the project warns the same
 
 ---
 

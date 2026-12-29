@@ -2,16 +2,13 @@ package envpass
 
 import (
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/envfile"
+	phpDet "github.com/geodro/lerd/internal/php"
 )
-
-// refRE matches the ${NAME} references dotenv expands inside a value.
-var refRE = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 
 // Dropped returns the variables in environ that differ from dir's env file and
 // that execArgs, the podman flags ahead of the container name, do not carry
@@ -19,17 +16,21 @@ var refRE = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 func Dropped(dir string, environ, execArgs []string) []string {
 	file := fileValues(dir)
 	if len(file) == 0 {
+		// A command run from a subdirectory still loads the project's file.
+		file = fileValues(phpDet.ProjectRoot(dir))
+	}
+	if len(file) == 0 {
 		return nil
 	}
 	carried := carriedNames(execArgs)
 	var out []string
 	for _, e := range environ {
 		name, value, _ := strings.Cut(e, "=")
-		raw, inFile := file[name]
+		want, inFile := file[name]
 		if !inFile || carried[name] || !nameRE.MatchString(name) || isDenied(name) {
 			continue
 		}
-		if !sameValue(value, raw, file) {
+		if value != want {
 			out = append(out, name)
 		}
 	}
@@ -46,8 +47,8 @@ func fileValues(dir string) map[string]string {
 	}
 	out := map[string]string{}
 	for _, f := range []string{".env", rel} {
-		for k, v := range envfile.ReadValues(filepath.Join(dir, f)) {
-			out[strings.TrimSpace(strings.TrimPrefix(k, "export "))] = v
+		for k, v := range envfile.LoadedValues(filepath.Join(dir, f)) {
+			out[k] = v
 		}
 	}
 	return out
@@ -65,25 +66,18 @@ func carriedNames(execArgs []string) map[string]bool {
 	return out
 }
 
-// sameValue compares a shell value with a raw file one the way dotenv would
-// load it, so a shell that sourced the same file is not reported.
-func sameValue(shell, raw string, file map[string]string) bool {
-	expanded := expand(raw, file)
-	if shell == raw || shell == expanded {
-		return true
+// Assignment is what to put in front of a command to pass names as well as
+// whatever environ already names, quoted when a glob would reach the shell.
+func Assignment(environ, names []string) string {
+	var list []string
+	for _, p := range append(requested(environ), names...) {
+		if patternRE.MatchString(p) {
+			list = append(list, p)
+		}
 	}
-	// The reader keeps an inline comment, which dotenv drops.
-	bare, _, commented := strings.Cut(expanded, " #")
-	return commented && shell == strings.Trim(strings.TrimSpace(bare), `"'`)
-}
-
-// expand resolves references against the file, a few levels deep so that two
-// values naming each other still end.
-func expand(v string, file map[string]string) string {
-	for i := 0; i < 5 && refRE.MatchString(v); i++ {
-		v = refRE.ReplaceAllStringFunc(v, func(ref string) string {
-			return file[ref[2:len(ref)-1]]
-		})
+	value := strings.Join(list, ",")
+	if strings.ContainsAny(value, "*?") {
+		value = `"` + value + `"`
 	}
-	return v
+	return EnvVar + "=" + value
 }

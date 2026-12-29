@@ -5,7 +5,22 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/geodro/lerd/internal/config"
 )
+
+// TestMain keeps project lookups off the developer's own site registry.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "envpass")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("XDG_CONFIG_HOME", dir)
+	os.Setenv("XDG_DATA_HOME", dir)
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
 
 func TestDropped(t *testing.T) {
 	const env = `# DB_HOST=commented
@@ -15,6 +30,7 @@ QUOTED="two words"
 MAIL_FROM_NAME="${APP_NAME}"
 APP_ENV=local # default
 export EXPORTED=file
+TITLE="Shop #1"
 PATH=/file/bin
 LERD_SITE=file
 `
@@ -33,6 +49,7 @@ LERD_SITE=file
 		{"differs once expanded", []string{"MAIL_FROM_NAME=Other"}, nil, []string{"MAIL_FROM_NAME"}},
 		{"inline comment", []string{"APP_ENV=local"}, nil, nil},
 		{"differs before a comment", []string{"APP_ENV=testing"}, nil, []string{"APP_ENV"}},
+		{"hash inside quotes", []string{"TITLE=Shop"}, nil, []string{"TITLE"}},
 		{"not in the file", []string{"DB_HOST=db", "EDITOR=vim"}, nil, nil},
 		{"forwarded by name", []string{"DB_CONNECTION=sqlite"}, []string{"exec", "--env", "DB_CONNECTION"}, nil},
 		{"set by lerd", []string{"DB_CONNECTION=sqlite"}, []string{"--env", "DB_CONNECTION=pgsql"}, nil},
@@ -61,5 +78,45 @@ func TestDroppedCircularReferenceEnds(t *testing.T) {
 	}
 	if got := Dropped(dir, []string{"A=1"}, nil); !reflect.DeepEqual(got, []string{"A"}) {
 		t.Errorf("Dropped() = %v, want [A]", got)
+	}
+}
+
+func TestDroppedFromSubdirectory(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "app", "Models")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".env", "DB_CONNECTION=mysql\n")
+	if err := config.AddSite(config.Site{Name: "shop", Path: root, Domains: []string{"shop.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	environ := []string{"DB_CONNECTION=sqlite"}
+	if got := Dropped(sub, environ, Args(sub, environ)); !reflect.DeepEqual(got, []string{"DB_CONNECTION"}) {
+		t.Errorf("Dropped() = %v, want [DB_CONNECTION]", got)
+	}
+
+	write(".lerd.yaml", "env_passthrough:\n  - DB_*\n")
+	if got := Dropped(sub, environ, Args(sub, environ)); got != nil {
+		t.Errorf("declared in the project: Dropped() = %v, want none", got)
+	}
+}
+
+func TestAssignmentKeepsWhatIsAlreadyNamed(t *testing.T) {
+	names := []string{"DB_CONNECTION"}
+	for given, want := range map[string]string{
+		"":                 "LERD_PASSTHROUGH_ENV=DB_CONNECTION",
+		"APP_KEY":          "LERD_PASSTHROUGH_ENV=APP_KEY,DB_CONNECTION",
+		"APP_KEY STRIPE_*": `LERD_PASSTHROUGH_ENV="APP_KEY,STRIPE_*,DB_CONNECTION"`,
+		"$(reboot)":        "LERD_PASSTHROUGH_ENV=DB_CONNECTION",
+	} {
+		if got := Assignment([]string{EnvVar + "=" + given}, names); got != want {
+			t.Errorf("Assignment(%q) = %s, want %s", given, got, want)
+		}
 	}
 }
