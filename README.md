@@ -69,6 +69,8 @@ Lerd is built for PHP developers who want frictionless local development, on a L
 - 🐘 **Per-project PHP version.** 8.1 to 8.6 and a frozen 7.4 / 8.0 legacy tier, switched with one click. Custom extensions and Alpine packages are declared once for every image lerd builds, and the ODBC stack ships in all of them.
 - ⚡ **PHP on the host, on macOS**. A native runtime runs PHP-FPM, the CLI, composer and the workers on the host, removing the bind-mount boundary a Mac pays on every file PHP reads: a Laravel app with Horizon and Filament went from 62 requests per second to 238. With Homebrew, nginx moves to the host with it. Containers stay the default, and a first install asks which one you want.
 
+- 🍏 **Services in Apple containers, on macOS.** On a native PHP install each service can run in its own small VM instead of the one Podman Machine, so a service idle-suspend stops hands its memory straight back to macOS. One command, one toggle under System or a question in the installer moves them over and back, with data and ports where they were.
+
 - ⚡ **FrankenPHP runtime.** Per site, as an alternative to shared PHP-FPM, with Laravel Octane and Symfony Runtime worker mode.
 
 - 📱 **NativePHP, desktop and mobile.** The Electron app runs as a host worker and the mobile build reaches an emulator, a simulator or a device. A command whose runtime cannot live in a container is declared as host-only, so `native:run` opens its window instead of dying in the PHP container.
@@ -200,6 +202,8 @@ Twelve grouped tools, each driven by an `action`: `site`, `service`, `db`, `env`
 ```bash
 curl -fsSL https://lerd.sh/install.sh | bash
 ```
+
+At a terminal the install is a guided setup: a few short pages ask everything first, only what applies to your machine, then a progress bar shows each step, and the database and services you pick are running when it ends.
 
 Update later with:
 

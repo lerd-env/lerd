@@ -7,9 +7,11 @@ Lerd uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [2.1.0-beta.2] - 2026-12-21
+## [2.1.0-beta.3] - 2026-12-29
 
 One checkout can now run as several sites, and the apps of a monorepo can be linked as one project. An instance is the same code on its own domain, with its own database, values and workers, beside the app itself. A project puts one app on the main domain and the others on names under it, and lets them name each other's addresses.
+
+`lerd install` is now a guided setup that asks everything up front and then shows its progress, and the default services come from the service store like every other one. On macOS, services can run in Apple containers, where stopping one hands its memory straight back. The dashboard adds, edits and removes a site's own workers, and the lerd guide reaches every assistant as a skill instead of filling its instructions file.
 
 nginx moves to other ports with one command, `lerd service exec` runs a command in a service's container, and the dashboard shows how much memory idle-suspend has freed. Lerd ships the Laravel CLI in place of the `laravel/installer` package.
 
@@ -19,6 +21,10 @@ External servers now cover redis, Meilisearch and mail as well as databases, and
 
 ### Added
 
+- **`lerd install` and `lerd uninstall` are a guided setup** (#3198). At a terminal the install opens on short pages that ask everything first, only the questions that apply: how sites open and on which ports, the database, the other services, the tools Lerd handles and the extras, and on a Mac where PHP and the services run. The password is asked once, then a progress bar shows each phase, **d** shows the details and everything is kept in `install.log`. The database and services picked are installed in the same run. After an uninstall that kept the data, the pages come back with the saved choices picked. Scripts, pipes, `lerd update` and unattended installs keep the plain output.
+- **Services can run in Apple containers on macOS** (#3164). On a native PHP install, `lerd container:runtime apple`, a toggle under System, Runtime and a question in the installer run each service in its own small VM instead of the one Podman Machine, so a service idle-suspend stops hands its memory back to macOS. Data, config files and ports stay where they were, and `lerd container:runtime podman` moves everything back.
+- **The dashboard adds, edits and removes a site's own workers** (#3176). An Add worker action in the Runtime & workers header saves a name, label and command to `.lerd.yaml` and starts it beside the framework's workers, and the gear on a project worker edits or removes it. A name the site already has is refused.
+- **A plugin page can save a file from its data folder** (#3168), so a plugin like Backup can put a copy of an archive wherever the user picks.
 - **The dashboard shows how much memory idle-suspend has freed** (#3142). The watcher records what each service, site and worktree was using when it put it to sleep, and the suspended badges on the Services and Workers cards add it up, as in "5/5 suspended, about 1.79 GB freed". On macOS the badge says when that memory went back to the Podman VM rather than to the Mac, contributed by @JonPurvis.
 - **`lerd service exec` runs a command in a service's container** (#3128). `lerd service exec <service> [--user <user>] -- <command>` passes input and output through and exits with the command's own code. A service that is not installed, not running or external is refused with what to do about it, and plugins use it to reach the container of a service they ship, contributed by @ExeQue.
 - **Plugin and store services get their domain and their mark** (#3126, #3127). A domain declared by a store preset or by a service a plugin ships is now adopted when the service is installed, as the bundled ones were, unless you removed it or another site or service holds it. A plugin can also ship `services/<name>.svg` beside its service and the dashboard draws it, contributed by @ExeQue.
@@ -47,9 +53,11 @@ External servers now cover redis, Meilisearch and mail as well as databases, and
 
 ### Changed
 
+- **The default services come from the store** (#3191). MySQL, PostgreSQL, Redis, Meilisearch, RustFS and Mailpit were the last services defined inside the binary. Lerd now fetches them from the service store like every other service, so a fix to one of them no longer waits for a release.
+- **The lerd guide is a skill for every assistant** (#3179). Codex, Gemini, Junie, OpenCode, Copilot and Cursor got the whole guide in the instructions file they read every session, which crowded out the user's own and went past Codex's limit. They now get it as a skill that loads when a task needs it, like Claude Code, and an update moves existing setups over.
 - **Update badges sit in their own System health section** (#3157). The PHP, Node.js and Tools counts move from the card header to the section they belong to, and the Node.js section shows when a Node version has an update even if no site uses Node.
 - **One Disk dialog on the Resources card** (#3015, #3150). "Disk used by Lerd" and "Reclaim disk" are now two tabs of one dialog, with lerd's images marked in use or idle on the first and what a cleanup would take back on the second. The two disk figures on the card are buttons that open it on their own tab, and it stays open on what is left after a reclaim, contributed by @JonPurvis.
-- **Release downloads tell updates, new installs and WSL apart** (#3135). `lerd update`, and the installer under WSL, now also fetch a one-line marker file from the release, so its download count shows which it was. The fetch sends nothing about the machine, and a failed one is ignored.
+- **Release downloads tell updates, new installs and WSL apart** (#3135, #3171). `lerd update`, and the installer under WSL, now also fetch a one-line marker file from the release, named for the platform and architecture, so each archive's download count shows which it was. The fetch sends nothing about the machine, and a failed one is ignored.
 - **The Resources list groups by site** (#3075). With the Sites filter on, Show all puts each row under the site it runs for, with that site's memory and CPU added up, and the PHP runtimes every site shares in a group at the end, contributed by @JonPurvis.
 - **Faster worktree dependency copies on macOS** (#3087). `vendor` and `node_modules` are cloned into a new worktree with one clonefile call for the whole tree, and fall back to the old copy when that fails, contributed by @GITSKayDomrose.
 - **The Laravel CLI replaces the `laravel/installer` package** (#3069). Lerd pins Laravel's standalone CLI next to Composer and mise and runs it behind the `laravel` command with lerd's PHP, so `laravel new` works as before. An existing install gets it on its next update. You can now remove the old installer with `lerd composer global remove laravel/installer`.
@@ -57,8 +65,32 @@ External servers now cover redis, Meilisearch and mail as well as databases, and
 
 ### Fixed
 
+- **Lerd says when a site leaves its own database** (#3187). Linking a site that ran on a database server of its own moved its `.env` to Lerd's empty database without a word. When that server still answers, `lerd link` and `lerd env` now say nothing was copied and the data is still there, link to the guide for moving it and print the commands that keep the site on its own server. `lerd db:use` also checks the login before it switches.
+- **Composer in a custom container reads the global `auth.json`** (#3181). `lerd composer install` failed with a 401 on private packages in a site with its own container, since only the project was mounted there, contributed by @MarkusKluge.
+- **A request that wakes an idle site counts as a cold start** (#3162). The first request after idle-suspend brought a site back was timed as a normal one, so the wait for its workers and services skewed the site's timings. It is now marked cold in Recent requests and left out of the timing, and the request after it is warm, contributed by @MFTTT11.
+- **A host-proxy worktree's dev server starts only when the worktree is created** (#3160). A dev server stopped by hand came back on the next commit in the worktree or watcher restart. A worktree added while the watcher was down now gets its server once the watcher is back, and `lerd worker start app` and `lerd worker stop app` inside a host-proxy worktree start and stop that worktree's server, contributed by @prabowosd.
+- **An interrupted `lerd park` is undone** (#3174). Ctrl+C during park left the directory on the parked list, so the watcher went on linking its projects the next time it started. The directory is now parked only once its projects are linked, and an interrupt takes back what that run linked.
+- **A worker keeps running through many quick restarts** (#3165). systemd refuses a sixth start of a unit within ten seconds, so isolating and sharing a worktree's database a few times in a row left Vite or the queue stopped. lerd now clears that counter before each restart it asks for.
+- **A site folder deleted and put back is watched again** (#3165, #3204). Recreating a site's folder at the same path, as a fresh clone does, lost its file watch until the watcher restarted, so a `.env` change no longer restarted the queue. The watcher now picks it back up within 30 seconds, even while a worker started from the old folder is still running.
+- **Native PHP on macOS trusts the system's current roots** (#3172). It read its roots from `/etc/ssl/cert.pem`, which macOS leaves years behind, so a host whose certificate ends in a newer root failed with a self-signed certificate error in PHP while Safari and curl accepted it. The bundle now comes from the macOS system roots keychain, contributed by @imssurya.
 - **An image build recovers after a failed disk write** (#3153). When a write to the disk holding podman's images failed, usually because it filled up, every build stopped with "input/output error" even after the space was back. Lerd now flushes the disk and tries the build once more, and if it still fails the error says to free up space and restart.
 - **Two worktrees whose branch names cut to the same slug stay apart** (#3119). Long branches that only differ at the end, or `feat/a-b` next to `feat-a.b`, shared one domain and one database name, and removing one over MCP removed the other's checkout. A later lookalike now gets a short hash on its name, and a worktree is found by its full branch name.
+
+---
+
+## [2.0.3] - 2026-12-28
+
+A patch for the 2.0 line with the fixes found since 2.0.2 shipped.
+
+### Fixed
+
+- **A request that wakes an idle site counts as a cold start** (#3162). The first request after idle-suspend brought a site back was timed as a normal one, so the wait for its workers and services skewed the site's timings. It is now marked cold in Recent requests and left out of the timing, and the request after it is warm, contributed by @MFTTT11.
+- **A host-proxy worktree's dev server starts only when the worktree is created** (#3160). A dev server stopped by hand came back on the next commit in the worktree or watcher restart. A worktree added while the watcher was down now gets its server once the watcher is back, and `lerd worker start app` and `lerd worker stop app` inside a host-proxy worktree start and stop that worktree's server, contributed by @prabowosd.
+- **An interrupted `lerd park` is undone** (#3174). Ctrl+C during park left the directory on the parked list, so the watcher went on linking its projects the next time it started. The directory is now parked only once its projects are linked, and an interrupt takes back what that run linked.
+- **A worker keeps running through many quick restarts** (#3165). systemd refuses a sixth start of a unit within ten seconds, so isolating and sharing a worktree's database a few times in a row left Vite or the queue stopped. lerd now clears that counter before each restart it asks for.
+- **A site folder deleted and put back is watched again** (#3165, #3204). Recreating a site's folder at the same path, as a fresh clone does, lost its file watch until the watcher restarted, so a `.env` change no longer restarted the queue. The watcher now picks it back up within 30 seconds, even while a worker started from the old folder is still running.
+- **Native PHP on macOS trusts the system's current roots** (#3172). It read its roots from `/etc/ssl/cert.pem`, which macOS leaves years behind, so a host whose certificate ends in a newer root failed with a self-signed certificate error in PHP while Safari and curl accepted it. The bundle now comes from the macOS system roots keychain, contributed by @imssurya.
+- **Image builds recover after a failed disk write** (#3153). Once a write to the disk holding podman's images failed, usually because it filled up, every build stopped with "input/output error" even after the space was back. lerd now flushes the disk when a build fails, inside the Podman Machine on macOS, and retries once; if it still fails, the error says to free up space and restart.
 
 ---
 
