@@ -155,3 +155,52 @@ func TestEnvDir(t *testing.T) {
 		})
 	}
 }
+
+// A child project, whatever it lacks, never takes the parent's .env or the
+// names the parent forwards.
+func TestChildProjectKeepsOutOfItsParent(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	parent := t.TempDir()
+	files := map[string]string{
+		".env":              "DB_HOST=mysql\n",
+		".lerd.yaml":        "env_passthrough:\n  - DB_*\n",
+		"empty/.env":        "",
+		"config/.lerd.yaml": "php_version: \"8.4\"\n",
+		"registered/a.php":  "<?php\n",
+		"plain/a.php":       "<?php\n",
+	}
+	for name, body := range files {
+		p := filepath.Join(parent, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, dir := range map[string]string{"parent": parent, "registered": filepath.Join(parent, "registered")} {
+		if err := config.AddSite(config.Site{Name: name, Path: dir, Domains: []string{name + ".test"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	environ := []string{"DB_HOST=elsewhere"}
+	for _, child := range []string{"empty", "config", "registered"} {
+		dir := filepath.Join(parent, child)
+		for from, env := range map[string]string{"inside": EnvDir(dir, "a.php"), "another folder": EnvDir(t.TempDir(), filepath.Join(dir, "a.php"))} {
+			if env != dir {
+				t.Errorf("%s from %s: EnvDir() = %q, want the child itself", child, from, env)
+			}
+		}
+		if got := Args(dir, environ); len(got) != 0 {
+			t.Errorf("%s: the parent's names are forwarded: %v", child, got)
+		}
+		if got := Dropped(EnvDir(dir, ""), environ, nil); got != nil {
+			t.Errorf("%s: compared against the parent's .env: %v", child, got)
+		}
+	}
+	// A plain subfolder is still the parent's.
+	if got := Args(filepath.Join(parent, "plain"), environ); !reflect.DeepEqual(got, []string{"--env", "DB_HOST"}) {
+		t.Errorf("plain subfolder: Args() = %v, want the parent's DB_HOST", got)
+	}
+}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/envfile"
+	phpDet "github.com/geodro/lerd/internal/php"
 )
 
 // Dropped returns the variables in environ that differ from dir's env file and
@@ -34,33 +35,70 @@ func Dropped(dir string, environ, execArgs []string) []string {
 	return out
 }
 
-// EnvDir is the directory whose env file a command run in cwd loads: the nearest
-// one up from script, the PHP file it runs, or from cwd with no script or no
-// file above it. So `php ../artisan` answers to the project artisan is in.
+// EnvDir is the project a command run in cwd answers to: the one script, the PHP
+// file it runs, belongs to, else the one cwd does, else cwd itself. So
+// `php ../artisan` loads the .env beside artisan whatever folder it starts in.
 func EnvDir(cwd, script string) string {
-	starts := []string{cwd}
 	if script != "" {
 		if !filepath.IsAbs(script) {
 			script = filepath.Join(cwd, script)
 		}
-		starts = []string{filepath.Dir(script), cwd}
-	}
-	home, _ := os.UserHomeDir()
-	for _, start := range starts {
-		for dir := filepath.Clean(start); ; dir = filepath.Dir(dir) {
-			// A stray ~/.env belongs to no project under it.
-			if dir != start && dir == home {
-				break
-			}
-			if len(fileValues(dir)) > 0 {
-				return dir
-			}
-			if dir == filepath.Dir(dir) {
-				break
-			}
+		if dir, ok := owner(filepath.Dir(script)); ok {
+			return dir
 		}
 	}
+	if dir, ok := owner(cwd); ok {
+		return dir
+	}
 	return cwd
+}
+
+// owner is the project dir is in: the nearest folder up from it with an env file
+// or .lerd.yaml of its own, going no higher than the registered site or worktree.
+// A project with neither must not take its parent's values or forwarding list.
+func owner(dir string) (string, bool) {
+	start := filepath.Clean(dir)
+	root, registered := registeredRoot(start)
+	home, _ := os.UserHomeDir()
+	for cur := start; ; cur = filepath.Dir(cur) {
+		if registered && cur == root {
+			return root, true
+		}
+		// A stray ~/.env belongs to no project under it.
+		if cur != start && cur == home {
+			return "", false
+		}
+		if marksProject(cur) {
+			return cur, true
+		}
+		if cur == filepath.Dir(cur) {
+			return "", false
+		}
+	}
+}
+
+func registeredRoot(dir string) (string, bool) {
+	if root := phpDet.ProjectRoot(dir); root != dir {
+		return root, true
+	}
+	if _, _, ok := phpDet.WorktreeRootFor(dir); ok {
+		return dir, true
+	}
+	_, err := config.FindSiteByPath(dir)
+	return dir, err == nil
+}
+
+func marksProject(dir string) bool {
+	rel, _ := config.EnvFileFor(dir)
+	for _, name := range []string{".lerd.yaml", ".env", rel} {
+		if name == "" {
+			continue
+		}
+		if fi, err := os.Stat(filepath.Join(dir, name)); err == nil && !fi.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 // fileValues reads the project's dotenv values, a declared .env.local over the
