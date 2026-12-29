@@ -97,12 +97,12 @@ func TestDroppedFromSubdirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	environ := []string{"DB_CONNECTION=sqlite"}
-	if got := Dropped(sub, environ, Args(sub, environ)); !reflect.DeepEqual(got, []string{"DB_CONNECTION"}) {
+	if got := Dropped(EnvDir(sub, ""), environ, Args(sub, environ)); !reflect.DeepEqual(got, []string{"DB_CONNECTION"}) {
 		t.Errorf("Dropped() = %v, want [DB_CONNECTION]", got)
 	}
 
 	write(".lerd.yaml", "env_passthrough:\n  - DB_*\n")
-	if got := Dropped(sub, environ, Args(sub, environ)); got != nil {
+	if got := Dropped(EnvDir(sub, ""), environ, Args(sub, environ)); got != nil {
 		t.Errorf("declared in the project: Dropped() = %v, want none", got)
 	}
 }
@@ -118,5 +118,40 @@ func TestAssignmentKeepsWhatIsAlreadyNamed(t *testing.T) {
 		if got := Assignment([]string{EnvVar + "=" + given}, names); got != want {
 			t.Errorf("Assignment(%q) = %s, want %s", given, got, want)
 		}
+	}
+}
+
+func TestEnvDir(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	site, bare := filepath.Join(home, "site"), filepath.Join(home, "bare")
+	nested := filepath.Join(site, "packages", "app")
+	for _, d := range []string{filepath.Join(site, "app"), filepath.Join(site, "vendor", "bin"), filepath.Join(nested, "vendor", "bin"), bare} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range []string{home, site, nested} {
+		if err := os.WriteFile(filepath.Join(d, ".env"), []byte("DB_CONNECTION=mysql\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct{ name, cwd, script, want string }{
+		{"project root", site, "artisan", site},
+		{"subfolder", filepath.Join(site, "app"), "", site},
+		{"subfolder, script above", filepath.Join(site, "app"), "../artisan", site},
+		{"nested project's own", nested, "artisan", nested},
+		{"nested project, outer script", nested, "../../artisan", site},
+		{"nested project's vendor binary", nested, "vendor/bin/pest", nested},
+		{"from another folder", bare, filepath.Join(site, "artisan"), site},
+		{"tool outside any project", site, "/usr/local/bin/composer", site},
+		{"stray home file is no project's", bare, "", bare},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := EnvDir(tt.cwd, tt.script); got != tt.want {
+				t.Errorf("EnvDir(%q, %q) = %q, want %q", tt.cwd, tt.script, got, tt.want)
+			}
+		})
 	}
 }

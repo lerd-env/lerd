@@ -115,7 +115,7 @@ func runConsole(_ *cobra.Command, args []string) error {
 	warnImageNode(cwd)
 
 	cmdArgs := consoleCmdArgs(cwd, container, consoleCmd, containerTTY(), args, env)
-	warnDroppedEnv(cwd, container, cmdArgs)
+	warnDroppedEnv(envpass.EnvDir(cwd, ""), container, cmdArgs)
 	cmd := podman.Cmd(cmdArgs...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout

@@ -9,35 +9,33 @@ import (
 // refRE matches the ${NAME} references dotenv expands inside a value.
 var refRE = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 
-// maxRefDepth ends the expansion of values that name each other.
-const maxRefDepth = 5
+// maxLoadedValue caps an expanded value, so entries that repeat each other's
+// references cannot grow until the host runs out of memory.
+const maxLoadedValue = 64 << 10
 
-// LoadedValues is the file at path as a dotenv library loads it: comments cut,
-// references expanded and the last duplicate winning, where ReadValues hands
-// back the text as written. Empty when the file is missing.
-func LoadedValues(path string) map[string]string {
+// LoadedValues is the files at paths, later over earlier, as a dotenv library
+// loads them: comments cut, the last duplicate winning and a reference holding
+// what was loaded above it. ReadValues hands back the text as written instead.
+func LoadedValues(paths ...string) map[string]string {
 	out := map[string]string{}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return out
-	}
-	literal := map[string]bool{}
-	for _, b := range dotenvBlocks(string(data)) {
-		if b.key == "" {
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
 			continue
 		}
-		_, raw, _ := strings.Cut(b.text, "=")
-		key := strings.TrimSpace(b.key)
-		out[key], literal[key] = loadedValue(strings.TrimSpace(raw))
-	}
-	expanded := make(map[string]string, len(out))
-	for k, v := range out {
-		if !literal[k] {
-			v = expandRefs(v, out)
+		for _, b := range dotenvBlocks(string(data)) {
+			if b.key == "" {
+				continue
+			}
+			_, raw, _ := strings.Cut(b.text, "=")
+			value, literal := loadedValue(strings.TrimSpace(raw))
+			if !literal {
+				value = expandRefs(value, out)
+			}
+			out[strings.TrimSpace(b.key)] = value
 		}
-		expanded[k] = v
 	}
-	return expanded
+	return out
 }
 
 // loadedValue unquotes one right-hand side. A '#' starts a comment only outside
@@ -72,15 +70,23 @@ func closingQuote(raw string) int {
 	return 0
 }
 
-// expandRefs resolves references against the file, leaving unknown ones as is.
-func expandRefs(v string, file map[string]string) string {
-	for i := 0; i < maxRefDepth && refRE.MatchString(v); i++ {
-		v = refRE.ReplaceAllStringFunc(v, func(ref string) string {
-			if val, ok := file[ref[2:len(ref)-1]]; ok {
-				return val
-			}
-			return ref
-		})
+// expandRefs puts loaded values in place of the references in v. An unknown one
+// stays as written, and so does the whole of a value that would pass the cap.
+func expandRefs(v string, loaded map[string]string) string {
+	var out strings.Builder
+	last := 0
+	for _, m := range refRE.FindAllStringSubmatchIndex(v, -1) {
+		val, ok := loaded[v[m[2]:m[3]]]
+		if !ok {
+			continue
+		}
+		if out.Len()+m[0]-last+len(val) > maxLoadedValue {
+			return v
+		}
+		out.WriteString(v[last:m[0]])
+		out.WriteString(val)
+		last = m[1]
 	}
-	return v
+	out.WriteString(v[last:])
+	return out.String()
 }

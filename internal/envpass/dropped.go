@@ -1,13 +1,13 @@
 package envpass
 
 import (
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/envfile"
-	phpDet "github.com/geodro/lerd/internal/php"
 )
 
 // Dropped returns the variables in environ that differ from dir's env file and
@@ -15,10 +15,6 @@ import (
 // (#3206). Names the container must own (PATH, LERD_*) are left out.
 func Dropped(dir string, environ, execArgs []string) []string {
 	file := fileValues(dir)
-	if len(file) == 0 {
-		// A command run from a subdirectory still loads the project's file.
-		file = fileValues(phpDet.ProjectRoot(dir))
-	}
 	if len(file) == 0 {
 		return nil
 	}
@@ -38,6 +34,35 @@ func Dropped(dir string, environ, execArgs []string) []string {
 	return out
 }
 
+// EnvDir is the directory whose env file a command run in cwd loads: the nearest
+// one up from script, the PHP file it runs, or from cwd with no script or no
+// file above it. So `php ../artisan` answers to the project artisan is in.
+func EnvDir(cwd, script string) string {
+	starts := []string{cwd}
+	if script != "" {
+		if !filepath.IsAbs(script) {
+			script = filepath.Join(cwd, script)
+		}
+		starts = []string{filepath.Dir(script), cwd}
+	}
+	home, _ := os.UserHomeDir()
+	for _, start := range starts {
+		for dir := filepath.Clean(start); ; dir = filepath.Dir(dir) {
+			// A stray ~/.env belongs to no project under it.
+			if dir != start && dir == home {
+				break
+			}
+			if len(fileValues(dir)) > 0 {
+				return dir
+			}
+			if dir == filepath.Dir(dir) {
+				break
+			}
+		}
+	}
+	return cwd
+}
+
 // fileValues reads the project's dotenv values, a declared .env.local over the
 // .env under it. PHP config files are constants no shell variable overrides.
 func fileValues(dir string) map[string]string {
@@ -45,13 +70,11 @@ func fileValues(dir string) map[string]string {
 	if format != "" && format != envfile.FormatDotenv {
 		return nil
 	}
-	out := map[string]string{}
-	for _, f := range []string{".env", rel} {
-		for k, v := range envfile.LoadedValues(filepath.Join(dir, f)) {
-			out[k] = v
-		}
+	paths := []string{filepath.Join(dir, ".env")}
+	if rel != "" && rel != ".env" {
+		paths = append(paths, filepath.Join(dir, rel))
 	}
-	return out
+	return envfile.LoadedValues(paths...)
 }
 
 func carriedNames(execArgs []string) map[string]bool {
