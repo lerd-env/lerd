@@ -1670,6 +1670,8 @@ Repeat the upgrade leg on the packaging lanes:
 - [ ] The upgrade prints no "port already in use" warning for ports lerd itself
       holds (on macOS, the launchd port-forward jobs on 80/443)
 - [ ] The release `lerd update` moved to carries its update marker
+- [ ] At a terminal the update shows the full-screen progress, asks nothing
+      once it runs and ends on "Lerd is updated to" the new version
 
 ---
 

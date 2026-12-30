@@ -8,19 +8,37 @@ import (
 
 func TestInstallScreenIsForPeople(t *testing.T) {
 	for name, c := range map[string]struct {
-		fromUpdate, unattended bool
-		width                  int
-		term                   string
-		want                   bool
+		reapply, unattended bool
+		width               int
+		term                string
+		want                bool
 	}{
 		"a person at a terminal": {false, false, 80, "xterm-256color", true},
 		"piped or redirected":    {false, false, 0, "xterm-256color", false},
-		"lerd update":            {true, false, 80, "xterm-256color", false},
+		"a quiet reapply":        {true, false, 80, "xterm-256color", false},
 		"a package script":       {false, true, 80, "xterm-256color", false},
 		"a dumb terminal":        {false, false, 80, "dumb", false},
 		"no TERM":                {false, false, 80, "", false},
 	} {
-		if got := installScreenWanted(c.fromUpdate, c.unattended, c.width, c.term); got != c.want {
+		if got := installScreenWanted(c.reapply, c.unattended, c.width, c.term); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+// dns:enable and a package manager's upgrade pass the same flag as lerd update, and
+// both leave the running version recorded. An older lerd passes only that flag.
+func TestOnlyANewVersionIsAnUpdate(t *testing.T) {
+	for name, c := range map[string]struct {
+		fromUpdate         bool
+		installed, running string
+		want               bool
+	}{
+		"lerd update":         {true, "2.1.0-beta.3", "2.1.0", true},
+		"dns:enable":          {true, "2.1.0", "2.1.0", false},
+		"lerd install itself": {false, "2.1.0-beta.3", "2.1.0", false},
+	} {
+		if got := isUpdate(c.fromUpdate, c.installed, c.running); got != c.want {
 			t.Errorf("%s: %v", name, got)
 		}
 	}

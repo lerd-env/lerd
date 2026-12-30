@@ -228,13 +228,17 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 		return err
 	}
 	markInstallInProgress()
-	feedback.Header("Installing Lerd")
+	fromUpdate, _ := cmd.Flags().GetBool("from-update")
+	if isUpdate(fromUpdate, readInstalledVersion(), version.Version) {
+		feedback.Header("Updating Lerd")
+	} else {
+		feedback.Header("Installing Lerd")
+	}
 
 	noIPv6, _ := cmd.Flags().GetBool("no-ipv6")
 	if !noIPv6 && os.Getenv("LERD_DISABLE_IPV6") == "1" {
 		noIPv6 = true
 	}
-	fromUpdate, _ := cmd.Flags().GetBool("from-update")
 	unattended, _ := cmd.Flags().GetBool("unattended")
 	dnsFlag, _ := cmd.Flags().GetString("dns")
 	// Captured before any step writes config: a missing file means this is a

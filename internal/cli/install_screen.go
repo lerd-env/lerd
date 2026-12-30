@@ -14,6 +14,7 @@ import (
 	"github.com/geodro/lerd/internal/desktopnotify"
 	"github.com/geodro/lerd/internal/feedback"
 	"github.com/geodro/lerd/internal/installui"
+	"github.com/geodro/lerd/internal/version"
 )
 
 // The phases runInstall goes through, as the progress screen lists them.
@@ -47,10 +48,29 @@ func installPhases(goos string) []installui.Phase {
 }
 
 // installScreenWanted reports whether this run gets the full-screen view: a
-// person at a real terminal, not a script, a pipe or a re-exec by lerd update.
+// person at a real terminal, not a script, a pipe or a reapply inside another command.
 // width is 0 without a terminal, and on one that does not say how big it is.
-func installScreenWanted(fromUpdate, unattended bool, width int, termName string) bool {
-	return !fromUpdate && !unattended && width > 0 && termName != "" && termName != "dumb"
+func installScreenWanted(reapply, unattended bool, width int, termName string) bool {
+	return !reapply && !unattended && width > 0 && termName != "" && termName != "dumb"
+}
+
+// isUpdate tells the install lerd update runs from the reapply dns:enable and a
+// package manager's upgrade run, by the version the last install recorded. The lerd
+// being replaced starts this one, so it cannot be asked for anything newer.
+func isUpdate(fromUpdate bool, installed, running string) bool {
+	return fromUpdate && installed != running
+}
+
+func updateWording(v string) *installui.Wording {
+	return &installui.Wording{
+		Window:      "Updating Lerd",
+		Tagline:     "updating to v" + v,
+		Stopped:     "The update stopped",
+		Done:        "Lerd is updated to v" + v,
+		Cancelled:   "The update is not finished. To finish it, run:",
+		Interrupted: "The update is not finished. To finish it, run:",
+		Start:       installui.Say("update"),
+	}
 }
 
 func terminalWidth() int {
@@ -72,20 +92,21 @@ func runInstallCommand(cmd *cobra.Command, _ []string) error {
 	}
 	fromUpdate, _ := cmd.Flags().GetBool("from-update")
 	unattended, _ := cmd.Flags().GetBool("unattended")
-	if !installScreenWanted(fromUpdate, unattended, terminalWidth(), os.Getenv("TERM")) {
+	updating := isUpdate(fromUpdate, readInstalledVersion(), version.Version)
+	if !installScreenWanted(fromUpdate && !updating, unattended, terminalWidth(), os.Getenv("TERM")) {
 		return runInstall(cmd, installChoices{})
 	}
 	// Both end the run whatever is answered, so no questions first.
 	if installIsWSL() && !installSystemdBooted() {
 		return runInstall(cmd, installChoices{})
 	}
-	if missing := requiredOnly(missingPackages(false)); len(missing) > 0 && !machinePackages.canInstall() {
+	if missing := requiredOnly(missingPackages(false)); !updating && len(missing) > 0 && !machinePackages.canInstall() {
 		return checkPackages()
 	}
 	dnsFlag, _ := cmd.Flags().GetString("dns")
 	var facts wizardFacts
 	_ = os.MkdirAll(config.DataDir(), 0o755) // for the log; install reports a real failure itself
-	done, err := installui.Run(installui.Options{
+	opts := installui.Options{
 		Phases:    installPhases(runtime.GOOS),
 		LogFile:   filepath.Join(config.DataDir(), "install.log"),
 		Dashboard: dashboard.VhostURL, // the ports are picked on the way
@@ -99,13 +120,20 @@ func runInstallCommand(cmd *cobra.Command, _ []string) error {
 		Command: installCommand(),
 		Questions: func() []installui.Page {
 			facts = readWizardFacts(dnsFlag, flagPorts != nil)
+			if updating {
+				facts.nodeAt = "" // an update leaves an undecided Node.js alone
+			}
 			return installPages(facts)
 		},
 		Password: func(a installui.Answers) []string {
 			return passwordReasons(facts.choices(a), dnsFlag)
 		},
 		Wait: !scriptHasMoreToDo(),
-	}, func(a installui.Answers) error { return runInstall(cmd, facts.choices(a)) })
+	}
+	if updating {
+		opts.Welcome, opts.Wording = false, updateWording(version.Version)
+	}
+	done, err := installui.Run(opts, func(a installui.Answers) error { return runInstall(cmd, facts.choices(a)) })
 	if err != nil {
 		return err
 	}
