@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"github.com/geodro/lerd/internal/installui"
 	"io"
 	"net"
 	"os"
@@ -288,7 +287,11 @@ func TestNoAutostartWhenStartAtLoginIsOff(t *testing.T) {
 		t.Skip("autostart is only installed on macOS")
 	}
 	toolHome(t)
-	(installChoices{Answers: installui.Answers{askAutostart: "no"}}).saveAutostart()
+	cfg, _ := config.LoadGlobal()
+	cfg.Autostart.Disabled = true
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
 	mgr := &autostartMgr{}
 	orig := services.Mgr
 	services.Mgr = mgr

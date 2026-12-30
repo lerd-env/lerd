@@ -115,6 +115,7 @@ func (c installChoices) services() []string {
 // wizardFacts is what the questions depend on, so a test can stand in for the machine.
 type wizardFacts struct {
 	first           bool // no install has finished here
+	autostartOff    bool // saved, by a run that stopped or one uninstalled
 	packages        func(wantDNS bool) []neededPackage
 	askDNS          bool
 	busyPorts       []string
@@ -156,6 +157,7 @@ func readWizardFacts(dnsFlag string, portsGiven bool) wizardFacts {
 	if err != nil || cfg == nil {
 		return f // install reports the broken config, and asks as it goes
 	}
+	f.autostartOff = cfg.Autostart.Disabled
 
 	var flag *bool
 	if v, ok := parseDNSMode(dnsFlag); ok {
@@ -611,7 +613,7 @@ func extrasPage(f wizardFacts) installui.Page {
 			Help: installui.Say("Off: notifications come from the browser.")},
 		{Key: askMCP, Title: "Let AI assistants use Lerd (MCP)", On: f.kept == nil || !f.kept.mcpOff, Show: always(f.offerMCP),
 			Help: installui.Say("For Claude Code, Cursor, Codex and others.")},
-		{Key: askAutostart, Title: "Start Lerd when you log in", On: f.kept == nil || !f.kept.autostartOff, Show: always(f.first || f.kept != nil),
+		{Key: askAutostart, Title: "Start Lerd when you log in", On: !f.autostartOff, Show: always(f.first || f.kept != nil),
 			Help: installui.Say("Off: run lerd start yourself. lerd autostart changes it later.")},
 	}}
 }

@@ -547,7 +547,7 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 		}
 	}
 
-	choices.saveAutostart()
+	choices.autostartBefore()
 	if cfg, err := config.LoadGlobal(); err == nil && cfg != nil && cfg.AdoptOmarchyTheme() {
 		step("Dressing the dashboard in the Omarchy theme")
 		if err := config.SaveGlobal(cfg); err != nil {
@@ -1265,6 +1265,7 @@ func runInstall(cmd *cobra.Command, choices installChoices) error {
 	}
 
 	installAutostart()
+	choices.autostartAfter()
 	installCleanupScript()
 
 	choices.saveChangedShims()

@@ -28,7 +28,7 @@ type keptSetup struct {
 	memoryMiB int64
 	node      *bool // nil when never decided
 	// Turned down before.
-	appOff, mcpOff, browserNotify, autostartOff bool
+	appOff, mcpOff, browserNotify bool
 }
 
 // readKeptSetup is nil unless lerd was uninstalled from here with its data kept.
@@ -42,8 +42,7 @@ func readKeptSetup() *keptSetup {
 	}
 	http, https := config.NginxPorts()
 	k := &keptSetup{services: keptServices(), ports: nginxPair{http, https}, memoryMiB: cfg.MachineMemoryMiB,
-		appOff: cfg.DesktopApp.Declined, mcpOff: cfg.MCP.GlobalDeclined, browserNotify: cfg.Notifications.Target == config.NotifyTargetBrowser,
-		autostartOff: cfg.Autostart.Disabled}
+		appOff: cfg.DesktopApp.Declined, mcpOff: cfg.MCP.GlobalDeclined, browserNotify: cfg.Notifications.Target == config.NotifyTargetBrowser}
 	if v, set := cfg.NodeManagedPref(); set {
 		k.node = &v
 	}
@@ -198,19 +197,31 @@ func usableByNginx(list string, pair nginxPair) bool {
 	return len(portsInUse(list, pair)) == 0 || portsNginxRunningFn()
 }
 
-// saveAutostart records whether lerd starts at login before any unit is written,
-// as each one reads that to decide whether it starts at login.
-func (c installChoices) saveAutostart() {
+var applyAutostartFn = ApplyAutostart
+
+// autostartBefore saves start at login when it was ticked, before the install
+// runs, as install skips images and starts while it is off.
+func (c installChoices) autostartBefore() {
 	yes, asked := c.Yes(askAutostart)
-	if !asked {
+	if !asked || !yes {
 		return
 	}
 	cfg, err := config.LoadGlobal()
-	if err != nil || cfg == nil || cfg.Autostart.Disabled == !yes {
+	if err != nil || cfg == nil || !cfg.Autostart.Disabled {
 		return
 	}
-	cfg.Autostart.Disabled = !yes
+	cfg.Autostart.Disabled = false
 	if err := config.SaveGlobal(cfg); err != nil {
-		feedback.Warn("saving whether Lerd starts at login: %v", err)
+		feedback.Warn("saving that Lerd starts at login: %v", err)
+	}
+}
+
+// autostartAfter turns start at login off when it was unticked, once the install
+// is up, the way lerd autostart disable does: nothing running is stopped.
+func (c installChoices) autostartAfter() {
+	if yes, asked := c.Yes(askAutostart); asked && !yes {
+		if err := applyAutostartFn(true); err != nil {
+			feedback.Warn("turning off start at login: %v", err)
+		}
 	}
 }

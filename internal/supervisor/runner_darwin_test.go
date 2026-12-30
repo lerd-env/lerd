@@ -154,3 +154,14 @@ func TestBootOnlyAdoptsADisabledUnit(t *testing.T) {
 		t.Errorf("got %v, want bootAdoptRunning", got)
 	}
 }
+
+// With start at login off, a login boot starts nothing; a restart is no login.
+func TestALoginBootHoldsBackWithStartAtLoginOff(t *testing.T) {
+	for _, c := range []struct {
+		handover, autostartOn, want bool
+	}{{false, false, true}, {false, true, false}, {true, false, false}, {true, true, false}} {
+		if got := heldAtLogin(c.handover, c.autostartOn); got != c.want {
+			t.Errorf("handover=%v autostart=%v: %v", c.handover, c.autostartOn, got)
+		}
+	}
+}
