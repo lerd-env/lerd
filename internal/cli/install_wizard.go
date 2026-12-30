@@ -39,6 +39,7 @@ const (
 	askApp        = "app"
 	askNotify     = "notify"
 	askMCP        = "mcp"
+	askAutostart  = "autostart"
 
 	servicePrefix = "service:"
 	shimPrefix    = "shim:"
@@ -610,6 +611,8 @@ func extrasPage(f wizardFacts) installui.Page {
 			Help: installui.Say("Off: notifications come from the browser.")},
 		{Key: askMCP, Title: "Let AI assistants use Lerd (MCP)", On: f.kept == nil || !f.kept.mcpOff, Show: always(f.offerMCP),
 			Help: installui.Say("For Claude Code, Cursor, Codex and others.")},
+		{Key: askAutostart, Title: "Start Lerd when you log in", On: f.kept == nil || !f.kept.autostartOff, Show: always(f.first || f.kept != nil),
+			Help: installui.Say("Off: run lerd start yourself. lerd autostart changes it later.")},
 	}}
 }
 

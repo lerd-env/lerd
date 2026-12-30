@@ -28,7 +28,7 @@ type keptSetup struct {
 	memoryMiB int64
 	node      *bool // nil when never decided
 	// Turned down before.
-	appOff, mcpOff, browserNotify bool
+	appOff, mcpOff, browserNotify, autostartOff bool
 }
 
 // readKeptSetup is nil unless lerd was uninstalled from here with its data kept.
@@ -42,7 +42,8 @@ func readKeptSetup() *keptSetup {
 	}
 	http, https := config.NginxPorts()
 	k := &keptSetup{services: keptServices(), ports: nginxPair{http, https}, memoryMiB: cfg.MachineMemoryMiB,
-		appOff: cfg.DesktopApp.Declined, mcpOff: cfg.MCP.GlobalDeclined, browserNotify: cfg.Notifications.Target == config.NotifyTargetBrowser}
+		appOff: cfg.DesktopApp.Declined, mcpOff: cfg.MCP.GlobalDeclined, browserNotify: cfg.Notifications.Target == config.NotifyTargetBrowser,
+		autostartOff: cfg.Autostart.Disabled}
 	if v, set := cfg.NodeManagedPref(); set {
 		k.node = &v
 	}
@@ -195,4 +196,21 @@ func portsInUse(list string, pair nginxPair) (out []string) {
 // stopped halfway.
 func usableByNginx(list string, pair nginxPair) bool {
 	return len(portsInUse(list, pair)) == 0 || portsNginxRunningFn()
+}
+
+// saveAutostart records whether lerd starts at login before any unit is written,
+// as each one reads that to decide whether it starts at login.
+func (c installChoices) saveAutostart() {
+	yes, asked := c.Yes(askAutostart)
+	if !asked {
+		return
+	}
+	cfg, err := config.LoadGlobal()
+	if err != nil || cfg == nil || cfg.Autostart.Disabled == !yes {
+		return
+	}
+	cfg.Autostart.Disabled = !yes
+	if err := config.SaveGlobal(cfg); err != nil {
+		feedback.Warn("saving whether Lerd starts at login: %v", err)
+	}
 }

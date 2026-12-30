@@ -37,7 +37,7 @@ func answersFor(f wizardFacts, changes installui.Answers) installui.Answers {
 func TestWizardDefaultsOnAFreshMachine(t *testing.T) {
 	got := answersFor(freshFacts(), nil)
 	want := installui.Answers{"sites": "dns", "database": "alphadb", "service:box": "no", "service:cachet": "yes", "service:post": "yes",
-		"node": "yes", "shim:alpha,alphadump": "no", "app": "yes", "mcp": "yes"}
+		"node": "yes", "shim:alpha,alphadump": "no", "app": "yes", "mcp": "yes", "autostart": "yes"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("got  %v\nwant %v", got, want)
 	}

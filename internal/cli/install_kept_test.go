@@ -197,3 +197,38 @@ func TestPortsHeldByLerdsOwnNginxAreStillThePickedOnes(t *testing.T) {
 		t.Error("free ports are not usable")
 	}
 }
+
+// Starting at login is asked with the full set of questions, on by default, and
+// a reinstall keeps it off when it was turned off.
+func TestStartAtLoginIsAsked(t *testing.T) {
+	if a := answersFor(freshFacts(), nil); a[askAutostart] != "yes" {
+		t.Errorf("fresh: %q", a[askAutostart])
+	}
+	f := keptFacts()
+	f.kept.autostartOff = true
+	if a := answersFor(f, nil); a[askAutostart] != "no" {
+		t.Errorf("turned off before: %q", a[askAutostart])
+	}
+	f = freshFacts()
+	f.first = false
+	if _, asked := answersFor(f, nil)[askAutostart]; asked {
+		t.Error("a rerun asked again")
+	}
+}
+
+func TestStartAtLoginIsSavedBeforeAnyUnitIsWritten(t *testing.T) {
+	toolHome(t)
+	(installChoices{Answers: installui.Answers{askAutostart: "no"}}).saveAutostart()
+	if cfg, _ := config.LoadGlobal(); cfg == nil || !cfg.Autostart.Disabled {
+		t.Fatal("unticked, yet lerd still starts at login")
+	}
+	(installChoices{Answers: installui.Answers{askAutostart: "yes"}}).saveAutostart()
+	if cfg, _ := config.LoadGlobal(); cfg.Autostart.Disabled {
+		t.Error("ticked again, yet it stays off")
+	}
+	(installChoices{Answers: installui.Answers{askAutostart: "no"}}).saveAutostart()
+	(installChoices{Answers: installui.Answers{}}).saveAutostart()
+	if cfg, _ := config.LoadGlobal(); !cfg.Autostart.Disabled {
+		t.Error("a run that did not ask changed it")
+	}
+}

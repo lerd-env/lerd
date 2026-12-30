@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"github.com/geodro/lerd/internal/installui"
 	"io"
 	"net"
 	"os"
@@ -279,6 +280,24 @@ func TestInstallAutostart(t *testing.T) {
 	}
 	if mgr.enabled != "lerd-autostart" {
 		t.Errorf("enabled %q, want lerd-autostart", mgr.enabled)
+	}
+}
+
+func TestNoAutostartWhenStartAtLoginIsOff(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("autostart is only installed on macOS")
+	}
+	toolHome(t)
+	(installChoices{Answers: installui.Answers{askAutostart: "no"}}).saveAutostart()
+	mgr := &autostartMgr{}
+	orig := services.Mgr
+	services.Mgr = mgr
+	t.Cleanup(func() { services.Mgr = orig })
+
+	installAutostart()
+
+	if mgr.enabled != "" {
+		t.Errorf("enabled %q with start at login off", mgr.enabled)
 	}
 }
 

@@ -213,3 +213,4 @@ fi
 check_out "1.32 lerd install --check finds everything here" 'everything Lerd needs is here|nss-tools' lerd install --check
 # A PATH with nothing on it stands in for a machine without Podman.
 check_out "1.32 without Podman it says how to get it, and fails" 'podman is missing.*podman.*rc 1' bash -c 'd=$(mktemp -d); PATH=$d "$HOME/.local/bin/lerd" install --check 2>&1 | /usr/bin/tr "\n" " "; echo "rc ${PIPESTATUS[0]}"'
+check_out "1.35 lerd starts at login after a default install" 'autostart enabled' lerd autostart status
