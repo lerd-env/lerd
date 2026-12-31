@@ -23,12 +23,12 @@ container images are a separate distribution with their own notices.
 | github.com/alecthomas/chroma/v2 | v2.27.0 | MIT |
 | github.com/atotto/clipboard | v0.1.4 | BSD-3-Clause |
 | github.com/aymerick/douceur | v0.2.0 | MIT |
-| github.com/bits-and-blooms/bitset | v1.24.6 | BSD-3-Clause |
+| github.com/bits-and-blooms/bitset | v1.30.1 | BSD-3-Clause |
 | github.com/catppuccin/go | v0.3.0 | MIT |
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT |
 | github.com/charmbracelet/colorprofile | v0.4.3 | MIT |
 | github.com/charmbracelet/ultraviolet | v0.0.0-20261204153200-39a299002c94 | MIT |
-| github.com/charmbracelet/x/ansi | v0.12.1 | MIT |
+| github.com/charmbracelet/x/ansi | v0.12.2 | MIT |
 | github.com/charmbracelet/x/exp/ordered | v0.1.0 | MIT |
 | github.com/charmbracelet/x/exp/slice | v0.0.0-20260719004043-bb9a97036f23 | MIT |
 | github.com/charmbracelet/x/exp/strings | v0.1.0 | MIT |
@@ -61,8 +61,8 @@ container images are a separate distribution with their own notices.
 | github.com/klauspost/cpuid/v2 | v2.4.0 | MIT |
 | github.com/klauspost/crc32 | v1.3.0 | BSD-3-Clause |
 | github.com/lrstanley/bubblezone/v2 | v2.0.1 | MIT |
-| github.com/lucasb-eyer/go-colorful | v1.4.1 | MIT |
-| github.com/mattn/go-runewidth | v0.0.31 | MIT |
+| github.com/lucasb-eyer/go-colorful | v1.5.0 | MIT |
+| github.com/mattn/go-runewidth | v0.0.34 | MIT |
 | github.com/microcosm-cc/bluemonday | v1.0.27 | BSD-3-Clause |
 | github.com/miekg/dns | v1.1.74 | BSD-3-Clause |
 | github.com/minio/crc64nvme | v1.1.1 | Apache-2.0 |
@@ -442,7 +442,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### github.com/bits-and-blooms/bitset v1.24.6
+### github.com/bits-and-blooms/bitset v1.30.1
 
 BSD-3-Clause
 
@@ -589,7 +589,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### github.com/charmbracelet/x/ansi v0.12.1, github.com/charmbracelet/x/exp/ordered v0.1.0, github.com/charmbracelet/x/exp/slice v0.0.0-20260719004043-bb9a97036f23, github.com/charmbracelet/x/exp/strings v0.1.0, github.com/charmbracelet/x/term v0.2.2, github.com/charmbracelet/x/termios v0.1.1, github.com/charmbracelet/x/windows v0.2.2
+### github.com/charmbracelet/x/ansi v0.12.2, github.com/charmbracelet/x/exp/ordered v0.1.0, github.com/charmbracelet/x/exp/slice v0.0.0-20260719004043-bb9a97036f23, github.com/charmbracelet/x/exp/strings v0.1.0, github.com/charmbracelet/x/term v0.2.2, github.com/charmbracelet/x/termios v0.1.1, github.com/charmbracelet/x/windows v0.2.2
 
 MIT
 
@@ -2851,7 +2851,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### github.com/lucasb-eyer/go-colorful v1.4.1
+### github.com/lucasb-eyer/go-colorful v1.5.0
 
 MIT
 
@@ -2865,7 +2865,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### github.com/mattn/go-runewidth v0.0.31
+### github.com/mattn/go-runewidth v0.0.34
 
 MIT
 
