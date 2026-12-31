@@ -14,6 +14,7 @@ import (
 	"github.com/geodro/lerd/internal/config"
 	"github.com/geodro/lerd/internal/runner"
 	"github.com/geodro/lerd/internal/services"
+	lerdSystemd "github.com/geodro/lerd/internal/systemd"
 )
 
 // start hosts the worker runner: it answers the runner socket and brings up
@@ -40,6 +41,7 @@ func start(ctx context.Context) <-chan struct{} {
 	services.MigrateLaunchdJobs()
 	sweepOrphanWorkerArtifacts()
 	handover := config.ConsumeSupervisorRestart()
+	held := heldAtLogin(handover, lerdSystemd.IsAutostartEnabled())
 	asleep := cli.IdleSuspendedWorkerUnits()
 	with := func(adopt func(string, runner.Command) error) func(string) error {
 		return func(name string) error {
@@ -47,7 +49,7 @@ func start(ctx context.Context) <-chan struct{} {
 			if err != nil {
 				return err
 			}
-			switch bootActionFor(c, handover, asleep[name], services.IsRunnerUnitDisabled(name)) {
+			switch bootActionFor(c, handover, asleep[name], held || services.IsRunnerUnitDisabled(name)) {
 			case bootSkip:
 				return nil
 			case bootAdoptRunning:
@@ -76,6 +78,10 @@ func KeepWorkers() {
 		r.Detach()
 	}
 }
+
+// heldAtLogin is whether a boot starts nothing of its own: a login, not a
+// restart, with start at login turned off. lerd start brings lerd up then.
+func heldAtLogin(handover, autostartOn bool) bool { return !handover && !autostartOn }
 
 type bootAction int
 

@@ -196,3 +196,32 @@ func portsInUse(list string, pair nginxPair) (out []string) {
 func usableByNginx(list string, pair nginxPair) bool {
 	return len(portsInUse(list, pair)) == 0 || portsNginxRunningFn()
 }
+
+var applyAutostartFn = ApplyAutostart
+
+// autostartBefore saves start at login when it was ticked, before the install
+// runs, as install skips images and starts while it is off.
+func (c installChoices) autostartBefore() {
+	yes, asked := c.Yes(askAutostart)
+	if !asked || !yes {
+		return
+	}
+	cfg, err := config.LoadGlobal()
+	if err != nil || cfg == nil || !cfg.Autostart.Disabled {
+		return
+	}
+	cfg.Autostart.Disabled = false
+	if err := config.SaveGlobal(cfg); err != nil {
+		feedback.Warn("saving that Lerd starts at login: %v", err)
+	}
+}
+
+// autostartAfter turns start at login off when it was unticked, once the install
+// is up, the way lerd autostart disable does: nothing running is stopped.
+func (c installChoices) autostartAfter() {
+	if yes, asked := c.Yes(askAutostart); asked && !yes {
+		if err := applyAutostartFn(true); err != nil {
+			feedback.Warn("turning off start at login: %v", err)
+		}
+	}
+}

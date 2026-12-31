@@ -360,6 +360,8 @@ Then the ways in that are not a terminal:
       image left open does not hide the desktop app question
 - [ ] With the service store out of reach, a first install after an earlier one
       still asks which database, from the services that earlier install saved
+- [ ] The install asks whether Lerd starts at login, ticked by default, and
+      `lerd autostart status` says enabled after it. Unticked, it says disabled
 
 ---
 

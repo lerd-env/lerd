@@ -197,3 +197,55 @@ func TestPortsHeldByLerdsOwnNginxAreStillThePickedOnes(t *testing.T) {
 		t.Error("free ports are not usable")
 	}
 }
+
+// Starting at login is asked with the full set of questions, picked as saved,
+// so a retried install or a reinstall keeps it off when it was turned off.
+func TestStartAtLoginIsAsked(t *testing.T) {
+	if a := answersFor(freshFacts(), nil); a[askAutostart] != "yes" {
+		t.Errorf("fresh: %q", a[askAutostart])
+	}
+	for _, f := range []wizardFacts{keptFacts(), freshFacts()} {
+		f.autostartOff = true
+		if a := answersFor(f, nil); a[askAutostart] != "no" {
+			t.Errorf("turned off before (first=%v): %q", f.first, a[askAutostart])
+		}
+	}
+	f := freshFacts()
+	f.first = false
+	if _, asked := answersFor(f, nil)[askAutostart]; asked {
+		t.Error("a rerun asked again")
+	}
+}
+
+// Ticked is saved first, as install skips images and starts while it is off.
+// Unticked goes through lerd autostart disable once everything is up.
+func TestStartAtLoginIsAppliedWhereItDoesNoHarm(t *testing.T) {
+	toolHome(t)
+	var disabled []bool
+	prev := applyAutostartFn
+	t.Cleanup(func() { applyAutostartFn = prev })
+	applyAutostartFn = func(d bool) error { disabled = append(disabled, d); return nil }
+	off := installChoices{Answers: installui.Answers{askAutostart: "no"}}
+	off.autostartBefore()
+	if cfg, _ := config.LoadGlobal(); cfg != nil && cfg.Autostart.Disabled {
+		t.Fatal("unticked was saved before the install ran")
+	}
+	off.autostartAfter()
+	if len(disabled) != 1 || !disabled[0] {
+		t.Fatalf("unticked was not turned off at the end: %v", disabled)
+	}
+
+	cfg, _ := config.LoadGlobal()
+	cfg.Autostart.Disabled = true
+	config.SaveGlobal(cfg)
+	on := installChoices{Answers: installui.Answers{askAutostart: "yes"}}
+	on.autostartBefore()
+	if cfg, _ := config.LoadGlobal(); cfg.Autostart.Disabled {
+		t.Error("ticked again, yet it stays off for the install")
+	}
+	on.autostartAfter()
+	(installChoices{Answers: installui.Answers{}}).autostartAfter()
+	if len(disabled) != 1 {
+		t.Errorf("turned off without being unticked: %v", disabled)
+	}
+}

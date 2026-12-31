@@ -282,6 +282,28 @@ func TestInstallAutostart(t *testing.T) {
 	}
 }
 
+func TestNoAutostartWhenStartAtLoginIsOff(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("autostart is only installed on macOS")
+	}
+	toolHome(t)
+	cfg, _ := config.LoadGlobal()
+	cfg.Autostart.Disabled = true
+	if err := config.SaveGlobal(cfg); err != nil {
+		t.Fatal(err)
+	}
+	mgr := &autostartMgr{}
+	orig := services.Mgr
+	services.Mgr = mgr
+	t.Cleanup(func() { services.Mgr = orig })
+
+	installAutostart()
+
+	if mgr.enabled != "" {
+		t.Errorf("enabled %q with start at login off", mgr.enabled)
+	}
+}
+
 func TestAddShellShims_LaravelShim(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", tmp)

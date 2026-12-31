@@ -339,7 +339,7 @@ lerd autostart disable     # stop booting on login
 lerd autostart status      # report which one is in force
 ```
 
-`lerd autostart enable` runs `systemctl --user enable` on the full set; `lerd autostart disable` runs the matching `disable`. The dashboard's enabled state is the canonical "is autostart on" indicator surfaced by the UI and tray.
+`lerd autostart enable` runs `systemctl --user enable` on the full set; `lerd autostart disable` runs the matching `disable`. On macOS every lerd unit runs under `lerd-supervisor`, so with autostart off the supervisor starts nothing of its own at login and `lerd start` brings lerd up. `lerd install` asks the same question on its Extras page. The dashboard's enabled state is the canonical "is autostart on" indicator surfaced by the UI and tray.
 
 The switch is sticky. A worker you enable later, while autostart is off, stays disarmed as well, so it cannot come back on the next boot ahead of the databases and caches it needs and crash-restart against them.
 

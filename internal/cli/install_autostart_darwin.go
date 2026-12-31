@@ -11,9 +11,11 @@ import (
 )
 
 // installAutostart enables the lerd-autostart launchd service on macOS so that
-// lerd starts automatically on every login. On macOS this is on by default
-// (matching Herd's behaviour); on Linux it is opt-in via `lerd autostart enable`.
+// lerd starts automatically on every login, unless start at login was turned off.
 func installAutostart() {
+	if !lerdSystemd.IsAutostartEnabled() {
+		return
+	}
 	content, err := lerdSystemd.GetUnit("lerd-autostart")
 	if err != nil {
 		feedback.WarnOn(os.Stderr, "autostart unit: %v", err)

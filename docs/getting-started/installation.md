@@ -66,7 +66,7 @@ At a terminal this runs in a full-screen view. It asks everything first, a few s
 - **Packages**, when some are missing: Lerd installs them with your package manager, or tells you the command to run yourself.
 - **PHP** and **Containers**, on macOS: PHP on your Mac or in containers, services in the Podman VM or in Apple containers, and how much memory the VM gets.
 - **Database** and **Services**, on a first install: the picked ones are downloaded and started at the end of the install, so your first site can use them right away. The list is the service store's own. When the store is slow or out of reach, Lerd lists the services an earlier install saved, and only a machine that never reached it leaves the pages out; you can add services at any time later.
-- **Tools** and **Extras**: Node.js, Lerd's database clients over the ones you already have, the desktop app and AI assistants.
+- **Tools** and **Extras**: Node.js, Lerd's database clients over the ones you already have, the desktop app, AI assistants, and whether Lerd starts when you log in (on by default; `lerd autostart` changes it later).
 
 **enter** goes on, **esc** goes back and **q** or **Ctrl+C** quits (only **Ctrl+C** on the password page, so a password typed early cannot quit). If something needs root, the last page says what for and `sudo` asks for your password once; Lerd never sees it. A run with nothing left to ask goes straight to the install.
 
