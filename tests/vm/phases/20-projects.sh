@@ -72,7 +72,8 @@ check_out "20.5 lerd group remove in an app refuses and names the project" 'app 
 check "20.6 lerd pause at the root pauses every app" bash -c "lerd pause </dev/null >/dev/null 2>&1 && [ \"\$(lerd sites | grep vmproj- | grep -c paused)\" = 3 ]"
 check "20.6 [partial] lerd unpause at the root brings them back" bash -c "lerd unpause </dev/null >/dev/null 2>&1 && [ \"\$(lerd sites | grep vmproj- | grep -c paused)\" = 0 ]"
 ui=http://127.0.0.1:7073/api/sites/web.vmproj.$t
-check_out "20.15 the dashboard's project names the entry and the full path of the root .lerd.yaml" "\"root\":\"$root/\\.lerd\\.yaml\".*\"name\":\"edge\",\"site\":\"vmproj-edge\",\"path\":\"apps/edge\",\"entry\":true" curl -s "$ui/project"
+# lerd reports the resolved path; on bazzite /home is a link to /var/home.
+check_out "20.15 the dashboard's project names the entry and the full path of the root .lerd.yaml" "\"root\":\"$(readlink -f "$root")/\\.lerd\\.yaml\".*\"name\":\"edge\",\"site\":\"vmproj-edge\",\"path\":\"apps/edge\",\"entry\":true" curl -s "$ui/project"
 check_out "20.15 [partial] a value saved there is written to the root and reaches the entry's .env" '"ok": ?true' curl -s -X POST -H X-Lerd-CSRF:1 -H Content-Type:application/json -d '{"values":{"WEB_ORIGIN":"{{web.url}}","EU_HOST":"{{server.eu.domain}}","API":"{{server.url}}"}}' "$ui/project:values?name=edge"
 check_out "20.15 [partial] and the link applies it" "^API=\"?http://server\\.vmproj\\.$t\"?$" grep '^API=' apps/edge/.env
 dashboard_entry() {

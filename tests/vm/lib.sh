@@ -247,7 +247,8 @@ PY
 
 # pty_answers <regex=answer>... -- <cmd...>: runs a command on a terminal and
 # answers each prompt once, when its regex shows up in what came after the last
-# answer. Any other prompt is left waiting, and the run fails after 10 minutes.
+# answer; regex=*answer answers it every time. Any other prompt is left waiting,
+# and the run fails after 10 minutes.
 # PTY_SIZE=<rows>x<cols> gives the terminal a size, which lerd's full-screen
 # pages need, and ends each answer with the Enter key they expect.
 pty_answers() {
@@ -277,8 +278,9 @@ while time.time() < end:
     seen += re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", data.decode(errors="replace"))
     for a in answers:
         if re.search(a[0], seen, re.S):
-            os.write(fd, a[1].encode() + enter)
-            answers.remove(a); seen = ""
+            os.write(fd, a[1].lstrip("*").encode() + enter)
+            if not a[1].startswith("*"): answers.remove(a)
+            seen = ""
             break
 os.kill(pid, 9)
 sys.exit("pty_answers: no prompt matched: " + seen[-300:])
