@@ -7119,13 +7119,13 @@ SOFTWARE.
 | @jridgewell/trace-mapping | 0.3.31 | MIT |
 | @lix-js/sdk | 0.20.1 | MIT |
 | @napi-rs/wasm-runtime | 1.2.2 | MIT |
-| @oxc-project/types | 0.163.0 | MIT |
+| @oxc-project/types | 0.164.0 | MIT |
 | @rolldown/pluginutils | 1.1.2 | MIT |
 | @sinclair/typebox | 0.31.30 | MIT |
 | @sveltejs/acorn-typescript | 1.0.13 | MIT |
 | @sveltejs/load-config | 0.2.4 | MIT |
 | @sveltejs/ts-content-mapper | 0.2.2 | MIT |
-| @sveltejs/vite-plugin-svelte | 7.3.3 | MIT |
+| @sveltejs/vite-plugin-svelte | 7.4.0 | MIT |
 | @tailwindcss/node | 4.3.5 | MIT |
 | @tailwindcss/oxide | 4.3.5 | MIT |
 | @tailwindcss/oxide-wasm32-wasi | 4.3.5 | MIT |
@@ -7220,7 +7220,7 @@ SOFTWARE.
 | react-is | 17.0.2 | MIT |
 | readdirp | 4.1.2 | MIT |
 | redent | 3.0.0 | MIT |
-| rolldown | 1.5.1 | MIT |
+| rolldown | 1.6.0 | MIT |
 | sade | 1.8.1 | MIT |
 | saxes | 6.0.0 | ISC |
 | scule | 1.3.0 | MIT |
@@ -7229,7 +7229,7 @@ SOFTWARE.
 | std-env | 4.3.0 | MIT |
 | strip-indent | 3.0.0 | MIT |
 | svelte | 5.63.0 | MIT |
-| svelte-check | 4.8.1 | MIT |
+| svelte-check | 4.8.2 | MIT |
 | svelte-dnd-action | 0.9.82 | MIT |
 | svelte2tsx | 0.7.68 | MIT |
 | tailwindcss | 4.3.5 | MIT |
@@ -7249,7 +7249,7 @@ SOFTWARE.
 | urlpattern-polyfill | 10.1.0 | MIT |
 | uuid | 14.0.3 | MIT |
 | valibot | 1.5.0 | MIT |
-| vite | 8.4.4 | MIT |
+| vite | 8.4.6 | MIT |
 | vitefu | 1.1.3 | MIT |
 | vitest | 5.1.2 | MIT |
 | vscode-jsonrpc | 10.0.0 | MIT |
@@ -7749,7 +7749,7 @@ MIT
 
 No license file is distributed with this package.
 
-### @oxc-project/types 0.163.0, oxc-minify 0.136.0
+### @oxc-project/types 0.164.0, oxc-minify 0.136.0
 
 MIT
 
@@ -7865,7 +7865,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @sveltejs/load-config 0.2.4, @sveltejs/ts-content-mapper 0.2.2, svelte-check 4.8.1
+### @sveltejs/load-config 0.2.4, @sveltejs/ts-content-mapper 0.2.2, svelte-check 4.8.2
 
 MIT
 
@@ -7879,7 +7879,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### @sveltejs/vite-plugin-svelte 7.3.3
+### @sveltejs/vite-plugin-svelte 7.4.0
 
 MIT
 
@@ -11536,7 +11536,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### rolldown 1.5.1
+### rolldown 1.6.0
 
 MIT
 
@@ -12040,7 +12040,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### vite 8.4.4
+### vite 8.4.6
 
 MIT
 
@@ -13205,7 +13205,7 @@ Repository: https://github.com/lodash/lodash
 ## magic-string
 License: MIT
 By: Rich Harris
-Repository: https://github.com/Rich-Harris/magic-string
+Repository: https://github.com/made-in-common/magic-string
 
 > Copyright 2018 Rich Harris
 > 
