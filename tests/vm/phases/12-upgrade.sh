@@ -115,6 +115,7 @@ else
 fi
 todo "12.17 a service's newly gained dashboard shows by the next watcher sweep" "needs a preset that gained a dashboard since N-1"
 check_out "12.18 [partial] a beta build follows the beta line whatever the flag says" 'beta' bash -c 'lerd update:beta off >/dev/null 2>&1; lerd update:beta'
+check_out "12.26 update:beta refuses an unknown value and leaves the setting alone" 'unknown value.*beta updates are on' bash -c 'lerd update:beta on >/dev/null; lerd update:beta status; lerd update:beta; lerd update:beta off >/dev/null'
 todo "12.19 one update writes each skill file once and bounces each daemon once" "needs a count of skill writes and daemon restarts from the update log"
 if have dnf && rpm -q lerd >/dev/null 2>&1; then
 	check_out "12.20 a packaged install defers to dnf" 'dnf' lerd update

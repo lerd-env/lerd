@@ -21,6 +21,9 @@ func NewUpdateBetaCmd(currentVersion string) *cobra.Command {
 			if len(args) == 0 {
 				return reportBetaChannel(currentVersion)
 			}
+			if args[0] != "on" && args[0] != "off" {
+				return fmt.Errorf("unknown value %q, use on or off", args[0])
+			}
 			return setBetaChannel(args[0] == "on")
 		},
 	}

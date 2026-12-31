@@ -1674,6 +1674,8 @@ Repeat the upgrade leg on the packaging lanes:
 - [ ] The release `lerd update` moved to carries its update marker
 - [ ] At a terminal the update shows the full-screen progress, asks nothing
       once it runs and ends on "Lerd is updated to" the new version
+- [ ] `lerd update:beta` refuses a value other than `on` or `off` and leaves the
+      setting as it was
 
 ---
 
