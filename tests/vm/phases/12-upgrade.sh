@@ -107,7 +107,7 @@ else
 	skip "12.13 update --beta picks the pre-release" "run with LERD_CHANNEL=beta"
 fi
 todo "12.14 an install on a beta is offered the next beta" "needs two published betas after the installed one"
-check_out "12.15 [partial] update:beta on/off set update.beta and the bare command reports it" 'beta' bash -c 'lerd update:beta on && lerd update:beta && lerd update:beta off && lerd update:beta'
+check_out "12.15 [partial] update:beta on/off set update.beta and the bare command reports it" 'turn off with: lerd update:beta off.*turn on with: lerd update:beta on' bash -c 'lerd update:beta on && lerd update:beta && lerd update:beta off && lerd update:beta'
 if [ -z "$manager_before" ]; then
 	check_out "12.16 an N-1 install with no node.manager stays on fnm" 'fnm' lerd node:manager
 else

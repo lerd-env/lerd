@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/geodro/lerd/internal/config"
@@ -27,5 +28,37 @@ func TestSetBetaChannelForgetsTheCachedLatest(t *testing.T) {
 	}
 	if _, err := os.Stat(config.UpdateCheckFile()); !os.IsNotExist(err) {
 		t.Errorf("the cached latest release survived the switch, stat err = %v", err)
+	}
+}
+
+// The bare command is where a user finds out the setting can be changed, so
+// each status names the command that flips it.
+func TestReportBetaChannelSaysHowToChangeIt(t *testing.T) {
+	const turnOn, turnOff = "turn on with: lerd update:beta on", "turn off with: lerd update:beta off"
+	for _, tc := range []struct {
+		name, version string
+		on            bool
+		want, not     string
+	}{
+		{"on", "v1.35.0", true, turnOff, turnOn},
+		{"off", "v1.35.0", false, turnOn, turnOff},
+		{"off on a beta build", "v1.36.0-beta.1", false, turnOn, turnOff},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "config"))
+			t.Setenv("XDG_DATA_HOME", filepath.Join(tmp, "data"))
+			if err := setBetaChannel(tc.on); err != nil {
+				t.Fatalf("setBetaChannel: %v", err)
+			}
+			got := captureStdout(t, func() {
+				if err := reportBetaChannel(tc.version); err != nil {
+					t.Errorf("reportBetaChannel: %v", err)
+				}
+			})
+			if !strings.Contains(got, tc.want) || strings.Contains(got, tc.not) {
+				t.Errorf("want %q and not %q, got:\n%s", tc.want, tc.not, got)
+			}
+		})
 	}
 }

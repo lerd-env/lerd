@@ -1652,8 +1652,8 @@ install with real sites survives the jump.
       going quiet until the stable release overtakes it, and the stable release
       of that cycle outranks the betas it supersedes
 - [ ] `lerd update:beta on` and `off` set `update.beta`, the bare command
-      reports where the install sits, and the dashboard's Beta updates card on
-      the Lerd page agrees with it
+      reports where the install sits and the command that changes it, and the
+      dashboard's Beta updates card on the Lerd page agrees with it
 - [ ] An N-1 install with no `node.manager` set stays on fnm after the upgrade,
       still offers it in the dashboard, and `lerd tools:update` still updates it
 - [ ] A service installed on N-1 whose preset has since gained a dashboard shows

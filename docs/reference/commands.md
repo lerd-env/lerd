@@ -17,7 +17,7 @@ description: "Every lerd command and its flags in one list. Look up the syntax f
 | `lerd quit` | Stop all Lerd processes and containers including the UI, watcher, tray, the `lerd-ssh-agent` and the `lerd-dns` forwarder; on macOS also stops the Podman Machine VM |
 | `lerd update` | Check for updates and update after confirmation; a package-managed install (apt, dnf, Homebrew) is deferred to that package manager. On a beta it follows the beta line until the stable release of that cycle overtakes it |
 | `lerd update --beta` | Update to the latest pre-release build, from a stable version |
-| `lerd update:beta on\|off` | Offer beta releases to a stable install; with no argument it reports where the install sits |
+| `lerd update:beta on\|off` | Offer beta releases to a stable install; with no argument it reports where the install sits and how to change it |
 | `lerd update --rollback` | Revert to the previously installed version |
 | `lerd whatsnew` | Show what changed between the installed version and the latest release on the line it follows |
 | `lerd uninstall` | Stop all containers and remove Lerd; a package-installed binary is left for apt/dnf/brew to remove |
