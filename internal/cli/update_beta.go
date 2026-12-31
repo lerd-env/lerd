@@ -48,9 +48,11 @@ func setBetaChannel(on bool) error {
 func reportBetaChannel(currentVersion string) error {
 	feedback.Begin()
 	cfg, _ := config.LoadGlobal()
+	hint := "turn on with: lerd update:beta on"
 	switch {
 	case cfg.IsBetaChannel():
 		feedback.Note("beta updates are " + feedback.Val("on"))
+		hint = "turn off with: lerd update:beta off"
 	case lerdUpdate.FollowsBetas(currentVersion):
 		// Running a beta already follows the line without the flag, so saying
 		// "off" here would read as a promise of stable-only updates.
@@ -58,5 +60,6 @@ func reportBetaChannel(currentVersion string) error {
 	default:
 		feedback.Note("beta updates are " + feedback.Val("off"))
 	}
+	feedback.Note(hint)
 	return nil
 }
