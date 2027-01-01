@@ -732,6 +732,11 @@ else
 	sync
 	rm -f "$lw/disk/junk"
 	sudo mount -o remount,size=1200M "$lw/host"
-	check_out "8.48 a build recovers after a write to the image store's disk failed" 'retrying the build.*rebuilt-ok' env CONTAINERS_STORAGE_CONF="$lw_conf" bash -c "cd '$PROJECTS/ccapp' && lerd rebuild && echo rebuilt-ok"
+	# WSL's kernel rides out the lost write, and then there is nothing to recover from.
+	if CONTAINERS_STORAGE_CONF=$lw_conf podman build -q -f "$PROJECTS/ccapp/Containerfile.lerd" "$PROJECTS/ccapp" >/dev/null 2>&1; then
+		skip "8.48 a build recovers after a write to the image store's disk failed" "builds still work here after the full disk"
+	else
+		check_out "8.48 a build recovers after a write to the image store's disk failed" 'retrying the build.*rebuilt-ok' env CONTAINERS_STORAGE_CONF="$lw_conf" bash -c "cd '$PROJECTS/ccapp' && lerd rebuild && echo rebuilt-ok"
+	fi
 	lw_unmount
 fi
