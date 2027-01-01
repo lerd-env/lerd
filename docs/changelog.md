@@ -7,7 +7,7 @@ Lerd uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [2.1.0] - 2027-01-01
+## [2.1.0-rc.1] - 2027-01-01
 
 One checkout can now run as several sites, and the apps of a monorepo can be linked as one project. An instance is the same code on its own domain, with its own database, values and workers, beside the app itself. A project puts one app on the main domain and the others on names under it, and lets them name each other's addresses.
 
