@@ -7,7 +7,7 @@ Lerd uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [2.1.0-beta.3] - 2026-12-29
+## [2.1.0-rc.1] - 2027-01-01
 
 One checkout can now run as several sites, and the apps of a monorepo can be linked as one project. An instance is the same code on its own domain, with its own database, values and workers, beside the app itself. A project puts one app on the main domain and the others on names under it, and lets them name each other's addresses.
 
@@ -15,7 +15,7 @@ Lerd can hand back more memory. On a macOS install with native PHP, services can
 
 Updating changes a few things by itself. The default services now come from the service store like every other one, so a fix to one no longer waits for a release. The Laravel CLI takes the place of the `laravel/installer` package, which you can then remove by hand. Assistants set up for lerd get its guide as a skill instead of a block in their instructions file, and linking now says when a site leaves a database server of its own instead of moving it to an empty one without a word.
 
-A first `lerd install` is now a guided setup. It asks everything up front on a few short pages, shows its progress, and installs the database and services you pick in the same run, and after an uninstall that kept your data the same choices come back already picked. nginx moves to other ports with one command, and a first install offers them when something else holds 80 or 443.
+A first `lerd install` is now a guided setup. It asks everything up front on a few short pages, shows its progress, and installs the database and services you pick in the same run, and after an uninstall that kept your data the same choices come back already picked. `lerd update` shows its progress on the same screen. nginx moves to other ports with one command, and a first install offers them when something else holds 80 or 443.
 
 The dashboard adds, edits and removes a site's own workers, and lerd-ui records resource history in the background for the Resources card to chart. `lerd service exec` runs a command in a service's container. External servers now cover redis, Meilisearch and mail as well as databases, and any database can go on the snapshot schedule by itself, with or without a site.
 
@@ -23,7 +23,7 @@ The MCP server gains tools to install and pick the language runtimes a framework
 
 ### Added
 
-- **`lerd install` and `lerd uninstall` are a guided setup** (#3198). At a terminal the install opens on short pages that ask everything first, only the questions that apply: how sites open and on which ports, the database, the other services, the tools Lerd handles and the extras, and on a Mac where PHP and the services run. The password is asked once, then a progress bar shows each phase, **d** shows the details and everything is kept in `install.log`. The database and services picked are installed in the same run. After an uninstall that kept the data, the pages come back with the saved choices picked. Scripts, pipes, `lerd update` and unattended installs keep the plain output.
+- **`lerd install`, `lerd uninstall` and `lerd update` are a guided setup** (#3198, #3211, #3212). At a terminal the install opens on short pages that ask everything first, only the questions that apply: how sites open and on which ports, the database, the other services, the tools Lerd handles, the extras including whether Lerd starts at login, and on a Mac where PHP and the services run. The password is asked once, then a progress bar shows each phase, **d** shows the details and everything is kept in `install.log`. The database and services picked are installed in the same run. After an uninstall that kept the data, the pages come back with the saved choices picked. `lerd update` shows the same screen, and a question it used to ask halfway through, such as using Lerd's `mysqldump`, now comes before it starts. Scripts, pipes and unattended installs keep the plain output.
 - **Services can run in Apple containers on macOS** (#3164). On a native PHP install, `lerd container:runtime apple`, a toggle under System, Runtime and a question in the installer run each service in its own small VM instead of the one Podman Machine, so a service idle-suspend stops hands its memory back to macOS. Data, config files and ports stay where they were, and `lerd container:runtime podman` moves everything back.
 - **The dashboard adds, edits and removes a site's own workers** (#3176). An Add worker action in the Runtime & workers header saves a name, label and command to `.lerd.yaml` and starts it beside the framework's workers, and the gear on a project worker edits or removes it. A name the site already has is refused.
 - **A plugin page can save a file from its data folder** (#3168), so a plugin like Backup can put a copy of an archive wherever the user picks.
@@ -67,6 +67,8 @@ The MCP server gains tools to install and pick the language runtimes a framework
 
 ### Fixed
 
+- **Lerd warns when a shell override of `.env` does not reach the container** (#3209). Podman forwards no host environment, so a variable set in front of a command, as in `DB_CONNECTION=sqlite php artisan migrate:fresh`, stayed behind and the framework used `.env`. When the shell gives a variable another value than `.env` and nothing forwards it, `lerd php`, console commands, composer, vendor binaries and `lerd shell` now name it before the command runs and say how to pass it, without printing the value.
+- **`lerd update:beta` refuses an unknown value and says how to change it** (#3218, #3220). Any argument other than `on` turned beta updates off and reported success, so a typo or `lerd update:beta status` switched them off. It now accepts only `on` or `off`, and run with no argument it follows the status with the command that flips it, contributed by @JonPurvis.
 - **Lerd says when a site leaves its own database** (#3187). Linking a site that ran on a database server of its own moved its `.env` to Lerd's empty database without a word. When that server still answers, `lerd link` and `lerd env` now say nothing was copied and the data is still there, link to the guide for moving it and print the commands that keep the site on its own server. `lerd db:use` also checks the login before it switches.
 - **Composer in a custom container reads the global `auth.json`** (#3181). `lerd composer install` failed with a 401 on private packages in a site with its own container, since only the project was mounted there, contributed by @MarkusKluge.
 - **A request that wakes an idle site counts as a cold start** (#3162). The first request after idle-suspend brought a site back was timed as a normal one, so the wait for its workers and services skewed the site's timings. It is now marked cold in Recent requests and left out of the timing, and the request after it is warm, contributed by @MFTTT11.
