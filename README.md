@@ -211,6 +211,8 @@ Update later with:
 lerd update
 ```
 
+It shows its progress on the same screen as the install.
+
 Betas are published as prereleases, which the plain installer skips, so `bash -s -- --beta` is how you ask for one, on a first install or on an update.
 
 <details>
